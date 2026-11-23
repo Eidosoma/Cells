@@ -1,13 +1,15 @@
-"""Scientific counts, runtime balance, node accounting and portable outputs."""
+"""Scientific counts, runtime balance, node accounting and portable outputs; and no compilation
+cache unless the CPU-only opt-in asks for one, never in a GPU worker (D321)."""
 
 import copy
+import os
 
 import pytest
 
 from cells.ensemble.cli import wilson
 from cells.ensemble.plan import balance, plan
 from cells.ensemble.telemetry import utilization
-from cells.execution.output_paths import output_root, within_output_root
+from cells.execution.output_paths import configure_caches, output_root, within_output_root
 
 
 def experiment():
@@ -158,6 +160,55 @@ def test_portable_explicit_output_root(monkeypatch, tmp_path):
     monkeypatch.setenv("CELLS_OUTPUT_ROOT", "/")
     with pytest.raises(ValueError):
         output_root()
+
+
+CACHE_NAMES = ("TMPDIR", "XDG_CACHE_HOME", "CUDA_CACHE_PATH", "XLA_PYTHON_CLIENT_PREALLOCATE",
+               "PYTHONDONTWRITEBYTECODE", "JAX_COMPILATION_CACHE_DIR", "JAX_ENABLE_COMPILATION_CACHE",
+               "CELLS_JAX_CACHE", "JAX_PLATFORMS", "CUDA_VISIBLE_DEVICES", "OMP_NUM_THREADS",
+               "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS")
+OPT_IN = {"JAX_COMPILATION_CACHE_DIR": "F", "CELLS_JAX_CACHE": "F",
+          "JAX_ENABLE_COMPILATION_CACHE": "true", "JAX_PLATFORMS": "cpu"}
+
+
+def environment(monkeypatch, tmp_path, env):
+    """This process's environment with CACHE_NAMES cleared then ENV set ("F" and "G" are folders
+    under tmp_path); monkeypatch restores it all afterwards."""
+    monkeypatch.setenv("CELLS_OUTPUT_ROOT", str(tmp_path))
+    for name in CACHE_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, {"F": str(tmp_path / "f"), "G": str(tmp_path / "g")}.get(value, value))
+
+
+@pytest.mark.parametrize("env, kept", [
+    ({}, False),  # Nothing asked for: disabled, and no folder made.
+    ({"JAX_COMPILATION_CACHE_DIR": "F"}, False),  # A folder alone, as the old default gave.
+    (OPT_IN, True),  # The CPU-only opt-in (run_detached.sh --jax-cache, with_jax_cache.sh).
+    ({**OPT_IN, "JAX_PLATFORMS": "cuda"}, False),  # A GPU allowed: off.
+    ({**OPT_IN, "CUDA_VISIBLE_DEVICES": "0"}, False),
+    ({**OPT_IN, "CELLS_JAX_CACHE": "G"}, False),  # The marker names another folder.
+])
+def test_configure_caches_never_turns_a_compilation_cache_on(monkeypatch, tmp_path, env, kept):
+    environment(monkeypatch, tmp_path, env)
+    configure_caches()
+    if kept:
+        assert os.environ["JAX_ENABLE_COMPILATION_CACHE"] == "true"
+        assert os.environ["JAX_COMPILATION_CACHE_DIR"] == str(tmp_path / "f")
+    else:
+        assert os.environ["JAX_ENABLE_COMPILATION_CACHE"] == "false"
+        assert "JAX_COMPILATION_CACHE_DIR" not in os.environ
+    assert not (tmp_path / "Cells" / "cache" / "jax").exists()  # No implicit folder any more.
+    assert os.environ["TMPDIR"] == str(tmp_path / "Cells" / "tmp")  # The scratch folders as before.
+
+
+def test_a_gpu_worker_runs_without_a_compilation_cache_even_under_the_opt_in(monkeypatch, tmp_path):
+    from cells.ensemble.worker import gpu_environment
+
+    environment(monkeypatch, tmp_path, OPT_IN)
+    gpu_environment({"uuid": "GPU-0123"}, [0, 1])
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "GPU-0123" and "JAX_PLATFORMS" not in os.environ
+    assert os.environ["JAX_ENABLE_COMPILATION_CACHE"] == "false"
+    assert "JAX_COMPILATION_CACHE_DIR" not in os.environ and os.environ["OMP_NUM_THREADS"] == "2"
 
 
 def test_binomial_uncertainty_retains_zero_and_complete_arms():
