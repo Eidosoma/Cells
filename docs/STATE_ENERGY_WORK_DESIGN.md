@@ -13,8 +13,8 @@ the heat of the relaxation that follows.
 `cells.ideal_mixing@1`, `cells.shell_permeation@1`, `cells.prescribed_shell@1`, `cells.shared_pool@1` and
 `cells.pool_withdrawal@1`, and one new operator, `cells.operator.potential_change@1`.
 
-**The numbers** come from probes 1 to 7 (§12): closed forms, main's kernel on the host, and one small compiled world in
-a scratch driver. None is a registered result.
+**The numbers** come from probes 1 to 8 (§12): closed forms, main's kernel on the host, and two small compiled worlds in
+scratch drivers. None is a registered result.
 
 **Words.** A *place* is a species in a phase (`B@pool`): the request's state. A *change* is one scheduled change, and a
 *segment* the time between two. No new name says "level", which the records use for a kind of array and D304 for detail.
@@ -238,6 +238,10 @@ changes is (d + u)(n_B(t₁) − n_B(t₂)). With u = ln 3, means in k_BT:
   less its heat is the state's ΔF, −0.132028.
 - **T's p₂** rests on the rate convention (§4); the claim is W₂ = −u n_B(t₂) at the actual occupancy.
 - R and T have one W₁ law, so they take different seeds, or count as one piece of evidence.
+- **It is feasible as designed** (probe 8: form 2 emulated, main's compiled kernel unchanged, 2,560 lanes at development
+  seeds). In B at t₁ and t₂: 270 and 142 of 512 in R, 184 and 76 of 512 in U, 761 and 525 of 1,536 in T, all inside
+  their pass bands. At each change |ΔF − W| ≤ 2.2e-16. In R and T net − Q is 0.0 in every lane; in U it reaches ln 2, the
+  state's ΔF. No program was compiled beyond the undeclared world's.
 
 **The rows:**
 
@@ -351,6 +355,7 @@ Q2 decides the scope. The lead may rule on the rest.
 5. `probe_cost`, 6. `probe_lanes`: seconds on main, with no change scheduled.
 7. `probe_twin`: form 2 emulated by a patch of `place_arrays` in the probe's process, host only: the twins, the loop,
    the report cache.
+8. `probe_form2`: form 2 emulated the same way, through the compiled kernel in a scratch driver: R, T and U.
 
 **Disclosures.**
 - Probe 3 ran on CPU 23 while another job was using it (0.97 busy): its command printed the check and did not act on it.
@@ -358,4 +363,4 @@ Q2 decides the scope. The lead may rule on the rest.
 - Probe 3's 64-carrier worlds start from a sharp founder in one pool, so their heat is not the request's (§3). They are
   cited for their counts and residuals only.
 - The first try of probe 5 was killed by its own 110 s limit, with no outcome read.
-- Stream seeds 1 to 1,024, 5,000 to 7,047 and 77 are spent.
+- Stream seeds 1 to 1,024, 5,000 to 7,047, 10,001 to 10,512, 20,001 to 20,512, 30,001 to 31,536 and 77 are spent.
