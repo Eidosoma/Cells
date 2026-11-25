@@ -1,0 +1,361 @@
+# Work at a scheduled change of a state's energy (FR-60): design note
+
+**Status: a design, written 25 November 2026 at main 0767867f on branch `fr60-design`. Nothing is built.** Integration
+would grant no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs are today's, except
+the new piece's, which takes the rename's form (D345, D346, D371): the build comes after the rename.
+
+**The request** (FR-60 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); normal priority, the user, D365). An outside
+controller changes a molecular state's energy at a declared time while every molecule stays in place. The work it
+supplies is the new state free energy less the old, at the same counts. It stays apart from chemical exchange, and from
+the heat of the relaxation that follows.
+
+**Engine models it would run:** `cells.assembly_lineages@2` in exact events, with `cells.stochastic_mass_action@1`,
+`cells.ideal_mixing@1`, `cells.shell_permeation@1`, `cells.prescribed_shell@1`, `cells.shared_pool@1` and
+`cells.pool_withdrawal@1`, and one new operator, `cells.operator.potential_change@1`.
+
+**The numbers** come from probes 1 to 7 (§12): closed forms, main's kernel on the host, and one small compiled world in
+a scratch driver. None is a registered result.
+
+**Words.** A *place* is a species in a phase (`B@pool`): the request's state. A *change* is one scheduled change, and a
+*segment* the time between two. No new name says "level", which the records use for a kind of array and D304 for detail.
+§0.2d and §2.1, where cited alone, are ORIGIN_OF_LIFE_ENGINE_DESIGN.md's.
+
+## 0. Summary
+
+| | |
+| --- | --- |
+| **Today** | No schedule can move a place's potential, so no level change exists to be booked. The one booking of this kind is mechanical: the vertex model's `control_work` (§1) |
+| **The form** | An external potential u, in k_BT per molecule, at each finite place. The experiment's schedule declares it, it starts at 0 and is constant between changes, and it is added to the place's μ° where the family forms it (§2) |
+| **The work** | W = Σ n (u′ − u) over the places, at the counts held at the declared time. Formed from integers and declared values, never as a remainder (D246). F after less F before is its check |
+| **Heat** | None at the change. The relaxation's heat stays each event's own |
+| **Detailed balance** | The one builder remakes every copy of a potential at the change, the crossing draw is discarded, and the pair rule is checked before the run at every declared value (§4) |
+| **Scope of version 1** | Exact events, in a single lineage and in a population, in a world without a geometry or in a prescribed shell. Restart where checkpoints exist: populations |
+| **What the request's example cannot see** | Its mean works are the same if the change acts on the wrong state, and its net work equals its heat. So the acceptance adds an unequal pair, the counts and a per-lane check (§7) |
+| **One carrier** | The request's heat, 0.27465, holds for one carrier, or one per assembly. With N in one pool, F's ln n! enters the heat (§3) |
+| **The spread class** | `agreement.py`'s spread z is degenerate for one carrier at p = ½. The counts take an exact binomial band (§6) |
+| **Cost** | About 45 s of tier 2 (S). No registered comparison recommended. 2.5 to 3 agent-days. Five questions (§11) |
+
+## 1. What the request asks, and what is booked today
+
+**In the engine's terms** (S). A place's energy is its standard potential μ° (`standard_mu_RT`, k_BT per molecule). The
+state free energy is the family's F(n), a function of the counts alone (a run's F holds no ensemble term). A change at a
+place adds n Δu to F and alters nothing else, so the books, F(n_t) − F(n_0) = W − Q, must gain that n Δu as work from a
+named payer.
+
+**What is booked at a declared time today:**
+
+| Where | What changes | What is booked |
+| --- | --- | --- |
+| Assembly family: transfer, replacement, withdrawal | The pool's counts | The sink takes F of what leaves and the schedule's work column F of what comes. A withdrawal's mixing heat is formed from its own terms |
+| The same: shear, size division | How the counts are split | Σ F_v(daughters) − F_v(parent), as work |
+| The same: `cells.tension_hold@1` | σ, which the pore law reads. It is not in F | σπr_c² at each opening, and nothing at the hold's edges |
+| The rate equations | The same operators | F_cont(n_t) − F_cont(n_0) = W − Q − S, to the integrator's tolerance |
+| FR-48's lumen potential, and a held species' concentration | Nothing: one value per world | The difference per crossing, through F; reservoir work per event |
+| Composite: bath schedule, wash, current injection, insertion | A bath's composition, a node's liquid, a charge, a capacitance at fixed charge | The dose's free energy, as a record. The sample's and the buffer's F, with the mixing heat. The source's work. The capacitor's fall as heat, with the baths' plate work |
+| Composite: every availability, multiplier and pH condition | Rates only; a passive one's two directions alike | Nothing, and nothing is owed: no equilibrium moves |
+| `apical_vertex_mechanics@1` | Line tension, contractility, elasticity, preferred area | **W += E(x; new) − E(x; old) at the held positions** |
+
+**Why no level change books its work:**
+- **Nothing can change a level.** `experiment.schedules` has four kinds and refuses any other by name (probe 2). A
+  restart may change only the horizon, the event guard and the recording (`checkpoints.MAY_DIFFER`).
+- **A potential is bound once.** `model.place_arrays` forms it. `log_ratio`, `entry_mu0` and `tables.mu0` copy it, and
+  the ledger reads F from that one table at every row. Moved in place, it would leave a residual of n Δu.
+- **In the composite,** μ°, K_d and ΔG° are constants of the definition: D152's network, the sites' `site_standard_RT`,
+  the transporter's `drive0_J_mol` and the cycle laws' constants, all bound from the species registry or the operator.
+  @3's F has no μ° term, and D152's network owns Σ μ°′n. The energy ledger and X2 read those bound values at every row.
+  The registry fixes potentials only up to one reference per conserved group, the gauge that returns in §2.
+
+So the request extends to molecular states what the vertex model does for mechanical parameters.
+
+## 2. The representation
+
+| | What | For | Against |
+| --- | --- | --- | --- |
+| 1 | The standard potential itself is rescheduled | The request's words. A world declared at the new level is a bitwise twin | μ° is the species' own property, and the world's table its one authority (D174, R7). The world's ID, the places table and FR-48's Δ would hold the first value only |
+| **2** | **An external potential per place, declared by the experiment's schedule and added where the place's potential is formed (recommended)** | μ° keeps its authority, and the controller is the experiment's, as a held tension is. One builder makes every copy, so a segment has, leaf by leaf, the arrays of a world declared at that level, and u = 0 those of the world without it (probe 7). No law, no kernel line and no new program: the compile key holds no value | A schedule enters F, which none does today. Linear in the counts only |
+| 3 | A new free-energy term with named parameters | A registered law with its own limit hook. The kernel needs no change here either: the pair rule holds to 2.4e-14 (probe 2) | One law, one term and one program more, for the same physics. Its twin is equal to rounding only |
+| 4 | A chemostat: A + F(held) ⇌ B | It exists | It is the chemical exchange the request sets apart: each conversion moves F and books reservoir work |
+| 5 | A restart with another world | — | Refused today, and it would book nothing |
+
+**The declaration** (form 2):
+
+```json
+{"index": 0, "kind": "potential_change", "times_s": [10.0, 20.0],
+ "external_kT": [{"B@pool": 1.0986122886681098}, {}]}
+```
+
+- **Absolute.** Each entry is the whole set in force from its time on. A place not listed is at 0, as every place is at
+  the start. So restoring the levels is `{}`, which gives back the start's arrays bit for bit.
+- **Per molecule,** in k_BT at the world's temperature. The same number is μ/RT per mole, and `kT_J` gives joules.
+- **Finite places only.** Several places in one entry are one change (a field that several states feel).
+- **Entities** (D142): the schedule, frozen and the experiment's; the registered operator; and the segment, the world's
+  arrays at one set. The kernel stays a function of arrays.
+- **The work,** W = Σ_p n_p (u′_p − u_p), is formed place by place from integer counts and summed by `math.fsum`; at
+  empty places it is +0.0. A difference of two full F's is off it by 1.0e-9 k_BT at 1.8 million molecules, 0.4 ulp of F
+  (probe 2). So the direct form is the record, and F after less F before is its check.
+- **How it splits.** Every molecule at a place takes the same Δu. By place it is n_p Δu_p, and by assembly the same sum
+  over that slot's counts. These are products of saved integers and declared values, so only the totals are stored. The
+  payer is `source:potential_change/<index>`.
+- **Power.** Between changes it is zero. At a change the work is finite and the power is not a number, so none is
+  recorded. A ramp is refused; a staircase of changes is exact as itself.
+- **One booking per controller.** F holds u, so the work is n du. The tension hold's σ is not in F, and it books force
+  times displacement at events. The two forms differ by the boundary term n u, so one controller takes one form (S).
+- **The gauge** (S). Only differences of u between states that interconvert move rates. Raising B by ln 3 and lowering A
+  by ln 3 give the same counts, times and heats, but mean works of +0.549 and −0.275 against −0.549 and +0.824. The net
+  over a closed cycle agrees only if the group's amount is unchanged between the changes. So the work at one change says
+  which state the controller moves, and the tests read it from the declaration.
+- **Later, if asked:** a term that is not linear (χ, c_ext, the closure cost) books F(n; new) − F(n; old) the same way.
+
+## 3. At the instant of the change
+
+**The order.** The change acts at its declared time t on the state held then: after every event at or before t, and
+before any later one. The draw that crosses t is discarded and counted, the clock moves to t, and the wait is drawn
+again at the next counter, as at every stop (§0.2d item 6). The exponential's memorylessness makes this exact. Then W is
+booked, the segment's arrays are rebuilt, the cached rates are recomputed, and a row is written.
+
+**What is exact there:** every count, key and slot; the reservoirs' supply; the heat and the reservoir work; the time,
+which is the declared double; and that nothing is drawn.
+
+**Heat against work.** The bath receives nothing at the change. Each later event books q = ln a − ln a′ from the new
+rates, so q = −ΔF + w with the new u in F. At every row F(n_t; u_t) − F(n_0; 0) = W − Q − S, with W over the reservoirs
+and the schedules and S the sinks.
+
+**Constant amount against transport.** dF = Σ n du + Σ μ dn.
+- A change is the first term: work from the schedule, no molecule moved, no heat.
+- An event is the second: heat and reservoir work by its own rule. The external work is zero, even when a molecule
+  enters a raised place. The bath or the reservoir pays its u, and the event's q shows it.
+- The two do not commute. A change taken after Δn molecules have moved books Δn Δu more. So a change shares its time
+  with no other stop, and its counts are checked against the trace (§7).
+
+**The heat the engine books holds F's multiplicity.** F(n) includes ln n!. With N identical carriers in one pool, the
+heat between the request's two changes is, per carrier, u (p₁ − p₂) + E[Δ ln C(N, n_B)]/N. By enumeration (probe 4) that
+is 0.2747 at N = 1, 0.2313 at 2, 0.1461 at 64 and 0.1438 at large N. The rest is released after the second change, and
+the sum is 0.274653 at every N. **So the request's bath heat is read on one carrier,** or on carriers in separate
+assemblies. The works do not depend on this: they are functions of n_B alone.
+
+## 4. How it composes
+
+**Reactions and loops.**
+- Every reverse rate is made from `log_ratio` = Σ ν (μ° + u) and the excess terms. So ln a⁺ − ln a⁻ = −ΔF + w at every
+  instant, with the u of that instant.
+- u is a function of places, so it sums to zero round any closed loop of steps. A passive loop stays passive at every
+  value (checked on a three-state loop, probe 7), and a loop driven by held species keeps its affinity. So it is not a
+  force on a cycle: FR-62's load is a work w per step, the pair rule's other slot.
+- **The rate convention is FR-48's:** all of the change sits on the reverse of the declared step. The occupancies, works
+  and heats at equilibrium do not depend on it. The relaxation time does, and is not claimed.
+- **Every copy is remade.** `place_arrays` alone forms a place's potential; `log_ratio`, `entry_mu0`, `tables.mu0` and
+  the cached rates derive from it. At a change the existing builders remake the first three, and the existing programs
+  (`initial`, a population's `refresh`) the rates, at the held counts. With stale rates the ledger is off by ln 3
+  (probe 3).
+- **The pair rule is checked before the run at every declared set.** `balance.world_report` is cached by the world's ID
+  and capacities, and would serve one segment's report for another (probe 7). The set joins its key.
+- Rate factors and gates read no potential. u adds to FR-48's lumen potential, and `lumen_offset_RT` stays the
+  declared Δ.
+
+**The composite's cycle laws** are not reached. Each reader of a standard energy there binds it at the start, and a
+scheduled level would have to reach every one of them at every stage. That is a separate request.
+
+**Labels.** This family has no label owner. A label is a twin species, so a change lists both twins' places; the parse
+cannot know twins. The composite's label owners read moves, and a change moves nothing.
+
+**Washes.** The sink takes F(old pool) and the wash's source pays F(fresh pool), both with the u in force. So a buffer
+molecule that enters a raised place is paid for by the wash's source. u is linear, so it cancels from the mixing heat.
+
+**Restart.** Checkpoints exist for populations only; a single lineage's (rung S) wait for a consumer, so its restart
+stays refused (Q2).
+- "A cut immediately before the change" is a cut at the last event before it: the resumed run's first act is the change.
+- The set in force is derived from the definition and the applied stops, as FR-35's draw counter is, and never stored.
+- A restored lane keeps its rates verbatim while its arrays are rebuilt. So the rebuilt arrays must be that segment's.
+
+**The deterministic representation** refuses the kind by name in version 1: one carrier is below its envelope, and its
+program closes over the arrays' values. Its linear work would be exact at the change, and its heat to its tolerance.
+
+**One table of schedule kinds** (D142). Six modules name the kinds one by one, and two stop dispatchers end in the shear
+branch, where a new kind would crash instead of being refused (`population._shear_stop`, `rate_equations.stop_events`).
+The build puts the kinds in one table (parse, to_dict, apply, stands alone), and today's four move without a change of
+value.
+
+## 5. Refusals and domains
+
+| Refused | Where and why |
+| --- | --- |
+| A held, unknown or repeated place; a value that is not a finite number; a number of sets other than the number of times | Parse. A held place has no count, and moving it would change its reservoir's work |
+| A step whose Σ ν u leaves ±80 k_BT at any declared set | Parse. The family's event domain (§2.1), applied to the change's own part |
+| Times not positive, not strictly increasing, or beyond the horizon | Parse. A change beyond the horizon would silently never happen (D339's count) |
+| A second schedule of the kind | Parse. One schedule holds the whole set, so two could disagree about a place |
+| A time that another stop shares | Parse, or the run's start for a drawn time, as for a replacement |
+| `cells.rate_equations@1`; a bilayer geometry, a hazard, a tension hold, shear or size division beside it | Parse, by name, until a qualification covers it (Q4). Lysis, division and the pore clock read F, and need the segment's arrays |
+| A ramp, a rate of change, or a set that follows the state | No such key. Times and values are declared, so there is no feedback |
+
+**Admitted:** a change of size zero (it books +0.0 and only redraws the crossing wait, which makes a paired control); a
+change at the horizon, as every stop's (§0.2d item 10.1); `trace`, `uniforms` and `diagnostic`.
+
+**Unchanged** (D148): a world without the kind keeps its programs, arrays, records and fingerprint. A world with it runs
+the same compiled program, since only values change.
+
+## 6. Readouts and their classes
+
+**New, written only where the kind is declared:**
+- `external_potential_kT` [row, place], and `schedule_work_kT` [row, schedule], which populations already have;
+- a row of kind `potential_change` after each change;
+- run.json's `potential_changes`: each change's time, schedule, event index, two sets, counts by place, W, and F before
+  and after. In a population, `cells.relations@2` gains the event and its payer.
+
+An observation at a change's time sees the state after it. Below, η = 2⁻⁵³.
+
+| Class | Readouts | Rule |
+| --- | --- | --- |
+| Exact, by bits | Counts, keys, supply, heat and reservoir work across a change. The changes' number, order, kind, times and sets against the definition (D339). In a frozen segment, two opposite works that sum to 0.0, with Q = 0.0. A segment's arrays against the world declared at it. A resumed run against the uninterrupted one | Equal |
+| Derived | W against Σ n Δu from the saved counts | Within 3η Σ\|n Δu\|: a difference, a product and a sum. Equal bits at one place with one end at 0 |
+| Derived | F after less F before, against W | Within 2(P + 3)η Σ\|terms\| over F's terms at P places. Probe 2 read 1.0e-9 against 4.6e-8 |
+| Derived | The closure at each row | The engine's check stays the ledger's declared 1e-10. The rows' own claim is E events, each within 2(c + 2 + \|ln a\|)η, with c η the rounding of the log sum, which the build derives. Probe 3's largest was 0.77 E η |
+| Spread | How many lanes hold their carrier in B at a change | An exact binomial band |
+| Order window | None | Nothing is stepped. A staircase that stands for a ramp would carry one, and is not claimed |
+
+**Why not the spread z.** For one carrier, s² is a function of the mean. At p = ½, where the fourth moment is σ⁴, its z
+is not near normal: over 200,000 honest ensembles of 128 it passes 6 in 0.19% and 4.5 in 0.58%, against 0 and 0.005% at
+8 carriers or more (probe 1). The works are u n_B, so the request's ensemble means are the counts', and `agreement.py`
+gains one function for the band.
+
+**The size.** The weakest plant the lanes must catch is the kept draw in T (§7): 0.479 of the lanes in B, against 0.342.
+With 1,536 lanes, a two-sided failure band of 1e-9 misses it with probability 7e-7 (probe 4). R and U need far fewer:
+at 512 lanes each plant of §7 that they must see escapes with at most 1e-13.
+
+## 7. Acceptance
+
+**The closed form** (a two-state chain, independent of the engine). B lies d above A, a change adds u to B, and A → B
+runs at k. Then p∞ = 1/(1 + e^(d+u)), the relaxation rate is k(1 + e^(d+u)), and after τ
+p₂ = p∞ + (p₁ − p∞) e^(−k(1+e^(d+u))τ). The works are W₁ = u n_B(t₁) and W₂ = −u n_B(t₂). One carrier's heat between the
+changes is (d + u)(n_B(t₁) − n_B(t₂)). With u = ln 3, means in k_BT:
+
+| World | p₁, p₂ | W₁ | W₂ | Net | Heat, t₁ to t₂ |
+| --- | --- | --- | --- | --- | --- |
+| **R,** the request's (d = 0, kτ = 10) | 1/2, 1/4 | +0.549306 | −0.274653 | 0.274653 | 0.274653 |
+| **T,** finite time (d = 0, 4kτ = 1) | 1/2, 0.341970 | +0.549306 | −0.375692 | 0.173614 | 0.173614 |
+| **U,** an unequal pair (d = ln 2, relaxed) | 1/3, 1/7 | +0.366204 | −0.156945 | 0.209259 | 0.341288 |
+
+- **R cannot tell** a change on the wrong state by its works, nor a net work that copies the heat. U can: its net work
+  less its heat is the state's ΔF, −0.132028.
+- **T's p₂** rests on the rate convention (§4); the claim is W₂ = −u n_B(t₂) at the actual occupancy.
+- R and T have one W₁ law, so they take different seeds, or count as one piece of evidence.
+
+**The rows:**
+
+| Row | What it checks |
+| --- | --- |
+| H1. Parse (host) | §5's refusals by name, the round trip, the stand-alone and horizon rules |
+| H2. Twins (host) | Each segment's layout, tables and Structure against the world declared at it, leaf by leaf; u = 0 against none |
+| H3. Rates (host) | The pair rule and the three-state loop at every set; the stationary law from the kernel's own rates, 1/4 and 1/7 |
+| H4. The schedule check (host) | A reader in `validation/` compares a saved run's changes with its definition: count, order, kind, time and set. Controls: one relabelled, both late, one extra at the end, one missing, two swapped |
+| C1. One carrier (lanes) | R, T and U, with half the founders in each state (U relaxes before t₁). In every lane: both changes keep every count; the works are Σ n Δu at the counts replayed from the trace to the declared time; F after less F before; the closure; net = Q in R and T. Over the lanes: the bands at t₁ and t₂ |
+| C2. Frozen | The conversion needs a catalyst that is absent, so both its rates are exactly 0.0. Several carriers, two changes: the works sum to 0.0, Q is 0.0, and no event fires |
+| K1. A shell population | Two slots and several carriers; a raised lumen place with entries going on; a wash while it is raised; W by slot; the books close |
+| K2. Restart | FR-20's cut body: a cut at the last event before each change and at the first after it, resumed bit for bit |
+
+**The plants:**
+
+| Plant | The ledger | Caught by |
+| --- | --- | --- |
+| Work taken as the remainder, ΔF + Q | Closes, always | A second fault, planted in the heat (each event's 1% high). The honest run is refused and its recorded work is unchanged; the remainder run passes and its work moves. Alone, the remainder gives the same numbers |
+| Wrong sign | Refused, by 2 u n | The ledger. The row needs a founder in B: with the carrier in A the work is 0 |
+| The change acts on A instead of B, throughout | Closes | Not by R's or T's works, which are the same. By the counts (3/4 in B at t₂ in R) and by U: 0.7324 and −0.4394 |
+| A is lowered instead of B raised | Closes, on the same trajectory | C1's per-lane work, against the declared place |
+| Only the work is wrong: the founder's counts, or all N | Refused, where the counts differ | The ledger |
+| Taken after the next event ("after the transport") | Closes | C1's replayed counts, in every lane; and W₂ in R, −0.8240. W₁ is blind at p = ½ |
+| Stale cached rates | Refused, by ln 3 | The ledger (probe 3) |
+| One copy not remade | Refused, or a wrong law | H2 |
+| The crossing draw kept | Closes | T only: 0.479 in B at t₂, against 0.342 |
+| Late, extra, missing, relabelled or swapped changes | Closes | H4 |
+| Restart: the change redone, skipped, or the set reset to 0 | — | K2. The reset bites only with a cut between the two changes |
+| A wash booked at u = 0 | Refused | The ledger, in K1 |
+
+## 8. Cost (D224), and a registered comparison
+
+- **Host rows** in `test_assembly_lineages_v2_spec.py` (tier 1, 2.3 s): about 2 s.
+- **C rows** in `test_assembly_lineages_v2_ledger.py` (tier 2, 39.4 s): 2,560 lanes at 2.4 ms of host work each, one
+  compile of 5.3 s and the parsing, about 18 s (probes 5 and 6). **K rows** in
+  `test_assembly_lineages_v2_shell_interior.py` (22.2 s): one program of about 6 s and a dozen short runs, about 25 s.
+  Both files stay under the 90 s cap. The reason: the claims are the runs' own stops and books. Every figure is an
+  estimate from probes on a light CPU, and the build measures them on the timed lane.
+- **A registered comparison: not recommended.** Every claim is exact per run or a two-state closed form, each with a
+  plant, as FR-48's landing was. A registration would recompute the same closed form. If one is wanted, another author
+  writes its references, since this note's author has run the probes, and it carries D339's checks from the start.
+
+## 9. What is not claimed
+
+- The relaxation time, or how the barrier moves: only that the two rates keep the pair rule.
+- Any physical source of u (a field, light, a ligand), its efficiency or its own dissipation.
+- A continuous protocol, a power, feedback, a temperature step, or a potential on one assembly only.
+- A force on a cycle (FR-62), or a mechanical ledger (FR-61). This family keeps its own ledger, so MODULE_SYSTEM §7's
+  rule (a) is not touched.
+- The composite, bilayer vesicles, the rate equations, held species, or any measured system.
+
+## 10. Price
+
+| | Agent-days |
+| --- | --- |
+| The operator (parse, booking, contract, registration) and the segment's arrays | 0.5 |
+| The table of schedule kinds | 0.25 |
+| The single-lineage stop, its rows and F by segment | 0.4 |
+| The population stop, and the checkpoint's derived set | 0.4 |
+| Records, relations, a FORMAT page and the library page | 0.3 |
+| Rows, plants and the schedule check | 0.6 |
+| Gate and landing | 0.25 |
+| **In all** | **2.5 to 3** |
+
+FR-35's operator, one mode only, was priced at 1.5 to 2 with gates excluded. The build follows the rename, so the
+operator's ID is minted once. No law ID, kind or family is added.
+
+## 11. Questions for the user
+
+Q2 decides the scope. The lead may rule on the rest.
+
+**Q1. The form.**
+- (a) An external potential per place, declared by the schedule and added to μ° (form 2).
+- (b) The standard potential itself rescheduled (form 1).
+- (c) A new free-energy term with named parameters (form 3): +0.5 agent-day.
+- **Recommended: (a).** It leaves μ° its one authority, and adds no law and no program.
+
+**Q2. Where it runs, and restart.** The request's example is a single lineage, and only populations have checkpoints.
+- (a) Both modes now. Restart is checked where it exists, in a shell population, and stays refused for a single lineage.
+- (b) Populations only, as FR-20 and FR-35: −0.4 agent-day. The request's example then needs a shell round its carrier.
+- (c) Both, and FR-60 becomes rung S's first consumer (checkpoints of a single lineage): +1 to 1.5 agent-days.
+- **Recommended: (a).**
+
+**Q3. The frozen interval.**
+- (a) A world whose conversion needs an absent catalyst. It runs today, and needs no new feature.
+- (b) A scheduled multiplier on a step's two directions, as D152's `reaction_controls`, which would freeze an interval
+  inside a running world: a request of its own, about 0.75 agent-day.
+- **Recommended: (a).**
+
+**Q4. The worlds of version 1.**
+- (a) No geometry, and prescribed shells.
+- (b) Also bilayer vesicles: +0.75 to 1 agent-day, since lysis, division and the pore clock read F.
+- (c) Also the rate equations: +0.75 to 1, and a qualification like FR-47's.
+- **Recommended: (a),** the scope FR-48 took.
+
+**Q5. A registered comparison.**
+- (a) None: the rows, the plants and the closed form.
+- (b) A small protocol over R, T, U, C2 and K1, with code-blind references by another author: +1 to 1.25 agent-days.
+- **Recommended: (a).**
+
+## 12. Evidence and disclosures
+
+**Probes,** in `/mnt/workspaces/Cells/fr60-design-20261125/` (scripts and logs), from this worktree at 0767867f:
+1. `probe_closed_form`: the closed forms of §7, the plants' readings, the spread z's false alarms. Desk.
+2. `probe_host`: main's kernel with a planted linear term, host only: the rates, the pair rule, u = 0, the frozen rates,
+   today's refusals, the difference of two F's.
+3. `probe_switch`: the same term through the compiled kernel, in a scratch driver that stops, books and refreshes as §3
+   says: one program, the frozen world, the stale-rates plant.
+4. `probe_counts`, `probe_bands`: the N-carrier heat by enumeration, and the binomial bands. Desk.
+5. `probe_cost`, 6. `probe_lanes`: seconds on main, with no change scheduled.
+7. `probe_twin`: form 2 emulated by a patch of `place_arrays` in the probe's process, host only: the twins, the loop,
+   the report cache.
+
+**Disclosures.**
+- Probe 3 ran on CPU 23 while another job was using it (0.97 busy): its command printed the check and did not act on it.
+  Later probes refuse a busy CPU. Its seconds are not used. No lock was touched.
+- Probe 3's 64-carrier worlds start from a sharp founder in one pool, so their heat is not the request's (§3). They are
+  cited for their counts and residuals only.
+- The first try of probe 5 was killed by its own 110 s limit, with no outcome read.
+- Stream seeds 1 to 1,024, 5,000 to 7,047 and 77 are spent.
