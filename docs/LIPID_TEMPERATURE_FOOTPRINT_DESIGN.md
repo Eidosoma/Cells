@@ -2,7 +2,8 @@
 
 **Status: a design, written 25 November 2026 at main 76a498ae on branch `fr56-design`. Nothing is built.** Integration
 would grant no acceptance (D143). **S** marks this note's own reading or derivation. IDs are today's; the recommended
-form mints none, and the geometry's own ID moves with the rename's script (D345, D346, D371).
+form mints none, and the geometry's own ID becomes `cells.assembly_geometry.bilayer_geometry@1` with the rename's script
+(D345, D346, D371).
 
 **The request** (FR-56 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); normal priority, the user, D344, D351): an opt-in
 footprint law for a lipid, a(T) = a(T_ref)(1 + α(T − T_ref)) or a sourced form, with α declared and sourced per lipid.
@@ -77,7 +78,9 @@ leaf of its layout differs, k_BT. A floppy state has the same area and volume at
 raised by 1.0660 and no change of shape.
 
 **Why Cells misses the finding.** A world compared across temperatures keeps its k_i unless its author edits them.
-D340's rule (declare the footprint measured at each temperature) is the only guard.
+D340's rule (declare the footprint measured at each temperature) is the only guard. Nothing on main would declare rows
+today: no file of src, tests, validation, examples or configs names POPC, and a search found no driver that runs one
+lineage world at two temperatures. Their worlds have 296.15 to 310 K, one each.
 
 ## 3. Options
 
@@ -108,8 +111,8 @@ with the provenance saying so.
 - **At the world's temperature** a(T) is linear between the rows on either side of it, and exactly a row's at that row's
   temperature.
 - **k(T)** is the integer nearest a(T)/q, in decimal arithmetic on the declared doubles (50 digits, as
-  `delta_constants`), ties to even. With equal areas, or at the first row's temperature, k(T) is the declared `quanta`
-  itself. Today's "either at a tie" holds for a declared integer only.
+  `delta_constants`), ties to even. Where a(T) equals the first row's area (at its temperature, or along a flat table),
+  k(T) is the declared `quanta` itself. Today's "either at a tie" holds for a declared integer only.
 - **Authority.** The declared `quanta` is the authority at the reference; k(T) follows the rows elsewhere. k(T) replaces
   `quanta` in the parsed data, so `place_quanta`, and through it every reader (the extents, the floor, the lumen's
   V_sph, the pore's area, the divisions, the rows), sees it. W stays an exact integer, so the kernel and Lean's theorems
@@ -178,11 +181,12 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | --- | --- |
 | `thermal_rows` without `sourced_m2` and `source`; fewer than two rows; rows not rising in T; an area that is not positive; a first row that differs from `sourced_m2` | A coefficient belongs to one source and one area |
 | A world temperature outside the rows' range, or any temperature outside 200 to 400 K | Nothing is measured there. 200 to 400 K is the calcium law's bound, and it catches degrees Celsius typed as kelvin |
-| Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
+| Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. The 0.1 Å² quantum passes by 0.05 against 0.06 Å², a small margin. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
 | k(T) outside 1 to 2²⁰; a step that keeps W at the reference and not at T | Bounds already declared; §6 |
 | `thermal_rows` on a shell; an unknown key | Not a footprint |
 
-**Equal areas are admitted.** The zero coefficient is the paired control, and its provenance says what it means.
+**Equal areas are admitted.** The zero coefficient is the paired control, and its provenance says what it means. Its
+arrays and draws equal the undeclared world's, and its world id, fingerprint and run qualifier differ.
 
 **Readouts:**
 
@@ -198,11 +202,11 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | Row | Checks |
 | --- | --- |
 | A1 | The parse, the round trip, and each refusal above |
-| A2 | Twins, leaf by leaf over layout, tables and structure: no rows; equal areas; T at the first row; rows at T against a world that declares k(T) directly |
+| A2 | Twins, leaf by leaf over layout, tables and structure: no rows; equal areas; T at the first row; rows at T against a world that declares k(T) directly, in a membrane of two species with different rows and one without |
 | A3 | Each source's two rows at its own temperatures: 643 → 673 and 604 → 705 quanta at q = 0.1 Å², and 658 and 665 at 40 °C. The deviation from the source's value is recorded beside its ±, which never judges |
 | A4 | Two preparations at one temperature: the scattering rows give 670 at 48 °C against the NMR's own 705, and the NMR rows 614 at 30 °C against the scattering's own 643. A control that they are different declarations |
-| A5 | A, R and V_sph at k(T) against the closed form of a(T); σ with the temperature moved and the area moved, one at a time (the lumen file, host arithmetic) |
-| A6 | A resumed world at another temperature, which `MAY_DIFFER` refuses (a row in the checkpoint file, at no cost in worlds) |
+| A5 | A, R and V_sph at k(T) against the closed form of a(T); σ with the temperature moved and the area moved, one at a time; F at the reference k against k(T) for one tense and one floppy state, 2.43 k_BT and 0 (the lumen file, host arithmetic) |
+| A6 | A resumed world at another temperature, which `MAY_DIFFER` refuses: a row in the checkpoint file's refusal test, which reuses its fixture (no new world) |
 
 **A3 is an identity.** A line through two points reproduces both, so it tests the code and the declaration, not the
 physics.
@@ -213,10 +217,11 @@ physics.
 | --- | --- | --- | --- |
 | Another species' rows in an entry; rows or a world in °C; rows that do not rise; one row; no sourced area; a quantum of 10⁻¹⁹ m² | Declaration | — | A1, each refused by name |
 | A whole entry of another lipid, consistent in itself | Declaration | Silent | Nothing in the engine. Only A3's expected integers would move: the `source` string is its one identity (§9) |
+| Rows applied to the wrong species, or one species' rows to all | Code | Silent | A2's fourth twin, on integers |
 | The slope's sign, in the interpolation | Code | Silent | A3: 613 for 673 |
 | T in °C in the interpolation, after the range check | Code | Silent | A3: 263 for 673. With rows and world both in °C the line is unchanged, so only the 200 to 400 K bound sees it |
 | One reader left on the reference k: in `place_quanta`, the lumen term or `step_quanta` | Code | Silent: the extents cancel in the pair rule, and F's copy is the ledger's own | A2's fourth twin |
-| k moved in mid-run, at fixed counts | Code | 2.43 k_BT in a tense state; nothing in a floppy one | No key exists; a resume refuses; a host row shows both, so the ledger's blind spot is on record |
+| k moved in mid-run, at fixed counts | Code | 2.43 k_BT in a tense state; nothing in a floppy one | No key exists; a resume refuses (A6); A5's F rows put the ledger's blind spot on record |
 
 **Under a typed α (Q2 (b)) a swapped coefficient is not refused.** The scattering α on the NMR's anchor gives 632
 against 705, and the NMR's on the scattering's 751 against 673. The first is 1.7 of its source's errors away and would
@@ -256,8 +261,9 @@ pass a 2σ band. So the plants are judged on integers, and no band is an accepta
 2. **What is declared?** (a) the preparation's rows (recommended); (b) a typed α with its reference and range, marked
    `reported` or `derived` (FR-56's words); (c) both.
 3. **Where does it live?** (a) an optional key in `bilayer_geometry@1`'s entry (recommended: no ID); (b) a registered
-   footprint law with its own interface and family word, +0.3 agent-day; (c) a second geometry law, about seven sites
-   that test for the bilayer's ID.
+   footprint law with its own interface, +0.3 agent-day, whose family word is the user's (D371; `assembly_footprint`,
+   say);
+   (c) a second geometry law, about seven sites that test for the bilayer's ID.
 4. **Outside the rows?** (a) refuse (recommended, as the calcium law does); (b) extrapolate and flag it, as the pore
    sheet does.
 5. **A registered comparison?** (a) none (recommended); (b) §8's third-temperature test, when a sealed row exists.
@@ -277,13 +283,14 @@ and landing 0.25. **In all: 1 agent-day.** It lands after the rename, which also
 - **Leftin 2014** was read through a fetch tool's summaries of the open copy (PMC4241443), asked for the two known areas
   and for methods only. Kwok and Evans 1981 was read as an abstract by the same tool. Searches and the ORNL and OSTI
   records gave bibliographic and abstract facts only.
-- **No further temperature of either paper was opened.** All numbers above were known before this note.
+- **No further temperature of either paper was opened.** The POPC areas were on main before this note. The methods facts
+  and Kwok and Evans's number were read during it.
 - **Probes,** in `/mnt/workspaces/Cells/fr56-design-20261125/` (scripts and logs), host only, on CPU 23 when it was
   idle, from this worktree at 76a498ae. No program was compiled and no world run.
   - `probe_host`: A, two temperatures on main (structure, layout, tables). B, a typed-α form patched into the parser,
     with the additive pairs. C, §1's arithmetic. D, the typed-α plants and the mid-run change. Its coarse-quantum line
     prints the label "lost"; its numbers, 6 → 7, are what §7 uses.
   - `probe_rows`: §4's rows form patched into the parser. The four twins compare structure, layout and tables leaf by
-    leaf (all equal), and the refusals, the round trip and the cross rows follow. `probe_extra` adds the closed-form
-    numbers of §6.
+    leaf (all equal), in two-row tables and a one-lipid membrane only, and the refusals, the round trip and the cross
+    rows follow. `probe_extra` adds the closed-form numbers of §6.
 - **Locks:** one `flock -n` test of the timed lock during orientation held it for an instant; none was taken otherwise.
