@@ -12,8 +12,9 @@ one note, as the index asks.
 
 **The numbers** come from read-only probes on an idle CPU 7, in `/mnt/workspaces/Cells/fr61-62-design-20261125/`:
 `probe_numbers` and `probe_loop` (50 digits, no engine code), `probe_registry` (the registered laws and kinds), and
-`probe_register` and `probe_register2` (§7, the exact-event family). No @3 world was run. Example machines use
-invented numbers. The physics is standard, written from memory and derived here; no paper was read.
+`probe_register` and `probe_register2` (§7, the exact-event family). They are development evidence that this author has
+seen, not a registered run. No @3 world was run. Example machines use invented numbers. The physics is standard, written
+from memory and derived here; no paper was read.
 
 ## 0. Summary
 
@@ -60,6 +61,11 @@ and external work still fold in by role. **No momentum ledger is proposed:** ine
 passes torque to the bath and the mount. Torque balance is an equation each stage meets, not something that
 accumulates.
 
+**Generality (D144).** The rotor and the form's rotation serve consumers beyond this request: a synthase written per
+turn (c protons and three ATP), which the synthesis law's docstring leaves to another law; and FR-13's deferred rotary
+motor, whose blocker was the missing ledger. The note takes over MOLECULAR_MACHINES_DESIGN's "torque or momentum
+ledger [none]" (its §1.2, §4 and §7), as it corrects MODULE_SYSTEM's row.
+
 ## 2. Where a rotor lives
 
 | Option | Who owns the angle | For | Against |
@@ -89,7 +95,9 @@ accumulates.
   rotor, 0 for a free one. The positive sense is the forward sense of the population's turning mode.
 - **A free rotor** needs γ > 0 and has ω = τ_x/γ. The torque is constant within a step (a schedule's breakpoints are
   step boundaries), so every step is exact to rounding.
-- **Locked** (a schedule, 0 or 1): ω = 0. An external clamp bears the torque, which is read out. It does no work.
+- **Locked** (a schedule, 0 or 1): ω = 0, and no work is done. On a turned rotor the turning mode is switched off:
+  J⁺ = J⁻ = 0, with no one-way counts and no label crossing. A stall is not a lock: there J⁺ = J⁻ ≠ 0. The clamp's
+  torque on a turned rotor is not claimed.
 - **A torque change at a fixed angle books no work.** The torque is an agent's, not a state's energy; FR-60 is the other
   case.
 
@@ -106,13 +114,14 @@ one rotor (S):
   stay in the kind and kinetics in the law. For any λ, J⁺/J⁻ = e^(−X). The drive is A = −x.
 - **λ in [0, 1] is kinetics:** how the load divides between the two rates. Detailed balance does not fix it, so a
   population declares it and there is no default.
-- **Stoichiometry:** one turn is c steps, and each step moves n ions, all integers. A backward step moves n ions back.
-  A measured non-integer ratio is another law's declaration.
+- **Stoichiometry:** one turn is c steps, and each step moves n ions, all integers (n = 1 in the first law). A backward
+  step moves n ions back. A measured non-integer ratio is another law's declaration.
 - **Slip is a mode of its own** with zero steps. It reads no load. Tight coupling is a law with no such mode, never an
   assumption of the books.
-- **The first law** is an ion's rotary step: n ions from P to N, S = a_P^n e^(ζψ) with ζ declared, as `monomial` forms
-  already write it. It is named for the mechanism, never a protein. Any law can gain a rotating version later; none
-  is edited.
+- **The first law** is an ion's rotary step: one ion from P to N per step, as FR-62 asks, with S = a_P e^(ζψ) and ζ
+  declared, a `monomial` form. It is named for the mechanism, never a protein. Its provenance is cited (the builder
+  reads a source for local detailed balance under a load, and takes no number), and its template's `test` is the
+  table's row. Any law can gain a rotating version later; none is edited.
 
 ### 3.3 Drag on a chemical rotor
 
@@ -122,8 +131,11 @@ at w = 0, the stage solves (S)
     f(j) = j − b e^(−λ(w₀ + rj)) + b e^(x + (1−λ)(w₀ + rj)) = 0.
 
 - **One root:** f′ = 1 + r(λj⁺ + (1−λ)j⁻) ≥ 1, and f changes sign between 0 and the drag-free rate. So j has the sign
-  of −y and lies below the drag-free rate. It is solved by a bracketed iteration of fixed length. A stage whose torque
-  residual is above its rounding bound is refused, never repaired.
+  of −y and lies below the drag-free rate. It is solved by a bracketed iteration of fixed length. A stage is refused,
+  never repaired, where |f| is above the bound below.
+- **The bound on |f| (S):** the bracket's last width times f′, plus u times (|j| + c₁ j⁺ + c₂ j⁻), where c₁ and c₂ add
+  the exponentials' ulps to their exponents' rounding. The build fixes the two constants from the kind's own measured
+  ulps (its M2 check) and the bracket's length, before the protocol's tag. Nothing is fitted.
 - **Slopes:** each derivative of J divides by f′, so the stage rule stays exact and drag only relaxes it.
 - **At λ = 0** there is a closed form, j = b − W(rb e^(rb + y))/r with Lambert's W. It was checked by substitution at 50
   digits, to 1.0e-41 over 40 cases.
@@ -138,7 +150,7 @@ at w = 0, the stage solves (S)
 | Zero load | Today's cycle: the host evaluation agrees bit for bit | r → 0 gives it: j ≈ j₀/(1 + r(λj⁺ + (1−λ)j⁻)) |
 | Stall | −τ_x = A k_BT/Θ: X = 0, J = 0; no current, turn or heat, and J⁺ = J⁻ ≠ 0 | No stall without τ_x: as γ grows, ω → (A k_BT/Θ + τ_x)/γ and the torque tends to the stall torque |
 | Past stall | J < 0: the load drives the ions back, one reverse transfer per backward step | The same, where τ_x outweighs the drive |
-| Off (a = 0) or locked | J = 0 on the turning mode: the rotor is held | The same |
+| Off (a = 0) or locked | J⁺ = J⁻ = 0 on the turning mode: the rotor is held. Slip modes run | The same |
 | Slip at stall | The slip mode still moves ions, and the heat is not zero | The same |
 
 - The stall torque's slope has no free parameter: e/Θ per volt and charge, 255 pN·nm/V at ten steps per turn (S).
@@ -153,7 +165,8 @@ at w = 0, the stage solves (S)
 | **Mean flux, rigid rotor, drag in the loop (recommended)** | Serves FR-61's chemical source and FR-62's viscous check. With a declared torque it is exact in expectation where concentrations and V are given; with drag, in the smooth-torque limit. One solve |
 | Declared torque only | Cheaper by 0.75 to 1 day. FR-62's table and entropy identity hold, but no chemical rotor meets a drag |
 | An elastic linkage (a load angle beside the step angle) | Adds a stored energy and a stiffness. It resolves the drag within a step. A later addition, for a load that needs it |
-| A torque against angle (a periodic potential), thermal noise in θ | Not asked for: the positions are energetically identical. Refused |
+| A torque against angle, τ(θ) = −U′(θ) | Adds a stored energy U(θ) and its role, a torque that moves within a step (no step is exact), and a population's rotors no longer share one angle: the mean needs their distribution. FR-62's positions are energetically identical, so version 1 refuses it |
+| Thermal noise in θ | A stochastic rotor. Not asked for; refused |
 | Exact events of single rotors in an ionic cell | A charged exact-event operator. `integer_unit_population@1` refuses charged moves. Q4 |
 
 ## 4. Bookings and thermodynamics
@@ -191,9 +204,9 @@ constant opposing torque is minus the external work.
 ### 4.3 The ledgers
 
 - **`rotor_energy`** [rotor] (pJ): population's work + external work − drag heat. Rounding class. Its bound is
-  2.5 ε k M, plus the solve's own allowance, with M a running sum of the absolute increments, kept as state (a signed
-  work can cancel). The angle and the works come from the solved speed, and the population's work from the solved
-  load, so a wrong solve shows here.
+  2.5 ε k M, with M a running sum of the absolute increments, kept as state (a signed work can cancel), plus the
+  solve's share, k_BT r|j| times §3.3's bound on |f| per rotor, summed over the steps (S). The angle and the works come
+  from the solved speed, and the population's work from the solved load, so a wrong solve shows here.
 - **`rotor_turns`** [turned rotor] (rad): θ − Θ × the booked cycles of the turning mode × 602,214,076/N_r. Rounding
   class. It holds the angle to the signed steps, so a slip mode cannot leak into it.
 - **The shared energy ledger** gains the two heats and the external work by role, with no change to its class
@@ -215,8 +228,7 @@ In the model, then in the experiment (invented values; −13.1 pN·nm at ten ste
 "transporters": {
   "populations": [{"id": "motor", "host": "wall_0", "law": "ion_rotary_step@1", "orientation": {"N": "a"},
                    "capacity_fmol_s": 5e-6, "roles": {"ion": "Na"}, "held_rows": [], "one_way": true,
-                   "parameters": {"ions_per_step": 1, "steps_per_turn": 10,
-                                  "load_share": 0.5, "voltage_share": 0.5}}],
+                   "parameters": {"steps_per_turn": 10, "load_share": 0.5, "voltage_share": 0.5}}],
   "rotors": [{"id": "shaft", "host": "wall_0", "count": 1, "turned_by": "motor",
               "external_source": "tweezer", "drag": {"value": 20.0, "per": "Hz"}}]}
 ```
@@ -236,8 +248,8 @@ In the model, then in the experiment (invented values; −13.1 pN·nm at ten ste
 
 **Refused, each with its reason:**
 - a drag that is negative, not finite, or zero on a free rotor; no convention; a rotor with no supplier of torque;
-- a rotor turned by two populations, a population with two turning modes or none, or a law whose form declares no
-  rotation;
+- a rotor turned by two populations, a population turning two rotors, one with two turning modes or none, or a law
+  whose form declares no rotation;
 - `diagram` and `net_flow` forms, and a monomial affinity share above 1 (their load would need a per-edge split);
 - a load share outside [0, 1] or not declared; steps per turn that is not a positive integer; a count that is not
   positive;
@@ -340,7 +352,7 @@ bound of 1.4e-11)
 | --- | --- | --- |
 | Load work not booked | `rotor_energy` | 24 against 1.4e-11. The shared energy ledger: 1.2 of its floor alone, unseen beside ions |
 | Load's sign flipped in x | The table: J⁺/J⁻ = 148, 403 and 1097, not e, 1, e⁻¹. `rotor_energy`: 2W | Factors of 55 to 3000 |
-| Uncoupled slip not counted (angle read from the ions) | `rotor_turns` and the stall row, with a 5% slip mode | 0.048 steps/s at stall, where the truth is 0; 7.5% too far at w = 2 |
+| Uncoupled slip not counted (angle read from the ions) | `rotor_turns` and the stall row, with a planted test law that has a 5% slip mode (the first law is tightly coupled) | 0.048 steps/s at stall, where the truth is 0; 7.5% too far at w = 2 |
 | Broken affinity (no load in the reverse rate) | The table: 20.1 at every load. At w = 3 a current of 0.95b where it is 0. At w = 4, J X = +0.95b: the kind's guard refuses the stage | – |
 | Mean-speed shortcut | FR-61's variable-torque row and `rotor_energy` | 12 against 24; 0.6 of the shared floor, so unseen there |
 | 2π missed | FR-61's units row | 628.3 for 100; 5 for 31.4 rad/s |
@@ -381,7 +393,8 @@ Without the drag in the loop: 4.25–6. FR-61's free rotor alone: about 1.75–2
 - **D224:** one new tier-2 file of about 45 s: about 15 s of host rows (parse and bind) and one compiled world, about
   30 s (FR-50's transporter row takes 28.9 s). Its reason: the first rotor axis and the first built-in ledger run
   compiled. The register's ensembles run in the protocol only: at 512 lanes the first arm took 55 s with its compile
-  and the second 6 s. One world joins G1's and crossrev's sets (D187, rule 2).
+  and the second 6 s. One world joins G1's and crossrev's sets (D187, rule 2). The alternative to a new file is rows in
+  `test_cycle_kind_runs.py` (25.5 s, about 70 s with them, under the 90 s cap): the lead chooses.
 - **Order:** after the rename, and after the high items, as D365 says. If FR-53's ledger sum lands first, both ledgers
   take its classes.
 - **The build's first step** is the empty-population case: a declaration with rotors and no population must run every
