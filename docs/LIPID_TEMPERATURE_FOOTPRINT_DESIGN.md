@@ -28,7 +28,7 @@ and what ran are in §11.
 | **Temperature** | One constant per run. A change inside a run is refused: it needs enthalpies a world does not declare (§5) |
 | **Ledgers** | No new entry. A warmed world's arrays are, leaf by leaf, those of a world declared at that area |
 | **Acceptance** | On exact quanta: POPC 643 → 673 (scattering) and 604 → 705 (NMR). These are identities, not predictions (§7) |
-| **Cost** | Host rows, about 2 s, and no compiled world. No registered comparison. 1 agent-day. Five questions (§10) |
+| **Cost** | Host rows, about 2 s (an estimate), and no compiled world. No registered comparison. 1 agent-day. Five questions (§10) |
 
 ## 1. What is confirmed, and what is not
 
@@ -85,15 +85,16 @@ D340's rule (declare the footprint measured at each temperature) is the only gua
 | --- | --- | --- | --- |
 | 0 | Nothing: D340's rule | Free and exact | The failure it guards against is the confirmed one: an edit forgotten, and the expansion is gone |
 | **1** | **The preparation's own rows, beside the sourced area in the geometry's per-species entry (recommended)** | One source per entry; the domain is the rows; no derived number is typed. Two rows are FR-56's formula, with α = (a₂/a₁ − 1)/(T₂ − T₁) | Constant temperature per run |
-| 2 | A typed α with its reference and range (FR-56's words) | Compact. Fits a source that reports α | Neither source is known to. Three typed numbers can come from two preparations; a *derived* α and a *reported* one look the same |
+| 2 | A typed α with its reference and range (FR-56's words) | Compact. Fits a source that reports α | Neither source is known to report one. Three typed numbers can come from two preparations, a swapped one is not refused (§7), and a *derived* α looks like a *reported* one |
 | 3 | One factor on the area quantum q | W, the floor and every integer decision unchanged, and no rounding | One factor for the whole membrane. A reader that forms A from the declared q is then wrong. The floor stops being a fixed area (§0.2c rule 5) |
 | 4 | The user declares k(T); the rows only check it | Nothing derived | A check, not a law: one edit per temperature still |
 | 5 | A fitted function | None now | Two temperatures per preparation select nothing |
 | 6 | An elastic membrane, whose rest area is a(T) and tension K_A(A/A₀ − 1) | Warming and cooling a tense vesicle | Replaces the hard cap: its own request. It would take a(T) from this one |
 | 7 | A temperature schedule in the run | The experiment itself | §5 |
 
-**The coefficient's source** is the rows' source, one string per entry, so a coefficient cannot come from another
-preparation than its area. A source that reports only α is declared as two rows, with the provenance saying so.
+**The coefficient's source** is the rows' source, one string per entry, so the area and its slope name one preparation.
+That is a rule of the declaration: the engine compares no text. A source that reports only α is declared as two rows,
+with the provenance saying so.
 
 ## 4. The recommended form
 
@@ -177,7 +178,7 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | --- | --- |
 | `thermal_rows` without `sourced_m2` and `source`; fewer than two rows; rows not rising in T; an area that is not positive; a first row that differs from `sourced_m2` | A coefficient belongs to one source and one area |
 | A world temperature outside the rows' range, or any temperature outside 200 to 400 K | Nothing is measured there. 200 to 400 K is the calcium law's bound, and it catches degrees Celsius typed as kelvin |
-| Where a(T) differs from the reference area: half a quantum above 2% of that change | The rounding would misstate the expansion. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
+| Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
 | k(T) outside 1 to 2²⁰; a step that keeps W at the reference and not at T | Bounds already declared; §6 |
 | `thermal_rows` on a shell; an unknown key | Not a footprint |
 
@@ -192,15 +193,15 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | Derived | A, R, V_sph, σ from the kernel's own expressions at k(T) | As today |
 | Order, spread | None: nothing is stepped or drawn | — |
 
-**Rows** (host only, in `test_assembly_lineages_v2_spec.py`, tier 1):
+**Rows** (host only; A1–A4 in `test_assembly_lineages_v2_spec.py`, tier 1; A5 in the lumen file, tier 2):
 
 | Row | Checks |
 | --- | --- |
 | A1 | The parse, the round trip, and each refusal above |
 | A2 | Twins, leaf by leaf over layout, tables and structure: no rows; equal areas; T at the first row; rows at T against a world that declares k(T) directly |
-| A3 | Each source's two rows at its own temperatures: 643 → 673 and 604 → 705 quanta at q = 0.1 Å². The deviation from the source's value is recorded beside its ±, which never judges |
-| A4 | Each source's coefficient on the other's anchor: 632 against 705, 751 against 673. Controls, judged on the integers |
-| A5 | A, R and V_sph at k(T) against the closed form of a(T); σ with the temperature moved and the area moved, one at a time |
+| A3 | Each source's two rows at its own temperatures: 643 → 673 and 604 → 705 quanta at q = 0.1 Å², and 658 and 665 at 40 °C. The deviation from the source's value is recorded beside its ±, which never judges |
+| A4 | Two preparations at one temperature: the scattering rows give 670 at 48 °C against the NMR's own 705, and the NMR rows 614 at 30 °C against the scattering's own 643. A control that they are different declarations |
+| A5 | A, R and V_sph at k(T) against the closed form of a(T); σ with the temperature moved and the area moved, one at a time (the lumen file, host arithmetic) |
 | A6 | A resumed world at another temperature, which `MAY_DIFFER` refuses (a row in the checkpoint file, at no cost in worlds) |
 
 **A3 is an identity.** A line through two points reproduces both, so it tests the code and the declaration, not the
@@ -208,29 +209,36 @@ physics.
 
 **Plants:**
 
-| Plant | Ledger | Caught by |
-| --- | --- | --- |
-| The sign of the slope | Silent | A3: 613 quanta, not 673 |
-| T in °C with the rows in K | Silent | A3: 263 quanta, and the range check. With both in °C the line is unchanged, so only the 200 to 400 K bound sees it |
-| Another lipid's rows: a synthetic second species, swapped | Silent | A4: on the integers. A 2σ band would pass it: one swap misses by 1.7 of its source's errors (63.2 against 70.5 ± 4.2), the other by 6.0 |
-| One reader left on the reference k: in `place_quanta`, the lumen term or `step_quanta` | Silent: the extents cancel in the pair rule, and F's copy is the ledger's own | A2's fourth twin |
-| k moved in mid-run, at fixed counts | 2.43 k_BT in a tense state; nothing in a floppy one | No key exists; a resume refuses; a host row shows both, so the ledger's blind spot is on record |
-| A quantum too coarse | Silent | A1: 6 → 7 refused |
+| Plant | Kind | Ledger | Caught by |
+| --- | --- | --- | --- |
+| Another species' rows in an entry; rows or a world in °C; rows that do not rise; one row; no sourced area; a quantum of 10⁻¹⁹ m² | Declaration | — | A1, each refused by name |
+| A whole entry of another lipid, consistent in itself | Declaration | Silent | Nothing in the engine. Only A3's expected integers would move: the `source` string is its one identity (§9) |
+| The slope's sign, in the interpolation | Code | Silent | A3: 613 for 673 |
+| T in °C in the interpolation, after the range check | Code | Silent | A3: 263 for 673. With rows and world both in °C the line is unchanged, so only the 200 to 400 K bound sees it |
+| One reader left on the reference k: in `place_quanta`, the lumen term or `step_quanta` | Code | Silent: the extents cancel in the pair rule, and F's copy is the ledger's own | A2's fourth twin |
+| k moved in mid-run, at fixed counts | Code | 2.43 k_BT in a tense state; nothing in a floppy one | No key exists; a resume refuses; a host row shows both, so the ledger's blind spot is on record |
+
+**Under a typed α (Q2 (b)) a swapped coefficient is not refused.** The scattering α on the NMR's anchor gives 632
+against 705, and the NMR's on the scattering's 751 against 673. The first is 1.7 of its source's errors away and would
+pass a 2σ band. So the plants are judged on integers, and no band is an acceptance.
 
 ## 8. Cost (D224) and a registered comparison
 
-- About 2 s of host rows in an existing tier-1 file (2.3 s now; the fast cap is 20 s). Reason: the claims are about
-  arrays and refusals, and the equal leaves imply equal runs. No world is compiled.
+- About 2 s of host rows (an estimate; 22 parses and layouts took 0.54 s on an idle CPU): A1–A4 in a tier-1 file (2.3 s
+  now; its fast cap is 20 s) and A5 in the lumen file (42 s now). Reason: the claims are about arrays and refusals, and
+  equal leaves imply equal runs. No world is compiled.
 - **A registered comparison is not recommended.** A2 is an identity of arrays and A3 one of arithmetic, so a
   registration would recompute them. Nor does it settle the form: both preparations have two rows on main.
-- **The one real test is a third temperature of one preparation,** if a paper has rows nobody has opened. That belongs
-  to another author, sealed, through Lean: anchors declared first, criterion second (0.5 to 0.75 agent-day).
+- **The one real test is a third temperature of one preparation.** Under "refuse outside the rows" it must be an
+  interior one, so the outer rows are the anchors, or Q4 (b) is chosen. Whether Lean's lane has read other POPC rows of
+  either table is not known here: ask through the user. A sealed test is another author's (0.5 to 0.75 agent-day).
 
 ## 9. Not claimed
 
 - The size of POPC's expansion, or that it is linear; that the preparations agree; any other lipid, mixture, leaflet,
   pressure or solution. The areas of a mixture are added, which is untested with temperature.
-- A phase transition, or anything outside the rows; the membrane's thickness or volume.
+- That a row belongs to the species: the engine reads an area, and no identity is compared. A phase transition, or
+  anything outside the rows; the membrane's thickness or volume.
 - σ_max, the line tension, bending moduli, rates or potentials at another temperature: each is declared there.
 - An elastic response or a heat of expansion. Kwok and Evans relate them, (∂σ/∂T)_A = −K_A α (abstract), but the model
   has no K_A.
@@ -243,7 +251,8 @@ physics.
    - (c) Wait, and design it with a temperature schedule. 3 to 5 agent-days more (S), and nothing is reproduced until
      then.
    - **Recommended: (a).** D351's records say FR-56 matters once an assembly world runs a temperature schedule, and (b)
-     answers D344's test. But only (a) stops the silent failure, and it costs little.
+     answers D344's test. But (a) is the one that stops the silent failure, for the worlds that declare rows. A world
+     without them still gives 1.000 and is carried by D340's rule, with nothing in its record. It costs little.
 2. **What is declared?** (a) the preparation's rows (recommended); (b) a typed α with its reference and range, marked
    `reported` or `derived` (FR-56's words); (c) both.
 3. **Where does it live?** (a) an optional key in `bilayer_geometry@1`'s entry (recommended: no ID); (b) a registered
@@ -269,8 +278,12 @@ and landing 0.25. **In all: 1 agent-day.** It lands after the rename, which also
   and for methods only. Kwok and Evans 1981 was read as an abstract by the same tool. Searches and the ORNL and OSTI
   records gave bibliographic and abstract facts only.
 - **No further temperature of either paper was opened.** All numbers above were known before this note.
-- **Probe** (`/mnt/workspaces/Cells/fr56-design-20261125/`, `probe_host.py` and `probe_extra.py`, with logs), host only,
-  on CPU 23 when it was idle, against this worktree at 76a498ae. A: the two temperatures on main. B: §4's form emulated
-  by patching the geometry's parser in the probe's own process, with the twins and the additive pairs. C: §1's
-  arithmetic. D: the plants. No program was compiled and no world run. D's coarse-quantum line prints the label "lost";
-  its numbers, 6 → 7, are what §7 uses.
+- **Probes,** in `/mnt/workspaces/Cells/fr56-design-20261125/` (scripts and logs), host only, on CPU 23 when it was
+  idle, from this worktree at 76a498ae. No program was compiled and no world run.
+  - `probe_host`: A, two temperatures on main (structure, layout, tables). B, a typed-α form patched into the parser,
+    with the additive pairs. C, §1's arithmetic. D, the typed-α plants and the mid-run change. Its coarse-quantum line
+    prints the label "lost"; its numbers, 6 → 7, are what §7 uses.
+  - `probe_rows`: §4's rows form patched into the parser. The four twins compare structure, layout and tables leaf by
+    leaf (all equal), and the refusals, the round trip and the cross rows follow. `probe_extra` adds the closed-form
+    numbers of §6.
+- **Locks:** one `flock -n` test of the timed lock during orientation held it for an instant; none was taken otherwise.
