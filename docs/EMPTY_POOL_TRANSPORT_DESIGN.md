@@ -22,10 +22,10 @@ only with no operator in version 1 (§6).
 | **What fails today** | Not the flux. The constant-field flux is linear in the row's amount, and the Na/K cycle's rate has a finite limit at an empty row. What fails is every logarithm of the row: the affinity, the heat rates, the energy ledger's anchored term, the reservoir-work terms and the face weights (§1.2) |
 | **Why a trace does not answer it** | A start at a trace is refused at row 1 by the energy check: at 10⁻¹⁵ mM the residual is 374 times its bound (ARS, 1 ms), and still 2.1 times at 10⁻⁶ mM. The heat is booked from a rate that diverges as ln(1/t) |
 | **The rate at zero** | The law read by its two one-way rates, each finite at the empty row: the one-sided limit, with no trace and no floor (§3.1, §4.1). The parity law stays as it is; a new law ID has the closed domain |
-| **The heat** | Each mover books its exact share of the step's free-energy change, from divided-difference potentials and the step's mean patch voltage: `exact_free_energy_heat@1` for charged rows, seam D's branch X, at every step. On the engine's own rows it closes the ledger within 3.3 eps of the flows (§4.2) |
+| **The heat** | Each mover books its exact share of the step's free-energy change, from divided-difference potentials and the step's mean patch voltage: `exact_free_energy_heat@1` for charged rows, seam D's branch X, at every step. On the engine's own rows, with and without a held bath, it closes the ledger within 3.3 eps of the flows (§4.2) |
 | **E2's rule does not carry over** | FR-47 closes the first step's heat by remainder and then integrates. At a fixed step that is first order in h, and rows 2 to 6 stand at 0.5 to 1.5 times the energy bound, so a coarse step is refused (§4.2) |
 | **Order to expect** | Amounts, voltage, work and total heat at the scheme's order, at a fixed time. Each mover's own heat at h² ln(1/h). The first step's heat per ion grows as ln(1/h), which is physics, not error (§3.2) |
-| **General** | A row-level declaration, a static rule that admits a law at an empty row, and a heat booking picked per mover class. Nothing names potassium (D136, D142, D144) |
+| **General** | A row-level declaration, a static rule that admits a law at an empty row, and a heat booking picked per mover class. The mechanism names no species (D136, D142, D144) |
 | **Two landings** | First the exact charged booking, which already lets a trace start run. Then the true zero. Either can be the end (Q2) |
 | **Held zero bath** | Stays refused. §7 states the physics it would need |
 | **Evidence** | With the exact booking the energy ledger closes by construction, so only an independent reference tests work and heat: a small registered comparison (§9, Q4) |
@@ -120,20 +120,31 @@ out:
 
 **The static rule.** A mover may touch an empty row only if its law gives both one-way rates, each with a finite
 one-sided value and slope in that row's amount at 0, the other rows positive.
-- **A factored cycle** has J⁻ ∝ Π c_r^(H_r + ν_r), with H_r the sum of the Hill numbers on row r and ν_r its count
-  per cycle (negative where a forward cycle takes it). It needs H_r ≥ |ν_r|.
-  - H_r = |ν_r| gives a finite reverse rate at 0 (Na/K: 3 and 3, 2 and 2, ATP 1 and 1). H_r > |ν_r| gives 0.
-  - H_r < |ν_r| makes J⁻ diverge as c^(H_r − |ν_r|), so the law is refused at that row, by name.
-- **A diagram cycle's** two rates are polynomials over a positive sum, so they have the limit. **A net-flow cycle**
-  has no one-way rates and is refused, as FR-50 and FR-42 refuse it.
+- **A factored cycle** has J⁺ ∝ Π c_r^H_r and J⁻ ∝ Π c_r^(H_r + ν_r), with H_r the sum of the Hill numbers on row r
+  and ν_r its count per cycle (negative where a forward cycle takes it). It needs H_r + ν_r ≥ 0 at every row.
+  - At a row the forward cycle produces (ν_r > 0), that always holds, and J⁻ is 0 there.
+  - At a row it consumes, H_r = |ν_r| gives a finite reverse rate at 0 (Na/K: Na_i 3 and 3, K_o 2 and 2, ATP 1 and
+    1), and H_r > |ν_r| gives 0. H_r < |ν_r| makes J⁻ diverge as c^(H_r − |ν_r|): refused at that row, by name.
+- **A diagram cycle's** two rates are polynomials over a positive sum, so they have the limit. **A law that gives a
+  net rate only** (a net-flow cycle, a linear driving force) has no one-way rates and is refused by name, as FR-50
+  and FR-42 refuse it.
+
+**What a law declares, and where the rule is read.** The new Na/K law carries its `CycleForm` (`CycleLaw.cycle`, data
+the template already has), so its Hill numbers and counts are read, not derived by hand, and the cycle kind would run
+the same form (Q3 b). A route law is listed in the host's table beside `OWN_HEAT_BOOKINGS` (`inner_laws.py:84`), by law
+ID and the rows it admits. @3's `check_definition` reads both through `moved_nodes`. A host test takes each admitted
+row's one-sided limit in decimal. No field joins the law template in version 1, so the declarations manifest keeps its
+format.
 
 | Law | Its rate as c → 0 | At an empty row |
 | --- | --- | --- |
 | `constant_field@1`: patches and every channel population | J = A P m (c_i B(−x) − c_o B(x)): linear | Admitted |
 | The Na/K cycle | Rational in each row, as above | Admitted, by the new law (§4.1) |
 | `ca_atp_mass_action_positive@1` and the cycle kind's factored and diagram laws | By the static rule | Later (Q3) |
+| Mass-action reactions (`local_species_reactions@1`) | Polynomial: both one-way rates | Never met: neutral species only, and an operator |
+| The cycle kind's monomial form | S is a product of real powers: the same test on the row's total exponents | Later (Q3) |
 | `logmean_electrodiffusion@1`, an ion | (c_a − c_b) plus L(c_a, c_b)·zFΔφ/RT: continuous, but the slope of L diverges at 0 wherever Δφ ≠ 0, so the order drops | Refused |
-| `inward_rectifier_linear_driving_force@1` | I ∝ c_o^(1/2 + RT/(F s)) ln c_o: 0 at 0, and an exponent below 1 is not Lipschitz | Refused |
+| `inward_rectifier_linear_driving_force@1` | A net rate only. I ∝ c_o^(1/2 + RT/(F s)) ln c_o → 0, and for s above about 53 mV (37 °C) its slope diverges | Refused |
 | `k_anion_symport_mass_action@1` | Polynomial, but its heat is a trapezoid of powers, singular at 0 | Refused |
 | A block on the reversal reference (FR-51), and FR-64's reversal shift | E of the row's ion goes to ±∞ | Refused |
 
@@ -163,8 +174,9 @@ one-sided value and slope in that row's amount at 0, the other rows positive.
 | D. A trace | No law change | §4.3 |
 
 - **The law** (S, the name): `nak_atp_mass_action_nonnegative@1`, on @3's pump, with the same parameters,
-  stoichiometry and held fuel. It gives J⁺ and J⁻. Its domain is each of the four ion rows ≥ 0 and the pools,
-  constants, temperature and voltage as today's; \|a\| ≤ 80 goes, since no affinity enters the rate.
+  stoichiometry and held fuel. It gives J⁺ and J⁻. Its domain is each of the four ion rows ≥ 0 (the rule holds at all
+  four) and the pools, constants, temperature and voltage as today's; \|a\| ≤ 80 goes, since no affinity enters the
+  rate.
 - **Its identity with the parity law** is a row on random positive states: |J_parity − (J⁺ − J⁻)| against a bound
   derived from the parity law's log sum. In probe A the largest was 169 eps (J⁺ + J⁻), the parity law's own log
   rounding. Near stall the difference loses the parity law's expm1 precision: an error of a few eps of J⁺, which
@@ -190,7 +202,8 @@ Desk (probe C, pump only, 8 s, ARS(2,2,2), error over the total heat; S):
   control, so it resolves the logarithm's tail. @3's fixed step does not, and the tail is what makes B first order.
 - **On the engine's own rows** (probe D: trace starts from 10⁻⁶ to 10⁻¹⁵ mM, pump alone and with leaks, 1 ms and
   0.125 s), the shares of §5.2 recomputed from the saved states close @3's energy ledger within 3.3 eps of the
-  flows. Today's booked heat there is up to 42% short. Every share was positive.
+  flows. Today's booked heat there is up to 42% short. Every share was positive. A cell that also faces a held bath,
+  through a Cl route and K and Na leak populations, closes within 2.4 eps (probe F; one bath, at 0 V).
 - **What it does not test.** The ledger becomes an identity for those rows (D280 said so for faces), so it no longer
   tests work or heat. §9's references do.
 
@@ -241,21 +254,26 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
 
 - **One share per mover.** The shares at a row sum to its exact change, so the ledger closes to rounding. A cycle
   books the same affinity at its own count, so fuel work is cycles × drive, as now.
-- **Held baths.** A patch to a held bath is booked with the bath's own potential, and has its row in landing 1:
-  D280's development check closed at 8.9 × 10⁻¹⁶ of the flows. A scheduled bath (FR-10) is refused.
+- **Held baths.** A patch to a held bath is booked with the bath's own potential, RT ln c_b + z F φ_b. Probe F is the
+  evidence, at φ_b = 0; a nonzero φ_b is this note's derivation (S) and has its row in landing 1, which depends on it,
+  since most pump worlds on main face held baths. A scheduled bath (FR-10) is refused.
 - **The picks** are `heat_bookings: {"membranes": …, "channels": …, "pumps": …}` (and `calcium_pumps`), each
   `exact_free_energy_heat@1`: no new booking ID. A row that a tableau mover also moves is refused, as D280 rules for
   faces. A listed row's movers must all be under it.
 - **The sign.** A share below −16 eps of its terms refuses the step, with no clamp (INNER_MODEL_V4 §7.5), **except**
-  for a mover that reverses within the step, that is, whose rates at the start, the stage and the end do not share
-  one sign. It books the trapezoid of its two end powers, which is never negative, and the ledger carries that
-  difference.
+  that of a mover that reverses within the step: one whose rates at the start, the stage and the end do not share
+  one sign. A reversing mover's share below its floor books the trapezoid of its two end powers instead, which is
+  never negative.
+  - **The difference is recorded,** never hidden: a cumulative level [patch], present only where the booking is
+    picked, holds each step's trapezoid less its share. The raw-sum check is on the shares, before this, so it holds
+    at every step. Where every mover in the world books exactly, the energy ledger then equals the recorded excess to
+    rounding (S), and the check's own truncation bound (2 × 10⁻⁸ pJ + 2 × 10⁻³ of the flows) holds it.
   - **Why.** At a reversal the applied cycles and the mean affinity can disagree in sign. In probe E's world, when
-    the pump's stall fell inside a step, up to 1.5% of the step's phases gave it a share of down to −8 × 10⁻¹⁰ pJ
-    (4% with a pump 100 times larger), against 2 × 10⁻² pJ an ordinary step, at h = 0.2 s; 1.0% at 0.1 s; none at
-    0.05 s and below. Refusing would stop a run by the phase of its step. D152 met the same case at its mixed nodes
-    and sent the route to its stage quadrature; ARS's negative weight rules that out here, so seam D's trapezoid
-    takes its place. It needs the lead's ruling (L1).
+    the pump's stall fell inside a step, 1.5% of the step's phases gave it a share of down to −8 × 10⁻¹⁰ pJ at h =
+    0.2 s, against 2 × 10⁻² pJ an ordinary step, and none at 0.05 s and below. With a pump 100 times larger 3.5% did
+    at 0.05 s and 3% at 0.025 s: the case persists as the step is refined. Refusing would stop a run by the phase of
+    its step. D152 met it at its mixed nodes and sent the route to its stage quadrature; ARS's negative weight rules
+    that out here, so seam D's trapezoid takes its place. It needs the lead's ruling (L1).
   - A mover that reverses in a step that starts at an empty row it moves is refused: its start power is unbounded.
 - **Floor and raw sum** as D280's, with its factor.
 
@@ -267,8 +285,8 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
   `energy_balance_pJ_s`. They are saved as NaN and named in the summary. The run view's JSON admits no NaN
   (`run_view.py:1901`), and the builder settles its form. Every amount, flux, current, voltage and integrated energy
   is defined at row 0.
-- **X2** (`step_doubled_energy@1`, required of registered runs) applies unchanged: the booking closes to rounding,
-  so no step is counted, except one in which a mover reverses.
+- **X2** (`step_doubled_energy@1`, required of registered runs) applies unchanged. The booking closes to rounding, so
+  only a step with a recorded excess is counted, as X2 counts any step (its held cap allows up to 8, or 2%).
 
 ## 6. Composition and restart
 
@@ -276,15 +294,16 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
 | --- | --- | --- |
 | Changing volume (water, lumens) | Refused | Water already admits zeros (§1.3) and its ledger reads totals only. The shares would read the view's volume, which the composite passes to @3's step (S), and one row showing closure. First widening |
 | FR-1's compartments | Refused | A lumen is an outside node with one patch: the natural next consumer. The operator's admission list and one row |
-| Labels (FR-42) | Nothing to do. A pump's rows cannot be labelled (`species_labels.py:595`), and a label's own zero start is exact already | — |
+| Labels (FR-42) | Refused, as every operator | A pump's rows cannot be labelled (`species_labels.py:595`), and a label's own zero start is exact already: nothing on the label's side |
 | FR-50's one-way records | None on @3's pump | The new law's J± are what such a record would read |
 | Washes, the router | Refused. `wash_schedule.py:525` requires `after > 0` for every species of a washed node, so an ion row at 0 refuses the event, though the wash leaves ions bit for bit (`same_as_compartment`) | `after ≥ 0` at listed rows, there and in the router's run-time rule. Ions are not washed, so a wash never empties one |
 | FR-57's record | A different object (§2) | — |
 | FR-47's E2 | Another engine, the same shape: a regular form (J = J⁺ − J⁻), an identity check against the positive law, a rule below zero, a rule for the heat. Two differences: E2 admits only first-order places, because its means must equal the ensemble's, which @3 does not claim; and E2 retries a step, where @3's fixed step refuses | — |
 | Junctions, faces, kinds, other operators, N2, RK4 | Refused at any node of a patch that touches the row; kinds and operators world-wide | Each widening with its own row. RK4 refuses every booking option already (`surface_pump_v3_spec.py:673`) |
 
-**Restart.** The state is increments on a zero anchor, with nothing added. A cut at row 0, or one step later,
-resumes bit for bit. The rows are a cut at row 0, at row 1 and mid-run.
+**Restart.** The empty row adds no state: it is increments on a zero anchor, and the booking's recorded excess is a
+cumulative record like any other. A cut at row 0, or one step later, resumes bit for bit. The rows are a cut at row 0,
+at row 1 and mid-run.
 
 ## 7. Holding a reservoir at zero activity (the documentation FR-59 asks for)
 
@@ -311,7 +330,8 @@ rows that is not; a junction, face, forms face or declared kind at a node of a p
 composite operator; RK4 and N2; a law other than the admitted ones; dt·L > 1 at the declared state.
 
 **At run time** (the step is refused and fails closed): a negative or non-finite amount at any stage; a share below
-its floor; a raw sum that misses; a mover that reverses in a step starting at an empty row it moves.
+its floor for a mover that does not reverse in the step; a raw sum of the shares that misses; a mover that reverses in
+a step starting at an empty row it moves.
 
 **Domains:** an ideal, dilute, well-mixed compartment at fixed volume; a finite node, cell or outside, with a listed
 ion; the continuum, so nothing is claimed below about 10² ions (§10).
@@ -323,9 +343,9 @@ nor an order readout by rounding (FR-38's amendment 3, D354). Tolerances are der
 
 | Class | Readouts | Judged by |
 | --- | --- | --- |
-| **Exact (rounding bound)** | The initial current and cycle rate at K_o = 0; 3 Na : 2 K; the material ledgers; plate charge against cycles; the energy ledger on every row; restart | The current: (\|ln Λ\| + 16) u, from the closed form's operations. The ledgers: @3's own, 2.5 eps k of the increments (`LEDGER_STEP_ROUNDING`). Energy: D280's raw-sum bound |
+| **Exact (rounding bound)** | The initial current and cycle rate at K_o = 0; 3 Na : 2 K; the material ledgers; plate charge against cycles; the raw sum of the shares on every step, and the energy ledger less the recorded excess on every row (the excess is exactly 0 in arm 1); restart | The current: (\|ln Λ\| + 16) u, from the closed form's operations. The ledgers: @3's own, 2.5 eps k of the increments (`LEDGER_STEP_ROUNDING`). Energy: D280's raw-sum bound |
 | **Order window** | K gain, voltage, cycles, fuel work, total heat at fixed times | ARS(2,2,2): ratio in [3.6, 4.4] at the finest pair, and the error ≤ 3 est + e_round. Euler (near 2) in test rows only, since X2 is for ARS(2,2,2) |
-| **Reported** | Each mover's heat where several move the row: h² ln(1/h), ratio 3.3 to 3.6 in probe C | Reported, not judged |
+| **Reported** | Each mover's heat where several move the row: h² ln(1/h), ratio 3.3 to 3.6 in probe C. The recorded excess in arm 2: each such step's trapezoid less its negative share | Reported, not judged |
 
 **The acceptance worlds** (S; the registration re-chooses the inputs). One cell and one finite pool, 1 pL each, the
 pool the gauge, one patch of 1000 µm² and 10 pF at −50 mV, the Na/K cycle at the fixture's constants
@@ -435,8 +455,9 @@ law (`CHARGED_TRACE_SPECIES_DESIGN` §11) and N2's implicit heat are later widen
 
 **For the lead:**
 
-- **L1.** A mover that reverses within a step books the trapezoid (§5.2), against refusing the step (D280's rule).
-  Recommended: the trapezoid, as D152 does.
+- **L1.** A reversing mover whose share falls below its floor: (a) refuse the step (D280's rule); (b) the trapezoid,
+  for every reversing mover (D152's sign test, with the trapezoid in place of its stage quadrature); (c) the
+  trapezoid only there, with the difference recorded (§5.2). Recommended: (c).
 - **L2.** The law's name and provenance (§11), and whether the parity law stays unretired (recommended).
 - **L3.** Version 1's composite scope: no operator (recommended), or FR-1's compartments now.
 - **L4.** An explicit `initially_empty` key (recommended), or a declared amount of 0 alone, which would make a
@@ -456,3 +477,4 @@ folder.
 | C `probe_c_desk` | A desk prototype with no engine import: orders of amounts and heat under each booking, against a 50-digit quadrature and DOP853 |
 | D `probe_d_checks` | The shares recomputed on the engine's own rows; the trace ladder; the plants |
 | E `probe_e_reversal` | The shares' sign where the pump reverses inside a step |
+| F `probe_f_bath` | Probe D's check with a held bath, a passive Cl route and two leak populations |
