@@ -31,9 +31,9 @@ scratch drivers. None is a registered result.
 | **Detailed balance** | The one builder remakes every copy of a potential at the change, the crossing draw is discarded, and the pair rule is checked before the run at every declared value (§4) |
 | **Scope of version 1** | Exact events, in a single lineage and in a population, in a world without a geometry or in a prescribed shell. Restart where checkpoints exist: populations |
 | **What the request's example cannot see** | Its mean works are the same if the change acts on the wrong state, and its net work equals its heat. So the acceptance adds an unequal pair, the counts and a per-lane check (§7) |
-| **One carrier** | The request's heat, 0.27465, holds for one carrier, or one per assembly. With N in one pool, F's ln n! enters the heat (§3) |
-| **The spread class** | `agreement.py`'s spread z is degenerate for one carrier at p = ½. The counts take an exact binomial band (§6) |
-| **Cost** | About 45 s of tier 2 (S). No registered comparison recommended. 2.5 to 3 agent-days. Five questions (§11) |
+| **One carrier** | The request's heat, 0.27465, holds for one carrier, or one per assembly. With N in one pool, F's ln n! enters the heat (§3). A reading FR-60's first reading does not state |
+| **The spread class** | `agreement.py`'s spread z is degenerate for one carrier at p = ½. The counts take an exact binomial band instead (§6): a departure from FR-60's first reading |
+| **Cost** | About 55 s of tier 2 (S). No registered comparison recommended. 2.5 to 3 agent-days. Five questions (§11) |
 
 ## 1. What the request asks, and what is booked today
 
@@ -52,7 +52,7 @@ named payer.
 | The rate equations | The same operators | F_cont(n_t) − F_cont(n_0) = W − Q − S, to the integrator's tolerance |
 | FR-48's lumen potential, and a held species' concentration | Nothing: one value per world | The difference per crossing, through F; reservoir work per event |
 | Composite: bath schedule, wash, current injection, insertion | A bath's composition, a node's liquid, a charge, a capacitance at fixed charge | The dose's free energy, as a record. The sample's and the buffer's F, with the mixing heat. The source's work. The capacitor's fall as heat, with the baths' plate work |
-| Composite: every availability, multiplier and pH condition | Rates only; a passive one's two directions alike | Nothing, and nothing is owed: no equilibrium moves |
+| Composite: availabilities and multipliers, and the pH condition (a factor on a route that has no state) | Rates only; a passive one's two directions alike | Nothing, and nothing is owed: no equilibrium moves |
 | `apical_vertex_mechanics@1` | Line tension, contractility, elasticity, preferred area | **W += E(x; new) − E(x; old) at the held positions** |
 
 **Why no level change books its work:**
@@ -170,28 +170,30 @@ stays refused (Q2).
 **The deterministic representation** refuses the kind by name in version 1: one carrier is below its envelope, and its
 program closes over the arrays' values. Its linear work would be exact at the change, and its heat to its tolerance.
 
-**One table of schedule kinds** (D142). Six modules name the kinds one by one, and two stop dispatchers end in the shear
-branch, where a new kind would crash instead of being refused (`population._shear_stop`, `rate_equations.stop_events`).
-The build puts the kinds in one table (parse, to_dict, apply, stands alone), and today's four move without a change of
-value.
+**One table of schedule kinds** (D142). Six modules name the kinds one by one. The three places that apply a stop end in
+the shear, where a new kind would crash instead of being refused: `population._shear_stop`,
+`rate_equations.stop_events`, and the single lineage's `_shear`, where every stop is one. The build puts the kinds in
+one table (parse, to_dict, apply, stands alone), and today's four move without a change of value.
 
 ## 5. Refusals and domains
 
 | Refused | Where and why |
 | --- | --- |
-| A held, unknown or repeated place; a value that is not a finite number; a number of sets other than the number of times | Parse. A held place has no count, and moving it would change its reservoir's work |
+| A held or unknown place; a value that is not a finite number; a number of sets other than the number of times | Parse. A held place has no count, and moving it would change its reservoir's work |
 | A step whose Σ ν u leaves ±80 k_BT at any declared set | Parse. The family's event domain (§2.1), applied to the change's own part |
 | Times not positive, not strictly increasing, or beyond the horizon | Parse. A change beyond the horizon would silently never happen (D339's count) |
 | A second schedule of the kind | Parse. One schedule holds the whole set, so two could disagree about a place |
 | A time that another stop shares | Parse, or the run's start for a drawn time, as for a replacement |
-| `cells.rate_equations@1`; a bilayer geometry, a hazard, a tension hold, shear or size division beside it | Parse, by name, until a qualification covers it (Q4). Lysis, division and the pore clock read F, and need the segment's arrays |
+| `cells.rate_equations@1`; a bilayer geometry, a hazard, a tension hold, shear or size division, or a serial transfer beside it | Parse, by name, until a row or a qualification covers it (Q4). Lysis, division and the pore clock read F, and need the segment's arrays |
 | A ramp, a rate of change, or a set that follows the state | No such key. Times and values are declared, so there is no feedback |
 
-**Admitted:** a change of size zero (it books +0.0 and only redraws the crossing wait, which makes a paired control); a
-change at the horizon, as every stop's (§0.2d item 10.1); `trace`, `uniforms` and `diagnostic`.
+**Admitted:** a replacement or a withdrawal at another time; a change of size zero (it books +0.0 and only redraws the
+crossing wait, which makes a paired control); a change at the horizon, as every stop's (§0.2d item 10.1); `trace`,
+`uniforms` and `diagnostic`.
 
 **Unchanged** (D148): a world without the kind keeps its programs, arrays, records and fingerprint. A world with it runs
-the same compiled program, since only values change.
+the same compiled program, since only values change. The refusal of an unknown kind gains this one; no test or record
+pins that text (a search of the tree).
 
 ## 6. Readouts and their classes
 
@@ -199,7 +201,8 @@ the same compiled program, since only values change.
 - `external_potential_kT` [row, place], and `schedule_work_kT` [row, schedule], which populations already have;
 - a row of kind `potential_change` after each change;
 - run.json's `potential_changes`: each change's time, schedule, event index, two sets, counts by place, W, and F before
-  and after. In a population, `cells.relations@2` gains the event and its payer.
+  and after. In a single lineage, run.json's draw text becomes the scheduled one. In a population, `cells.relations@2`
+  gains the event and its payer.
 
 An observation at a change's time sees the state after it. Below, η = 2⁻⁵³.
 
@@ -207,19 +210,27 @@ An observation at a change's time sees the state after it. Below, η = 2⁻⁵³
 | --- | --- | --- |
 | Exact, by bits | Counts, keys, supply, heat and reservoir work across a change. The changes' number, order, kind, times and sets against the definition (D339). In a frozen segment, two opposite works that sum to 0.0, with Q = 0.0. A segment's arrays against the world declared at it. A resumed run against the uninterrupted one | Equal |
 | Derived | W against Σ n Δu from the saved counts | Within 3η Σ\|n Δu\|: a difference, a product and a sum. Equal bits at one place with one end at 0 |
-| Derived | F after less F before, against W | Within 2(P + 3)η Σ\|terms\| over F's terms at P places. Probe 2 read 1.0e-9 against 4.6e-8 |
+| Derived | F after less F before, against W | Within 2(P + 3)η Σ\|terms\| over F's terms at P places (S). Probe 2 read 1.0e-9 against 4.6e-8 |
 | Derived | The closure at each row | The engine's check stays the ledger's declared 1e-10. The rows' own claim is E events, each within 2(c + 2 + \|ln a\|)η, with c η the rounding of the log sum, which the build derives. Probe 3's largest was 0.77 E η |
 | Spread | How many lanes hold their carrier in B at a change | An exact binomial band |
 | Order window | None | Nothing is stepped. A staircase that stands for a ramp would carry one, and is not claimed |
 
 **Why not the spread z.** For one carrier, s² is a function of the mean. At p = ½, where the fourth moment is σ⁴, its z
 is not near normal: over 200,000 honest ensembles of 128 it passes 6 in 0.19% and 4.5 in 0.58%, against 0 and 0.005% at
-8 carriers or more (probe 1). The works are u n_B, so the request's ensemble means are the counts', and `agreement.py`
-gains one function for the band.
+8 carriers or more (probe 1). The works are u n_B, so the request's ensemble means are the counts'. The band gets a
+small module of its own: `agreement.py` is byte-identical to FR-47's registered tag, and that frozen judge imports it.
 
-**The size.** The weakest plant the lanes must catch is the kept draw in T (§7): 0.479 of the lanes in B, against 0.342.
-With 1,536 lanes, a two-sided failure band of 1e-9 misses it with probability 7e-7 (probe 4). R and U need far fewer:
-at 512 lanes each plant of §7 that they must see escapes with at most 1e-13.
+**The size and the bands.** The weakest plant the lanes must catch is the kept draw in T (§7): 0.479 of the lanes in B,
+against 0.342. Each band is the largest central one with at most half its level in either tail. A row asserts the pass
+band, level 1e-5, and a plant must land outside the fail band, level 1e-9. With 1,536 lanes T's plant escapes with
+probability 7e-7 (probe 4). R and U need far fewer: at 512 lanes each plant of §7 that they must see escapes with at
+most 1e-13. The seeds are fixed in the tests, so a level is a prior over their choice, as in FR-35's note.
+
+| Lanes in B (pass; outside this, a plant) | t₁ | t₂ |
+| --- | --- | --- |
+| R, 512 | 206–306; 187–325 | 86–173; 72–190 |
+| U, 512 | 125–219; 108–237 | 41–110; 30–125 |
+| T, 1,536 | 682–854; 649–887 | 444–608; 414–641 |
 
 ## 7. Acceptance
 
@@ -240,8 +251,8 @@ changes is (d + u)(n_B(t₁) − n_B(t₂)). With u = ln 3, means in k_BT:
 - R and T have one W₁ law, so they take different seeds, or count as one piece of evidence.
 - **It is feasible as designed** (probe 8: form 2 emulated, main's compiled kernel unchanged, 2,560 lanes at development
   seeds). In B at t₁ and t₂: 270 and 142 of 512 in R, 184 and 76 of 512 in U, 761 and 525 of 1,536 in T, all inside
-  their pass bands. At each change |ΔF − W| ≤ 2.2e-16. In R and T net − Q is 0.0 in every lane; in U it reaches ln 2, the
-  state's ΔF. No program was compiled beyond the undeclared world's.
+  their pass bands. At each change |ΔF − W| ≤ 2.2e-16. In R and T net − Q is 0.0 in every lane; in U it reaches ln 2,
+  the state's ΔF. The change compiled no program; only a new lane count did.
 
 **The rows:**
 
@@ -253,8 +264,8 @@ changes is (d + u)(n_B(t₁) − n_B(t₂)). With u = ln 3, means in k_BT:
 | H4. The schedule check (host) | A reader in `validation/` compares a saved run's changes with its definition: count, order, kind, time and set. Controls: one relabelled, both late, one extra at the end, one missing, two swapped |
 | C1. One carrier (lanes) | R, T and U, with half the founders in each state (U relaxes before t₁). In every lane: both changes keep every count; the works are Σ n Δu at the counts replayed from the trace to the declared time; F after less F before; the closure; net = Q in R and T. Over the lanes: the bands at t₁ and t₂ |
 | C2. Frozen | The conversion needs a catalyst that is absent, so both its rates are exactly 0.0. Several carriers, two changes: the works sum to 0.0, Q is 0.0, and no event fires |
-| K1. A shell population | Two slots and several carriers; a raised lumen place with entries going on; a wash while it is raised; W by slot; the books close |
-| K2. Restart | FR-20's cut body: a cut at the last event before each change and at the first after it, resumed bit for bit |
+| K1. A shell population | Two slots and several carriers. A pool place that the wash replaces and a lumen place are raised by different amounts, with entries going on; the wash comes while they are raised; W by slot; the books close |
+| K2. Restart | FR-20's cut body: a cut at the last event before each change and at the first after it, resumed bit for bit. The seed has events between the two changes, and the row asserts it |
 
 **The plants:**
 
@@ -271,16 +282,17 @@ changes is (d + u)(n_B(t₁) − n_B(t₂)). With u = ln 3, means in k_BT:
 | The crossing draw kept | Closes | T only: 0.479 in B at t₂, against 0.342 |
 | Late, extra, missing, relabelled or swapped changes | Closes | H4 |
 | Restart: the change redone, skipped, or the set reset to 0 | — | K2. The reset bites only with a cut between the two changes |
-| A wash booked at u = 0 | Refused | The ledger, in K1 |
+| A wash booked at u = 0 | Refused | The ledger, in K1, whose raised pool place the wash empties or fills |
 
 ## 8. Cost (D224), and a registered comparison
 
 - **Host rows** in `test_assembly_lineages_v2_spec.py` (tier 1, 2.3 s): about 2 s.
-- **C rows** in `test_assembly_lineages_v2_ledger.py` (tier 2, 39.4 s): 2,560 lanes at 2.4 ms of host work each, one
-  compile of 5.3 s and the parsing, about 18 s (probes 5 and 6). **K rows** in
-  `test_assembly_lineages_v2_shell_interior.py` (22.2 s): one program of about 6 s and a dozen short runs, about 25 s.
-  Both files stay under the 90 s cap. The reason: the claims are the runs' own stops and books. Every figure is an
-  estimate from probes on a light CPU, and the build measures them on the timed lane.
+- **C rows** in `test_assembly_lineages_v2_ledger.py` (tier 2, 39.4 s): about 27 s (probes 5, 6 and 8). All 2,560 lanes
+  run in one call, so there is one lane count and one compile of 5.3 s. The host takes 2.4 ms a lane and the parsing,
+  and the pair rule about a second for each founder and set.
+- **K rows** in `test_assembly_lineages_v2_shell_interior.py` (22.2 s): one program of about 6 s and a dozen short runs,
+  about 28 s. Both files stay under the 90 s cap. The reason: the claims are the runs' own stops and books.
+- Every figure is an estimate from probes on a light CPU. The build measures them on the timed lane.
 - **A registered comparison: not recommended.** Every claim is exact per run or a two-state closed form, each with a
   plant, as FR-48's landing was. A registration would recompute the same closed form. If one is wanted, another author
   writes its references, since this note's author has run the probes, and it carries D339's checks from the start.
