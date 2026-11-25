@@ -27,7 +27,7 @@ and no world was run. `/mnt/workspaces/Cells/fr58-design-20261125/probe/` holds 
 | **Representation** | An optional `groups` key on the label owner. Each (group, carrier) pair is one more labelled row, so transport, washes, replacement, windows and restart come with it. No new state field and no new ID (§4, §5) |
 | **The map** | Conservation decides it where it can, and the definition declares it where two pairings are legal (FR-52's rule, D376). The owner holds it. The reactions' declaration does not change (§5) |
 | **The update** | The label amounts take the reactions' own three stages. It conserves each label, cannot go negative in an accepted half-step, and equals explicit label rows at rounding (§6) |
-| **Exact, and not** | Exact to rounding: each label's total, the end split, a donor's shares in a one-way conversion, and the scheme's own closed form. The analytic exchange curve is met at third order: 2.2e-8 fmol at dt = 1/64 s (§6.3) |
+| **Exact, and not** | Exact to rounding, within a node: each label's total, the end split, one-way conversions, and the scheme's own closed form. The analytic exchange curve is met at third order: 2.2e-8 fmol at dt = 1/64 s (§6.3). Beside transport the label is second order, as today |
 | **Refused by name** | Laws without one-way rates, cycle laws that change a carrier at one end only, closures, the gene unit's rows, an unbalanced or ambiguous map (§3, §8) |
 | **Tests** | Rows in existing files. No new file and no new compile. About 15 to 19 s, estimated (§10) |
 | **Registered comparison** | None. Values frozen here, and an independent acceptance (§11) |
@@ -151,8 +151,13 @@ at the carrier's own, y_s the stage's amounts), `label_shares.advance_conversion
 
     x_2 = x + D_1,   x_3 = x + (D_1 + D_2)/4,   x' = x + (D_1 + D_2 + 4 D_3)/6,   s' = x' / Σ_labels x'
 
-A carrier where nothing arrives keeps its shares bit for bit. Measured in C, on random networks near the stage edge
-(6,000 half-steps, about a third of the pools at 1e-12 fmol) and on the cases named:
+- **A group row takes every reaction move from the stages:** conversions, sources and sinks. The reactions' own `out`
+  and `into`, at the arrival label, are not applied to it. They still advance the species' own labelled rows, as today.
+- **A carrier where nothing arrives** keeps its shares bit for bit.
+- **`label_closure_relative`** reads, for a group row, |Σ_labels x' − c n'| over the amounts involved: rounding.
+
+Measured in C, on random networks near the stage edge (6,000 half-steps, about a third of the pools at 1e-12 fmol) and
+on the cases named:
 
 | Property | Why | Measured |
 | --- | --- | --- |
@@ -172,7 +177,7 @@ accepts the half-step.
 
 | | Exact to rounding | At third order |
 | --- | --- | --- |
-| **Steady state** (net zero, or a driven cycle) | Each label's total. Equal shares stay equal. The scheme's closed form, (1 − R(z)^S) b/(a + b) after S half-steps, with R(z) = 1 − z + z²/2 − z³/6 and z = λh (C: 2.2e-16) | The analytic curve. R(z) stands for e^(−z), so the share difference is off by λt z³/24 relative, and by at most 3.5% of itself in one half-step at the stage edge. FR-58's example: 1.4e-6 fmol at dt = 1/16 s, 2.2e-8 at 1/64 s |
+| **Steady state** (net zero, or a driven cycle) | Each label's total. Equal shares stay equal. The scheme's closed form, (1 − R(z)^S) b/(a + b) after S half-steps, with R(z) = 1 − z + z²/2 − z³/6 and z = λh (C: 2.2e-16) | The analytic curve. R(z) stands for e^(−z), so the share difference is off by λt z³/24 relative. In one half-step at the stage edge (z = 1) it is off by 3.5% of its starting value, 9.4% of its end value. FR-58's example: 1.4e-6 fmol at dt = 1/16 s, 2.2e-8 at 1/64 s |
 | **Reversal** | The sign of the net is never read. In a one-way conversion the donor keeps its shares, and the receiver gains share times the amount moved. Running it back does not unmix (E: 3e-16) | Label amounts while both directions run and the net is not zero |
 | **Mixing with an unlabelled pool** | The total and the end split, whatever the pool's size. Copies from a source, or a washed buffer, join the base | The curve |
 
@@ -215,6 +220,9 @@ Where an analytic curve exact to rounding matters more than these, Q1 gives the 
 - **Worlds without groups (D148):** the layout gains zero-size arrays, as the state did for FR-44. Crossrev's sets hold
   no labelled world, so the landing also compares the label tests' worlds and World L's saved fields before and after,
   bit for bit.
+- **Cost when declared (S):** no extra rate evaluation, and three passes over conversions × labels per half-step. Each
+  saved row grows by the group rows' labels × nodes. **Undeclared: nothing.** `to_dict` omits `groups`, so today's
+  labelled definitions keep their fingerprints.
 - **Arrival labels do not change,** so FR-38 v2's and FR-49's numbers do not move. The state's field names are today's,
   so FR-49's `LABELS_ONLY` needs no erratum. The alternative, fields of the groups' own, would need one, as D364's does.
 
@@ -274,6 +282,15 @@ own body, on G−X and G. All label starts on G−X, 1 fmol of X and 1 of Y at e
 | Outside | X on H−X | 0.73626327083344936 | 0.73626334247154521 |
 | Outside | Y on G | 0.49876062391166682 | 0.49876065704460395 |
 
+**FR-58's targets, and the rows that hold them:**
+
+| Target | Row |
+| --- | --- |
+| Label first arrives in B−X at 1 fmol/s | N10: after one step of 1/64 s, 0.01538338276182796 fmol (scheme 0.01538338519923046), a mean of 0.98454 fmol/s. The net-rate reader and today's rule both read 0 |
+| 0.43233 fmol on B−X at 1 s | The compiled world's cell |
+| Total label 1 fmol, net extent 0 | The same: the total within the rounding bound, `reaction_extent_fmol` exactly 0 |
+| The observation off: amounts, heat and work unchanged | The compiled twins, bit for bit |
+
 Host rows, on the reactions' own half-step in NumPy:
 
 | Row | Case | Value at 1 s, or check |
@@ -287,6 +304,7 @@ Host rows, on the reactions' own half-step in NumPy:
 | N7 | Random networks at dt L = 1, from traces | Domain, partition, totals |
 | N8 | A carrier's row twice in the wash's report, FR-44's 12 fmol example | 25% to 18.75%; the other rows unchanged |
 | N9 | Two carriers on each side | Both legal tables, each against its own expm |
+| N10 | FR-58's example after one step | Above, at rounding of the scheme's value |
 
 **Controls:** the groups removed (the twin: amounts, heat, work and the net extent); every multiplier 0 (shares bit for
 bit); label already even (stays); all base; the two sides swapped; a world without groups unchanged.
@@ -310,7 +328,7 @@ bit); label already even (stays); all base; the two sides swapped; a world witho
 
 | File | Rows | Seconds |
 | --- | --- | --- |
-| `test_neutral_arrival_labels.py` (tier 2, 59.93 s of the 90 s cap) | The compiled world gains four species, the reaction at two sites and the groups; no new compile. N1 to N7, N9, the refusals and the plants | +10 to 12 |
+| `test_neutral_arrival_labels.py` (tier 2, 59.93 s of the 90 s cap) | The compiled world gains four species, the reaction at two sites and the groups; no new compile and no new observation time. N1 to N7, N9, N10, the refusals and the plants | +10 to 12 |
 | `test_neutral_labels_resume.py` (tier 2, 59.83 s) | It reuses that world, so the resume carries the groups; one assertion | +4 to 6 |
 | `test_wash_schedule.py` (9.7 s), `test_cell_owned_compartments.py` (10.9 s), `test_pump_composite_contract.py` (14.55 s), tier 1 | N8, the compartment row, the hook's declarations | +0.6 |
 
@@ -368,9 +386,9 @@ The risk is a misread map or direction, which the plants and the frozen values c
 **Q1. Must the steady-state exchange curve be exact, or is third order enough?**
 - (a) Third order, K1. Totals, end states and one-way moves are exact to rounding. The example is within 2.2e-8 fmol at
   dt = 1/64 s.
-- (b) Exact at steady state, K3 with rates iterated until they agree with the reported amounts. +0.75 to 1 day, about a
-  hundred carries per half-step instead of three, and second order in a net conversion. Its domain is argued, not
-  proved.
+- (b) Exact at steady state: K3, with its rates iterated until they agree with the reported amounts (S, not run: C ran
+  K3 without the iteration). +0.75 to 1 day, about a hundred carries per half-step instead of three, and second order
+  in a net conversion. Its domain would be argued, not proved.
 - (c) Today's kernel, K2. −0.25 day. Label totals drift at second order between unequal pools.
 - **Recommended: (a).** It conserves each label and never leaves its domain, so the observation cannot stop a run, and
   its error is the reactions' own scheme's. Neither of the others has all three.
