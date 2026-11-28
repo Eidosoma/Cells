@@ -1,0 +1,25 @@
+{
+ "fixture": "tests/fixtures/mt1b_step0_state4.json",
+ "fixture_sha256": "f660f983231026c46cea598c5974f54fd28da96430935cc32c0fc31477909fa9",
+ "what": "MT-1b's Step 0 world, state 4 (steady start, faceless IMS, event-free), as a parse_spec definition: D302 and D305's world, with D305's long-run settings (every material ledger floor and every declared background's floor at the parse cap, 1e-10 fmol) and dt 16 us; derived from declared inputs, not reference outputs (the lead, 28 November 2026)",
+ "registered_inputs": {
+  "path": "validation/mitochondria/references/components/interface/inputs.json",
+  "as_committed_at": "15892ae29d00a4b30d1e7d9cab9e82e8696619e8",
+  "read_by": "the builder (step0.py's INPUTS); the agent that built this did not open it"
+ },
+ "builder": {
+  "frozen_tool": "/mnt/workspaces/Cells/mito-step0-20261122/tools/step0.py (git archive fc07c545)",
+  "frozen_tool_sha256": "dd358da6ea9c650558189c524ed0578cfd7b2010c063a7b0986d0e43daa35f6e",
+  "ported_by": "validation/id_table.translate of its old ID spellings",
+  "translated_tokens": [
+   "cells.transporter@1",
+   "proton_constant_field_leak@1",
+   "rapid_binding@1"
+  ],
+  "run_at": "main 15892ae2, from a clean execution snapshot (cost-campaign-20261128/snapshot-main-15892ae2)",
+  "script": "/mnt/workspaces/Cells/cost-campaign-20261128/defs/m4_build.py",
+  "record": "/mnt/workspaces/Cells/cost-campaign-20261128/defs/build.json"
+ },
+ "parses": "only with rapid_binding.LAG_BUDGET_PX lifted (the faceless IMS's closure lag exceeds the budget at parse), inside mito_scoped() (tests/unit/test_mito_cycle_laws.py)",
+ "used_by": "tests/unit/test_mito_cycle_laws.py: test_mt1b_step0_world_s_material_rate_stays_under_its_stated_ceiling"
+}
