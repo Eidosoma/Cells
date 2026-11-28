@@ -114,6 +114,7 @@ def same_physics(labelled, plain):
         "label_removed_fmol",  # Erratum E's records: zero-size without a replacing event.
         "label_pool_removed_fmol",
         "label_outside_removed_fmol",  # FR-44's: zero-size without an exchanging event.
+        "label_collected_fmol",  # FR-57's: zero-size without a collector of routed liquid.
     }
 
 
@@ -1060,7 +1061,8 @@ def _part(law, **over):
     base = dict(
         LAW_ID=law, LABEL_OWNER=False, LABEL_POOLS=False, EVENT=False, SPLIT=False,
         RETIRES=False, CLOSES=False, EVENT_REPLACES={}, STATE_RESETS=(), ENTITY_WRITES=(),
-        VIEW_FIELDS=(), LABEL_EVENT=None, event=lambda state, control, p, *, xp: None,
+        VIEW_FIELDS=(), LABEL_EVENT=None, LABEL_HALF_STEP=None,
+        event=lambda state, control, p, *, xp: None,
     )  # fmt: skip
     return SimpleNamespace(**(base | over))
 

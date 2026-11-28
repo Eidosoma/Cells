@@ -52,10 +52,11 @@ and pumps, sites binding a labelled substance, and an exchange of a cell's own l
 | `label_removed_fmol` | Owns | label_removed_species, label_slot, cell_slot | fmol | Not stated |
 | `label_pool_removed_fmol` | Owns | label_removed_pool_owner, label_slot, label_pool | fmol | Not stated |
 | `label_outside_removed_fmol` | Owns | label_outside_removed_species, label_slot, extracellular_slot | fmol | Not stated |
+| `label_collected_fmol` | Owns | label_collected_species, label_slot, label_collector | fmol | Not stated |
 | `label_arrival` | Controls | | Not stated | |
 | `label_source_arrival` | Controls | | Not stated | |
 
-Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative) and `label_outside_removed_fmol` (cumulative).
+Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative), `label_outside_removed_fmol` (cumulative) and `label_collected_fmol` (cumulative).
 
 <!-- /generated -->
 

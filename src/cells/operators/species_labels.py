@@ -43,8 +43,11 @@ zero-size elsewhere), `label_removed_fmol` [labelled species, label, cell] and
 `label_pool_removed_fmol` [pool reporter, label, pool], what left at its events by label, cumulative
 from t = 0 (erratum E); beside an exchanging event (`exchanging`, FR-44; zero-size elsewhere),
 `label_outside_removed_fmol` [labelled species, label, outside node], what left at its liquid
-exchanges by label, cumulative from t = 0 (fmol); `label_closure_relative` [labelled species],
-a diagnostic: the largest closure residual of any reporter's half-step so far
+exchanges by label, cumulative from t = 0 (fmol); beside a collector of routed liquid
+(`collectors_of`, FR-57; zero-size elsewhere), `label_collected_fmol` [labelled species, label,
+collector], what reached each collector by label, cumulative from t = 0 (fmol);
+`label_closure_relative` [labelled species], a diagnostic: the largest closure residual of any
+reporter's half-step so far
 (label_shares.closure_residual), relative to the amounts involved. It measures each reporter's own
 consistency, its booked move against its reported one-way parts, at rounding; that no other mover
 touched the row is the definition's refusals' to hold, not this record's.
@@ -54,8 +57,11 @@ reporter (contract.reports_labels: turnover, the reactions' driven routes, and t
 polymerisation with the gene regulation lane's side), the shares are advanced from the half-step's
 start and end amounts and its moves (numerics/label_shares.advance: exact for a constant
 per-molecule rate within the half-step, second-order otherwise; without arrivals the shares are
-kept bit for bit). The physical state and validity are the reporter's, bit for bit, so a labelled
-run's physical fields and records equal the unlabelled run's.
+kept bit for bit). Each reporting half-step's report is read by its declared kind
+(contract.label_half_step): "moved", these moves, or "exchanged" (FR-57), a routed liquid's
+LiquidExchange, read as an exchanging event's. The physical state and validity are the
+reporter's, bit for bit, so a labelled run's physical fields and records equal the unlabelled
+run's.
 
 Stage 2 and D296 (docs/NEUTRAL_LABELS_DESIGN.md section 8): where the inner step takes labels=,
 its faces' and routes' one-way transfers carry their sources' shares (advance_inner), and so do
@@ -152,10 +158,13 @@ from cells.operators.contract import (
     EMPTIED,
     EXCHANGED,
     LABEL_EVENT_KINDS,
+    LABEL_HALF_STEP_KINDS,
+    MOVED,
     LiquidExchange,
     Operator,
     label_event,
     label_event_error,
+    label_half_step_error,
     reports_labels,
     takes_labels,
 )
@@ -321,6 +330,9 @@ STATE_AXES = {
         "label_slot",
         "extracellular_slot",
     ],
+    # FR-57: what reached each collector of routed liquid, by label, cumulative from t = 0 (fmol);
+    # zero-size along the first axis without a collector (collectors_of).
+    "label_collected_fmol": ["label_collected_species", "label_slot", "label_collector"],
 }
 LAYOUT_FIELDS = (
     "label_rows",  # [labelled species] int64: their rows of the model's species axis.
@@ -706,12 +718,15 @@ def operator_errors(spec):
         writes = set(AMOUNT_FIELDS) & set(op.ENTITY_WRITES) - replaces
         where = f"{op.LAW_ID} beside {LAW_ID}"
         kind_error = label_event_error(op)  # FR-44: no report is read as another kind's.
+        step_error = label_half_step_error(op)  # FR-57: likewise, a half-step's report.
         if op.RETIRES or op.CLOSES:
             errors.append(f"{where}: it closes or retires slots ({NOT_PLANNED})")
         elif set(AMOUNT_VIEWS) & set(op.VIEW_FIELDS):
             errors.append(f"{where}: its view changes species amounts ({NOT_PLANNED})")
         elif kind_error:
             errors.append(f"{where}: {kind_error} (fail closed)")
+        elif step_error:
+            errors.append(f"{where}: {step_error} (fail closed)")
         elif replaces and not (op.EVENT and takes_labels(op.event)):
             errors.append(f"{where}: its events write species amounts ({NOT_PLANNED})")
         elif writes and op.EVENT and not op.SPLIT and label_event(op) != EXCHANGED:
@@ -986,6 +1001,18 @@ def exchanging(spec):
     return any(label_event(op) == EXCHANGED for op, _, _ in composite_spec.entries(spec))
 
 
+def collectors_of(spec):
+    """The collectors of the composition's reported liquid (FR-57; contract.label_collectors), in
+    declared order, static: the record of what reached each exists only with one, zero-size
+    elsewhere, so every other labelled world keeps its fields (D148 case 2)."""
+    return tuple(
+        c
+        for op, declaration, _ in composite_spec.entries(spec)
+        if not op.LABEL_OWNER
+        for c in op.label_collectors(declaration)
+    )
+
+
 def bind(spec, declaration):
     declaration = derived(spec, declaration)[0]  # Amendment G: the producers' labels too.
     m, x = spec.model, spec.execution
@@ -1033,6 +1060,7 @@ def bind(spec, declaration):
     )
     events = replacing(spec)  # Static: the records' first axes (erratum E).
     exchanges = exchanging(spec)  # FR-44, likewise.
+    collected = collectors_of(spec)  # FR-57, likewise; its last axis the collectors.
     state = dict(
         label_share=share,
         label_outside_share=outside_share,
@@ -1043,6 +1071,7 @@ def bind(spec, declaration):
         label_outside_removed_fmol=np.zeros(
             (count if exchanges else 0, width, x.extracellular_capacity)
         ),
+        label_collected_fmol=np.zeros((count if collected else 0, width, len(collected))),
     )
     return state, layout
 
@@ -1072,12 +1101,20 @@ def _all_nodes(values, p, *, xp):
     return values
 
 
-def advance(start, end, moves, p, *, xp=jnp, pool=None):
+def advance(start, end, moves, p, *, xp=jnp, pool=None, kind=MOVED):
     """end with the label shares advanced by one reporter's applied half-step from start, given
     its moves (out [m, node], into [m, label, node], transfers): label_shares.advance at the cells
     and the outside nodes, and the closure diagnostic's running maximum. The node axis is the cells
     then the outside nodes, or the cells alone (contract). A pool reporter (LABEL_POOLS; pool: its
-    position among them) gives a fourth part, its pools' (advance_pools)."""
+    position among them) gives a fourth part, its pools' (advance_pools). kind: the half-step's
+    report kind (contract.label_half_step, static): "moved", the above; "exchanged" (FR-57), a
+    LiquidExchange read by the exact map (advance_exchange)."""
+    if kind not in LABEL_HALF_STEP_KINDS:  # Fail closed: no report is read as another kind's.
+        raise ValueError(f"{LAW_ID}: a half-step's report kind is one of {LABEL_HALF_STEP_KINDS}")
+    if kind == EXCHANGED:
+        if pool is not None:
+            raise ValueError(f"{LAW_ID}: an exchanged half-step report carries no pools")
+        return advance_exchange(start, end, moves, p, xp=xp)
     if pool is not None:
         return advance_pools(start, end, moves, p, pool, xp=xp)
     out, into, transfers = moves
@@ -1233,7 +1270,7 @@ def advance_exchange(before, end, report, p, *, xp=jnp):
       never touched."""
     if not isinstance(report, LiquidExchange):
         raise ValueError(f"{LAW_ID}: an exchanged report is a LiquidExchange (operators/contract)")
-    removed, supplied = report
+    removed, supplied = report.removed, report.supplied
     shares = before.label_outside_share  # [m, label, outside node] just before the event.
     n0 = amounts(before, p, xp=xp)[1]  # [m, outside node], the rows the sample was taken from.
     new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
@@ -1293,8 +1330,10 @@ def labels_domain_valid(state, p, *, xp):
         state.label_removed_fmol,
         state.label_pool_removed_fmol,
         state.label_outside_removed_fmol,
+        state.label_collected_fmol,
     ):
-        if record.shape[0]:  # Static: present beside a replacing or an exchanging event alone.
+        if record.shape[0]:  # Static: present beside a replacing or an exchanging event, or a
+            # collector of routed liquid, alone.
             valid = valid & xp.all(xp.isfinite(record) & (record >= 0))
     return valid
 
@@ -1321,6 +1360,7 @@ class NeutralArrivalLabels(Operator):
         "label_removed_fmol": "fmol",
         "label_pool_removed_fmol": "fmol",
         "label_outside_removed_fmol": "fmol",
+        "label_collected_fmol": "fmol",
     }
     RECORD_KINDS = {
         "label_share": "level",
@@ -1330,6 +1370,7 @@ class NeutralArrivalLabels(Operator):
         "label_removed_fmol": "cumulative",
         "label_pool_removed_fmol": "cumulative",
         "label_outside_removed_fmol": "cumulative",
+        "label_collected_fmol": "cumulative",
     }
     RECORD_DIAGNOSTICS = ("label_closure_relative",)
 
@@ -1348,6 +1389,8 @@ class NeutralArrivalLabels(Operator):
         events = replacing(spec)
         removed = tuple(s.id for s in declaration.species) if events else ()
         exchanged = tuple(s.id for s in declaration.species) if exchanging(spec) else ()
+        collectors = collectors_of(spec)
+        collected = tuple(s.id for s in declaration.species) if collectors else ()
         return {
             "label_removed_species": {
                 "id": "label_removed_species",
@@ -1361,6 +1404,18 @@ class NeutralArrivalLabels(Operator):
                 "holds": "labelled species, its material leaving outside nodes at liquid "
                 "exchanges recorded",
                 "carries": exchanged,
+            },
+            "label_collected_species": {
+                "id": "label_collected_species",
+                "ids": collected,
+                "holds": "labelled species, its material reaching collectors of routed liquid "
+                "recorded",
+                "carries": collected,
+            },
+            "label_collector": {
+                "id": "label_collector",
+                "ids": collectors,
+                "holds": "collector of routed liquid, by label what reached it recorded",
             },
             "label_removed_pool_owner": {
                 "id": "label_removed_pool_owner",
@@ -1535,8 +1590,8 @@ class NeutralArrivalLabels(Operator):
             return p.label_rows, control.label_arrival
         return p.label_rows, control.label_arrival, control.label_source_arrival[source]
 
-    def advance(self, start, end, moves, p, *, xp, pool=None):
-        return advance(start, end, moves, p, xp=xp, pool=pool)
+    def advance(self, start, end, moves, p, *, xp, pool=None, kind=MOVED):
+        return advance(start, end, moves, p, xp=xp, pool=pool, kind=kind)
 
     def rows(self, p):
         """The inner step's labels argument (FR-42's stage 2): the labelled rows."""
