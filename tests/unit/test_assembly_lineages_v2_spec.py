@@ -1199,7 +1199,8 @@ def test_each_segment_has_the_arrays_of_the_world_declared_at_it(name, monkeypat
     """H2: a segment's layout, tables and structure, leaf by leaf, are those of the world declared
     at it, and the empty set's are the world's without it; H3: the pair rule holds at every set
     (balance.world_report, keyed by the set). Planted: one copy not remade (tables.mu0 left at the
-    start's), and the report of one segment served for another."""
+    start's), and the report's cache keyed by the world alone (report_key_world_only), under
+    which a segment is served the start's report."""
     from cells.models.assembly_lineages_v2 import balance
     from cells.models.assembly_lineages_v2 import potential_change as pc
 
@@ -1244,13 +1245,26 @@ def test_each_segment_has_the_arrays_of_the_world_declared_at_it(name, monkeypat
     monkeypatch.setattr(model, "tables", lambda s, external=None: tables(s))  # Planted.
     assert "tables.mu0" in same(arrays(spec, ext), arrays(twin))
     monkeypatch.undo()
-    if name == "the carrier":  # Planted: a cache keyed by the world alone serves the start's
+    if name == "the carrier":  # Planted: the report's cache keyed by the world alone
         monkeypatch.setattr(balance, "_WORLD_REPORTS", {})
+        monkeypatch.setattr(balance, "world_report", report_key_world_only)
         start = balance.world_report(spec)
-        key = next(iter(balance._WORLD_REPORTS))
-        balance._WORLD_REPORTS[key + (tuple(float(u) for u in ext),)] = start
-        assert balance.world_report(spec, external=ext) == start  # what a world-only key gives
-        assert balance.world_report(twin) != start  # caught: the segment's own report differs
+        assert balance.world_report(spec, external=ext) == start  # the start's, served again
+        assert start != balance.world_report(twin)  # caught: the segment's own report differs
+
+
+def report_key_world_only(spec, *, states=None, external=None):
+    """Planted (the independent acceptance's): balance.world_report with the set removed from its
+    cache key, so a segment's report is the first one computed for its world, the start's."""
+    from cells.models.assembly_lineages_v2 import balance
+
+    x = spec.execution
+    states = balance.STATES if states is None else states
+    key = (v2_spec.world_id(spec.model.world), x.molecule_capacity, x.place_capacity,
+           x.step_capacity, states)  # fmt: skip
+    if key not in balance._WORLD_REPORTS:
+        balance._WORLD_REPORTS[key] = balance._world_report(spec, states, external)
+    return copy.deepcopy(balance._WORLD_REPORTS[key])
 
 
 def _rates_at(spec, counts, external=None):
@@ -1304,3 +1318,70 @@ def test_the_stationary_law_and_a_passive_loop_follow_the_set_in_force(d, u, exp
             reverse = _rates_at(loop_spec, {end: 1, "M@membrane": 1}, ext)[1][r]
             affinity += math.log(forward) - math.log(reverse)
         assert abs(affinity) <= 1e-12  # passive at every set
+
+
+def _unapplied():
+    """A schedule of a kind no stop applies, as if the table of kinds let one through."""
+    from cells.models.assembly_lineages_v2 import division
+
+    return division.Schedule(7, "unapplied", None, (1.0,), None, None)
+
+
+def _at_the_population_s_stop():
+    from types import SimpleNamespace
+
+    from cells.models.assembly_lineages_v2 import population
+
+    schedule = _unapplied()
+    spec = SimpleNamespace(model=SimpleNamespace(world=SimpleNamespace(places=())))
+    ctx = SimpleNamespace(by_index={schedule.index: schedule})
+    state = SimpleNamespace(alive=np.zeros(1, dtype=bool))
+    population._shear_stop(spec, None, state, ctx, None, None, 1.0,
+                           [(1.0, schedule.index, None, None)], 0)  # fmt: skip
+
+
+def _at_a_single_lineage_s_stop():
+    from collections import namedtuple
+    from types import SimpleNamespace
+
+    from cells.models.assembly_lineages_v2 import runner
+
+    schedule = _unapplied()
+    lanes = namedtuple("Lanes", "status age occupant generation next_carrier counts")(
+        *(np.zeros(1, dtype=np.int64) for _ in range(5)), np.zeros((1, 2), dtype=np.int64)
+    )
+    spec = SimpleNamespace(
+        model=SimpleNamespace(world=SimpleNamespace(places=())),
+        experiment=SimpleNamespace(schedules=(schedule,), time_horizon_s=2.0),
+    )
+    holder = SimpleNamespace(observe=lambda t: None, diagnostic=None, counters={})
+    layout = SimpleNamespace(horizon=np.ones(1))
+    runner._shear([spec], [None], [holder], [[(1.0, [(1.0, schedule.index, None, None)])]], lanes,
+                  layout, [0], None, None)  # fmt: skip
+
+
+def _at_the_rate_equations_stop():
+    from types import SimpleNamespace
+
+    from cells.models.assembly_lineages_v2 import rate_equations
+
+    schedule = _unapplied()
+    run = SimpleNamespace(e=SimpleNamespace(schedules=(schedule,)), status=None)
+    rate_equations._Run.stop_events(run, [(1.0, schedule.index, None, None)])
+
+
+UNAPPLIED = {
+    "the population's stop": (_at_the_population_s_stop, "reached the shear stop"),
+    "a single lineage's stop": (_at_a_single_lineage_s_stop, "reached a single lineage's shear"),
+    "the rate equations' stop": (_at_the_rate_equations_stop, "reached a stop"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(UNAPPLIED))
+def test_a_kind_a_stop_does_not_apply_is_refused_there_not_taken_for_a_shear(name):
+    """The table of schedule kinds (division.SCHEDULE_KINDS): each of the three places that apply a
+    stop refuses, by name, a kind it does not apply, planted as a schedule of a kind no stop
+    applies. Host only: each stop is called directly, on stand-ins for its run's state."""
+    call, match = UNAPPLIED[name]
+    with pytest.raises(ConfigError, match=match):
+        call()

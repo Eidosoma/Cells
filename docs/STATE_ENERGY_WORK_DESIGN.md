@@ -418,8 +418,16 @@ from this note in these places, each for a reader of the acceptance.
     change's time, with u₁ the stream's draw at the next counter. T's band at t₂ would also see it: the band
     holds 0.479 with probability 7e-7.
   - The remainder and the wrong sign are judged on a lane's rows.
-- **The seeds** are fresh and fixed before any run:
-  - R 100,001–100,512, U 200,001–200,512, T 300,001–301,536, C2 400,001–400,008;
-  - the plants 600,001–600,128 and 700,001–700,128;
-  - K1 500,001 and K2 500,002.
-  Every band held.
+- **The seeds** are fresh, unused by the design's probes.
+  - The bands' seeds were fixed before any run, and every band held: R 100,001–100,512, U 200,001–200,512 and T
+    300,001–301,536.
+  - C2's 400,001–400,008 and K2's 500,002 were first run in their tests.
+  - Two exact rows' seeds were run in the builder's scratch checks before their commits: K1's 500,001
+    (`smoke_pop.py`) and the lane-limits row's 800,001–800,128 (`probe_limits.py`). Both rows are exact, so no
+    band depends on them.
+  - The plants' ranges were first run at 512 lanes, then cut to their first 128: 600,001–600,128 and
+    700,001–700,128.
+- **The pair rule at each set** is checked in a run as well as on the host. C1 asserts that one lane's
+  `potential_changes.check` report for the raised set is the twin world's own report. The acceptance's plant
+  `report_key_world_only` removes the set from `balance.world_report`'s cache key, which serves the start's report
+  for the set, and the assertion catches it; H2 carries the same plant.

@@ -226,6 +226,17 @@ def in_b_at(run, t):
     return count
 
 
+def segment_twin(name, i):
+    """The world declared at lane i's raised segment (B's potential raised by ln 3), parsed with the
+    lane's own capacities: its pair-rule report is the segment's (the note's H2 and §4)."""
+    from tests.unit.test_assembly_lineages_v2_spec import _raised, carrier
+
+    d, t1, tau, tail, *_ = WORLDS[name]
+    w = _raised(carrier(d, founder=(1, 0) if i % 2 else (0, 1)), {"B@pool": LN3})
+    return parse_spec(definition(w, horizon=t1 + tau + tail, event_limit=10**6, molecules=64,
+                                 chunk=32, row_every=10**6, trace=True))  # fmt: skip
+
+
 def first_waits(run):
     """[(the first event's time after each change, its expected time)] of one lane: the draw at
     the change's next counter (the crossing draw discarded and counted, one per stop), its wait
@@ -320,7 +331,11 @@ def test_a_potential_change_books_its_work_at_the_held_counts(carrier_runs, tmp_
             assert binomial_band.band(lanes, P_B[name][k], 1e-9) == FAIL[name][k]
             lo, hi = BANDS[name][k]
             assert lo <= count <= hi, (name, k, count)
-    lane = carrier_runs["R"][0]  # the diagnostic lane: its bundle, written and read back
+    from cells.models.assembly_lineages_v2 import balance
+
+    lane = carrier_runs["R"][0]  # the pair rule at the raised set is the segment's own report
+    assert lane.potential["check"][0]["world"] == balance.world_report(segment_twin("R", 0))
+    # the diagnostic lane: its bundle, written and read back
     records.write_run(tmp_path / "R0", lane)
     _, run_json, arrays = records.read(tmp_path / "R0")
     assert run_json["potential_changes"]["payer"] == "source:potential_change/0"
@@ -375,8 +390,9 @@ def test_a_frozen_world_s_two_changes_book_opposite_works_and_no_heat(carrier_ru
 def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     """C1's plants (the note's §7), each judged on its own check: the remainder (with a second
     fault in the heat), the wrong sign, the change on A, A lowered, only the work wrong (the
-    ledger and the F check), stale rates, the change after the next event, and the crossing draw
-    kept (C1's first waits, in every lane, and T's band's power)."""
+    ledger and the F check), stale rates, the change after the next event, the crossing draw
+    kept (C1's first waits, in every lane, and T's band's power), and the pair rule's report
+    keyed by the world alone (C1's check of the segment's report)."""
     from cells.models.assembly_lineages_v2 import potential_change as pc
     from validation.assembly_lineages_v2 import binomial_band
 
@@ -469,6 +485,15 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     pairs = [pair for r in planted for pair in first_waits(r)]
     assert pairs and all(found != pytest.approx(expected, rel=1e-12, abs=0)
                          for found, expected in pairs)  # caught in every lane  # fmt: skip
+    monkeypatch.undo()
+    from cells.models.assembly_lineages_v2 import balance
+    from tests.unit.test_assembly_lineages_v2_spec import report_key_world_only
+
+    monkeypatch.setattr(balance, "_WORLD_REPORTS", {})  # Planted: the report keyed by the world
+    monkeypatch.setattr(balance, "world_report", report_key_world_only)
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
+    served = planted[0].potential["check"][0]["world"]
+    assert served != balance.world_report(segment_twin("R", 0))  # caught: the start's report
     monkeypatch.undo()
     monkeypatch.setattr(runner, "_renewed", lambda changed, remade: changed)  # Planted: stale
     planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))

@@ -112,15 +112,15 @@ class Schedule:
 @dataclass(frozen=True)
 class ScheduleKind:
     """One kind of the experiment's schedules (D142; FR-60's design §4): its operator, the module
-    that parses and writes its declaration (`parse(entry, world)`, `to_dict(schedule)`), whether it
-    stands alone in time (cells.relations has no order between same-time events, so it shares no
-    declared time with another stop), and the execution modes whose runs apply it."""
+    that parses and writes its declaration (`parse(entry, world)`, `to_dict(schedule)`), and
+    whether it stands alone in time (cells.relations has no order between same-time events, so it
+    shares no declared time with another stop). Each kind's parser refuses the modes that do not
+    apply it."""
 
     name: str
     operator: str
     home: str
     alone: bool
-    modes: tuple
 
     def module(self):
         return importlib.import_module(self.home)
@@ -132,35 +132,20 @@ _FAMILY = "cells.models.assembly_lineages_v2"
 SCHEDULE_KINDS = {
     kind.name: kind
     for kind in (
-        ScheduleKind("shear", SHEAR_FISSION, __name__, False, ("single_lineage", "population")),
+        ScheduleKind("shear", SHEAR_FISSION, __name__, False),
+        ScheduleKind("transfer", "cells.operator.serial_transfer@1", f"{_FAMILY}.transfer", False),
         ScheduleKind(
-            "transfer",
-            "cells.operator.serial_transfer@1",
-            f"{_FAMILY}.transfer",
-            False,
-            ("population",),
-        ),  # fmt: skip
+            "replacement", "cells.operator.pool_replacement@1", f"{_FAMILY}.replacement", True
+        ),  # FR-20
         ScheduleKind(
-            "replacement",
-            "cells.operator.pool_replacement@1",
-            f"{_FAMILY}.replacement",
-            True,
-            ("population",),
-        ),  # FR-20  # fmt: skip
-        ScheduleKind(
-            "withdrawal",
-            "cells.operator.pool_withdrawal@1",
-            f"{_FAMILY}.withdrawal",
-            True,
-            ("population",),
-        ),  # FR-35  # fmt: skip
+            "withdrawal", "cells.operator.pool_withdrawal@1", f"{_FAMILY}.withdrawal", True
+        ),  # FR-35
         ScheduleKind(
             "potential_change",
             "cells.operator.potential_change@1",
             f"{_FAMILY}.potential_change",
             True,
-            ("single_lineage", "population"),
-        ),  # FR-60  # fmt: skip
+        ),  # FR-60
     )
 }
 DECLARED_FORMS = (
@@ -170,16 +155,6 @@ DECLARED_FORMS = (
     "{index, kind: withdrawal, times_s, fraction, buffer} or "
     "{index, kind: potential_change, times_s, external_kT}"
 )
-
-
-def schedule_kind(name):
-    """The table's entry for a schedule kind; a kind it does not hold is refused by name."""
-    if name not in SCHEDULE_KINDS:
-        raise ConfigError(
-            f"experiment: no schedule kind {name!r} is applied by this family: the kinds are "
-            f"{', '.join(SCHEDULE_KINDS)}"
-        )
-    return SCHEDULE_KINDS[name]
 
 
 def parse(entry, world):
