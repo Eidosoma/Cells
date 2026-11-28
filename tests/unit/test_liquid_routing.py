@@ -18,7 +18,7 @@ The host propagator (cells/numerics/liquid_propagator.py), each row a claim:
 The operator (cells/operators/liquid_routing.py), on invented worlds, parsed and bound on the host:
 - each refusal at the definition is raised by its name, read whole from the message; an admitted
   world round-trips; a clock step other than dt, an option attached after the definition (X2) and a
-  batch are refused by name;
+  batch, of one world too and on either batch path, are refused by name;
 - a wash re-declared as portions books the wash's bits: its event against
   wash_schedule.apply_events on one pre-event state, every mapped record (ion rows included), the
   ion ledger's error, the increments, @3's ledger terms and magnitudes, at a whole exchange and a
@@ -486,6 +486,14 @@ def test_a_clock_step_other_than_dt_and_options_attached_later_are_refused_by_na
     with pytest.raises(ConfigError) as refused:
         ROUTER.batch_signature(declaration)
     assert lr.refusal_name(str(refused.value)) == lr.OPTION
+    from cells.execution.batch import BatchSpec, WorldSpec, plan_batch
+    from cells.execution.vector_windows import plan_vector_windows
+
+    one = BatchSpec((WorldSpec(1, spec),), 1, 10**6, 2**31)  # A batch of one world (D327).
+    for admit in (plan_batch, plan_vector_windows):
+        with pytest.raises(ConfigError) as refused:
+            admit(one)
+        assert lr.refusal_name(str(refused.value)) == lr.OPTION and "batch" in str(refused.value)
 
 
 # ------------------------------------------------------------------ the takeover, in NumPy
