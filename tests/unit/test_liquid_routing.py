@@ -608,6 +608,20 @@ RT = (
 )  # pJ/fmol at the fixtures' 310 K (cells.laws.electrochemistry.R).
 
 
+def series(result, spec, node, species=S):
+    """A compiled run's amounts of `species` at an outside node, one per saved row."""
+    _, p = get_model(spec.model).initial_values(spec)
+    outside = [c.id for c in spec.model.extracellular]
+    row = list(spec.model.species_ids).index(species)
+    j = outside.index(node)
+    reference = np.asarray(p.extracellular_amount_reference)[row, j]
+    return reference + np.asarray(result.history.extracellular_amount_increment)[:, row, j]
+
+
+def bits(value):
+    return np.asarray(value).tobytes()
+
+
 def node_amount(state, p, spec, node, species=S):
     outside = [c.id for c in spec.model.extracellular]
     row = list(spec.model.species_ids).index(species)
