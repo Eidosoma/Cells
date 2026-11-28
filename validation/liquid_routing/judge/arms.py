@@ -98,9 +98,7 @@ def against_reference(ctx, item, arm, series, t, S, expected_series=None, run_se
     """One R entry against the reference, or E where SPEC §4 makes it a structural zero."""
     world = ctx.registry.worlds[item.run.world]
     if world.structural_zero(series, t == 0):
-        if formed is not None:
-            return None  # a formed sum's zero is judged through its parts' class E (``common``)
-        return plus_zero_entry(ctx, item, run_series or series, t)
+        return None  # SPEC §4's zeros are judged by class E in ``common``, a formed sum's through its parts
     entry = Entry(item.run.name, run_series or series, "R", t)
     ref = ctx.ref(arm)
     if ref is None:
