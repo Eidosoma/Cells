@@ -681,3 +681,66 @@ qualifies it:
 - `same_physics`'s set is unchanged;
 - D148's criteria hold by construction, since only definition-time and binding-time checks
   change.
+
+## 15. Routed liquid (FR-57; liquid routing's label path)
+
+**What it admits:** the label owner beside `cells.operator.liquid_routing@1`, in either order. The
+router moves liquid between finite nodes, inlets, sinks and growing collectors, by events and by
+flows ([liquid routing design](LIQUID_ROUTING_DESIGN.md) §3.5).
+
+**The report** (`operators/contract.py`). The router's event and its half-step both report what
+they move, `(state, valid, LiquidExchange)`, and both declare the kind "exchanged". The half-step's
+kind is `LABEL_HALF_STEP`, a contract amendment that landed with its handling: a reporting
+half-step's report is read by its kind, "moved" (FR-42's one-way moves, the default) or "exchanged".
+The report has four parts, each in fmol:
+- `removed` [labelled species, outside node]: what went into sinks, at events;
+- `supplied` [labelled species, outside node]: what came from inlets;
+- `carried`, `(amount, source, destination)`: liquid moved from node to node;
+- `collected`, `(amount, source, destination)`: liquid that reached a collector, its source an
+  outside node, or -1 for an inlet's liquid.
+
+The wash's report keeps its two parts, `carried` and `collected` defaulting to (), and the owner
+reads it as before (§13), op for op.
+
+**How the router reports:**
+- **At a wash-form exchange** it gives the wash's own report: this step's level records at the
+  nodes exchanged. So the takeover's labelled pair is bit for bit the wash's.
+- **At general portions and at each half-step of a flow,** each portion is the step's own
+  expression, recomputed from barriered copies of its inputs. So a labelled run's physical program
+  keeps its fusions and its bits.
+- **The state and validity are the unlabelled call's,** bit for bit.
+
+**The exact map** (`numerics/label_shares.routed_exchange`; the wash's `exchange` is unchanged, so
+FR-49's plant copy of it still matches). At a node, x_k = kept s_k + Σ carried s_source,k + supplied
+[k = 0], where kept = n − removed − every portion out. The shares are x over its sum.
+- **It is exact for a flow, not only for an event.** Each label's material obeys the same linear,
+  species-blind system, so carrying the start shares along the propagator's portions gives the end
+  materials. FR-42's continuous update and `advance_transfers`' predictor-corrector are not used.
+- **Carried liquid keeps its source's shares** just before the event or half-step.
+- **An inlet's liquid joins the base,** even while a window is open, as a buffer does (§13).
+
+**The record** `label_collected_fmol` [labelled species, label, collector] holds what reached each
+collector, by label, cumulative from t = 0.
+- **It is attributed by origin.** Each step adds every node's portion that ended in the collector,
+  at that node's start shares, plus the inlets' liquid at the base. So a chain's upstream liquid,
+  which can reach the collector within one step, keeps its own shares. Keying the record by the
+  node that a collector's link leaves would book that liquid at the wrong shares (the design's
+  §3.5).
+- **Its axes:** its own collector axis (`label_collector`, the router's collectors read through the
+  contract's `label_collectors`), so it is well formed without the router. It is zero-size along
+  its first axis without a collector.
+- `same_physics`'s exact set gains it. So does FR-49's judge, by its erratum 2.
+
+**What stays refused:**
+- **Sites beside the labels and the router:** the router is on no qualified set of the admission
+  by species (§14), so `NOT_A_PARTNER` refuses it there.
+- **Ions:** they never move with a flow. At a wash-form exchange a labelled ion is booked as the
+  wash books it (§13).
+
+**Tests (D224):**
+
+| File | Rows |
+| --- | --- |
+| `test_neutral_arrival_labels.py` (NumPy) | The exact map with a carried portion and a loss, exact in Fractions |
+| `test_liquid_routing.py` (NumPy) | The labelled chain's half-step, with plant 11's three cases failing: a carried portion at its destination's shares, an inlet at the open window's label, a collector's portion at its outlet's shares. Also a sink and a collector booked apart at one event, and the labelled calls bit for bit the unlabelled |
+| `test_liquid_routing_labels.py` (compiled) | A labelled flow and event against the unlabelled twin (`same_physics`), the tag conserved on every row, and the wash and its router form labelled alike, bit for bit |
