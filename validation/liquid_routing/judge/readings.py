@@ -82,9 +82,9 @@ READINGS = {
             "crosses it, for each event: arm 2's rows after an exchange (the sum, the exact heat identity, the first "
             "step after it), class S's e_round where the last compared time is after it, the exchange's sample and "
             "heat by class S; arm 4's amounts, volumes, supplied, heats and sums after a delivery, and a portion's "
-            "own amount, volume and loss (its own delivery and each earlier one); and P8 event's M2, whose residual "
-            "spans the exchange at its stop row. Not before, which is class E, nor the exchange's R entries, whose "
-            "bounds §1 states in full (8 u N_x, 32 u s_F).",
+            "own amount, volume and loss (its own delivery and each earlier one). Not before, which is class E, nor "
+            "the exchange's R entries, whose bounds §1 states in full (8 u N_x, 32 u s_F), nor M2, whose e_round C4 "
+            "states and J12 does not name.",
             "CRITERIA §1's plain words, 'An event adds 8 u s, once', for each event. It is looser than reading the "
             "term into the sum alone by the term itself, and looser than once for a run by 8 u s for each delivery "
             "after the first (at most 16 u s in a registered world, G3 and G4). It changes no count."),

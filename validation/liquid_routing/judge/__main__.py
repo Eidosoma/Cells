@@ -89,7 +89,13 @@ def score_files(phase, inputs, references, note_path, map_path, tables, invented
             say("retry_owed.json is refused: %s" % "; ".join(owed_faults), file=sys.stderr)
             return 2, None
     sample_paths = [sample_hashes_path] if isinstance(sample_hashes_path, str) else list(sample_hashes_path or [])
-    sample_hashes = [h for path in sample_paths for h in notes.read_sample_hashes(path).values()]
+    sample_hashes, sample_faults = [], []
+    for path in sample_paths:
+        hashes, faults = notes.read_sample_note(path)  # amendment 7, item 9: a malformed line is said, not dropped
+        sample_hashes.extend(hashes.values())
+        sample_faults.extend("%s: %s" % (os.path.basename(path), f) for f in faults)
+    for fault in sample_faults:
+        say("the lead's note of the format sample: %s" % fault, file=sys.stderr)
     not_judged, not_judged_faults = notes.read_not_judged(not_judged_path)  # amendment 7, item 11
     for fault in not_judged_faults:
         say(fault, file=sys.stderr)
@@ -105,6 +111,7 @@ def score_files(phase, inputs, references, note_path, map_path, tables, invented
                            not_judged, invented=invented, phase1_lines=phase1_lines, inputs_sha256=sha,
                            rehearsal_record=rehearsal_record)
     record["strings_note"] = {"refused": list(note.refused)}
+    record["sample_notes"] = {"read": [os.path.basename(p) for p in sample_paths], "faults": sample_faults}
     record["takeover_map"] = {"refused": list(takeover_map.faults) if takeover_map is not None else None}
     if not_judged_path:
         record["phase2_note"] = {"faults": not_judged_faults, "citations": ["%s rests on %s" % ("|".join(a), "|".join(b))

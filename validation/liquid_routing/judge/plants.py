@@ -498,11 +498,9 @@ def _engine(ctx, result):
             raise _Unscorable("the stop row is none of plants_reported's times (C12)")
         m = num.m_n(world.H()) + num.m_h(world.H(), world.N())
     entry = E.Entry(run.name, "M2", "M")
-    s_F = world.s_F(time_s)
-    # J12, as the lead ruled its scope: the residual at the stop row spans every event to it, the exchange whose
-    # heat is missing included, and each adds 8 u s_F once
-    crossed = sum(1 for e in world.events if dec(float(e["time_s"])) <= time_s)
-    E.m2_holds(entry, occurrences, h_missing, num.add(num.e_round(m, S, s_F), num.event_term(s_F, crossed)))
+    # amendment 5, C4: M2's e_round as written, (m_f + 24) or (m_n + m_h) at S the steps to the stop row, s = s_F.
+    # The reading note's J12 does not name M2, so no event term is added here (a question put to the lead)
+    E.m2_holds(entry, occurrences, h_missing, num.e_round(m, S, world.s_F(time_s)))
     if entry.outcome == "not formed":
         raise _Unscorable(entry.cause)
     caught = entry.outcome == "pass"

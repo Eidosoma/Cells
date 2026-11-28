@@ -718,8 +718,41 @@ def amendment7(R, honest):
     entry.update(events=[])
     entry["refusal"]["time_s"] = 8.0  # the exchange at the stop row: its row at 8.0 s is the run's own (R10 flags it)
     r = R.score(t)
-    check("CRITERIA §3.7: P8 event stopped at the exchange's own row, its events empty, is caught from that row",
-          r["plants"]["P8 event"]["verdict"] == "caught", r["plants"]["P8 event"]["places"][-1:])
+    message = entry["refusal"]["message"]
+    residual = message.split("residual ")[1].split(" ")[0]
+    u = Decimal(1) / Decimal(2 ** 53)
+    with num_context():
+        s_F = num.gas_constant_times(298.15) * (Decimal(4).ln() + 1) * Decimal(15)  # N_x at te, before its supply
+        expected = Decimal("1.0e-10") + Decimal("0.5") * Decimal(10) ** Decimal(residual).as_tuple().exponent + \
+            64 * 33 * u * s_F
+    got = place(r)
+    check("CRITERIA §3.7 and C4: P8 event stopped at the exchange's own row, its events empty, is caught from that "
+          "row, M2's e_round C4's at S = te/h with no event term",
+          r["plants"]["P8 event"]["verdict"] == "caught" and got
+          and abs(Decimal(got[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected,
+          (got[0]["tolerance"] if got else None, str(expected)))
+    # item 2: a map whose repeated key's occurrences differ is judged with each
+    with open(R.paths["map"], "r", encoding="utf-8") as handle:
+        text = handle.read()
+    exempt = json.dumps({"state_n": "identity metadata, in this occurrence only"})
+    text = text.replace('"both_differ": {}', '"both_differ": %s, "both_differ": {}' % exempt, 1)
+    map_path = R.write("map-two-occurrences.json", text)
+    t = R.table()
+    t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+    r = R.score(t, takeover=map_path)
+    check("amendment 7, item 2: a map whose repeated key's occurrences differ is judged with each, and a digest that "
+          "one occurrence exempts and the other compares fails", run_verdict(r, "inv-pair router") == "fail"
+          and len(r["combinations"]["formed"]) == 2, run_verdict(r, "inv-pair router"))
+    with open(R.paths["note"], "r", encoding="utf-8") as handle:
+        note_obj = json.load(handle)
+    other = dict(note_obj["ids"], solver="synthetic.solver.other@1")
+    note_text = json.dumps(note_obj).replace('"ids": ', '"ids": %s, "ids": ' % json.dumps(other), 1)
+    r = R.score(note=R.write("note-two-occurrences.json", note_text))
+    check("amendment 7, item 2: a strings note whose repeated key's occurrences differ is judged with each, every "
+          "run it binds refused and none departing by it", len(r["combinations"]["formed"]) == 2
+          and verdicts(r) == ("inconclusive", "inconclusive")
+          and not [n for n, v in r["runs"].items() if any(c.startswith("echo") for c in v["causes"])],
+          (len(r.get("combinations", {}).get("formed", [])), verdicts(r)))
 
 
 def sample_notes(base):
@@ -813,10 +846,9 @@ def bands(record, R):
         message = R.paths["table"]["inv-P8 event"]["refusal"]["message"]
         residual = message.split("residual ")[1].split(" ")[0]
         half = Decimal("0.5") * Decimal(10) ** Decimal(residual).as_tuple().exponent
-        expected = Decimal("1.0e-10") + half + (64 * 34 + 8) * u * sF(lam_N, Decimal("15.75"))
+        expected = Decimal("1.0e-10") + half + 64 * 34 * u * sF(lam_N, Decimal("15.75"))
         place = [p for p in record["plants"]["P8 event"]["places"] if p["series"] == "M2"]
-        check("band: C4, P8 event's M2: tolerance + half a digit + (m_f + 24)(S + 1) u s_F at the stop row, and 8 u "
-              "s_F for the exchange its residual spans (J12, the lead's scope)",
+        check("band: C4, P8 event's M2: tolerance + half a digit + (m_f + 24)(S + 1) u s_F at the stop row",
               len(place) == 1 and abs(Decimal(place[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected,
               (place[0]["tolerance"] if place else None, str(expected)))
 
