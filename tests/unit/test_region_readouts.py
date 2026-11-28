@@ -29,10 +29,10 @@ the cohorts summing to the node's amount) catches the negative split and the van
 
 FR-66's rows (cells.assays: regional_amounts, fluorescence and bright_amounts;
 docs/FLUORESCENCE_READER_DESIGN.md §7 and §11, D430). They compile nothing. Their cost and reason
-(D224): about 1.5 s together, beside the module's imports.
-- Rows A to E, the refusals and the plants are arithmetic on FR-66's table: well under 1 s.
-- Row F parses and binds FR-33's first-test world once (about 1 s), with no run, and saves the
-  composite's host observer's columns for two synthetic states.
+(D224): about 0.5 s together, beside the module's imports (pytest's durations, CPU 2, 28 November).
+- Rows A to E, the refusals and the plants are arithmetic on FR-66's table.
+- Row F parses and binds FR-33's first-test world once (about 0.2 s with the engine imported), with
+  no run, and saves the composite's host observer's columns for two synthetic states.
 - Row G reads the region export of the module's own run (the `out` fixture).
 
 They keep the reader's identities (the weighted sums, the conversion, the bright selection against

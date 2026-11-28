@@ -328,3 +328,57 @@ The refusals (row D) are checked by their messages.
   remain the only holders of a labelled species off its nodes (§4.2).
 - **Nothing else this note reads has changed.** `src/cells/assays`, `validation/regions` and the test file changed only
   in the ID move. Nothing in `src` imports `cells.assays`, and neither `cells` nor `clock_instants` loads JAX.
+
+## 12. As built (28 November 2026, branch `fr66-build`)
+
+**The modules** in `src/cells/assays`. The package's `__init__` stays import-free, and the first two modules load no
+JAX (checked in a fresh process).
+
+| Module | What it holds |
+| --- | --- |
+| `regional_amounts.py` | `RegionalAmounts(region_ids, times_s, amounts_fmol, source)`, with `from_export(ids, times_s, amounts_by_id, source)`, `from_concentrations(region_ids, times_s, concentrations_mM, volumes_pL, source)` and `state(time_s)`. `RegionalState(region_ids, amounts_fmol, source, reference_row_s=None)`, with `from_export(ids, amounts_by_id, source)` and `from_concentrations(region_ids, concentrations_mM, volumes_pL, source)`. It imports NumPy and `clock_instants` only |
+| `fluorescence.py` | `CollectionMasks(region_ids, {mask: fractions})` and `read(amounts, *, prebleach, floor_fmol=0.0)`, with `NOT_MODELLED` |
+| `bright_amounts.py` | `bright_amounts(spec, columns, species, labels, regions)`, over the saved columns that `records/io.write_run` names (for instance, `np.load` of a run's `trajectory.npz`) |
+
+**The record** holds `region_ids`, `times_s`, `amounts_source`, `prebleach_source`, `prebleach_kind` ("reference row"
+or "supplied state"), `prebleach_row_s`, `prebleach_floor_fmol`, `not_modelled` and `masks`. Each mask gives its
+`fractions`, `weighted_bright_fmol` [row], `weighted_prebleach_fmol` and `ratio` [row].
+
+**Choices the sketch of §3 left open:**
+- **Region and mask IDs** are nonblank strings, since the definitions' node IDs and JSON's keys are strings.
+- **Regions for `bright_amounts`** are (ID, nodes) pairs. A mapping, or a string where a sequence is due, is refused,
+  since a string would be read as its characters.
+- **The label positions** come from the owner's own declaration of its axes: the sets of its share fields' first two
+  axes (`view_sets`, through its `STATE_AXES`), which the run view reads too. They hold the derived lists, so
+  amendment G's producer labels are included.
+- **Every indexed axis is checked** against the definition: the rows, the species, the labelled species, the label
+  slots, the cell slots and the outside slots. A recording subset can cut any set.
+- **A state's mark.** `state(t)` sets `reference_row_s`. A state made from the same numbers is a supplied one,
+  whatever its source says.
+
+**The tests,** in `tests/unit/test_region_readouts.py`, add 31 tests and compile nothing.
+- The file measured 41.82 s cold, with 40 passing (`test_tiers.py measure`, CPU 2; the record has 38.76 s for 9). On
+  CPU 2, main's file ran in 37.4 s and the build's in 38.5 to 41.7 s, so most of the difference is spread between runs.
+- FR-66's own tests took about 0.5 s in all (pytest's durations).
+- Each identity check is one function (`CHECKS`). Each plant replaces one seam of the reader with a wrong form, and must
+  fail a check that the honest code passes (`PLANTS`, one test ID per pair). The refusals are checked by message.
+
+| Plant (its seam) | Checks it fails |
+| --- | --- |
+| Weights squared (`fluorescence._weighted`) | A, B, G |
+| Weights divided by their sum (`_weighted`) | A, B, G: through the amounts |
+| Prebleach left unweighted (`fluorescence._mask_reading`) | A, B (the dimming) |
+| The mean of regional ratios (`_mask_reading`) | A, B (the split) |
+| Prebleach taken from row 0 (`_mask_reading`) | A, B (the dimming) |
+| A keyed export read in its dictionary's order (`regional_amounts._by_id`) | A: both states keyed, and the amounts alone |
+| Converted twice; twice, the amounts only; never; row 0's volumes at every row (`regional_amounts._fmol`) | C |
+| Converted in place (`_fmol`) | E |
+| The label lists reversed (`bright_amounts._label_lists`) | F |
+| A region read as its total times its mean share (`bright_amounts._region_bright`) | F |
+
+G's node IDs (`cell_0`, `ecs_0`, `ecs_1`) sort in their list's order, so the dictionary-order plant is blind there; G
+meets the weight plants on an unequal mask instead.
+
+**Left:** the acceptance by an agent who is not the builder (D430), which the lead starts. Then the landing, in one
+stack with FR-56 and FR-60. PROGRESS, the feature index and the tier record are the lead's at landing. The builder's
+cold measurement for the fold is `/mnt/workspaces/Cells/fr66-build-20261128/measure-d6e759ab/measured.json`.
