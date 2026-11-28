@@ -159,7 +159,7 @@ def test_every_moiety_is_conserved_with_the_held_exchange_counted(pair):
 # and C2, a frozen world. All run as lanes of one program (runner.run_lanes). The seeds are fixed
 # here, before any run, and none is reused (the note's §12 lists the design's as spent): R 100,001
 # to 100,512, U 200,001 to 200,512, T 300,001 to 301,536, C2 400,001 to 400,008, and the plants'
-# 600,001 to 600,128 and 700,001 to 700,128.
+# 600,001 to 600,128, 700,001 to 700,128 and 800,001 to 800,128.
 LN2, LN3 = math.log(2.0), math.log(3.0)
 WORLDS = {
     "R": (0.0, 10.0, 10.0, 10.0, 512, 100_001),
@@ -417,3 +417,32 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
     refused = [r for r in planted if not r.closure["holds"]]
     assert refused and all(r.closure["max_abs_residual_kT"] >= LN3 - 1e-9 for r in refused)
+
+
+def test_each_lane_keeps_its_own_limits_through_a_change(monkeypatch):
+    """A segment's arrays are shared by the lanes of one world and set; each lane keeps its own lane
+    values through a change (its base key, horizon and event limit; runner._lane_segment). Of 128
+    lanes of R, half of each world's lanes stop at 15 events, most of them after t1: each ends
+    event_limit at its own count, and the others run to the horizon. Planted: the shared arrays'
+    own limit for every lane, under which a lane ends at another lane's limit."""
+    import dataclasses
+
+    def lanes():
+        specs = carrier_lanes("R", lanes=128, seed=800_001)
+        return [dataclasses.replace(s, experiment=dataclasses.replace(s.experiment,
+                                                                      event_limit=15))
+                if i % 4 in (1, 2) else s for i, s in enumerate(specs)]  # fmt: skip
+
+    runs = runner.run_lanes(lanes())
+    limited = [r for i, r in enumerate(runs) if i % 4 in (1, 2)]
+    assert all(r.status == "event_limit" and r.timings["events"] == 15 for r in limited)
+    assert sum(len(r.potential["changes"]) > 0 for r in limited) > 32  # reached after t1
+    assert all(r.status == "complete" for i, r in enumerate(runs) if i % 4 in (0, 3))
+    real = runner._lane_segment
+    monkeypatch.setattr(runner, "_lane_segment",
+                        lambda segment, own: real(segment, own)._replace(
+                            event_limit=segment.event_limit))  # fmt: skip
+    planted = runner.run_lanes(lanes())
+    moved = [i for i, (p, r) in enumerate(zip(planted, runs, strict=True))
+             if (p.status, p.timings["events"]) != (r.status, r.timings["events"])]  # fmt: skip
+    assert moved  # caught: a lane ends at another lane's limit

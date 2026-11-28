@@ -1092,7 +1092,8 @@ def test_every_potential_change_refusal_is_by_name(name):
 def test_a_potential_change_is_refused_beside_what_reads_f_and_by_the_rate_equations():
     """H1: one schedule of the kind; no time another stop shares; and refused beside a size
     division, a tension hold and a serial transfer, and in cells.assembly_representation.
-    rate_equations@1, each by name."""
+    rate_equations@1, each by name. A hazard and shear need a bilayer geometry, whose refusal
+    (CHANGE_REFUSALS) fires first."""
     d = with_change(carrier(), [{"B@pool": 1.0}, {}])
     d["experiment"]["schedules"].append(change([{"A@pool": 1.0}], times=(5.0,), index=1))
     with pytest.raises(ConfigError, match="one potential change schedule"):
@@ -1111,6 +1112,11 @@ def test_a_potential_change_is_refused_beside_what_reads_f_and_by_the_rate_equat
     parse_spec(with_change(shell, [{"S@pool": 1.0}, {}], mode="population", times=(1.0, 2.0),
                            more=[{"index": 1, "kind": "replacement", "times_s": [1.5],
                                   "pool": [8]}]))  # control: a wash at another time  # fmt: skip
+    held = with_change(carrier(), [{"B@pool": 1.0}, {}])
+    held["experiment"]["tension_holds"] = [{"index": 0, "sigma_N_per_m": 1e-3, "start_s": 0.0,
+                                            "end_s": 5.0}]  # fmt: skip
+    with pytest.raises(ConfigError, match="refused in version 1 beside"):
+        parse_spec(held)
     from tests.unit.test_assembly_lineages_v2_size_division import world as sized_world
 
     sized = with_change(sized_world(), [{"a@membrane": 1.0}, {}])
@@ -1278,10 +1284,10 @@ def test_the_stationary_law_and_a_passive_loop_follow_the_set_in_force(d, u, exp
         reverse = _rates_at(spec, {"B@pool": 1, "M@membrane": 1}, ext)[1][0]
         return forward / (forward + reverse)
 
-    assert p_b(spec.experiment.schedules[0].sets[0]) == pytest.approx(expected, rel=1e-12)
-    assert p_b(()) == pytest.approx(1 / (1 + math.exp(d)), rel=1e-12)  # the set {} restored
+    assert p_b(spec.experiment.schedules[0].sets[0]) == pytest.approx(expected, rel=1e-12, abs=0)
+    assert p_b(()) == pytest.approx(1 / (1 + math.exp(d)), rel=1e-12, abs=0)  # {} restored
     if d == 0.0:
-        assert p_b((("A@pool", u),)) == pytest.approx(3 / 4, rel=1e-12)  # caught: not 1/4
+        assert p_b((("A@pool", u),)) == pytest.approx(3 / 4, rel=1e-12, abs=0)  # caught: not 1/4
     loop = carrier(steps=[step("ab", {"A": 1}, {"B": 1}, 1.0, phase="pool"),
                           step("bc", {"B": 1}, {"C": 1}, 2.0, phase="pool"),
                           step("ca", {"C": 1}, {"A": 1}, 0.5, phase="pool")])  # fmt: skip

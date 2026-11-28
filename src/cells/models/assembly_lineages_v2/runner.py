@@ -304,7 +304,8 @@ class _Segments:
         return potential_change.external(world, capacity, self.the_set(segment))
 
     def arrays(self, segment):
-        """(layout, tables) of a segment, the lane's own base key aside (the caller's)."""
+        """(layout, tables) of a segment, shared by every lane of one world: its lane values (the
+        base key, the horizon and the event limit) are each lane's own (the caller's)."""
         key = (self.world_key, self.the_set(segment))
         if key not in self.cache:
             external = self.external(segment)
@@ -404,7 +405,7 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
         for event in events:
             if kinds[event[1]] == potential_change.KIND:  # FR-60: W at the held counts, a row
                 segment = holder.segments.change(counts, stop, holder.events)
-                remade[i] = segment._replace(base_key=host_layouts[i].base_key)
+                remade[i] = _lane_segment(segment, host_layouts[i])
                 host_layouts[i] = remade[i]
                 holder.row(POTENTIAL, holder.events, stop, holder.fired.copy(), *holder.booked)
                 continue
@@ -474,6 +475,12 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
         )
     layout = layout._replace(horizon=jax.device_put(horizons, device))
     return jax.device_put(host, device), layout
+
+
+def _lane_segment(segment, own):
+    """FR-60: a segment's arrays (shared by every lane of one world and set) with the lane's own
+    values: its base key, its horizon and its event limit."""
+    return segment._replace(base_key=own.base_key, horizon=own.horizon, event_limit=own.event_limit)
 
 
 def _renewed(changed, remade):
