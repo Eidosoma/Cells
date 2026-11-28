@@ -239,6 +239,8 @@ def check_events(registry, item):
 
 def recorded_flags(item):
     entry = item.entry
+    if item.run.role == "expected refusal" and sjson.as_double(entry.get("largest_ion_change_fmol")) != 0.0:
+        item.flags.append(("largest_ion_change_fmol", "the expected refusal's is not 0.0 (V2)"))
     if item.run.arm != 7 and isinstance(entry.get("digests"), dict) and entry["digests"]:
         item.flags.append(("digests", "not {} outside arm 7"))
     series = entry.get("series") if isinstance(entry.get("series"), dict) else {}

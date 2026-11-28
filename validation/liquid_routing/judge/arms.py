@@ -668,6 +668,16 @@ def _twin(ctx, run, twin, series_list, outs, owner=None):
             b, _ = other.value(series, t)
             pairs.append((num.fmt(t, 8), a, b))
         ctx.add(E.score_equal(entry, pairs))
+    if item is not None and other is not None:
+        # CRITERIA §3.1: outside the twin row, every other series of a twin is recorded and a difference flagged
+        for series in sorted((set(item.series) & set(other.series)) - set(series_list)):
+            for _S, t in outs:
+                a, _ = item.value(series, t)
+                b, _ = other.value(series, t)
+                if a is not None and b is not None and not num.same_bits(a, b):
+                    ctx.flags.append({"file": None, "run": owner, "key": "series/" + series,
+                                      "what": "differs from its twin %s outside the twin row (§3.1)" % twin.name})
+                    break
 
 
 # --- arms 3 to 6 ----------------------------------------------------------------------------------------------

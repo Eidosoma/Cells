@@ -432,7 +432,7 @@ def build(directory):
     inputs = invented_inputs()
     worlds = inputs["worlds"]
     runs = {r["name"]: r for r in inputs["runs"]}
-    table = {}
+    table, extra = {}, {}
     ref_worlds, cases, events_ref, planted, plant_rows, reported = {}, {}, {}, {}, [], []
 
     def series_block(world, names, times, values, classes):
@@ -670,23 +670,31 @@ def build(directory):
                                      lambda n, t, wobj=wobj, w=w: "E" if wobj.structural_zero(n, t == 0) else
                                      ("U" if w == "inv-H5" and n.startswith("H_") and n != "H_tot" else
                                       ("S" if n in ("H_A", "H_B", "H_K") else "R")))
-        for name, run in runs.items():
-            if run["world"] != w:
-                continue
-            h = run["step"]["s"]
+        def arm5_entry(run, h, effective=None, w=w, block=block, values=values, names=names, wobj=wobj):
             outs = outputs(block, h)
             ser = {}
+            k = dec(effective if effective is not None else h)
             for key in names[:-4] + ["H_A", "H_B", "H_K"]:
                 column = []
                 for t in outs:
                     value = values[dec(t)][key]
                     if w == "inv-H1" and key == "H_A":
-                        value = value + Decimal("0.02") * dec(h) * values[dec(t)]["H_A"]
+                        value = value + Decimal("0.02") * k * values[dec(t)]["H_A"]
                     if w == "inv-H1" and key == "H_K":
-                        value = value - Decimal("0.02") * dec(h) * values[dec(t)]["H_A"]
+                        value = value - Decimal("0.02") * k * values[dec(t)]["H_A"]
                     column.append(_structural(wobj, key, t, value))
                 ser[key] = column
-            table[name] = base_entry(run, block, outs, ser)
+            return base_entry(run, block, outs, ser)
+
+        for name, run in runs.items():
+            if run["world"] != w:
+                continue
+            table[name] = arm5_entry(run, run["step"]["s"])
+        if w == "inv-H1":
+            extra["inv-H1 order 3 at 0.5"] = arm5_entry(runs["inv-H1 h=0.5"], 0.5, effective=1.25)
+            retry = {"arm": 5, "name": "inv-H1 h=0.0625 retry", "world": "inv-H1", "heat": "exact",
+                     "variant": None, "role": "judged", "step": {"s": 0.0625}, "expects": None}
+            extra["inv-H1 h=0.0625 retry"] = arm5_entry(retry, 0.0625)
         if w == "inv-H1":
             planted["P5"] = {w: {"H_A": {"times_s": [float(t) for t in times],
                                          "value": [s(values[t]["H_A"] * Decimal("1.5")) for t in times]}}}
@@ -816,6 +824,7 @@ def build(directory):
     paths["map"] = _write(directory, "takeover_map_rehearsal.json", takeover)
     paths["tables"] = write_table(directory, "table-rehearsal", 0, table)
     paths["table"] = table
+    paths["extra"] = extra
     return paths
 
 

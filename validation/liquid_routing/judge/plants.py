@@ -111,10 +111,14 @@ def usable_honest(ctx, run):
     return item
 
 
-def score_all(ctx, final_entries):
-    """Every plant. ``final_entries`` maps (owner world, readout) of S entries to their final form (C13)."""
+def score_all(ctx, final_entries, arms=None):
+    """Every plant of the phase's arms (P18 with arms 1 and 2). ``final_entries`` maps (world, readout) of S
+    entries to their final form (C13)."""
     results = {}
     for plant in SPEC:
+        arm = SPEC[plant]["arm"]
+        if arms is not None and (arm if arm is not None else 2) not in arms:
+            continue
         result = Result(plant)
         results[plant] = result
         try:

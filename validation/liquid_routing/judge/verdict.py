@@ -68,7 +68,7 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
         if entry.cls == "S" and not entry.superseded:
             world = registry.runs[entry.owner].world if entry.owner in registry.runs else None
             final_s[(world, entry.readout)] = entry
-    plant_results = PL.score_all(ctx, final_s)
+    plant_results = PL.score_all(ctx, final_s, arms=arms_here)
     runs = _run_verdicts(ctx, pair_state)
     arm_verdicts = _arm_verdicts(ctx, runs, arms_here)
     if not_judged and "6" in arm_verdicts:
@@ -218,7 +218,11 @@ def _steps_covered(ctx, arm):
 def _plants_verdict(plant_results, names):
     verdicts, causes = [], []
     for name in names:
-        result = plant_results[name]
+        result = plant_results.get(name)
+        if result is None:
+            verdicts.append(INC)
+            causes.append("%s is not scored in this phase" % name)
+            continue
         if result.verdict == PL.NOT_CAUGHT:
             verdicts.append(FAIL)
             causes.append("%s not caught" % name)
