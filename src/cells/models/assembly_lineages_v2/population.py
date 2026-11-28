@@ -554,10 +554,7 @@ def run(spec, *, start=None, stop=None):
         ctx.restore(host, float(lane.time))
         applied = int(host["doc"]["applied_stops"])
         _count_washes(spec, ctx, plan[:applied])  # FR-35: w is the applied stops', one number
-        changes_applied = sum(  # FR-60: the set in force, derived from the applied stops
-            ctx.by_index[event[1]].kind == potential_change.KIND
-            for _, stop_events in plan[:applied] for event in stop_events
-        )
+        changes_applied = _changes_applied(ctx, plan[:applied])  # FR-60: the set in force
         plan = plan[applied:]  # the stops the checkpoint's run applied are its own
         origin = {"start": record, "f": float(host["arrays"]["f_origin"]),
                   "events": int(lane.events), "counter": int(lane.counter),
@@ -1114,6 +1111,14 @@ def _refuse_shared_replacements(spec, plan):
                 f"A {alone[0]} shares the time {time} s with another stop (a Poisson shear); "
                 "relations have no order between same-time events"
             )
+
+
+def _changes_applied(ctx, applied_plan):
+    """FR-60: the potential changes among a resumed run's applied stops, so the segment in force is
+    derived from the definition and the applied stops, as a withdrawal's counter is, never
+    stored (checkpoints.py)."""
+    return sum(ctx.by_index[event[1]].kind == potential_change.KIND
+               for _, stop_events in applied_plan for event in stop_events)  # fmt: skip
 
 
 def _count_washes(spec, ctx, applied_plan):

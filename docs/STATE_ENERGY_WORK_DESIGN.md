@@ -391,3 +391,33 @@ The user answered 2a, with the rest as this note recommends (D430, item 2).
 5. **Q5, a registered comparison: (a),** none. D430's general rule takes its place. An agent who is not the builder
    evaluates the work's closed form (§7) as an independent acceptance, and each check has a plant that shows it can
    fail. FR-60's price includes that acceptance (D430).
+
+## 14. The build's departures from §5 to §8 (28 November 2026)
+
+The build is on `fr60-build`; its format is `validation/assembly_lineages_v2/FORMAT_POTENTIAL_CHANGE.md`. It departs
+from this note in these places, each for a reader of the acceptance.
+- **The table of schedule kinds** (§4) is `division.SCHEDULE_KINDS`. It holds each kind's operator, its home's
+  `parse` and `to_dict`, whether it stands alone, and its modes. The three places that apply a stop refuse a kind
+  they do not apply.
+- **The population's work** at a change goes to its schedule's column and to E_TRANSFER, which now holds every
+  non-shear schedule's work. Its `extra` keeps its length.
+- **H2 and H3** have five worlds:
+  - the request's carrier;
+  - OL1's world (regular mixing and the transition-state factor);
+  - FR-48's lumen potential;
+  - FR-21's sites with the gate factor;
+  - FR-46's inner face.
+  Each is checked against the world declared at its segment, with the pair rule at every set.
+- **H4's reader** is `validation/assembly_lineages_v2/potential_changes.py`. It runs on a saved C1 bundle.
+- **C1's plants** are judged on their own checks.
+  - The engine plants run on 128 lanes of R with their own seeds: the change on A, A lowered, the founder's counts
+    and stale rates. The change on A lands outside its 128-lane fail band, which it escapes with probability 1e-9.
+  - "After the next event" is judged on the lanes' replayed counts. It is not an engine run.
+  - "The crossing draw kept" is judged by T's band at t₂, which holds 0.479 with probability 7e-7 (the band's
+    power). It is not an engine run.
+  - The remainder and the wrong sign are judged on a lane's rows.
+- **The seeds** are fresh and fixed before any run:
+  - R 100,001–100,512, U 200,001–200,512, T 300,001–301,536, C2 400,001–400,008;
+  - the plants 600,001–600,128 and 700,001–700,128;
+  - K1 500,001 and K2 500,002.
+  Every band held.

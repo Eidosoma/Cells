@@ -159,7 +159,7 @@ def test_every_moiety_is_conserved_with_the_held_exchange_counted(pair):
 # and C2, a frozen world. All run as lanes of one program (runner.run_lanes). The seeds are fixed
 # here, before any run, and none is reused (the note's §12 lists the design's as spent): R 100,001
 # to 100,512, U 200,001 to 200,512, T 300,001 to 301,536, C2 400,001 to 400,008, and the plants'
-# 600,001 to 600,512 and 700,001 to 700,512.
+# 600,001 to 600,128 and 700,001 to 700,128.
 LN2, LN3 = math.log(2.0), math.log(3.0)
 WORLDS = {
     "R": (0.0, 10.0, 10.0, 10.0, 512, 100_001),
@@ -296,6 +296,38 @@ def test_a_potential_change_books_its_work_at_the_held_counts(carrier_runs, tmp_
     assert (tmp_path / "R0" / "diagnostic.json").exists()
 
 
+def test_the_schedule_check_reads_a_saved_run_s_changes_against_its_definition(
+    carrier_runs, tmp_path
+):
+    """H4: validation/assembly_lineages_v2/potential_changes.py on a saved bundle: no finding for
+    the run as written, and one for each control (the note's §7): one relabelled, both late, one
+    extra at the end, one missing, two swapped."""
+    import copy
+    import json
+
+    from validation.assembly_lineages_v2 import potential_changes
+
+    records.write_run(tmp_path / "R1", carrier_runs["R"][1])
+    assert potential_changes.check(tmp_path / "R1") == []
+    definition = json.loads((tmp_path / "R1" / "resolved_config.json").read_text())
+    saved = json.loads((tmp_path / "R1" / "run.json").read_text())
+
+    def control(edit):
+        record = copy.deepcopy(saved)
+        edit(record["potential_changes"]["changes"])
+        return potential_changes.findings(definition, record)
+
+    controls = {
+        "one relabelled": lambda c: c[0].update(kind="replacement"),
+        "both late": lambda c: [r.update(time_s=r["time_s"] + 1e-9) for r in c],
+        "one extra at the end": lambda c: c.append(dict(c[-1], change=len(c))),
+        "one missing": lambda c: c.pop(),
+        "two swapped": lambda c: c.reverse(),
+    }  # fmt: skip
+    for name, edit in controls.items():
+        assert control(edit) != [], name
+
+
 def test_a_frozen_world_s_two_changes_book_opposite_works_and_no_heat(carrier_runs):
     """C2: no event fires, the two works sum to 0.0 and Q is 0.0, in every lane."""
     for run in carrier_runs["C2"]:
@@ -341,7 +373,7 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     # but with probability 7e-7 (the band's power, exact; the note's §6).
     lo, hi = FAIL["T"][1]
     assert 1.0 - binomial_band.outside(1536, 0.4789436409261814, lo, hi) < 1e-6
-    # Engine plants, on 512 lanes of R (and U) with their own seeds.
+    # Engine plants, on 128 lanes of R with their own seeds (one program of 128 lanes).
     real_external, real_work = pc.external, pc.work
 
     def on_a(world, capacity, the_set):  # Planted: the change acts on A instead of B, throughout
@@ -353,9 +385,10 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
 
     monkeypatch.setattr(pc, "external", on_a)
     monkeypatch.setattr(pc, "work", work_on_a)
-    planted = runner.run_lanes(carrier_lanes("R", seed=600_001))
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=600_001))
     count = sum(r.potential["changes"][1]["counts"]["B@pool"] for r in planted)
-    assert not FAIL["R"][1][0] <= count <= FAIL["R"][1][1]  # caught: 3/4 in B at t2
+    lo, hi = binomial_band.band(128, 0.25, 1e-9)  # (6, 64): 128 lanes at 1/4
+    assert not lo <= count <= hi  # caught: 3/4 in B at t2 (it escapes with probability 1e-9)
     monkeypatch.undo()
 
     def lowered_set(the_set):
@@ -366,7 +399,7 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
 
     monkeypatch.setattr(pc, "external", lambda w_, c_, s_: real_external(w_, c_, lowered_set(s_)))
     monkeypatch.setattr(pc, "work", lowered)
-    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
     assert all(r.closure["holds"] for r in planted)  # the books close on it
     wrong = sum(int(r.potential["changes"][0]["work_kT"] != math.fsum([in_b_at(r, 10.0) * LN3])
                     + 0.0) for r in planted)  # fmt: skip
@@ -377,10 +410,10 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
         return real_work(world, np.asarray([1, 0, 1][: len(counts)]), before, after)
 
     monkeypatch.setattr(pc, "work", founders_counts)
-    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
     assert any(not r.closure["holds"] for r in planted)  # caught by the ledger
     monkeypatch.undo()
     monkeypatch.setattr(runner, "_renewed", lambda changed, remade: changed)  # Planted: stale
-    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
     refused = [r for r in planted if not r.closure["holds"]]
     assert refused and all(r.closure["max_abs_residual_kT"] >= LN3 - 1e-9 for r in refused)

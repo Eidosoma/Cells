@@ -209,6 +209,7 @@ def record(world, schedule, n, time, event, counts, before, after, f_before, f_a
     names = sorted(set(dict(before)) | set(dict(after)), key=world.place_index)
     return {
         "change": n,
+        "kind": KIND,
         "time_s": time,
         "schedule": schedule.index,
         "event": int(event),
