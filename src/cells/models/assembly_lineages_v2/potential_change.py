@@ -253,8 +253,8 @@ OPERATOR = operator_registry.BUILTIN.register(
         provenance="cited",
         source=Citation(
             "docs/STATE_ENERGY_WORK_DESIGN.md (FR-60, form 2; answered by the user in D430); "
-            "the vertex model's control work (apical_vertex_mechanics@1) for the same booking of "
-            "mechanical parameters",
+            "the vertex model's control work (cells.model.apical_vertex_mechanics@1) for the same "
+            "booking of mechanical parameters",
             "an outside controller changes a state's energy at a declared time while every "
             "molecule stays in place; its work is the new state free energy less the old",
             "no numbers taken",

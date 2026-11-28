@@ -200,8 +200,9 @@ def frozen_lanes():
     out = []
     for i in range(8):
         w = carrier(steps=[{"id": "flip", "phase": "pool", "reactants": {"A": 1, "E": 1},
-                            "products": {"B": 1, "E": 1}, "law": "cells.reaction."
-                            "stochastic_mass_action@1", "forward_rate_per_s": 1.0}])  # fmt: skip
+                            "products": {"B": 1, "E": 1},
+                            "law": "cells.reaction.stochastic_mass_action@1",
+                            "forward_rate_per_s": 1.0}])  # fmt: skip
         w["species"].append(species_v("E", {"e": 1}, solution=0.0))
         w["phases"]["pool"]["species"].append({"id": "E", "kind": "finite"})
         w["founder"].update({"A@pool": 3, "B@pool": 2, "E@pool": 0})

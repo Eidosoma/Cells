@@ -1091,9 +1091,9 @@ def test_every_potential_change_refusal_is_by_name(name):
 
 def test_a_potential_change_is_refused_beside_what_reads_f_and_by_the_rate_equations():
     """H1: one schedule of the kind; no time another stop shares; and refused beside a size
-    division, a tension hold and a serial transfer, and in cells.assembly_representation.
-    rate_equations@1, each by name. A hazard and shear need a bilayer geometry, whose refusal
-    (CHANGE_REFUSALS) fires first."""
+    division, a tension hold and a serial transfer, and in
+    cells.assembly_representation.rate_equations@1, each by name. A hazard and shear need a bilayer
+    geometry, whose refusal (CHANGE_REFUSALS) fires first."""
     d = with_change(carrier(), [{"B@pool": 1.0}, {}])
     d["experiment"]["schedules"].append(change([{"A@pool": 1.0}], times=(5.0,), index=1))
     with pytest.raises(ConfigError, match="one potential change schedule"):
