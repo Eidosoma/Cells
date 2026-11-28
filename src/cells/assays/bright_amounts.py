@@ -82,6 +82,11 @@ def _label_lists(owner, spec, declaration):
     return tuple(sets[species_axis]["ids"]), dict(labels["labels"]), len(labels["ids"])
 
 
+def _species_shares(share, labelled, species):
+    """[row, label, slot] the species' own shares: the share column at its labelled index."""
+    return share[:, labelled.index(species)]
+
+
 def _region_bright(amounts, shares):
     """[row] a region's bright amount: math.fsum over its terms (each node and label) of the
     amount times the share, [row, term] each."""
@@ -201,8 +206,8 @@ def bright_amounts(spec, columns, species, labels, regions):
     amount = [_column(columns, k, (rows, count, n)) for k, n in zip(AMOUNTS, slots, strict=True)]
     share = [_column(columns, k, (rows, len(labelled), width, n))
              for k, n in zip(SHARES, slots, strict=True)]  # fmt: skip
-    s, j = list(m.species_ids).index(species), labelled.index(species)
-    positions = [own.index(label) for label in labels]
+    s, positions = list(m.species_ids).index(species), [own.index(label) for label in labels]
+    share = [_species_shares(column, labelled, species) for column in share]
     values = np.empty((rows, len(regions)))
     for r, (_, nodes) in enumerate(regions):
         a, f = [], []
@@ -210,7 +215,7 @@ def bright_amounts(spec, columns, species, labels, regions):
             side, k = (0, cells.index(node)) if node in cells else (1, outside.index(node))
             for p in positions:
                 a.append(amount[side][:, s, k])
-                f.append(share[side][:, j, p, k])
+                f.append(share[side][:, p, k])
         values[:, r] = _region_bright(np.stack(a, axis=1), np.stack(f, axis=1))
     source = (
         f"bright amounts of {species}, labels {list(labels)}: the amount times the label's share "

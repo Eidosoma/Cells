@@ -30,10 +30,12 @@ the cohorts summing to the node's amount) catches the negative split and the van
 FR-66's rows (cells.assays: regional_amounts, fluorescence and bright_amounts;
 docs/FLUORESCENCE_READER_DESIGN.md §7 and §11, D430). They compile nothing. Their cost and reason
 (D224): about 0.5 s together, beside the module's imports (pytest's durations, CPU 2, 28 November).
-- Rows A to E, the refusals and the plants are arithmetic on FR-66's table.
-- Row F parses and binds FR-33's first-test world once (about 0.2 s with the engine imported), with
-  no run, and saves the composite's host observer's columns for two synthetic states.
+- Rows A to E, I and J, the refusals and the plants are arithmetic on FR-66's table.
+- Rows F and H each parse and bind a first-test world once (about 0.2 s each with the engine
+  imported), with no run, and save the composite's host observer's columns for two synthetic states.
+  H's world labels P_U before P, so that P's shares are the second labelled species'.
 - Row G reads the region export of the module's own run (the `out` fixture).
+- Rows H, I and J are the independent acceptance's three findings (28 November).
 
 They keep the reader's identities (the weighted sums, the conversion, the bright selection against
 FR-33's label_nodes) holding exactly, and keep it refusing what FR-66 refuses. Each identity check
@@ -43,6 +45,7 @@ checked by their messages.
 """
 
 import copy
+import dataclasses
 import json
 import math
 import re
@@ -561,32 +564,54 @@ def check_unchanged():
     assert a.amounts_fmol[0, 0] == LATER[0][0]
 
 
-@pytest.fixture(scope="module")
-def first_test(tmp_path_factory):
-    """FR-33's first-test world parsed and bound, with no run: its initial state and a state with
-    0.2 fmol of P moved from the donor to the receiver, the donor's shares (0.7, 0.3) and the
-    receiver's (0.25, 0.75). The composite's host observer forms both rows' columns, which are saved
-    under write_run's names and read back as a run's would be: (spec, states, times, path)."""
-    spec = parse_spec(example.first_test_world("transfer"))
+def _two_rows(raw, folder, others=None):
+    """A first-test world parsed and bound, with no run: its initial state and a state with 0.2 fmol
+    of P moved from the donor to the receiver, P's shares (0.7, 0.3) at the donor and (0.25, 0.75)
+    at the receiver, and another labelled species' {species: (the donor's, the receiver's)}. The
+    composite's host observer forms both rows' columns, which are saved under write_run's names in
+    `folder` and read back as a run's would be: (spec, states, times, path)."""
+    spec = parse_spec(raw)
     model = get_model(spec.model)
     state, layout = model.initial_values(spec)
     outside = [o.id for o in spec.model.extracellular]
+    (owner,) = [d for d in spec.model.operators if d.law == example.LABELS_LAW]
+    labelled = [s.id for s in owner.species]
     row = list(spec.model.species_ids).index("P")
     amounts = np.array(state.extracellular_amount_increment)
     amounts[row, outside.index("donor")] -= 0.2
     amounts[row, outside.index("receiver")] += 0.2
     shares = np.array(state.label_outside_share)
-    shares[0, :, outside.index("donor")] = (0.7, 0.3)
-    shares[0, :, outside.index("receiver")] = (0.25, 0.75)
+    for species, (donor, receiver) in {"P": ((0.7, 0.3), (0.25, 0.75)), **(others or {})}.items():
+        shares[labelled.index(species), :, outside.index("donor")] = donor
+        shares[labelled.index(species), :, outside.index("receiver")] = receiver
     moved = state._replace(extracellular_amount_increment=amounts, label_outside_share=shares)
     times = np.array([0.0, spec.execution.dt])
     history = type(state)(*(np.stack([np.asarray(a), np.asarray(b)])
                             for a, b in zip(state, moved, strict=True)))  # fmt: skip
     observed = model.observe_history(times, history, layout, times, spec)
-    path = tmp_path_factory.mktemp("fr66") / "trajectory.npz"
+    path = folder / "trajectory.npz"
     np.savez(path, **{"observation_times" if k == "times" else f"observed_{k}": v
                       for k, v in vars(observed).items()})  # fmt: skip
     return spec, [state, moved], times.tolist(), path
+
+
+@pytest.fixture(scope="module")
+def first_test(tmp_path_factory):
+    """FR-33's first-test world, with P its one labelled species (_two_rows)."""
+    return _two_rows(example.first_test_world("transfer"), tmp_path_factory.mktemp("fr66"))
+
+
+@pytest.fixture(scope="module")
+def two_labelled(tmp_path_factory):
+    """FR-33's first-test world with P_U labelled too, before P, with P's own labels and initial
+    shares, so that P is the second labelled species; P_U's shares are (0.1, 0.9) at the donor and
+    (0.6, 0.4) at the receiver (_two_rows)."""
+    raw = example.first_test_world("transfer")
+    (owner,) = [o for o in raw["model"]["operators"] if o["law"] == example.LABELS_LAW]
+    (entry,) = copy.deepcopy(owner["species"])
+    owner["species"].insert(0, dict(entry, id="P_U"))
+    others = {"P_U": ((0.1, 0.9), (0.6, 0.4))}
+    return _two_rows(raw, tmp_path_factory.mktemp("fr66_two"), others)
 
 
 def check_bright(first_test):
@@ -654,6 +679,83 @@ def check_real_export(run, out):
     assert [np.asarray(v).tobytes() for s in states for v in s] == state_bytes
 
 
+def check_second_labelled(two_labelled):
+    """Row H (the acceptance's finding 1): with P_U labelled before P, P's bright amounts from the
+    saved columns equal label_nodes, bit for bit, at each label and node. Row F's world labels P
+    alone, where reading the first labelled species' shares is right by chance; here P_U's shares
+    differ from P's at the donor and the receiver."""
+    spec, states, times, path = two_labelled
+    (owner,) = [d for d in spec.model.operators if d.law == example.LABELS_LAW]
+    assert [s.id for s in owner.species] == ["P_U", "P"]
+    nodes, differing = ("cell_0", "donor", "receiver"), []
+    with np.load(path) as columns:
+        for label in ("donor", "receiver"):
+            ours = bright.bright_amounts(spec, columns, "P", [label], [(n, [n]) for n in nodes])
+            theirs = readouts.label_nodes(spec, times, states, "P", label)
+            for k, node in enumerate(nodes):
+                got, want = ours.amounts_fmol[:, k], np.array(theirs["node_fmol"][node])
+                if got.tobytes() != want.tobytes():
+                    differing.append((label, node, got.tolist(), want.tolist()))
+    assert differing == [], differing
+
+
+def _refusal(call):
+    """The message of the ValueError that call raises; AssertionError where it raises none."""
+    try:
+        call()
+    except ValueError as refusal:
+        return str(refusal)
+    raise AssertionError("not refused")
+
+
+def check_reference_mark():
+    """Row I (finding 2): the reference-row mark, a claim about where the numbers came from, is set
+    only by state(t). The constructor refuses it by name, given by keyword or by position, and so
+    does dataclasses.replace of a reference row with other numbers. The row reads as a reference
+    row, and a state made from its own numbers as a supplied one."""
+    later = regional.RegionalAmounts(IDS, TIMES, LATER, "table")
+    row = later.state(60.0)
+    named = "reference_row_s (60.0) is set only by RegionalAmounts.state(t)"
+    for call in (
+        lambda: regional.RegionalState(IDS, PREBLEACH, "measured", reference_row_s=60.0),
+        lambda: regional.RegionalState(IDS, PREBLEACH, "measured", 60.0),
+        lambda: dataclasses.replace(row, amounts_fmol=PREBLEACH),
+    ):
+        assert named in _refusal(call)
+    masks = fluorescence.CollectionMasks(IDS, MASKS)
+    assert masks.read(later, prebleach=row)["prebleach_kind"] == "reference row"
+    copied = regional.RegionalState(IDS, row.amounts_fmol, row.source)
+    assert masks.read(later, prebleach=copied)["prebleach_kind"] == "supplied state"
+
+
+def check_finite():
+    """Row J (finding 3): a reading that is not finite is refused, never recorded. The refusal names
+    each such mask and what of it is not finite.
+    - A subnormal prebleach (5e-324 fmol at the receiver) passes the default floor of 0, and its
+      ratio is inf: refused, naming the receiver's mask and not the whole one beside it.
+    - Signals whose sum exceeds the float range (two regions at 1e308 fmol): the signal and the
+      ratio named.
+    - A prebleach signal beyond the float range: named.
+    - A large finite ratio, 7.5e299, is read."""
+    masks = fluorescence.CollectionMasks(IDS, {"receiver": (0.0, 0.0, 1.0), "whole": (1.0,) * 3})
+    later = regional.RegionalAmounts(IDS, TIMES, LATER, "table")
+    tiny = regional.RegionalState(IDS, (1.0, 2.0, 5e-324), "a subnormal at the receiver")
+    message = _refusal(lambda: masks.read(later, prebleach=tiny))
+    assert "for 'receiver': its ratio is inf at 2 of 2 rows, the first at t = 0.0 s." in message
+    assert "'whole'" not in message
+    huge = regional.RegionalAmounts(IDS, (0.0,), [[1e308, 1e308, 0.0]], "beyond the range")
+    before = regional.RegionalState(IDS, PREBLEACH, "prebleach")
+    message = _refusal(lambda: masks.read(huge, prebleach=before))
+    signal = "its signal is inf at 1 of 1 rows, the first at t = 0.0 s"
+    assert f"for 'whole': {signal}, its ratio is inf at 1 of 1 rows" in message
+    beyond = regional.RegionalState(IDS, (1e308, 1e308, 1.0), "beyond the range")
+    message = _refusal(lambda: masks.read(later, prebleach=beyond))
+    assert "for 'whole': its prebleach signal is inf fmol." in message
+    assert "'receiver'" not in message
+    small = regional.RegionalState(IDS, (1.0, 2.0, 1e-300), "small")
+    assert masks.read(later, prebleach=small)["masks"]["receiver"]["ratio"] == (7.5e299, 7.5e299)
+
+
 CHECKS = {
     "acceptance": lambda request: check_acceptance(),
     "invariance": lambda request: check_invariance(),
@@ -663,6 +765,11 @@ CHECKS = {
     "real_export": lambda request: check_real_export(
         request.getfixturevalue("run"), request.getfixturevalue("out")
     ),
+    "second_labelled": lambda request: check_second_labelled(
+        request.getfixturevalue("two_labelled")
+    ),
+    "reference_mark": lambda request: check_reference_mark(),
+    "finite": lambda request: check_finite(),
 }
 
 
@@ -731,6 +838,18 @@ def _total_times_mean_share(amounts, shares):
     return amounts.sum(axis=1) * shares.mean(axis=1)
 
 
+def _first_labelled(share, labelled, species):
+    return share[:, 0]
+
+
+def _mark_admitted(row):
+    return None
+
+
+def _finite_assumed(times, signals, prebleach, ratios):
+    return []
+
+
 # name: (module, seam, its replacement, the checks it must fail); every check meets at least one.
 PLANTS = {
     "weights_squared": (fluorescence, "_weighted", _squared,
@@ -751,13 +870,16 @@ PLANTS = {
     "converted_in_place": (regional, "_fmol", _in_place, ("unchanged",)),
     "labels_reversed": (bright, "_label_lists", _labels_reversed, ("bright",)),
     "total_times_mean_share": (bright, "_region_bright", _total_times_mean_share, ("bright",)),
+    "first_labelled_index": (bright, "_species_shares", _first_labelled, ("second_labelled",)),
+    "mark_settable": (regional, "_refuse_mark", _mark_admitted, ("reference_mark",)),
+    "non_finite_recorded": (fluorescence, "_non_finite", _finite_assumed, ("finite",)),
 }  # fmt: skip
 PAIRS = [(plant, check) for plant, (*_, checks) in PLANTS.items() for check in checks]
 
 
 @pytest.mark.parametrize("check", CHECKS)
 def test_fr66_each_identity_check_passes(check, request):
-    """Rows A, B, C, E, F and G on the honest code (their checks' docstrings)."""
+    """Rows A, B, C, E, F, G, H, I and J on the honest code (their checks' docstrings)."""
     CHECKS[check](request)
 
 

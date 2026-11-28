@@ -21,7 +21,10 @@ repeats. Amounts are in fmol, as a run saves them, and each value is made in one
 RegionalAmounts.state(t) is the row at the instant t (clock_instants.same_instant), with no
 interpolation, refused where no row or two rows hold that instant. It is marked as a reference row
 (reference_row_s, the row's time), so a reader's record calls it one from that mark (D430,
-Q4 (a)). A state made from numbers is a supplied one, whatever its source says.
+Q4 (a)). The mark is a claim about where the numbers came from, so only state(t) sets it. The
+constructor refuses it by name, and so does dataclasses.replace of a reference row, which passes
+the mark back to the constructor. A state made from numbers is a supplied one, whatever its source
+says.
 
 Refused: region IDs that are blank, repeated or none; amounts that are negative, not finite or not
 of the declared shape; times that are not finite and strictly increasing; a blank source;
@@ -199,15 +202,26 @@ class RegionalAmounts:
             raise ValueError(f"Rows {rows} of the amounts are all at the instant t = {time_s!r} s")
         (k,) = rows
         t = float(self.times_s[k])
-        source = f"the row at t = {t!r} s of: {self.source}"
-        return RegionalState(self.region_ids, self.amounts_fmol[k], source, reference_row_s=t)
+        row = RegionalState(self.region_ids, self.amounts_fmol[k], f"the row at t = {t!r} s of: "
+                            f"{self.source}")  # fmt: skip
+        object.__setattr__(row, "reference_row_s", t)  # The mark, which only this method sets.
+        return row
+
+
+def _refuse_mark(row):
+    """Refuse a reference-row mark given to the constructor: only RegionalAmounts.state sets it."""
+    if row is not None:
+        raise ValueError(
+            f"reference_row_s ({row!r}) is set only by RegionalAmounts.state(t), which takes the "
+            "row from the amounts: a state made from numbers is a supplied one (D430, Q4 (a))"
+        )
 
 
 @dataclass(frozen=True, eq=False)
 class RegionalState:
     """One amount in fmol per region, [region], with the region IDs in their order and a nonblank
-    source; reference_row_s is the time of the row it was taken from (RegionalAmounts.state), and
-    None for a supplied state."""
+    source; reference_row_s is the time of the row it was taken from, which only
+    RegionalAmounts.state sets, and None for a supplied state (module docstring)."""
 
     region_ids: tuple
     amounts_fmol: np.ndarray
@@ -218,15 +232,10 @@ class RegionalState:
         ids = checked_region_ids(self.region_ids, "The state's region IDs")
         amounts = _amounts(_real(self.amounts_fmol, "The state's amounts"), (len(ids),),
                            "The state's amounts [region]")  # fmt: skip
-        row = self.reference_row_s
-        if row is not None and (
-            isinstance(row, bool) or not isinstance(row, Real) or not math.isfinite(row)
-        ):
-            raise ValueError(f"A reference row's time is a finite real number of s, not {row!r}")
+        _refuse_mark(self.reference_row_s)
         object.__setattr__(self, "region_ids", ids)
         object.__setattr__(self, "amounts_fmol", _frozen(amounts))
         object.__setattr__(self, "source", _source(self.source, STATE))
-        object.__setattr__(self, "reference_row_s", None if row is None else float(row))
 
     @classmethod
     def from_export(cls, ids, amounts_by_id, source):

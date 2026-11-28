@@ -29,6 +29,11 @@ selected prebleach signal. An empty region need not hold exactly zero: FR-33's f
 its receiver at a 1e-9 fmol trace, against which 0.16 fmol later reads about 1.6e8. A ratio above
 1 is not refused, since bright material can flow in or be made.
 
+**Finite readings only.** A reading that is not finite is refused, never recorded: the whole call,
+naming each such mask and what of it is not finite (its signal, its prebleach signal or its ratio).
+A positive prebleach signal that is too small for its ratio passes the default floor of 0: a
+subnormal 5e-324 fmol makes the ratio inf. A sum beyond the float range is inf too.
+
 **Arithmetic.** Each weighted sum is math.fsum of the products, so the regions' order cannot
 change it. No term is negative, so nothing cancels, and each ratio is within 5 u (u = 2^-53) of
 the exact one.
@@ -108,8 +113,13 @@ def _check_order(whose, ids, reference):
 
 
 def _weighted(fractions, amounts):
-    """sum_r w_r a_r as math.fsum of the products: exactly rounded, whatever the regions' order."""
-    return math.fsum(w * float(a) for w, a in zip(fractions, amounts, strict=True))
+    """sum_r w_r a_r as math.fsum of the products: exactly rounded, whatever the regions' order.
+    No term is negative, so a sum beyond the float range is inf (fsum raises instead), which read
+    refuses."""
+    try:
+        return math.fsum(w * float(a) for w, a in zip(fractions, amounts, strict=True))
+    except OverflowError:
+        return math.inf
 
 
 def _mask_reading(fractions, rows, prebleach):
@@ -118,6 +128,17 @@ def _mask_reading(fractions, rows, prebleach):
     pre = _weighted(fractions, prebleach)
     signals = tuple(_weighted(fractions, row) for row in rows)
     return signals, pre, tuple(s / pre for s in signals)
+
+
+def _non_finite(times, signals, prebleach, ratios):
+    """What of one mask's reading is not finite, in words: none for a finite reading."""
+    out = [] if math.isfinite(prebleach) else [f"its prebleach signal is {prebleach!r} fmol"]
+    for name, values in (("signal", signals), ("ratio", ratios)):
+        bad = [(t, v) for t, v in zip(times, values, strict=True) if not math.isfinite(v)]
+        if bad:
+            out.append(f"its {name} is {bad[0][1]!r} at {len(bad)} of {len(times)} rows, the "
+                       f"first at t = {bad[0][0]!r} s")  # fmt: skip
+    return out
 
 
 @dataclass(frozen=True, eq=False)
@@ -177,15 +198,26 @@ class CollectionMasks:
                 "The call is refused, and no mask is read (FR-66: a zero selected prebleach "
                 "signal; D430: the floor is the caller's, 0 by default)"
             )
-        masks = {}
+        masks, unfinite, times = {}, {}, tuple(amounts.times_s.tolist())
         for mask, fractions in self.fractions.items():
             signals, pre, ratios = _mask_reading(fractions, amounts.amounts_fmol, before)
             masks[mask] = dict(fractions=fractions, weighted_bright_fmol=signals,
                                weighted_prebleach_fmol=pre, ratio=ratios)  # fmt: skip
+            problems = _non_finite(times, signals, pre, ratios)
+            if problems:
+                unfinite[mask] = problems
+        if unfinite:
+            named = "; ".join(f"{m!r}: {', '.join(found)}" for m, found in unfinite.items())
+            raise ValueError(
+                f"The reading is not finite for {named}. The call is refused, and no mask is "
+                f"read: a prebleach signal this near 0 makes a ratio infinite under the floor of "
+                f"{floor!r} fmol, which the caller may raise, and a sum beyond the float range is "
+                "infinite"
+            )
         row = prebleach.reference_row_s
         return dict(
             region_ids=amounts.region_ids,
-            times_s=tuple(amounts.times_s.tolist()),
+            times_s=times,
             amounts_source=amounts.source,
             prebleach_source=prebleach.source,
             prebleach_kind=SUPPLIED if row is None else REFERENCE_ROW,

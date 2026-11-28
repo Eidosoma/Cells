@@ -336,7 +336,7 @@ JAX (checked in a fresh process).
 
 | Module | What it holds |
 | --- | --- |
-| `regional_amounts.py` | `RegionalAmounts(region_ids, times_s, amounts_fmol, source)`, with `from_export(ids, times_s, amounts_by_id, source)`, `from_concentrations(region_ids, times_s, concentrations_mM, volumes_pL, source)` and `state(time_s)`. `RegionalState(region_ids, amounts_fmol, source, reference_row_s=None)`, with `from_export(ids, amounts_by_id, source)` and `from_concentrations(region_ids, concentrations_mM, volumes_pL, source)`. It imports NumPy and `clock_instants` only |
+| `regional_amounts.py` | `RegionalAmounts(region_ids, times_s, amounts_fmol, source)`, with `from_export(ids, times_s, amounts_by_id, source)`, `from_concentrations(region_ids, times_s, concentrations_mM, volumes_pL, source)` and `state(time_s)`. `RegionalState(region_ids, amounts_fmol, source)`, with `from_export(ids, amounts_by_id, source)` and `from_concentrations(region_ids, concentrations_mM, volumes_pL, source)`; its `reference_row_s` is set only by `state(time_s)`. It imports NumPy and `clock_instants` only |
 | `fluorescence.py` | `CollectionMasks(region_ids, {mask: fractions})` and `read(amounts, *, prebleach, floor_fmol=0.0)`, with `NOT_MODELLED` |
 | `bright_amounts.py` | `bright_amounts(spec, columns, species, labels, regions)`, over the saved columns that `records/io.write_run` names (for instance, `np.load` of a run's `trajectory.npz`) |
 
@@ -353,14 +353,19 @@ or "supplied state"), `prebleach_row_s`, `prebleach_floor_fmol`, `not_modelled` 
   amendment G's producer labels are included.
 - **Every indexed axis is checked** against the definition: the rows, the species, the labelled species, the label
   slots, the cell slots and the outside slots. A recording subset can cut any set.
-- **A state's mark.** `state(t)` sets `reference_row_s`. A state made from the same numbers is a supplied one,
-  whatever its source says.
+- **A state's mark.** Only `state(t)` sets `reference_row_s`, since the record's kind is a claim about where the
+  numbers came from. The constructor refuses the mark by name, given by keyword or by position, and so does
+  `dataclasses.replace` of a reference row, which passes the mark back to the constructor. A state made from the same
+  numbers is a supplied one, whatever its source says.
+- **Finite readings only.** A reading that is not finite (a signal, a prebleach signal or a ratio) refuses the whole
+  call, naming each such mask and what of it is not finite. A subnormal prebleach signal passes the default floor of
+  0 and makes the ratio inf. A sum beyond the float range is inf, which `math.fsum` would raise instead.
 
-**The tests,** in `tests/unit/test_region_readouts.py`, add 31 tests and compile nothing.
-- The file measured 38.50 s cold at 2da2465c, with 40 passing (`test_tiers.py measure`, CPU 2), and 41.82 s at
-  d6e759ab. The record has 38.76 s for 9. On CPU 2, main's file ran in 37.4 s and the build's in 38.5 to 41.7 s, so
-  most of any difference is the spread between runs.
-- FR-66's own tests took about 0.5 s in all (pytest's durations).
+**The tests,** in `tests/unit/test_region_readouts.py`, add 37 tests and compile nothing. The file now holds 46.
+- At 2da2465c, with 40 tests, the file measured 38.50 s cold (`test_tiers.py measure`, CPU 2). The record has
+  38.76 s for 9. On a quiet CPU 2, main's file ran in 37.4 s.
+- FR-66's own tests take about 0.5 to 1.1 s in all (pytest's durations). Rows F and H each parse and bind a first-test
+  world, about 0.2 s each.
 - Each identity check is one function (`CHECKS`). Each plant replaces one seam of the reader with a wrong form, and must
   fail a check that the honest code passes (`PLANTS`, one test ID per pair). The refusals are checked by message.
 
@@ -376,10 +381,23 @@ or "supplied state"), `prebleach_row_s`, `prebleach_floor_fmol`, `not_modelled` 
 | Converted in place (`_fmol`) | E |
 | The label lists reversed (`bright_amounts._label_lists`) | F |
 | A region read as its total times its mean share (`bright_amounts._region_bright`) | F |
+| The first labelled species' shares read for any species (`bright_amounts._species_shares`) | H: 4 of its 6 pairs differ (the donor's label at the donor, 0.08 against 0.56 fmol). F, with one labelled species, is blind |
+| The mark admitted by the constructor (`regional_amounts._refuse_mark`) | I |
+| A reading that is not finite recorded (`fluorescence._non_finite`) | J |
 
 G's node IDs (`cell_0`, `ecs_0`, `ecs_1`) sort in their list's order, so the dictionary-order plant is blind there; G
 meets the weight plants on an unequal mask instead.
 
-**Left:** the acceptance by an agent who is not the builder (D430), which the lead starts. Then the landing, in one
-stack with FR-56 and FR-60. PROGRESS, the feature index and the tier record are the lead's at landing. The builder's
-cold measurement for the fold is `/mnt/workspaces/Cells/fr66-build-20261128/measure-2da2465c/measured.json`.
+**The acceptance** (D430's rule; 28 November). An agent who is not the builder accepted FR-66 at 7dabfb9f. It
+computed every identity in exact rationals, found the code equal bit for bit, and found that every plant fails its
+check. It also found three small things, none blocking, and each now has its row (H, I, J) and its plant:
+1. **Row F's world labels one species,** so reading the shares at the wrong labelled-species index went unseen. Row H
+   labels P_U before P (the reviewer's `two_labelled.py`).
+2. **A caller could set the reference-row mark** through the constructor, so supplied numbers read as a reference row.
+   Row I refuses it.
+3. **A positive subnormal prebleach** (5e-324 fmol) passed the default floor, and the record carried a ratio of inf.
+   Row J refuses a reading that is not finite.
+
+**Left:** the reviewer's recheck of the fixes. Then the landing, in one stack with FR-56 and FR-60. PROGRESS, the
+feature index and the tier record are the lead's at landing. The builder's cold measurement for the fold is reported
+with the head that lands.
