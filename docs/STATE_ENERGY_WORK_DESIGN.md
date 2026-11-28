@@ -1,8 +1,9 @@
 # Work at a scheduled change of a state's energy (FR-60): design note
 
-**Status: a design, written 25 November 2026 at main 0767867f on branch `fr60-design`. Nothing is built.** Integration
-would grant no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs are today's, except
-the new piece's, which takes the rename's form (D345, D346, D371): the build comes after the rename.
+**Status: a design, written 25 November 2026 at main 0767867f on branch `fr60-design`; answered 28 November 2026 (D430,
+§13) and built on branch `fr60-build`.** Integration would grant no acceptance (D143). **S** marks this note's own
+reading or derivation. Paths and IDs are today's, except the new piece's, which takes the rename's form (D345, D346,
+D371): the build comes after the rename.
 
 **The request** (FR-60 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); normal priority, the user, D365). An outside
 controller changes a molecular state's energy at a declared time while every molecule stays in place. The work it
@@ -376,3 +377,17 @@ Q2 decides the scope. The lead may rule on the rest.
   cited for their counts and residuals only.
 - The first try of probe 5 was killed by its own 110 s limit, with no outcome read.
 - Stream seeds 1 to 1,024, 5,000 to 7,047, 10,001 to 10,512, 20,001 to 20,512, 30,001 to 31,536 and 77 are spent.
+
+## 13. Answers (28 November 2026, D430)
+
+The user answered 2a, with the rest as this note recommends (D430, item 2).
+
+1. **Q1, the form: (a).** An external potential per place, declared by the experiment's schedule and added to μ° where
+   the place's potential is formed (form 2). No law and no program are added.
+2. **Q2, where it runs: (a).** Both modes now. Restart is checked where it exists, in a shell population, and stays
+   refused for a single lineage.
+3. **Q3, the frozen interval: (a).** A world whose conversion needs an absent catalyst.
+4. **Q4, the worlds of version 1: (a).** No geometry, and prescribed shells.
+5. **Q5, a registered comparison: (a),** none. D430's general rule takes its place. An agent who is not the builder
+   evaluates the work's closed form (§7) as an independent acceptance, and each check has a plant that shows it can
+   fail. FR-60's price includes that acceptance (D430).
