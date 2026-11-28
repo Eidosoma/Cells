@@ -270,7 +270,7 @@ class Sink:
         self.wanted = np.asarray(sorted(set(float(t) for t in wanted)))
         self.keep_rows = keep_rows
         self.started = started
-        self.windows, self.rows, self.fields = [], {}, None
+        self.windows, self.rows, self.fields, self.obs = [], {}, None, {}
         self.digest_seconds = 0.0
 
     def __call__(self, window):
@@ -301,6 +301,15 @@ class Sink:
                 t = float(times[i])
                 if t not in self.rows:
                     self.rows[t] = tuple(np.array(np.asarray(v)[i], copy=True) for v in window.history)
+            # The engine's own observations at the observation rows (the model's observe_history:
+            # amounts, membrane voltages, fluxes), first occurrence kept.
+            obs = getattr(window, "observations", None)
+            fields = vars(obs) if obs is not None and hasattr(obs, "__dict__") else {}
+            otimes = np.asarray(fields.get("times", ()), dtype=np.float64)
+            for j, t in enumerate(otimes):
+                if float(t) not in self.obs:
+                    self.obs[float(t)] = {k: np.array(np.asarray(v)[j], copy=True) for k, v in fields.items()
+                                          if k != "times" and np.ndim(v) >= 1 and len(v) == len(otimes)}  # fmt: skip
 
     def stacked(self):
         np = self.np
@@ -433,6 +442,11 @@ def cmd_run(a):
     if a.save_rows and sink.rows:
         times, rows = sink.stacked()
         np.savez_compressed(out / "rows.npz", times=times, **rows)
+    if a.save_rows and sink.obs:
+        otimes = sorted(sink.obs)
+        names = sorted(set.intersection(*(set(sink.obs[t]) for t in otimes)))
+        np.savez_compressed(out / "observations.npz", times=np.asarray(otimes),
+                            **{k: np.stack([sink.obs[t][k] for t in otimes]) for k in names})  # fmt: skip
     own = resource.getrusage(resource.RUSAGE_SELF)
     if a.path == "windows":
         compile_s = timings.get("window_compile_or_cache_seconds", 0.0)
