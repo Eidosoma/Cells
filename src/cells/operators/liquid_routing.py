@@ -66,7 +66,8 @@ node's surface: under cells.heat.exact_free_energy_heat@1 any event; under the d
 only where kh <= KH_MAX (checked at the definition) and the state just after the event has chi <=
 CHI_MAX across the face (checked at run time), chi the lower well's relative change over a step,
 and the face's far node touched by no other face (the study measured isolated pairs). A flow at a
-faced node is refused in this version (lr-lift lifts it under the exact heat).
+faced node is admitted for the same form under the exact heat only (the lift of a flow at a faced
+node, FR-57's arm 6): the flow runs as P(h/2), @3's step, P(h/2), second order in the step.
 
 P8's seams: event_heat and flow_heat, called by module attribute at trace time, return the booked
 heat; a host patch replacing one with zeros removes that booking and nothing else.
@@ -738,10 +739,11 @@ def exact_heat(spec):
 
 
 def check_faces(spec, declaration, program):
-    """The note's §4.3 and §6: a flow at a faced node is refused (this version); at any other routed
-    node at most one face, carrying exactly one neutral species and no other row (the lift's
-    form), its far node touched by no other face under the default heat, and kh <= KH_MAX across
-    it where an event touches the node under the default heat. Returns the qualified faces' paths
+    """The note's §4.3 and §6: a flow at a faced node is admitted under the exact heat only (the
+    lift, phase 2 of the registered protocol); at every routed node at most one face, carrying
+    exactly one neutral species and no other row (the lift's form), its far node touched by no other
+    face under the default heat, and kh <= KH_MAX across it where an event touches the node under
+    the default heat. Returns the qualified faces' paths
     (species, node, path) that surface_crossings lists and the lift admits."""
     m = spec.model
     valence = dict(zip(m.species_ids, m.valence, strict=True))
@@ -752,11 +754,14 @@ def check_faces(spec, declaration, program):
         faces = faces_at(spec, node)
         if not faces:
             continue
-        if node in flowing:
+        if node in flowing and default:
             raise refusal(
                 FACED_FLOW,
-                f"face {faces[0].id} touches node {node}, which a flow routes; a flow at a faced "
-                "node is refused in this version (lifted on its own landing once FR-54 passes)",
+                f"face {faces[0].id} touches node {node}, which a flow routes; under the default "
+                "face heat a flow at a faced node is refused (a flow can fill a trace-level "
+                "chamber a face touches, the onset limit with no event to check at; the note's "
+                "§4.3): a "
+                f"flow's faces take {EXACT_HEAT} in version 1",
             )
         if len(faces) > 1:
             raise refusal(FACE_FORM, f"faces {faces[0].id} and {faces[1].id} touch node {node}")

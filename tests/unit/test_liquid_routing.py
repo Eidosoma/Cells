@@ -34,7 +34,8 @@ The operator (cells/operators/liquid_routing.py), on invented worlds, parsed and
   LAWS §3's form at 50 digits; a second neutral species or an ion on the face, a second face and a
   patch stay refused by name; under the default heat kh above 0.2 is refused at parse (admitted
   under the exact heat) and chi above 0.25 at run time, named by refusal_condition with chi and kh;
-  a flow at a faced node is refused under either heat (this landing; the lift is its own branch).
+  a flow at a faced node is refused under the default heat and, the lift (FR-57's arm 6), admitted
+  under the exact heat for the same form.
 
 Every network and world here is invented (the protocol's first-run rule, the lead's ruling of 28
 November 2026): its volume ratios, flows and starts are none of the registration's, and FR-57's two
@@ -887,8 +888,9 @@ def test_everything_else_at_a_faced_node_stays_refused_by_name(case):
 def test_the_default_heats_exchange_is_held_to_q7_and_named_and_a_faced_flow_is_refused():
     """Under the default face heat: kh above 0.2 is refused at parse with its kh, admitted under
     the exact heat; a whole exchange with a clean buffer leaves chi far above 0.25, so the step is
-    refused and refusal_condition names it with chi and kh. A flow at a faced node is refused under
-    either heat in this version (the router's first landing; the lift is its own branch)."""
+    refused and refusal_condition names it with chi and kh. A flow at a faced node: refused under
+    the default heat, admitted under the exact heat for the lift's form (the lift of FR-57's arm
+    6)."""
     one_pL = dict(nodes=(("A", 1.0), ("B", 1.0)), dt=1.25, end=5.0, time=2.5)  # kh = 0.2 × 1.25.
     with pytest.raises(ConfigError) as refused:
         parse_spec(faced(**one_pL))
@@ -900,10 +902,9 @@ def test_the_default_heats_exchange_is_held_to_q7_and_named_and_a_faced_flow_is_
     assert not bool(ROUTER.event(state, control, p, xp=np)[1])
     name, details = lr.refusal_condition(state, control, p, spec.execution.dt)
     assert name == lr.EVENT_DOMAIN and "chi = " in details and "kh = " in details
-    for bookings in (None, EXACT):
-        raw = flow_chain(faces=SLOW_FACE)
-        if bookings:
-            raw["model"]["heat_bookings"] = dict(bookings)
-        with pytest.raises(ConfigError) as refused:
-            parse_spec(raw)
-        assert lr.refusal_name(str(refused.value)) == lr.FACED_FLOW
+    raw = flow_chain(faces=SLOW_FACE)
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(raw)  # The default heat: refused at a flow's faced nodes, lift or not.
+    assert lr.refusal_name(str(refused.value)) == lr.FACED_FLOW
+    raw["model"]["heat_bookings"] = dict(EXACT)
+    parse_spec(raw)  # The lift: a flow at a faced node under the exact heat (FR-57's arm 6).
