@@ -449,6 +449,11 @@ REFUSALS = {
         **DRAIN,
         events=[(1.25, [("A", "drain", {"fraction": 0.5}), ("I", "A", {"fraction": 0.5})])],
     ),
+    # The lift's (lr-lift; D327): its flow beside a face, under the exact heat, beside labels.
+    lr.LABELLED_FACED_FLOW: lambda: with_labels(
+        edited(flow_chain(faces=SLOW_FACE), lambda r: r["model"].update(heat_bookings=dict(EXACT))),
+        [(S, ["base", "tag"], {"A": {"tag": 1.0}})],
+    ),
 }
 
 

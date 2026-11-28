@@ -68,7 +68,9 @@ only where kh <= KH_MAX (checked at the definition) and the state just after the
 CHI_MAX across the face (checked at run time), chi the lower well's relative change over a step,
 and the face's far node touched by no other face (the study measured isolated pairs). A flow at a
 faced node is admitted for the same form under the exact heat only (the lift of a flow at a faced
-node, FR-57's arm 6): the flow runs as P(h/2), @3's step, P(h/2), second order in the step.
+node, FR-57's arm 6): the flow runs as P(h/2), @3's step, P(h/2), second order in the step. Beside
+the label owner it is refused by name (D327: no world qualifies the pair, and no registered world
+declares labels and a face together).
 
 P8's seams: event_heat and flow_heat, called by module attribute at trace time, return the booked
 heat; a host patch replacing one with zeros removes that booking and nothing else.
@@ -106,6 +108,7 @@ from cells.operators.species_turnover import scatter_add
 
 LAW_ID = "cells.operator.liquid_routing@1"
 WASH_LAW = wash.LAW_ID
+LABELS_LAW = "cells.operator.neutral_arrival_labels@1"
 # The operators version 1 admits beside the router (D327, the lead's ruling of 28 November 2026;
 # FR-44's partner rule in D424 is the precedent): what the registered comparison and the wash's
 # takeover run, each with its check. The label owner (the label path, FR-57: the router reports
@@ -167,6 +170,7 @@ CHARGED_MOVER = "a charged mover at a node-to-node link's node"
 INLET = "an inlet composition the router cannot use"
 SURFACE = "a path across a routed node's surface"
 FACE_FORM = "a face at an exchanged node outside the lift's form"
+LABELLED_FACED_FLOW = "labels beside a flow at a faced node"  # The lift's (lr-lift; D327).
 FLOW_WRITER = "a writer beside a flow"
 WASH = "the wash beside the router"
 OPTION = "an option not admitted beside the router"
@@ -185,6 +189,7 @@ REFUSALS = (
     INLET,
     SURFACE,
     FACE_FORM,
+    LABELLED_FACED_FLOW,
     FLOW_WRITER,
     WASH,
     OPTION,
@@ -760,15 +765,18 @@ def exact_heat(spec):
 
 def check_faces(spec, declaration, program):
     """The note's §4.3 and §6: a flow at a faced node is admitted under the exact heat only (the
-    lift, phase 2 of the registered protocol); at every routed node at most one face, carrying
-    exactly one neutral species and no other row (the lift's form), its far node touched by no other
-    face under the default heat, and kh <= KH_MAX across it where an event touches the node under
-    the default heat. Returns the qualified faces' paths
-    (species, node, path) that surface_crossings lists and the lift admits."""
+    lift, phase 2 of the registered protocol), and refused beside the label owner (D327); at
+    every routed node at most one face, carrying exactly one neutral species and no other row
+    (the lift's form), its far node touched by no other face under the default heat, and kh <=
+    KH_MAX across it where an event touches the node under the default heat. Returns the qualified
+    faces' paths (species, node, path) that surface_crossings lists and the lift admits."""
+    from cells.definitions import pump_composite_spec as composite_spec
+
     m = spec.model
     valence = dict(zip(m.species_ids, m.valence, strict=True))
     flowing, exchanged = flow_nodes(declaration, program), event_nodes(declaration, program)
     default = not exact_heat(spec)
+    labelled = any(op.LAW_ID == LABELS_LAW for op, _, _ in composite_spec.entries(spec))
     admitted = []
     for node in declaration.nodes:
         faces = faces_at(spec, node)
@@ -782,6 +790,13 @@ def check_faces(spec, declaration, program):
                 "chamber a face touches, the onset limit with no event to check at; the note's "
                 "§4.3): a "
                 f"flow's faces take {EXACT_HEAT} in version 1",
+            )
+        if node in flowing and labelled:  # D327: no world qualifies the pair yet.
+            raise refusal(
+                LABELLED_FACED_FLOW,
+                f"face {faces[0].id} touches node {node}, which a flow routes, beside "
+                f"{LABELS_LAW}: the lift's flow beside a face is refused beside the label owner "
+                "until a world qualifies the pair (D327; no registered world declares both)",
             )
         if len(faces) > 1:
             raise refusal(FACE_FORM, f"faces {faces[0].id} and {faces[1].id} touch node {node}")
