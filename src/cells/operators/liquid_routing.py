@@ -2047,6 +2047,9 @@ class LiquidRouting(Operator):
         return tuple((s, node, reason) for s, node in self.written_rows(spec, declaration))
 
     def batch_signature(self, declaration):
+        """Every batch is refused, a batch of one world included: execution/batch.py's parse_batch
+        reads the first world's signature too, so batch execution and vector windows of any size
+        reach this refusal."""
         raise refusal(
             OPTION,
             f"a batch of worlds (batch execution or vector windows) is refused beside {LAW_ID}: "

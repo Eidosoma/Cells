@@ -155,6 +155,11 @@ def parse_batch(data):
     if len({w.world_id for w in worlds}) != len(worlds):
         raise ConfigError("World IDs must be distinct")
     first = worlds[0].simulation
+    model = get_model(first.model)
+    # The first world's signature is read even when it is alone, so that a model can refuse a
+    # batch of one world, vector windows included (cells.operator.liquid_routing@1 refuses every
+    # batch by name, D327); every other model's returns its array axes and refuses nothing.
+    signature = model.batch_signature(first.model) if hasattr(model, "batch_signature") else None
     for w in worlds[1:]:
         s = w.simulation
         if type(s.model) is not type(first.model):
@@ -162,13 +167,10 @@ def parse_batch(data):
         for name in ("capacity", "edge_capacity", "membrane_capacity", "jit", "backend"):
             if getattr(s.execution, name) != getattr(first.execution, name):
                 raise ConfigError(f"A batch requires equal {name}; no implicit resizing")
-        model = get_model(first.model)
         for name in getattr(model, "BATCH_CAPACITIES", ()):
             if getattr(s.execution, name) != getattr(first.execution, name):
                 raise ConfigError(f"A batch requires equal {name}; no implicit resizing")
-        if hasattr(model, "batch_signature") and model.batch_signature(
-            s.model
-        ) != model.batch_signature(first.model):
+        if hasattr(model, "batch_signature") and model.batch_signature(s.model) != signature:
             raise ConfigError("A batch requires matching model array axes; use separate batches")
         if field_pattern_signature(s) != field_pattern_signature(first):
             raise ConfigError(
