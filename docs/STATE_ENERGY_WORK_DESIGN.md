@@ -413,8 +413,10 @@ from this note in these places, each for a reader of the acceptance.
   - The engine plants run on 128 lanes of R with their own seeds: the change on A, A lowered, the founder's counts
     and stale rates. The change on A lands outside its 128-lane fail band, which it escapes with probability 1e-9.
   - "After the next event" is judged on the lanes' replayed counts. It is not an engine run.
-  - "The crossing draw kept" is judged by T's band at t₂, which holds 0.479 with probability 7e-7 (the band's
-    power). It is not an engine run.
+  - "The crossing draw kept" is an engine plant on 128 lanes, its counter left uncounted so the next wait reuses
+    it. C1's exact check catches it in every lane: each first event after a change sits at −ln(u₁)/a₀ from the
+    change's time, with u₁ the stream's draw at the next counter. T's band at t₂ would also see it: the band
+    holds 0.479 with probability 7e-7.
   - The remainder and the wrong sign are judged on a lane's rows.
 - **The seeds** are fresh and fixed before any run:
   - R 100,001–100,512, U 200,001–200,512, T 300,001–301,536, C2 400,001–400,008;

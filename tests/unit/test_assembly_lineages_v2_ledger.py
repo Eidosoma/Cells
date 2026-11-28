@@ -226,6 +226,36 @@ def in_b_at(run, t):
     return count
 
 
+def first_waits(run):
+    """[(the first event's time after each change, its expected time)] of one lane: the draw at
+    the change's next counter (the crossing draw discarded and counted, one per stop), its wait
+    -ln(u1)/a0 from the change's time, a0 the held state's total rate in the new segment
+    (kernel.event's convention). A segment with no event before the next stop has none."""
+    from cells.models.assembly_lineages_v2 import potential_change as pc
+    from cells.models.assembly_lineages_v2 import streams
+
+    spec = run.spec
+    world, structure = spec.model.world, model.structure(spec)
+    schedule = pc.schedule_of(spec)
+    times = run.trace["event_time"]
+    rows = np.flatnonzero(run.rows["row_kind"] == runner.POTENTIAL)
+    out = []
+    for j, (t, row) in enumerate(zip(schedule.times, rows, strict=True), start=1):
+        committed = int(np.searchsorted(times, t, side="right"))
+        end = schedule.times[j] if j < len(schedule.times) else spec.experiment.time_horizon_s
+        if committed == len(times) or times[committed] > end:
+            continue  # this segment's draw crossed the next stop
+        u1 = float(np.asarray(streams.uniforms(run.final["event_stream"], committed + j, 2))[0])
+        layout = model.layout(spec, pc.external(world, structure.places, schedule.sets[j - 1]))
+        counts = np.zeros(structure.places, dtype=np.int64)
+        counts[: len(world.places)] = run.rows["place_count"][row]
+        totals = kernel.totals_of(counts, layout, np)
+        f, terms = kernel.states(counts, totals, layout, structure, np)
+        total = float(np.cumsum(kernel.rates(counts, totals, f, terms, layout, structure, np))[-1])
+        out.append((float(times[committed]), t + -np.log(u1) / total))
+    return out
+
+
 @pytest.fixture(scope="module")
 def carrier_runs():
     """Every lane of R, U and T and C2's, in one call of one program (2,568 lanes)."""
@@ -280,6 +310,9 @@ def test_a_potential_change_books_its_work_at_the_held_counts(carrier_runs, tmp_
             heat = run.rows["event_heat_kT"][-1]
             if d == 0.0:  # R and T: F(n; 0) is the same in A and B, so net work is the heat
                 assert abs(work - heat) <= 1e-12
+        for run in runs[:64]:  # the crossing draw discarded and counted, exactly, lane by lane
+            for found_t, expected_t in first_waits(run):
+                assert found_t == pytest.approx(expected_t, rel=1e-12, abs=0)
         lanes = len(runs)
         for k in range(2):  # the counts in B at each change, over the lanes
             count = sum(f[k] for f in found)
@@ -341,8 +374,9 @@ def test_a_frozen_world_s_two_changes_book_opposite_works_and_no_heat(carrier_ru
 
 def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     """C1's plants (the note's §7), each judged on its own check: the remainder (with a second
-    fault in the heat), the wrong sign, the change on A, A lowered, only the work wrong, stale
-    rates, the change after the next event, and the crossing draw kept (its band's power)."""
+    fault in the heat), the wrong sign, the change on A, A lowered, only the work wrong (the
+    ledger and the F check), stale rates, the change after the next event, and the crossing draw
+    kept (C1's first waits, in every lane, and T's band's power)."""
     from cells.models.assembly_lineages_v2 import potential_change as pc
     from validation.assembly_lineages_v2 import binomial_band
 
@@ -412,6 +446,29 @@ def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
     monkeypatch.setattr(pc, "work", founders_counts)
     planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
     assert any(not r.closure["holds"] for r in planted)  # caught by the ledger
+    assert any(
+        abs(c["free_energy_after_kT"] - c["free_energy_before_kT"] - c["work_kT"]) > 1e-12
+        for r in planted
+        for c in r.potential["changes"]
+    )  # and by C1's F check
+    monkeypatch.undo()
+    shear = runner._shear
+
+    def kept(specs, host_layouts, holders, plans, lanes, layout, due, initial, device):
+        """Planted: the crossing draw kept, its counter not counted, so the next wait reuses it."""
+        import jax
+
+        lanes, layout = shear(specs, host_layouts, holders, plans, lanes, layout, due, initial,
+                              device)  # fmt: skip
+        host = jax.tree_util.tree_map(np.array, lanes)
+        host.age[list(due)] -= 1
+        return jax.device_put(host, device), layout
+
+    monkeypatch.setattr(runner, "_shear", kept)
+    planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
+    pairs = [pair for r in planted for pair in first_waits(r)]
+    assert pairs and all(found != pytest.approx(expected, rel=1e-12, abs=0)
+                         for found, expected in pairs)  # caught in every lane  # fmt: skip
     monkeypatch.undo()
     monkeypatch.setattr(runner, "_renewed", lambda changed, remade: changed)  # Planted: stale
     planted = runner.run_lanes(carrier_lanes("R", lanes=128, seed=700_001))
