@@ -1020,7 +1020,8 @@ def test_a_stop_names_every_failing_ledger_on_its_row_with_its_numbers(monkeypat
     """P8's event seam zeroed on an invented exchange (no heat booked): @3's energy ledger stops
     on the event's row, its residual the missing heat (M2's reading); a record planted on the same
     row also fails the router's own material ledger, and the one message names both, each in M1's
-    form, the head the first failing ledger's, as today's."""
+    form, the head the first failing ledger's, as today's; a heat falling on that row is named
+    beside the energy ledger (the lead's M1 ruling: neither failure hides the other)."""
     spec, model, state, _, p = bound_world(faced(bookings=EXACT), 0.0)
     control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
     honest, _ = ROUTER.event(state, control, p, xp=np)
@@ -1045,6 +1046,18 @@ def test_a_stop_names_every_failing_ledger_on_its_row_with_its_numbers(monkeypat
     m1(message, "energy", "pJ")
     residual, tolerance = m1(message, "routing_material", "fmol")
     assert abs(residual) > tolerance > 0 and message.endswith("accepted step 1")
+    field = model.DISSIPATION_FIELDS[0]
+    start = np.asarray(getattr(state, field), dtype=float)
+    fallen = np.array(getattr(planted, field), dtype=float, copy=True)
+    fallen.flat[0] = start.flat[0] - (10 * missing + 1.0)  # A fall well beyond its 1e-12 pJ.
+    heats = rows._replace(**{field: np.stack([start, fallen])})
+    with pytest.raises(NumericalError) as stopped:
+        model.check_values(heats, spec, steps=[0, 1])
+    message = str(stopped.value)
+    assert errors.message_head(message) == surface_pump.LEDGER_MESSAGE + "energy"
+    m1(message, "energy", "pJ")
+    residual, tolerance = m1(message, "dissipation", "pJ")
+    assert residual < -tolerance < 0 and f"element {field}[" in message
 
 
 # ------------------------------------------------------------------ D327: what the router admits
