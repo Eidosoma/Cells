@@ -70,8 +70,11 @@ def unit_checks():
     entry = E.score_local_orders(E.Entry("x", "T2", "L"), [dec("1e-14")] * 3, [dec("1e-12")] * 3)
     check("L: no resolved pair is reported, not judged (reading J10)", entry.outcome == "reported")
     entry = E.score_local_orders(E.Entry("x", "T4", "L"), [dec("8e-9"), dec("1e-9"), dec("5e-12")], [dec("1e-12")] * 3)
-    check("L: a pair with exactly one error at rounding is inconclusive by order (reading J10, strict)",
-          entry.outcome == "inconclusive" and entry.by_order)
+    check("L: a pair with one error at rounding is reported, not judged, and the resolved pair passes "
+          "(§3.4 as written, J10 as ruled)",
+          entry.outcome == "pass" and not entry.by_order and entry.q[1] is None
+          and abs(entry.q[0] - 3) < dec("1e-30") and entry.detail["pairs_unresolved"] == 1,
+          (entry.outcome, entry.by_order, entry.q))
     ledgers = {"energy": "pJ", "local": "fmol", "global_charge": "C"}
     good = "stopped: energy ledger: residual 1.25e-03 pJ, tolerance 1.0e-09 pJ; local ledger: residual -2 fmol, " \
            "tolerance 1e-12 fmol"

@@ -1,15 +1,18 @@
 """The judge's readings where the spec (at ``liquid-routing-amendment-6-2026-11-25``) leaves a choice open.
 
-Each is cited by its ID at the line where it bites, so a ruling changes one place. Every one but J12 takes
-the stricter side; J12 is CRITERIA §1's own formula, and the looser of its two readings, so it is listed
-first (``LOOSER``) for the lead to rule. The second string of each says what the other reading would do.
+Each is cited by its ID at the line where it bites, so a ruling changes one place. Every one takes the
+stricter side but the two the lead ruled as the text on 28 November 2026, each the looser of its two
+readings (``LOOSER``): J10, CRITERIA §3.4 as written, and J12, §1's event term. The second string of each
+says what the other reading would do.
 """
 
-# J10, strict by default: a pair of T2's or T4's local orders with exactly one error at most 10 e_round makes
-# the L entry inconclusive by order (V7's rule read into CRITERIA §3.4). False is §3.4's text alone.
+# J10, ruled by the lead on 28 November 2026: CRITERIA §3.4 as written, since amendment 5's V7 is §3.5's alone.
+# A pair of T2's or T4's local orders is resolved only where both errors exceed 10 e_round; an unresolved pair's
+# order is reported, not judged. True would read V7 into §3.4 (a pair with exactly one error at rounding making
+# the entry inconclusive by order); it is not the registered reading and is unused.
 L_PAIRS_TAKE_V7 = False
 
-LOOSER = ("J12",)
+LOOSER = ("J10", "J12")
 
 READINGS = {
     "J01": ("T4's class R is CRITERIA §3.4's formula as written, |H_face − H_def| ≤ e_round, with no accuracy; "
@@ -33,12 +36,14 @@ READINGS = {
             "The relative reading is looser; every registered step is a short binary literal."),
     "J09": ("Arm 2's R identities (the sums, the exact H_face identity) are judged at every registered output "
             "(every step); class S at compare_s alone.", "Judging the identities at compare_s only is easier."),
-    "J10": ("Amendment 5's V7 is read into CRITERIA §3.4's L pairs (switch L_PAIRS_TAKE_V7, on): a pair with exactly "
-            "one error at most 10 e_round makes T2's or T4's order entry inconclusive by order; a pair with both "
-            "at rounding is unresolved and reported; an entry with no resolved pair is reported, not judged.",
-            "V7's replacement table names §3.5 alone, and §3.4's text reports every unresolved pair: looser. The "
-            "strict reading's cost: at a near-linear default start (eq-hi, r4-hi) the finest pair may sit near "
-            "10 e_round (amendment 2 item 5), so an honest run can end inconclusive there, never failed."),
+    "J10": ("Ruled by the lead on 28 November 2026: CRITERIA §3.4 as written (switch L_PAIRS_TAKE_V7, off). A pair "
+            "of T2's or T4's local orders is resolved where both errors exceed 10 e_round, and a resolved q_j "
+            "outside [2.5, 3.5] makes the entry inconclusive by order; an unresolved pair's order is reported, not "
+            "judged, and an entry with no resolved pair is reported.",
+            "Amendment 5's V7 is §3.5's alone: its replacement table names §3.5, and no amendment from 2 to 6 "
+            "reaches §3.4's pairs. Reading V7 into them (the switch on) was the stricter reading, and would have "
+            "left an honest run inconclusive where the finest pair sits near 10 e_round (eq-hi, r4-hi; amendment 2 "
+            "item 5)."),
     "J11": ("SPEC §4's structural zeros are judged on the run's own series wherever they apply: every heat at t = 0 "
             "(each H_<i> in arms 3, 4 and 6 included, which READOUTS otherwise records), J0's collector and router "
             "heats at every output. A formed sum (H_tot) is judged through its parts.",
