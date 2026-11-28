@@ -28,11 +28,17 @@ The operator (cells/operators/liquid_routing.py), on invented worlds, parsed and
 - a collector takes its first portion as it is (loss +0.0) and pools the next by the fill form, the
   same total in either order with its resident and arriving terms swapped;
 - a general event (two draws into one collector and two refills) draws from the state before it,
-  closes its books, is applied once, and a stale count is refused and named.
+  closes its books, is applied once, and a stale count is refused and named;
+- FR-54's item 3, the lift: an exchange at a faced node is admitted by rule under either heat, its
+  sample f times the amount just before, its refill f V c_buf, the far well bit for bit and its heat
+  LAWS §3's form at 50 digits; a second neutral species or an ion on the face, a second face and a
+  patch stay refused by name; under the default heat kh above 0.2 is refused at parse (admitted
+  under the exact heat) and chi above 0.25 at run time, named by refusal_condition with chi and kh;
+  a flow at a faced node is refused under either heat (this landing; the lift is its own branch).
 
 Every network and world here is invented (the protocol's first-run rule, the lead's ruling of 28
 November 2026): its volume ratios, flows and starts are none of the registration's, and FR-57's two
-targets are closed forms at invented volumes. About 2 s.
+targets are closed forms at invented volumes. About 3 s.
 """
 
 import math
@@ -752,3 +758,152 @@ def test_a_general_event_draws_from_the_state_before_it_and_closes_its_books():
     stale = new._replace(routing_events_applied=np.zeros(1, dtype=np.int64) + 5)
     assert not bool(ROUTER.event(stale, control, p, xp=np)[1])
     assert lr.refusal_condition(stale, control, p, 0.5)[0] == lr.STALE
+
+
+# ------------------------------------------------------------------ FR-54, item 3: the faced node
+
+SLOW_FACE = (("face_AB", "A", "B", 1e-11, 1e-5),)  # PA = D A / L = 0.1 pL/s with the fixture's D.
+EXACT = {"faces": lr.EXACT_HEAT}
+
+
+def faced(
+    fraction=0.25, buffer_mM=0.02, bookings=None, nodes=(("A", 3.0), ("B", 3.0)), time=1.0, **kw
+):
+    """Two invented wells joined by one face carrying S, a part of well A exchanged at 1 s with
+    buffer (a sink and an inlet): 9 and 1 fmol, a quarter exchange (none of the registration's)."""
+    raw = base(nodes=nodes, faces=SLOW_FACE, concentrations={"A": 3.0, "B": 1 / 3}, **kw)
+    if bookings:
+        raw["model"]["heat_bookings"] = dict(bookings)
+    return routed(
+        raw,
+        nodes=("A",),
+        inlets=("buffer",),
+        sinks=("sample",),
+        collectors=(),
+        links=(("A", "sample"), ("buffer", "A")),
+        inlet_mM={("buffer", S): buffer_mM},
+        events=[
+            (
+                time,
+                [("A", "sample", {"fraction": fraction}), ("buffer", "A", {"fraction": fraction})],
+            )
+        ],
+    )
+
+
+def exchange_heat(n, v, f, x, rt):
+    """LAWS §3's H_ev at 50 digits: RT [(1 - f) n ln(c/c') + f V x ln(x/c')]."""
+    with localcontext() as context:
+        context.prec = 50
+        n, v, f, x = (Decimal(z) for z in (n, v, f, x))
+        c = n / v
+        mixed = ((1 - f) * n + f * v * x) / v
+        return float(Decimal(rt) * ((1 - f) * n * (c / mixed).ln() + f * v * x * (x / mixed).ln()))
+
+
+@pytest.mark.parametrize("bookings", [None, EXACT], ids=["default heat", "exact heat"])
+def test_an_exchange_at_a_faced_node_is_admitted_for_the_lifts_form(bookings):
+    """FR-54's target on the event map, at invented wells (9 and 1 fmol, a quarter exchange): the
+    sample is f times the amount just before, the refill f V c_buf, the far well bit for bit, and
+    the refill's heat LAWS §3's form at 50 digits; under either heat, by rule, with no opt-in
+    key."""
+    spec, model, state, _, p = bound_world(faced(bookings=bookings), 0.0)
+    control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+    before = node_amount(state, p, spec, "A")
+    assert before == 9.0 and node_amount(state, p, spec, "B") == 1.0
+    new, ok = ROUTER.event(state, control, p, xp=np)
+    assert bool(ok)
+    outside = [c.id for c in spec.model.extracellular]
+    row, a, b = list(spec.model.species_ids).index(S), outside.index("A"), outside.index("B")
+    assert float(new.routing_last_removed_fmol[row, a]) == 0.25 * 9.0
+    assert float(new.routing_last_supplied_fmol[row, a]) == 0.25 * 3.0 * 0.02
+    after = node_amount(new, p, spec, "A")
+    assert abs(after - (0.75 * 9.0 + 0.25 * 3.0 * 0.02)) <= 2 * EPS * 9.0
+    far = (new.extracellular_amount_increment[:, b], state.extracellular_amount_increment[:, b])
+    assert far[0].tobytes() == far[1].tobytes()
+    rt = 1e-3 * lr.R * float(p.temperature)
+    heat = float(new.routing_last_mixing_heat_pJ[a])
+    assert abs(heat - exchange_heat(9.0, 3.0, 0.25, 0.02, rt)) <= 64 * EPS * rt * 9.0 * 4
+
+
+FACE_REFUSALS = {
+    "a second neutral species on the face": (
+        lambda raw: raw["model"]["faces"][0]["diffusivity_m2_per_s"].update(Q=1e-10),
+        lr.FACE_FORM,
+    ),
+    "an ion on the face": (
+        lambda raw: raw["model"]["faces"][0]["diffusivity_m2_per_s"].update(K=1e-10),
+        lr.FACE_FORM,
+    ),
+    "a second face at the node": (
+        lambda raw: (
+            raw["model"]["faces"].append(
+                dict(raw["model"]["faces"][0], id="face_A_bath", receiver="bath")
+            ),
+            raw["execution"].update(face_capacity=2),
+        ),
+        lr.FACE_FORM,
+    ),
+    "a patch carrying the species": (permeable("contact_A", S), lr.SURFACE),
+}
+
+
+def with_q(raw):
+    from cells.registry.inventory_species import add_inventory_species
+
+    return add_inventory_species(
+        raw, "Q", trace_mM=1e-9, diffusivity_m2_per_s=1e-10, floor_fmol=1e-20
+    )
+
+
+@pytest.mark.parametrize("case", sorted(FACE_REFUSALS))
+def test_everything_else_at_a_faced_node_stays_refused_by_name(case):
+    edit, name = FACE_REFUSALS[case]
+    raw = faced()
+    if "second neutral" in case:
+        raw = routed(
+            with_q(
+                base(
+                    nodes=(("A", 3.0), ("B", 3.0)),
+                    faces=SLOW_FACE,
+                    concentrations={"A": 3.0, "B": 1 / 3},
+                )
+            ),
+            nodes=("A",),
+            inlets=("buffer",),
+            sinks=("sample",),
+            collectors=(),
+            links=(("A", "sample"), ("buffer", "A")),
+            events=[
+                (1.0, [("A", "sample", {"fraction": 0.25}), ("buffer", "A", {"fraction": 0.25})])
+            ],
+        )
+    raw = edited(raw, edit)
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(raw)
+    assert lr.refusal_name(str(refused.value)) == name, str(refused.value)
+
+
+def test_the_default_heats_exchange_is_held_to_q7_and_named_and_a_faced_flow_is_refused():
+    """Under the default face heat: kh above 0.2 is refused at parse with its kh, admitted under
+    the exact heat; a whole exchange with a clean buffer leaves chi far above 0.25, so the step is
+    refused and refusal_condition names it with chi and kh. A flow at a faced node is refused under
+    either heat in this version (the router's first landing; the lift is its own branch)."""
+    one_pL = dict(nodes=(("A", 1.0), ("B", 1.0)), dt=1.25, end=5.0, time=2.5)  # kh = 0.2 × 1.25.
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(faced(**one_pL))
+    message = str(refused.value)
+    assert lr.refusal_name(message) == lr.EVENT_DOMAIN and "kh = 0.2499" in message
+    parse_spec(faced(**one_pL, bookings=EXACT))
+    spec, model, state, _, p = bound_world(faced(fraction=1.0, buffer_mM=1e-9), 0.0)
+    control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+    assert not bool(ROUTER.event(state, control, p, xp=np)[1])
+    name, details = lr.refusal_condition(state, control, p, spec.execution.dt)
+    assert name == lr.EVENT_DOMAIN and "chi = " in details and "kh = " in details
+    for bookings in (None, EXACT):
+        raw = flow_chain(faces=SLOW_FACE)
+        if bookings:
+            raw["model"]["heat_bookings"] = dict(bookings)
+        with pytest.raises(ConfigError) as refused:
+            parse_spec(raw)
+        assert lr.refusal_name(str(refused.value)) == lr.FACED_FLOW
