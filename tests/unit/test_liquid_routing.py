@@ -395,6 +395,28 @@ def unequal_ions(raw):
     node["fixed_charge_equivalent_fmol"] -= node["initial_amount_fmol"]["Na"] / 1.01 * 0.01
 
 
+def with_reaction(raw, node="A"):
+    """raw with a second neutral species Q made at `node` by a mass-action reaction (a partner of
+    the router's, beside events; FR-44's twins make one at a washed node)."""
+    from cells.registry.inventory_species import add_inventory_species
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    raw = add_inventory_species(
+        raw, "Q", trace_mM=1e-9, diffusivity_m2_per_s=1e-10, floor_fmol=1e-20
+    )
+    make = rfx.mass_action("make_q", {"outside": [node]}, {}, {"Q": 1}, 1e-4)
+    species = [rfx.species("Q", moieties={"Y": 1})]
+    return rfx.with_reactions(raw, species, [make], rfx.always(["make_q"]))
+
+
+def with_sites(raw, node="A"):
+    """raw with a private site population binding S at `node`, owned by the node itself."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    population = sfx.population("bind", node=node, copies=1e5, k_on=1e3, k_off=1.0, theta0=0.1)
+    return sfx.with_site_occupancy(raw, [population], ligands=[sfx.ligand()])
+
+
 FACE = (("face_AB", "A", "B", 1e-10, 1e-5),)
 DRAIN = dict(sinks=("drain",), links=(("I", "A"), ("A", "drain")))
 SPARSE = "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
@@ -413,7 +435,10 @@ REFUSALS = {
     lr.CHARGED_MOVER: lambda: edited(flow_chain(), permeable("contact_A", "K")),
     lr.INLET: lambda: routed(base(), inlet_mM={("I", S): 0.0}),
     lr.SURFACE: lambda: edited(routed(base()), permeable("contact_A", S)),
-    lr.FLOW_WRITER: lambda: fx.with_turnover(
+    lr.FLOW_WRITER: lambda: routed(
+        with_reaction(base()), flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6}
+    ),
+    lr.PARTNER: lambda: fx.with_turnover(
         flow_chain(), [("cleared", "A", "clearance")], [("cleared", None, [(0.0, 1e-3)])]
     ),
     lr.WASH: lambda: wfx.with_wash(routed(base()), ["A"], [(1.0, "A", 0.5, {S: 1e-9})]),
@@ -760,6 +785,42 @@ def test_a_general_event_draws_from_the_state_before_it_and_closes_its_books():
     assert lr.refusal_condition(stale, control, p, 0.5)[0] == lr.STALE
 
 
+def test_a_mixed_event_keeps_each_parts_latest_records():
+    """An exchange in the wash's form at A and a general draw from B into a collector at one
+    instant: A's latest records are the exchange's alone, bit for bit, and B's the draw's (the
+    general part writes only the nodes its own portions touch)."""
+    exchange = [("A", "drain", {"fraction": 0.5}), ("I", "A", {"fraction": 0.5})]
+    draw = [("B", "K", {"fraction": 0.25}), ("I", "B", {"fraction": 0.25})]
+
+    def applied(portions):
+        raw = routed(
+            base(),
+            inlets=("I",),
+            sinks=("drain",),
+            collectors=("K",),
+            links=(("A", "drain"), ("I", "A"), ("B", "K"), ("I", "B")),
+            inlet_mM={("I", S): 1e-6},
+            events=[(1.0, portions)],
+        )
+        spec, model, state, _, p = bound_world(raw, 0.0)
+        control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+        new, ok = ROUTER.event(state, control, p, xp=np)
+        assert bool(ok)
+        return spec, new
+
+    spec, mixed = applied(exchange + draw)
+    _, alone = applied(exchange)
+    outside = [c.id for c in spec.model.extracellular]
+    a, b = outside.index("A"), outside.index("B")
+    row = list(spec.model.species_ids).index(S)
+    for name in ("routing_last_removed_fmol", "routing_last_supplied_fmol"):
+        assert getattr(mixed, name)[:, a].tobytes() == getattr(alone, name)[:, a].tobytes()
+        assert getattr(mixed, name)[row, b] > 0 == getattr(alone, name)[row, b]
+    heat = mixed.routing_last_mixing_heat_pJ
+    assert heat[a].tobytes() == alone.routing_last_mixing_heat_pJ[a].tobytes() and heat[a] > 0
+    assert float(mixed.routing_collector_last_volume_pL[0]) == 0.375
+
+
 # ------------------------------------------------------------------ FR-54, item 3: the faced node
 
 SLOW_FACE = (("face_AB", "A", "B", 1e-11, 1e-5),)  # PA = D A / L = 0.1 pL/s with the fixture's D.
@@ -907,3 +968,117 @@ def test_the_default_heats_exchange_is_held_to_q7_and_named_and_a_faced_flow_is_
         with pytest.raises(ConfigError) as refused:
             parse_spec(raw)
         assert lr.refusal_name(str(refused.value)) == lr.FACED_FLOW
+
+
+# ------------------------------------------------------------------ FR-54, item 2: a stop's numbers
+
+from cells.execution import errors  # noqa: E402
+from cells.execution.errors import NumericalError  # noqa: E402
+from cells.models import surface_pump  # noqa: E402
+
+NUMBER = r"[-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?"
+
+
+def m1(message, ledger, unit):
+    """(residual, tolerance) of a ledger's clause in the registered form (M1, amendment 5's V6)."""
+    import re
+
+    pattern = rf"(?<![A-Za-z0-9_]){ledger} ledger: residual ({NUMBER}) {unit}, "
+    found = re.search(pattern + rf"tolerance ({NUMBER}) {unit}", message)
+    assert found, message
+    return float(found.group(1)), float(found.group(2))
+
+
+def test_no_head_holds_the_separator_and_a_check_is_named_by_its_whole_head():
+    heads = [surface_pump.DOMAIN_MESSAGE, surface_pump.DISSIPATION_MESSAGE]
+    heads += [surface_pump.LEDGER_MESSAGE + name for name in surface_pump.LEDGERS]
+    heads += [op.LEDGER_MESSAGE + name for op in OPERATORS.values() for name in op.LEDGERS]
+    assert all(errors.HEAD_SEPARATOR not in head for head in heads)
+    checks = ("electrode", "electrode_work", "energy")
+    message = errors.stop_message(surface_pump.LEDGER_MESSAGE + "electrode_work", ["x"], step=3)
+    found = errors.failed_check(message, checks, surface_pump.device_failure_message)
+    assert found == "electrode_work"  # A bare prefix would name "electrode" (D424).
+    assert errors.failed_check("Other failure", checks, surface_pump.device_failure_message) is None
+
+
+def test_a_stop_names_every_failing_ledger_on_its_row_with_its_numbers(monkeypatch):
+    """P8's event seam zeroed on an invented exchange (no heat booked): @3's energy ledger stops
+    on the event's row, its residual the missing heat (M2's reading); a record planted on the same
+    row also fails the router's own material ledger, and the one message names both, each in M1's
+    form, the head the first failing ledger's, as today's."""
+    spec, model, state, _, p = bound_world(faced(bookings=EXACT), 0.0)
+    control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+    honest, _ = ROUTER.event(state, control, p, xp=np)
+    missing = float(np.sum(honest.routing_mixing_heat_pJ))
+    monkeypatch.setattr(lr, "event_heat", lambda heat, *, xp: xp.zeros_like(heat))
+    planted, ok = ROUTER.event(state, control, p, xp=np)
+    assert bool(ok) and float(np.sum(planted.routing_mixing_heat_pJ)) == 0.0
+    rows = type(state)(*(np.stack([a, b]) for a, b in zip(state, planted, strict=True)))
+    with pytest.raises(NumericalError) as stopped:
+        model.check_values(rows, spec, steps=[0, 1])
+    message = str(stopped.value)
+    assert errors.message_head(message) == surface_pump.LEDGER_MESSAGE + "energy"
+    residual, tolerance = m1(message, "energy", "pJ")
+    assert abs(residual) > tolerance > 0 and abs(abs(residual) - missing) <= tolerance
+    sink = planted.routing_sink_fmol.copy()
+    sink[list(spec.model.species_ids).index(S), 0] += 1.0  # A record the books do not hold.
+    both = rows._replace(routing_sink_fmol=np.stack([state.routing_sink_fmol, sink]))
+    with pytest.raises(NumericalError) as stopped:
+        model.check_values(both, spec, steps=[0, 1])
+    message = str(stopped.value)
+    assert errors.message_head(message) == surface_pump.LEDGER_MESSAGE + "energy"
+    m1(message, "energy", "pJ")
+    residual, tolerance = m1(message, "routing_material", "fmol")
+    assert abs(residual) > tolerance > 0 and message.endswith("accepted step 1")
+
+
+# ------------------------------------------------------------------ D327: what the router admits
+
+DRAIN_EVENT = dict(
+    sinks=("drain",),
+    collectors=(),
+    links=(("A", "drain"), ("I", "A")),
+    events=[(1.0, [("A", "drain", {"fraction": 0.5}), ("I", "A", {"fraction": 0.5})])],
+)
+
+
+def test_the_router_admits_its_partners_only_and_each_with_its_check():
+    """D327's sweep (validation/liquid_routing/d327_sweep.py) lists what parses beside the router.
+    Its partners: the reactions beside events (a wash-form exchange at their node; at a flow's node
+    the router's sole rows refuse them, REFUSALS); private sites beside events at their node, the
+    router's event leaving the site fields bit for bit, and beside a flow at a node no link touches
+    (F7's form); an inlet below a ligand's trace refused by name. The label owner refuses the router
+    until the label path lands. Every other law is refused by name (REFUSALS' turnover). The
+    event's rows: the partner's own fields bit for bit, and the reactions' product Q exchanged at A
+    as any neutral species (half kept, half the inlet's level)."""
+    for raw, prefix in (
+        (routed(with_reaction(base()), **DRAIN_EVENT), "reaction_"),
+        (routed(with_sites(base()), **DRAIN_EVENT), "site_"),
+    ):
+        spec, model, state, _, p = bound_world(raw, 0.0)
+        control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+        new, ok = ROUTER.event(state, control, p, xp=np)
+        assert bool(ok)
+        own = [name for name in model.STATE_TYPE._fields if name.startswith(prefix)]
+        assert own and all(
+            np.asarray(getattr(new, n)).tobytes() == np.asarray(getattr(state, n)).tobytes()
+            for n in own
+        )
+        if prefix == "reaction_":
+            before, after = (node_amount(x, p, spec, "A", species="Q") for x in (state, new))
+            want = 0.5 * before + 0.5 * 3.0 * 1e-9  # routed's default inlet level, 1e-9 mM.
+            assert abs(after - want) <= 4 * EPS * max(before, want)
+    parse_spec(
+        routed(
+            with_sites(base(nodes=(("A", 3.0), ("B", 1.5), ("C", 1.0))), node="C"),
+            flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6},
+        )
+    )
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(
+            routed(with_sites(base()), flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6})
+        )
+    assert lr.refusal_name(str(refused.value)) == lr.FLOW_WRITER  # Binding at a flow's node.
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(routed(with_sites(base()), **DRAIN_EVENT, inlet_mM={("I", S): 1e-15}))
+    assert lr.refusal_name(str(refused.value)) == lr.INLET  # Below the ligand's trace.
