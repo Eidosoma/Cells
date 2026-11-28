@@ -1,16 +1,18 @@
 # A passive fluorescence reader over regional amounts (FR-66): design note
 
-**Status: a design, written 25 November 2026 at main 0767867f on branch `fr66-design`. Nothing is built.** Integration
-grants no acceptance (D143). The design is this note's proposal; **S** marks its readings of the request. Paths and IDs
-are those before the rename (D345, D346).
+**Status: a design, written 25 November 2026 at main 0767867f on branch `fr66-design`, answered by the user on
+28 November 2026 (D430; §11), and built on branch `fr66-build`.** Integration grants no acceptance (D143). The design
+is this note's proposal; **S** marks its readings of the request. Its IDs are respelled after the ID move (D345, D346);
+its paths are unchanged.
 
 **The request:** FR-66 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md), medium priority (the user; logged in D372).
 
 **Engine models:** the reader runs none, so under AGENTS.md the milestone is tooling, which needs the user's approval
-(Q2). It reads amounts that a run saved. Its real-export row (§7, G) reads the run that
-`tests/unit/test_region_readouts.py` already makes: `resolved_pump_composite@1` over `resolved_pump_tissue@3`, with
-`cell_owned_compartments@1`, `scheduled_species_exchange@1` and `scheduled_species_turnover@1`. Row F parses, and does
-not run, FR-33's first-test world, with `neutral_arrival_labels@1`.
+(Q2; given in D430). It reads amounts that a run saved. Its real-export row (§7, G) reads the run that
+`tests/unit/test_region_readouts.py` already makes: `cells.model.resolved_pump_composite@1` over
+`cells.model.resolved_pump_tissue@3`, with `cells.operator.cell_owned_compartments@1`,
+`cells.operator.scheduled_species_exchange@1` and `cells.operator.scheduled_species_turnover@1`. Row F parses, and does
+not run, FR-33's first-test world, with `cells.operator.neutral_arrival_labels@1`.
 
 **The numbers** come from four host-only probes, on CPU 4 under the timed lock. No program was compiled and no world
 run. Scripts and logs: `/mnt/workspaces/Cells/fr66-design-20261125/` (A `probe_exports`, B `probe_numbers`,
@@ -295,3 +297,34 @@ Q1 and Q2 decide the scope and whether the build may start. Q3 to Q5 settle deta
 - (b) That mask only, with its reason, as FR-38's reader withholds an incomplete sample (832bb821).
 - **Recommended: (a).** The masks and the prebleach state are declared, so this is a declaration error, not missing
   data.
+
+## 11. Answers (28 November 2026, D430)
+
+The user answered on 28 November 2026: **1b 2a 3b 4a 5a**, each as recommended (D430, item 2). FR-66 is one of the three
+small builds that go first, in one stack with FR-56 and FR-60, ahead of FR-61/62 and the high items.
+
+| | Answer | What it fixes in the build |
+| --- | --- | --- |
+| **Q1** | **(b)** | `bright_amounts.py` forms the bright amounts in `src`, from a run's saved columns. FR-33's `label_nodes` stays in `validation/` as its independent check (row F) |
+| **Q2** | **(a)** | Approved as tooling: the user's explicit approval under AGENTS.md, given in D430. The reader runs no engine model; row G reads the run the test file already makes |
+| **Q3** | **(b)** | `read` takes a floor for the prebleach signal, declared by the caller, 0 fmol by default. A mask whose weighted prebleach is at or below the floor is refused, and the record states the floor. With the default this is FR-66's own rule |
+| **Q4** | **(a)** | A named row of the same run may be the reference. `state(t)` marks the state it returns, and the record calls it a reference row from that mark, never from its source string. A state made from numbers is a supplied one |
+| **Q5** | **(a)** | A prebleach signal at or below the floor refuses the whole call, before any row is read, and the refusal names every such mask |
+
+**D430's general rule.** A claim that is an identity or a closed form needs no registered comparison, provided an agent
+who is not the builder evaluates it as an independent acceptance, and a plant shows that the check can fail. So §8
+stands, and the lead starts the acceptance. Each identity row of §7 (A, B, C, E, F and G) ships with its plants:
+- each plant breaks the reader's own code through a seam that the test patches;
+- the check that the honest row passes must then fail;
+- every check sees at least one plant, and checks assert the signals and the prebleach as well as the ratio, since
+  [1, 1, 1] and the dimming check are blind to most plants (§7).
+
+The refusals (row D) are checked by their messages.
+
+**Read again at main a4005274** (the deltas since 0767867f):
+- **The ID move** (D345, D346) has landed. This note's IDs are respelled, and the code holds none.
+- **FR-44's step 3** (D327, D424) admits `cells.operator.site_occupancy@1` beside the label owner only where it writes no
+  labelled species. A site's pools therefore still hold no labelled material, and the pool reporters (`label_pools`)
+  remain the only holders of a labelled species off its nodes (§4.2).
+- **Nothing else this note reads has changed.** `src/cells/assays`, `validation/regions` and the test file changed only
+  in the ID move. Nothing in `src` imports `cells.assays`, and neither `cells` nor `clock_instants` loads JAX.
