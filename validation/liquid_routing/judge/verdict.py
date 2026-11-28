@@ -76,8 +76,8 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
         arm_verdicts["6"]["causes"].append("entries resting on a bound the repeated rehearsal missed are recorded "
                                            "and not judged (V4)")
     owed = _retry_owed(ctx, phase) if retry_owed is None else []
-    provisional = any(registry.runs[n].arm in (1, 2) for n in owed if n in registry.runs) or \
-        any(" exact j=" in n or " default j=" in n for n in owed)
+    candidates = registry.retry_candidates()
+    provisional = any(candidates.get(n, (None,))[0] in (1, 2) for n in owed)  # FR-54 waits for its retry
     requests = _requests(ctx, arm_verdicts, plant_results, m1, phase, phase1_lines, provisional)
     flags = flags + ctx.flags
     for pair, state in pair_state.items():
