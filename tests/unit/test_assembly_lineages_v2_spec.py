@@ -567,11 +567,15 @@ def differing(a, b):
     return out + (["structure"] if model.structure(a) != model.structure(b) else [])
 
 
-def k_at(t, entry):
-    """k(T) of L, declared by `entry`, in a vesicle at t (the parse's own integer)."""
+def k_at(t, entry, q=None):
+    """k(T) of L, declared by `entry`, in a vesicle at t (the parse's own integer), on the
+    quantum q (QUANTUM unless given)."""
     areas = {"L": entry, "P": fixed(604), "D": fixed(700)}
-    return dict((n, k) for n, k, *_ in vesicle_spec(t, areas).model.world.geometry[1][
-        "area_per_leaflet"])["L"]  # fmt: skip
+    w = vesicle(t, areas)
+    if q is not None:
+        w["geometry"]["area_quantum_m2"] = q
+    spec = parse_spec(definition(w, molecules=256))
+    return dict((n, k) for n, k, *_ in spec.model.world.geometry[1]["area_per_leaflet"])["L"]
 
 
 WARM = 313.15  # 40 °C, inside both preparations' rows
@@ -605,8 +609,8 @@ def test_rows_parse_round_trip_and_write_back_their_declaration():
         643,
     )
     assert scattering["bracket_K"] == [303.15, 323.15]
-    assert scattering["area_m2"] == pytest.approx(6.58e-19, rel=1e-15)
-    assert scattering["alpha_per_K"] == pytest.approx((67.3 / 64.3 - 1) / 20, rel=1e-12)
+    assert scattering["area_m2"] == pytest.approx(6.58e-19, rel=1e-15, abs=0)
+    assert scattering["alpha_per_K"] == pytest.approx((67.3 / 64.3 - 1) / 20, rel=1e-12, abs=0)
     assert record["species"]["P"]["quanta"] == 665
 
 
@@ -622,6 +626,20 @@ def _keeps_w(areas):
     """A species E of L's declared area, with no rows, that L becomes: the step keeps W at the
     declared quanta and loses 15 quanta at 40 °C."""
     areas["E"] = fixed(643)
+
+
+EXACT_Q = 2.0**-70  # m²: an area that is a whole number of quanta is exact in binary
+
+
+def exact_entry(quanta, change):
+    """An entry on EXACT_Q whose rows change by `change` quanta over 20 K (exact doubles)."""
+    rows = [[303.15, quanta * EXACT_Q], [323.15, (quanta + change) * EXACT_Q]]
+    return {"quanta": quanta, "provenance": "sourced", "sourced_m2": rows[0][1],
+            "source": "FR-56's test: exact quanta", "thermal_rows": rows}  # fmt: skip
+
+
+def exact_quantum(w):
+    w["geometry"]["area_quantum_m2"] = EXACT_Q
 
 
 ROWS_REFUSALS = {
@@ -655,16 +673,26 @@ ROWS_REFUSALS = {
         lambda a: None, 302.15, "302.15 K, is outside the rows, 303.15 to 323.15 K"),
     "a step that keeps W at the declared quanta and not at k(T)": (
         _keeps_w, WARM, "step iso_E keeps the footprint W"),
+    "an unknown key beside the rows": (
+        lambda a: a["L"].update(bogus=1), WARM, "thermal_rows come with its sourced_m2 and source"),
+    "k(T) below one quantum": (
+        lambda a: a["L"]["thermal_rows"][1].__setitem__(1, 1e-22), 323.15,
+        "k\\(323.15 K\\) is 0 quanta, outside 1 to 1048576"),
+    "a quantum just coarser than the 2% rule (q = 2^-70, a change of 24 quanta)": (
+        lambda a: a.update(L=exact_entry(760, 24), P=fixed(604)), WARM, "half a quantum",
+        exact_quantum),
 }  # fmt: skip
 
 
 @pytest.mark.parametrize("name", sorted(ROWS_REFUSALS))
 def test_every_rows_refusal_is_by_name(name):
     """A1: each refusal of the note's §7, planted as a declaration."""
-    plant, t, match = ROWS_REFUSALS[name]
+    plant, t, match, *edit = ROWS_REFUSALS[name]
     areas = copy.deepcopy(WITH_ROWS)
     plant(areas)
     w = vesicle(t, areas)
+    for change in edit:  # a row that also edits the world (its quantum)
+        change(w)
     if "E" in areas:
         w["species"].append(
             {
@@ -711,6 +739,20 @@ def test_the_bounds_and_the_coarse_quantum_are_refused_by_name():
     parsed(big)  # Control: at the first row it is the declared integer.
 
 
+def test_the_2_percent_rule_is_exact_at_its_limit(monkeypatch):
+    """A1: on exact quanta (q = 2^-70), the 2% rule is decided in rational arithmetic: a change of
+    25 quanta, whose 2% is exactly half a quantum, is admitted, and 24 quanta refused. Planted:
+    the constant loosened x2, which admits 24."""
+    at_limit = vesicle(WARM, {"L": exact_entry(760, 25), "P": fixed(604), "D": fixed(700)})
+    exact_quantum(at_limit)
+    parsed(at_limit)
+    below = vesicle(WARM, {"L": exact_entry(760, 24), "P": fixed(604), "D": fixed(700)})
+    exact_quantum(below)
+    refused(below, "half a quantum")
+    monkeypatch.setattr(geometry_rules, "COARSE", 2 * geometry_rules.COARSE)  # Planted.
+    parsed(below)  # caught: the refused row parses
+
+
 def test_rows_beside_the_pore_law_are_refused_until_a_qualification_covers_them(monkeypatch):
     """A1, the lead's ruling (D430): rows beside the pore law, which a tension hold needs, are
     refused by name; with the refusal planted away the same world parses, so the row bites."""
@@ -719,6 +761,11 @@ def test_rows_beside_the_pore_law_are_refused_until_a_qualification_covers_them(
         ("nu_A", 1e10), ("gamma_N", 11e-12), ("E_A_J_per_mol", 27e3),
         ("eta_298_Pa_s_m", 3e-10))}}  # fmt: skip
     refused(w, f"thermal_rows beside {PORE_NUCLEATION}")
+    held = definition(w, molecules=256)  # and beside a tension hold, which reads the pore law
+    held["experiment"]["tension_holds"] = [{"index": 0, "sigma_N_per_m": 5e-3, "start_s": 0.0,
+                                            "end_s": 0.5}]  # fmt: skip
+    with pytest.raises(ConfigError, match="and so beside a tension hold"):
+        parse_spec(held)
     w_fixed = copy.deepcopy(w)
     w_fixed["geometry"]["area_per_leaflet"] = copy.deepcopy(AT_WARM)
     parsed(w_fixed)  # Control: the pore law with fixed footprints.
@@ -821,6 +868,12 @@ IDENTITIES = [
     (313.15, SCATTERING, 658, None), (301.15, NMR, 604, 60.4), (321.15, NMR, 705, 70.5),
     (313.15, NMR, 665, None),
 ]  # fmt: skip
+# The declared integer's authority at the reference: on EXACT_Q, 600.5 quanta is an exact tie, at
+# which either integer may be declared (§0.2c rule 4); the declared 601 holds at the first row, and
+# a row's own tie elsewhere rounds to even (650.5 to 650).
+TIE = {"quanta": 601, "source": "FR-56's test: a reference at a tie",
+       "rows": [[303.15, 600.5 * 2.0**-70], [323.15, 650.5 * 2.0**-70]]}  # fmt: skip
+TIES = [(303.15, TIE, 601), (323.15, TIE, 650)]
 # A three-row table, two pairs: 64.3, 67.3 and 67.3 Å² at 30, 40 and 50 °C (each pair's change is
 # 3.0 Å² or none, so the 2% rule passes). At 34 °C it is 65.5 Å², and at 45 °C 67.3 Å², a flat pair
 # away from the first area: 673 quanta, not the declared 643.
@@ -838,6 +891,23 @@ def test_each_preparation_s_rows_give_its_own_integers(t, preparation, expected,
         assert abs(k * 0.1 - row) <= 0.05 + 1e-9
 
 
+@pytest.mark.parametrize("t, preparation, expected", TIES)
+def test_the_declared_integer_holds_at_the_reference_and_a_tie_rounds_to_even(
+    t, preparation, expected, monkeypatch
+):
+    """A3: the declared integer's authority at the reference, at an exact tie (601, where the
+    nearest-even rule gives 600), and a row's own tie elsewhere to even. Planted: the reference
+    rounded like any other temperature, which gives 600."""
+    assert k_at(t, rows_entry(preparation), q=2.0**-70) == expected
+    if t == 303.15:
+
+        def no_authority(self, t_, declared, q):  # Planted: the reference rounded too
+            return int((self.area(t_) / Decimal(q)).to_integral_value(rounding="ROUND_HALF_EVEN"))
+
+        monkeypatch.setattr(geometry_rules.ThermalRows, "quanta", no_authority)
+        assert k_at(t, rows_entry(preparation), q=2.0**-70) == 600  # caught: 601 expected
+
+
 def test_a_three_row_table_and_the_identities_plants(monkeypatch):
     """A3: the three-row table (an interior row's own area, each pair its own line, a flat pair
     away from the first area), and the plants, each caught on an integer."""
@@ -849,6 +919,25 @@ def test_a_three_row_table_and_the_identities_plants(monkeypatch):
         673,
         673,
     ]
+
+    def record_at(t):  # the footprints record's entry for L at t
+        areas = {"L": three, "P": fixed(604), "D": fixed(700)}
+        return geometry_rules.footprints(vesicle_spec(t, areas).model.world)["species"]["L"]
+
+    interior = record_at(313.15)  # an exact interior row: the first pair that holds it
+    assert interior["bracket_K"] == [303.15, 313.15] and interior["quanta"] == 673
+    assert interior["alpha_per_K"] == pytest.approx((6.73e-19 / 6.43e-19 - 1) / 10, rel=1e-12,
+                                                    abs=0)  # fmt: skip
+    bracket = geometry_rules.ThermalRows.bracket
+
+    def last_pair(self, t):  # Planted: the last pair that holds t, not the first
+        i = bracket(self, t)
+        return i + 1 if i is not None and i + 2 < len(self.rows) and self.rows[i + 1][0] == t else i
+
+    monkeypatch.setattr(geometry_rules.ThermalRows, "bracket", last_pair)
+    planted = record_at(313.15)
+    assert planted["bracket_K"] == [313.15, 323.15] and planted["alpha_per_K"] == 0.0  # caught
+    monkeypatch.undo()
     area = geometry_rules.ThermalRows.area
 
     def flat_is_reference(self, t, declared, q):  # Planted: any flat pair taken as the first area.

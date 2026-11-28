@@ -446,9 +446,9 @@ def test_a_footprint_from_rows_gives_its_geometry_tension_and_free_energy():
         s = rows_vesicle(t)
         d = lumen.host_derived(s.model.world, _counts(s, TENSE_I))
         assert abs(d["A_m2"] - n * a_t / 2.0) <= n * ROWS_Q / 4.0  # the half quantum, N q/4
-        assert d["R_m"] == pytest.approx(math.sqrt(d["A_m2"] / (4.0 * math.pi)), rel=1e-15)
+        assert d["R_m"] == pytest.approx(math.sqrt(d["A_m2"] / (4.0 * math.pi)), rel=1e-15, abs=0)
         assert d["V_sph_L"] == pytest.approx(
-            d["A_m2"] ** 1.5 / (6.0 * math.sqrt(math.pi)) * 1e3, rel=1e-12
+            d["A_m2"] ** 1.5 / (6.0 * math.sqrt(math.pi)) * 1e3, rel=1e-12, abs=0
         )
     warm, direct = rows_vesicle(323.15), rows_vesicle(323.15, rows=False, quanta=673)
     for n_i in (TENSE_I, FLOPPY_I):  # the world at T is the world declared at k(T), bitwise
@@ -462,11 +462,11 @@ def test_a_footprint_from_rows_gives_its_geometry_tension_and_free_energy():
     sigma = {name: lumen.host_tension(s.model.world, _counts(s, TENSE_I)) for name, s in (
         ("cold", cold), ("t_only", fixed), ("both", warm),
         ("area_only", rows_vesicle(303.15, rows=False, quanta=673)))}  # fmt: skip
-    assert sigma["t_only"] / sigma["cold"] == pytest.approx(323.15 / 303.15, rel=1e-12)
-    assert sigma["both"] / sigma["area_only"] == pytest.approx(323.15 / 303.15, rel=1e-12)
+    assert sigma["t_only"] / sigma["cold"] == pytest.approx(323.15 / 303.15, rel=1e-12, abs=0)
+    assert sigma["both"] / sigma["area_only"] == pytest.approx(323.15 / 303.15, rel=1e-12, abs=0)
     for name, t, k in (("cold", 303.15, 643), ("t_only", 323.15, 643), ("both", 323.15, 673),
                        ("area_only", 303.15, 673)):  # fmt: skip
-        assert sigma[name] == pytest.approx(_laplace(t, n * k, 1 + TENSE_I), rel=1e-10)
+        assert sigma[name] == pytest.approx(_laplace(t, n * k, 1 + TENSE_I), rel=1e-10, abs=0)
     assert sigma["both"] != pytest.approx(sigma["t_only"], rel=1e-3)  # the plant, by σ too
     assert (1e3 * sigma["cold"], 1e3 * sigma["t_only"], 1e3 * sigma["both"]) == pytest.approx(
         (10.90, 11.62, 10.98), abs=0.005
