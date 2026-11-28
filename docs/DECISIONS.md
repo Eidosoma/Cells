@@ -14844,3 +14844,51 @@ adviser's.
   development run of (e) is in Amendment 3's A3.7.
 - **Next:** liquid routing's label path (builder A's c8) now proceeds, and the wash's retirement waits only on liquid
   routing's arm 7.
+
+## D432: liquid routing's amendment 7 and judge are tagged, and its rehearsal runs; the three small builds are accepted and re-gated; the mitochondria world's step limit moved
+
+2026-11-28, written at 23:07 UTC.
+
+- **Liquid routing:**
+  - **Amendment 7** is tagged `liquid-routing-amendment-7-2026-11-28` (3d05aadb). The spec auditor re-ran on the amended
+    head and confirmed the fixes to the places where its first pass found the text hiding a fail: item 8's bound pairs,
+    item 11's named entries, J16 (the lead's own ruling, reversed) and an arm whose reference C0 refuses (item 17).
+  - **The judge** is tagged `liquid-routing-judge-2026-11-28` (cd5e5b51), after step 7. Its self-test passes 156 of 156.
+    C0 passes on every reference file, 837 of 837. The format sample's 45 files recompute against the lead's dated note
+    of their sha256s. Its structure, and L1's and L3's layout samples, parse with no fault. Two agents held the role,
+    which the tag discloses.
+  - **The lead's C0 dry run** (step 8), from the tagged judge on the tagged references, printing names only: every file
+    passes, 837 PASS and 0 FAIL.
+  - **The builds:** builder A's label path and shared docs (c8, c9; `lr-engine` 2218c8e2, `lr-lift` 9f5dc09c) keep all
+    17 label worlds identical, with crossrev identical. Labels beside a flow at a faced node are refused by name,
+    since no registered world declares labels and a face together. Builder B's format sample covers every kind.
+  - **The rehearsal (step 9) runs,** on the lead's strings note for it (`lr-spec-notes` c4b748d3). Builder B drafted the
+    note; the lead verified it by its own derivation from the 72 definitions and its own canonical hash of the pair.
+  - **A refusal, with the user's leave:** Claude Code's safety check refused a compound command of the judge's, because
+    of an `rm -rf` on a variable path. Nothing ran. The user gave leave, and only the merge and the archive were run,
+    into a new folder, with no removal.
+- **FR-56, FR-60 and FR-66** were each accepted by an independent reviewer who is not their builder. FR-56 and FR-60
+  were each first rejected narrowly, for a check that could not fail: `pytest.approx` with only `rel` keeps an
+  absolute tolerance of 1e-12, and a planted cache fault went unseen. FR-66's three findings were fixed.
+  - **The stacked gate** (D229), with the X2 cache-key fix, found one real fault: three old-spelling IDs in FR-60's new
+    code, caught by the rename's guard, now fixed (e90f23e8). Its other refusals were files killed at the 300 s cap under
+    load. The re-gate is queued to start when the machine is quiet.
+  - The lead's first declaration omitted each head's `additions_from`, so the IDs check refused it first.
+- **The cost of long runs (D299 item 3):**
+  - **P0:** the old 52 ms was load; the doubled step costs 15.2 to 15.6 ms.
+  - **The mitochondria world's step limit moved.** The material term of 25 November (78c6184c, 4edf35c3) lowered MT-1b
+    Step 0's admissible step from at least 16 µs to 14 µs, and no gate held that world. At 14 µs its error stays far
+    inside the bands, so the rule binds on stability, not accuracy; whether the synthase's term should bind is a separate
+    engine question. The user agreed a host row against a stated ceiling (branch `mt1b-step-row`). MT-1b's world parses
+    only with the same development lift of the closure-lag budget that every MT-1b figure since D302 used.
+  - **State 3** passes at 4 µs.
+  - **The sparse field solver** is not bit for bit @2 on the 825-node tissue. D330's equality was shown on its own field
+    world only, and the design note says the sparse solver is not bitwise in general.
+- **A correction:** the gates' load was not only external. The lead's own agents ran on lane A CPUs in scopes without
+  the lane lock, and `lane_busy` counts `cells-*` units only. An outside workload, which is not a Cells unit, also loaded
+  every CPU from about 22:40. Pinning or pausing it is the user's.
+- **The user's answers, 28 November:** leave for the judge's rerun; FR-39's Phase B as recommended, with the adviser's
+  view taken; the MT-1b row; FR-40 waits for a better-matched study.
+- **FR-39's Phase B** is redrafted under the adviser's conditions. The revised price is 8.25 to 12.0 agent-days. Version 1
+  is a linear stretch law on a measured modulus; the comparison papers are uncited; an independent acceptance covers
+  both the relaxation and the opening statistics. One home for the water flux law is the user's choice.
