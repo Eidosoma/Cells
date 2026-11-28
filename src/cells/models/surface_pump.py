@@ -20,7 +20,7 @@ import numpy as np
 
 from cells.definitions.specs import ConfigError
 from cells.definitions.surface_pump_spec import MODEL_ID
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_clause, ledger_unit, stop_message
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.laws.junctions import junction_gate
 from cells.laws.pumps import kinetic_pump as pump
@@ -801,9 +801,80 @@ def ledger_limits(row, p, tol, rtol, *, steps, magnitudes, xp=np, flow_fields=No
     return flows, tuple(limits)
 
 
+DISSIPATION_FLOOR_PJ = 1e-12  # A heat element may be below 0, or fall, by no more (checked_rows).
+
+
+def element_name(spec, ledger, shape, index):
+    """Where a ledger's element lies, for a stop's message (FR-54, item 2): its species, and its
+    cell (the local ledger) or outside node (a [species, outside node] ledger), else its slot."""
+    if not index:
+        return "all"
+    m = spec.model
+    species = list(m.species_ids)
+    words, rest = [], list(index)
+    if shape and shape[0] == len(species):
+        words.append(species[rest.pop(0)])
+    if rest:
+        j = rest.pop(0)
+        cells, outside = [c.id for c in m.cells], [c.id for c in m.extracellular]
+        pool = cells if ledger == "local" else outside if len(shape) == 2 else []
+        words.append(f"at {pool[j]}" if j < len(pool) else f"slot {j}")
+    words += [f"slot {k}" for k in rest]
+    return " ".join(words)
+
+
+def failure_clause(spec, ledger, value, bound, unit):
+    """M1's clause of a failing ledger (cells.execution.errors.ledger_clause) at its worst element:
+    the largest |residual| over its tolerance, a residual that is not finite first."""
+    value = np.asarray(value, dtype=float)
+    limit = np.broadcast_to(np.asarray(bound, dtype=float), value.shape)
+    with np.errstate(all="ignore"):
+        ratio = np.where(np.isfinite(value), np.abs(value) / limit, np.inf)
+    index = np.unravel_index(int(np.argmax(ratio)), value.shape) if value.ndim else ()
+    return ledger_clause(
+        ledger,
+        value[index],
+        limit[index],
+        unit,
+        ratio=ratio[index],
+        element=element_name(spec, ledger, value.shape, tuple(int(i) for i in index)),
+    )
+
+
+def dissipation_failure(state, fields, row):
+    """M1's ledger for the dissipation check at one row of a history (or of one row): the most
+    negative heat element, or the largest fall from the row before, among the fields; or None."""
+    worst = None
+    for name in fields:
+        value = np.asarray(getattr(state, name))
+        series = value if state.amount_increment.ndim == 3 else value[None]
+        here = series[row]
+        candidates = [(here, "")]
+        if row > 0:
+            candidates.append((here - series[row - 1], " (its fall from the row before)"))
+        for values, what in candidates:
+            if values.size and np.min(values) < -DISSIPATION_FLOOR_PJ:
+                index = np.unravel_index(int(np.argmin(values)), values.shape)
+                residual = float(values[index])
+                if worst is None or residual < worst[0]:
+                    where = f"{name}[{', '.join(str(int(i)) for i in index)}]{what}"
+                    worst = (residual, where)
+    if worst is None:
+        return None
+    return ledger_clause(
+        "dissipation",
+        worst[0],
+        DISSIPATION_FLOOR_PJ,
+        "pJ",
+        ratio=abs(worst[0]) / DISSIPATION_FLOOR_PJ,
+        element=worst[1],
+    )
+
+
 def checked_rows(
-    state, spec, p, *, domain, balances, magnitudes, dissipation, steps=None, ledgers=None
-):
+    state, spec, p, *, domain, balances, magnitudes, dissipation, steps=None, ledgers=None,
+    also=None,
+):  # fmt: skip
     """Host checks of every accepted row (one row or a [time, ...] history).
 
     steps: accepted steps at each row (its global step index). Without them the
@@ -811,6 +882,11 @@ def checked_rows(
     model object whose ledger lists the check reads (LEDGERS, LEDGER_DIAGNOSTICS,
     ledger_limits and ENERGY_RTOL; docs/INNER_MODEL_V4_DESIGN.md §7.4 (p)); None reads
     this module's, today's lists.
+
+    A stop (FR-54, item 2; cells.execution.errors): the message's head is today's, the first
+    failing ledger's in LEDGERS order, or the dissipation check's; then every ledger failing on the
+    stop row in M1's form, these ledgers first, then also(row, count)'s, a composite's own ledgers
+    ((name, value, bound, unit), ...), then the dissipation check at that row.
     """
     ledgers = _MODULE if ledgers is None else ledgers
     charge = ledgers.LEDGERS.index("global_charge")
@@ -832,14 +908,21 @@ def checked_rows(
     # energy ledger is still evaluated, held finite and reported. Added by the @3 owner at the
     # lead's word (a recorded exception in this file).
     unbound = "energy" if getattr(spec, "energy_check", None) is not None else None
+    def clauses(row, count, index, failing):
+        found = [failure_clause(spec, *f) for f in failing]
+        found += [failure_clause(spec, *f) for f in ([] if also is None else also(row, count))]
+        late = dissipation_failure(state, dissipation, index)
+        return found + ([] if late is None else [late])
+
     with np.errstate(all="ignore"):
-        for row, count in zip(rows, steps, strict=True):
+        for index, (row, count) in enumerate(zip(rows, steps, strict=True)):
             if not domain(row, p, p.active, xp=np):
                 raise NumericalError(DOMAIN_MESSAGE)
             b = balances(row, p)
             flows, limits = ledgers.ledger_limits(
                 row, p, tol, rtol, steps=count, magnitudes=magnitudes(row, p, xp=np)
             )
+            failing = []
             for (name, value), key, bound in zip(
                 b.items(), ledgers.LEDGER_DIAGNOSTICS, limits, strict=True
             ):
@@ -849,9 +932,14 @@ def checked_rows(
                     name != unbound
                     and (not np.isfinite(bound).all() or np.any(np.abs(value) > bound))
                 ):
-                    raise NumericalError(LEDGER_MESSAGE + name)
+                    failing.append((name, value, bound, ledger_unit(key)))
+                    continue
                 key = "max_" + key
                 diagnostics[key] = max(diagnostics[key], float(np.max(np.abs(value), initial=0)))
+            if failing:
+                found = clauses(row, count, index, failing)
+                head = LEDGER_MESSAGE + failing[0][0]
+                raise NumericalError(stop_message(head, found, step=count))
             diagnostics["max_energy_balance_relative"] = max(
                 diagnostics["max_energy_balance_relative"],
                 float(abs(b["energy"]) / max(flows, tissue.ENERGY_ATOL_PJ)),
@@ -862,10 +950,13 @@ def checked_rows(
             )
     for name in dissipation:
         value = getattr(state, name)
-        if np.min(value, initial=0) < -1e-12 or (
-            state.amount_increment.ndim == 3 and np.min(np.diff(value, axis=0), initial=0) < -1e-12
+        if np.min(value, initial=0) < -DISSIPATION_FLOOR_PJ or (
+            state.amount_increment.ndim == 3
+            and np.min(np.diff(value, axis=0), initial=0) < -DISSIPATION_FLOOR_PJ
         ):
-            raise NumericalError(DISSIPATION_MESSAGE)
+            index = next(i for i in range(len(rows)) if dissipation_failure(state, dissipation, i))
+            found = clauses(rows[index], steps[index], index, [])
+            raise NumericalError(stop_message(DISSIPATION_MESSAGE, found, step=steps[index]))
     return diagnostics
 
 

@@ -53,8 +53,9 @@ records against its inlets) and routing_ions (each ion's removed against its sup
 node, and the declaration's and schedules' forms; at the definition, a flow at a faced node, a face
 at an exchanged node outside the lift's form, the default heat's exchange with kh above KH_MAX, a
 path across a routed node's surface, unequal ions or a charged mover across a node-to-node link, an
-inlet below a site ligand's trace, a writer beside a flow, the wash at a routed node, and options
-not admitted; at binding, X2, the projective mode and fine windows; before the run, a clock step
+inlet below a site ligand's trace, a writer beside a flow, the wash at a routed node, an operator
+not on PARTNERS (the label owner, private site populations and the reactions), and options not
+admitted; at binding, X2, the projective mode and fine windows; before the run, a clock step
 other than dt. At run time a step is refused (fails closed) and refusal_condition names why: an
 exchange at a faced node under the default heat whose state after the event has chi above CHI_MAX
 (Q7), an amount out of its domain, a heat below its floor, a stale event count, ions differing
@@ -97,9 +98,18 @@ from cells.operators.species_turnover import scatter_add
 
 LAW_ID = "cells.operator.liquid_routing@1"
 WASH_LAW = wash.LAW_ID
-COUPLINGS = (
-    "cells.operator.species_regulated_availability@1",
-    "cells.operator.species_regulated_availability@2",
+# The operators version 1 admits beside the router (D327, the lead's ruling of 28 November 2026;
+# FR-44's partner rule in D424 is the precedent): what the registered comparison and the wash's
+# takeover run, each with its check. The label owner (its own rules refuse the router until the
+# label path lands), private site populations (sites at a node no link touches beside a flow;
+# binding at an event's node, its bound arrays untouched; site sets are the site operator's own
+# refusal), and the reactions beside events (FR-44's twins make a species at a washed node; at a
+# flow's nodes the rows are the router's alone). Every other law is refused by name, the
+# compartments and the wash included (each refuses the router too).
+PARTNERS = (
+    "cells.operator.neutral_arrival_labels@1",
+    "cells.operator.site_occupancy@1",
+    "cells.operator.local_species_reactions@1",
 )
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"
@@ -152,6 +162,7 @@ FACE_FORM = "a face at an exchanged node outside the lift's form"
 FLOW_WRITER = "a writer beside a flow"
 WASH = "the wash beside the router"
 OPTION = "an option not admitted beside the router"
+PARTNER = "an operator not admitted beside the router"
 CLOCK = "a clock step other than dt"
 SCHEDULE = "a schedule the router cannot read"
 DOMAIN_REFUSALS = (THROUGHPUT, FACED_FLOW, EVENT_DOMAIN, PROPAGATOR)
@@ -169,6 +180,7 @@ REFUSALS = (
     FLOW_WRITER,
     WASH,
     OPTION,
+    PARTNER,
     CLOCK,
     SCHEDULE,
 )
@@ -931,6 +943,13 @@ def check_definition(spec, declaration, program):
             raise refusal(
                 WASH, f"node {node} is both routed and washed; the router takes the wash's place"
             )
+    for op, _, _ in entries:
+        if op.LAW_ID != LAW_ID and op.LAW_ID not in PARTNERS:
+            raise refusal(
+                PARTNER,
+                f"{op.LAW_ID} is refused beside {LAW_ID} in version 1, which admits "
+                f"{', '.join(PARTNERS)} until a world qualifies another pair (D327)",
+            )
     admitted = check_faces(spec, declaration, program)
     found = [
         path
@@ -948,13 +967,6 @@ def check_definition(spec, declaration, program):
     check_ions(spec, declaration)
     check_inlet_traces(spec, program)
     if program.flows:
-        for op, _, _ in entries:
-            if op.LAW_ID in COUPLINGS:
-                raise refusal(
-                    FLOW_WRITER,
-                    f"{op.LAW_ID} beside a flow: its factors read species a flow moves, and the "
-                    "pair's splitting is unmeasured (version 1; beside events it is admitted)",
-                )
         species_registry.check_row_writers(spec, f"{LAW_ID}: {FLOW_WRITER}")
 
 
@@ -1625,16 +1637,10 @@ def apply_events(state, control, p, *, xp):
             )
         )
         reached = routed.collector_volume_in > 0
-        new = _routed_state(
-            state,
-            new,
-            routed,
-            p,
-            active,
-            booked,
-            xp=xp,
-            last=(p.routing_event_touch[index], reached),
-        )
+        touched = p.routing_event_touch[index]  # The general portions' nodes: a wash-form
+        if p.routing_event_wash.shape[0]:  # exchange keeps the latest records it set.
+            touched = touched & ~p.routing_event_wash[index]
+        new = _routed_state(state, new, routed, p, active, booked, xp=xp, last=(touched, reached))
         checks.update(_routed_checks(state, routed, p, active, xp=xp))
     if p.routing_chi_slot.shape[0]:  # Static: Q7's check (the default heat at a faced node).
         touched = p.routing_event_touch[index][p.routing_chi_slot] & due
