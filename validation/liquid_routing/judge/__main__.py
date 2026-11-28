@@ -198,8 +198,9 @@ def main(argv=None):
                                                       "pairs": {p: notes.Map.pair_problems(e, p) for p, e in
                                                                 sorted((m.obj.get("pairs") or {}).items())}}
         for path in args.note:
-            n = notes.Note(path)
-            report.setdefault("layouts", {})[path] = {"kind": "strings note", "faults": n.faults}
+            # L3's meaningless sample, by structure alone: its values are placeholders, so no value's meaning is read
+            report.setdefault("layouts", {})[path] = {"kind": "strings note (L3), structure only",
+                                                      "faults": notes.note_layout_problems(sjson.load(path))}
         text = json.dumps(report, indent=1, sort_keys=True)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as handle:

@@ -164,7 +164,15 @@ READINGS = {
             "an entry for each engine plant, named by its run (plant, run, world, step_s, times_s, and H_missing a "
             "list of decimal strings beside times_s), confirmed at step 7 by structure (keys, nesting and types), and "
             "C0 refuses a file whose entries depart from it. The reader reads P8 flow's H_missing at the stop row's "
-            "time (C12); P8 event's H_missing is formed from the run's own row (CRITERIA §3.7).",
+            "time (C12); P8 event's H_missing is formed from the run's own row (CRITERIA §3.7). The lead's ruling of "
+            "28 November on P8 event's stop row: its entry's 16.0 is the last accepted row, the state the failing "
+            "step started from (the references' README: 'the exchange's heat for P8 event'), so the failed row is "
+            "matched as 16.0 + h. TABLE L53 makes refusal.time_s 'the time of the row that failed' and L75 a stop a "
+            "check that 'failed a completed row'; a row at an event's time is the state before it, and the event acts "
+            "at the start of the step that leaves it, so the row that failed is the first completed row after the "
+            "exchange, 16.25 s at 0.25 s. The 16 s row comes before it and stays in series (R10 excludes only rows at "
+            "or after the failed row), and M2 forms H_ev from it (CRITERIA L127); M2's S is the steps to the failed "
+            "row (C4). A failed row other than te + h is flagged to the checker.",
             "The candidate forms (an object, or a name by plant) are read no more from the judge's tag."),
     "J28": ("The note's pile B, the lead's ruling: C0 compares the constants N_A and k_B with LAWS §0's by exact "
             "decimal value, not as doubles.",

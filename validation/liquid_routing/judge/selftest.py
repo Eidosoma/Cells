@@ -713,10 +713,17 @@ def amendment7(R, honest):
               r["plants"]["P8 event"]["verdict"] == "caught" and place(r) and place(honest)
               and place(r)[0]["tolerance"] == place(honest)[0]["tolerance"]
               and place(r)[0]["statistic"] == place(honest)[0]["statistic"], place(r))
+    stop_flags = lambda rec: [f for f in rec["flags"] if f["run"] == "inv-P8 event" and f["key"] == "refusal/time_s"]
+    t = R.table()
+    t["inv-P8 event"].update(events=[])
+    r = R.score(t)
+    check("the lead's ruling on P8 event's stop row: the failed row is the first completed row after the exchange, "
+          "te + h, the te row stays in series, and nothing is flagged", r["plants"]["P8 event"]["verdict"] == "caught"
+          and not stop_flags(r) and t["inv-P8 event"]["refusal"]["time_s"] == 8.25, stop_flags(r))
     t = R.table()
     entry = t["inv-P8 event"]
     entry.update(events=[])
-    entry["refusal"]["time_s"] = 8.0  # the exchange at the stop row: its row at 8.0 s is the run's own (R10 flags it)
+    entry["refusal"]["time_s"] = 8.0  # a failed row named at the exchange's own time, against TABLE L53 and L75
     r = R.score(t)
     message = entry["refusal"]["message"]
     residual = message.split("residual ")[1].split(" ")[0]
@@ -726,11 +733,47 @@ def amendment7(R, honest):
         expected = Decimal("1.0e-10") + Decimal("0.5") * Decimal(10) ** Decimal(residual).as_tuple().exponent + \
             64 * 33 * u * s_F
     got = place(r)
-    check("CRITERIA §3.7 and C4: P8 event stopped at the exchange's own row, its events empty, is caught from that "
-          "row, M2's e_round C4's at S = te/h with no event term",
-          r["plants"]["P8 event"]["verdict"] == "caught" and got
+    check("the lead's ruling on P8 event's stop row: a failed row named at the exchange's own time is flagged as not "
+          "te + h; M2 is formed from the te row, its e_round C4's at the S its failed row gives, with no event term",
+          r["plants"]["P8 event"]["verdict"] == "caught" and got and stop_flags(r)
           and abs(Decimal(got[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected,
-          (got[0]["tolerance"] if got else None, str(expected)))
+          (got[0]["tolerance"] if got else None, str(expected), stop_flags(r)))
+    # the lead's ruling (amendment 7, item 8): two pairs whose wash sides hash alike are both refused, and judged
+    t = R.table()
+    for side in ("wash", "router"):
+        copy_ = copy.deepcopy(t["inv-pair %s" % side])
+        copy_.update(world="inv-pair2", record="records/inv-pair2 %s.json" % side,
+                     record_sha256=synth.record_hash("inv-pair2 %s" % side))
+        t["inv-pair2 %s" % side] = copy_
+    with open(R.paths["note"], "r", encoding="utf-8") as handle:
+        note_obj = json.load(handle)
+    note_obj["pairs"]["inv-pair2"] = note_obj["pairs"]["inv-pair"]
+    for side in ("wash", "router"):
+        note_obj["operators"]["inv-pair2 %s" % side] = note_obj["operators"]["inv-pair %s" % side]
+    with open(R.paths["map"], "r", encoding="utf-8") as handle:
+        takeover = json.load(handle)
+    takeover["pairs"]["inv-pair2"] = copy.deepcopy(takeover["pairs"]["inv-pair"])
+    note2 = R.write("note-two-pairs.json", json.dumps(note_obj))
+    map2 = R.write("map-two-pairs.json", json.dumps(takeover))
+    r = R.score(t, note=note2, takeover=map2)
+    both = all(any("hash alike" in c for c in r["runs"]["%s router" % p]["causes"]) for p in ("inv-pair", "inv-pair2"))
+    t["inv-pair2 router"]["digests"]["state_n"] = "f" * 64
+    r2 = R.score(t, note=note2, takeover=map2)
+    check("amendment 7, item 8 (the lead's ruling): two pairs whose wash sides hash alike are both refused, their "
+          "digests judged, and a fail stands", both and r["arms"]["7"]["verdict"] == "inconclusive"
+          and run_verdict(r2, "inv-pair2 router") == "fail" and r2["arms"]["7"]["verdict"] == "fail"
+          and run_verdict(r2, "inv-pair router") == "inconclusive", (both, run_verdict(r2, "inv-pair2 router")))
+    # amendment 5, L3: a meaningless sample of the strings note's layout parses by structure alone
+    sample = {"kind": "liquid-routing registered strings, version 1", "revision": "e" * 40, "lift_revision": None,
+              "ids": {"solver": "x.s@1", "router": "x.r@1", "wash": "x.w@1"},
+              "operators": {"inv-X h=1.0": ["x.a@1", "x.b@1"]}, "heat_ids": {"inv-X h=1.0": ""},
+              "ledgers": {"placeholder_a": "pL", "placeholder_b": "C"}, "pairs": {"inv-x pair": "b" * 64}}
+    from . import notes as NOTES
+    ok = NOTES.note_layout_problems(sjson.load(R.write("L3-sample.json", json.dumps(sample))))
+    bad = NOTES.note_layout_problems(sjson.load(R.write("L3-sample-bad.json", json.dumps(
+        dict(sample, ledgers=["placeholder_a"], extra=1)))))
+    check("amendment 5, L3: a meaningless strings-note sample parses by structure, its placeholder ledgers asked "
+          "nothing, and a departing key or type is found", ok == [] and len(bad) == 2, (ok, bad))
     # item 2: a map whose repeated key's occurrences differ is judged with each
     with open(R.paths["map"], "r", encoding="utf-8") as handle:
         text = handle.read()

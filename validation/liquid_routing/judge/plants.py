@@ -478,6 +478,20 @@ def _engine(ctx, result):
         event = world.exchanges()[0]
         sp = world.crossing_species()[0]
         te = dec(float(event["time_s"]))
+        # The lead's ruling of 28 November on P8 event's stop row: plants_reported's 16.0 for P8 event is the last
+        # accepted row, the state the failing step started from (the references' README: "the exchange's heat for
+        # P8 event"), so the failed row is matched as 16.0 + h. TABLE L53 makes refusal.time_s "the time of the row
+        # that failed" and L75 a stop a check that "failed a completed row"; a row at an event's time is the state
+        # before it, and the event acts at the start of the step that leaves it (SPEC arm 2). At P8 event's step the
+        # row that failed is the first completed row after the exchange, te + h; the te row comes before it and stays
+        # in series (R10 excludes only rows at or after the failed row), and M2 forms H_ev from it (CRITERIA L127).
+        # M2's S is the steps to the failed row (C4). A failed row other than te + h is flagged to the checker.
+        expected = num.add(te, dec(run.step))
+        if time_s != expected:
+            ctx.flags.append({"file": item.file.label if item.file else None, "run": run.name, "key": "refusal/time_s",
+                              "what": "the failed row is %s s, not the first completed row after the exchange, te + h "
+                                      "= %s s (the lead's ruling of 28 November; TABLE L53 and L75)"
+                                      % (num.fmt(time_s, 12), num.fmt(expected, 12))})
         row, cause = item.value("n_%s_%s" % (sp, event["node"]), te)
         if row is None:
             raise _Unscorable("the row at the exchange's time is not formed: %s" % cause)

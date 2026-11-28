@@ -157,6 +157,50 @@ class Note:
         return values[0], None
 
 
+NOTE_KEYS = ("kind", "revision", "lift_revision", "ids", "operators", "heat_ids", "ledgers", "pairs")
+
+
+def note_layout_problems(loaded):
+    """L3's layout by structure alone, for the lead's meaningless sample before the judge's tag (amendment 5, L3:
+    "The judge parses a meaningless sample of each layout (L1, L3) before its tag"; the protocol's §5, step 7): keys,
+    nesting and types, the kind's string and the hex forms, and no value's meaning (a sample's ledger names and
+    units are placeholders, so neither the energy ledger nor CRITERIA §3.7's units are asked of it)."""
+    if loaded.error:
+        return [loaded.error]
+    problems = []
+    if loaded.dups:
+        problems.append("duplicate keys at %s (amendment 5, C16)" % ", ".join(loaded.dups[:5]))
+    obj = loaded.obj
+    if not isinstance(obj, dict):
+        return problems + ["the file is not an object"]
+    missing = [k for k in NOTE_KEYS if k not in obj]
+    extra = sorted(k for k in obj if k not in NOTE_KEYS)
+    if missing or extra:
+        problems.append("its keys are not L3's (missing %s, extra %s)" % (missing, extra))
+    if obj.get("kind") != STRINGS_KIND:
+        problems.append("kind is not %r" % STRINGS_KIND)
+    if not sjson.is_hex(obj.get("revision"), 40):
+        problems.append("revision is not 40 hex digits")
+    if "lift_revision" in obj and not (obj["lift_revision"] is None or sjson.is_hex(obj["lift_revision"], 40)):
+        problems.append("lift_revision is not null or 40 hex digits")
+    ids = obj.get("ids")
+    if not (isinstance(ids, dict) and sorted(ids) == ["router", "solver", "wash"]
+            and all(isinstance(v, str) for v in ids.values())):
+        problems.append("ids is not {solver, router, wash} of strings")
+    operators = obj.get("operators")
+    if not (isinstance(operators, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v)
+                                                and v == sorted(v) for v in operators.values())):
+        problems.append("operators is not an object of sorted lists of strings")
+    for key in ("heat_ids", "ledgers"):
+        value = obj.get(key)
+        if not (isinstance(value, dict) and all(isinstance(v, str) for v in value.values())):
+            problems.append("%s is not an object of strings" % key)
+    pairs = obj.get("pairs")
+    if not (isinstance(pairs, dict) and all(sjson.is_hex(v, 64) for v in pairs.values())):
+        problems.append("pairs is not an object of 64 hex digits")
+    return problems
+
+
 class Map:
     """``takeover_map.json`` (amendment 5, L1): its layout checked by parse. A fault of the file refuses every pair
     it binds, whose digests are still compared as it reads (amendment 7, item 2; the reading note's J24)."""
