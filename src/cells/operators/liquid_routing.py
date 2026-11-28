@@ -71,6 +71,14 @@ faced node is refused in this version (lr-lift lifts it under the exact heat).
 
 P8's seams: event_heat and flow_heat, called by module attribute at trace time, return the booked
 heat; a host patch replacing one with zeros removes that booking and nothing else.
+
+**Labels** (FR-57; the note's §3.5): beside cells.operator.neutral_arrival_labels@1 its event and
+its half-step take labels= and report what they move, a LiquidExchange of the kind "exchanged"
+(removed into sinks, supplied from inlets, carried node to node and collected into collectors;
+event_report, half_step_report), recomputed from barriered copies of the step's inputs, so the
+state and validity are the unlabelled call's bit for bit; at a wash-form exchange the report is
+the wash's own. The owner's exact map follows the liquid, and records what reached each collector
+by label (label_collectors names them).
 """
 
 import math
@@ -92,19 +100,19 @@ from cells.numerics import liquid_propagator as propagators
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import wash_schedule as wash
-from cells.operators.contract import Operator, Read
+from cells.operators.contract import EXCHANGED, LiquidExchange, Operator, Read
 from cells.operators.species_turnover import scatter_add
 
 LAW_ID = "cells.operator.liquid_routing@1"
 WASH_LAW = wash.LAW_ID
 # The operators version 1 admits beside the router (D327, the lead's ruling of 28 November 2026;
 # FR-44's partner rule in D424 is the precedent): what the registered comparison and the wash's
-# takeover run, each with its check. The label owner (its own rules refuse the router until the
-# label path lands), private site populations (sites at a node no link touches beside a flow;
-# binding at an event's node, its bound arrays untouched; site sets are the site operator's own
-# refusal), and the reactions beside events (FR-44's twins make a species at a washed node; at a
-# flow's nodes the rows are the router's alone). Every other law is refused by name, the
-# compartments and the wash included (each refuses the router too).
+# takeover run, each with its check. The label owner (the label path, FR-57: the router reports
+# what it moves, and the exact map follows it), private site populations (sites at a node no link
+# touches beside a flow; binding at an event's node, its bound arrays untouched; site sets are the
+# site operator's own refusal), and the reactions beside events (FR-44's twins make a species at a
+# washed node; at a flow's nodes the rows are the router's alone). Every other law is refused by
+# name, the compartments and the wash included (each refuses the router too).
 PARTNERS = (
     "cells.operator.neutral_arrival_labels@1",
     "cells.operator.site_occupancy@1",
@@ -1356,6 +1364,105 @@ def route(n, volume, c_in, nc, vc, node_part, inlet_part, kept, neutral, rt, *, 
     )
 
 
+def label_report(state, control, p, rows, node_part, inlet_part, active, *, xp):
+    """FR-57 (docs/LIQUID_ROUTING_DESIGN.md §3.5): the label owner's report of one routed exchange
+    (an event's general portions, or a flow's half-step) for the labelled rows, a LiquidExchange
+    [m, outside node]: removed, into sinks; supplied, from inlets; carried, node to node, (amount,
+    source, destination); and collected, into collectors, its source -1 for an inlet's liquid.
+    Each portion is the step's own expression (route's, D266), recomputed from barriered copies
+    of its inputs, so that the physical computation keeps its fusions and bits; zero where
+    `active` is False. carried is () without node-to-node links and collected () without
+    collectors (static)."""
+    slots = p.routing_node_slot
+    n, c_in = barrier((_amounts(state, p)[rows][:, slots], control.routing_inlet_mM[rows]), xp=xp)
+    node_part, inlet_part = barrier((node_part, inlet_part), xp=xp)
+    r, c = n.shape[1], state.routing_collector_fmol.shape[1]
+    own = xp.arange(node_part.shape[0])[:, None] == xp.arange(r)[None, :]
+    fraction = xp.where(own, 0.0, node_part)
+    move = (~p.routing_ion[rows] & active)[:, None, None]  # Only neutral rows move.
+    m = xp.where(move, fraction[None] * n[:, None, :], 0.0)  # [m, destination, node]
+    a = xp.where(move, inlet_part[None] * c_in[:, None, :], 0.0)  # [m, destination, inlet]
+    removed = _full(entity_sum(m[:, r + c :, :], axis=1, xp=xp), p, xp=xp)
+    supplied = _full(entity_sum(a[:, :r, :], axis=2, xp=xp), p, xp=xp)
+    rows_ = m.shape[0]
+    carried = ()
+    if p.routing_pairs.shape[0]:  # Static: node-to-node links. Entity d r + j: node j to d.
+        carried = (xp.reshape(m[:, :r, :], (rows_, r * r)), xp.tile(slots, r), xp.repeat(slots, r))
+    collected = ()
+    if c:  # Static: collectors. Entities k r + j (node j to k), then the inlets' k i + l.
+        i = a.shape[2]
+        k = xp.arange(c, dtype=slots.dtype)
+        collected = (
+            xp.concatenate(
+                [
+                    xp.reshape(m[:, r : r + c, :], (rows_, c * r)),
+                    xp.reshape(a[:, r : r + c, :], (rows_, c * i)),
+                ],
+                axis=1,
+            ),
+            xp.concatenate([xp.tile(slots, c), xp.full(c * i, -1, dtype=slots.dtype)]),
+            xp.concatenate([xp.repeat(k, r), xp.repeat(k, i)]),
+        )
+    return LiquidExchange(removed, supplied, carried, collected)
+
+
+def quiet_report(p, rows, *, xp):
+    """The report of a part that moves nothing (no event or no flow declared): zeros, which the
+    owner reads as the wash's, keeping every share and record bit for bit."""
+    zero = xp.zeros((rows.shape[0], p.routing_node.shape[0]))
+    return LiquidExchange(zero, zero)
+
+
+def event_report(state, new, control, p, rows, *, xp):
+    """The label owner's report of the event due at the step start (FR-57): at its wash-form
+    exchanges the wash's own report, this step's level records at the nodes exchanged (bit for bit
+    the wash's, wash_schedule.apply_events), and at its general portions label_report's."""
+    applied = state.routing_events_applied[0]
+    due = control.routing_events_due[0] == applied + 1
+    index = xp.clip(applied, 0, p.routing_event_touch.shape[0] - 1)
+    zero = xp.zeros((rows.shape[0], p.routing_node.shape[0]))
+    removed = supplied = zero
+    carried = collected = ()
+    if p.routing_event_wash.shape[0]:  # Static: an event has a wash-form exchange.
+        now = (p.routing_event_wash[index] & due)[None, :]
+        removed = xp.where(now, new.routing_last_removed_fmol[rows], 0.0)
+        supplied = xp.where(now, new.routing_last_supplied_fmol[rows], 0.0)
+    if p.routing_event_general.shape[0]:  # Static: an event has a general portion.
+        active = p.routing_event_general[index] & due
+        general = label_report(
+            state,
+            control,
+            p,
+            rows,
+            p.routing_event_nodes[index],
+            p.routing_event_inlets[index],
+            active,
+            xp=xp,
+        )
+        if p.routing_event_wash.shape[0]:  # A node is exchanged in one form or the other.
+            removed, supplied = removed + general.removed, supplied + general.supplied
+        else:
+            removed, supplied = general.removed, general.supplied
+        carried, collected = general.carried, general.collected
+    return LiquidExchange(removed, supplied, carried, collected)
+
+
+def half_step_report(state, control, p, rows, *, xp):
+    """The label owner's report of a half-step of the flow segment in force (FR-57): label_report
+    at the segment's propagator, from the half-step's start; zeros where no rate is above 0."""
+    segment = control.routing_segment[0].astype(np.int64)
+    return label_report(
+        barrier(state, xp=xp),
+        control,
+        p,
+        rows,
+        p.routing_segment_nodes[segment],
+        p.routing_segment_inlets[segment],
+        p.routing_segment_flowing[segment],
+        xp=xp,
+    )
+
+
 def _full(values, p, *, xp):
     """[S, outside] from [S, routed node] values (0 at every other slot)."""
     s, o = values.shape[0], p.routing_node.shape[0]
@@ -1828,6 +1935,10 @@ class LiquidRouting(Operator):
     STEP_ID = "exact_flow_propagator_half_steps@1"
     EVENT = True
     SPLIT = True
+    # FR-57: its events and half-steps report the liquid they move to a label owner, a
+    # LiquidExchange read by the exact map (contract.label_event, label_half_step).
+    LABEL_EVENT = EXCHANGED
+    LABEL_HALF_STEP = EXCHANGED
     RK4 = "split"  # Its flows are a split part, kept split: no coupled mode (the note's §6).
     # FR-43 part 3: a conversion at a flow's nodes (its rows change by inlets and records), each of
     # those rows claimed alone (sole_rows), so the registry's rule refuses every other writer there.
@@ -2118,17 +2229,33 @@ class LiquidRouting(Operator):
     def statically_idle(self, p):
         return p.routing_event_touch.shape[0] == 0 and p.routing_segment_nodes.shape[0] == 0
 
-    def event(self, state, control, p, *, xp):
+    def event(self, state, control, p, *, xp, labels=None):
+        """labels (FR-57): the labelled rows, given beside a label owner; the call then returns
+        its report too (event_report), its state and validity bit for bit the unlabelled call's."""
         if p.routing_event_touch.shape[0] == 0:  # Static: no event declared.
-            return state, None
+            return (
+                (state, None) if labels is None else (state, None, quiet_report(p, labels, xp=xp))
+            )
         new, valid, _ = apply_events(state, control, p, xp=xp)
-        return new, valid
+        if labels is None:
+            return new, valid
+        return new, valid, event_report(state, new, control, p, labels, xp=xp)
 
-    def half_step(self, state, h, control, p, *, xp):
+    def half_step(self, state, h, control, p, *, xp, labels=None):
+        """labels (FR-57): the label owner's argument, (rows, arrival); the call then returns its
+        report too (half_step_report). Its liquid's arrivals take no window's label: an inlet's
+        joins the base (D327)."""
         if p.routing_segment_nodes.shape[0] == 0:  # Static: no flow declared.
-            return state, None
+            if labels is None:
+                return state, None
+            return state, None, quiet_report(p, labels[0], xp=xp)
         new, valid, _ = apply_half_step(state, h, control, p, xp=xp)
-        return new, valid
+        if labels is None:
+            return new, valid
+        return new, valid, half_step_report(state, control, p, labels[0], xp=xp)
+
+    def label_collectors(self, declaration):
+        return tuple(declaration.collectors)
 
     def control_valid(self, control, p, *, xp):
         c = control.routing_inlet_mM

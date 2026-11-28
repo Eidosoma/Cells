@@ -20,13 +20,15 @@ fixtures' own steps and horizons, one per path the owner reads:
   and pools (stage 1), a replacing event (erratum E), a replacement beside a wash in either order,
   and stage 3's exchange and passive route;
 - fr42_kinds_*, fr42_transport_*: the inner step's transfers (stage 2): the declared kinds' hook,
-  the routes and a face (tests/unit/test_neutral_labels_kinds.py, test_neutral_labels_transport.py);
+  a face, and the routes (tests/unit/test_neutral_labels_kinds.py and
+  test_neutral_labels_transport.py);
 - fr44_*: FR-44's (tests/unit/test_neutral_labels_events.py): a replacing event, the labelled wash
   twins with and without the made species, and FR-38's chase with its derived producer; and its
   step 3's sites twin (tests/unit/test_neutral_labels_sites.py);
 - fr49_*: FR-49's registered labelled worlds at their registered steps (validation/fr49/worlds.py,
   worlds_bc.py and worlds_c4.py, from the registration's declared inputs): World L, C1 and C4's.
-A builder that fails is reported by name, never dropped silently.
+A builder that fails, or whose world declares no label owner, is reported by name, never dropped
+silently.
 
 Usage (PYTHONPATH at a snapshot, JAX_ENABLE_X64=1, the CPUs the lead assigns):
   python -B -m validation.labels.d148_round defs DEFS   (DEFS/NAME/NAME.json and DEFS/worlds.json)
@@ -36,6 +38,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+LABELS = "cells.operator.neutral_arrival_labels@1"
 
 
 def _fr42():
@@ -55,9 +59,8 @@ def _inner():
     from tests.unit import test_neutral_labels_kinds as kinds
     from tests.unit import test_neutral_labels_transport as transport
 
-    return {
+    return {  # The kinds test's routes_world is its unlabelled host side, so it is not here.
         "fr42_kinds_world": kinds.kinds_world,
-        "fr42_kinds_routes": kinds.routes_world,
         "fr42_kinds_face": kinds.face_world,
         "fr42_transport_routes": transport.routes_world,
     }
@@ -105,6 +108,9 @@ def defs(out):
             raw = build()
             text = json.dumps(raw, sort_keys=True)
             parse_spec(json.loads(text))  # The definition as the trace reads it parses.
+            laws = [block["law"] for block in raw["model"].get("operators", [])]
+            if LABELS not in laws:
+                raise ValueError("not a label world: it declares no label owner")
         except Exception as error:  # Reported by name, never dropped silently.
             failed[name] = f"{type(error).__name__}: {error}"[:400]
             continue

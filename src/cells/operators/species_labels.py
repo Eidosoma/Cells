@@ -1267,15 +1267,43 @@ def advance_exchange(before, end, report, p, *, xp=jnp):
       in label_outside_removed_fmol [m, label, outside node].
     - The buffer (supplied) joins the base, whatever window is open (label_shares.exchange).
     - Where nothing is exchanged the shares and the record keep their bits, and cells' shares are
-      never touched."""
+      never touched.
+    - Routed liquid (FR-57; the report's carried and collected, () in the wash's report, which is
+      then read as above, op for op): each carried portion keeps its source's shares just before
+      the event or half-step, and a collected one leaves its node with them (an inlet's at the
+      base), recorded by label in label_collected_fmol [m, label, collector]
+      (label_shares.routed_exchange, the exact map)."""
     if not isinstance(report, LiquidExchange):
         raise ValueError(f"{LAW_ID}: an exchanged report is a LiquidExchange (operators/contract)")
     removed, supplied = report.removed, report.supplied
     shares = before.label_outside_share  # [m, label, outside node] just before the event.
     n0 = amounts(before, p, xp=xp)[1]  # [m, outside node], the rows the sample was taken from.
-    new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
+    if not (report.carried or report.collected):  # Static: the wash's report (FR-44).
+        new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
+        record = end.label_outside_removed_fmol + removed[:, None, :] * shares
+        return end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    transfers = (report.carried,) if report.carried else ()
+    lost = None
+    if report.collected:  # Static: collectors. What reached them, from each origin.
+        amount, source, destination = report.collected
+        node = source >= 0  # An inlet's liquid (source -1) leaves no node and joins the base.
+        at = xp.where(node, source, 0)
+        lost = label_shares._scatter_nodes(
+            xp.zeros_like(n0), at, xp.where(node[None, :], amount, 0.0), xp=xp
+        )
+    new = label_shares.routed_exchange(
+        shares, n0, removed, supplied, p.label_present, transfers, lost, xp=xp
+    )
     record = end.label_outside_removed_fmol + removed[:, None, :] * shares
-    return end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    out = end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    if report.collected and end.label_collected_fmol.shape[0]:
+        base = (xp.arange(shares.shape[1]) == 0).astype(shares.dtype)[None, :, None]
+        origin = xp.where(node[None, None, :], shares[:, :, at], base)  # [m, label, entity]
+        arrived = label_shares._scatter_nodes(
+            xp.zeros_like(end.label_collected_fmol), destination, amount[:, None, :] * origin, xp=xp
+        )
+        out = out._replace(label_collected_fmol=end.label_collected_fmol + arrived)
+    return out
 
 
 def advance_inner(start, end, transfers, p, *, xp=jnp):

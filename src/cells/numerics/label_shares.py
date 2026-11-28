@@ -42,6 +42,9 @@ material is the kept part times its share, plus the supply at the base: exact in
 is given, with no survival exponent. The continuous update above would not be exact here (it
 spreads arrivals over an application).
 
+**Routed liquid** (routed_exchange; FR-57) adds liquid carried between nodes and other losses to
+the exchange: each portion keeps its source's shares, which is exact for a flow's propagator too.
+
 **Checking against the run's own per-molecule loss rate** (FR-42's check 2): a cohort's survivors
 are the arrivals of its window's steps, each carried forward by exp(-integral of k dt) to the
 observation, with k = (one-way loss) / n per step from the run's records. Where k is constant
@@ -179,6 +182,34 @@ def exchange(shares, n0, removed, supplied, present, *, xp=jnp):
     moved = ((removed > 0) | (supplied > 0)) & (total > 0)
     out = x / xp.where(moved, total, 1.0)[:, None, :]
     return xp.where(moved[:, None, :], out, shares)
+
+
+def routed_exchange(shares, n0, removed, supplied, present, transfers, lost, *, xp=jnp):
+    """The shares after routed liquid at each node (FR-57; docs/LIQUID_ROUTING_DESIGN.md §3.5, the
+    exact map): exchange's map with liquid carried between nodes and the node's other losses.
+
+    transfers, ((amount [m, entity], source [entity], destination [entity]), ...), is liquid moved
+    between nodes, each portion keeping its source's shares just before the move; lost [m, node]
+    (or None) the node's other one-way losses (liquid that reached a collector); removed [m, node]
+    what went into sinks, and supplied [m, node] what came from inlets, which joins the base.
+    Each label's material is kept s_k + the sum over arrivals of amount s_source,k + supplied
+    [k = 0], with kept = n0 - removed - every transfer out - lost (at least 0), and the shares are
+    that over its own sum. It is exact for a flow, not only for an event: each label's material
+    obeys the same linear, species-blind system, so the start shares carried along the
+    propagator's portions give the end materials. Where nothing moves at a node its shares keep
+    their bits."""
+    declared = present if present.ndim == 3 else present[:, :, None]
+    base = (xp.arange(shares.shape[1]) == 0)[None, :, None]
+    arriving, leaving = carried(shares, transfers, xp=xp)
+    out = removed + leaving + (0.0 if lost is None else lost)
+    kept = xp.maximum(n0 - out, 0.0)[:, None, :] * shares
+    x = kept + arriving + xp.where(base, supplied[:, None, :], 0.0)
+    x = xp.where(declared, x, 0.0)
+    total = entity_sum(x, axis=1, xp=xp)
+    gained = entity_sum(arriving, axis=1, xp=xp)
+    moved = ((out > 0) | (supplied > 0) | (gained > 0)) & (total > 0)
+    new = x / xp.where(moved, total, 1.0)[:, None, :]
+    return xp.where(moved[:, None, :], new, shares)
 
 
 def closure_residual(n0, n1, into, out, *, xp=jnp):
