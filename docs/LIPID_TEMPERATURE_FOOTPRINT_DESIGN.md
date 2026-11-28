@@ -40,7 +40,7 @@ and what ran are in §11.
 | POPC, °C | 30 and 50 (the rows on main) | 28 and 48, the only two |
 | Area, Å² | 64.3 ± 1.3 → 67.3 ± 1.3 (+4.7%) | 60.4 ± 3.6 → 70.5 ± 4.2 (+16.7%) |
 | What ± is | The authors' value at both temperatures (Lean's record) | SDs of the coupling measurements. No model error |
-| A coefficient reported? | Not known | No (fetch summary) |
+| A coefficient reported? | Not known here. The independent acceptance (D430) found that Pan et al. 2012 (BBA 1818:2135) attribute 0.14 Å²/K for POPC to this paper: secondary evidence, not read here, which changes no answer | No (fetch summary) |
 | α, from the two rows (S) | 2.33 × 10⁻³ per K | 8.36 × 10⁻³ per K |
 
 - **Confirmed:** the direction, by two labs, two methods, one lipid and a like range (D351).
@@ -115,7 +115,7 @@ with the provenance saying so.
   k(T) is the declared `quanta` itself. Today's "either at a tie" holds for a declared integer only.
 - **Authority.** The declared `quanta` is the authority at the reference; k(T) follows the rows elsewhere. k(T) replaces
   `quanta` in the parsed data, so `place_quanta`, and through it every reader (the extents, the floor, the lumen's
-  V_sph, the pore's area, the divisions, the rows), sees it. W stays an exact integer, so the kernel and Lean's theorems
+  V_sph, the divisions, the rows), sees it. W stays an exact integer, so the kernel and Lean's theorems
   for `@1` hold per world. The writer returns the declaration.
 - **The record.** `derived.geometry.footprints` gives, for each membrane species, T, k(T), a(T) and the α between the
   bracketing rows, only where some species declares rows. A species without rows keeps its fixed footprint and is listed
@@ -185,7 +185,7 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | --- | --- |
 | `thermal_rows` without `sourced_m2` and `source`; fewer than two rows; rows not rising in T; an area that is not positive; a first row that differs from `sourced_m2` | A coefficient belongs to one source and one area |
 | A world temperature outside the rows' range, or any temperature outside 200 to 400 K | Nothing is measured there. 200 to 400 K is the calcium law's bound, and it catches degrees Celsius typed as kelvin |
-| Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. The 0.1 Å² quantum passes by 0.05 against 0.06 Å², a small margin. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
+| Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. The 0.1 Å² quantum passes by 0.05 against 0.06 Å², a small margin. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7%. The build decides it exactly, in rational arithmetic on the declared doubles (q/2 > Δa/50): at q = 2⁻⁷⁰, Δa = 25q is admitted and 24q refused |
 | k(T) outside 1 to 2²⁰; a step that keeps W at the reference and not at T | Bounds already declared; §6 |
 | `thermal_rows` on a shell; an unknown key | Not a footprint |
 | Rows beside the pore law, or beside a tension hold | Until a qualification covers them (the lead's ruling, §6) |
@@ -223,8 +223,8 @@ physics.
 | Another species' rows in an entry; rows or a world in °C; rows that do not rise; one row; no sourced area; a quantum of 10⁻¹⁹ m² | Declaration | — | A1, each refused by name |
 | A whole entry of another lipid, consistent in itself | Declaration | Silent | Nothing in the engine. Only A3's expected integers would move: the `source` string is its one identity (§9) |
 | Rows applied to the wrong species, or one species' rows to all | Code | Silent | A2's fourth twin, on integers |
-| The slope's sign, in the interpolation | Code | Silent | A3: 613 for 673 |
-| T in °C in the interpolation, after the range check | Code | Silent | A3: 263 for 673. With rows and world both in °C the line is unchanged, so only the 200 to 400 K bound sees it |
+| The slope's sign, in the interpolation | Code | Silent | A3: 628 for 658 at 40 °C. The build takes a row's own area at its temperature, so the plant shows only between rows |
+| T in °C in the interpolation, after the range check | Code | Silent | A3: 248 for 658 at 40 °C. With rows and world both in °C the line is unchanged, so only the 200 to 400 K bound sees it |
 | One reader left on the reference k: in `place_quanta`, the lumen term or `step_quanta` | Code | Silent: the extents cancel in the pair rule, and F's copy is the ledger's own | A2's fourth twin |
 | k moved in mid-run, at fixed counts | Code | 2.43 k_BT in a tense state; nothing in a floppy one | No key exists; a resume refuses (A6); A5's F rows put the ledger's blind spot on record |
 

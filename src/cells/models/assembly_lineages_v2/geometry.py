@@ -50,10 +50,11 @@ the parse resolves the rows into the integer the engine already uses:
 - k(T) is the declared `quanta` where a(T) is the first row's area, and otherwise the integer
   nearest a(T)/q, ties to even.
 k(T) takes the declared integer's place in the parsed data, so `place_quanta`, and through it every
-reader (the extents, the floor, the lumen's V_sph, the pore's area, the divisions, the records),
+reader (the extents, the floor, the lumen's V_sph, the divisions, the records),
 sees it. W stays an exact integer, and a warmed world's arrays are, leaf by leaf, those of a world
 declared at k(T). The writer returns the declaration. Refused by name: a world temperature outside
-the rows; a quantum whose half exceeds 2% of the change between the rows that bracket T; k(T)
+the rows; a quantum whose half exceeds 2% of the change between the rows that bracket T (decided
+exactly, in rational arithmetic on the declared doubles, so equality is admitted); k(T)
 outside 1 to 2²⁰; a step that keeps W with the declared quanta and not at k(T); and rows beside
 the pore law or a tension hold, until a qualification covers them (the lead's ruling, D430). The
 temperature is one constant per run: no key changes it, and a resumed world keeps it. A world
@@ -63,6 +64,7 @@ that declares no rows parses, writes and runs exactly as before (D148).
 import math
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from fractions import Fraction
 
 import numpy as np
 
@@ -86,7 +88,7 @@ MAX_QUANTA = 2**20
 # FR-56 (module docstring): a preparation's rows, and the rules that resolve them at the parse.
 THERMAL_ROWS = "thermal_rows"
 TEMPERATURE_DOMAIN_K = (200.0, 400.0)  # the calcium law's bound; it catches °C typed as kelvin
-COARSE = Decimal("0.02")  # half a quantum is at most 2% of the bracketing rows' change
+COARSE = Fraction(1, 50)  # half a quantum is at most 2% of the bracketing rows' change, exactly
 DIGITS = 50  # decimal digits for a(T) and k(T), as lumen.delta_constants
 ROWS_LAW = (
     "a(T) is a row's own area at that row's temperature, and elsewhere linear between the first "
@@ -154,10 +156,9 @@ class ThermalRows:
             )
 
     def change(self, i):
-        """|a_i+1 − a_i| in m², a Decimal: the change between the pair of rows i."""
-        with localcontext() as context:
-            context.prec = DIGITS
-            return abs(Decimal(self.rows[i + 1][1]) - Decimal(self.rows[i][1]))
+        """|a_i+1 − a_i| in m², exactly (a Fraction of the declared doubles): the change between
+        the pair of rows i."""
+        return abs(Fraction(self.rows[i + 1][1]) - Fraction(self.rows[i][1]))
 
     def coefficient(self, i):
         """α = (a_i+1/a_i − 1)/(T_i+1 − T_i) per K between the pair of rows i (FR-56's formula on
@@ -204,11 +205,8 @@ def _at_temperature(areas, tables, q, world):
                 f"{table.rows[0][0]:g} to {table.rows[-1][0]:g} K: nothing is measured there "
                 "(FR-56)"
             )
-        change = table.change(i)
-        with localcontext() as context:
-            context.prec = DIGITS
-            coarse = change != 0 and Decimal(q) / 2 > COARSE * change
-        if coarse:
+        change = table.change(i)  # exact: q/2 > change/50 is decided in rational arithmetic
+        if change != 0 and Fraction(q) / 2 > COARSE * change:
             raise ConfigError(
                 f"{where}: half a quantum, {q / 2:g} m², is above 2% of the change between the "
                 f"rows that bracket {t:g} K, {float(change):g} m², so the rounding would misstate "

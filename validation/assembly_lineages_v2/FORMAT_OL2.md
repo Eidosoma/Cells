@@ -33,14 +33,16 @@ where a value without a source says so, its provenance beginning "unsourced".
     - The integer k(T) is `quanta` where a(T) is the first row's area. Elsewhere it is the integer
       nearest a(T)/q, ties to even.
     - k(T) is the footprint everywhere a k is read: W, A, R, the extents, the floor's test, V_sph,
-      σ, the pore's area, the divisions and the records. The floor stays in quanta, a fixed area.
+      σ, the divisions and the records. The floor stays in quanta, a fixed area.
       `world.json` writes the declaration back, `quanta` and rows as declared.
     - Refused by name:
       - rows without `sourced_m2` and `source`, or with a first row that is not `sourced_m2`;
       - fewer than two rows, rows that do not rise, a non-positive area, or a T outside
         200 to 400 K (kelvin, not °C);
       - a world temperature outside 200 to 400 K, or outside a species' rows;
-      - a quantum whose half exceeds 2% of the change between the rows that bracket T;
+      - a quantum whose half exceeds 2% of the change between the rows that bracket T, decided
+        exactly in rational arithmetic on the declared doubles (q/2 > Δa/50), so equality is
+        admitted;
       - k(T) outside 1 to 2²⁰;
       - a step that keeps W with the declared integers and changes it at k(T);
       - rows beside `cells.assembly_hazard.pore_nucleation@1`, and so beside a tension hold,
