@@ -357,8 +357,9 @@ or "supplied state"), `prebleach_row_s`, `prebleach_floor_fmol`, `not_modelled` 
   whatever its source says.
 
 **The tests,** in `tests/unit/test_region_readouts.py`, add 31 tests and compile nothing.
-- The file measured 41.82 s cold, with 40 passing (`test_tiers.py measure`, CPU 2; the record has 38.76 s for 9). On
-  CPU 2, main's file ran in 37.4 s and the build's in 38.5 to 41.7 s, so most of the difference is spread between runs.
+- The file measured 38.50 s cold at 2da2465c, with 40 passing (`test_tiers.py measure`, CPU 2), and 41.82 s at
+  d6e759ab. The record has 38.76 s for 9. On CPU 2, main's file ran in 37.4 s and the build's in 38.5 to 41.7 s, so
+  most of any difference is the spread between runs.
 - FR-66's own tests took about 0.5 s in all (pytest's durations).
 - Each identity check is one function (`CHECKS`). Each plant replaces one seam of the reader with a wrong form, and must
   fail a check that the honest code passes (`PLANTS`, one test ID per pair). The refusals are checked by message.
@@ -381,4 +382,4 @@ meets the weight plants on an unequal mask instead.
 
 **Left:** the acceptance by an agent who is not the builder (D430), which the lead starts. Then the landing, in one
 stack with FR-56 and FR-60. PROGRESS, the feature index and the tier record are the lead's at landing. The builder's
-cold measurement for the fold is `/mnt/workspaces/Cells/fr66-build-20261128/measure-d6e759ab/measured.json`.
+cold measurement for the fold is `/mnt/workspaces/Cells/fr66-build-20261128/measure-2da2465c/measured.json`.
