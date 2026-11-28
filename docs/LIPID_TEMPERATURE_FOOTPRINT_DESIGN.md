@@ -1,9 +1,9 @@
 # A temperature-dependent molecular footprint (FR-56): design note
 
-**Status: a design, written 25 November 2026 at main 76a498ae on branch `fr56-design`. Nothing is built.** Integration
-would grant no acceptance (D143). **S** marks this note's own reading or derivation. IDs are today's; the recommended
-form mints none, and the geometry's own ID becomes `cells.assembly_geometry.bilayer_geometry@1` with the rename's script
-(D345, D346, D371).
+**Status: a design, written 25 November 2026 at main 76a498ae on branch `fr56-design`; answered 28 November 2026 (D430,
+§12) and built on branch `fr56-build`.** Integration would grant no acceptance (D143). **S** marks this note's own
+reading or derivation. IDs are today's; the recommended form mints none, and the geometry's own ID becomes
+`cells.assembly_geometry.bilayer_geometry@1` with the rename's script (D345, D346, D371).
 
 **The request** (FR-56 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); normal priority, the user, D344, D351): an opt-in
 footprint law for a lipid, a(T) = a(T_ref)(1 + α(T − T_ref)) or a sourced form, with α declared and sourced per lipid.
@@ -294,3 +294,18 @@ and landing 0.25. **In all: 1 agent-day.** It lands after the rename, which also
     leaf (all equal), in two-row tables and a one-lipid membrane only, and the refusals, the round trip and the cross
     rows follow. `probe_extra` adds the closed-form numbers of §6.
 - **Locks:** one `flock -n` test of the timed lock during orientation held it for an instant; none was taken otherwise.
+
+## 12. Answers (28 November 2026, D430)
+
+The user answered 1a 2a 3a 4a 5a (D430, item 2). The lead did not reword the refusals or change the 2% rule, so §7
+stands.
+
+1. **Build it: (a).** The rows are read at the parse into the integer k(T), as §4 describes. This guards only the worlds
+   that declare rows. A world without them is carried by D340's rule, and FR-68's design covers the rest (D430).
+2. **What is declared: (a),** the preparation's own rows, (temperature, area), beside its sourced area. No α is typed.
+3. **Where it lives: (a),** an optional key, `thermal_rows`, in a species' entry of
+   `cells.assembly_geometry.bilayer_geometry@1`'s `area_per_leaflet`. No ID is minted.
+4. **Outside the rows: (a),** refused, as the calcium law refuses.
+5. **A registered comparison: (a),** none. D430's general rule takes its place. An agent who is not the builder
+   evaluates the identities of §7 (A2's twins, A3's and A4's integers) as an independent acceptance, and each check has
+   a plant that shows it can fail.
