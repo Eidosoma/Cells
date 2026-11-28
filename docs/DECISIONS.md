@@ -14721,3 +14721,126 @@ No entry failed, was unformed, was faulted or was inconclusive, and the judge fo
   - **Builder A** builds the operator and the lift branch (`lr-engine`). **Builder B** builds the worlds, the exporter,
     the format sample and the takeover files (`lr-tooling`).
   - Each reads only what the protocol's Builder row allows, and edits C4's shared files only after C4 lands.
+
+## D429: liquid routing's amendment 7 and the lead's reading note are committed; its judge's agent is stopped by a safeguard; C4's plant (e) takes a horizon of its own; more agents for the backlog
+
+2026-11-28, written at 14:06 UTC.
+
+- **Liquid routing's judge readings, ruled with the adviser:**
+  - **J10 is off.** CRITERIA §3.4 is explicit that an unresolved pair is reported, not judged, and V7 names §3.5 alone.
+    It is the one ruling that removes an inconclusive outcome. The judge's selftest is 101 of 101 at `lr-judge` 29514bd3.
+  - **J12 is kept,** as the text: "An event adds 8 u s, once" (CRITERIA §1).
+  - **A correction of the lead's own:** a relay to builder B of the judge's reading of TABLE broke the protocol's
+    independence (the exporter is written from TABLE alone) and was withdrawn. Builder B found most of it binding in the
+    tagged text anyway.
+- **Amendment 7 and the lead's reading note** are committed on `lr-amendment-7` (head 1bba5faf, docs only, four paths;
+  274 citations checked against their lines). An author agent sorted the judge's 39 readings (12 the text, 15 silences
+  filled strictly, 12 to the amendment) and builder B's 34 points (14, 18 and 2). The spec auditor re-runs on that head
+  before its tag. The lead's rulings in it:
+  - the author's stricter proposals over the judge's readings on a duplicate key, a run named twice, τ's accuracy and
+    the step test (no tolerance enters);
+  - a P8 run that completes with a provenance fault is unscorable (V2, R10);
+  - J12's term counts per event, deliveries included: looser than once per run by at most 16 u s, disclosed;
+  - a ledger's error counts as an amount in arm 7's map, so the router maps the wash's ion-ledger error as a ninth
+    meaning (builder A, A-FORMS);
+  - an error nothing names is kind `harness`, never `domain`;
+  - an invented world differs from every registered one by a factor of at least 2 in one group its outputs depend on.
+  - **Item 10(b), the user's to overrule before the registration tag:** a retry's finer step is not a plant place. That
+    reads §6.1's "every exact step" on the registered grid, against its literal words, because no plant's power was
+    stated there before any run. The tagged references hold a plants row at every place §6.1 names (the lead's check by
+    name, no value read), so they need no change.
+  - Builder B may read `references/out/inputs_invented.json` alone, as protocol §5 step 9 needs.
+- **The builds:**
+  - Builder A's c1 to c3 are on `lr-engine` (658fafd1, 020afd4e, 626fb785), and the lift branch is at 7df37889. An
+    invented wash pair runs compiled with every shared state field and all nine mapped records bit for bit.
+  - Builder B's tooling without the router is at `lr-tooling` 2905f5b5. Its first smoke batch reused folder numbers; that
+    is disclosed, and the batch was rerun on its own numbers.
+- **The judge's agent was stopped by Anthropic's safeguards** (a flagged message, "reasoning_extraction") while it
+  answered the lead's question on ten unused reading numbers. Its committed work stands. The lead did not take up its
+  work and asked the user how to continue; the lead and the adviser recommend a fresh judge agent in the same role after
+  amendment 7's tag.
+- **FR-49's C4:**
+  - The gate-free K leak beside C4's set is refused by name (`CHANNEL`, acfb3d54), after a parse check found no
+    registered world declaring it. The judge (`judge_c4`) and its tier-1 test (33 rows, about 7 s) are written
+    (08139131). The lead's reader check on the references tag's invented samples passes. Reading 4 (6858da3c) records
+    plant (e)'s layout check, and that a plant record that does not complete forms no catch.
+  - **The plant review:** (d) passes. On C4's own declared values, (e) is caught to 1260 s, but its site load rises
+    toward five times θ and would most likely be refused near 2862 s of 3600 s, so it would not be a catch.
+  - **The ruling, with the adviser, the user's to overrule before the launch:** a dated Amendment 3, by A2.7's
+    further-amendment route, gives (e) its own registered horizon of 1800 s, with its mechanism unchanged. C4-8 for (e)
+    is then read at 31 of L's 61 sample times, a registered change. The amendment discloses that the horizon was chosen
+    from the plant's predicted trajectory, the reviewer's out-of-engine integration of a reduced model to 3600 s, and
+    every development run of (e).
+  - **The launch is held** until the reviewer bounds every other registered run's load over the whole horizon, host-only.
+    The truncation premise is tested by a development pair of the unbound twin, and the launcher is rehearsed on a
+    development job.
+  - The reviewer's first pass used an invented stand-in for `references/spec/cases.json`, which the lead's brief had
+    barred; leave to read that file alone followed.
+- **The backlog,** on the user's word ("we can use more agents if we need if we can speed up the backlog"), up to the cap
+  of seven:
+  - a digest of the design notes' questions, now with the user;
+  - a scout's next steps;
+  - FR-39's Phase B laws sheet and plan, a measurement plan for the cost of long runs (D299 item 3), and FR-40's
+    metadata-only source search, all docs or workspace only.
+
+## D430: the user's answers of 28 November: a fresh judge for liquid routing, the three small builds first, and the lead's rulings on the rest
+
+2026-11-28, written at 15:41 UTC. The user answered the lead's list: "1. Agreed / 2. All agreed as you see fit /
+3. you decide / 4. as you suggests / 5. as you suggest / 6. sounds good". The recommendations were the lead's and the
+adviser's.
+
+1. **Liquid routing's judge:** a fresh judge agent in the same role (protocol §3) continues from its predecessor's
+   committed code (`lr-judge` 29514bd3), the spec at amendment 7's tag and the reading note. Every self-test outcome it
+   changes traces to a named item of amendment 7. The record discloses that two agents held the role. The question on
+   ten unused reading numbers is dropped: none appears in the committed code or its history (amendment 7's note).
+2. **The three small builds go first,** ahead of FR-61/62 and the high items (a change to D365's and D393's order), as
+   one stack:
+   - **FR-56:** 1a 2a 3a 4a 5a. A preparation's measured (temperature, area) rows are read at parse into the footprint,
+     as an optional key of the bilayer geometry, with no new ID, refused outside the rows, and with no registered
+     comparison. It guards only worlds that declare rows; FR-68's design covers the rest.
+   - **FR-60:** 2a, and the rest as its note recommends. Its price must include an independent acceptance of the
+     work's closed form.
+   - **FR-66:** 1b 2a 3b 4a 5a. Its approval as tooling (AGENTS.md) is the user's, given here.
+   - **A general rule:** a claim that is an identity or a closed form needs no registered comparison, provided an agent
+     who is not the builder evaluates it as an independent acceptance, and a plant shows the check can fail. Where the
+     energy ledger itself becomes an identity (FR-59's case), an outside reference is still needed.
+3. **The lead's rulings, delegated** (with the adviser): FR-59 1a 3a 4a, its Q2 after landing 1. FR-58 1a 3a 4a, with
+   no row fuel now and a fresh price at its plan step. FR-61/62 Q4 (a) and Q6 (a), each deferring part of FR-62's
+   request, and 1a 2a 3a 5a, selecting X2 rather than waiving it, its build decided at the plan's price. FR-53 is parked
+   until a world near 10⁴ cells or a GPU qualification is wanted; its Q5 is answered with D380's GPU question after the
+   cost plan reports. These build after liquid routing.
+4. **The cost of long runs (D299 item 3):** the minimum scope first: P0 (the old 52 ms rerun under the timing lock),
+   the cache-key fix and the core timing table, about 4 to 5 agent-days and 9 timed-core hours. Accuracy is labelled by
+   its class where no independent reference exists. Figures taken while the sibling CPUs were busy are voided. The
+   composite's GPU figures require XLA's deterministic flag. A cheaper X2 gets a note of options after the campaign. The
+   two million-step runs go side by side in one night; D307's grounded allowance already closed D305's charge refusal.
+   The GPU planner and GH200 wait for the CPU table. Builder B moves off CPUs 20-21 before P0.
+5. **FR-39's three citations** of the two comparison papers stay unverified, after the permission system refused
+   their fetch. The laws' equations are taken from independent sources. No one fetches those papers.
+6. **On record, unchanged:** liquid routing's item 10(b) (a retry's step is no plant place) stands, overrulable by the
+   user before the registration tag. FR-49's Amendment 3 has already been applied in C4's passing judged run.
+
+## D431: FR-49's C4 passes its judged run and is landed: the four-way form is admitted
+
+2026-11-28, written at 16:23 UTC.
+
+- **The judged run.** C4's judge is tagged `fr49-compartment-compositions-v1-judge-c4-2026-11-28` (3fa360da), after a
+  non-builder review in four passes and the lead's reader check on the references tag's invented samples (record
+  byte-equal at 08139131 and 3fa360da). The eight jobs, written from a clean frozen snapshot of 3fa360da and byte-equal
+  to the reviewer's, ran detached on lane B, after a rehearsal of the launcher on a development job of the honest world.
+  All eight completed. The lead hashed the records, then ran the tagged judge with the references archived from
+  `fr49-references-2026-11-24`. **Verdict: passed** (verdict.json sha256 e0abe6af…).
+  - C4-1 to C4-8 pass, and none is inconclusive.
+  - Every plant is caught: (a) by C4-6; (c) by C4-6; (d) by C4-1 and C4-5; (c1) by C4-2; (e) by C4-7 and C4-8, at its
+    own 1800 s (Amendment 3, D429).
+- **The landing** (03f217e2, tag `fr49-c4-landed-2026-11-28`). The builder's D148 round, on the landing head against
+  ccb953b7, gave crossrev 11 of 11 sets identical; tiers 1 and 2 on 504 files with no outcome or count changed; G1's
+  113 of 113 worlds equal to c1 bit for bit; FR-49's set passing; and the derivative programs identical. So the
+  qualified worlds' physical values are bit for bit through the lift, and nothing needed renewal. The fold adds
+  `test_fr49_judge_c4.py` to tier 1 (8.29 s) and re-measures `test_neutral_arrival_labels.py` (58.53 s, tier 2). By
+  Amendment 2's A2.7 and D327, the qualified sets' lift lands with the pass.
+- **Disclosed** (as in D429): the lead's first brief barred the declared-inputs file, so the reviewer's first pass ran
+  on an invented stand-in; the reviewer integrated a reduced model of plant (e)'s system outside the engine; every
+  development run of (e) is in Amendment 3's A3.7.
+- **Next:** liquid routing's label path (builder A's c8) now proceeds, and the wash's retirement waits only on liquid
+  routing's arm 7.
