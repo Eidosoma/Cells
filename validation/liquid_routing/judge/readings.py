@@ -1,18 +1,26 @@
 """The judge's readings where the spec (at ``liquid-routing-amendment-6-2026-11-25``) leaves a choice open.
 
-Each is cited by its ID at the line where it bites, so a ruling changes one place. None was chosen to make a
-pass easier: ``easier`` says what the other reading would do. They wait for the lead's ruling.
+Each is cited by its ID at the line where it bites, so a ruling changes one place. Every one but J12 takes
+the stricter side; J12 is CRITERIA §1's own formula, and the looser of its two readings, so it is listed
+first (``LOOSER``) for the lead to rule. The second string of each says what the other reading would do.
 """
 
+# J10, strict by default: a pair of T2's or T4's local orders with exactly one error at most 10 e_round makes
+# the L entry inconclusive by order (V7's rule read into CRITERIA §3.4). False is §3.4's text alone.
+L_PAIRS_TAKE_V7 = True
+
+LOOSER = ("J12",)
+
 READINGS = {
-    "J01": ("Class R adds the reference's accuracy everywhere, T4's R included (CRITERIA §3.2's general rule); "
-            "class B adds none (§3.3 and §3.4 state B as bound + e_round).",
-            "The alternative, no accuracy in T4's R, is stricter by ≤ 10⁻³⁸ of s_F; either is negligible."),
-    "J03": ("A table-level integrity fault (its sha256 absent from or departing from SHA256SUMS, equal to a format "
-            "sample's, a duplicate key, an unreadable file) refuses every run in the file, and nothing of the file is "
-            "judged: its readouts are not established as the engine's.",
-            "The other reading judges them and lets a fail stand. Neither can pass; the difference is fail against "
-            "inconclusive on a file that is not the recorded one."),
+    "J01": ("T4's class R is CRITERIA §3.4's formula as written, |H_face − H_def| ≤ e_round, with no accuracy; "
+            "every other class-R entry adds the reference's accuracy (§3.2); class B adds none (§3.3, §3.4).",
+            "Adding the accuracy to T4's R (§3.2's general rule) is looser by ≤ 10⁻³⁸ of s_F."),
+    "J03": ("A table whose sha256 is missing from or departs from its folder's SHA256SUMS refuses every run in "
+            "it, its readouts judged and a fail standing (CRITERIA §4: the departing echo is the one place a fail "
+            "goes unseen). A file that cannot be read as one table (unreadable, a duplicate key, C16) or whose "
+            "sha256 is a format sample's (TABLE §4) refuses every run with nothing of it judged: its numbers are "
+            "not readouts.", "Judging a sample's meaningless numbers would form fails from no run. J23 is the same "
+            "question for an arm 7 pair."),
     "J04": ("A table's top level departing from TABLE §2 (kind, arm against the file name, units) is a provenance "
             "fault of every run in it: refused, its readouts judged, a fail stands.", "Not easier: refused."),
     "J05": ("A run name found more than once over a phase's tables (two files' runs, or runs and missing) refuses "
@@ -25,29 +33,33 @@ READINGS = {
             "The relative reading is looser; every registered step is a short binary literal."),
     "J09": ("Arm 2's R identities (the sums, the exact H_face identity) are judged at every registered output "
             "(every step); class S at compare_s alone.", "Judging the identities at compare_s only is easier."),
-    "J10": ("Amendment 5's V7 does not reach CRITERIA §3.4's L pairs (its replacement table names §3.5 alone): a "
-            "pair with either error at most 10 e_round is unresolved and reported, and an L entry with no resolved "
-            "pair is reported, not judged.",
-            "Applying V7 to L would make such an entry inconclusive by order. T1 and T4's class R catch the run V7 "
-            "guards against (one exact at a step). The lead may rule the stricter reading."),
+    "J10": ("Amendment 5's V7 is read into CRITERIA §3.4's L pairs (switch L_PAIRS_TAKE_V7, on): a pair with exactly "
+            "one error at most 10 e_round makes T2's or T4's order entry inconclusive by order; a pair with both "
+            "at rounding is unresolved and reported; an entry with no resolved pair is reported, not judged.",
+            "V7's replacement table names §3.5 alone, and §3.4's text reports every unresolved pair: looser. The "
+            "strict reading's cost: at a near-linear default start (eq-hi, r4-hi) the finest pair may sit near "
+            "10 e_round (amendment 2 item 5), so an honest run can end inconclusive there, never failed."),
     "J11": ("SPEC §4's structural zeros are judged on the run's own series wherever they apply: every heat at t = 0 "
             "(each H_<i> in arms 3, 4 and 6 included, which READOUTS otherwise records), J0's collector and router "
             "heats at every output. A formed sum (H_tot) is judged through its parts.",
             "Judging only the entries the references publish would leave arm 3's and J0's router heats unjudged: "
             "easier."),
-    "J12": ("CRITERIA §1's event term (8 u s, once) is added to every entry whose path crosses an event: rows after "
-            "the exchange (the sum, the exact heat identity, the first step after it), class S's e_round when the "
-            "last compared time is after it, and the exchange's sample and heat by class S; not to before, and not "
-            "to the R entries §1 states outright (8 u N_x, 32 u s_F).",
-            "It is §1's formula; it moves e_round by under 1 %, which matters only to the 10 e_round thresholds."),
-    "J13": ("In class S, τ's accuracy is the largest of the reference's over the compared times.",
-            "The smallest would be stricter by ≤ 10⁻³⁸ of the scale."),
+    "J12": ("LOOSER. CRITERIA §1's event term (8 u s, once) is added to every e_round whose path crosses an event: "
+            "rows after the exchange (the sum, as amendment 2 item 1 says, the exact heat identity, the first step "
+            "after it), class S's e_round when the last compared time is after it, and the exchange's sample and "
+            "heat by class S; not to before, nor to the R entries §1 states outright (8 u N_x, 32 u s_F).",
+            "Leaving it out where only the sum is named would be stricter by under 1 % of e_round. The lead may rule "
+            "it out of the identities, the first step and class S."),
+    "J13": ("In class S, τ's accuracy is the reference's at the last compared time, where §3.5 and C5 take its "
+            "e_round.", "The largest over the compared times is looser by ≤ 10⁻³⁸ of the scale."),
     "J14": ("The exchange's heat by class S: m_f + 24 (C2) at S = te/h₃ and s_F with its own supply (amendment 2 "
             "item 2); before and sample: m_f, N_x without their own supply (C3).", "As C2 and C3 read."),
     "J15": ("Class U compares |H| with its bound (H_tot and each H_<i> of H5); being never negative is class N's.",
             "H ≤ bound alone would pass a negative H here: easier."),
-    "J16": ("P8 with a departing echo or a provenance fault is 'refused for another reason': unscorable.",
-            "Scoring it would read a run that is not the registered one."),
+    "J16": ("A plant that reads an honest run refused by any route (provenance and a departing echo included), "
+            "stopped or missing is unscorable (CRITERIA §6.3), for record and mapping plants as for P8; P8 with a "
+            "departing echo or a provenance fault is 'refused for another reason'.",
+            "Scoring a plant from a run refused for provenance would read a run not shown to be the registered one."),
     "J17": ("P18 is formed from every stop's message in arms 1 and 2's tables (expected stops, recorded and judged "
             "runs' stops, P8 event's); each must fail M1 with its digits removed. With no stop it is unscorable.",
             "'any stop' read as one chosen stop is easier."),
@@ -102,6 +114,15 @@ READINGS = {
     "J44": ("A table's events that is not a list (null included) is an R5 departure in a completed run of arms 1 to "
             "6: a provenance fault. R1's 'null equals []' is the echo's.", "Not easier: refused."),
     "J45": ("Arm 7's E entries are owned by both runs of their pair.", "A fail fails both; the arm reads the same."),
+    "J47": ("P3's negative control is formed at each P3 place whose world's nodes have one volume (LAWS §11: at "
+            "equal volumes its amounts are the honest ones): there n_T_B and n_T_K must pass R at every entry, or "
+            "P3 is unscorable, and V_K must fail; at the other places all three must fail.",
+            "CRITERIA §6.1 names F1 and F3; the rule says where the control stands in an invented world too."),
+    "J48": ("The lead's dated phase-2 note (V4) is read as {\"entries\": [\"<run>|<readout>|<class>\"]}; each entry "
+            "it names is recorded and not judged, and arm 6 is then at best inconclusive.",
+            "A layout gap: V4 names the note, not its form."),
+    "J49": ("A recorded run's, P8's and every stop's M1 is formed only on a run whose echo is the registered one.",
+            "A departing echo is not the registered run (CRITERIA §4)."),
 }
 
 

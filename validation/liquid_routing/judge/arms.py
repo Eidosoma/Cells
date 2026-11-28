@@ -267,7 +267,7 @@ def arm1(ctx):
             if H_def is None or heat is None:
                 ctx.add(entry.not_formed(heat_cause or "the reference's case is refused or absent"))
             else:
-                ctx.add(E.score_within(entry, heat, H_def, num.add(num.e_round(num.M_4, 1, s_F), acc)))
+                ctx.add(E.score_within(entry, heat, H_def, num.e_round(num.M_4, 1, s_F)))  # reading J01
             entry = Entry(run.name, "H_face", "B", h)
             entry.detail["test"] = "T4, against D of its own levels"
             B_def, _acc = ref.case_value(run.world, run.step, "B_def") if ref else (None, None)
@@ -585,12 +585,12 @@ def _stepped_series(ctx, arm, runs, series, formed=None):
             column[t] = None if value is None else dec(value)
         columns.append(column)
     reference, accuracy = {}, ZERO
+    t_last = max(times) if times else ZERO
     for t in times:
         got = ref.entry(runs[0].world, series, t)
         reference[t] = None if got is None else got[1]
-        if got is not None:
-            accuracy = max(accuracy, got[2])  # reading J13: the largest accuracy over the compared times
-    t_last = max(times) if times else ZERO
+        if got is not None and t == t_last:
+            accuracy = got[2]  # reading J13: the accuracy at the last compared time, as its e_round (C5)
     S_last = num.steps_on_grid(t_last, runs[-1].step) if times else 0
     p = 1 if arm == 5 else 2
     e_round = _stepped_e_round(world, arm, series, t_last, S_last)

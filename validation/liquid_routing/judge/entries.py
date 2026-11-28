@@ -182,13 +182,16 @@ def score_stepped(entry, p, coarse, middle, fine, reference, accuracy, e_round):
 
 def score_local_orders(entry, errors, e_rounds):
     """``errors`` e_j on the ladder's steps, coarsest first. A pair is resolved where both exceed 10 e_round; a
-    resolved q_j outside [2.5, 3.5] makes the entry inconclusive; an unresolved pair is reported (reading J10)."""
+    resolved q_j outside [2.5, 3.5] makes the entry inconclusive by order. A pair with both errors at rounding is
+    reported; one with exactly one at rounding is inconclusive by order while ``L_PAIRS_TAKE_V7`` (reading J10)."""
     if any(e is None for e in errors) or len(errors) < 2:
         return entry.not_formed("an error of the ladder is not formed")
-    qs, outside, unresolved = [], [], 0
+    from .readings import L_PAIRS_TAKE_V7
+    qs, outside, unresolved, one_sided = [], [], 0, 0
     for j in range(len(errors) - 1):
         a, b = errors[j], errors[j + 1]
-        if a > num.mul(RESOLVE, e_rounds[j]) and b > num.mul(RESOLVE, e_rounds[j + 1]) and b > 0:
+        above = (a > num.mul(RESOLVE, e_rounds[j]), b > num.mul(RESOLVE, e_rounds[j + 1]))
+        if all(above) and b > 0:
             q = num.log2(num.div(a, b))
             qs.append(q)
             if not (L_WINDOW[0] <= q <= L_WINDOW[1]):
@@ -196,6 +199,8 @@ def score_local_orders(entry, errors, e_rounds):
         else:
             qs.append(None)
             unresolved += 1
+            if any(above):
+                one_sided += 1
     entry.q = [q for q in qs]
     entry.statistic = None
     entry.detail["pairs_unresolved"] = unresolved
@@ -203,6 +208,10 @@ def score_local_orders(entry, errors, e_rounds):
     if outside:
         entry.by_order = True
         return entry.done(INCONCLUSIVE, "a resolved local order is outside [2.5, 3.5]")
+    if one_sided and L_PAIRS_TAKE_V7:
+        entry.by_order = True
+        entry.readings.append("J10")
+        return entry.done(INCONCLUSIVE, "a pair with exactly one error at rounding (V7 read into §3.4, reading J10)")
     if unresolved == len(qs):
         return entry.done(REPORTED, "no pair is resolved: reported, not judged (CRITERIA §3.4)")
     return entry.done(PASS)

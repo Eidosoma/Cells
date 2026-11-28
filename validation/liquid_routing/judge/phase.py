@@ -298,6 +298,11 @@ def build(registry, note, folders, phase, sample_hashes=()):
             elif head == "digests" and item.run.arm != 7:
                 item.flags.append((key, what))
             # every other key is judged where it is read: provenance below, readouts by row_match and the arms
+        for key in T.ENTRY_KEYS:
+            if key not in item.entry and key not in T.ECHO_KEYS and \
+                    key not in ("definition", "checks", "largest_ion_change_fmol", "t", "series", "events") and \
+                    not (key == "digests" and item.run.arm != 7):
+                item.provenance.append("%s is absent (TABLE §3: every entry holds all its keys)" % key)
         check_echo(registry, note, item)
         check_provenance(registry, note, item, phase)
         check_events(registry, item)

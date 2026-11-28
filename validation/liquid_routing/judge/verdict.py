@@ -207,7 +207,8 @@ def _steps_covered(ctx, arm):
     covered = {}
     for entry in ctx.entries:
         if entry.cls in ("S", "L") and entry.steps is not None and ctx.registry.runs[entry.owner].arm == arm:
-            key = "%s %s" % (ctx.registry.runs[entry.owner].world, entry.readout)
+            run = ctx.registry.runs[entry.owner]
+            key = "%s %s%s" % (run.world, run.heat + " " if arm in (1, 2) else "", entry.readout)
             if entry.superseded:
                 covered.setdefault(key, {})["dropped"] = [repr(s) for s in entry.steps[:1]]
             else:

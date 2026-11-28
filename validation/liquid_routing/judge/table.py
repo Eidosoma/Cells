@@ -4,8 +4,10 @@ One code path reads the format sample and the registered tables. In structure-on
 nesting and types and reads no number. In full mode it also matches rows to the registered outputs and
 classifies every fault by what follows from it (CRITERIA.md §4 as amendments 4 and 5 extend it):
 
-- **integrity** (the file is not established as the engine's): every run in the file is refused and nothing
-  of the file is judged (reading J03);
+- **integrity** (the file cannot be read as one table: unreadable, a duplicate key, or a format sample's hash):
+  every run in the file is refused and nothing of it is judged (reading J03);
+- **sums** (its sha256 is missing from or departs from SHA256SUMS): every run in the file is refused, its
+  readouts judged and a fail standing (reading J03);
 - **echo**: the run is not the registered one, so it is refused and nothing of it is judged;
 - **provenance**: the run is refused, its readouts are judged, and a fail stands;
 - **readout**: that readout is refused, and the rest of the run is judged;
@@ -175,7 +177,8 @@ class TableFile:
         self.name = name
         self.path = os.path.join(folder, name)
         self.loaded = sjson.load(self.path)
-        self.integrity = []
+        self.integrity = []      # nothing of the file is judged (reading J03)
+        self.sums = []           # every run refused, its readouts judged, a fail stands (reading J03)
         self.top = []
         self.flags = []
 
@@ -240,9 +243,9 @@ def read_folder(folder, sample_hashes=()):
         elif table.loaded.sha256 is not None:
             listed = sums.get(name)
             if listed is None:
-                table.integrity.append("its sha256 is missing from the folder's SHA256SUMS")
+                table.sums.append("its sha256 is missing from the folder's SHA256SUMS (TABLE §1)")
             elif listed != table.loaded.sha256:
-                table.integrity.append("its sha256 departs from the folder's SHA256SUMS")
+                table.sums.append("its sha256 departs from the folder's SHA256SUMS (TABLE §1)")
         if table.loaded.sha256 in set(sample_hashes):
             table.integrity.append("its sha256 is one of the format sample's (TABLE.md §4)")
         for line in bad:
@@ -292,7 +295,7 @@ def structure_report(folders, sample_hashes_note=None):
         for table in read_folder(folder):
             label = table.label
             report["hashes"][label] = table.loaded.sha256
-            for cause in table.integrity:
+            for cause in table.integrity + table.sums:
                 if "format sample" not in cause:
                     report["departures"].append({"file": label, "run": None, "key": "", "what": cause})
             if sample_hashes_note is not None:
@@ -424,6 +427,7 @@ def collect(registry, files, phase_runs):
         table, entry = in_runs[0]
         item.entry, item.file = entry, table
         item.integrity.extend(table.integrity)
+        item.provenance.extend(table.sums)
         for key, what in table.top:
             item.provenance.append("its table's top level: %s %s" % (key, what))  # reading J04
         if len(in_runs) > 1 or in_missing:

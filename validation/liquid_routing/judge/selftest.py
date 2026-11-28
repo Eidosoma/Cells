@@ -69,6 +69,9 @@ def unit_checks():
     check("L: a resolved order of 2 is inconclusive by order", entry.outcome == "inconclusive" and entry.by_order)
     entry = E.score_local_orders(E.Entry("x", "T2", "L"), [dec("1e-14")] * 3, [dec("1e-12")] * 3)
     check("L: no resolved pair is reported, not judged (reading J10)", entry.outcome == "reported")
+    entry = E.score_local_orders(E.Entry("x", "T4", "L"), [dec("8e-9"), dec("1e-9"), dec("5e-12")], [dec("1e-12")] * 3)
+    check("L: a pair with exactly one error at rounding is inconclusive by order (reading J10, strict)",
+          entry.outcome == "inconclusive" and entry.by_order)
     ledgers = {"energy": "pJ", "local": "fmol", "global_charge": "C"}
     good = "stopped: energy ledger: residual 1.25e-03 pJ, tolerance 1.0e-09 pJ; local ledger: residual -2 fmol, " \
            "tolerance 1e-12 fmol"
@@ -276,9 +279,18 @@ def e2e(base):
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(" ")
     r = R.score(post=bump_file)
-    check("TABLE §1: a table departing from its SHA256SUMS refuses every run in it",
+    check("TABLE §1 and J03: a table departing from its SHA256SUMS refuses every run, its readouts judged",
           all(v["verdict"] in (None, "inconclusive") for v in r["runs"].values()) and
-          verdicts(r) == ("inconclusive", "inconclusive"))
+          verdicts(r) == ("inconclusive", "inconclusive") and len(r["entries"]) == len(honest["entries"]))
+    t = R.table()
+    t["inv-F2 h=0.5"]["series"]["n_T_A"][3] += 1.0
+    r = R.score(t, post=bump_file)
+    check("J03: a fail stands in a table departing from its SHA256SUMS", verdicts(r)[1] == "fail")
+    t = R.table()
+    del t["inv-H1 h=0.5"]["restart"]
+    r = R.score(t)
+    check("TABLE §3: an absent key is a provenance fault, not a null", run_verdict(r, "inv-H1 h=0.5") == "inconclusive"
+          and "pass" in entry_outcomes(r, "inv-H1 h=0.5"))
 
     def duplicate(path):
         with open(path, "r", encoding="utf-8") as handle:
@@ -387,7 +399,246 @@ def e2e(base):
     r = R.score(extra_folders=[retry_folder])
     check("V3: a retry run present and not owed is flagged and not judged",
           verdicts(r) == ("pass", "pass") and any("not owed" in f["what"] for f in r["flags"]))
+    bands(honest, R)
     return R
+
+
+# --- the bands, pinned by hand: one entry per CRITERIA §1 row, with 8u, 32u, C2, C4 and V8 ------------------------
+
+
+def bands(record, R):
+    u = Decimal(1) / Decimal(2 ** 53)
+    with num_context():
+        RT = num.gas_constant_times(298.15)
+        ln = lambda x: Decimal(x).ln()
+        lam_eq, lam_N, lam_F, lam_G, lam_J = ln(5), ln(4), -ln(Decimal(1e-12)), ln(4), ln(3)
+        sF = lambda lam, total: RT * (lam + 1) * total
+        sites = Decimal(3011070.38) / Decimal(602214076)
+        trace = Decimal(1e-12)
+        N_T_F1 = Decimal(10.0) + Decimal(5e-12) + Decimal(0.625) * trace * 4
+        N_U_F1 = Decimal(4.0) + Decimal(5e-12) + Decimal(0.625) * trace * 4
+        cases = [
+            ("arm 1 amounts, T1: m_f (S + 1) u N_x", "inv-eq-mid exact j=0", "n_T_1", "R", "2", 40 * 2 * u * 21),
+            ("T3: (m_f + 24) (S + 1) u s_F", "inv-eq-mid exact j=0", "H_face", "R", "2",
+             64 * 2 * u * sF(lam_eq, 21)),
+            ("T4's R: m_4 (S + 1) u s_F, no accuracy (J01)", "inv-eq-mid default j=0", "H_face", "R", "0.125",
+             90 * 2 * u * sF(lam_eq, 21)),
+            ("arm 2's sum after the exchange, with its event term", "inv-N-buffered exact j=2", "sum n_T", "R", "10",
+             40 * 41 * u * Decimal("15.75") + 8 * u * Decimal("15.75")),
+            ("the exchange's sample: 8 u N_x without its own supply (C3)", "inv-N-buffered exact j=2",
+             "exchange sample", "R", "8", 8 * u * 15),
+            ("the exchange's heat: 32 u s_F with its own supply (amendment 2 item 2)", "inv-N-buffered exact j=2",
+             "exchange heat", "R", "8", 32 * u * sF(lam_N, Decimal("15.75"))),
+            ("arms 3 to 5 amounts: m_n (S + 1) u N_x, H = 4", "inv-F1 h=2.0", "n_T_A", "R", "4", 44 * 3 * u * N_T_F1),
+            ("labels: m_q (S + 1) u N_x", "inv-F1L h=2.0", "label_T_tag_B", "R", "4", 130 * 3 * u * N_T_F1),
+            ("heats of flow: (m_n + m_h) (S + 1) u s_F", "inv-F1 h=2.0", "H_tot", "R", "4",
+             (44 + 48) * 3 * u * sF(lam_F, N_T_F1 + N_U_F1)),
+            ("a portion's loss: (m_n + m_h) (S + 1) u s_F with its own supply, H = 3, N = 1", "inv-G1 h=1.0",
+             "portion 1 loss", "R", "3", (42 + 36) * 4 * u * sF(lam_G, 5)),
+            ("arm 6 amounts: (m_n + m_f) (S + 1) u N_x", "inv-J1 h=0.25", "n_U_A", "R", "4",
+             84 * 17 * u * Decimal("3.5")),
+            ("arm 6 heats: (m_n + m_f + m_h) (S + 1) u s_F", "inv-J1 h=0.25", "energy identity", "R", "4",
+             132 * 17 * u * sF(lam_J, Decimal("5.5") + Decimal("3.0") + 2 * Decimal("0.25") * Decimal("0.5") * 4)),
+            ("V8: 64 (S + 1) u × the sites", "inv-F7 h=2.0", "sites sum (run)", "R", "4", 64 * 3 * u * sites),
+        ]
+        for name, run, readout, cls, time, expected in cases:
+            got = [e for e in record["entries"] if e["run"] == run and e["readout"] == readout and e["class"] == cls
+                   and e["time_s"] is not None and Decimal(e["time_s"]) == Decimal(time)]
+            ok = len(got) == 1 and got[0]["tolerance"] is not None and \
+                abs(Decimal(got[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected
+            check("band: " + name, ok, (got[0]["tolerance"] if got else None, str(expected)))
+        got = [e for e in record["entries"] if e["run"] == "inv-N-buffered exact j=2" and e["readout"] ==
+               "exchange heat" and e["class"] == "S"]
+        s_own = sF(lam_N, Decimal("15.75"))
+        expected = 64 * 33 * u * s_own + 8 * u * s_own
+        check("band: C2, the exchange's heat by class S: (m_f + 24) at S = te/h₃, plus its event term",
+              len(got) == 1 and abs(Decimal(got[0]["e_round"]) - expected) <= Decimal("1e-15") * expected,
+              (got[0].get("e_round") if got else None, str(expected)))
+        message = R.paths["table"]["inv-P8 event"]["refusal"]["message"]
+        residual = message.split("residual ")[1].split(" ")[0]
+        half = Decimal("0.5") * Decimal(10) ** Decimal(residual).as_tuple().exponent
+        expected = Decimal("1.0e-10") + half + 64 * 34 * u * sF(lam_N, Decimal("15.75"))
+        place = [p for p in record["plants"]["P8 event"]["places"] if p["series"] == "M2"]
+        check("band: C4, P8 event's M2: tolerance + half a digit + (m_f + 24)(S + 1) u s_F at the stop row",
+              len(place) == 1 and abs(Decimal(place[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected,
+              (place[0]["tolerance"] if place else None, str(expected)))
+
+
+class num_context:
+    def __enter__(self):
+        import decimal
+        self.saved = decimal.getcontext().copy()
+        decimal.getcontext().prec = 60
+        return self
+
+    def __exit__(self, *exc):
+        import decimal
+        decimal.setcontext(self.saved)
+
+
+# --- the registered shapes: every registered run, meaningless numbers, no reference file --------------------------
+
+
+def registered_shapes(base):
+    """Drive phases 1 and 2, every retry owed, through the registered worlds and names, with structure-valid tables
+    of meaningless numbers and no reference file: nothing may crash, every name must be found, every tolerance be
+    finite, and no request may pass."""
+    from . import world as W, reference as REF, notes as NOTES
+    from .__main__ import score_files
+    here = os.path.dirname(os.path.abspath(__file__))
+    inputs_path = os.path.join(here, "..", "spec", "inputs.json")
+    loaded = sjson.load(inputs_path)
+    registry = W.Registry(loaded.obj)
+    revision1, revision2 = "a" * 40, "b" * 40
+    meanings = list(NOTES.REQUIRED_MEANINGS)
+
+    def entry(run, revision):
+        world = registry.worlds.get(run.world)
+        if run.arm == 7:
+            digests = {"state": "1" * 64}
+            for m in meanings + ["label_removals"]:
+                digests["mapped:%s" % m] = "2" * 64
+                digests["%s_%s" % (run.side, m)] = "3" * 64
+            definition = {"shared": 1, "pair": run.pair, "own": {"side": run.side}}
+            ops = sorted(["x.model@1", "x.%s@1" % run.side])
+            return {"status": "completed", "world": run.pair, "heat": "exact", "variant": None, "solver": "x.solver@1",
+                    "heat_id": "", "operators": ops, "step_s": 1.0, "steps": 1, "t": [0.0], "series": {},
+                    "events": [], "inputs": {}, "definition": definition, "checks": {}, "restart": None,
+                    "digests": digests, "host_patch": None, "largest_ion_change_fmol": 0.0, "refusal": None,
+                    "source": source(revision), "record": "r", "record_sha256": synth.record_hash(run.name)}
+        outs = P.outputs_for(registry, run)
+        names = REF.required_series(world, run.arm) + ["H_%s" % i for i in world.heat_holders()]
+        if world.has_face:
+            names.append("H_face")
+        names += world.label_series()
+        if world.site_node():
+            node, ligand = world.site_node(), world.sites["ligand"]
+            names += ["n_%s_%s" % (ligand, node), "free_sites_%s" % node, "bound_%s_%s" % (ligand, node)]
+        names = sorted(set(names) - {"H_tot"})
+        t = [float(time) for _S, time in outs]
+        events = []
+        for event in world.events:
+            if event["kind"] == "exchange":
+                events.append({"kind": "exchange", "time_s": event["time_s"], "node": event["node"],
+                               "before": {"T": 1.0}, "sample": {"T": 1.0}, "supplied": {"T": 1.0}, "heat": 1.0})
+            else:
+                events.append({"kind": "delivery", "time_s": event["time_s"], "volume": 1.0, "amount": {"T": 1.0},
+                               "loss": 1.0, "resident": 1.0, "arriving": 1.0})
+        out = {"status": "completed", "world": run.world, "heat": run.heat, "variant": run.variant,
+               "solver": "x.solver@1", "heat_id": "x.heat.%s@1" % run.heat if world.has_face else "",
+               "operators": ["x.model@1"], "step_s": run.step, "steps": world.grid_count(run.step), "t": t,
+               "series": {n: [1.0] * len(t) for n in names}, "events": events,
+               "inputs": world.echo(run.step, no_router=run.no_router), "definition": {}, "checks": {},
+               "restart": None, "digests": {}, "host_patch": None, "largest_ion_change_fmol": 0.0, "refusal": None,
+               "source": source(revision), "record": "r", "record_sha256": synth.record_hash(run.name)}
+        if run.restart_time() is not None:
+            out["restart"] = {"time_s": run.restart_time(), "step_index": num.steps_on_grid(run.restart_time(),
+                                                                                             run.step),
+                              "through": "checkpoint"}
+        if run.role in ("expected stop", "plant") or (run.role == "recorded"):
+            out.update(status="refused", t=t[:1], series={n: [1.0] for n in names}, events=[],
+                       refusal={"kind": "check", "time_s": float(outs[1][1]),
+                                "message": "energy ledger: residual 2.5e+01 pJ, tolerance 1e-06 pJ"})
+            if run.role == "plant":
+                out["host_patch"] = {"id": "x", "change": run.variant}
+        if run.role == "expected refusal":
+            out.update(status="refused", t=[], series={}, events=[],
+                       refusal={"kind": "domain", "message": "throughput above 1", "time_s": None})
+        return out
+
+    def source(revision):
+        return {"engine_revision": revision, "checkout_dirty": False, "snapshot": "s",
+                "snapshot_patch_sha256": sjson.EMPTY_SHA256, "python": "3", "numpy": "x", "scipy": "x", "jax": "x",
+                "blas_threads": 1, "machine": "m"}
+
+    def note(path, revision, names, pairs):
+        ops = {n: (["x.model@1"] if registry.runs[n].arm != 7 else
+                   sorted(["x.model@1", "x.%s@1" % registry.runs[n].side])) for n in names}
+        heat_ids = {n: ("x.heat.%s@1" % registry.runs[n].heat if registry.worlds[registry.runs[n].world].has_face
+                        else "") for n in names if registry.runs[n].arm != 7}
+        obj = {"kind": "liquid-routing registered strings, version 1", "revision": revision, "lift_revision": None,
+               "ids": {"solver": "x.solver@1", "router": "x.router@1", "wash": "x.wash@1"}, "operators": ops,
+               "heat_ids": heat_ids, "ledgers": {"energy": "pJ"}, "pairs": pairs}
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(obj, handle)
+
+    def tables(folder, names, revision):
+        by_arm = {}
+        for n in names:
+            by_arm.setdefault(registry.runs[n].arm, {})[n] = entry(registry.runs[n], revision)
+        path = os.path.join(base, folder)
+        os.makedirs(path, exist_ok=True)
+        with open(os.path.join(path, "SHA256SUMS"), "w", encoding="utf-8") as sums:
+            for arm, runs in sorted(by_arm.items()):
+                obj = {"kind": "liquid-routing engine table, version 1", "arm": arm, "runs": runs, "missing": [],
+                       "units": {"amount": "fmol", "volume": "pL", "energy": "pJ", "time": "s"}}
+                name = "table_arm%d.json" % arm
+                with open(os.path.join(path, name), "w", encoding="utf-8") as handle:
+                    json.dump(obj, handle)
+                sums.write("%s  %s\n" % (synth._sha(os.path.join(path, name)), name))
+        return path
+
+    def sound(record, names, label):
+        absent = [n for n in names if record["runs"].get(n, {}).get("status") == "missing"]
+        infinite = [e for e in record["entries"] if e["tolerance"] in ("Infinity", "NaN")]
+        passing = [k for k, v in record["requests"].items() if v["verdict"] == "pass"]
+        check("registered shapes, %s: every name found, every tolerance finite, no request passes" % label,
+              not absent and not infinite and not passing, (absent[:3], len(infinite), passing))
+
+    pairs = {p: sjson.canonical_sha256({"shared": 1, "pair": p, "own": {"side": "wash"}}) for p in registry.pairs}
+    phase1 = sorted(n for n, r in registry.runs.items() if r.arm != 6)
+    phase2 = sorted(n for n, r in registry.runs.items() if r.arm == 6)
+    note(os.path.join(base, "note1.json"), revision1, phase1, pairs)
+    note(os.path.join(base, "note2.json"), revision2, phase2, {})
+    takeover = {"kind": "liquid-routing takeover map, version 2", "pairs": {p: {
+        "definition_paths": {"wash": ["/own"], "router": ["/own"]},
+        "records": {m: {"wash": "wash_%s" % m, "router": "router_%s" % m, "index": None}
+                    for m in meanings + ["label_removals"]},
+        "both_differ": {}, "wash_only": {}, "router_only": {}} for p in registry.pairs}}
+    with open(os.path.join(base, "map.json"), "w", encoding="utf-8") as handle:
+        json.dump(takeover, handle)
+    empty = os.path.join(base, "no-references")
+    os.makedirs(empty, exist_ok=True)
+    t1 = tables("table", phase1, revision1)
+    code, first = score_files(1, inputs_path, empty, os.path.join(base, "note1.json"), os.path.join(base, "map.json"),
+                              [t1], quiet=not os.environ.get("LR_JUDGE_VERBOSE"))
+    check("registered shapes: phase 1 scores", first is not None, code)
+    if first is None:
+        return
+    sound(first, phase1, "phase 1, first pass")
+    owed = sorted(n for n, c in registry.retry_candidates().items() if c[0] in (1, 2, 5))
+    for n in owed:
+        registry.register_retry(n)
+    tr = tables("table-retry", owed, revision1)
+    owed_path = os.path.join(base, "retry_owed.json")
+    NOTES.write_retry_owed(owed_path, 1, owed)
+    registry = W.Registry(loaded.obj)
+    code, second = score_files(1, inputs_path, empty, os.path.join(base, "note1.json"),
+                               os.path.join(base, "map.json"), [t1, tr], retry_owed_path=owed_path, quiet=True)
+    check("registered shapes: phase 1 scores with every retry of arms 1, 2 and 5 owed (%d runs)" % len(owed),
+          second is not None and len(owed) == 21, (code, len(owed)))
+    if second is not None:
+        sound(second, phase1 + owed, "phase 1 after the retry")
+    first_path = os.path.join(base, "phase1.json")
+    with open(first_path, "wb") as handle:
+        handle.write(sjson.dump_record(second or first))
+    t2 = tables("table-arm6", phase2, revision2)
+    code, third = score_files(2, inputs_path, empty, os.path.join(base, "note2.json"), None, [t2],
+                              phase1_verdict_path=first_path, quiet=True)
+    check("registered shapes: phase 2 scores, carrying phase 1's two FR-57 lines",
+          third is not None and isinstance(third["requests"]["FR-57"]["lines"]["flow alone"], dict), code)
+    if third is not None:
+        sound(third, phase2, "phase 2")
+    owed2 = ["J1 h=0.0625 retry"]
+    registry.register_retry(owed2[0])
+    tr2 = tables("table-arm6-retry", owed2, revision2)
+    owed2_path = os.path.join(base, "retry_owed_2.json")
+    NOTES.write_retry_owed(owed2_path, 2, owed2)
+    code, fourth = score_files(2, inputs_path, empty, os.path.join(base, "note2.json"), None, [t2, tr2],
+                               retry_owed_path=owed2_path, phase1_verdict_path=first_path, quiet=True)
+    check("registered shapes: phase 2 scores with arm 6's retry owed", fourth is not None, code)
+    if fourth is not None:
+        sound(fourth, phase2 + owed2, "phase 2 after the retry")
 
 
 def main():
@@ -395,6 +646,9 @@ def main():
     try:
         unit_checks()
         e2e(base)
+        shapes = os.path.join(base, "registered-shapes")
+        os.makedirs(shapes, exist_ok=True)
+        registered_shapes(shapes)
     except Exception as exc:  # a crash is a failed check, reported with the rest
         import traceback
         traceback.print_exc()
