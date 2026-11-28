@@ -25,7 +25,7 @@ from cells.definitions.surface_pump_v3_spec import (
     control_values,
 )
 from cells.execution.batch import BatchSpec, WorldSpec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.execution.vector_windows import WorldCheckError, run_vector_windowed
 from cells.execution.windows import WindowPolicy
@@ -131,7 +131,7 @@ def test_the_cue_step_is_refused_by_default_and_accepted_with_the_option():
     default, option = (parse_spec(pair_raw(b)) for b in (None, TRAPEZOID_JUNCTION_HEAT))
     with pytest.raises(NumericalError) as host:
         run(default)
-    assert str(host.value) == surface_pump.DISSIPATION_MESSAGE
+    assert message_head(str(host.value)) == surface_pump.DISSIPATION_MESSAGE
     policy = WindowPolicy(STEPS, "checkpoints")
     with pytest.raises(WorldCheckError) as device:
         run_vector_windowed(BatchSpec((WorldSpec(1, default),), 1, 10**6, 2**31), policy)
@@ -178,7 +178,7 @@ def test_a_seeded_wrong_signed_junction_booking_trips_host_and_device_alike():
                     return None  # Row j-1 fails alone; row j's own tests passed.
                 MODEL.check_values(rows(j - 1, j + 1), spec, steps=[j - 1, j])
         except NumericalError as error:
-            return str(error)
+            return message_head(str(error))  # FR-54, item 2: the host's stop adds M1's clause.
         return None
 
     host = [verdict(j) for j in range(len(heat))]
