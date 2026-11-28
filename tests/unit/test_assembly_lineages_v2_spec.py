@@ -33,19 +33,48 @@ Each claim with a planted error it must catch (D187):
   export gives them): the reader maps every world and run, which the parser admits, adding no key
   the mapping does not name; and the parser refuses each of the 22 registered declarations
   (planted: a sigma_max whose missing source took the default provenance would be admitted,
-  against the ruling of 22 November 2026; a world key the reader added is caught).
+  against the ruling of 22 November 2026; a world key the reader added is caught);
+- FR-56 (D430; docs/LIPID_TEMPERATURE_FOOTPRINT_DESIGN.md §7): a preparation's (temperature, area)
+  rows resolve at the parse into the integer k(T). A1: the parse, the round trip and every
+  refusal by name, each planted as a declaration, with the pore law's refusal planted away. A2: the
+  world at T is, leaf by leaf over layout, tables and structure, the world declared at k(T), and
+  its controls (no rows, equal areas, T at the first row) are the undeclared world (planted: one
+  species' rows applied to all, two species' rows swapped, and the reference integers left in
+  place_quanta, in step_quanta or in the lumen term). A3: each preparation's integers, as literals
+  of its own arithmetic (planted: the slope's sign, T in °C after the range check, a flat pair
+  taken for the reference, another lipid's consistent entry). A4: each preparation's rows at the
+  other's temperatures, a control that they are different declarations. Host only: parses,
+  layouts and tables, no rate and no compile.
 """
 
 import copy
 import dataclasses
 import json
+import sys
+from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.models.assembly_lineages import GARD_PAIR_CONSISTENT
-from cells.models.assembly_lineages_v2 import MASS_ACTION, MODEL_ID, conventions
+from cells.models.assembly_lineages_v2 import (
+    BILAYER_GEOMETRY,
+    IDEAL_MIXING,
+    MASS_ACTION,
+    MEMBRANE_PERMEATION,
+    MODEL_ID,
+    OSMOTIC_LUMEN,
+    PHASE_EXCHANGE,
+    PORE_NUCLEATION,
+    PRESCRIBED_SHELL,
+    SHARED_POOL,
+    conventions,
+    model,
+    records,
+)
+from cells.models.assembly_lineages_v2 import geometry as geometry_rules
 from cells.models.assembly_lineages_v2 import spec as v2_spec
 from tests.assembly_lineage_v2_fixtures import definition, step, world
 from validation.tissue import species_reactions_fixtures as d152
@@ -421,3 +450,445 @@ def test_the_registered_ol2_and_ol3_inputs_map_and_every_declaration_is_refused(
         parse_spec(made)
     sigma["provenance"] = reader.provenance2(sourceless)  # Planted: the default put in its place.
     parse_spec(made)
+
+
+# ------------------------------------------------- FR-56: a footprint that follows the temperature
+# Rows A1-A4 of the design note's §7. POPC's two preparations, each its own rows, never averaged
+# (D344, D351): the areas per molecule per leaflet are the note's §1, with their sources' errors in
+# the comments (they judge nothing here). The expected integers are each row's own arithmetic at
+# q = 0.1 Å², written as literals: identities of the declaration, not predictions.
+QUANTUM = 1e-21  # m², 0.1 Å²
+SCATTERING = {  # Kučerka, Nieh and Katsaras 2011 (doi:10.1016/j.bbamem.2011.07.022)
+    "quanta": 643,
+    "source": "doi:10.1016/j.bbamem.2011.07.022, POPC at 30 and 50 °C",
+    "rows": [[303.15, 6.43e-19], [323.15, 6.73e-19]],  # 64.3 ± 1.3 and 67.3 ± 1.3 Å²
+}
+NMR = {  # Leftin et al. 2014 (doi:10.1016/j.bpj.2014.07.044)
+    "quanta": 604,
+    "source": "doi:10.1016/j.bpj.2014.07.044, POPC at 28 and 48 °C",
+    "rows": [[301.15, 6.04e-19], [321.15, 7.05e-19]],  # 60.4 ± 3.6 and 70.5 ± 4.2 Å²
+}
+FR56 = "unsourced; FR-56's test"
+
+
+def rows_entry(preparation, rows=None, **changes):
+    """A species' area entry with one preparation's rows; its first row is the sourced area."""
+    rows = copy.deepcopy(rows if rows is not None else preparation["rows"])
+    entry = {"quanta": preparation["quanta"], "provenance": "sourced", "sourced_m2": rows[0][1],
+             "source": preparation["source"], "thermal_rows": rows}  # fmt: skip
+    return entry | changes
+
+
+def fixed(quanta):
+    return {"quanta": quanta, "provenance": FR56}
+
+
+def vesicle(t, areas, *, sigma_max=1e3, population=False):
+    """An osmotic vesicle for FR-56's rows: L and P join its membrane from the pool, L becomes D
+    inside it, and S enters its lumen beside an impermeant I. `areas` gives each membrane species'
+    entry; the floor (2572 quanta) is a fixed area, as §0.2c rule 5 has it."""
+
+    def made(name, moieties, **mu):
+        return {"id": name, "moieties": moieties, "standard_mu_RT": mu, "catalogue": None,
+                "evidence": None}  # fmt: skip
+
+    def join(name):
+        return {"id": f"join_{name}", "locus": "membrane", "reactants": {f"{name}@pool": 1},
+                "products": {f"{name}@membrane": 1}, "law": PHASE_EXCHANGE,
+                "insertion_velocity_m_per_s": {"value": 2e-9, "provenance": FR56}}  # fmt: skip
+
+    out = {
+        "units": {"time": "s", "temperature_K": t, "standard_concentration_mM": 1000.0},
+        "conventions": {"free_energy_form": "discrete", "condensed_measure": "multinomial",
+                        "membrane_kinetics": "count_on_m", "lumen_volume": "osmotic",
+                        "empty_catalyst_phase": "uncatalysed", "last_molecule": "kept",
+                        "exchange_encounter": "insertion_area"},  # fmt: skip
+        "species": [made("L", {"l": 1}, solution=0.0, bilayer=-2.0),
+                    made("P", {"p": 1}, solution=0.0, bilayer=-2.5),
+                    made("D", {"l": 1}, solution=0.0, bilayer=-2.2),
+                    made("S", {"s": 1}, solution=0.0), made("I", {"i": 1}, solution=0.0)],
+        "phases": {"pool": {"volume_L": 1e-22, "species": [
+                       {"id": name, "kind": "finite"} for name in ("L", "P", "D", "S", "I")]},
+                   "membrane": {"species": ["L", "P", "D"]}, "lumen": {"species": ["S", "I"]}},
+        "steps": [join("L"), join("P"),
+                  {"id": "iso", "phase": "membrane", "reactants": {"L": 1}, "products": {"D": 1},
+                   "law": MASS_ACTION, "forward_rate_per_s": 0.5},
+                  {"id": "entry", "locus": "membrane", "reactants": {"S@pool": 1},
+                   "products": {"S@lumen": 1}, "law": MEMBRANE_PERMEATION,
+                   "permeability_m_per_s": {"value": 5e-10, "provenance": FR56}}],
+        "free_energy": [{"law": IDEAL_MIXING}, {"law": OSMOTIC_LUMEN, "outside_osmolarity_mM":
+                                                {"value": 1000.0, "provenance": FR56}}],
+        "founder": {"L@pool": 4, "P@pool": 4, "D@pool": 0, "S@pool": 3, "I@pool": 0,
+                    "L@membrane": 40, "P@membrane": 30, "D@membrane": 10, "S@lumen": 1,
+                    "I@lumen": 2},
+        "geometry": {"law": BILAYER_GEOMETRY, "area_quantum_m2": QUANTUM,
+                     "area_per_leaflet": copy.deepcopy(areas),
+                     "vesicle_floor": {"quanta": 2572, "provenance": FR56},
+                     "closure_cost_kT": {"value": 25.0, "provenance": FR56},
+                     "sigma_max_N_per_m": {"value": sigma_max, "provenance": FR56}},
+    }  # fmt: skip
+    if population:  # two founders of a shared pool, the pool's counts kept
+        inside = {k: out["founder"][k] for k in
+                  ("L@membrane", "P@membrane", "D@membrane", "S@lumen", "I@lumen")}  # fmt: skip
+        out["population"] = {"structure": SHARED_POOL, "slots": 3,
+                             "founders": [inside, dict(inside, **{"L@membrane": 44})]}  # fmt: skip
+        out["founder"] |= {k: 0 for k in inside}
+    return out
+
+
+def vesicle_spec(t, areas, **kw):
+    d = definition(vesicle(t, areas, **kw), molecules=256)
+    if kw.get("population"):
+        d["execution"]["mode"] = "population"
+    return parse_spec(d)
+
+
+def leaves(value, path):
+    """(path, array) of every leaf of a layout or tables, in field order."""
+    if isinstance(value, tuple) and hasattr(value, "_fields"):
+        for name, item in zip(value._fields, value, strict=True):
+            yield from leaves(item, f"{path}.{name}")
+    elif isinstance(value, (tuple, list)):
+        for i, item in enumerate(value):
+            yield from leaves(item, f"{path}[{i}]")
+    else:
+        yield path, np.asarray(value)
+
+
+def differing(a, b):
+    """The leaves of two specs' layouts and tables that differ in dtype, shape or bytes, and
+    "structure" if the compile keys differ."""
+    out = []
+    for name, of in (("layout", model.layout), ("tables", model.tables)):
+        x, y = dict(leaves(of(a), name)), dict(leaves(of(b), name))
+        out += [k for k in sorted(set(x) | set(y)) if k not in x or k not in y
+                or (x[k].dtype, x[k].shape, x[k].tobytes()) != (y[k].dtype, y[k].shape,
+                                                                y[k].tobytes())]  # fmt: skip
+    return out + (["structure"] if model.structure(a) != model.structure(b) else [])
+
+
+def k_at(t, entry):
+    """k(T) of L, declared by `entry`, in a vesicle at t (the parse's own integer)."""
+    areas = {"L": entry, "P": fixed(604), "D": fixed(700)}
+    return dict((n, k) for n, k, *_ in vesicle_spec(t, areas).model.world.geometry[1][
+        "area_per_leaflet"])["L"]  # fmt: skip
+
+
+WARM = 313.15  # 40 °C, inside both preparations' rows
+AT_WARM = {"L": fixed(658), "P": fixed(665), "D": fixed(700)}  # A3's literals at 40 °C
+WITH_ROWS = {"L": rows_entry(SCATTERING), "P": rows_entry(NMR), "D": fixed(700)}
+GEOMETRY_QUANTA = "layout.geometry[0]"  # place_quanta, kernel.GEOMETRY_FIELDS' first
+STEP_QUANTA = "layout.geometry[2]"
+LUMEN_QUANTA = "layout.terms[0][1]"  # the osmotic lumen term's quanta
+
+
+def test_rows_parse_round_trip_and_write_back_their_declaration():
+    """A1's round trip: the definition is a fixed point; the writer returns the declared quanta and
+    rows, not k(T); the world's id is its own, not the world's declared at k(T)."""
+    spec = vesicle_spec(WARM, WITH_ROWS)
+    data = spec.to_dict()
+    again = parse_spec(data)
+    assert again == spec and again.to_dict() == data and again.fingerprint == spec.fingerprint
+    written = data["model"]["world"]["geometry"]["area_per_leaflet"]
+    assert written["L"] == rows_entry(SCATTERING) and written["P"] == rows_entry(NMR)
+    assert written["D"] == fixed(700)
+    direct = vesicle_spec(WARM, AT_WARM)
+    assert v2_spec.world_id(spec.model.world) != v2_spec.world_id(direct.model.world)
+    assert spec.fingerprint != direct.fingerprint
+    record = records.world_record(spec.model.world)["derived"]["geometry"]["footprints"]
+    assert record["temperature_K"] == WARM and record["law"] == geometry_rules.ROWS_LAW
+    assert record["species"]["D"] == {"footprint": "fixed", "quanta": 700}
+    scattering = record["species"]["L"]
+    assert (scattering["footprint"], scattering["quanta"], scattering["declared_quanta"]) == (
+        "rows",
+        658,
+        643,
+    )
+    assert scattering["bracket_K"] == [303.15, 323.15]
+    assert scattering["area_m2"] == pytest.approx(6.58e-19, rel=1e-15)
+    assert scattering["alpha_per_K"] == pytest.approx((67.3 / 64.3 - 1) / 20, rel=1e-12)
+    assert record["species"]["P"]["quanta"] == 665
+
+
+def _no_sourced(areas):
+    del areas["L"]["sourced_m2"], areas["L"]["source"]
+
+
+def _flat_rows(rows):
+    return [[t, rows[0][1]] for t, _ in rows]
+
+
+def _keeps_w(areas):
+    """A species E of L's declared area, with no rows, that L becomes: the step keeps W at the
+    declared quanta and loses 15 quanta at 40 °C."""
+    areas["E"] = fixed(643)
+
+
+ROWS_REFUSALS = {
+    "rows without the sourced area and source": (
+        lambda a: _no_sourced(a), WARM, "thermal_rows come with its sourced_m2 and source"),
+    "an unknown key beside them": (
+        lambda a: a["L"].update(thermal_row=a["L"].pop("thermal_rows")), WARM,
+        "sourced_m2 and source together"),
+    "one row": (lambda a: a["L"]["thermal_rows"].pop(), WARM, "at least two rows"),
+    "rows that are not a list": (
+        lambda a: a["L"].update(thermal_rows={"303.15": 6.43e-19}), WARM, "at least two rows"),
+    "a row that is not a pair": (
+        lambda a: a["L"]["thermal_rows"][1].append(1.0), WARM,
+        "thermal_rows\\[1\\] is \\[temperature_K, area_m2\\]"),
+    "rows that do not rise": (
+        lambda a: a["L"]["thermal_rows"].reverse(), WARM, "rise strictly in temperature"),
+    "two rows at one temperature": (
+        lambda a: a["L"]["thermal_rows"][1].__setitem__(0, 303.15), WARM, "rise strictly"),
+    "an area that is not positive": (
+        lambda a: a["L"]["thermal_rows"][1].__setitem__(1, 0.0), WARM, "finite and positive"),
+    "a boolean temperature": (
+        lambda a: a["L"]["thermal_rows"][1].__setitem__(0, True), WARM, "a finite number"),
+    "another entry's rows (a first row that is not the sourced area)": (
+        lambda a: a["L"].update(thermal_rows=copy.deepcopy(NMR["rows"])), WARM,
+        "first thermal row is its reference"),
+    "rows in degrees Celsius": (
+        lambda a: a["L"].update(thermal_rows=[[30.0, 6.43e-19], [50.0, 6.73e-19]]), WARM,
+        "outside 200 to 400 K: the rows are in kelvin"),
+    "a world in degrees Celsius": (lambda a: None, 40.0, "temperature_K, 40 K, is outside 200"),
+    "a world outside the rows": (
+        lambda a: None, 302.15, "302.15 K, is outside the rows, 303.15 to 323.15 K"),
+    "a step that keeps W at the declared quanta and not at k(T)": (
+        _keeps_w, WARM, "step iso_E keeps the footprint W"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(ROWS_REFUSALS))
+def test_every_rows_refusal_is_by_name(name):
+    """A1: each refusal of the note's §7, planted as a declaration."""
+    plant, t, match = ROWS_REFUSALS[name]
+    areas = copy.deepcopy(WITH_ROWS)
+    plant(areas)
+    w = vesicle(t, areas)
+    if "E" in areas:
+        w["species"].append(
+            {
+                "id": "E",
+                "moieties": {"l": 1},
+                "standard_mu_RT": {"solution": 0.0, "bilayer": -2.1},
+                "catalogue": None,
+                "evidence": None,
+            }
+        )
+        w["phases"]["pool"]["species"].append({"id": "E", "kind": "finite"})
+        w["phases"]["membrane"]["species"].append("E")
+        w["founder"] |= {"E@pool": 0, "E@membrane": 0}
+        w["steps"].append(
+            {
+                "id": "iso_E",
+                "phase": "membrane",
+                "reactants": {"L": 1},
+                "products": {"E": 1},
+                "law": MASS_ACTION,
+                "forward_rate_per_s": 0.5,
+            }
+        )
+    refused(w, match)
+
+
+def test_the_bounds_and_the_coarse_quantum_are_refused_by_name():
+    """A1: the 2% rule (q = 1e-19 m²: half a quantum, 0.5 Å², against 2% of 3.0 Å²) and the bound
+    on k(T) (a declared integer near 2²⁰ that the rows carry past it), each with its control."""
+    coarse = vesicle(WARM, {"L": rows_entry(SCATTERING, quanta=6), "P": fixed(6), "D": fixed(7)})
+    coarse["geometry"]["area_quantum_m2"] = 1e-19
+    coarse["geometry"]["vesicle_floor"]["quanta"] = 24
+    refused(coarse, "half a quantum, 5e-20 m², is above 2% of the change")
+    coarse["geometry"]["area_per_leaflet"]["L"]["thermal_rows"] = _flat_rows(SCATTERING["rows"])
+    parsed(coarse)  # Control: equal areas have no change for the rounding to misstate.
+    q = 6.2e-25  # 6.43e-19 m² is 1,037,097 quanta; 6.73e-19 m² would be 1,085,484 > 2**20
+    big = vesicle(323.15, {"L": rows_entry(SCATTERING, quanta=1037097), "P": fixed(10**6),
+                           "D": fixed(10**6)})  # fmt: skip
+    big["geometry"]["area_quantum_m2"] = q
+    big["founder"].update({"L@membrane": 1, "P@membrane": 0, "D@membrane": 0})
+    big["geometry"]["vesicle_floor"]["quanta"] = 1
+    refused(big, "k\\(323.15 K\\) is 1085484 quanta, outside 1 to 1048576")
+    big["units"]["temperature_K"] = 303.15
+    parsed(big)  # Control: at the first row it is the declared integer.
+
+
+def test_rows_beside_the_pore_law_are_refused_until_a_qualification_covers_them(monkeypatch):
+    """A1, the lead's ruling (D430): rows beside the pore law, which a tension hold needs, are
+    refused by name; with the refusal planted away the same world parses, so the row bites."""
+    w = vesicle(WARM, WITH_ROWS, sigma_max=0.02)  # σ from F, below σ_β/4 (the sheet's §2)
+    w["hazard"] = {"law": PORE_NUCLEATION, **{k: {"value": v, "provenance": FR56} for k, v in (
+        ("nu_A", 1e10), ("gamma_N", 11e-12), ("E_A_J_per_mol", 27e3),
+        ("eta_298_Pa_s_m", 3e-10))}}  # fmt: skip
+    refused(w, f"thermal_rows beside {PORE_NUCLEATION}")
+    w_fixed = copy.deepcopy(w)
+    w_fixed["geometry"]["area_per_leaflet"] = copy.deepcopy(AT_WARM)
+    parsed(w_fixed)  # Control: the pore law with fixed footprints.
+    monkeypatch.setattr(geometry_rules, "rows_refusals", lambda world: None)  # Planted.
+    assert parsed(w).model.world.hazard[0] == PORE_NUCLEATION
+
+
+def test_a_shell_takes_no_rows():
+    """A1: a prescribed shell declares no area_per_leaflet at all, rows included (FR-21)."""
+    w = world()
+    w["conventions"]["lumen_volume"] = "declared"
+    w["geometry"] = {"law": PRESCRIBED_SHELL, "area_m2": {"value": 1e-15, "provenance": FR56},
+                     "area_per_leaflet": {"L": rows_entry(SCATTERING)}}  # fmt: skip
+    refused(w, "a prescribed shell declares no area_per_leaflet")
+
+
+def test_the_rows_world_is_the_world_declared_at_k_t_leaf_by_leaf(monkeypatch):
+    """A2: four twins, leaf by leaf over layout, tables and structure, and a population's."""
+    # 1. No rows: nothing is added, so the undeclared world is the world it was (D148).
+    plain = vesicle_spec(WARM, AT_WARM)
+    assert "thermal" not in plain.model.world.geometry[1]
+    assert geometry_rules.footprints(plain.model.world) is None
+    assert "footprints" not in records.world_record(plain.model.world)["derived"]["geometry"]
+    assert all(
+        "thermal_rows" not in e
+        for e in plain.to_dict()["model"]["world"]["geometry"]["area_per_leaflet"].values()
+    )
+    # 2. Equal areas: the zero coefficient is the undeclared world, with its own id.
+    flat = {"L": rows_entry(SCATTERING, _flat_rows(SCATTERING["rows"])), "P": fixed(604),
+            "D": fixed(700)}  # fmt: skip
+    undeclared = {"L": fixed(643), "P": fixed(604), "D": fixed(700)}
+    for t in (303.15, WARM, 323.15):
+        assert differing(vesicle_spec(t, flat), vesicle_spec(t, undeclared)) == []
+    assert (v2_spec.world_id(vesicle_spec(WARM, flat).model.world)
+            != v2_spec.world_id(vesicle_spec(WARM, undeclared).model.world))  # fmt: skip
+    # 3. T at the first row: the declared integer, so the undeclared world.
+    first = {"L": rows_entry(SCATTERING), "P": fixed(604), "D": fixed(700)}
+    assert differing(vesicle_spec(303.15, first), vesicle_spec(303.15, undeclared)) == []
+    # 4. Two species with different rows and one without, against the world declared at k(T).
+    warm, direct = vesicle_spec(WARM, WITH_ROWS), vesicle_spec(WARM, AT_WARM)
+    assert differing(warm, direct) == []
+    assert differing(vesicle_spec(WARM, WITH_ROWS, population=True),
+                     vesicle_spec(WARM, AT_WARM, population=True)) == []  # fmt: skip
+    # The plants, each a code fault the twin must see (the note's §7).
+    tables = geometry_rules._at_temperature
+
+    def one_to_all(areas, found, q, w):  # Planted: L's rows for every species.
+        return tables(areas, {name: found["L"] for name, *_ in areas}, q, w)
+
+    def swapped(areas, found, q, w):  # Planted: L's and P's rows exchanged.
+        return tables(areas, {"L": found["P"], "P": found["L"]}, q, w)
+
+    for plant, leaf in ((one_to_all, GEOMETRY_QUANTA), (swapped, GEOMETRY_QUANTA)):
+        monkeypatch.setattr(geometry_rules, "_at_temperature", plant)
+        assert leaf in differing(vesicle_spec(WARM, WITH_ROWS), direct)
+        monkeypatch.undo()
+    declared = {"L": 643, "P": 604, "D": 700}
+    place_quanta = geometry_rules.place_quanta
+
+    def on_reference(world, capacity):
+        out = place_quanta(world, capacity)
+        if world.geometry[1].get("thermal"):  # the rows world only; its twin is unchanged
+            for i, place in enumerate(world.places):
+                if place.phase == "membrane":
+                    out[i] = declared[place.species]
+        return out
+
+    def lumen_on_reference(world, capacity):
+        if sys._getframe(1).f_globals["__name__"].endswith(".lumen"):
+            return on_reference(world, capacity)
+        return place_quanta(world, capacity)
+
+    monkeypatch.setattr(geometry_rules, "place_quanta", on_reference)  # Planted: every reader.
+    assert {GEOMETRY_QUANTA, STEP_QUANTA, LUMEN_QUANTA} <= set(differing(warm, direct))
+    monkeypatch.setattr(geometry_rules, "place_quanta", lumen_on_reference)  # Planted: the lumen.
+    assert differing(warm, direct) == [LUMEN_QUANTA]
+    monkeypatch.undo()
+    geometry_layout = model.geometry_layout
+
+    def stale_steps(world, P, R, place):  # Planted: step_quanta from the declared integers.
+        out = list(geometry_layout(world, P, R, place))
+        if not world.geometry[1].get("thermal"):
+            return tuple(out)
+        quanta = np.zeros(P, dtype=np.int64)
+        quanta[: len(world.places)] = [declared.get(p.species, 0) if p.phase == "membrane" else 0
+                                       for p in world.places]  # fmt: skip
+        _, alpha, beta = model.entries(world, R)
+        out[2] = np.sum(quanta[place] * (beta - alpha), axis=1).astype(np.int64)
+        return tuple(out)
+
+    monkeypatch.setattr(model, "geometry_layout", stale_steps)
+    assert differing(warm, direct) == [STEP_QUANTA]
+
+
+# A3: (temperature, the preparation, its declared integer at q = 0.1 Å², and the source's own
+# area there, Å²): each line through two points reproduces both, so this tests the code and the
+# declaration, not the physics. 40 °C is 64.3 + 3.0/2 = 65.8 Å² and 60.4 + 10.1·12/20 = 66.46 Å².
+IDENTITIES = [
+    (303.15, SCATTERING, 643, 64.3), (323.15, SCATTERING, 673, 67.3),
+    (313.15, SCATTERING, 658, None), (301.15, NMR, 604, 60.4), (321.15, NMR, 705, 70.5),
+    (313.15, NMR, 665, None),
+]  # fmt: skip
+# A three-row table, two pairs: 64.3, 67.3 and 67.3 Å² at 30, 40 and 50 °C (each pair's change is
+# 3.0 Å² or none, so the 2% rule passes). At 34 °C it is 65.5 Å², and at 45 °C 67.3 Å², a flat pair
+# away from the first area: 673 quanta, not the declared 643.
+THREE = {"quanta": 643, "source": "FR-56's test: a three-row table",
+         "rows": [[303.15, 6.43e-19], [313.15, 6.73e-19], [323.15, 6.73e-19]]}  # fmt: skip
+
+
+@pytest.mark.parametrize("t, preparation, expected, row", IDENTITIES)
+def test_each_preparation_s_rows_give_its_own_integers(t, preparation, expected, row):
+    """A3: on exact quanta. Where the source tabulates an area, the integer is within half a
+    quantum of it (the rounding); the source's ± is beside it in the table and judges nothing."""
+    k = k_at(t, rows_entry(preparation))
+    assert k == expected
+    if row is not None:
+        assert abs(k * 0.1 - row) <= 0.05 + 1e-9
+
+
+def test_a_three_row_table_and_the_identities_plants(monkeypatch):
+    """A3: the three-row table (an interior row's own area, each pair its own line, a flat pair
+    away from the first area), and the plants, each caught on an integer."""
+    three = rows_entry(THREE)
+    assert [k_at(t, three) for t in (303.15, 307.15, 313.15, 318.15, 323.15)] == [
+        643,
+        655,
+        673,
+        673,
+        673,
+    ]
+    area = geometry_rules.ThermalRows.area
+
+    def flat_is_reference(self, t, declared, q):  # Planted: any flat pair taken as the first area.
+        i = self.bracket(t)
+        if self.rows[i][1] == self.rows[i + 1][1]:
+            return declared
+        return quanta(self, t, declared, q)
+
+    quanta = geometry_rules.ThermalRows.quanta
+    monkeypatch.setattr(geometry_rules.ThermalRows, "quanta", flat_is_reference)
+    assert k_at(318.15, three) == 643  # caught: 673 expected
+    monkeypatch.undo()
+
+    def interpolated(sign=1.0, celsius=0.0):
+        def planted(self, t):
+            i = self.bracket(t)
+            (t0, a0), (t1, a1) = self.rows[i], self.rows[i + 1]
+            if t in (t0, t1):
+                return area(self, t)
+            slope = (Decimal(a1) - Decimal(a0)) / (Decimal(t1) - Decimal(t0))
+            return Decimal(a0) + Decimal(sign) * slope * (Decimal(t - celsius) - Decimal(t0))
+
+        return planted
+
+    for plant, found in ((interpolated(sign=-1.0), 628), (interpolated(celsius=273.15), 248)):
+        monkeypatch.setattr(geometry_rules.ThermalRows, "area", plant)
+        assert k_at(313.15, rows_entry(SCATTERING)) == found  # caught: 658 expected
+        monkeypatch.undo()
+    # Planted: another preparation's whole entry, consistent in itself, under the scattering's
+    # source. Nothing in the engine compares a source, so only the integers move.
+    other = rows_entry(NMR, source=SCATTERING["source"])
+    assert [k_at(t, other) for t in (303.15, 313.15)] == [614, 665]  # caught: 643 and 658
+
+
+def test_each_preparation_s_rows_at_the_other_s_temperatures():
+    """A4: a control that the two are different declarations: the scattering rows at 48 °C give
+    670 against the NMR's own 705, and the NMR rows at 30 °C 614 against the scattering's 643
+    (67.0 and 61.41 Å²). Each is refused outside its own rows."""
+    assert k_at(321.15, rows_entry(SCATTERING)) == 670
+    assert k_at(303.15, rows_entry(NMR)) == 614
+    for t, preparation in ((301.15, SCATTERING), (323.15, NMR)):
+        areas = {"L": rows_entry(preparation), "P": fixed(604), "D": fixed(700)}
+        refused(vesicle(t, areas), "is outside the rows")

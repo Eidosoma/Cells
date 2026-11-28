@@ -311,6 +311,7 @@ def _geometry_derived(world):
         return {"shell": _shell_derived(world)}
 
     c_area, c_radius = geometry.log_constants(world)
+    footprints = geometry.footprints(world)  # FR-56: only where a species declares rows
     return {
         "geometry": {
             "rho0_per_m3": geometry.rho0(world),
@@ -324,6 +325,7 @@ def _geometry_derived(world):
                 if world.geometry[1]["closure"]["form"] == "moduli"
                 else {}
             ),
+            **({"footprints": footprints} if footprints is not None else {}),
         }
     }
 

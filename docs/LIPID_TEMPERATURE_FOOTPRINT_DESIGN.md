@@ -160,8 +160,12 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
   That is the cap, not POPC, and the row about the cap is itself challenged (`pair-vesicle-resting-radius-cap`).
 - **The pore law** (FR-31) is per membrane area, so its hazard scales with A(T) at a held tension. Its registered sheet
   takes A as the same at every temperature within a preparation (VESICLE_PORES_LAWS §5). A world that declares rows and
-  a pore law therefore departs from that sentence. Nothing registered declares rows, so its verdict does not move; the
-  combination is not qualified, and a run of it is labelled development.
+  a pore law therefore departs from that sentence. Nothing registered declares rows, so its verdict does not move.
+  **The lead's ruling (D430): rows beside the pore law, or beside a tension hold (which only the pore law reads), are
+  refused by name in version 1, until a qualification covers them.** D327 asks for a check or a refusal by name, and a
+  development label is neither. The pore law's registered qualification (FR-31's Phase A) ran with no
+  temperature-dependent area, and no registered world needs the pair. FR-39's Phase B, when it comes, can lift the
+  refusal with its own check.
 - **Growth, division, exchange.** `insertion_area`, `permeation_area` and `diffusion_radius` read W(m), so the extents
   scale, with declared rate constants unchanged. Shear fission's cuts and floor read W. Size-threshold division counts
   molecules and refuses a geometry. The floor's test uses k(T).
@@ -184,6 +188,7 @@ and diffusion-limited rates ×1.0231 and ×1.0804; V_sph ×1.0708 and ×1.2610.
 | Half a quantum above 2% of the change between the rows that bracket T, where they differ | The rounding would misstate the expansion. With two rows it does not depend on T. The 0.1 Å² quantum passes by 0.05 against 0.06 Å², a small margin. At q = 10⁻¹⁹ m² POPC's 4.7% reads as 6 → 7 quanta, 16.7% |
 | k(T) outside 1 to 2²⁰; a step that keeps W at the reference and not at T | Bounds already declared; §6 |
 | `thermal_rows` on a shell; an unknown key | Not a footprint |
+| Rows beside the pore law, or beside a tension hold | Until a qualification covers them (the lead's ruling, §6) |
 
 **Equal areas are admitted.** The zero coefficient is the paired control, and its provenance says what it means. Its
 arrays and draws equal the undeclared world's, and its world id, fingerprint and run qualifier differ.
@@ -297,8 +302,9 @@ and landing 0.25. **In all: 1 agent-day.** It lands after the rename, which also
 
 ## 12. Answers (28 November 2026, D430)
 
-The user answered 1a 2a 3a 4a 5a (D430, item 2). The lead did not reword the refusals or change the 2% rule, so §7
-stands.
+The user answered 1a 2a 3a 4a 5a (D430, item 2). The lead kept the 2% rule. The lead ruled on one refusal's wording
+(§6): rows beside the pore law, or beside a tension hold, are refused by name until a qualification covers them. §7's
+other refusals stand.
 
 1. **Build it: (a).** The rows are read at the parse into the integer k(T), as §4 describes. This guards only the worlds
    that declare rows. A world without them is carried by D340's rule, and FR-68's design covers the rest (D430).

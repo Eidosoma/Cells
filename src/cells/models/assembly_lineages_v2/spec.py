@@ -284,6 +284,9 @@ def parse_world(raw):
             raise ConfigError("world: hazard names its law")
         law = _law(block["law"], HAZARD_INTERFACE, "hazard")
         world = dataclasses.replace(world, hazard=(law.law_id, law.parse_data(block, world)))
+        from cells.models.assembly_lineages_v2 import geometry as geometry_rules
+
+        geometry_rules.rows_refusals(world)  # FR-56 (D430): no rows beside the pore law
     return world
 
 
