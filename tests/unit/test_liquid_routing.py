@@ -1083,8 +1083,9 @@ def test_the_router_admits_its_partners_only_and_each_with_its_check():
     Its partners: the reactions beside events (a wash-form exchange at their node; at a flow's node
     the router's sole rows refuse them, REFUSALS); private sites beside events at their node, the
     router's event leaving the site fields bit for bit, and beside a flow at a node no link touches
-    (F7's form); an inlet below a ligand's trace refused by name. The label owner refuses the router
-    until the label path lands. Every other law is refused by name (REFUSALS' turnover). The
+    (F7's form); an inlet below a ligand's trace refused by name. The label owner's check is the
+    label path's rows (below, and test_liquid_routing_labels.py). Every other law is refused by
+    name (REFUSALS' turnover). The
     event's rows: the partner's own fields bit for bit, and the reactions' product Q exchanged at A
     as any neutral species (half kept, half the inlet's level)."""
     for raw, prefix in (
@@ -1118,3 +1119,177 @@ def test_the_router_admits_its_partners_only_and_each_with_its_check():
     with pytest.raises(ConfigError) as refused:
         parse_spec(routed(with_sites(base()), **DRAIN_EVENT, inlet_mM={("I", S): 1e-15}))
     assert lr.refusal_name(str(refused.value)) == lr.INLET  # Below the ligand's trace.
+
+
+# ------------------------------------------------------------------ FR-57: the label path
+
+from cells.numerics import label_shares as ls  # noqa: E402
+from cells.operators.contract import EXCHANGED, LiquidExchange  # noqa: E402
+from tests.unit.test_neutral_arrival_labels import with_labels  # noqa: E402
+
+TAG = 1  # The labels' order: ["base", "tag"].
+
+
+def labelled_chain(window=False):
+    """The chain I -> A -> B -> K at 0.6 pL/s, its inlet at 2e-3 mM, with S labelled in A alone
+    (A's whole S "tag", B's the base), and with `window` the tag's window open from t = 0, so that
+    a buffer joining an open window's label would show."""
+    raw = routed(
+        base(), flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6}, inlet_mM={("I", S): 2e-3}
+    )
+    arrivals = [(S, [(0.0, "tag")])] if window else ()
+    return with_labels(raw, [(S, ["base", "tag"], {"A": {"tag": 1.0}})], arrivals)
+
+
+def windowed_exchange(shares, n0, removed, supplied, present, transfers, lost, *, xp):
+    """Plant 11's second case: the exact map with the inlets' liquid joining the label in force (the
+    open window's tag) instead of the base."""
+    arriving, leaving = ls.carried(shares, transfers, xp=xp)
+    out = removed + leaving + (0.0 if lost is None else lost)
+    x = np.maximum(n0 - out, 0.0)[:, None, :] * shares + arriving
+    x[:, TAG, :] += supplied
+    total = x.sum(axis=1)
+    return np.where(
+        (total > 0)[:, None, :], x / np.where(total > 0, total, 1.0)[:, None, :], shares
+    )
+
+
+@pytest.mark.parametrize(
+    "plant, window",
+    [
+        (None, False),
+        (None, True),
+        ("a carried portion at its destination's shares", False),
+        ("an inlet at the open window", True),
+        ("a collector's portion at its outlet's shares", False),
+    ],
+)
+def test_a_labelled_half_step_carries_each_portion_at_its_origins_shares(
+    plant, window, monkeypatch
+):
+    """FR-57 (docs/LIQUID_ROUTING_DESIGN.md §3.5) on the labelled chain, in NumPy: the labelled
+    half-step's state and validity are the unlabelled call's, bit for bit; its report's portions
+    are route's, so the exact map gives each node's label materials as P's portions of the start
+    materials (A's kept tag; B's kept base, A's tag carried in, the inlet's base supplied) and the
+    collector's record by origin: what reached K from A at A's shares, from B at B's, from the inlet
+    at the base, within a few ulps; the tag is conserved. Plant 11's three cases each fail: a
+    carried portion at its destination's shares, an inlet at the open window's label, and a
+    collector's portion at its outlet node's shares (B's), which leaves the collector without A's
+    tag."""
+    raw = labelled_chain(window=window)  # Open or not, the inlets' liquid joins the base.
+    spec, model, state, control, p = bound_world(raw, 0.0)
+    owner, h = model.label_owner, 0.5 * spec.execution.dt
+    labels = owner.labels(control, p)
+    plain, ok = ROUTER.half_step(state, h, control, p, xp=np)
+    new, labelled_ok, report = ROUTER.half_step(state, h, control, p, xp=np, labels=labels)
+    assert all(
+        np.asarray(a).tobytes() == np.asarray(b).tobytes() for a, b in zip(plain, new, strict=True)
+    )
+    assert bool(ok) and bool(labelled_ok)
+    outside = [c.id for c in spec.model.extracellular]
+    a, b, s = outside.index("A"), outside.index("B"), list(spec.model.species_ids).index(S)
+    if plant == "a carried portion at its destination's shares":
+        honest = ls.carried
+
+        def at_destination(shares, transfers, *, xp):
+            swapped = [(amount, destination, destination) for amount, _, destination in transfers]
+            into, _ = honest(shares, swapped, xp=xp)
+            return into, honest(shares, transfers, xp=xp)[1]
+
+        monkeypatch.setattr(ls, "carried", at_destination)
+    elif plant == "an inlet at the open window":
+        monkeypatch.setattr(ls, "routed_exchange", windowed_exchange)
+    elif plant == "a collector's portion at its outlet's shares":
+        amount, source, destination = report.collected
+        report = report._replace(collected=(amount, np.where(source >= 0, b, source), destination))
+    after = owner.advance(state, new, report, p, xp=np, kind=EXCHANGED)
+    n0 = _amounts(state, p)[s]
+    n1 = _amounts(new, p)[s]
+    nodes = lp_columns(spec, p, control)  # (P's node columns [D, R], the inlet's [D, I]).
+    part, inlet = nodes
+    r = 2  # The routed nodes A, B in declared order, then the collector K.
+    c_in = control.routing_inlet_mM[s]
+    kept_a = n0[a] - (part[1, 0] + part[r, 0]) * n0[a]
+    to_b, to_k_from_a, to_k_from_b = part[1, 0] * n0[a], part[r, 0] * n0[a], part[r, 1] * n0[b]
+    kept_b = n0[b] - to_k_from_b
+    supply_a, supply_b, supply_k = (inlet[d, 0] * c_in[0] for d in (0, 1, r))
+    shares = np.asarray(after.label_outside_share)[0]
+    record = np.asarray(after.label_collected_fmol)[0, :, 0]
+    want = {
+        "A": (supply_a, kept_a),
+        "B": (kept_b + supply_b, to_b),
+        "K": (to_k_from_b + supply_k, to_k_from_a),
+    }
+    got = {
+        "A": tuple(n1[a] * shares[:, a]),
+        "B": tuple(n1[b] * shares[:, b]),
+        "K": tuple(record),
+    }
+    holds = all(
+        abs(x - y) <= 16 * EPS * max(n0[a], n0[b], 1e-300)
+        for k in want
+        for x, y in zip(got[k], want[k], strict=True)
+    )
+    tag = n1[a] * shares[TAG, a] + n1[b] * shares[TAG, b] + record[TAG]
+    holds &= abs(tag - n0[a]) <= 16 * EPS * n0[a]  # The tag is conserved: none leaves the world.
+    assert holds == (plant is None), (plant, got, want)
+
+
+def lp_columns(spec, p, control):
+    """The flow segment in force's propagator, (node part [D, R], inlet part [D, I]) as bound."""
+    segment = int(np.asarray(control.routing_segment)[0])
+    return np.asarray(p.routing_segment_nodes[segment]), np.asarray(
+        p.routing_segment_inlets[segment]
+    )
+
+
+def _amounts(state, p):
+    return np.asarray(p.extracellular_amount_reference) + np.asarray(
+        state.extracellular_amount_increment
+    )
+
+
+def test_an_event_books_a_sink_and_a_collector_apart():
+    """One node's portions at one event, a quarter of A to a sink and a quarter to a collector, and
+    half refilled from an inlet: the owner records the sink's at A's shares in
+    label_outside_removed_fmol and the collector's in label_collected_fmol, each a quarter of A's
+    labelled material, while route's Routed.removed lumps the two; A keeps its shares on what stays,
+    and the inlet's liquid joins the base."""
+    raw = routed(
+        base(),
+        inlets=("I",),
+        sinks=("drain",),
+        collectors=("K",),
+        links=(("A", "drain"), ("A", "K"), ("I", "A")),
+        inlet_mM={("I", S): 1e-3},
+        events=[
+            (1.0, [("A", "drain", {"fraction": 0.25}), ("A", "K", {"fraction": 0.25}),
+                   ("I", "A", {"fraction": 0.5})]),
+        ],
+    )  # fmt: skip
+    raw = with_labels(raw, [(S, ["base", "tag"], {"A": {"base": 0.25, "tag": 0.75}})])
+    spec, model, state, _, p = bound_world(raw, 0.0)
+    control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+    owner = model.label_owner
+    plain, ok = ROUTER.event(state, control, p, xp=np)
+    new, labelled_ok, report = ROUTER.event(state, control, p, xp=np, labels=owner.rows(p))
+    assert all(
+        np.asarray(x).tobytes() == np.asarray(y).tobytes() for x, y in zip(plain, new, strict=True)
+    )
+    assert bool(ok) and bool(labelled_ok) and isinstance(report, LiquidExchange)
+    after = owner.advance_event(state, new, report, control, p, kind=EXCHANGED, xp=np)
+    outside = [c.id for c in spec.model.extracellular]
+    a, s = outside.index("A"), list(spec.model.species_ids).index(S)
+    n0 = _amounts(state, p)[s, a]
+    quarter = 0.25 * n0 * np.array([0.25, 0.75])
+    sink = np.asarray(after.label_outside_removed_fmol)[0, :, a]
+    collected = np.asarray(after.label_collected_fmol)[0, :, 0]
+    assert np.max(np.abs(sink - quarter)) <= 4 * EPS * n0  # The sink's alone, not the collector's.
+    assert np.max(np.abs(collected - quarter)) <= 4 * EPS * n0
+    n1 = _amounts(new, p)[s, a]
+    supply = 0.5 * 3.0 * 1e-3
+    material = n1 * np.asarray(after.label_outside_share)[0, :, a]
+    want = 0.5 * n0 * np.array([0.25, 0.75]) + np.array([supply, 0.0])
+    assert np.max(np.abs(material - want)) <= 8 * EPS * n1
+    lumped = float(np.sum(np.asarray(report.removed)))  # Sinks only: a quarter of A's S.
+    assert abs(lumped - 0.25 * n0) <= 4 * EPS * n0

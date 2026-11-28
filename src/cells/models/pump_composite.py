@@ -72,6 +72,7 @@ from cells.operators.contract import (
     ViewFunction,
     factor_reads,
     label_event,
+    label_half_step,
     monotone_heat,
     part_reads,
     part_stages,
@@ -1392,6 +1393,9 @@ class Composition:
             op for op in operators if self.label_owner is not None and reports_labels(op)
         )
         self.label_reporters = frozenset(self.label_reporters_in_order)
+        # FR-57: each reporter's half-step report kind, by which the owner reads its report
+        # (static; contract.label_half_step: "moved" unless it declares "exchanged").
+        self.label_half_step_kinds = {op: label_half_step(op) for op in self.label_reporters}
         # D296: each source reporter's and pool reporter's position among them (static), the
         # label owner's axes (species_labels.reporters).
         self.label_sources = {
@@ -1919,7 +1923,8 @@ class Composition:
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool), ok
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)
         if routes and op.LAW_ID in self.midpoint:  # Static: a self-moved route's target.

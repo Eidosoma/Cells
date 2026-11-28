@@ -721,7 +721,7 @@ def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, 
         states.append(state)
         reports.append(report)
     n0 = (p.extracellular_amount_reference + states[1].extracellular_amount_increment)[rows]
-    removed, supplied = reports[1]
+    removed, supplied = reports[1].removed, reports[1].supplied  # FR-57: carried, collected ().
     assert removed[0, w] == n0[0, w] and n0[0, w] - removed[0, w] == 0.0
     shares = np.zeros((1, 2, n0.shape[1]))
     shares[0, 0] = 1.0
