@@ -96,7 +96,7 @@
   "total": "fmol",
   "wash_ions": "fmol"
  },
- "lift_revision": "fb960916337f2c552d4e9b14636d6aeda6d98776",
+ "lift_revision": "9f5dc09c6718605a0388cba544a1c1b4ceb4a5d9",
  "operators": {
   "inv-F1 h=0.12890625": [
    "cells.operator.liquid_routing@1"
