@@ -236,6 +236,8 @@ REFUSED = {
     "cells.operator.scheduled_bath_composition@1": "sets held baths' compositions at its events",
     "cells.operator.scheduled_membrane_trafficking@1": "moves membrane, and the charges on it, between nodes",
     "cells.operator.scheduled_compartment_wash@1": "collects and refills every free species at its nodes",
+    "cells.operator.liquid_routing@1": "routes its nodes' liquid to records and between nodes, "
+    "by portions and flows",
     # Gene regulation's option A (G4): a recorded exception naming the table's owner.
     "cells.operator.templated_polymerisation@1": "makes, degrades and recharges species at its routes' cells; "
     "neither tool reads its counters",

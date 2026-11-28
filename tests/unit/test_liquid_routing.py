@@ -15,9 +15,24 @@ The host propagator (cells/numerics/liquid_propagator.py), each row a claim:
   node; flow off is the identity bit for bit; a negative or non-finite entry, a column off its sum
   and more than 64 nodes are refused (plants).
 
-Every network here is invented (the protocol's first-run rule, the lead's ruling of 28 November
-2026): its volume ratios, flows and starts are none of the registration's, and FR-57's two targets
-are closed forms at invented volumes. About 1 s.
+The operator (cells/operators/liquid_routing.py), on invented worlds, parsed and bound on the host:
+- each refusal at the definition is raised by its name, read whole from the message; an admitted
+  world round-trips; a clock step other than dt, an option attached after the definition (X2) and a
+  batch are refused by name;
+- a wash re-declared as portions books the wash's bits: its event against
+  wash_schedule.apply_events on one pre-event state, every mapped record (ion rows included), the
+  ion ledger's error, the increments, @3's ledger terms and magnitudes, at a whole exchange and a
+  3/7 one at one instant;
+- a flow's half-steps follow the chain's closed form, its collector grows by Q t, and its heat is
+  the free energy lost; flow off is the start state bit for bit; a uniform stream loses nothing;
+- a collector takes its first portion as it is (loss +0.0) and pools the next by the fill form, the
+  same total in either order with its resident and arriving terms swapped;
+- a general event (two draws into one collector and two refills) draws from the state before it,
+  closes its books, is applied once, and a stale count is refused and named.
+
+Every network and world here is invented (the protocol's first-run rule, the lead's ruling of 28
+November 2026): its volume ratios, flows and starts are none of the registration's, and FR-57's two
+targets are closed forms at invented volumes. About 2 s.
 """
 
 import math
@@ -268,3 +283,472 @@ def test_more_than_64_nodes_are_refused():
     links, inlets = chain(volumes, 0.1)
     with pytest.raises(lp.PropagatorError, match="65 routed nodes, above 64"):
         lp.propagator(volumes, 1, links, inlets, 0.5)
+
+
+# ------------------------------------------------------------------ the operator: invented worlds
+
+import copy  # noqa: E402
+
+from cells.definitions import pump_composite_spec as cs  # noqa: E402
+from cells.definitions.specs import ConfigError, parse_spec  # noqa: E402
+from cells.operators import OPERATORS  # noqa: E402
+from cells.operators import liquid_routing as lr  # noqa: E402
+from cells.operators import wash_schedule as ws  # noqa: E402
+from cells.registry.models import get_model  # noqa: E402
+from validation.tissue import secreted_species_fixtures as fx  # noqa: E402
+from validation.tissue import wash_schedule_fixtures as wfx  # noqa: E402
+
+S = fx.SPECIES
+ROUTER = OPERATORS[lr.LAW_ID]
+
+
+def base(nodes=(("A", 3.0), ("B", 1.5)), faces=(), dt=0.5, end=6.0, concentrations=None):
+    """A quiescent invented world (secreted_species_fixtures.world): one cell with a contact
+    patch, impermeant to S, on each finite node."""
+    contacts = tuple((f"contact_{n}", "cell_0", n) for n, _ in nodes)
+    return fx.world(
+        cells=(("cell_0", 1.0),),
+        nodes=nodes,
+        contacts=contacts,
+        faces=faces,
+        dt=dt,
+        end=end,
+        observation_times=[0.0, end],
+        concentrations_mM=concentrations or {"A": 2.0, "B": 0.1},
+    )
+
+
+def routed(
+    raw,
+    *,
+    nodes=("A", "B"),
+    inlets=("I",),
+    sinks=(),
+    collectors=("K",),
+    links=(("I", "A"), ("A", "B"), ("B", "K")),
+    flows=None,
+    events=(),
+    inlet_mM=None,
+    ions="same_as_compartment",
+):
+    """raw with the router's block and its three schedules: flows {(from, to): pL/s} from 0.0,
+    events ((time, ((from, to, {"fraction": f} or {"volume_pL": v}), ...)), ...), each inlet at
+    inlet_mM[(inlet, species)] (1e-9 mM by default) for every neutral species."""
+    out = copy.deepcopy(raw)
+    out["model"]["operators"].append(
+        dict(
+            law=lr.LAW_ID,
+            nodes=list(nodes),
+            inlets=list(inlets),
+            sinks=list(sinks),
+            collectors=list(collectors),
+            links=[{"from": a, "to": b} for a, b in links],
+            ions=ions,
+        )
+    )
+    neutral = [s["id"] for s in out["model"]["species"] if s["valence"] == 0]
+    mM = inlet_mM or {}
+    e = out["experiment"]
+    e[lr.INLETS_KEY] = [
+        dict(inlet=i, species=s, schedule=[dict(time=0.0, concentration_mM=mM.get((i, s), 1e-9))])
+        for i in inlets
+        for s in neutral
+    ]
+    e[lr.FLOWS_KEY] = [
+        {"from": a, "to": b, "schedule": [dict(time=0.0, rate_pL_per_s=q)]}
+        for (a, b), q in (flows or {}).items()
+    ]
+    e[lr.EVENTS_KEY] = [
+        dict(time=t, portions=[{"from": a, "to": b, **amount} for a, b, amount in portions])
+        for t, portions in events
+    ]
+    return out
+
+
+def flow_chain(q=0.6, **kw):
+    return routed(base(**kw), flows={("I", "A"): q, ("A", "B"): q, ("B", "K"): q})
+
+
+def edited(raw, edit):
+    out = copy.deepcopy(raw)
+    edit(out)
+    return out
+
+
+def permeable(name, species, value=1e-8):
+    def edit(raw):
+        patch = next(m for m in raw["model"]["membranes"] if m["id"] == name)
+        patch["permeability_m_per_s"][species] = value
+
+    return edit
+
+
+def unequal_ions(raw):
+    node = next(c for c in raw["model"]["extracellular"] if c["id"] == "B")
+    node["initial_amount_fmol"]["Na"] *= 1.01
+    node["fixed_charge_equivalent_fmol"] -= node["initial_amount_fmol"]["Na"] / 1.01 * 0.01
+
+
+FACE = (("face_AB", "A", "B", 1e-10, 1e-5),)
+DRAIN = dict(sinks=("drain",), links=(("I", "A"), ("A", "drain")))
+SPARSE = "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
+
+REFUSALS = {
+    lr.THROUGHPUT: lambda: flow_chain(dt=8.0, end=16.0),  # rho at B: 0.6 × 4 / 1.5 = 1.6.
+    lr.UNBALANCED: lambda: routed(
+        base(), flows={("I", "A"): 0.6, ("A", "B"): 0.5, ("B", "K"): 0.5}
+    ),
+    lr.FACED_FLOW: lambda: flow_chain(faces=FACE),
+    lr.NODE: lambda: routed(base(), nodes=("A", "B", "bath")),
+    lr.LINK: lambda: routed(base(), links=(("I", "A"), ("A", "B"), ("K", "B"))),
+    lr.SINK_FLOW: lambda: routed(base(), **DRAIN, flows={("I", "A"): 0.1, ("A", "drain"): 0.1}),
+    lr.IONS: lambda: routed(base(), ions="neutral_formula_units"),
+    lr.LINKED_IONS: lambda: edited(flow_chain(), unequal_ions),
+    lr.CHARGED_MOVER: lambda: edited(flow_chain(), permeable("contact_A", "K")),
+    lr.INLET: lambda: routed(base(), inlet_mM={("I", S): 0.0}),
+    lr.SURFACE: lambda: edited(routed(base()), permeable("contact_A", S)),
+    lr.FLOW_WRITER: lambda: fx.with_turnover(
+        flow_chain(), [("cleared", "A", "clearance")], [("cleared", None, [(0.0, 1e-3)])]
+    ),
+    lr.WASH: lambda: wfx.with_wash(routed(base()), ["A"], [(1.0, "A", 0.5, {S: 1e-9})]),
+    lr.OPTION: lambda: edited(routed(base()), lambda r: r["execution"].update(field_solver=SPARSE)),
+    lr.SCHEDULE: lambda: routed(
+        base(),
+        **DRAIN,
+        events=[(1.25, [("A", "drain", {"fraction": 0.5}), ("I", "A", {"fraction": 0.5})])],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFUSALS))
+def test_each_refusal_at_the_definition_is_raised_by_name(name):
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(REFUSALS[name]())
+    assert lr.refusal_name(str(refused.value)) == name, str(refused.value)
+
+
+def test_an_admitted_world_round_trips_and_every_refusal_name_is_read_whole():
+    spec = parse_spec(flow_chain())
+    assert parse_spec(spec.to_dict()).to_dict() == spec.to_dict()
+    for name in (*lr.REFUSALS, *lr.DOMAIN_REFUSALS, *lr.RUN_TIME):
+        assert ": " not in name
+        assert lr.refusal_name(f"Invalid composite definition: {lr.LAW_ID}: {name}: x") == name
+    assert (
+        lr.refusal_name(f"{lr.LAW_ID}: a throughput above 10: x") is None
+    )  # Whole, never a prefix.
+
+
+def test_a_clock_step_other_than_dt_and_options_attached_later_are_refused_by_name():
+    spec = parse_spec(flow_chain())
+    declaration, program = lr._own_entry(spec)
+    check = ROUTER.bind_check_steps(spec, declaration, program, None)
+    check(np.full(4, 0.5))
+    with pytest.raises(ConfigError) as refused:
+        check(np.array([0.5, 0.5, 0.25]))
+    assert lr.refusal_name(str(refused.value)) == lr.CLOCK
+    import dataclasses
+
+    with pytest.raises(ConfigError) as refused:
+        lr.refuse_attached(dataclasses.replace(spec, energy_check=object()))
+    assert lr.refusal_name(str(refused.value)) == lr.OPTION and "X2" in str(refused.value)
+    with pytest.raises(ConfigError) as refused:
+        ROUTER.batch_signature(declaration)
+    assert lr.refusal_name(str(refused.value)) == lr.OPTION
+
+
+# ------------------------------------------------------------------ the takeover, in NumPy
+
+
+def bound_world(raw, t):
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    controls = cs.control_values(spec, [t])
+    control = model.CONTROL_TYPE(*(v[0] for v in controls))
+    return spec, model, state, control, p
+
+
+TAKEOVER_T = 1.0
+WASHES = (("A", 1.0, {S: 2e-9}), ("B", 3 / 7, {S: 5e-4}))  # Two nodes at one instant, one whole.
+
+
+def washed_pair():
+    """An invented wash of two nodes at one instant, and the same as the router's portions."""
+    world = base()
+    wash = wfx.with_wash(world, ["A", "B"], [(TAKEOVER_T, n, f, b) for n, f, b in WASHES])
+    router = routed(
+        world,
+        inlets=("wa", "wb"),
+        sinks=("drain",),
+        collectors=(),
+        links=(("A", "drain"), ("B", "drain"), ("wa", "A"), ("wb", "B")),
+        inlet_mM={("wa", S): WASHES[0][2][S], ("wb", S): WASHES[1][2][S]},
+        events=[
+            (
+                TAKEOVER_T,
+                [
+                    ("A", "drain", {"fraction": 1.0}),
+                    ("wa", "A", {"fraction": 1.0}),
+                    ("B", "drain", {"fraction": 3 / 7}),
+                    ("wb", "B", {"fraction": 3 / 7}),
+                ],
+            )
+        ],
+    )
+    return wash, router
+
+
+MEANINGS = {  # The takeover map's eight required meanings (A-FORMS, A3).
+    "wash_last_sample_fmol": "routing_last_removed_fmol",
+    "wash_last_supply_fmol": "routing_last_supplied_fmol",
+    "wash_last_mixing_heat_pJ": "routing_last_mixing_heat_pJ",
+    "wash_collected_fmol": "routing_removed_fmol",
+    "wash_supplied_fmol": "routing_supplied_fmol",
+    "wash_mixing_heat_pJ": "routing_mixing_heat_pJ",
+    "wash_sample_free_energy_pJ": "routing_removed_free_energy_pJ",
+    "wash_buffer_free_energy_pJ": "routing_supplied_free_energy_pJ",
+    "wash_energy_magnitude_pJ": "routing_energy_magnitude_pJ",
+}
+
+
+def test_a_wash_redeclared_as_portions_books_the_washs_bits_in_numpy():
+    """The router's wash-form exchange against wash_schedule.apply_events on one invented pre-event
+    state, bit for bit: every mapped record (ion rows included), the increments, @3's ledger terms
+    and magnitudes, at a whole exchange and a 3/7 one at one instant."""
+    wash_raw, router_raw = washed_pair()
+    _, wash_model, wash_state, wash_control, wash_p = bound_world(wash_raw, TAKEOVER_T)
+    _, router_model, router_state, router_control, router_p = bound_world(router_raw, TAKEOVER_T)
+    rng = np.random.default_rng(11)
+    increment = rng.uniform(-0.2, 0.2, wash_state.extracellular_amount_increment.shape)
+    increment *= np.abs(np.asarray(wash_p.extracellular_amount_reference))
+    wash_state = wash_state._replace(extracellular_amount_increment=increment)
+    router_state = router_state._replace(extracellular_amount_increment=increment)
+    wash_op, router_op = OPERATORS[ws.LAW_ID], ROUTER
+    wash_new, wash_ok = wash_op.event(wash_state, wash_control, wash_p, xp=np)
+    router_new, router_ok = router_op.event(router_state, router_control, router_p, xp=np)
+    assert bool(wash_ok) and bool(router_ok)
+    bits = lambda v: np.asarray(v).tobytes()  # noqa: E731
+    assert bits(router_new.extracellular_amount_increment) == bits(
+        wash_new.extracellular_amount_increment
+    )
+    assert bits(wash_new.extracellular_amount_increment) != bits(increment)  # It acted.
+    for wash_name, router_name in MEANINGS.items():
+        assert bits(getattr(router_new, router_name)) == bits(getattr(wash_new, wash_name)), (
+            router_name
+        )
+    s, o = increment.shape
+
+    def terms(op, row, p):
+        result = dict(outside=np.zeros((s, o)), total=np.zeros(s), energy=0.0)
+        result, _ = op.ledger_terms(result, row, p, xp=np)
+        magnitudes = op.magnitude_terms(
+            [None, np.zeros((s, o)), np.zeros(s)] + [None] * 7, row, p, xp=np
+        )
+        return [
+            result["outside"],
+            result["total"],
+            result["energy"],
+            magnitudes[1],
+            magnitudes[2],
+            magnitudes[6],
+        ]
+
+    for a, b in zip(
+        terms(router_op, router_new, router_p), terms(wash_op, wash_new, wash_p), strict=True
+    ):
+        assert bits(a) == bits(b)
+    ledgers = router_op.own_ledgers(router_new, router_p, xp=np)
+    assert bits(ledgers["routing_ions"]) == bits(np.zeros((s, o)))  # One expression (D266).
+    # The ninth meaning (amendment 7, item 14): the ion ledger's error, the wash's own expression.
+    assert bits(ledgers["routing_ions"]) == bits(
+        wash_op.own_ledgers(wash_new, wash_p, xp=np)["wash_ions"]
+    )
+    assert bits(router_op.own_magnitudes(router_new, router_p, xp=np)[2]) == bits(
+        wash_op.own_magnitudes(wash_new, wash_p, xp=np)[0]
+    )
+    assert abs(float(ledgers["routing_volume"])) <= 4 * EPS * 3.0
+    assert np.max(np.abs(ledgers["routing_material"])) <= 8 * EPS * 10.0
+
+
+# ------------------------------------------------------------------ flows and portions, in NumPy
+
+RT = (
+    1e-3 * 8.314462618153241 * 310.0
+)  # pJ/fmol at the fixtures' 310 K (cells.laws.electrochemistry.R).
+
+
+def node_amount(state, p, spec, node, species=S):
+    outside = [c.id for c in spec.model.extracellular]
+    row = list(spec.model.species_ids).index(species)
+    j = outside.index(node)
+    return float(
+        p.extracellular_amount_reference[row, j] + state.extracellular_amount_increment[row, j]
+    )
+
+
+def half_steps(state, control, p, dt, count):
+    for _ in range(count):
+        state, ok = ROUTER.half_step(state, dt / 2, control, p, xp=np)
+        assert bool(ok)
+    return state
+
+
+def chemical(n, v):
+    return RT * n * (math.log(n / v) - 1.0)
+
+
+def test_a_flow_follows_the_chain_and_its_heat_is_the_state_function_balance():
+    """The router's half-steps alone (no inner step: nothing else moves S here), at an invented
+    chain of 3 and 1.5 pL wells at 0.6 pL/s and a 2e-3 mM inlet: amounts within the bound of the
+    closed form, the collector's volume Q t, and the total heat equal to the free energy lost."""
+    q, dt, steps, x = 0.6, 0.5, 12, 2e-3
+    raw = routed(
+        base(), flows={("I", "A"): q, ("A", "B"): q, ("B", "K"): q}, inlet_mM={("I", S): x}
+    )
+    spec, model, state, control, p = bound_world(raw, 0.0)
+    rt = 1e-3 * lr.R * float(p.temperature)
+    start = (node_amount(state, p, spec, "A"), node_amount(state, p, spec, "B"))
+    end = half_steps(state, control, p, dt, 2 * steps)
+    t = dt * steps
+    want = two_rate(t, (3.0, 1.5), q, start, x)
+    total = start[0] + start[1] + q * x * t
+    got = [node_amount(end, p, spec, "A"), node_amount(end, p, spec, "B")]
+    row = list(spec.model.species_ids).index(S)
+    got.append(float(end.routing_collector_fmol[row, 0]))
+    assert np.max(np.abs(np.array(got) - want)) <= bound(steps, 2, total) + 8 * EPS * total
+    assert abs(float(end.routing_collector_volume_pL[0]) - q * t) <= 64 * EPS * q * t
+    heat = float(np.sum(end.routing_mixing_heat_pJ) + np.sum(end.routing_collector_mixing_heat_pJ))
+    lost = (
+        sum(rt / RT * chemical(n, v) for n, v in zip(start, (3.0, 1.5), strict=True))
+        - sum(rt / RT * chemical(n, v) for n, v in zip(got[:2], (3.0, 1.5), strict=True))
+        + float(end.routing_inlet_free_energy_pJ[0])
+        - float(end.routing_collector_free_energy_pJ[0])
+    )
+    assert heat > 0 and abs(heat - lost) <= 1e-12 * rt * total * 10
+    assert np.all(np.diff([0.0, heat]) >= 0)
+
+
+def test_flow_off_is_the_start_state_and_a_uniform_stream_loses_nothing():
+    q0 = routed(base(), flows={("I", "A"): 0.0, ("A", "B"): 0.0, ("B", "K"): 0.0})
+    _, _, state, control, p = bound_world(q0, 0.0)
+    end = half_steps(state, control, p, 0.5, 4)
+    assert all(
+        np.asarray(a).tobytes() == np.asarray(b).tobytes() for a, b in zip(end, state, strict=True)
+    )
+    c = 0.7
+    uniform = routed(
+        base(concentrations={"A": c, "B": c}),
+        flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6},
+        inlet_mM={("I", S): c},
+    )
+    spec, _, state, control, p = bound_world(uniform, 0.0)
+    end = half_steps(state, control, p, 0.5, 16)
+    held = node_amount(state, p, spec, "A") + node_amount(state, p, spec, "B")
+    heat = float(np.sum(end.routing_mixing_heat_pJ) + np.sum(end.routing_collector_mixing_heat_pJ))
+    assert 0.0 <= heat <= (16 * EPS) ** 2 * RT * (held + 0.6 * 4.0 * c) * 9
+
+
+def delivered(order):
+    """An invented collector fed by two portion events from two inlets: 2 pL at 0.5 mM and 1 pL at
+    2.0 mM, in `order`, with no node (the registered collector's volumes and levels are others)."""
+    portions = {"P1": ("P1", "K", {"volume_pL": 2.0}), "P2": ("P2", "K", {"volume_pL": 1.0})}
+    raw = routed(
+        base(),
+        nodes=(),
+        inlets=("P1", "P2"),
+        collectors=("K",),
+        links=(("P1", "K"), ("P2", "K")),
+        inlet_mM={("P1", S): 0.5, ("P2", S): 2.0},
+        events=[(1.0, [portions[order[0]]]), (2.0, [portions[order[1]]])],
+    )
+    spec, model, state, _, p = bound_world(raw, 0.0)
+    rows = []
+    for t in (1.0, 2.0):
+        control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [t])))
+        state, ok = ROUTER.event(state, control, p, xp=np)
+        assert bool(ok)
+        rows.append(state)
+    return spec, p, rows
+
+
+def test_the_growing_collector_takes_its_first_portion_as_it_is_and_pools_the_next():
+    """The first portion into zero volume is taken as it is (its loss +0.0); the second pools by
+    the fill form, here RT ln 2 in either order, its resident and arriving terms swapped by the
+    order."""
+    for order, (resident, arriving) in (
+        (("P1", "P2"), (2 * (0.5 * math.log(0.5) + 0.5), 2 * math.log(2) - 1)),
+        (("P2", "P1"), (2 * math.log(2) - 1, 2 * (0.5 * math.log(0.5) + 0.5))),
+    ):
+        spec, p, (first_row, second) = delivered(order)
+        rt = 1e-3 * lr.R * float(p.temperature)
+        assert (
+            np.asarray(first_row.routing_collector_last_loss_pJ).tobytes() == np.zeros(1).tobytes()
+        )
+        assert float(first_row.routing_collector_mixing_heat_pJ[0]) == 0.0
+        row = list(spec.model.species_ids).index(S)
+        assert float(second.routing_collector_fmol[row, 0]) == 3.0
+        assert float(second.routing_collector_volume_pL[0]) == 3.0
+        loss = float(second.routing_collector_last_loss_pJ[0])
+        assert abs(loss - rt * math.log(2)) <= 32 * EPS * rt * 3.0
+        assert (
+            abs(float(second.routing_collector_last_resident_pJ[0]) - rt * resident)
+            <= 32 * EPS * rt * 3.0
+        )
+        assert (
+            abs(float(second.routing_collector_last_arriving_pJ[0]) - rt * arriving)
+            <= 32 * EPS * rt * 3.0
+        )
+        stored = rt * 3.0 * (math.log(1.0) - 1.0)
+        assert abs(float(second.routing_collector_free_energy_pJ[0]) - stored) <= 8 * EPS * rt * 3.0
+
+
+def test_a_general_event_draws_from_the_state_before_it_and_closes_its_books():
+    """Two draws into one collector and two refills at one instant (FR-37's uneven draw in the
+    router's own form, at invented volumes): every portion from the state before the event, each
+    node's kept part the exact remainder, and the heat the free energy lost."""
+    raw = routed(
+        base(),
+        inlets=("I",),
+        collectors=("K",),
+        links=(("A", "K"), ("B", "K"), ("I", "A"), ("I", "B")),
+        inlet_mM={("I", S): 1e-6},
+        events=[
+            (
+                1.0,
+                [
+                    ("A", "K", {"fraction": 0.75}),
+                    ("I", "A", {"fraction": 0.75}),
+                    ("B", "K", {"volume_pL": 0.375}),
+                    ("I", "B", {"volume_pL": 0.375}),
+                ],
+            )
+        ],
+    )
+    spec, model, state, _, p = bound_world(raw, 0.0)
+    control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [1.0])))
+    a0, b0 = node_amount(state, p, spec, "A"), node_amount(state, p, spec, "B")
+    new, ok = ROUTER.event(state, control, p, xp=np)
+    assert bool(ok)
+    rt = 1e-3 * lr.R * float(p.temperature)
+    a1, b1 = node_amount(new, p, spec, "A"), node_amount(new, p, spec, "B")
+    assert abs(a1 - (0.25 * a0 + 0.75 * 3.0 * 1e-6)) <= 4 * EPS * a0
+    assert abs(b1 - (0.75 * b0 + 0.375 * 1e-6)) <= 4 * EPS * b0
+    row = list(spec.model.species_ids).index(S)
+    k = float(new.routing_collector_fmol[row, 0])
+    assert abs(k - (0.75 * a0 + 0.25 * b0)) <= 4 * EPS * (a0 + b0)
+    assert float(new.routing_collector_volume_pL[0]) == 2.25 + 0.375
+    heat = float(np.sum(new.routing_mixing_heat_pJ) + new.routing_collector_mixing_heat_pJ[0])
+    lost = (
+        rt / RT * (chemical(a0, 3.0) + chemical(b0, 1.5) - chemical(a1, 3.0) - chemical(b1, 1.5))
+        + float(new.routing_inlet_free_energy_pJ[0])
+        - float(new.routing_collector_free_energy_pJ[0])
+    )
+    assert heat > 0 and abs(heat - lost) <= 64 * EPS * rt * (a0 + b0) * 10
+    assert int(new.routing_events_applied[0]) == 1
+    again, ok = ROUTER.event(new, control, p, xp=np)  # Applied once: the count is spent.
+    assert bool(ok) and all(
+        np.asarray(x).tobytes() == np.asarray(y).tobytes() for x, y in zip(again, new, strict=True)
+    )
+    stale = new._replace(routing_events_applied=np.zeros(1, dtype=np.int64) + 5)
+    assert not bool(ROUTER.event(stale, control, p, xp=np)[1])
+    assert lr.refusal_condition(stale, control, p, 0.5)[0] == lr.STALE
