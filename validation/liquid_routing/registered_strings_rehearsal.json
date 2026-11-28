@@ -1,0 +1,270 @@
+{
+ "heat_ids": {
+  "inv-F1 h=0.12890625": "",
+  "inv-F1 h=1.03125": "",
+  "inv-F1 h=8.25": "",
+  "inv-F1L h=0.12890625": "",
+  "inv-F1L h=1.03125": "",
+  "inv-F1L h=8.25": "",
+  "inv-F2 h=0.12890625": "",
+  "inv-F2 h=1.03125": "",
+  "inv-F2 h=8.25": "",
+  "inv-F3 h=0.12890625": "",
+  "inv-F3 h=1.03125": "",
+  "inv-F3 h=8.25": "",
+  "inv-F6 h=0.12890625": "",
+  "inv-F6 h=1.03125": "",
+  "inv-F6 h=8.25 refused": "",
+  "inv-F7 h=1.03125": "",
+  "inv-F7 h=1.03125 no router": "",
+  "inv-G1 h=1.03125": "",
+  "inv-G5 h=0.12890625": "",
+  "inv-G5 h=1.03125": "",
+  "inv-G5 h=1.03125 restart": "",
+  "inv-G5 h=4.125": "",
+  "inv-H1 h=0.064453125": "",
+  "inv-H1 h=0.12890625": "",
+  "inv-H1 h=0.2578125": "",
+  "inv-H2 h=0.064453125": "",
+  "inv-H2 h=0.12890625": "",
+  "inv-H2 h=0.2578125": "",
+  "inv-H5 h=0.12890625": "",
+  "inv-J0 h=0.2578125": "cells.heat.exact_free_energy_heat@1",
+  "inv-J0 h=0.2578125 no router": "cells.heat.exact_free_energy_heat@1",
+  "inv-J1 h=0.12890625": "cells.heat.exact_free_energy_heat@1",
+  "inv-J1 h=0.2578125": "cells.heat.exact_free_energy_heat@1",
+  "inv-J1 h=0.515625": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-buffered default j=0": "",
+  "inv-N-buffered default j=1": "",
+  "inv-N-buffered default j=2": "",
+  "inv-N-buffered exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-buffered exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-buffered exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-none default j=0": "",
+  "inv-N-none default j=1": "",
+  "inv-N-none default j=2": "",
+  "inv-N-none exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-none exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "inv-N-none exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "inv-P8 event": "cells.heat.exact_free_energy_heat@1",
+  "inv-P8 flow": "",
+  "inv-eq-hi default j=0": "",
+  "inv-eq-hi default j=1": "",
+  "inv-eq-hi default j=2": "",
+  "inv-eq-hi default j=3": "",
+  "inv-eq-hi exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-hi exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-hi exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-hi exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-mid default j=0": "",
+  "inv-eq-mid default j=1": "",
+  "inv-eq-mid default j=2": "",
+  "inv-eq-mid default j=3": "",
+  "inv-eq-mid exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-mid exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-mid exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-mid exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "inv-eq-tr default recorded": "",
+  "inv-eq-tr default stop": "",
+  "inv-r4-mid exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "inv-r4-mid exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "inv-r4-mid exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "inv-r4-mid exact j=3": "cells.heat.exact_free_energy_heat@1"
+ },
+ "ids": {
+  "router": "cells.operator.liquid_routing@1",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "wash": "cells.operator.scheduled_compartment_wash@1"
+ },
+ "kind": "liquid-routing registered strings, version 1",
+ "ledgers": {
+  "charge": "C",
+  "dissipation": "pJ",
+  "electrode": "C",
+  "electrode_work": "pJ",
+  "energy": "pJ",
+  "global_charge": "C",
+  "local": "fmol",
+  "metabolic_work": "pJ",
+  "outside": "fmol",
+  "reservoir_work": "pJ",
+  "routing_ions": "fmol",
+  "routing_material": "fmol",
+  "routing_volume": "pL",
+  "site_bound_entity": "fmol",
+  "site_moiety_entity": "fmol",
+  "total": "fmol",
+  "wash_ions": "fmol"
+ },
+ "lift_revision": "fb960916337f2c552d4e9b14636d6aeda6d98776",
+ "operators": {
+  "inv-F1 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F1 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F1 h=8.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F1L h=0.12890625": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "inv-F1L h=1.03125": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "inv-F1L h=8.25": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "inv-F2 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F2 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F2 h=8.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F3 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F3 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F3 h=8.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F6 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F6 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F6 h=8.25 refused": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-F7 h=1.03125": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.site_occupancy@1"
+  ],
+  "inv-F7 h=1.03125 no router": [
+   "cells.operator.site_occupancy@1"
+  ],
+  "inv-G1 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-G5 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-G5 h=1.03125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-G5 h=1.03125 restart": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-G5 h=4.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H1 h=0.064453125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H1 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H1 h=0.2578125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H2 h=0.064453125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H2 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H2 h=0.2578125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-H5 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-J0 h=0.2578125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-J0 h=0.2578125 no router": [],
+  "inv-J1 h=0.12890625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-J1 h=0.2578125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-J1 h=0.515625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered default j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered default j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered default j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered exact j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered exact j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-buffered exact j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-N-none default j=0": [],
+  "inv-N-none default j=1": [],
+  "inv-N-none default j=2": [],
+  "inv-N-none exact j=0": [],
+  "inv-N-none exact j=1": [],
+  "inv-N-none exact j=2": [],
+  "inv-P8 event": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-P8 flow": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "inv-eq-hi default j=0": [],
+  "inv-eq-hi default j=1": [],
+  "inv-eq-hi default j=2": [],
+  "inv-eq-hi default j=3": [],
+  "inv-eq-hi exact j=0": [],
+  "inv-eq-hi exact j=1": [],
+  "inv-eq-hi exact j=2": [],
+  "inv-eq-hi exact j=3": [],
+  "inv-eq-mid default j=0": [],
+  "inv-eq-mid default j=1": [],
+  "inv-eq-mid default j=2": [],
+  "inv-eq-mid default j=3": [],
+  "inv-eq-mid exact j=0": [],
+  "inv-eq-mid exact j=1": [],
+  "inv-eq-mid exact j=2": [],
+  "inv-eq-mid exact j=3": [],
+  "inv-eq-tr default recorded": [],
+  "inv-eq-tr default stop": [],
+  "inv-r4-mid exact j=0": [],
+  "inv-r4-mid exact j=1": [],
+  "inv-r4-mid exact j=2": [],
+  "inv-r4-mid exact j=3": [],
+  "inv-two-node wash router": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "inv-two-node wash wash": [
+   "cells.operator.neutral_arrival_labels@1",
+   "cells.operator.scheduled_compartment_wash@1"
+  ]
+ },
+ "pairs": {
+  "inv-two-node wash": "635df155dff784001f26fae3d0bb21238e7197d1be8783a49cd9d8a838e2b703"
+ },
+ "revision": "f34969d09474750363880e888a72de3b97490530"
+}
