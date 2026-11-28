@@ -50,6 +50,7 @@ Each claim with a planted error it must catch (D187):
 import copy
 import dataclasses
 import json
+import math
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -892,3 +893,319 @@ def test_each_preparation_s_rows_at_the_other_s_temperatures():
     for t, preparation in ((301.15, SCATTERING), (323.15, NMR)):
         areas = {"L": rows_entry(preparation), "P": fixed(604), "D": fixed(700)}
         refused(vesicle(t, areas), "is outside the rows")
+
+
+# -------------------------------------------- FR-60: a scheduled change of a state's energy
+# Rows H1-H3 of the design note's §7 (docs/STATE_ENERGY_WORK_DESIGN.md; D430): host only, parses,
+# segment arrays and the kernel's own rates; no compile.
+LN2, LN3 = math.log(2.0), math.log(3.0)
+
+
+def carrier(d=0.0, founder=(1, 0), steps=None):
+    """One carrier in a pool, A <-> B, with B d above A; an inert wall molecule M keeps the
+    membrane non-empty (last_molecule kept)."""
+    sp = [species_v("A", {"c": 1}, solution=0.0), species_v("B", {"c": 1}, solution=d),
+          species_v("M", {"m": 1}, bilayer=0.0)]  # fmt: skip
+    pool = [{"id": "A", "kind": "finite"}, {"id": "B", "kind": "finite"}]
+    founder_ = {"A@pool": founder[0], "B@pool": founder[1], "M@membrane": 1}
+    out = {"units": {"time": "s", "temperature_K": 296.15, "standard_concentration_mM": 1000.0},
+           "conventions": dict(world()["conventions"]), "species": sp,
+           "phases": {"pool": {"volume_L": 1e-21, "species": pool},
+                      "membrane": {"species": ["M"]}},
+           "steps": steps or [step("flip", {"A": 1}, {"B": 1}, 1.0, phase="pool")],
+           "free_energy": [{"law": IDEAL_MIXING}], "founder": founder_}  # fmt: skip
+    return out
+
+
+def species_v(name, moieties, **mu):
+    return {"id": name, "moieties": moieties, "standard_mu_RT": mu, "catalogue": None,
+            "evidence": None}  # fmt: skip
+
+
+def change(sets, times=(10.0, 20.0), index=0):
+    return {"index": index, "kind": "potential_change", "times_s": list(times),
+            "external_kT": [copy.deepcopy(s) for s in sets]}  # fmt: skip
+
+
+def with_change(the_world, sets, *, horizon=30.0, mode=None, times=(10.0, 20.0), more=()):
+    d = definition(the_world, horizon=horizon)
+    d["experiment"]["schedules"] = [change(sets, times), *more]
+    if mode is not None:
+        d["execution"]["mode"] = mode
+    return d
+
+
+def test_a_potential_change_parses_round_trips_and_writes_its_declaration():
+    """H1: the declaration's round trip, its sets in place order, the operator among the run's
+    components, a change at the horizon and one of size zero admitted (a paired control)."""
+    d = with_change(carrier(), [{"B@pool": LN3}, {}])
+    spec = parse_spec(d)
+    (schedule,) = spec.experiment.schedules
+    assert schedule.kind == "potential_change" and schedule.sets == ((("B@pool", LN3),), ())
+    again = parse_spec(spec.to_dict())
+    assert again == spec and again.fingerprint == spec.fingerprint
+    assert spec.to_dict()["experiment"]["schedules"] == d["experiment"]["schedules"]
+    assert model.components(spec)["operators"] == ["cells.operator.potential_change@1"]
+    assert (
+        "cells.operator.potential_change@1"
+        not in model.components(parse_spec(definition(carrier())))["operators"]
+    )  # written only where declared
+    parse_spec(with_change(carrier(), [{"B@pool": LN3}, {}], times=(10.0, 30.0)))  # the horizon
+    parse_spec(with_change(carrier(), [{}, {}]))  # size zero: +0.0, only the crossing redrawn
+    two = carrier()
+    two["phases"]["pool"]["species"].append({"id": "C", "kind": "finite"})
+    two["species"].append(species_v("C", {"c": 1}, solution=0.5))
+    two["founder"]["C@pool"] = 0
+    order = parse_spec(with_change(two, [{"C@pool": 1.0, "A@pool": 0.5}, {}]))
+    assert order.experiment.schedules[0].sets[0] == (("A@pool", 0.5), ("C@pool", 1.0))
+
+
+def _held(w):
+    w["phases"]["pool"]["species"].append({"id": "F", "kind": "held", "held_mM": 20.0})
+    w["species"].append(species_v("F", {"c": 1}, solution=2.0))
+
+
+def _bilayer(w):
+    w.update({k: v for k, v in vesicle(WARM, AT_WARM).items() if k != "units"})
+
+
+CHANGE_REFUSALS = {
+    "a held place": (_held, [{"F@pool": 1.0}, {}], {}, "a held place"),
+    "an unknown place": (None, [{"Q@pool": 1.0}, {}], {}, "not a place"),
+    "a value that is not a number": (None, [{"B@pool": "1"}, {}], {}, "is a finite number"),
+    "a boolean value": (None, [{"B@pool": True}, {}], {}, "is a finite number"),
+    "a value that is not finite": (None, [{"B@pool": float("inf")}, {}], {}, "finite number"),
+    "fewer sets than times": (None, [{"B@pool": 1.0}], {}, "one set per time"),
+    "a set that is not an object": (None, [["B@pool", 1.0], {}], {}, "is an object"),
+    "a step's change beyond the event domain": (
+        None, [{"B@pool": 81.0}, {}], {}, "beyond ±80"),
+    "a time that is not positive": (None, [{"B@pool": 1.0}, {}], {"times": (0.0, 20.0)},
+                                    "finite and positive"),
+    "times that do not rise": (None, [{"B@pool": 1.0}, {}], {"times": (20.0, 10.0)},
+                               "strictly increasing"),
+    "a time beyond the horizon": (None, [{"B@pool": 1.0}, {}], {"times": (10.0, 31.0)},
+                                  "beyond the horizon"),
+    "a bilayer geometry beside it": (_bilayer, [{"L@pool": 1.0}, {}], {}, "refused in version 1"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(CHANGE_REFUSALS))
+def test_every_potential_change_refusal_is_by_name(name):
+    """H1: §5's refusals at the parse, each planted as a declaration."""
+    edit, sets, kw, match = CHANGE_REFUSALS[name]
+    w = carrier()
+    if edit is not None:
+        edit(w)
+    with pytest.raises(ConfigError, match=match):
+        parse_spec(with_change(w, sets, **kw))
+
+
+def test_a_potential_change_is_refused_beside_what_reads_f_and_by_the_rate_equations():
+    """H1: one schedule of the kind; no time another stop shares; and refused beside a size
+    division, a tension hold and a serial transfer, and in cells.assembly_representation.
+    rate_equations@1, each by name."""
+    d = with_change(carrier(), [{"B@pool": 1.0}, {}])
+    d["experiment"]["schedules"].append(change([{"A@pool": 1.0}], times=(5.0,), index=1))
+    with pytest.raises(ConfigError, match="one potential change schedule"):
+        parse_spec(d)
+    shell = shell_population()
+    shared = with_change(shell, [{"S@pool": 1.0}, {}], mode="population", times=(1.0, 2.0),
+                         more=[{"index": 1, "kind": "replacement", "times_s": [2.0],
+                                "pool": [8]}])  # fmt: skip
+    with pytest.raises(ConfigError, match="shares the time 2.0 s"):
+        parse_spec(shared)
+    transfer = with_change(shell, [{"S@pool": 1.0}, {}], mode="population", times=(1.0, 2.0),
+                           more=[{"index": 1, "kind": "transfer", "times_s": [1.5], "K_keep": 1,
+                                  "fresh_pool": [8]}])  # fmt: skip
+    with pytest.raises(ConfigError, match="refused in version 1 beside"):
+        parse_spec(transfer)
+    parse_spec(with_change(shell, [{"S@pool": 1.0}, {}], mode="population", times=(1.0, 2.0),
+                           more=[{"index": 1, "kind": "replacement", "times_s": [1.5],
+                                  "pool": [8]}]))  # control: a wash at another time  # fmt: skip
+    from tests.unit.test_assembly_lineages_v2_size_division import world as sized_world
+
+    sized = with_change(sized_world(), [{"a@membrane": 1.0}, {}])
+    with pytest.raises(ConfigError, match="refused in version 1 beside"):
+        parse_spec(sized)
+    rate_equations = with_change(carrier(), [{"B@pool": 1.0}, {}])
+    rate_equations["execution"] = {
+        "backend": "cpu", "precision": "float64", "mode": "single_lineage",
+        "stream": {"seed": 1, "environment": 0, "lineage": 0, "branch": 0},
+        "representation": {"id": "cells.assembly_representation.rate_equations@1",
+                           "envelope": {"min_count": 10.0, "provenance": "test"},
+                           "integrator": {"id": "cells.solver.rosenbrock_rodas4_dense@1",
+                                          "rtol": 1e-10, "atol_count": 1e-6,
+                                          "step_limit": 1000}}}  # fmt: skip
+    with pytest.raises(ConfigError, match="potential_change@1 is refused in version 1"):
+        parse_spec(rate_equations)
+
+
+def shell_population(slots=2):
+    """FR-47's shell (validation/assembly_lineages_v2/fr47_worlds.py) at small counts, two slots: a
+    tracer S in the pool and the lumen, the wall's subunit B."""
+    from validation.assembly_lineages_v2 import fr47_worlds
+
+    w = fr47_worlds.shell_world({"solution": 0.0}, 12, 6)
+    w["population"]["slots"] = slots
+    w["population"]["founders"] = [{"S@lumen": 1, "B@membrane": 6},
+                                   {"S@lumen": 0, "B@membrane": 6}]  # fmt: skip
+    return w
+
+
+def _lumen_shell(**kw):
+    from tests.unit.test_assembly_lineages_v2_shell_interior import lumen_shell
+
+    return lumen_shell(**kw)
+
+
+def _gated_shell():
+    from tests.unit.test_assembly_lineages_v2_geometry import shell_world
+
+    return shell_world()
+
+
+def _inner_face():
+    from tests.unit.test_assembly_lineages_v2_shell_interior import face_world
+
+    return face_world("separate")
+
+
+def _raised(the_world, potentials):
+    """The world declared at the segment: each species' potential at its place raised by u."""
+    out = copy.deepcopy(the_world)
+    by = {s["id"]: s for s in out["species"]}
+    phase_key = {"pool": "solution", "lumen": "lumen", "membrane": "bilayer"}
+    for place, u in potentials.items():
+        name, phase = place.split("@")
+        mu = by[name]["standard_mu_RT"]
+        key = phase_key[phase]
+        if key == "lumen" and "lumen" not in mu:
+            mu["lumen"] = mu["solution"]
+        mu[key] = mu[key] + u
+    return out
+
+
+# (world, the set, whether the species' potential at the place is its own alone, so the twin is a
+# species declaration): the request's carrier, OL1's world (regular mixing and the
+# transition-state factor), FR-48's lumen potential, FR-21's sites and gate factor, FR-46's face.
+TWINS = {
+    "the carrier": (carrier, {"B@pool": LN3}),
+    "regular mixing and the transition-state factor": (world, {"L@membrane": 0.7,
+                                                               "D@membrane": -0.4}),
+    "a lumen potential (FR-48)": (lambda: _lumen_shell(lumen=1.4), {"S@lumen": 0.5,
+                                                                    "S@pool": 0.2}),
+    "sites and the gate factor (FR-21)": (_gated_shell, {"XR@membrane": 1.0, "G@membrane": 0.3}),
+    "the inner face (FR-46)": (_inner_face, {"XRi@membrane": 0.8}),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(TWINS))
+def test_each_segment_has_the_arrays_of_the_world_declared_at_it(name, monkeypatch):
+    """H2: a segment's layout, tables and structure, leaf by leaf, are those of the world declared
+    at it, and the empty set's are the world's without it; H3: the pair rule holds at every set
+    (balance.world_report, keyed by the set). Planted: one copy not remade (tables.mu0 left at the
+    start's), and the report of one segment served for another."""
+    from cells.models.assembly_lineages_v2 import balance
+    from cells.models.assembly_lineages_v2 import potential_change as pc
+
+    build, raised = TWINS[name]
+    the_world = build()
+    mode = "population" if "population" in the_world else None
+    spec = parse_spec(with_change(the_world, [raised, {}], mode=mode))
+    twin = definition(_raised(the_world, raised), horizon=30.0)
+    plain = definition(copy.deepcopy(the_world), horizon=30.0)
+    for d in (twin, plain):
+        if mode:
+            d["execution"]["mode"] = mode
+    twin, plain = parse_spec(twin), parse_spec(plain)
+    schedule = spec.experiment.schedules[0]
+    capacity = spec.execution.place_capacity
+    ext = pc.external(spec.model.world, capacity, schedule.sets[0])
+
+    def arrays(s, external=None):
+        return model.layout(s, external), model.tables(s, external), model.structure(s)
+
+    def same(a, b):
+        return [k for x, y, label in zip(a, b, ("layout", "tables", "structure"), strict=True)
+                for k in (differing_trees(x, y, label))]  # fmt: skip
+
+    def differing_trees(x, y, label):
+        if label == "structure":
+            return [] if x == y else ["structure"]
+        xs, ys = dict(leaves(x, label)), dict(leaves(y, label))
+        return [k for k in sorted(set(xs) | set(ys))
+                if (xs[k].dtype, xs[k].shape, xs[k].tobytes()) != (ys[k].dtype, ys[k].shape,
+                                                                    ys[k].tobytes())]  # fmt: skip
+
+    assert same(arrays(spec, ext), arrays(twin)) == []
+    assert pc.external(spec.model.world, capacity, schedule.sets[1]) is None  # {} is none
+    assert same(arrays(spec), arrays(plain)) == []
+    zero = np.zeros(capacity)  # a set of zeros is the world without it, bit for bit
+    assert same(arrays(spec, zero), arrays(plain)) == []
+    report = balance.world_report(spec, external=ext)
+    assert report["pairs"] > 0 and report["max_abs_deviation_ln"] <= report["tolerance_ln"]
+    assert report == balance.world_report(twin)  # the segment's pairs are the twin's
+    tables = model.tables
+    monkeypatch.setattr(model, "tables", lambda s, external=None: tables(s))  # Planted.
+    assert "tables.mu0" in same(arrays(spec, ext), arrays(twin))
+    monkeypatch.undo()
+    if name == "the carrier":  # Planted: a cache keyed by the world alone serves the start's
+        monkeypatch.setattr(balance, "_WORLD_REPORTS", {})
+        start = balance.world_report(spec)
+        key = next(iter(balance._WORLD_REPORTS))
+        balance._WORLD_REPORTS[key + (tuple(float(u) for u in ext),)] = start
+        assert balance.world_report(spec, external=ext) == start  # what a world-only key gives
+        assert balance.world_report(twin) != start  # caught: the segment's own report differs
+
+
+def _rates_at(spec, counts, external=None):
+    """(forward, reverse) of every step at `counts` from the kernel's own rates, on the host."""
+    from cells.models.assembly_lineages_v2 import kernel
+
+    structure, layout = model.structure(spec), model.layout(spec, external)
+    c = np.zeros(structure.places, dtype=np.int64)
+    for place, n in counts.items():
+        c[spec.model.world.place_index(place)] = n
+    totals = kernel.totals_of(c, layout, np)
+    f, t = kernel.states(c, totals, layout, structure, np)
+    a = kernel.rates(c, totals, f, t, layout, structure, np)
+    R = structure.steps
+    return a[:R], a[R:]
+
+
+@pytest.mark.parametrize("d, u, expected", [(0.0, LN3, 1 / 4), (LN2, LN3, 1 / 7)])
+def test_the_stationary_law_and_a_passive_loop_follow_the_set_in_force(d, u, expected):
+    """H3: from the kernel's own rates, one carrier's stationary law is 1/(1 + e^(d + u)) (1/4 in
+    R, 1/7 in U), and a three-state loop stays passive at every set: u is a function of places, so
+    it sums to zero round a closed loop. Planted: the change on A instead of B (3/4 in R)."""
+    from cells.models.assembly_lineages_v2 import potential_change as pc
+
+    spec = parse_spec(with_change(carrier(d), [{"B@pool": u}, {}]))
+    capacity = spec.execution.place_capacity
+
+    def p_b(the_set):
+        ext = pc.external(spec.model.world, capacity, the_set)
+        forward = _rates_at(spec, {"A@pool": 1, "M@membrane": 1}, ext)[0][0]
+        reverse = _rates_at(spec, {"B@pool": 1, "M@membrane": 1}, ext)[1][0]
+        return forward / (forward + reverse)
+
+    assert p_b(spec.experiment.schedules[0].sets[0]) == pytest.approx(expected, rel=1e-12)
+    assert p_b(()) == pytest.approx(1 / (1 + math.exp(d)), rel=1e-12)  # the set {} restored
+    if d == 0.0:
+        assert p_b((("A@pool", u),)) == pytest.approx(3 / 4, rel=1e-12)  # caught: not 1/4
+    loop = carrier(steps=[step("ab", {"A": 1}, {"B": 1}, 1.0, phase="pool"),
+                          step("bc", {"B": 1}, {"C": 1}, 2.0, phase="pool"),
+                          step("ca", {"C": 1}, {"A": 1}, 0.5, phase="pool")])  # fmt: skip
+    loop["species"].append(species_v("C", {"c": 1}, solution=-0.3))
+    loop["phases"]["pool"]["species"].append({"id": "C", "kind": "finite"})
+    loop["founder"]["C@pool"] = 0
+    loop_spec = parse_spec(with_change(loop, [{"B@pool": u, "C@pool": -0.7}, {}]))
+    for the_set in (loop_spec.experiment.schedules[0].sets[0], ()):
+        ext = pc.external(loop_spec.model.world, loop_spec.execution.place_capacity, the_set)
+        affinity = 0.0
+        for r, (start, end) in enumerate((("A@pool", "B@pool"), ("B@pool", "C@pool"),
+                                          ("C@pool", "A@pool"))):  # fmt: skip
+            forward = _rates_at(loop_spec, {start: 1, "M@membrane": 1}, ext)[0][r]
+            reverse = _rates_at(loop_spec, {end: 1, "M@membrane": 1}, ext)[1][r]
+            affinity += math.log(forward) - math.log(reverse)
+        assert abs(affinity) <= 1e-12  # passive at every set

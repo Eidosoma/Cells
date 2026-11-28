@@ -22,6 +22,7 @@ from cells.models.assembly_lineages_v2 import (
     kernel,
     ledger,
     model,
+    records,
     regular_mixing,
     runner,
 )
@@ -149,3 +150,237 @@ def test_every_moiety_is_conserved_with_the_held_exchange_counted(pair):
     # Planted: the reservoir's supply ignored.
     weights = moieties(spec)["l"]
     assert not np.all(rows["place_count"] @ weights == (rows["place_count"] @ weights)[0])
+
+
+# ---------------------------------------- FR-60: the work at a scheduled change of a state's energy
+# Rows C1 and C2 of docs/STATE_ENERGY_WORK_DESIGN.md §7 (D430): one-carrier lanes of three worlds,
+# R (the request's: d = 0, k tau = 10), T (finite time: d = 0, 4 k tau = 1) and U (an unequal pair:
+# d = ln 2, relaxed), half the founders in each state, B raised by ln 3 at t1 and restored at t2;
+# and C2, a frozen world. All run as lanes of one program (runner.run_lanes). The seeds are fixed
+# here, before any run, and none is reused (the note's §12 lists the design's as spent): R 100,001
+# to 100,512, U 200,001 to 200,512, T 300,001 to 301,536, C2 400,001 to 400,008, and the plants'
+# 600,001 to 600,512 and 700,001 to 700,512.
+LN2, LN3 = math.log(2.0), math.log(3.0)
+WORLDS = {
+    "R": (0.0, 10.0, 10.0, 10.0, 512, 100_001),
+    "U": (LN2, 10.0, 10.0, 10.0, 512, 200_001),
+    "T": (0.0, 10.0, 0.25, 2.0, 1536, 300_001),
+}  # d, t1, tau, tail, lanes, first seed
+# Each world's pass bands at t1 and t2 (validation/assembly_lineages_v2/binomial_band.py at level
+# 1e-5, the note's §6 table), and the fail bands (1e-9) a plant must land outside.
+BANDS = {"R": ((206, 306), (86, 173)), "U": ((125, 219), (41, 110)), "T": ((682, 854), (444, 608))}
+FAIL = {"R": ((187, 325), (72, 190)), "U": ((108, 237), (30, 125)), "T": ((649, 887), (414, 641))}
+# The closed form (§7): p(B) at t1 and t2, from p_inf = 1/(1 + e^(d+u)) and the relaxation rate
+# k(1 + e^(d+u)) at k = 1/s; R and U are relaxed by t1 and t2, T relaxes for 4 k tau = 1 only.
+P_B = {"R": (0.5, 0.25), "U": (1 / 3, 1 / 7), "T": (0.5, 0.25 + 0.25 * math.exp(-1.0))}
+
+
+def carrier_lanes(name, *, lanes=None, seed=None, diagnostic_lane=None):
+    from tests.unit.test_assembly_lineages_v2_spec import carrier, change
+
+    d, t1, tau, tail, count, first = WORLDS[name]
+    out = []
+    for i in range(lanes or count):
+        w = carrier(d, founder=(1, 0) if i % 2 else (0, 1))
+        defn = definition(w, horizon=t1 + tau + tail, event_limit=10**6, molecules=64, chunk=32,
+                          row_every=10**6, seed=(seed or first) + i, trace=True,
+                          observations=(t1, t1 + tau))  # fmt: skip
+        defn["experiment"]["schedules"] = [change([{"B@pool": LN3}, {}], times=(t1, t1 + tau))]
+        if diagnostic_lane == i:
+            defn["experiment"]["diagnostic"] = True
+        out.append(parse_spec(defn))
+    return out
+
+
+def frozen_lanes():
+    """C2: A + E <-> B + E with the catalyst E absent, so both rates are exactly 0.0; three
+    carriers in A and two in B, B raised by ln 3 at 1 s and restored at 2 s."""
+    from tests.unit.test_assembly_lineages_v2_spec import carrier, change, species_v
+
+    out = []
+    for i in range(8):
+        w = carrier(steps=[{"id": "flip", "phase": "pool", "reactants": {"A": 1, "E": 1},
+                            "products": {"B": 1, "E": 1}, "law": "cells.reaction."
+                            "stochastic_mass_action@1", "forward_rate_per_s": 1.0}])  # fmt: skip
+        w["species"].append(species_v("E", {"e": 1}, solution=0.0))
+        w["phases"]["pool"]["species"].append({"id": "E", "kind": "finite"})
+        w["founder"].update({"A@pool": 3, "B@pool": 2, "E@pool": 0})
+        defn = definition(w, horizon=3.0, event_limit=10**6, molecules=64, chunk=32,
+                          row_every=10**6, seed=400_001 + i, trace=True)  # fmt: skip
+        defn["experiment"]["schedules"] = [change([{"B@pool": LN3}, {}], times=(1.0, 2.0))]
+        out.append(parse_spec(defn))
+    return out
+
+
+def in_b_at(run, t):
+    """B's count at t, replayed from the trace (the counts after every event at or before t)."""
+    world = run.spec.model.world
+    b, a = world.place_index("B@pool"), world.place_index("A@pool")
+    count = int(run.rows["place_count"][0, b])
+    for time, channel in zip(run.trace["event_time"], run.trace["event_channel"], strict=True):
+        if time > t:
+            break
+        count += 1 if channel > 0 else -1  # flip: A -> B forward, B -> A reverse
+    total = int(run.rows["place_count"][0, a]) + int(run.rows["place_count"][0, b])
+    assert 0 <= count <= total  # every carrier is in A or B
+    return count
+
+
+@pytest.fixture(scope="module")
+def carrier_runs():
+    """Every lane of R, U and T and C2's, in one call of one program (2,568 lanes)."""
+    specs = {name: carrier_lanes(name, diagnostic_lane=0 if name == "R" else None)
+             for name in WORLDS}  # fmt: skip
+    specs["C2"] = frozen_lanes()
+    flat = [s for name in (*WORLDS, "C2") for s in specs[name]]
+    runs = runner.run_lanes(flat)
+    out, k = {}, 0
+    for name in (*WORLDS, "C2"):
+        out[name] = runs[k : k + len(specs[name])]
+        k += len(specs[name])
+    return out
+
+
+def test_a_potential_change_books_its_work_at_the_held_counts(carrier_runs, tmp_path):
+    """C1: in every lane, both changes keep every count, the works are sum n du at the counts
+    replayed from the trace to the declared time (bitwise), F after less F before is W, the books
+    close, an observation at a change's time sees the state after it, and in R and T the net work
+    is the heat. Over the lanes, the counts in B at t1 and t2 lie in their exact pass bands. One
+    lane writes its bundle, with its diagnostic record, and reads it back."""
+    from validation.assembly_lineages_v2 import binomial_band
+
+    for name, runs in carrier_runs.items():
+        if name == "C2":
+            continue
+        d, t1, tau, *_ = WORLDS[name]
+        found = []
+        for run in runs:
+            run.check()
+            first, second = run.potential["changes"]
+            for record, t, (before, after) in ((first, t1, (0.0, LN3)),
+                                               (second, t1 + tau, (LN3, 0.0))):  # fmt: skip
+                n = in_b_at(run, t)
+                assert record["time_s"] == t and record["counts"] == {"B@pool": n}
+                expected = math.fsum([n * (after - before)]) + 0.0  # Σ n Δu, one place
+                assert record["work_kT"] == expected  # equal bits
+                assert abs(record["free_energy_after_kT"] - record["free_energy_before_kT"]
+                           - record["work_kT"]) <= 1e-12  # fmt: skip
+            found.append((first["counts"]["B@pool"], second["counts"]["B@pool"]))
+            kinds, times = run.rows["row_kind"], run.rows["row_time"]
+            observed = np.flatnonzero(kinds == runner.OBSERVED)
+            changes = np.flatnonzero(kinds == runner.POTENTIAL)
+            assert len(changes) == 2 and np.all(times[changes] == (t1, t1 + tau))
+            for c, o in zip(changes, observed, strict=True):  # each observation after its change
+                assert o == c + 1 and times[o] == times[c]
+                assert np.array_equal(run.rows["place_count"][o], run.rows["place_count"][c])
+                assert np.array_equal(run.rows["external_potential_kT"][o],
+                                      run.rows["external_potential_kT"][c])  # fmt: skip
+            assert run.rows["external_potential_kT"][changes[0]][1] == LN3
+            work = run.rows["schedule_work_kT"][-1, 0]
+            heat = run.rows["event_heat_kT"][-1]
+            if d == 0.0:  # R and T: F(n; 0) is the same in A and B, so net work is the heat
+                assert abs(work - heat) <= 1e-12
+        lanes = len(runs)
+        for k in range(2):  # the counts in B at each change, over the lanes
+            count = sum(f[k] for f in found)
+            assert binomial_band.band(lanes, P_B[name][k], 1e-5) == BANDS[name][k]
+            assert binomial_band.band(lanes, P_B[name][k], 1e-9) == FAIL[name][k]
+            lo, hi = BANDS[name][k]
+            assert lo <= count <= hi, (name, k, count)
+    lane = carrier_runs["R"][0]  # the diagnostic lane: its bundle, written and read back
+    records.write_run(tmp_path / "R0", lane)
+    _, run_json, arrays = records.read(tmp_path / "R0")
+    assert run_json["potential_changes"]["payer"] == "source:potential_change/0"
+    assert run_json["records"]["row_kind"]["legend"][str(runner.POTENTIAL)] == "potential_change"
+    assert np.array_equal(arrays["schedule_work_kT"], lane.rows["schedule_work_kT"])
+    assert (tmp_path / "R0" / "diagnostic.json").exists()
+
+
+def test_a_frozen_world_s_two_changes_book_opposite_works_and_no_heat(carrier_runs):
+    """C2: no event fires, the two works sum to 0.0 and Q is 0.0, in every lane."""
+    for run in carrier_runs["C2"]:
+        run.check()
+        first, second = run.potential["changes"]
+        assert first["work_kT"] == 2 * LN3 and second["work_kT"] == -2 * LN3
+        assert first["work_kT"] + second["work_kT"] == 0.0
+        assert len(run.trace["event_time"]) == 0 and run.rows["event_heat_kT"][-1] == 0.0
+        assert run.rows["schedule_work_kT"][-1, 0] == 0.0
+
+
+def test_the_potential_change_s_plants_are_caught(carrier_runs, monkeypatch):
+    """C1's plants (the note's §7), each judged on its own check: the remainder (with a second
+    fault in the heat), the wrong sign, the change on A, A lowered, only the work wrong, stale
+    rates, the change after the next event, and the crossing draw kept (its band's power)."""
+    from cells.models.assembly_lineages_v2 import potential_change as pc
+    from validation.assembly_lineages_v2 import binomial_band
+
+    runs = carrier_runs["R"]
+    lane = next(r for r in runs if r.potential["changes"][0]["counts"]["B@pool"] == 1)
+    rows = lane.rows
+    f, q, w = rows["free_energy_kT"], rows["event_heat_kT"], rows["schedule_work_kT"][:, 0]
+    tolerance = ledger.closure_tolerance(np.abs(q) + np.abs(w), 0.0, f, f[0])
+    assert np.all(np.abs(ledger.residual(q, w, f, f[0])) <= tolerance)  # the honest books
+    assert np.max(np.abs(ledger.residual(q, -w, f, f[0]))) >= 2 * LN3 - 1e-9  # the sign: 2 u n
+    hot = 1.01 * q  # a second fault, in the heat: the honest work is refused, unchanged
+    assert np.max(np.abs(ledger.residual(hot, w, f, f[0]))) > 1e-6
+    remainder = (f - f[0]) + hot  # the remainder: it always closes, and its work moves
+    assert np.all(np.abs(ledger.residual(hot, remainder, f, f[0])) <= 1e-9)
+    assert np.max(np.abs(remainder - w)) > 1e-6
+    # After the next event: the counts one event later than the declared time, in every lane
+    # whose next event moves the carrier; C1's replayed counts see it.
+    late = 0
+    for run in runs:
+        t1 = WORLDS["R"][1]
+        times = run.trace["event_time"]
+        k = int(np.searchsorted(times, t1, side="right"))
+        if k < len(times) and times[k] < WORLDS["R"][1] + WORLDS["R"][2]:
+            late += int(run.potential["changes"][0]["counts"]["B@pool"]
+                        != in_b_at(run, float(times[k])))  # fmt: skip
+    assert late > 100
+    # The crossing draw kept: T at t2 would hold 0.479 in B, which lands outside its fail band
+    # but with probability 7e-7 (the band's power, exact; the note's §6).
+    lo, hi = FAIL["T"][1]
+    assert 1.0 - binomial_band.outside(1536, 0.4789436409261814, lo, hi) < 1e-6
+    # Engine plants, on 512 lanes of R (and U) with their own seeds.
+    real_external, real_work = pc.external, pc.work
+
+    def on_a(world, capacity, the_set):  # Planted: the change acts on A instead of B, throughout
+        return real_external(world, capacity, tuple(("A@pool", u) for _, u in the_set))
+
+    def work_on_a(world, counts, before, after):
+        return real_work(world, counts, *(tuple(("A@pool", u) for _, u in s)
+                                          for s in (before, after)))  # fmt: skip
+
+    monkeypatch.setattr(pc, "external", on_a)
+    monkeypatch.setattr(pc, "work", work_on_a)
+    planted = runner.run_lanes(carrier_lanes("R", seed=600_001))
+    count = sum(r.potential["changes"][1]["counts"]["B@pool"] for r in planted)
+    assert not FAIL["R"][1][0] <= count <= FAIL["R"][1][1]  # caught: 3/4 in B at t2
+    monkeypatch.undo()
+
+    def lowered_set(the_set):
+        return tuple(("A@pool", -u) for _, u in the_set)
+
+    def lowered(world, counts, before, after):  # Planted: A lowered by u, not B raised: the same
+        return real_work(world, counts, lowered_set(before), lowered_set(after))  # trajectory
+
+    monkeypatch.setattr(pc, "external", lambda w_, c_, s_: real_external(w_, c_, lowered_set(s_)))
+    monkeypatch.setattr(pc, "work", lowered)
+    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    assert all(r.closure["holds"] for r in planted)  # the books close on it
+    wrong = sum(int(r.potential["changes"][0]["work_kT"] != math.fsum([in_b_at(r, 10.0) * LN3])
+                    + 0.0) for r in planted)  # fmt: skip
+    assert wrong == len(planted)  # caught in every lane by C1's per-lane work
+    monkeypatch.undo()
+
+    def founders_counts(world, counts, before, after):  # Planted: the founder's counts
+        return real_work(world, np.asarray([1, 0, 1][: len(counts)]), before, after)
+
+    monkeypatch.setattr(pc, "work", founders_counts)
+    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    assert any(not r.closure["holds"] for r in planted)  # caught by the ledger
+    monkeypatch.undo()
+    monkeypatch.setattr(runner, "_renewed", lambda changed, remade: changed)  # Planted: stale
+    planted = runner.run_lanes(carrier_lanes("R", seed=700_001))
+    refused = [r for r in planted if not r.closure["holds"]]
+    assert refused and all(r.closure["max_abs_residual_kT"] >= LN3 - 1e-9 for r in refused)

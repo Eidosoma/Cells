@@ -105,7 +105,7 @@ def lifted_to_floor(counts, membrane, quanta, floor):
     return out
 
 
-def deviations(spec, rng, states=STATES, max_count=MAX_COUNT):
+def deviations(spec, rng, states=STATES, max_count=MAX_COUNT, external=None):
     """ln a⁺(n) − ln a⁻(n') + ΔF − w for every step that can fire at `states` random states.
 
     The states are drawn within the world's own capacity (D263): at most min(max_count, molecule
@@ -115,9 +115,12 @@ def deviations(spec, rng, states=STATES, max_count=MAX_COUNT):
     membrane total passed its capacity (read from the clamped table before, skipped now).
 
     A bilayer world's states stand at or above its vesicle floor (lifted_to_floor): below it every
-    channel that changes the footprint is zero, so such a state pairs none of them."""
+    channel that changes the footprint is zero, so such a state pairs none of them.
+
+    external: FR-60's set in force ([P]), or None: the identity at that segment's arrays."""
     world = spec.model.world
-    structure, layout, tables = model.structure(spec), model.layout(spec), model.tables(spec)
+    structure = model.structure(spec)
+    layout, tables = model.layout(spec, external), model.tables(spec, external)
     terms = world.terms
     term_layouts = layout.terms
     R = structure.steps
@@ -346,22 +349,28 @@ def require_pairs(found, spec, what):
 _WORLD_REPORTS = {}
 
 
-def world_report(spec, *, states=STATES):
+def world_report(spec, *, states=STATES, external=None):
     """The identity on the world's own data (random states); refused (ConfigError) if it fails.
-    Computed once per world and capacities in a process (_WORLD_REPORTS)."""
+    Computed once per world and capacities in a process (_WORLD_REPORTS). With FR-60's set in force
+    (`external`, [P]), at that segment's arrays: the set joins the key, so one segment's report is
+    never served for another's."""
     from cells.models.assembly_lineages_v2.spec import world_id
 
     x = spec.execution
     key = (world_id(spec.model.world), x.molecule_capacity, x.place_capacity, x.step_capacity,
            states)  # fmt: skip
-    if key not in _WORLD_REPORTS:
+    if key not in _WORLD_REPORTS and external is None:
         _WORLD_REPORTS[key] = _world_report(spec, states)
+    if external is not None:
+        key += (tuple(float(u) for u in external),)
+        if key not in _WORLD_REPORTS:
+            _WORLD_REPORTS[key] = _world_report(spec, states, external)
     return copy.deepcopy(_WORLD_REPORTS[key])  # D263: never the kept object
 
 
-def _world_report(spec, states):
+def _world_report(spec, states, external=None):
     rng = np.random.default_rng(PROBE_SEED)
-    found = np.abs(deviations(spec, rng, states=states))
+    found = np.abs(deviations(spec, rng, states=states, external=external))
     require_pairs(found, spec, "this world's data")
     worst = float(np.max(found)) if found.size else 0.0
     if not worst <= ATOL:

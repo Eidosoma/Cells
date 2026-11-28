@@ -718,7 +718,7 @@ def parse_experiment(raw, world=None):
 
         schedules = division_rules.parse_schedules(raw["schedules"], world)
     horizon = finite_number(raw["time_horizon_s"], "experiment: time_horizon_s", positive=True)
-    return Experiment(
+    experiment = Experiment(
         time_horizon_s=horizon,
         event_limit=bounded_integer(raw["event_limit"], "experiment: event_limit", maximum=2**62),
         row_every_events=bounded_integer(
@@ -731,6 +731,11 @@ def parse_experiment(raw, world=None):
         diagnostic=_boolean(raw.get("diagnostic", False), "experiment: diagnostic"),
         tension_holds=_holds(raw["tension_holds"]) if "tension_holds" in raw else (),
     )
+    if any(s.kind == "potential_change" for s in experiment.schedules):  # FR-60: the horizon
+        from cells.models.assembly_lineages_v2 import potential_change
+
+        potential_change.cross_checks(experiment)
+    return experiment
 
 
 def _holds(raw):

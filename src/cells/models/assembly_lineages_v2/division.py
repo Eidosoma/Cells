@@ -30,6 +30,7 @@ whether or not it would lyse; its flag is recorded (a case the rulings do not st
 `split` is one vectorised host function, used by the run and by the partition probe alike.
 """
 
+import importlib
 import math
 from dataclasses import dataclass
 
@@ -95,7 +96,7 @@ class Schedule:
     its times: declared (times), or a Poisson process of rate `rate` (1/s) drawn per run."""
 
     index: int
-    kind: str  # "shear", "transfer", "replacement" (FR-20) or "withdrawal" (FR-35)
+    kind: str  # a name in SCHEDULE_KINDS
     k: int | None
     times: tuple | None
     rate: float | None
@@ -104,72 +105,151 @@ class Schedule:
     fresh: tuple | None = None  # a transfer's fresh pool, a replacement's pool or a withdrawal's
     # buffer (its counts in the withdrawn volume): one count per finite pool place
     fraction: float | None = None  # a withdrawal's fraction f, in (0, 1) (FR-35)
+    # FR-60: a potential change's sets, one per time, each ((place, u in k_BT), ...) in place order
+    sets: tuple | None = None
+
+
+@dataclass(frozen=True)
+class ScheduleKind:
+    """One kind of the experiment's schedules (D142; FR-60's design §4): its operator, the module
+    that parses and writes its declaration (`parse(entry, world)`, `to_dict(schedule)`), whether it
+    stands alone in time (cells.relations has no order between same-time events, so it shares no
+    declared time with another stop), and the execution modes whose runs apply it."""
+
+    name: str
+    operator: str
+    home: str
+    alone: bool
+    modes: tuple
+
+    def module(self):
+        return importlib.import_module(self.home)
+
+
+_FAMILY = "cells.models.assembly_lineages_v2"
+# The one table of schedule kinds. Each place that parses, writes or applies a stop asks it, so a
+# kind it does not hold is refused by name rather than taken for a shear (FR-60's design §4).
+SCHEDULE_KINDS = {
+    kind.name: kind
+    for kind in (
+        ScheduleKind("shear", SHEAR_FISSION, __name__, False, ("single_lineage", "population")),
+        ScheduleKind(
+            "transfer",
+            "cells.operator.serial_transfer@1",
+            f"{_FAMILY}.transfer",
+            False,
+            ("population",),
+        ),  # fmt: skip
+        ScheduleKind(
+            "replacement",
+            "cells.operator.pool_replacement@1",
+            f"{_FAMILY}.replacement",
+            True,
+            ("population",),
+        ),  # FR-20  # fmt: skip
+        ScheduleKind(
+            "withdrawal",
+            "cells.operator.pool_withdrawal@1",
+            f"{_FAMILY}.withdrawal",
+            True,
+            ("population",),
+        ),  # FR-35  # fmt: skip
+        ScheduleKind(
+            "potential_change",
+            "cells.operator.potential_change@1",
+            f"{_FAMILY}.potential_change",
+            True,
+            ("single_lineage", "population"),
+        ),  # FR-60  # fmt: skip
+    )
+}
+DECLARED_FORMS = (
+    "{index, kind: shear, k, times_s, ...}, "
+    "{index, kind: transfer, times_s, K_keep, fresh_pool}, "
+    "{index, kind: replacement, times_s, pool}, "
+    "{index, kind: withdrawal, times_s, fraction, buffer} or "
+    "{index, kind: potential_change, times_s, external_kT}"
+)
+
+
+def schedule_kind(name):
+    """The table's entry for a schedule kind; a kind it does not hold is refused by name."""
+    if name not in SCHEDULE_KINDS:
+        raise ConfigError(
+            f"experiment: no schedule kind {name!r} is applied by this family: the kinds are "
+            f"{', '.join(SCHEDULE_KINDS)}"
+        )
+    return SCHEDULE_KINDS[name]
+
+
+def parse(entry, world):
+    """A shear schedule (Schedule): the table's parser for the kind `shear`."""
+    critical = None if world.division is None else world.division["critical_stress_Pa"]
+    if world.division is None:
+        raise ConfigError("experiment: a shear schedule needs the world's division block")
+    timing = {"poisson_rate_per_s"} if "poisson_rate_per_s" in entry else {"times_s"}
+    keys = {"index", "kind", "k"} | timing | ({"stress_Pa"} if critical else set())
+    if set(entry) != keys:
+        raise ConfigError(
+            f"experiment: schedule keys are {sorted(keys)} (times_s or poisson_rate_per_s; a "
+            "stress exactly when the world declares a critical stress)"
+        )
+    index = bounded_integer(entry["index"], "experiment: schedule index", minimum=0,
+                            maximum=2**31 - 1)  # fmt: skip
+    k = bounded_integer(entry["k"], "experiment: schedule k", minimum=2, maximum=MAX_K)
+    times = rate = None
+    if "times_s" in entry:
+        times = entry["times_s"]
+        if type(times) is not list or not times:
+            raise ConfigError("experiment: a schedule's times_s is a non-empty list")
+        times = tuple(finite_number(t, "experiment: a schedule time", positive=True) for t in times)
+        if any(b <= a for a, b in zip(times, times[1:], strict=False)):
+            raise ConfigError("experiment: a schedule's times_s are strictly increasing")
+    else:
+        rate = finite_number(
+            entry["poisson_rate_per_s"], "experiment: poisson_rate_per_s", positive=True
+        )
+    stress = None
+    if critical:
+        stress = finite_number(entry["stress_Pa"], "experiment: schedule stress_Pa")
+    return Schedule(index, "shear", k, times, rate, stress)
+
+
+def to_dict(s):
+    """A shear schedule's declaration: the table's writer for the kind `shear`."""
+    entry = {"index": s.index, "kind": s.kind, "k": s.k}
+    if s.times is not None:
+        entry["times_s"] = list(s.times)
+    else:
+        entry["poisson_rate_per_s"] = s.rate
+    if s.stress is not None:
+        entry["stress_Pa"] = s.stress
+    return entry
 
 
 def parse_schedules(raw, world):
-    """The experiment's shear schedules (Schedule), by index."""
+    """The experiment's schedules (Schedule), by index, each by its kind's parser."""
     if type(raw) is not list or not raw:
         raise ConfigError("experiment: schedules is a non-empty list")
-    critical = None if world.division is None else world.division["critical_stress_Pa"]
     out, seen = [], set()
     for entry in raw:
-        if isinstance(entry, dict) and entry.get("kind") in ("transfer", "replacement",
-                                                             "withdrawal"):  # fmt: skip
-            from cells.models.assembly_lineages_v2 import replacement, transfer, withdrawal
-
-            module = {"transfer": transfer, "replacement": replacement,
-                      "withdrawal": withdrawal}[entry["kind"]]  # fmt: skip
-            schedule = module.parse(entry, world)
-            if schedule.index in seen:
-                raise ConfigError("experiment: schedule indices are unique")
-            seen.add(schedule.index)
-            out.append(schedule)
-            continue
-        if not isinstance(entry, dict) or entry.get("kind") != "shear":
-            raise ConfigError(
-                "experiment: a schedule is {index, kind: shear, k, times_s, ...}, "
-                "{index, kind: transfer, times_s, K_keep, fresh_pool}, "
-                "{index, kind: replacement, times_s, pool} or "
-                "{index, kind: withdrawal, times_s, fraction, buffer}"
-            )
-        if world.division is None:
-            raise ConfigError("experiment: a shear schedule needs the world's division block")
-        timing = {"poisson_rate_per_s"} if "poisson_rate_per_s" in entry else {"times_s"}
-        keys = {"index", "kind", "k"} | timing | ({"stress_Pa"} if critical else set())
-        if set(entry) != keys:
-            raise ConfigError(
-                f"experiment: schedule keys are {sorted(keys)} (times_s or poisson_rate_per_s; a "
-                "stress exactly when the world declares a critical stress)"
-            )
-        index = bounded_integer(entry["index"], "experiment: schedule index", minimum=0,
-                                maximum=2**31 - 1)  # fmt: skip
-        if index in seen:
+        if not isinstance(entry, dict) or entry.get("kind") not in SCHEDULE_KINDS:
+            raise ConfigError(f"experiment: a schedule is {DECLARED_FORMS}")
+        schedule = SCHEDULE_KINDS[entry["kind"]].module().parse(entry, world)
+        if schedule.index in seen:
             raise ConfigError("experiment: schedule indices are unique")
-        seen.add(index)
-        k = bounded_integer(entry["k"], "experiment: schedule k", minimum=2, maximum=MAX_K)
-        times = rate = None
-        if "times_s" in entry:
-            times = entry["times_s"]
-            if type(times) is not list or not times:
-                raise ConfigError("experiment: a schedule's times_s is a non-empty list")
-            times = tuple(
-                finite_number(t, "experiment: a schedule time", positive=True) for t in times
-            )
-            if any(b <= a for a, b in zip(times, times[1:], strict=False)):
-                raise ConfigError("experiment: a schedule's times_s are strictly increasing")
-        else:
-            rate = finite_number(
-                entry["poisson_rate_per_s"], "experiment: poisson_rate_per_s", positive=True
-            )
-        stress = None
-        if critical:
-            stress = finite_number(entry["stress_Pa"], "experiment: schedule stress_Pa")
-        out.append(Schedule(index, "shear", k, times, rate, stress))
+        seen.add(schedule.index)
+        out.append(schedule)
     out.sort(key=lambda s: s.index)
+    if any(s.kind == "potential_change" for s in out):  # FR-60: one schedule, nothing beside it
+        from cells.models.assembly_lineages_v2 import potential_change
+
+        potential_change.refuse_beside(out)
     # FR-20: a replacement never shares a declared time with another stop, since cells.relations
-    # has no order between same-time events (the lead's condition of 20 November).
+    # has no order between same-time events (the lead's condition of 20 November); FR-35: a
+    # withdrawal stands alone too. The table says which kinds stand alone.
     for s in out:
-        if s.kind not in ("replacement", "withdrawal"):  # FR-35: a withdrawal stands alone too
+        if not SCHEDULE_KINDS[s.kind].alone:
             continue
         for other in out:
             shared = set(s.times) & set(other.times or ()) if other is not s else set()
@@ -193,29 +273,8 @@ def parse_schedules(raw, world):
 
 
 def schedule_to_dict(schedules):
-    out = []
-    for s in schedules:
-        if s.kind == "transfer":
-            out.append({"index": s.index, "kind": s.kind, "times_s": list(s.times),
-                        "K_keep": s.keep, "fresh_pool": list(s.fresh)})  # fmt: skip
-            continue
-        if s.kind == "replacement":
-            out.append({"index": s.index, "kind": s.kind, "times_s": list(s.times),
-                        "pool": list(s.fresh)})  # fmt: skip
-            continue
-        if s.kind == "withdrawal":  # FR-35
-            out.append({"index": s.index, "kind": s.kind, "times_s": list(s.times),
-                        "fraction": s.fraction, "buffer": list(s.fresh)})  # fmt: skip
-            continue
-        entry = {"index": s.index, "kind": s.kind, "k": s.k}
-        if s.times is not None:
-            entry["times_s"] = list(s.times)
-        else:
-            entry["poisson_rate_per_s"] = s.rate
-        if s.stress is not None:
-            entry["stress_Pa"] = s.stress
-        out.append(entry)
-    return out
+    """The schedules' declarations, each by its kind's writer (the table)."""
+    return [SCHEDULE_KINDS[s.kind].module().to_dict(s) for s in schedules]
 
 
 def poisson_times(schedule, horizon, base_key):
