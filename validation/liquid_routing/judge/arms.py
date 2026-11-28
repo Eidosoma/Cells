@@ -79,8 +79,11 @@ def count_and_scale(world, arm, series, t, own=None):
 
 
 def tol_round(world, arm, series, t, S, own=None):
+    """e_round of a quantity at a row, with 8 u s for each event its path crosses (the reading note's J12, as the
+    lead ruled its scope: an exchange or one of arm 4's deliveries, each once; a row at an event's time is the
+    state before it). Worlds of arms 3, 5 and 6 declare no event, so this adds nothing there."""
     m, s = count_and_scale(world, arm, series, t, own)
-    return num.e_round(m, S, s)
+    return num.add(num.e_round(m, S, s), num.event_term(s, world.events_before(t)))
 
 
 def run_value(item, series, t):
@@ -129,7 +132,7 @@ def sum_doubles(item, names, t):
 
 def outputs_of(ctx, run):
     world = ctx.registry.worlds[run.world]
-    outs = world.outputs(run.step)
+    outs = world.outputs(run.step, run.step_lit)
     restart = run.restart_time()
     if restart is not None:
         rt = dec(restart)
@@ -267,7 +270,8 @@ def arm1(ctx):
             if H_def is None or heat is None:
                 ctx.add(entry.not_formed(heat_cause or "the reference's case is refused or absent"))
             else:
-                ctx.add(E.score_within(entry, heat, H_def, num.e_round(num.M_4, 1, s_F)))  # reading J01
+                # amendment 7, item 1 (reading J01): T4's class R is CRITERIA §3.4's formula, with no accuracy
+                ctx.add(E.score_within(entry, heat, H_def, num.e_round(num.M_4, 1, s_F)))
             entry = Entry(run.name, "H_face", "B", h)
             entry.detail["test"] = "T4, against D of its own levels"
             B_def, _acc = ref.case_value(run.world, run.step, "B_def") if ref else (None, None)
@@ -297,8 +301,12 @@ def _arm1_order(ctx, runs, readout, well, sign):
     errors, e_rounds = [], []
     for run in runs:
         item = ctx.usable(run)
-        if item is None or not item.completed or ref is None:
-            return entry.not_formed("a run of the ladder is not usable, or the reference is refused")
+        if item is None or not item.completed:
+            return entry.not_formed("a run of the ladder is not usable")
+        # amendment 7, item 17: T4's order rests on the run's own rows alone, so a refused reference leaves it formed;
+        # T2's order needs the reference's m*(h)
+        if well is not None and ref is None:
+            return entry.not_formed("the reference file is refused by C0 or absent (amendment 7, item 17)")
         h = dec(run.step)
         if well is not None:
             m_star, _ = ref.case_value(run.world, run.step, "m_star")
@@ -369,7 +377,8 @@ def arm2(ctx):
                     break
                 value = num.add(value, num.sub(numbers["sample"], numbers["supplied"]))
             N_x = world.N_x(sp, t)
-            tolerance = num.add(num.e_round(num.M_F, S, N_x), num.event_term(N_x) if before else ZERO)
+            # J12: 8 u N_x for each exchange the row's path crosses (the lead's ruling on its scope)
+            tolerance = num.add(num.e_round(num.M_F, S, N_x), num.event_term(N_x, world.events_before(t)))
             if value is None:
                 ctx.add(entry.not_formed(cause))
             else:
@@ -471,7 +480,8 @@ def _exchange_entries(ctx, item, world, event, numbers, raw_before, a, b, sp, PA
         n_a, n_b = num.scheme_step(levels[a], levels[b], world.volumes[a], world.volumes[b], PA, h)
         expected = n_a if well == a else n_b
         N_after = world.N_x(sp, t1)
-        tolerance = num.add(num.e_round(num.M_F, 1, N_after), num.event_term(N_after))
+        # J12: the step after the exchange crosses it, and every event before it
+        tolerance = num.add(num.e_round(num.M_F, 1, N_after), num.event_term(N_after, world.events_before(t1)))
         ctx.add(E.score_within(entry, value, expected, tolerance))
 
 
@@ -539,7 +549,8 @@ def _exact_heat_identity(ctx, item, world, exchanges, numbers, a, b, sp, outs):
             ctx.add(entry.not_formed(failed))
             continue
         s_F = world.s_F(t)
-        tolerance = num.add(num.e_round(num.M_F + 24, S, s_F), num.event_term(s_F) if crossed else ZERO)
+        # J12: 8 u s_F for each event the row's path crosses
+        tolerance = num.add(num.e_round(num.M_F + 24, S, s_F), num.event_term(s_F, world.events_before(t)))
         ctx.add(E.score_within(entry, heat, expected, tolerance))
 
 
@@ -570,7 +581,9 @@ def _stepped_series(ctx, arm, runs, series, formed=None):
     ref = ctx.ref(arm)
     if ref is None:
         return entry.not_formed("the reference file is refused by C0 or absent")
-    times = [t for t in world.compare_times() if all(num.multiple_of(t, r.step) for r in runs)]
+    # amendment 7, item 7: a step divides a compared time in exact arithmetic on the registered literals
+    compared = [(t, lit) for t, lit in world.compare_literals() if all(num.multiple_of(lit, r.step_lit) for r in runs)]
+    times = [t for t, _lit in compared]
     columns = []
     for run in runs:
         item = ctx.usable(run)
@@ -584,14 +597,17 @@ def _stepped_series(ctx, arm, runs, series, formed=None):
                 value, _ = run_value(item, series, t)
             column[t] = None if value is None else dec(value)
         columns.append(column)
-    reference, accuracy = {}, ZERO
+    reference, accuracies = {}, []
     t_last = max(times) if times else ZERO
     for t in times:
         got = ref.entry(runs[0].world, series, t)
         reference[t] = None if got is None else got[1]
-        if got is not None and t == t_last:
-            accuracy = got[2]  # reading J13: the accuracy at the last compared time, as its e_round (C5)
-    S_last = num.steps_on_grid(t_last, runs[-1].step) if times else 0
+        if got is not None:
+            accuracies.append(got[2])
+    # amendment 7, item 6 (it replaces reading J13): τ takes the smallest of the reference's accuracies over the
+    # compared times
+    accuracy = min(accuracies) if accuracies else ZERO
+    S_last = num.steps_on_grid(dict(compared)[t_last], runs[-1].step_lit) if times else 0  # amendment 7, item 7
     p = 1 if arm == 5 else 2
     e_round = _stepped_e_round(world, arm, series, t_last, S_last)
     return E.score_stepped(entry, p, columns[0], columns[1], columns[2], reference, accuracy, e_round)
@@ -601,12 +617,12 @@ def _stepped_e_round(world, arm, series, t_last, S_last):
     """Class S's e_round: the finest run's S at the last compared time (amendment 5, C5)."""
     if arm == 2:
         sp = world.crossing_species()[0]
-        crossed = any(dec(float(e["time_s"])) < t_last for e in world.exchanges())
+        crossed = world.events_before(t_last)  # J12: each event the last compared time's path crosses
         if series == "H_face":
             s = world.s_F(t_last)
-            return num.add(num.e_round(num.M_4, S_last, s), num.event_term(s) if crossed else ZERO)
+            return num.add(num.e_round(num.M_4, S_last, s), num.event_term(s, crossed))
         N_x = world.N_x(sp, t_last)
-        return num.add(num.e_round(num.M_F, S_last, N_x), num.event_term(N_x) if crossed else ZERO)
+        return num.add(num.e_round(num.M_F, S_last, N_x), num.event_term(N_x, crossed))
     return tol_round(world, arm, series, t_last, S_last)
 
 
@@ -637,13 +653,14 @@ def _stepped_event(ctx, runs, index, key):
         numbers = _exchange_numbers(got, sp) if isinstance(got, dict) else None
         value = numbers.get(key) if numbers else None
         columns.append({te: value})
-    S = num.steps_on_grid(te, runs[-1].step)
+    S = num.steps_on_grid(event["time_s"], runs[-1].step_lit)  # amendment 7, item 7: on the literals
+    earlier = world.events_before(te)  # J12: the events before it; sample and heat cross their own exchange too
     if key == "heat":
         s = world.s_F(te, own=event)
-        e_round = num.add(num.e_round(num.M_F + 24, S, s), num.event_term(s))  # C2; reading J14
+        e_round = num.add(num.e_round(num.M_F + 24, S, s), num.event_term(s, earlier + 1))  # C2; reading J14
     else:
         s = world.N_x(sp, te)  # C3
-        e_round = num.add(num.e_round(num.M_F, S, s), num.event_term(s) if key == "sample" else ZERO)
+        e_round = num.add(num.e_round(num.M_F, S, s), num.event_term(s, earlier + (1 if key == "sample" else 0)))
     return E.score_stepped(entry, 2, columns[0], columns[1], columns[2], {te: expected}, accuracy, e_round)
 
 
@@ -784,7 +801,10 @@ def _sums(ctx, item, world, arm, S, t):
         if value is None:
             ctx.add(entry.not_formed(cause))
             continue
-        ctx.add(E.score_within(entry, value, world.start_total(sp), num.e_round(m_amount, S, world.N_x(sp, t))))
+        N_x = world.N_x(sp, t)
+        # J12: 8 u N_x for each of arm 4's deliveries the row's path crosses
+        ctx.add(E.score_within(entry, value, world.start_total(sp),
+                               num.add(num.e_round(m_amount, S, N_x), num.event_term(N_x, world.events_before(t)))))
     sp = world.label_species()
     if sp:
         for i in holders:
@@ -795,7 +815,9 @@ def _sums(ctx, item, world, arm, S, t):
             if value is None or row is None:
                 ctx.add(entry.not_formed(cause or row_cause))
                 continue
-            ctx.add(E.score_within(entry, value, dec(row), num.e_round(num.m_q(world.H()), S, world.N_x(sp, t))))
+            N_x = world.N_x(sp, t)
+            ctx.add(E.score_within(entry, value, dec(row), num.add(num.e_round(num.m_q(world.H()), S, N_x),
+                                                                    num.event_term(N_x, world.events_before(t)))))
 
 
 def _energy_identity(ctx, item, world, S, t):
@@ -857,7 +879,8 @@ def _events(ctx, item, world, arm):
     sp = world.species[0]
     for index, event in enumerate(world.deliveries()):
         te = dec(float(event["time_s"]))
-        S = num.steps_on_grid(te, run.step)
+        S = num.steps_on_grid(event["time_s"], run.step_lit)  # amendment 7, item 7: on the literals
+        crossed = world.events_before(te) + 1  # J12: a portion's own numbers cross its delivery, and every earlier one
         got = events[index] if index < len(events) and isinstance(events[index], dict) else None
         expected = portions[index] if portions and index < len(portions) else None
         amount = (got or {}).get("amount")
@@ -891,7 +914,8 @@ def _events(ctx, item, world, arm):
                 m, s = num.m_n(H), world.V_end(event.get("to"))
             else:
                 m, s = num.m_n(H) + num.m_h(H, N), world.s_F(te, own=event)
-            ctx.add(E.score_within(entry, float(value), target, num.add(num.e_round(m, S, s), accuracy)))
+            ctx.add(E.score_within(entry, float(value), target,
+                                   num.add(num.e_round(m, S, s), num.event_term(s, crossed), accuracy)))
 
 
 def _uniform(ctx, item, world, outs):

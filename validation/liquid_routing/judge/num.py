@@ -7,6 +7,7 @@ at 100 digits, so the judge's own rounding sits far below every tolerance it com
 import math
 import struct
 from decimal import Decimal, Context, ROUND_HALF_EVEN, ROUND_CEILING, InvalidOperation
+from fractions import Fraction
 
 CTX = Context(prec=100, rounding=ROUND_HALF_EVEN, Emax=999999, Emin=-999999)
 
@@ -99,13 +100,38 @@ def is_plus_zero(value):
     return isinstance(value, float) and bits(value) == bits(0.0)
 
 
+def literal(value):
+    """A registered value as the decimal its literal writes (amendment 7, item 7): a number read from an inputs file
+    keeps its literal's text (``sjson.Lit``); an integer, a Decimal or a decimal string is itself; a bare double is
+    read by its shortest repr, which is the literal ``json.dumps`` and Python's source write for it."""
+    if isinstance(value, bool):
+        raise TypeError("a boolean is not a number")
+    text = getattr(value, "text", None)
+    if text is not None:
+        return Decimal(text)
+    if isinstance(value, Decimal):
+        return value
+    if isinstance(value, int):
+        return Decimal(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("non-finite")
+        return Decimal(repr(value))
+    if isinstance(value, str):
+        return Decimal(value)
+    raise TypeError("not a number: %s" % type(value).__name__)
+
+
 def steps_on_grid(t, h):
-    """S = t/h from the registered grid (CRITERIA.md §1), or None if t is no multiple of h (reading J19)."""
-    ratio = div(dec(t), dec(h))
-    nearest = ratio.to_integral_value(rounding=ROUND_HALF_EVEN)
-    if absd(sub(ratio, nearest)) <= mul(Decimal("1e-9"), max(ONE, absd(nearest))):
-        return int(nearest)
-    return None
+    """S = t/h from the registered grid (CRITERIA.md §1), or None where h does not divide t.
+
+    Amendment 7, item 7 (it replaces reading J19's 10⁻⁹ relative): h divides t where t/h is an integer in exact
+    arithmetic on the registered values, read as decimals (``literal``); S is that integer, and no tolerance enters.
+    The callers pass registered values only: S is never read from a table."""
+    ratio = Fraction(literal(t)) / Fraction(literal(h))
+    if ratio.denominator != 1:
+        return None
+    return int(ratio)
 
 
 def multiple_of(t, h):
@@ -140,9 +166,11 @@ def e_round(m, S, s):
     return mul(Decimal(m), Decimal(S + 1), U, s)
 
 
-def event_term(s):
-    """An event adds 8 u s, once (CRITERIA.md §1)."""
-    return mul(Decimal(8), U, s)
+def event_term(s, count=1):
+    """An event adds 8 u s, once (CRITERIA.md §1). The reading note's J12, as the lead ruled its scope: every event
+    in TABLE's sense, an exchange or one of arm 4's deliveries, adds 8 u s once to every quantity whose path crosses
+    it, so ``count`` is the number of events the quantity's path crosses."""
+    return mul(Decimal(8 * count), U, s)
 
 
 # --- Thermodynamics (LAWS.md §0, §1, §3; amendment 5 R9) -----------------------------------------

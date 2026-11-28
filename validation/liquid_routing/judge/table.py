@@ -4,10 +4,12 @@ One code path reads the format sample and the registered tables. In structure-on
 nesting and types and reads no number. In full mode it also matches rows to the registered outputs and
 classifies every fault by what follows from it (CRITERIA.md §4 as amendments 4 and 5 extend it):
 
-- **integrity** (the file cannot be read as one table: unreadable, a duplicate key, or a format sample's hash):
-  every run in the file is refused and nothing of it is judged (reading J03);
-- **sums** (its sha256 is missing from or departs from SHA256SUMS): every run in the file is refused, its
-  readouts judged and a fail standing (reading J03);
+- **integrity** (the file cannot be read as one table: unreadable, or its sha256 is a line of either of the lead's
+  notes of the format sample's): every run in the file is refused and nothing of it is judged (reading J03's
+  second part; amendment 7, items 3 and 9);
+- **sums** (its sha256 is missing from or departs from SHA256SUMS, or it holds a duplicate key): every run in the
+  file is refused, its readouts judged and a fail standing (reading J03's first part; amendment 7, item 2, under
+  which an entry that a repeated key reaches is formed from each of the key's occurrences);
 - **echo**: the run is not the registered one, so it is refused and nothing of it is judged;
 - **provenance**: the run is refused, its readouts are judged, and a fail stands;
 - **readout**: that readout is refused, and the rest of the run is judged;
@@ -146,7 +148,7 @@ def event_problems(event):
     return problems
 
 
-def top_problems(obj, expected_arm=None):
+def top_problems(obj, expected_arm=None, structure_only=False):
     problems = []
     if not isinstance(obj, dict):
         return [("", "the file is not an object")]
@@ -155,7 +157,12 @@ def top_problems(obj, expected_arm=None):
             problems.append((key, "missing"))
     if "kind" in obj and obj["kind"] != KIND:
         problems.append(("kind", "not %r" % KIND))
-    if "arm" in obj and not (is_int(obj["arm"]) and 0 <= obj["arm"] <= 7):
+    if structure_only:
+        # the reading note's G22: the sample's arm is a meaningless integer, and the structure-only parse reads no
+        # number, so J04's check of arm against the file's name is not part of it
+        if "arm" in obj and not is_int(obj["arm"]):
+            problems.append(("arm", "not an integer"))
+    elif "arm" in obj and not (is_int(obj["arm"]) and 0 <= obj["arm"] <= 7):
         problems.append(("arm", "not an integer 0 to 7"))
     elif expected_arm is not None and obj.get("arm") != expected_arm:
         problems.append(("arm", "not the file name's arm %d" % expected_arm))
@@ -177,18 +184,39 @@ class TableFile:
         self.name = name
         self.path = os.path.join(folder, name)
         self.loaded = sjson.load(self.path)
-        self.integrity = []      # nothing of the file is judged (reading J03)
-        self.sums = []           # every run refused, its readouts judged, a fail stands (reading J03)
-        self.top = []
+        self.integrity = []      # nothing of the file is judged (reading J03; amendment 7, item 3)
+        self.sums = []           # every run refused, its readouts judged, a fail stands (J03; amendment 7, item 2)
         self.flags = []
+        self.sites = {}          # amendment 7, item 2: each repeated key whose occurrences differ, and how many
+        self.choices = {}        # the occurrence each site takes in the combination being judged
+        self._resolved = None
 
     @property
     def label(self):
         return os.path.basename(os.path.normpath(self.folder)) + "/" + self.name
 
+    def set_choices(self, choices):
+        """Judge the combination of occurrences ``choices`` names (amendment 7, item 2)."""
+        self.choices = dict(choices or {})
+        self._resolved = None
+
     @property
     def obj(self):
-        return self.loaded.obj if isinstance(self.loaded.obj, dict) else {}
+        if not isinstance(self.loaded.obj, dict):
+            return {}
+        if not self.sites:
+            return self.loaded.obj
+        if self._resolved is None:
+            self._resolved = sjson.resolve_dups(self.loaded.obj, self.choices)
+        return self._resolved
+
+    @property
+    def top(self):
+        """TABLE §2's top level, read on the occurrence being judged (reading J04)."""
+        if self.loaded.obj is None:
+            return []
+        return top_problems(self.obj if isinstance(self.loaded.obj, dict) else self.loaded.obj,
+                            arm_of_name(self.name))
 
     def runs(self):
         runs = self.obj.get("runs")
@@ -237,7 +265,11 @@ def read_folder(folder, sample_hashes=()):
         if table.loaded.error:
             table.integrity.append("unreadable: %s" % table.loaded.error)
         elif table.loaded.dups:
-            table.integrity.append("duplicate keys at %s (amendment 5, C16)" % ", ".join(table.loaded.dups[:5]))
+            # amendment 7, item 2: refused as a table whose hash departs is (C16 refuses the file), every entry that
+            # can be formed from it judged, from each occurrence of a repeated key, a fail standing
+            table.sums.append("duplicate keys at %s (amendment 5, C16; amendment 7, item 2)"
+                              % ", ".join(table.loaded.dups[:5]))
+            table.sites = sjson.dup_sites(table.loaded.obj)
         if sums is None:
             table.flags.append(("SHA256SUMS", "absent: recorded and flagged, refuses nothing by itself"))
         elif table.loaded.sha256 is not None:
@@ -247,11 +279,11 @@ def read_folder(folder, sample_hashes=()):
             elif listed != table.loaded.sha256:
                 table.sums.append("its sha256 departs from the folder's SHA256SUMS (TABLE §1)")
         if table.loaded.sha256 in set(sample_hashes):
-            table.integrity.append("its sha256 is one of the format sample's (TABLE.md §4)")
+            # amendment 7, items 3 and 9: a line of either note; every run refused, nothing of it judged
+            table.integrity.append("its sha256 is a line of the lead's notes of the format sample (TABLE.md §4; "
+                                   "amendment 7, items 3 and 9)")
         for line in bad:
             table.flags.append(("SHA256SUMS", "malformed line %r" % line[:80]))
-        if table.loaded.obj is not None:
-            table.top = top_problems(table.loaded.obj, arm_of_name(name))
         files.append(table)
     return files
 
@@ -303,9 +335,11 @@ def structure_report(folders, sample_hashes_note=None):
                 if noted != table.loaded.sha256:
                     report["departures"].append({"file": label, "run": None, "key": "",
                                                  "what": "its sha256 is not the one the lead's note records"})
-            for key, what in table.top:
+            top = top_problems(table.obj, arm_of_name(table.name), structure_only=True) \
+                if table.loaded.obj is not None else []
+            for key, what in top:
                 report["departures"].append({"file": label, "run": None, "key": key, "what": what})
-            arm = table.obj.get("arm")
+            arm = arm_of_name(table.name)  # G22: the sample's own arm is a meaningless number
             for name, entry in sorted(table.runs().items()):
                 for key, what in _type_problems(entry, name):
                     report["departures"].append({"file": label, "run": name, "key": key, "what": what})
@@ -331,12 +365,14 @@ class Found:
         self.integrity = []       # nothing of it is judged
         self.echo = []            # nothing of it is judged
         self.provenance = []      # refused; readouts judged; a fail stands
+        self.pair_faults = []     # arm 7: the pair is refused, its digests compared, a fail standing (amendment 7, 8)
         self.flags = []           # (key, what)
         self.readout = {}         # (series, time index or None) → cause
         self.rows = {}            # registered output time (Decimal) → row index
         self.extra_rows = []
         self.t = []
         self.series = {}
+        self.occurrences = 0      # how many of the phase's files hold it in their runs (amendment 7, item 4)
 
     @property
     def present(self):
@@ -404,8 +440,10 @@ class Found:
         return list(zip(self.t, values))
 
 
-def collect(registry, files, phase_runs):
-    """Find each of the phase's registered runs across all of its tables (amendment 5, V3)."""
+def collect(registry, files, phase_runs, occurrence=None):
+    """Find each of the phase's registered runs across all of its tables (amendment 5, V3). A name found more than
+    once is refused with a provenance fault, and every entry under it is judged as that run (amendment 7, item 4):
+    ``occurrence`` names the one judged in this combination, and the others are judged in theirs."""
     found = {name: Found(registry.runs[name]) for name in phase_runs}
     unknown = []
     for table in files:
@@ -424,14 +462,17 @@ def collect(registry, files, phase_runs):
         in_missing = [t for t, kind, _ in item.places if kind == "missing"]
         if not in_runs:
             continue
-        table, entry = in_runs[0]
+        choice = (occurrence or {}).get(name, 0)
+        table, entry = in_runs[choice if 0 <= choice < len(in_runs) else 0]
         item.entry, item.file = entry, table
+        item.occurrences = len(in_runs)
         item.integrity.extend(table.integrity)
         item.provenance.extend(table.sums)
         for key, what in table.top:
             item.provenance.append("its table's top level: %s %s" % (key, what))  # reading J04
         if len(in_runs) > 1 or in_missing:
-            item.provenance.append("the name is found %d times in the phase's tables" % len(item.places))  # J05
+            item.provenance.append("the name is found %d times in the phase's tables (amendment 7, item 4)"
+                                   % len(item.places))
     return found, unknown
 
 

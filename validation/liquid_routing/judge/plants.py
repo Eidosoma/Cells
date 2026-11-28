@@ -2,9 +2,11 @@
 
 A plant's places (world, step, heat) come from the references' rows, so the rehearsal's invented plants run
 through the same code (amendment 5, D9). C0 checks, for the registered files, that every place CRITERIA §6.1
-names has a row (reading J31). A plant is:
-- **caught** when, at every place it is formed, every series it names fails its named check at some entry,
-  scored with the honest run's tolerance (§6.3; reading J32);
+names has a row (amendment 7, item 10, which takes reading J31): by plant, world, step and heat, a class-S plant's
+by world alone, P8 and P18 none; a retry's step is no plant place (item 10, readings J39 and J40). A plant is:
+- **caught** when, at every place its rows name, every series it names fails its named check at some entry,
+  scored with the honest run's tolerance (§6.3; the reading note's J32), and where §6.1 names a time (P1 and P10,
+  "at 8 s") at that time alone, which is their rows' ``time_s``;
 - **not caught** when it is formed and some named series passes at a place;
 - **unscorable** when an honest run it reads is refused, stopped or missing, or a named entry is not formed.
 """
@@ -41,25 +43,29 @@ SPEC = {
 
 
 def registered_places(registry):
-    """CRITERIA §6.1's places, as (plant, world, step or None, heat or None), for C0's coverage (reading J31)."""
+    """CRITERIA §6.1's places, as (plant, world, step or None, heat or None), for C0's coverage (amendment 7, item
+    10)."""
     def steps(world, heat):
         return [r.step for r in registry.ladder(registry_arm(registry, world), world, heat, with_retry=False)]
 
     def finest(world):
         return min(steps(world, None))
 
+    # amendment 7, item 10's table. A row names its heat where two heats share a world, P16's alone (amendment 6,
+    # item 3); P17's run is the exact one by amendment 6 item 4, and its row names none, so its place is matched by
+    # plant, world and step. P5 is at H1's finest step, as the table has it; P19 is one row for J1.
     places = []
     places += [("P1", w, 1.0, None) for w in ("F1", "F2")]
     places += [("P2", w, 1.0, None) for w in ("F1", "F3")]
     places += [("P3", w, 1.0, None) for w in ("F3", "F1")]
-    places += [("P4", "F1", 1.0, None), ("P5", "H1", None, None), ("P9", "G1", 1.0, None),
+    places += [("P4", "F1", 1.0, None), ("P5", "H1", finest("H1"), None), ("P9", "G1", 1.0, None),
                ("P10", "F1", 1.0, None), ("P11", "F1L", 8.0, None), ("P19", "J1", None, None)]
     places += [("P7", w, finest(w), None) for w in ("H2", "H3", "H4")]
     places += [("P14", "r4-mid", s, None) for s in steps("r4-mid", "exact")]
     places += [("P15", w, 0.25, None) for w in ("eq-lo", "eq-mid", "eq-hi")]
     places += [("P16", "eq-mid", s, "default") for s in steps("eq-mid", "default")]
     places += [("P16", "eq-mid", max(steps("eq-mid", "exact")), "exact")]
-    places += [("P17", "N-buffered", steps("N-buffered", "exact")[2], "exact")]
+    places += [("P17", "N-buffered", steps("N-buffered", "exact")[2], None)]
     return places
 
 
@@ -155,13 +161,23 @@ def _place(result, world, step, series, outcome, statistic=None, tolerance=None,
                           "tolerance": num.fmt(tolerance), "cause": cause})
 
 
+def step_literal(registry, world_name, step):
+    """The registered literal of a world's step (amendment 7, item 7), from the run that has it."""
+    for run in registry.runs.values():
+        if run.world == world_name and run.step is not None and run.step == step:
+            return run.step_lit
+    return None
+
+
 def _r_scan(ctx, result, arm, world_name, step, series, planted_at, partner_ref_world=None):
     """R: does the planted series exceed the honest tolerance at some entry? (§6.3)."""
     ref = ctx.ref(arm)
     world = ctx.registry.worlds[world_name]
+    h_lit = step_literal(ctx.registry, world_name, step)
     worst, worst_tol, failed, formed = None, None, False, 0
     for t, planted in sorted(planted_at.items()):
-        S = num.steps_on_grid(t, step)
+        t_lit = world.time_literal(t)  # amendment 7, item 7: S from the registered literals, never from a file
+        S = num.steps_on_grid(t_lit, h_lit) if t_lit is not None and h_lit is not None else None
         if S is None:
             continue
         if world.structural_zero(series, t == 0):
@@ -427,25 +443,37 @@ def _engine(ctx, result):
     item = ctx.found.get(run.name)
     if item is None or item.missing or item.integrity:
         raise _Unscorable("the run is missing or its file is not established")
-    if item.echo or item.provenance:
-        raise _Unscorable("the run is refused for another reason: %s" % "; ".join((item.echo + item.provenance)[:2]))
+    # the reading note's J16 (the lead's correction of 28 November): a departing echo leaves nothing of the run
+    # judged, so the plant is unscorable; a provenance fault is scored as it ran, a fail standing: one that completes
+    # is not caught, and so is one whose M1 or M2 fails; one stopped as named with M1 and M2 holding is unscorable,
+    # "refused for another reason" (CRITERIA §6.3)
+    if item.echo:
+        raise _Unscorable("its echo departs, so nothing of it is judged: %s" % "; ".join(item.echo[:2]))
     if item.entry.get("host_patch") is None:
         raise _Unscorable("its host_patch is null (amendment 4, item 7)")
+    faults = "; ".join(item.provenance[:2])
     if item.completed:
         _place(result, run.world, run.step, "stop", "missed", cause="it completes: not caught")
         return
     if not item.stopped:
         raise _Unscorable("refused with kind %r, not stopped by its check" % item.refusal_kind)
     message = item.refusal.get("message")
+    if not ctx.note.ledgers:
+        raise _Unscorable("the strings note names no ledger (it is refused), so M1 cannot be formed")
     holds, occurrences, cause = E.m1_parse(message, ctx.note.ledgers, need_energy=True)
     if not holds:
         _place(result, run.world, run.step, "M1", "missed", cause="M1 does not hold: %s" % cause)
         return
     world = registry.worlds[run.world]
     time_s = dec(float(item.refusal["time_s"]))
-    S = num.steps_on_grid(time_s, run.step)
+    # amendment 7, item 7: S is the registered grid's, at the registered output the stop row is (C7's 10⁻¹² s)
+    S = None
+    for steps, out in world.outputs(run.step, run.step_lit):
+        if num.absd(num.sub(out, time_s)) <= Decimal("1e-12"):
+            S, time_s = steps, out
+            break
     if S is None:
-        raise _Unscorable("the stop row is not on the step grid")
+        raise _Unscorable("the stop row is no registered output of its run")
     if plant == "P8 event":
         event = world.exchanges()[0]
         sp = world.crossing_species()[0]
@@ -453,6 +481,8 @@ def _engine(ctx, result):
         row, cause = item.value("n_%s_%s" % (sp, event["node"]), te)
         if row is None:
             raise _Unscorable("the row at the exchange's time is not formed: %s" % cause)
+        # CRITERIA §3.7: H_ev of the run's own row at the exchange's time (16 s), from that row's own amount, by
+        # LAWS §3's closed form; the plant's events are never read (under its patch the exchange books no heat)
         h_missing = num.exchange_heat(world.RT, dec(row), world.volumes[event["node"]], dec(float(event["fraction"])),
                                       dec(float((event.get("buffer_mM") or {}).get(sp, 0.0))))
         m = num.M_F + 24
@@ -461,24 +491,31 @@ def _engine(ctx, result):
         reported = ref.reported(run.name) if ref else None
         h_missing = None
         if isinstance(reported, dict):
-            times, values = reported.get("times_s"), reported.get("H_missing")
-            if isinstance(times, list) and isinstance(values, list):
-                for t, v in zip(times, values):
-                    if dec(float(t)) == time_s:
-                        h_missing = dec(v)
+            for t, v in zip(reported["times_s"], reported["H_missing"]):
+                if num.absd(num.sub(dec(float(t)), time_s)) <= Decimal("1e-12"):
+                    h_missing = dec(v)
         if h_missing is None:
             raise _Unscorable("the stop row is none of plants_reported's times (C12)")
         m = num.m_n(world.H()) + num.m_h(world.H(), world.N())
     entry = E.Entry(run.name, "M2", "M")
-    E.m2_holds(entry, occurrences, h_missing, num.e_round(m, S, world.s_F(time_s)))
+    s_F = world.s_F(time_s)
+    # J12, as the lead ruled its scope: the residual at the stop row spans every event to it, the exchange whose
+    # heat is missing included, and each adds 8 u s_F once
+    crossed = sum(1 for e in world.events if dec(float(e["time_s"])) <= time_s)
+    E.m2_holds(entry, occurrences, h_missing, num.add(num.e_round(m, S, s_F), num.event_term(s_F, crossed)))
     if entry.outcome == "not formed":
         raise _Unscorable(entry.cause)
-    _place(result, run.world, run.step, "M2", "caught" if entry.outcome == "pass" else "missed",
+    caught = entry.outcome == "pass"
+    if caught and item.provenance:
+        raise _Unscorable("stopped as named with M1 and M2 holding, and refused for another reason: %s" % faults)
+    _place(result, run.world, run.step, "M2", "caught" if caught else "missed",
            entry.statistic, entry.tolerance, cause="caught when its check stopped it and M1 and M2 hold")
 
 
 def _p18(ctx, result):
     """P18: every stop's message of FR-54's tables (arms 1 and 2) with its digits removed must fail M1."""
+    if not ctx.note.ledgers:
+        raise _Unscorable("the strings note names no ledger (it is refused), so M1 cannot be formed")
     formed = 0
     for name, item in sorted(ctx.found.items()):
         run = item.run

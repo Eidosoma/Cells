@@ -2,7 +2,7 @@
 the retry owed (amendment 5, V3 and L2) and the record.
 """
 
-from . import arms as A, arm7 as A7, entries as E, phase as P, plants as PL, readings
+from . import arms as A, arm7 as A7, entries as E, phase as P, plants as PL, readings, variants as V
 from .entries import Entry, PASS, FAIL, INCONCLUSIVE, NOT_FORMED, REPORTED
 
 INC = INCONCLUSIVE
@@ -26,6 +26,13 @@ def _stops_m1(ctx, results):
             continue
         need_energy = item.run.role in ("expected stop", "plant")
         entry = Entry(name, "M1", "M")
+        if not ctx.note.ledgers:
+            # amendment 7, item 2: a refused strings note that names no ledger leaves M1 with nothing to read; a
+            # fail must be the run's, so the entry is not formed
+            entry.not_formed("the strings note names no ledger (it is refused)")
+            m1[name] = entry
+            results.append(entry)
+            continue
         holds, _occ, cause = E.m1_parse(item.refusal.get("message"), ctx.note.ledgers, need_energy=need_energy)
         entry.done(PASS if holds else FAIL, cause)
         m1[name] = entry
@@ -34,11 +41,26 @@ def _stops_m1(ctx, results):
 
 
 def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), retry_owed=None,
-          not_judged=(), invented=False, phase1_lines=None, inputs_sha256=None):
-    """Judge one phase. ``retry_owed`` is None in a first pass and the owed names in the pass after the retry."""
+          not_judged=(), invented=False, phase1_lines=None, inputs_sha256=None, rehearsal_record=None):
+    """Judge one phase. ``retry_owed`` is None in a first pass and the owed names in the pass after the retry.
+
+    Amendment 7, items 2 and 4: where a file holds a repeated key whose occurrences differ, or a run's name is found
+    in more than one of the phase's files, every entry is formed from each occurrence, and from every combination of
+    the occurrences that reach one entry; a fail in any stands (``variants``)."""
     for name in (retry_owed or ()):
         registry.register_retry(name)
-    files, found, flags = P.build(registry, note, folders, phase, sample_hashes)
+    files = P.read_tables(folders, sample_hashes)
+    once = lambda choice: _judge_once(registry, refs, note, takeover_map, files, phase, retry_owed, not_judged,
+                                      invented, phase1_lines, inputs_sha256, rehearsal_record, choice)
+    return V.judge_every_combination(registry, files, note, takeover_map, phase, once)
+
+
+def _judge_once(registry, refs, note, takeover_map, files, phase, retry_owed, not_judged, invented, phase1_lines,
+                inputs_sha256, rehearsal_record, choice):
+    """One combination of occurrences: ``choice`` sets each file's, the note's and the map's repeated keys, and
+    which occurrence of a twice-found name is judged."""
+    V.apply(choice, files, note, takeover_map)
+    _files, found, flags = P.build(registry, note, None, phase, files=files, occurrence=choice.get("names"))
     ctx = A.Context(registry, refs, note, found, phase, retry_owed, invented=invented)
     arms_here = P.ARMS[phase]
     if 1 in arms_here:
@@ -49,11 +71,7 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
         if arm in arms_here:
             A.flows(ctx, arm)
     pair_state = A7.arm7(ctx, takeover_map) if 7 in arms_here else {}
-    not_judged = set(not_judged or ())
-    for entry in ctx.entries:
-        if "%s|%s|%s" % (entry.owner, entry.readout, entry.cls) in not_judged:
-            entry.superseded = True
-            entry.cause = "recorded and not judged: a bound the repeated rehearsal missed (V4)"
+    set_aside = _set_aside(ctx, not_judged, rehearsal_record)
     m1 = _stops_m1(ctx, ctx.entries)
     # D, on every run of role judged (CRITERIA §3.7)
     for name, item in found.items():
@@ -65,16 +83,17 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
             ctx.add(Entry(name, "completes", "D").done(FAIL, "the engine's own check stopped a judged run (§3.7)"))
     final_s = {}
     for entry in ctx.entries:
-        if entry.cls == "S" and not entry.superseded:
+        if entry.cls == "S" and not entry.excluded:
             world = registry.runs[entry.owner].world if entry.owner in registry.runs else None
             final_s[(world, entry.readout)] = entry
     plant_results = PL.score_all(ctx, final_s, arms=arms_here)
     runs = _run_verdicts(ctx, pair_state)
     arm_verdicts = _arm_verdicts(ctx, runs, arms_here)
-    if not_judged and "6" in arm_verdicts:
+    if set_aside and "6" in arm_verdicts:
+        # amendment 7, item 11: only where an entry is set aside on a confirmed citation of a recorded miss
         arm_verdicts["6"]["verdict"] = worst(arm_verdicts["6"]["verdict"], INC)
         arm_verdicts["6"]["causes"].append("entries resting on a bound the repeated rehearsal missed are recorded "
-                                           "and not judged (V4)")
+                                           "and not judged (V4; amendment 7, item 11)")
     owed = _retry_owed(ctx, phase) if retry_owed is None else []
     candidates = registry.retry_candidates()
     provisional = any(candidates.get(n, (None,))[0] in (1, 2) for n in owed)  # FR-54 waits for its retry
@@ -90,7 +109,7 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
         "takeover_map_sha256": takeover_map.sha256 if takeover_map is not None else None,
         "references": {str(arm): {"sha256": ref.sha256, "c0": "pass" if ref.ok else "refused",
                                   "faults": ref.faults[:20]} for arm, ref in sorted(refs.items())},
-        "tables": {t.label: {"sha256": t.loaded.sha256, "integrity": t.integrity,
+        "tables": {t.label: {"sha256": t.loaded.sha256, "integrity": t.integrity, "refused_judged": t.sums,
                              "top": ["%s %s" % kv for kv in t.top]} for t in files},
         "requests": requests,
         "arms": arm_verdicts,
@@ -105,11 +124,51 @@ def judge(registry, refs, note, takeover_map, folders, phase, sample_hashes=(), 
     return record
 
 
+def _set_aside(ctx, citations, rehearsal_record):
+    """Amendment 7, item 11: an arm 6 entry that cites its miss, the repeated rehearsal's recorded miss with the
+    entry's own readout and class, is recorded and not judged. An entry with no such citation, or whose cited miss
+    the rehearsal's record does not hold, or whose readout or class is not its miss's, is judged like any other; a
+    name that is no arm 6 entry is recorded and changes nothing. With no rehearsal record given, no citation can be
+    confirmed, so nothing is set aside (the strict fill)."""
+    if not citations:
+        return []
+    misses = set()
+    for entry in (rehearsal_record or {}).get("entries") or []:
+        if isinstance(entry, dict) and entry.get("verdict") == FAIL:
+            misses.add((entry.get("run"), entry.get("readout"), entry.get("class")))
+    keyed = {}
+    for entry in ctx.entries:
+        keyed.setdefault((entry.owner, entry.readout, entry.cls), []).append(entry)
+    aside = []
+    for cited, rests_on in citations:
+        run = ctx.registry.runs.get(cited[0])
+        name = "|".join(cited)
+        if run is None or run.arm != 6 or cited not in keyed:
+            what = "the phase-2 note names %s, which is no arm 6 entry: recorded, and it changes nothing" % name
+        elif tuple(cited[1:]) != tuple(rests_on[1:]):
+            what = "%s cites %s, whose readout or class is not its own: judged like any other" % (name, "|".join(rests_on))
+        elif rehearsal_record is None:
+            what = "%s cites %s, and no rehearsal record is given to confirm it: judged like any other" % (
+                name, "|".join(rests_on))
+        elif tuple(rests_on) not in misses:
+            what = "%s cites %s, which the rehearsal's record does not hold as a miss: judged like any other" % (
+                name, "|".join(rests_on))
+        else:
+            for entry in keyed[cited]:
+                entry.set_aside = True
+                entry.cause = ("recorded and not judged: it rests on %s, a bound the repeated rehearsal missed (V4; "
+                               "amendment 7, item 11)" % "|".join(rests_on))
+                aside.append(entry)
+            continue
+        ctx.flags.append({"file": "phase2_not_judged.json", "run": cited[0], "key": "", "what": what})
+    return aside
+
+
 def _run_verdicts(ctx, pair_state):
     registry = ctx.registry
     owned = {}
     for entry in ctx.entries:
-        if entry.superseded:
+        if entry.excluded:
             continue
         owners = [entry.owner]
         run = registry.runs.get(entry.owner)
@@ -149,7 +208,8 @@ def _run_verdicts(ctx, pair_state):
                       "refusal_kind": item.refusal_kind if item.present else None,
                       "stopped": bool(item.present and item.stopped), "causes": causes,
                       "message": item.refusal.get("message") if item.present and item.refusal else None,
-                      "entries": {o: outcomes.count(o) for o in sorted(set(outcomes))}}
+                      "entries": {o: outcomes.count(o) for o in sorted(set(outcomes))},
+                      "occurrences": item.occurrences}
     return runs
 
 
@@ -159,8 +219,14 @@ def _arm_verdicts(ctx, runs, arms_here):
     for arm in arms_here:
         names = [n for n, r in runs.items() if r["arm"] == arm]
         verdicts, causes = [], []
-        formed = [e for e in ctx.entries if not e.superseded and e.outcome in (PASS, FAIL, INC)
+        formed = [e for e in ctx.entries if not e.excluded and e.outcome in (PASS, FAIL, INC)
                   and registry.runs.get(e.owner) is not None and registry.runs[e.owner].arm == arm]
+        if arm != 7 and ctx.ref(arm) is None:
+            # amendment 7, item 17: the entries that need the refused reference are not judged, every other is, and
+            # the arm, and its request's line, are then at best inconclusive
+            verdicts.append(INC)
+            causes.append("its reference is refused by C0 or absent: the entries that need it are not judged "
+                          "(amendment 7, item 17)")
         for name in names:
             info, item = runs[name], ctx.found[name]
             role = info["role"]
@@ -294,7 +360,7 @@ def _stopped_line(ctx, m1):
             verdicts.append(INC)
             causes.append("%s did not stop as expected (R10)" % name)
         elif name not in m1 or m1[name].outcome != PASS:
-            verdicts.append(FAIL if name in m1 else INC)
+            verdicts.append(FAIL if name in m1 and m1[name].outcome == FAIL else INC)  # an unformed M1 is no fail
     return {"verdict": worst(*verdicts) if verdicts else PASS, "causes": causes}
 
 
@@ -305,7 +371,7 @@ def _retry_owed(ctx, phase):
     arms = {0: (1, 2, 5, 6), 1: (1, 2, 5), 2: (6,)}[phase]
     owed = set()
     for entry in ctx.entries:
-        if entry.superseded or not entry.by_order or entry.outcome != INC:
+        if entry.excluded or not entry.by_order or entry.outcome != INC:
             continue
         run = registry.runs.get(entry.owner)
         if run is None or run.arm not in arms or run.retry:

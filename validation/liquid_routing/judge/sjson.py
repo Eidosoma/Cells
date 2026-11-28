@@ -9,30 +9,59 @@
 import hashlib
 import json
 import math
+import struct
 
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
 class Obj(dict):
-    """A JSON object that remembers the keys it saw twice."""
+    """A JSON object that remembers the keys it saw twice, and every occurrence of each (amendment 7, item 2: an
+    entry that a repeated key reaches is formed from each of the key's occurrences). Its own value of such a key is
+    the last occurrence, as a plain reading gives it."""
 
-    __slots__ = ("dups",)
+    __slots__ = ("dups", "alts")
 
 
 def _pairs_hook(pairs):
     obj = Obj()
     dups = []
+    alts = {}
     for key, value in pairs:
         if key in obj:
             dups.append(key)
+            alts.setdefault(key, [obj[key]]).append(value)
         obj[key] = value
     obj.dups = dups
+    obj.alts = alts
     return obj
+
+
+class Lit(float):
+    """A JSON number read from an inputs file, with its literal's text (amendment 7, item 7: S and "divides" are
+    formed in exact arithmetic on the registered literals, read as decimals). It is the double everywhere else."""
+
+    def __new__(cls, text):
+        obj = float.__new__(cls, text)
+        obj.text = text if isinstance(text, str) else repr(float(text))
+        return obj
+
+    @classmethod
+    def of_decimal(cls, value):
+        """A value given exactly as a decimal, such as a retry's step (amendment 4 item 2's fractions)."""
+        obj = float.__new__(cls, str(value))
+        obj.text = str(value)
+        return obj
 
 
 def _parse_int(text):
     if text == "-0":
         return -0.0
+    return int(text)
+
+
+def _parse_lit_int(text):
+    if text == "-0":
+        return Lit("-0")
     return int(text)
 
 
@@ -52,23 +81,98 @@ class Loaded:
         return self.error is None and not self.dups
 
 
-def loads(raw):
+def loads(raw, literals=False):
     text = raw.decode("utf-8")
-    obj = json.loads(text, object_pairs_hook=_pairs_hook, parse_int=_parse_int)
+    if literals:
+        obj = json.loads(text, object_pairs_hook=_pairs_hook, parse_int=_parse_lit_int, parse_float=Lit)
+    else:
+        obj = json.loads(text, object_pairs_hook=_pairs_hook, parse_int=_parse_int)
     return obj, list(find_dups(obj, ""))
 
 
-def load(path):
+def load(path, literals=False):
+    """A file read strictly. ``literals`` keeps each non-integer number's literal text (an inputs file)."""
     try:
         with open(path, "rb") as handle:
             raw = handle.read()
     except OSError as exc:
         return Loaded(path, None, None, [], error="cannot read: %s" % exc.__class__.__name__)
     try:
-        obj, dups = loads(raw)
+        obj, dups = loads(raw, literals=literals)
     except (ValueError, UnicodeDecodeError) as exc:
         return Loaded(path, raw, None, [], error="not JSON: %s" % exc)
     return Loaded(path, raw, obj, dups)
+
+
+# --- every occurrence of a repeated key (amendment 7, item 2) ------------------------------------------------------
+
+
+def _key(node):
+    """A comparable form of a JSON value: bits for doubles, every occurrence of a repeated key."""
+    if isinstance(node, dict):
+        alts = getattr(node, "alts", None) or {}
+        return ("d", tuple(sorted((k, tuple(_key(a) for a in alts[k]) if k in alts else _key(v))
+                                  for k, v in node.items())))
+    if isinstance(node, list):
+        return ("l", tuple(_key(v) for v in node))
+    if isinstance(node, bool):
+        return ("b", node)
+    if isinstance(node, float):
+        return ("f", struct.pack(">d", node))
+    if isinstance(node, int):
+        return ("i", node)
+    return ("o", node)
+
+
+def _distinct(values):
+    out, seen = [], []
+    for value in values:
+        key = _key(value)
+        if key not in seen:
+            seen.append(key)
+            out.append(value)
+    return out
+
+
+def dup_sites(node, path=""):
+    """{pointer: number of distinct occurrences} for every repeated key whose occurrences differ, at any depth and in
+    every occurrence (amendment 7, item 2). A key repeated with equal values has one occurrence to form from."""
+    sites = {}
+    if isinstance(node, dict):
+        alts = getattr(node, "alts", None) or {}
+        for key, value in node.items():
+            sub = path + "/" + escape(key)
+            values = _distinct(alts[key]) if key in alts else [value]
+            if len(values) > 1:
+                sites[sub] = len(values)
+            for item in values:
+                for pointer, count in dup_sites(item, sub).items():
+                    sites[pointer] = max(sites.get(pointer, 0), count)
+    elif isinstance(node, list):
+        for index, item in enumerate(node):
+            for pointer, count in dup_sites(item, "%s/%d" % (path, index)).items():
+                sites[pointer] = max(sites.get(pointer, 0), count)
+    return sites
+
+
+def resolve_dups(node, choices, path=""):
+    """A plain copy of ``node`` with each repeated key taking the occurrence ``choices`` names (an index into its
+    distinct occurrences); a site that ``choices`` does not name takes its last occurrence, as a plain reading does."""
+    if isinstance(node, dict):
+        alts = getattr(node, "alts", None) or {}
+        out = {}
+        for key, value in node.items():
+            sub = path + "/" + escape(key)
+            if key in alts:
+                values = _distinct(alts[key])
+                last = [i for i, v in enumerate(values) if _key(v) == _key(alts[key][-1])][0]
+                index = choices.get(sub, last)
+                value = values[index if 0 <= index < len(values) else last]
+            out[key] = resolve_dups(value, choices, sub)
+        return out
+    if isinstance(node, list):
+        return [resolve_dups(item, choices, "%s/%d" % (path, index)) for index, item in enumerate(node)]
+    return node
 
 
 def find_dups(node, path):

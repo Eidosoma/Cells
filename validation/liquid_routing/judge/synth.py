@@ -521,7 +521,9 @@ def build(directory):
                                refusal={"kind": "check", "message": stop_message("%.6e" % missing, "1.0e-10"),
                                         "time_s": stop_t})
             table[name] = entry
-            reported.append({"run": "P8 event", "H_missing": s(hev)})
+            # plants_reported in its published form (the reading note's J27)
+            reported.append({"plant": "P8", "run": name, "world": run["world"], "step_s": h, "times_s": [stop_t],
+                             "H_missing": [s(hev)]})
             continue
         t, rows, events, _, _ = arm2_engine(block, run["heat"], h)
         table[name] = base_entry(run, block, t, rows, events)
@@ -564,7 +566,8 @@ def build(directory):
     table[run["name"]] = base_entry(run, worlds["inv-F1"], [0.0], {k: [0.0] for k in ("V_K",)}, status="refused",
                                     refusal={"kind": "check", "message": stop_message(
                                         "%.6e" % float(f1_values[dec(2.0)]["H_tot"]), "1.0e-10"), "time_s": 2.0})
-    reported.append({"run": "P8 flow", "H_missing": [s(f1_values[dec(2.0)]["H_tot"])], "times_s": [2.0]})
+    reported.append({"plant": "P8", "run": run["name"], "world": run["world"], "step_s": run["step"]["s"],
+                     "times_s": [2.0], "H_missing": [s(f1_values[dec(2.0)]["H_tot"])]})
     f1 = flow_reference(worlds["inv-F1"], [ZERO] + [dec(t) for t in worlds["inv-F1"]["outputs_s"]])
     times1 = sorted(f1)
     nA0 = f1[ZERO]["n_T_A"]

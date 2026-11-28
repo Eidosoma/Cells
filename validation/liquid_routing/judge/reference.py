@@ -154,9 +154,9 @@ class Reference:
             return None, None
 
     def exchange(self, world):
+        """Arm 2's event block in its published form alone, one object a world (the reading note's J29, the lead's
+        ruling; confirmed by structure at step 7)."""
         block = (self.obj.get("events") or {}).get(world)
-        if isinstance(block, list):
-            return block[0] if len(block) == 1 and isinstance(block[0], dict) else None
         return block if isinstance(block, dict) else None
 
     def portions(self, world):
@@ -184,15 +184,11 @@ class Reference:
             return None
 
     def reported(self, run_name):
-        """plants_reported's entry for an engine plant (amendment 1 item 2, amendment 5 C12; reading J27)."""
-        from .world import strip
+        """plants_reported's entry for an engine plant (amendment 1 item 2, amendment 5 C12), in its published form
+        alone (the reading note's J27, the lead's ruling): a list of objects, one an engine plant, named by its run."""
         block = self.obj.get("plants_reported")
-        items = block if isinstance(block, list) else (list(block.values()) if isinstance(block, dict) else [])
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            names = {strip(str(item.get(k))) for k in ("run", "plant") if item.get(k) is not None}
-            if strip(run_name) in names:
+        for item in (block if isinstance(block, list) else []):
+            if isinstance(item, dict) and item.get("run") == run_name and not _reported_problems(item):
                 return item
         return None
 
@@ -205,6 +201,26 @@ def _decimal(value):
         return dec(value) if isinstance(value, str) else None
     except (ValueError, TypeError):
         return None
+
+
+REPORTED_KEYS = ("H_missing", "plant", "run", "step_s", "times_s", "world")
+
+
+def _reported_problems(item):
+    """The published form of a ``plants_reported`` entry (J27: keys, nesting and types, confirmed at step 7)."""
+    if not isinstance(item, dict) or sorted(item) != sorted(REPORTED_KEYS):
+        return ["an entry's keys are not %s" % (REPORTED_KEYS,)]
+    problems = []
+    if not (isinstance(item["plant"], str) and isinstance(item["run"], str) and isinstance(item["world"], str)):
+        problems.append("plant, run and world are not strings")
+    if not sjson.is_finite_number(item["step_s"]):
+        problems.append("step_s is not a number")
+    times, values = item["times_s"], item["H_missing"]
+    if not (isinstance(times, list) and times and all(sjson.is_finite_number(t) for t in times)):
+        problems.append("times_s is not a list of numbers")
+    elif not (isinstance(values, list) and len(values) == len(times) and all(_decimal(v) is not None for v in values)):
+        problems.append("H_missing is not a list of decimal strings beside times_s")
+    return problems
 
 
 def c0_file(registry, ref, inputs_sha256, plant_places=None):
@@ -225,7 +241,7 @@ def c0_file(registry, ref, inputs_sha256, plant_places=None):
     ref.note(label + ": inputs_sha256", obj.get("inputs_sha256") == inputs_sha256)
     constants = obj.get("constants") if isinstance(obj.get("constants"), dict) else {}
     ref.note(label + ": constants", _decimal(constants.get("N_A")) == dec(num.N_A_LITERAL)
-             and _decimal(constants.get("k_B")) == dec(num.K_B_LITERAL))  # reading J28: by value
+             and _decimal(constants.get("k_B")) == dec(num.K_B_LITERAL))  # J28 (the lead's ruling): exact decimal
     provenance = obj.get("provenance") if isinstance(obj.get("provenance"), dict) else {}
     ref.note(label + ": provenance", isinstance(provenance.get("revision"), str)
              and provenance.get("sha256_of_this_file_excluded") is True)
@@ -238,8 +254,26 @@ def c0_file(registry, ref, inputs_sha256, plant_places=None):
     if arm in (0, 1):
         _c0_cases(registry, ref, label, arm)
     _c0_events(registry, ref, label, arm)
+    _c0_reported(registry, ref, label, arm)
     _c0_plants(registry, ref, label, arm, plant_places)
     return ref
+
+
+def _c0_reported(registry, ref, label, arm):
+    """plants_reported in its published form (the reading note's J27): an entry for each engine plant of the file's
+    arm (each one for the invented file), by its run's name."""
+    block = ref.obj.get("plants_reported")
+    problems = []
+    if not isinstance(block, list):
+        problems.append("plants_reported is not a list")
+        block = []
+    for item in block:
+        problems.extend(_reported_problems(item))
+    names = [item.get("run") for item in block if isinstance(item, dict)]
+    for run in registry.runs.values():
+        if run.role == "plant" and (arm == 0 or run.arm == arm) and names.count(run.name) != 1:
+            problems.append("no single entry for %s" % run.name)
+    ref.note(label + ": plants_reported in its published form", not problems, "; ".join(problems[:3]))
 
 
 def _c0_world(registry, ref, label, world_name, arm):
@@ -304,7 +338,7 @@ def arm1_steps(registry, world_name):
         ladder = registry.ladder(1, world_name, heat, with_retry=False)
         if len(ladder) >= 4:
             steps.update(r.step for r in ladder)
-            steps.add(ladder[-1].step / 2.0)
+            steps.add(float(num.div(ladder[-1].step_lit, num.TWO)))  # amendment 7, item 7: the exact half
         else:
             steps.update(r.step for r in ladder)
     return sorted(steps, reverse=True)
@@ -356,10 +390,11 @@ def _c0_events(registry, ref, label, arm):
         world = registry.worlds[world_name]
         world_arm = arm if arm else arm_of_world(registry, world_name)
         if world.exchanges() and world_arm == 2:
+            # the reading note's J29: the published form alone, one object a world with an exchange
             block = events.get(world_name)
-            blocks = block if isinstance(block, list) else [block]
+            blocks = [block]
             name = "%s: events %s" % (label, world_name)
-            ok = len(blocks) == len(world.exchanges()) and all(isinstance(b, dict) for b in blocks)
+            ok = isinstance(block, dict) and len(world.exchanges()) == 1
             if not ref.note(name + " present", ok):
                 continue
             for block, event in zip(blocks, world.exchanges()):
@@ -470,4 +505,4 @@ def _c0_plants(registry, ref, label, arm, plant_places):
             if not rows:
                 absent.append("%s %s %r%s" % (plant, world, step, "" if heat is None else " " + heat))
         ref.note(label + ": every plant place CRITERIA §6.1 names has a row", not absent,
-                 "absent %s (reading J31)" % absent[:6])
+                 "absent %s (amendment 7, item 10)" % absent[:6])

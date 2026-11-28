@@ -95,18 +95,56 @@ def unit_checks():
              "faces_pL_per_s": [["A", "B", {"T": 0.25}]], "events": [], "volumes_pL": {"A": 4.0}, "end_s": 16.0}
     echo = {"links_pL_per_s": [["A", "K", [[0, 0.5]]], ["I", "A", [[0.0, 0.5]]]],
             "faces_pL_per_s": [["B", "A", {"T": 0.25}]], "events": None, "volumes_pL": {"A": 4.0 * (1 + 1e-13)},
-            "end_s": 16, "outputs_s": "ignored"}
+            "end_s": 16}
     check("R1: links as a set, a face either way, 4 = 4.0, null = [] for events, 10⁻¹² relative",
           P.echo_departures(world, echo) == [], P.echo_departures(world, echo))
     check("R1: a number off by 10⁻¹⁰ relative departs",
           P.echo_departures(world, dict(echo, volumes_pL={"A": 4.0 * (1 + 1e-10)})) != [])
     check("R1 and J06: an extra key departs", P.echo_departures(world, dict(echo, extra=1)) != [])
+    check("amendment 7, item 5: an echo that carries outputs_s or compare_s departs",
+          P.echo_departures(world, dict(echo, outputs_s=[1.0])) != []
+          and P.echo_departures(world, dict(echo, compare_s=[1.0])) != [])
+    check("amendment 7, item 5: a key the block holds and the echo lacks departs",
+          P.echo_departures(world, {k: v for k, v in echo.items() if k != "end_s"}) != [])
+    check("amendment 7, item 5: key for key at every level (an extra key inside volumes_pL departs)",
+          P.echo_departures(world, dict(echo, volumes_pL={"A": 4.0, "Z": 1.0})) != [])
+    check("amendment 7, item 5 and J06b: lists other than links and faces compare in order",
+          P.echo_departures({"x": [1.0, 2.0]}, {"x": [2.0, 1.0]}) != [])
     check("R1: an exact zero must stay zero", P.echo_departures({"x": 0.0}, {"x": 1e-300}) != [])
     check("counts: m_n, m_q, m_h and e_round (LAWS §9)",
           (num.m_n(4), num.m_q(4), num.m_h(4, 2), num.M_4) == (44, 130, 48, 90)
           and num.e_round(40, 1, Decimal(1)) == num.mul(Decimal(80), num.U))
-    check("grid: S is t/h on the grid, None off it (reading J19)",
+    check("grid: S is t/h on the grid, None off it (amendment 7, item 7)",
           num.steps_on_grid(16.25, 0.25) == 65 and num.steps_on_grid(0.3, 0.25) is None)
+    lit = sjson.Lit
+    check("amendment 7, item 7: S is exact on the literals read as decimals (0.3 / 0.1 = 3, 16 / 0.4 = 40)",
+          num.steps_on_grid(lit("0.3"), lit("0.1")) == 3 and num.steps_on_grid(lit("16.0"), lit("0.4")) == 40)
+    check("amendment 7, item 7: no tolerance enters (1.0000000001 / 1 is off the grid; J19's 10⁻⁹ took it)",
+          num.steps_on_grid(lit("1.0000000001"), lit("1.0")) is None)
+    check("amendment 7, item 7: the doubles' exact values are not the literals (Decimal(0.3) / Decimal(0.1) is "
+          "no integer)", num.steps_on_grid(Decimal(0.3), Decimal(0.1)) is None)
+    loaded_inputs = sjson.loads(b'{"s": 0.4, "t": [16.0], "n": 2}', literals=True)[0]
+    check("amendment 7, item 7: an inputs file keeps each literal's text",
+          loaded_inputs["s"].text == "0.4" and loaded_inputs["s"] == 0.4 and loaded_inputs["n"] == 2
+          and num.literal(loaded_inputs["s"]) == Decimal("0.4"))
+    from . import table as T
+    check("the reading note's G22: the structure-only parse reads no number, so arm is not checked against the "
+          "file's name, while the full reader refuses it (J04)",
+          T.top_problems({"kind": T.KIND, "arm": 5, "runs": {}, "missing": [], "units": T.UNITS}, 1,
+                         structure_only=True) == []
+          and T.top_problems({"kind": T.KIND, "arm": 5, "runs": {}, "missing": [], "units": T.UNITS}, 1) != [])
+    from . import reference as REF
+    good = {"plant": "P8", "run": "P8 flow", "world": "F1", "step_s": 1.0, "times_s": [1.0, 2.0],
+            "H_missing": ["1.5", "2.5"]}
+    check("the reading note's J27: plants_reported's published form is read, a candidate form refused",
+          REF._reported_problems(good) == [] and REF._reported_problems(dict(good, H_missing="1.5")) != []
+          and REF._reported_problems({"run": "P8 flow", "H_missing": ["1.5"]}) != [])
+    dup, _dups = sjson.loads(b'{"a": {"x": 1, "x": 2}, "b": 3, "b": 3}')
+    sites = sjson.dup_sites(dup)
+    check("amendment 7, item 2: every occurrence of a repeated key is kept, and a key repeated with equal values "
+          "has one occurrence to form from",
+          sites == {"/a/x": 2} and sjson.resolve_dups(dup, {"/a/x": 0})["a"]["x"] == 1
+          and sjson.resolve_dups(dup, {})["a"]["x"] == 2, sites)
 
 
 ONE_T = dec(1)
@@ -121,7 +159,8 @@ class Rehearsal:
         self.paths = synth.build(os.path.join(base, "set"))
         self.count = 0
 
-    def score(self, table=None, post=None, missing=(), extra_folders=(), retry_owed=None, top=None):
+    def score(self, table=None, post=None, missing=(), extra_folders=(), retry_owed=None, top=None, note=None,
+              takeover=None, references=None, sample_hashes=None, not_judged=None, rehearsal_record=None):
         from .__main__ import score_files
         self.count += 1
         folder = synth.write_table(self.base, "t%03d" % self.count, 0,
@@ -133,12 +172,32 @@ class Rehearsal:
             owed_path = os.path.join(self.base, "owed%03d.json" % self.count)
             from .notes import write_retry_owed
             write_retry_owed(owed_path, 1, retry_owed)
-        code, record = score_files(0, self.paths["inputs"], self.paths["references"], self.paths["note"],
-                                   self.paths["map"], [folder] + list(extra_folders), retry_owed_path=owed_path,
-                                   quiet=True)
+        code, record = score_files(0, self.paths["inputs"], references or self.paths["references"],
+                                   note or self.paths["note"], takeover or self.paths["map"],
+                                   [folder] + list(extra_folders), retry_owed_path=owed_path, quiet=True,
+                                   sample_hashes_path=sample_hashes, not_judged_path=not_judged,
+                                   rehearsal_record_path=rehearsal_record)
         if record is None:
             raise RuntimeError("the judge refused to score (code %d)" % code)
         return record
+
+    def write(self, name, text):
+        path = os.path.join(self.base, "%03d-%s" % (self.count, name))
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return path
+
+    def references(self, change):
+        """A copy of the synthetic reference folder with ``change`` applied to reference_invented.json's object."""
+        self.count += 1
+        folder = os.path.join(self.base, "refs%03d" % self.count)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(self.paths["references"], "reference_invented.json"), "r", encoding="utf-8") as handle:
+            obj = json.load(handle)
+        change(obj)
+        with open(os.path.join(folder, "reference_invented.json"), "w", encoding="utf-8") as handle:
+            json.dump(obj, handle, sort_keys=True, indent=1)
+        return folder
 
     def table(self):
         return copy.deepcopy(self.paths["table"])
@@ -402,8 +461,299 @@ def e2e(base):
     r = R.score(extra_folders=[retry_folder])
     check("V3: a retry run present and not owed is flagged and not judged",
           verdicts(r) == ("pass", "pass") and any("not owed" in f["what"] for f in r["flags"]))
+    amendment7(R, honest)
     bands(honest, R)
     return R
+
+
+# --- amendment 7 and the reading note of 28 November ------------------------------------------------------------
+
+
+def _text_with_first(obj, run, key, first):
+    """A table's JSON in which ``run``'s entry holds ``key`` twice: ``first``, then its own value (item 2)."""
+    parts = []
+    for name, entry in obj["runs"].items():
+        body = json.dumps(entry, sort_keys=True)
+        if name == run:
+            body = "{" + json.dumps(key) + ": " + json.dumps(first) + ", " + body[1:]
+        parts.append(json.dumps(name) + ": " + body)
+    head = json.dumps({k: v for k, v in obj.items() if k != "runs"}, sort_keys=True)[:-1]
+    return head + ', "runs": {' + ", ".join(parts) + "}}"
+
+
+def _rewrite(path, text):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    with open(os.path.join(os.path.dirname(path), "SHA256SUMS"), "w", encoding="utf-8") as handle:
+        handle.write("%s  %s\n" % (synth._sha(path), os.path.basename(path)))
+
+
+def amendment7(R, honest):
+    # item 2: a repeated key in a table; the failing occurrence first, where a plain reading takes the last
+    bad = copy.deepcopy(R.paths["table"]["inv-F2 h=0.5"]["series"])
+    bad["n_T_A"][3] += 1.0
+
+    def first_is_bad(path):
+        with open(path, "r", encoding="utf-8") as handle:
+            obj = json.load(handle)
+        _rewrite(path, _text_with_first(obj, "inv-F2 h=0.5", "series", bad))
+    r = R.score(post=first_is_bad)
+    check("amendment 7, item 2: a table with a repeated key refuses its runs, each occurrence is judged, and a fail "
+          "in the first occurrence stands", run_verdict(r, "inv-F2 h=0.5") == "fail" and verdicts(r)[1] == "fail"
+          and run_verdict(r, "inv-F1 h=2.0") == "inconclusive" and len(r["combinations"]["formed"]) == 2,
+          (run_verdict(r, "inv-F2 h=0.5"), verdicts(r)))
+    # item 2: two repeated keys on one entry, where only a combination of occurrences fails (a twin)
+    moved = {}
+    for name in ("inv-F1L h=2.0", "inv-F1 h=2.0"):
+        series = copy.deepcopy(R.paths["table"][name]["series"])
+        series["n_U_B"][2] = next_double(series["n_U_B"][2])
+        moved[name] = series
+
+    def both_repeat(path):
+        with open(path, "r", encoding="utf-8") as handle:
+            obj = json.load(handle)
+        text = _text_with_first(obj, "inv-F1L h=2.0", "series", moved["inv-F1L h=2.0"])
+        text = text.replace('"inv-F1 h=2.0": {', '"inv-F1 h=2.0": {"series": %s, '
+                            % json.dumps(moved["inv-F1 h=2.0"]), 1)
+        _rewrite(path, text)
+    r = R.score(post=both_repeat)
+    check("amendment 7, item 2: where two repeated keys reach one entry, every combination of their occurrences is "
+          "formed (a twin differs only across them, and fails)",
+          "fail" in entry_outcomes(r, "inv-F1L h=2.0", "twin n_U_B") and verdicts(r)[1] == "fail",
+          (entry_outcomes(r, "inv-F1L h=2.0", "twin n_U_B"), len(r.get("combinations", {}).get("formed", []))))
+    # item 4: a run's name in two files' runs; the fail is in the second file, which J05 left unjudged
+    t = R.table()
+    t2 = {"inv-F2 h=0.5": copy.deepcopy(t["inv-F2 h=0.5"])}
+    t2["inv-F2 h=0.5"]["series"]["n_T_A"][3] += 1.0
+    second = synth.write_table(R.base, "second%03d" % R.count, 0, t2)
+    r = R.score(extra_folders=[second])
+    causes = r["runs"]["inv-F2 h=0.5"]["causes"]
+    check("amendment 7, item 4: a name found in two files is refused, every entry under it is judged as that run, "
+          "and a fail in the second file stands",
+          run_verdict(r, "inv-F2 h=0.5") == "fail" and any("found 2 times" in c for c in causes)
+          and verdicts(r)[1] == "fail", (run_verdict(r, "inv-F2 h=0.5"), causes[:2]))
+    # item 2: a refused strings note refuses every run it binds, and their readouts are still judged
+    with open(R.paths["note"], "r", encoding="utf-8") as handle:
+        text = handle.read()
+    note_path = R.write("registered_strings_rehearsal.json",
+                        '{"kind": "liquid-routing registered strings, version 1", ' + text.lstrip()[1:])
+    r = R.score(note=note_path)
+    check("amendment 7, item 2: a strings note with a repeated key is refused, the judge still judges, and every "
+          "run it binds is refused", verdicts(r) == ("inconclusive", "inconclusive")
+          and r["strings_note"]["refused"] and run_verdict(r, "inv-F2 h=0.5") == "inconclusive", verdicts(r))
+    t = R.table()
+    t["inv-F2 h=0.5"]["series"]["n_T_A"][3] += 1.0
+    r = R.score(t, note=note_path)
+    check("amendment 7, item 2: under a refused strings note a fail stands", run_verdict(r, "inv-F2 h=0.5") == "fail"
+          and verdicts(r)[1] == "fail")
+    note_obj = json.loads(text)
+    note_obj.pop("ledgers")
+    r = R.score(note=R.write("registered_strings_rehearsal.json", json.dumps(note_obj)))
+    check("amendment 7, item 2: a refused note that names no ledger leaves M1 unformed, never a fail of the run's",
+          verdicts(r)[0] == "inconclusive" and r["requests"]["FR-54"]["lines"]["stopped-run report"]["verdict"]
+          == "inconclusive", (verdicts(r), r["requests"]["FR-54"]["lines"]["stopped-run report"]))
+    # item 2: a refused map refuses every pair it binds, and their digests are still compared
+    with open(R.paths["map"], "r", encoding="utf-8") as handle:
+        text = handle.read()
+    map_path = R.write("takeover_map_rehearsal.json",
+                       '{"kind": "liquid-routing takeover map, version 2", ' + text.lstrip()[1:])
+    r = R.score(takeover=map_path)
+    check("amendment 7, item 2: a map with a repeated key refuses every pair it binds",
+          r["arms"]["7"]["verdict"] == "inconclusive" and r["takeover_map"]["refused"]
+          and run_verdict(r, "inv-pair router") == "inconclusive")
+    t = R.table()
+    t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+    r = R.score(t, takeover=map_path)
+    check("amendment 7, item 2: under a refused map a pair's digest fail stands",
+          run_verdict(r, "inv-pair router") == "fail" and r["arms"]["7"]["verdict"] == "fail")
+    # item 8: what binds a pair, and what a refused pair leaves judged
+    cases = [
+        ("the exporter omitted the wash side's definition", lambda t: t["inv-pair wash"].pop("definition")),
+        ("operators that depart from the note", lambda t: t["inv-pair router"].update(
+            operators=sorted(synth.BASE_OPS + [synth.ROUTER, "synthetic.operator.extra@1"]))),
+        ("an inputs other than {}", lambda t: t["inv-pair wash"].update(inputs={"x": 1})),
+        ("t differing between the sides", lambda t: t["inv-pair router"].update(t=[0.0, 0.5])),
+    ]
+    for label, change in cases:
+        t = R.table()
+        change(t)
+        r = R.score(t)
+        refused = r["arms"]["7"]["verdict"] == "inconclusive" and \
+            any("pair refused" in c for c in r["runs"]["inv-pair router"]["causes"])
+        t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+        r = R.score(t)
+        check("amendment 7, item 8: %s refuses a bound pair, and its digest fail stands" % label,
+              refused and run_verdict(r, "inv-pair router") == "fail" and r["arms"]["7"]["verdict"] == "fail",
+              (refused, run_verdict(r, "inv-pair router")))
+    # item 14: an array of a ledger's error is marked true, so it cannot stand in wash_only beside the magnitude
+    takeover = json.loads(open(R.paths["map"], encoding="utf-8").read())
+    takeover["pairs"]["inv-pair"]["wash_only"]["wash_ledger_error"] = {"reason": "the wash's ledger's error",
+                                                                        "record": True}
+    map_path = R.write("map-ledger.json", json.dumps(takeover))
+    t = R.table()
+    t["inv-pair wash"]["digests"]["wash_ledger_error"] = "9" * 64
+    r = R.score(t, takeover=map_path)
+    refused = r["arms"]["7"]["verdict"] == "inconclusive" and \
+        any("at most one" in c for c in r["runs"]["inv-pair router"]["causes"])
+    t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+    r = R.score(t, takeover=map_path)
+    check("amendment 7, item 14: a ledger's error marked true beside the magnitude refuses the pair (V5's marks), "
+          "and its digest fail stands", refused and run_verdict(r, "inv-pair router") == "fail", refused)
+    takeover = json.loads(open(R.paths["map"], encoding="utf-8").read())
+    takeover["pairs"]["inv-pair"]["definition_paths"]["router"] = ["/operators/9"]
+    map_path = R.write("map-pointer.json", json.dumps(takeover))
+    t = R.table()
+    t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+    r = R.score(t, takeover=map_path)
+    check("amendment 7, item 8: a pointer that does not resolve refuses the pair, and its digest fail stands",
+          run_verdict(r, "inv-pair router") == "fail")
+    t = R.table()
+    t["inv-pair wash"]["definition"]["world"]["wells"] = 3
+    t["inv-pair router"]["digests"]["state_n"] = "f" * 64
+    r = R.score(t)
+    check("amendment 7, item 8: a wash definition hashing to another value is not the registered pair: refused, "
+          "and nothing of it judged, its digest difference no evidence",
+          run_verdict(r, "inv-pair router") == "inconclusive"
+          and not [e for e in r["entries"] if e["run"] == "inv-pair router" and e["class"] == "E"])
+    # items 3 and 9: a table whose sha256 is a line of either of the lead's notes of the sample
+    probe = synth.write_table(R.base, "probe%03d" % R.count, 0, R.paths["table"])
+    digest = synth._sha(os.path.join(probe, "table_arm0.json"))
+    notes_dir = os.path.join(R.base, "sample-notes%03d" % R.count)
+    os.makedirs(notes_dir, exist_ok=True)
+    first = os.path.join(notes_dir, "FORMAT-SAMPLE-SHA256SUMS-2026-11-28")
+    regenerated = os.path.join(notes_dir, "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-29")
+    with open(first, "w", encoding="utf-8") as handle:
+        handle.write("%s  table/table_arm1.json\n" % ("0" * 64))
+    with open(regenerated, "w", encoding="utf-8") as handle:
+        handle.write("%s  table/table_arm0.json\n" % digest)
+    r = R.score(sample_hashes=[first, regenerated])
+    check("amendment 7, items 3 and 9: a table whose sha256 is a line of the regenerated note refuses every run in "
+          "it, and nothing of it is judged",
+          all(e["verdict"] == "not formed" for e in r["entries"]) and verdicts(r) == ("inconclusive", "inconclusive"),
+          ({e["verdict"] for e in r["entries"]}, verdicts(r)))
+    sample_notes(R.base)
+    # item 6: τ takes the smallest of the reference's accuracies over the compared times
+    def accuracies(obj):
+        series = obj["worlds"]["inv-H1"]["series"]["H_A"]
+        series["accuracy"] = ["0", "1e-15", "3e-15", "3e-15", "3e-15"]
+    refs = R.references(accuracies)
+    r = R.score(references=refs)
+    got = [e for e in r["entries"] if e["run"] == "inv-H1 h=0.125" and e["readout"] == "H_A" and e["class"] == "S"]
+    taken = (Decimal(got[0]["tolerance"]) - 3 * Decimal(got[0]["est"]) - Decimal(got[0]["e_round"])) if got else None
+    check("amendment 7, item 6: τ takes the smallest accuracy over the compared times, not the last one's",
+          taken is not None and abs(taken - Decimal("1e-15")) <= Decimal("1e-20"), str(taken))
+    # item 17: a refused reference leaves every entry that needs none of its values judged, a fail standing
+    refs = R.references(lambda obj: obj.pop("kind"))
+    t = R.table()
+    t["inv-F1L h=2.0"]["series"]["n_U_B"][2] = next_double(t["inv-F1L h=2.0"]["series"]["n_U_B"][2])
+    r = R.score(t, references=refs)
+    order = [e["verdict"] for e in r["entries"] if e["run"] == "inv-eq-mid default j=3" and e["readout"] == "T4 order"]
+    check("amendment 7, item 17: under a refused reference a twin's fail stands, T4's order is formed from the "
+          "run's own rows, and the entries that need the reference are not formed",
+          verdicts(r)[1] == "fail" and "fail" in entry_outcomes(r, "inv-F1L h=2.0", "twin n_U_B")
+          and order and order[0] in ("pass", "reported")
+          and "not formed" in entry_outcomes(r, "inv-F1 h=2.0", "n_T_A")
+          and any("item 17" in c for c in r["arms"]["3"]["causes"]), (verdicts(r), order))
+    # item 11: the lead's phase-2 note, in its form, with the rehearsal's record behind each citation
+    record = R.write("rehearsal-record.json", json.dumps({"entries": [
+        {"run": "inv-J1 h=0.25", "readout": "n_T_A", "class": "S", "verdict": "fail"}]}))
+    def note11(entries):
+        return R.write("phase2_not_judged.json", json.dumps({"entries": entries}))
+    cited = note11([{"entry": "inv-J1 h=0.125|n_T_A|S", "rests_on": "inv-J1 h=0.25|n_T_A|S"}])
+    r = R.score(not_judged=cited, rehearsal_record=record)
+    aside = [e for e in r["entries"] if e["run"] == "inv-J1 h=0.125" and e["readout"] == "n_T_A" and e.get("not_judged")]
+    check("amendment 7, item 11: an arm 6 entry that cites its recorded miss is recorded and not judged, and arm 6 is "
+          "at best inconclusive", aside and r["arms"]["6"]["verdict"] == "inconclusive", r["arms"]["6"]["verdict"])
+    for label, entries, rec in (
+            ("one whose readout is not its miss's",
+             [{"entry": "inv-J1 h=0.125|n_T_A|S", "rests_on": "inv-J1 h=0.25|n_T_B|S"}], record),
+            ("one whose miss the rehearsal's record does not hold",
+             [{"entry": "inv-J1 h=0.125|n_T_A|S", "rests_on": "inv-J1 h=0.5|n_T_A|S"}], record),
+            ("one with no rehearsal record to confirm it",
+             [{"entry": "inv-J1 h=0.125|n_T_A|S", "rests_on": "inv-J1 h=0.25|n_T_A|S"}], None),
+            ("a name that is no arm 6 entry", [{"entry": "inv-F1 h=2.0|n_T_A|R", "rests_on": "inv-F1 h=2.0|n_T_A|R"}],
+             record)):
+        r = R.score(not_judged=note11(entries), rehearsal_record=rec)
+        check("amendment 7, item 11: %s sets nothing aside, and arm 6 is judged" % label,
+              r["arms"]["6"]["verdict"] == "pass" and not [e for e in r["entries"] if e.get("not_judged")]
+              and any(f["file"] == "phase2_not_judged.json" for f in r["flags"]), r["arms"]["6"]["verdict"])
+    r = R.score(not_judged=R.write("phase2_not_judged.json", json.dumps({"entries": ["inv-J1 h=0.125|n_T_A|S"]})),
+                rehearsal_record=record)
+    check("amendment 7, item 11: the first form, a list of names, sets nothing aside",
+          r["arms"]["6"]["verdict"] == "pass" and r["phase2_note"]["faults"])
+    # the reading note's J16: P8 with a provenance fault is scored as it ran
+    t = R.table()
+    t["inv-P8 flow"].update(status="completed", refusal=None)
+    t["inv-P8 flow"]["source"]["checkout_dirty"] = True
+    r = R.score(t)
+    check("J16 (the lead's correction): a P8 run with a provenance fault that completes is not caught",
+          r["plants"]["P8 flow"]["verdict"] == "not caught" and verdicts(r)[1] == "fail", r["plants"]["P8 flow"])
+    t = R.table()
+    t["inv-P8 event"]["source"]["checkout_dirty"] = True
+    r = R.score(t)
+    check("J16: a P8 run with a provenance fault, stopped as named with M1 and M2 holding, is unscorable",
+          r["plants"]["P8 event"]["verdict"] == "unscorable" and verdicts(r)[0] == "inconclusive")
+    t["inv-P8 event"]["refusal"]["message"] = E.strip_digits(t["inv-P8 event"]["refusal"]["message"])
+    r = R.score(t)
+    check("J16: a P8 run with a provenance fault whose M1 fails is not caught",
+          r["plants"]["P8 event"]["verdict"] == "not caught" and verdicts(r)[0] == "fail")
+    t = R.table()
+    t["inv-P8 event"]["inputs"]["volumes_pL"]["1"] = 9.0
+    r = R.score(t)
+    check("J16: a P8 run whose echo departs is unscorable, since nothing of it is judged",
+          r["plants"]["P8 event"]["verdict"] == "unscorable")
+    # CRITERIA §3.7's M2 for P8 event: H_ev of the run's own row at the exchange's time, never the plant's events
+    place = lambda rec: [p for p in rec["plants"]["P8 event"]["places"] if p["series"] == "M2"]
+    for label, change in (("its events empty", lambda e: e.update(events=[])),
+                          ("its exchange's booked heat 0.0", lambda e: e["events"][0].update(heat=0.0))):
+        t = R.table()
+        change(t["inv-P8 event"])
+        r = R.score(t)
+        check("CRITERIA §3.7: P8 event's M2 is formed from the run's own row, with %s it is unchanged" % label,
+              r["plants"]["P8 event"]["verdict"] == "caught" and place(r) and place(honest)
+              and place(r)[0]["tolerance"] == place(honest)[0]["tolerance"]
+              and place(r)[0]["statistic"] == place(honest)[0]["statistic"], place(r))
+    t = R.table()
+    entry = t["inv-P8 event"]
+    entry.update(events=[])
+    entry["refusal"]["time_s"] = 8.0  # the exchange at the stop row: its row at 8.0 s is the run's own (R10 flags it)
+    r = R.score(t)
+    check("CRITERIA §3.7: P8 event stopped at the exchange's own row, its events empty, is caught from that row",
+          r["plants"]["P8 event"]["verdict"] == "caught", r["plants"]["P8 event"]["places"][-1:])
+
+
+def sample_notes(base):
+    """Amendment 7, item 9: the notes' form, and the judge's recomputation of every line before its tag."""
+    from . import notes as NOTES
+    import hashlib
+    root = os.path.join(base, "format_sample")
+    files = {"table/table_arm1.json": b"{}", "table/SHA256SUMS": b"x", "table/records/r.json": b"{}",
+             "table-retry/records/deeper/q.json": b"[]", "README.md": b"keys"}
+    for name, body in files.items():
+        path = os.path.join(root, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(body)
+    lines = ["%s  %s" % (hashlib.sha256(body).hexdigest(), name) for name, body in sorted(files.items())]
+    note = os.path.join(base, "FORMAT-SAMPLE-SHA256SUMS-2026-11-28")
+    with open(note, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+    check("amendment 7, item 9: a note of every file, at any depth, recomputes with no departure",
+          NOTES.check_sample_note(root, note) == [], NOTES.check_sample_note(root, note))
+    with open(note, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines[1:]) + "\n")
+    check("amendment 7, item 9: a file of the sample that the note does not list departs",
+          any("does not list" in f for f in NOTES.check_sample_note(root, note)))
+    with open(note, "w", encoding="utf-8") as handle:
+        handle.write("\n".join([lines[0].replace(lines[0][:64], "0" * 64)] + lines[1:]) + "\n")
+    check("amendment 7, item 9: a line whose sha256 is not the file's departs",
+          any("not the note's" in f for f in NOTES.check_sample_note(root, note)))
+    bad = os.path.join(base, "sample-note.txt")
+    with open(bad, "w", encoding="utf-8") as handle:
+        handle.write("%s  ./README.md\n" % hashlib.sha256(b"keys").hexdigest())
+    faults = NOTES.read_sample_note(bad)[1]
+    check("amendment 7, item 9: a note not named by the form, or a path not relative with / between parts, departs",
+          any("its name" in f for f in faults) and any("not relative" in f for f in faults), faults)
 
 
 # --- the bands, pinned by hand: one entry per CRITERIA §1 row, with 8u, 32u, C2, C4 and V8 ------------------------
@@ -436,8 +786,11 @@ def bands(record, R):
             ("labels: m_q (S + 1) u N_x", "inv-F1L h=2.0", "label_T_tag_B", "R", "4", 130 * 3 * u * N_T_F1),
             ("heats of flow: (m_n + m_h) (S + 1) u s_F", "inv-F1 h=2.0", "H_tot", "R", "4",
              (44 + 48) * 3 * u * sF(lam_F, N_T_F1 + N_U_F1)),
-            ("a portion's loss: (m_n + m_h) (S + 1) u s_F with its own supply, H = 3, N = 1", "inv-G1 h=1.0",
-             "portion 1 loss", "R", "3", (42 + 36) * 4 * u * sF(lam_G, 5)),
+            ("a portion's loss: (m_n + m_h) (S + 1) u s_F with its own supply, H = 3, N = 1, and 8 u s_F for its own "
+             "delivery and the one before (J12, the lead's scope)", "inv-G1 h=1.0", "portion 1 loss", "R", "3",
+             ((42 + 36) * 4 + 2 * 8) * u * sF(lam_G, 5)),
+            ("arm 4's amounts after two deliveries: m_n (S + 1) u N_x and 8 u N_x for each (J12, the lead's scope)",
+             "inv-G1 h=1.0", "n_T_K", "R", "4", (42 * 5 + 2 * 8) * u * 5),
             ("arm 6 amounts: (m_n + m_f) (S + 1) u N_x", "inv-J1 h=0.25", "n_U_A", "R", "4",
              84 * 17 * u * Decimal("3.5")),
             ("arm 6 heats: (m_n + m_f + m_h) (S + 1) u s_F", "inv-J1 h=0.25", "energy identity", "R", "4",
@@ -460,9 +813,10 @@ def bands(record, R):
         message = R.paths["table"]["inv-P8 event"]["refusal"]["message"]
         residual = message.split("residual ")[1].split(" ")[0]
         half = Decimal("0.5") * Decimal(10) ** Decimal(residual).as_tuple().exponent
-        expected = Decimal("1.0e-10") + half + 64 * 34 * u * sF(lam_N, Decimal("15.75"))
+        expected = Decimal("1.0e-10") + half + (64 * 34 + 8) * u * sF(lam_N, Decimal("15.75"))
         place = [p for p in record["plants"]["P8 event"]["places"] if p["series"] == "M2"]
-        check("band: C4, P8 event's M2: tolerance + half a digit + (m_f + 24)(S + 1) u s_F at the stop row",
+        check("band: C4, P8 event's M2: tolerance + half a digit + (m_f + 24)(S + 1) u s_F at the stop row, and 8 u "
+              "s_F for the exchange its residual spans (J12, the lead's scope)",
               len(place) == 1 and abs(Decimal(place[0]["tolerance"]) - expected) <= Decimal("1e-15") * expected,
               (place[0]["tolerance"] if place else None, str(expected)))
 
@@ -490,9 +844,32 @@ def registered_shapes(base):
     from .__main__ import score_files
     here = os.path.dirname(os.path.abspath(__file__))
     inputs_path = os.path.join(here, "..", "spec", "inputs.json")
-    loaded = sjson.load(inputs_path)
+    loaded = sjson.load(inputs_path, literals=True)  # amendment 7, item 7: the registered literals
     registry = W.Registry(loaded.obj)
     revision1, revision2 = "a" * 40, "b" * 40
+    from .plants import registered_places
+    places = registered_places(registry)
+    check("amendment 7, item 10: C0's places are its table's 28, by plant, world, step and heat: P17 by plant, "
+          "world and step (its row names no heat), P5 at H1's finest step, P19 one row for J1, P8 and P18 none",
+          len(places) == 28 and ("P17", "N-buffered", 0.25, None) in places and ("P5", "H1", 0.0625, None) in places
+          and ("P19", "J1", None, None) in places and ("P16", "eq-mid", 2.0, "exact") in places
+          and not [p for p in places if p[0] in ("P8 event", "P8 flow", "P18")], len(places))
+    rows = [{"plant": plant, "check": "R", "class": "R", "world": world, "time_s": 1.0,
+             "step_s": step if step is not None else 1.0, "honest": "1", "planted": "2", "distance": "1",
+             "expected_tolerance": "0.001", "margin": "1000", "no_margin": False}
+            for plant, world, step, heat in places]
+    for row, (_plant, _world, _step, heat) in zip(rows, places):
+        if heat is not None:
+            row["heat"] = heat
+    probe = os.path.join(base, "plants-probe.json")
+    with open(probe, "w", encoding="utf-8") as handle:
+        json.dump({"plants": rows}, handle)
+    ref = REF.Reference(probe, 2)
+    REF._c0_plants(registry, ref, "probe", 2, places)
+    check("amendment 7, item 10: C0 finds a row at every place, P17's row with no heat key among them",
+          ref.checks and all(passed for _name, passed in ref.checks), ref.faults)
+    REF._c0_plants(registry, ref, "probe less P17", 2, places + [("P17", "N-buffered", 0.5, None)])
+    check("amendment 7, item 10: C0 refuses a file that lacks a place", not ref.checks[-1][1], ref.checks[-1])
     meanings = list(NOTES.REQUIRED_MEANINGS)
 
     def entry(run, revision):

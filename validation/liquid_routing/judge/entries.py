@@ -37,8 +37,14 @@ class Entry:
         self.cause = None
         self.detail = {}
         self.superseded = False
+        self.set_aside = False   # amendment 7, item 11: recorded and not judged, on a confirmed citation of a miss
         self.steps = None
         self.readings = list(readings)
+
+    @property
+    def excluded(self):
+        """Not counted toward a verdict: superseded by the retry (V7), or set aside at phase 2 (V4, item 11)."""
+        return self.superseded or self.set_aside
 
     def done(self, outcome, cause=None):
         self.outcome = outcome
@@ -68,6 +74,8 @@ class Entry:
             out["cause"] = self.cause
         if self.superseded:
             out["superseded_by_retry"] = True
+        if self.set_aside:
+            out["not_judged"] = "a bound the repeated rehearsal missed (V4; amendment 7, item 11)"
         if self.steps is not None:
             out["steps_s"] = [repr(s) for s in self.steps]
         if self.readings:

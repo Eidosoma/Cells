@@ -44,10 +44,13 @@ def echo_departures(expected, actual, path=""):
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return [path or "/"]
+        # amendment 7, item 5: the opening does not reach inside inputs. At every level the echo holds exactly the
+        # keys of its world's block, without outputs_s and compare_s, with step_s (the expected block is so formed,
+        # World.echo), so an echo that carries outputs_s or compare_s departs too
         keys_e = set(expected)
-        keys_a = set(actual) - {"outputs_s", "compare_s"}  # TABLE §3: the echo is without them
+        keys_a = set(actual)
         for key in sorted(keys_e ^ keys_a):
-            out.append("%s/%s (%s)" % (path, key, "absent" if key in keys_e else "extra"))  # reading J06
+            out.append("%s/%s (%s)" % (path, key, "absent" if key in keys_e else "extra"))
         for key in sorted(keys_e & keys_a):
             sub = "%s/%s" % (path, key)
             if key == "links_pL_per_s":
@@ -95,17 +98,39 @@ def _set_departures(expected, actual, path, ordered):
 def check_echo(registry, note, item):
     run, entry = item.run, item.entry
     if run.arm == 7:
+        # amendment 7, item 8: in arm 7 an inputs other than {} and operators that depart from the note refuse the
+        # pair, and its digests are still compared; neither makes the pair a departing echo
         if entry.get("inputs") != {}:
-            item.echo.append("inputs is not {} (amendment 4, item 1)")
+            item.pair_faults.append("inputs is not {} (amendment 4, item 1; amendment 7, item 8)")
+        if note.refused:
+            item.provenance.append("the strings note is refused (amendment 7, item 2): %s" % "; ".join(note.refused[:2]))
+            return
         expected, cause = note.expected_for(registry, run, "operators")
         if cause or entry.get("operators") != expected:
-            item.echo.append("operators departs from the strings note (R6: refuses the pair)")
+            item.pair_faults.append("operators departs from the strings note (R6; amendment 7, item 8)")
         return
     world = registry.worlds[run.world]
+    # TABLE §3 and amendment 7, item 5: every run's inputs, a run refused at parse's too, is its world's block as
+    # registered, with its step_s and end_s a number, key for key, never the engine's raw definition
     expected_inputs = world.echo(run.step, no_router=run.no_router)
     departures = echo_departures(expected_inputs, entry.get("inputs"))
     if departures:
         item.echo.append("inputs departs at %s" % ", ".join(departures[:4]))
+    if world.has_face and entry.get("heat") != run.heat:
+        item.echo.append("heat is not the registered %r (amendment 4, item 5)" % run.heat)
+    if note.refused:
+        # amendment 7, item 2: a refused strings note refuses every run it binds, and their readouts are still
+        # judged, a fail standing; R6's comparison with it is recorded for the checker and makes no departing echo
+        item.provenance.append("the strings note is refused (amendment 7, item 2): %s" % "; ".join(note.refused[:2]))
+        for key, label in (("solver", None), ("heat_ids", "heat_id"), ("operators", "operators")):
+            if key == "solver":
+                differs = entry.get("solver") != note.ids("solver")
+            else:
+                expected, cause = note.expected_for(registry, run, key)
+                differs = bool(cause) or entry.get(label) != expected
+            if differs:
+                item.flags.append((label or key, "departs from the refused strings note (R6; amendment 7, item 2)"))
+        return
     if entry.get("solver") != note.ids("solver"):
         item.echo.append("solver is not the strings note's (R6)")
     expected, cause = note.expected_for(registry, run, "heat_ids")
@@ -114,8 +139,6 @@ def check_echo(registry, note, item):
     expected, cause = note.expected_for(registry, run, "operators")
     if cause or entry.get("operators") != expected:
         item.echo.append("operators departs from the strings note (R6)%s" % (": " + cause if cause else ""))
-    if world.has_face and entry.get("heat") != run.heat:
-        item.echo.append("heat is not the registered %r (amendment 4, item 5)" % run.heat)
 
 
 # --- provenance (CRITERIA §4's third row; amendment 5 R4 to R7, C7, V5) ---------------------------------------------
@@ -181,8 +204,9 @@ def _own_keys(registry, item):
         item.provenance.append("variant is not the registered run's (R7)")
     step = sjson.as_double(entry.get("step_s"))
     if step is None or step != run.step:
-        item.provenance.append("step_s is not the registered run's (R7; reading J07: exactly)")
-    if not T.is_int(entry.get("steps")) or entry["steps"] != world.grid_count(run.step):
+        item.provenance.append("step_s is not the registered run's (R7; reading J07: the registered double, bit for "
+                               "bit)")
+    if not T.is_int(entry.get("steps")) or entry["steps"] != world.grid_count(run.step, run.step_lit):
         item.provenance.append("steps is not the declared grid's count (R7)")
     restart = entry.get("restart")
     restart_time = run.restart_time()
@@ -195,7 +219,7 @@ def _own_keys(registry, item):
         else:
             time_s = sjson.as_double(restart.get("time_s"))
             index = restart.get("step_index")
-            S = num.steps_on_grid(restart_time, run.step)
+            S = num.steps_on_grid(run.restart_literal(), run.step_lit)  # amendment 7, item 7: exact, on literals
             if time_s is None or time_s != restart_time:
                 item.provenance.append("restart.time_s is not its variant's time (R7)")
             if not T.is_int(index) or index != S:
@@ -257,20 +281,28 @@ def recorded_flags(item):
 
 def outputs_for(registry, run):
     world = registry.worlds[run.world]
-    outs = world.outputs(run.step)
+    outs = world.outputs(run.step, run.step_lit)
     restart = run.restart_time()
     if restart is not None:
         outs = [(S, t) for S, t in outs if t >= dec(restart)]
     return outs
 
 
-def build(registry, note, folders, phase, sample_hashes=()):
-    """Read the phase's tables and classify every fault of every registered run found in them."""
+def read_tables(folders, sample_hashes=()):
     files = []
     for folder in folders:
         files.extend(T.read_folder(folder, sample_hashes))
+    return files
+
+
+def build(registry, note, folders, phase, sample_hashes=(), files=None, occurrence=None):
+    """Read the phase's tables and classify every fault of every registered run found in them. ``files`` are tables
+    already read, each set to the combination of occurrences being judged, and ``occurrence`` names the occurrence
+    of a name found twice that this combination judges (amendment 7, items 2 and 4)."""
+    if files is None:
+        files = read_tables(folders, sample_hashes)
     names = phase_runs(registry, phase)
-    found, unknown = T.collect(registry, files, names)
+    found, unknown = T.collect(registry, files, names, occurrence)
     flags = []
     candidates = registry.retry_candidates()
     for label, name in unknown:
@@ -291,7 +323,9 @@ def build(registry, note, folders, phase, sample_hashes=()):
             continue
         for key, what in T._type_problems(item.entry, item.run.name):
             head = key.split("/")[0]
-            if head in T.ECHO_KEYS:
+            if head in T.ECHO_KEYS and item.run.arm == 7:
+                item.pair_faults.append("%s %s (amendment 7, item 8)" % (key, what))
+            elif head in T.ECHO_KEYS:
                 item.echo.append("%s %s" % (key, what))
             elif head in ("definition", "checks", "largest_ion_change_fmol"):
                 item.flags.append((key, what))  # recorded only; arm 7's definition is judged by arm7.py

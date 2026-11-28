@@ -3,10 +3,17 @@
 - the strings note (L3), the lead's: ``registered_strings.json`` and its phase-2 and rehearsal counterparts;
 - ``takeover_map.json`` (L1, version 2), the builder's, and ``takeover_map_rehearsal.json``;
 - ``retry_owed.json`` (L2), the judge's own;
-- the lead's note of the format sample's sha256s (TABLE.md §4; its form is reading J25).
+- the lead's two notes of the format sample's sha256s (TABLE.md §4; amendment 7, item 9);
+- the lead's phase-2 note, ``phase2_not_judged.json`` (amendment 5 V4; amendment 7, item 11).
+
+A strings note or a map that is refused, for a duplicate key (amendment 7, item 2) or any other fault, refuses every
+run or pair it binds, and their readouts and digests are still judged, a fail standing. A repeated key's
+occurrences are each judged (``set_choices``), as a table's are.
 """
 
+import hashlib
 import os
+import re
 
 from . import sjson
 
@@ -20,6 +27,10 @@ LEDGER_UNITS = {"energy": "pJ", "work": "pJ", "local": "fmol", "outside": "fmol"
                 "wash_ions": "fmol", "charge": "C", "electrode": "C", "global_charge": "C"}  # CRITERIA §3.7, M1
 
 
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
 class Note:
     """A strings note, read and checked by parse (amendment 5, L3)."""
 
@@ -27,12 +38,14 @@ class Note:
         self.path = path
         self.loaded = sjson.load(path)
         self.faults = []
-        obj = self.loaded.obj if isinstance(self.loaded.obj, dict) else {}
-        self.obj = obj
+        self.sites = sjson.dup_sites(self.loaded.obj) if self.loaded.dups else {}
+        self.choices = {}
+        self._resolved = None
+        obj = self.obj
         if self.loaded.error:
             self.faults.append(self.loaded.error)
         if self.loaded.dups:
-            self.faults.append("duplicate keys at %s" % ", ".join(self.loaded.dups[:5]))
+            self.faults.append("duplicate keys at %s (amendment 7, item 2)" % ", ".join(self.loaded.dups[:5]))
         if obj.get("kind") != STRINGS_KIND:
             self.faults.append("kind is not %r" % STRINGS_KIND)
         if not sjson.is_hex(obj.get("revision"), 40):
@@ -46,26 +59,39 @@ class Note:
         for key in ("operators", "heat_ids", "ledgers", "pairs"):
             if not isinstance(obj.get(key), dict):
                 self.faults.append("%s is not an object" % key)
-        for run, ops in (obj.get("operators") or {}).items():
+        for run, ops in _dict(obj.get("operators")).items():
             if not (isinstance(ops, list) and all(isinstance(x, str) for x in ops) and ops == sorted(ops)):
                 self.faults.append("operators of %r is not a sorted list of strings" % run)
-        for run, value in (obj.get("heat_ids") or {}).items():
+        for run, value in _dict(obj.get("heat_ids")).items():
             if not isinstance(value, str):
                 self.faults.append("heat_ids of %r is not a string" % run)
-        for ledger, unit in (obj.get("ledgers") or {}).items():
+        for ledger, unit in _dict(obj.get("ledgers")).items():
             if not isinstance(unit, str):
                 self.faults.append("the unit of ledger %r is not a string" % ledger)
             elif ledger in LEDGER_UNITS and LEDGER_UNITS[ledger] != unit:
                 self.faults.append("ledger %r has unit %r, not CRITERIA §3.7's %r" % (ledger, unit,
                                                                                          LEDGER_UNITS[ledger]))
-        if "energy" not in (obj.get("ledgers") or {}):
+        if "energy" not in _dict(obj.get("ledgers")):
             self.faults.append("ledgers does not name the energy ledger (amendment 5, V6)")
-        for pair, digest in (obj.get("pairs") or {}).items():
+        for pair, digest in _dict(obj.get("pairs")).items():
             if not sjson.is_hex(digest, 64):
                 self.faults.append("the hash of pair %r is not 64 hex digits" % pair)
-        digests = list((obj.get("pairs") or {}).values())
-        if len(set(digests)) != len(digests):
-            self.faults.append("two pairs share a hash (amendment 5, V5: all six differ)")
+        # two pairs sharing a hash are amendment 7 item 8's case (both refused, their digests compared), in arm7.py
+        self.refused = list(self.faults)  # amendment 7, item 2; the phase's departures are added by the caller
+
+    def set_choices(self, choices):
+        self.choices = dict(choices or {})
+        self._resolved = None
+
+    @property
+    def obj(self):
+        if not isinstance(self.loaded.obj, dict):
+            return {}
+        if not self.sites:
+            return self.loaded.obj
+        if self._resolved is None:
+            self._resolved = sjson.resolve_dups(self.loaded.obj, self.choices)
+        return self._resolved
 
     @property
     def sha256(self):
@@ -80,23 +106,23 @@ class Note:
         return self.obj.get("lift_revision")
 
     def ids(self, key):
-        return (self.obj.get("ids") or {}).get(key)
+        return _dict(self.obj.get("ids")).get(key)
 
     @property
     def operators(self):
-        return self.obj.get("operators") or {}
+        return _dict(self.obj.get("operators"))
 
     @property
     def heat_ids(self):
-        return self.obj.get("heat_ids") or {}
+        return _dict(self.obj.get("heat_ids"))
 
     @property
     def ledgers(self):
-        return self.obj.get("ledgers") or {}
+        return {k: v for k, v in _dict(self.obj.get("ledgers")).items() if isinstance(v, str)}
 
     @property
     def pairs(self):
-        return self.obj.get("pairs") or {}
+        return _dict(self.obj.get("pairs"))
 
     def check_runs(self, registry, phase_runs, arms_with_heat_ids):
         """``operators`` has every registered run of its phase exactly; ``heat_ids`` every run of arms 1 to 6."""
@@ -132,22 +158,39 @@ class Note:
 
 
 class Map:
-    """``takeover_map.json`` (amendment 5, L1): its layout checked by parse."""
+    """``takeover_map.json`` (amendment 5, L1): its layout checked by parse. A fault of the file refuses every pair
+    it binds, whose digests are still compared as it reads (amendment 7, item 2; the reading note's J24)."""
 
     def __init__(self, path):
         self.path = path
         self.loaded = sjson.load(path)
         self.faults = []
-        obj = self.loaded.obj if isinstance(self.loaded.obj, dict) else {}
-        self.obj = obj
+        self.sites = sjson.dup_sites(self.loaded.obj) if self.loaded.dups else {}
+        self.choices = {}
+        self._resolved = None
+        obj = self.obj
         if self.loaded.error:
             self.faults.append(self.loaded.error)
         if self.loaded.dups:
-            self.faults.append("duplicate keys at %s" % ", ".join(self.loaded.dups[:5]))
+            self.faults.append("duplicate keys at %s (amendment 7, item 2)" % ", ".join(self.loaded.dups[:5]))
         if obj.get("kind") != MAP_KIND:
             self.faults.append("kind is not %r" % MAP_KIND)
         if not isinstance(obj.get("pairs"), dict):
             self.faults.append("pairs is not an object")
+
+    def set_choices(self, choices):
+        self.choices = dict(choices or {})
+        self._resolved = None
+
+    @property
+    def obj(self):
+        if not isinstance(self.loaded.obj, dict):
+            return {}
+        if not self.sites:
+            return self.loaded.obj
+        if self._resolved is None:
+            self._resolved = sjson.resolve_dups(self.loaded.obj, self.choices)
+        return self._resolved
 
     @property
     def sha256(self):
@@ -240,14 +283,92 @@ def read_retry_owed(path, phase):
     return runs, faults, loaded.sha256
 
 
+SAMPLE_NOTE = re.compile(r"^FORMAT-SAMPLE-(REGENERATED-)?SHA256SUMS-\d{4}-\d{2}-\d{2}$")
+
+
 def read_sample_hashes(path):
-    """The lead's note of the format sample's sha256s: lines of a sha256, two spaces and a name (reading J25)."""
-    hashes = {}
+    """A note of the format sample's sha256s in ``SHA256SUMS`` form (amendment 7, item 9, which replaces reading
+    J25's names): a sha256 in 64 lowercase hex digits, two spaces, and the file's path relative to the sample's root,
+    with ``/`` between parts and any depth. Returns {path: sha256}; ``read_sample_note`` also returns its faults."""
+    return read_sample_note(path)[0]
+
+
+def read_sample_note(path):
+    hashes, faults = {}, []
     if path is None:
-        return hashes
-    with open(path, "r", encoding="utf-8") as handle:
-        for line in handle:
-            line = line.rstrip("\n")
-            if len(line) > 66 and sjson.is_hex(line[:64], 64) and line[64:66] == "  ":
-                hashes[line[66:]] = line[:64].lower()
-    return hashes
+        return hashes, faults
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+    except (OSError, UnicodeDecodeError) as exc:
+        return hashes, ["the note cannot be read: %s" % exc.__class__.__name__]
+    if not SAMPLE_NOTE.match(os.path.basename(path)):
+        faults.append("its name is not FORMAT-SAMPLE-SHA256SUMS-<yyyy-mm-dd> or "
+                      "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<yyyy-mm-dd> (amendment 7, item 9)")
+    if lines and lines[-1] == "":
+        lines = lines[:-1]
+    for line in lines:
+        digest, name = line[:64], line[66:]
+        if not (len(line) > 66 and line[64:66] == "  " and re.fullmatch(r"[0-9a-f]{64}", digest)):
+            faults.append("a line is not a lowercase sha256, two spaces and a path: %r" % line[:90])
+            continue
+        parts = name.split("/")
+        if name.startswith("/") or any(p in ("", ".", "..") for p in parts) or "\\" in name:
+            faults.append("a path is not relative to the sample's root with / between parts: %r" % name)
+            continue
+        if name in hashes:
+            faults.append("a path is listed twice: %r" % name)
+            continue
+        hashes[name] = digest
+    return hashes, faults
+
+
+def check_sample_note(root, path):
+    """Amendment 7, item 9, before the judge's tag: every line of the note is recomputed, and every file of the
+    sample (each table, each folder's SHA256SUMS, each record and the README) is listed. Returns the departures."""
+    hashes, faults = read_sample_note(path)
+    for name, digest in sorted(hashes.items()):
+        target = os.path.join(root, *name.split("/"))
+        try:
+            with open(target, "rb") as handle:
+                actual = hashlib.sha256(handle.read()).hexdigest()
+        except OSError:
+            faults.append("%s: listed and absent" % name)
+            continue
+        if actual != digest:
+            faults.append("%s: its sha256 is not the note's" % name)
+    for folder, _dirs, names in os.walk(root):
+        for name in names:
+            relative = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+            if relative not in hashes:
+                faults.append("%s: a file of the sample that the note does not list" % relative)
+    return faults
+
+
+PHASE2_KIND_KEYS = ("entry", "rests_on")
+
+
+def read_not_judged(path):
+    """The lead's phase-2 note (amendment 7, item 11): ``{"entries": [{"entry": "<run>|<readout>|<class>",
+    "rests_on": "<run>|<readout>|<class>"}]}``. Returns (citations, faults); a citation is (entry, rests_on), each
+    split into its three parts. A refused file sets nothing aside: every arm 6 entry is then judged."""
+    if path is None:
+        return [], []
+    loaded = sjson.load(path)
+    if loaded.error or loaded.dups:
+        return [], ["the phase-2 note is refused: %s" % (loaded.error or "duplicate keys (amendment 7, item 2)")]
+    obj = loaded.obj
+    if not (isinstance(obj, dict) and set(obj) == {"entries"} and isinstance(obj["entries"], list)):
+        return [], ["the phase-2 note is not {\"entries\": [...]} (amendment 7, item 11)"]
+    citations, faults = [], []
+    for item in obj["entries"]:
+        if not (isinstance(item, dict) and set(item) == set(PHASE2_KIND_KEYS)
+                and all(isinstance(item[k], str) for k in PHASE2_KIND_KEYS)):
+            faults.append("an entry is not {entry, rests_on} of strings: %r" % (item,))
+            continue
+        parts = [item[k].split("|") for k in PHASE2_KIND_KEYS]
+        if any(len(p) != 3 or not all(p) for p in parts):
+            faults.append("an entry or its citation is not <run>|<readout>|<class>: %r" % (item,))
+            continue
+        citations.append((tuple(parts[0]), tuple(parts[1])))
+    return citations, faults

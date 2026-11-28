@@ -9,7 +9,7 @@ from . import VERSION, notes, readings, reference as R, sjson, table, verdict, w
 
 
 def load_inputs(path, invented=False, pairs=None):
-    loaded = sjson.load(path)
+    loaded = sjson.load(path, literals=True)  # amendment 7, item 7: each number keeps its literal
     if not loaded.ok:
         raise SystemExit("the inputs file %s is not strict JSON: %s" % (path, loaded.error or loaded.dups[:3]))
     registry = world.Registry(loaded.obj, pairs=pairs, invented=invented)
@@ -47,13 +47,16 @@ def c0_report(refs, names_only):
 
 def score_files(phase, inputs, references, note_path, map_path, tables, invented_inputs=None, retry_owed_path=None,
                 sample_hashes_path=None, not_judged_path=None, phase1_verdict_path=None, out=None, retry_out=None,
-                quiet=False):
-    """C0 on the references, then the phase's tables (amendment 5, C15). Returns (code, record)."""
+                quiet=False, rehearsal_record_path=None):
+    """C0 on the references, then the phase's tables (amendment 5, C15). Returns (code, record).
+
+    A refused strings note or takeover map no longer stops the judge (amendment 7, item 2): it refuses every run or
+    pair it binds, whose readouts and digests are still judged, a fail standing. ``sample_hashes_path`` is one of
+    the lead's notes of the format sample's sha256s, or a list of both (amendment 7, items 3 and 9)."""
     say = (lambda *a, **k: None) if quiet else print
     note = notes.Note(note_path)
     if note.faults:
-        say("the strings note is refused: %s" % "; ".join(note.faults), file=sys.stderr)
-        return 2, None
+        say("the strings note is refused (amendment 7, item 2): %s" % "; ".join(note.faults), file=sys.stderr)
     invented = phase == 0
     registry, sha = load_inputs(inputs, invented=invented, pairs=list(note.pairs))
     inv_registry, inv_sha = (load_inputs(invented_inputs, invented=True) if invented_inputs and not invented
@@ -72,28 +75,40 @@ def score_files(phase, inputs, references, note_path, map_path, tables, invented
     if set(note.pairs) != set(registry.pairs) and phase != 2:
         note_faults.append("the note's pairs are not the registration's")
     if note_faults:
-        say("the strings note departs from the registration: %s" % "; ".join(note_faults), file=sys.stderr)
-        return 2, None
+        note.refused.extend(note_faults)  # amendment 7, item 2: refused, every run it binds refused and judged
+        say("the strings note departs from the registration, and is refused: %s" % "; ".join(note_faults),
+            file=sys.stderr)
     takeover_map = notes.Map(map_path) if map_path else None
     if takeover_map is not None and takeover_map.faults:
-        say("the takeover map is refused: %s" % "; ".join(takeover_map.faults), file=sys.stderr)
+        say("the takeover map is refused, and every pair it binds with it (amendment 7, item 2): %s"
+            % "; ".join(takeover_map.faults), file=sys.stderr)
     retry_owed = None
     if retry_owed_path:
         retry_owed, owed_faults, _sha = notes.read_retry_owed(retry_owed_path, 1 if phase in (0, 1) else 2)
         if owed_faults:
             say("retry_owed.json is refused: %s" % "; ".join(owed_faults), file=sys.stderr)
             return 2, None
-    sample_hashes = list(notes.read_sample_hashes(sample_hashes_path).values()) if sample_hashes_path else []
-    not_judged = []
-    if not_judged_path:
-        loaded = sjson.load(not_judged_path)
-        not_judged = list((loaded.obj or {}).get("entries") or [])
+    sample_paths = [sample_hashes_path] if isinstance(sample_hashes_path, str) else list(sample_hashes_path or [])
+    sample_hashes = [h for path in sample_paths for h in notes.read_sample_hashes(path).values()]
+    not_judged, not_judged_faults = notes.read_not_judged(not_judged_path)  # amendment 7, item 11
+    for fault in not_judged_faults:
+        say(fault, file=sys.stderr)
+    rehearsal_record = None
+    if rehearsal_record_path:
+        loaded = sjson.load(rehearsal_record_path)
+        rehearsal_record = loaded.obj if loaded.ok and isinstance(loaded.obj, dict) else None
     phase1_lines = None
     if phase1_verdict_path:
         loaded = sjson.load(phase1_verdict_path)
         phase1_lines = ((loaded.obj or {}).get("requests") or {}).get("FR-57", {}).get("lines")
     record = verdict.judge(registry, refs, note, takeover_map, tables, phase, sample_hashes, retry_owed,
-                           not_judged, invented=invented, phase1_lines=phase1_lines, inputs_sha256=sha)
+                           not_judged, invented=invented, phase1_lines=phase1_lines, inputs_sha256=sha,
+                           rehearsal_record=rehearsal_record)
+    record["strings_note"] = {"refused": list(note.refused)}
+    record["takeover_map"] = {"refused": list(takeover_map.faults) if takeover_map is not None else None}
+    if not_judged_path:
+        record["phase2_note"] = {"faults": not_judged_faults, "citations": ["%s rests on %s" % ("|".join(a), "|".join(b))
+                                                                            for a, b in not_judged]}
     if out:
         with open(out, "wb") as handle:
             handle.write(sjson.dump_record(record))
@@ -112,8 +127,10 @@ def main(argv=None):
     c0.add_argument("--arms", default="1,2,3,4,5,6")
     c0.add_argument("--names-only", action="store_true", help="names and pass or fail only (C15's dry run)")
     sample = sub.add_parser("sample", help="the format sample, structure only (TABLE §4)")
-    sample.add_argument("--folders", nargs="+", required=True)
-    sample.add_argument("--sample-note")
+    sample.add_argument("--root", help="the sample's root, validation/liquid_routing/format_sample/ (amendment 7, "
+                                       "item 9); its table folders are read unless --folders names them")
+    sample.add_argument("--folders", nargs="*", default=[])
+    sample.add_argument("--sample-note", help="FORMAT-SAMPLE-SHA256SUMS-<date>: every line recomputed against --root")
     sample.add_argument("--map", nargs="*", default=[])
     sample.add_argument("--note", nargs="*", default=[])
     sample.add_argument("--out")
@@ -127,8 +144,12 @@ def main(argv=None):
     score.add_argument("--tables", nargs="+", required=True)
     score.add_argument("--retry-owed", help="the first pass's retry_owed.json, for the pass after the retry")
     score.add_argument("--retry-out", help="where the first pass writes retry_owed.json")
-    score.add_argument("--sample-hashes", help="the lead's note of the format sample's sha256s")
-    score.add_argument("--not-judged", help="phase 2: the lead's dated note of entries recorded and not judged (V4)")
+    score.add_argument("--sample-hashes", nargs="*", default=[],
+                       help="the lead's two notes of the format sample's sha256s (amendment 7, items 3 and 9)")
+    score.add_argument("--not-judged", help="phase 2: phase2_not_judged.json, the lead's note (V4; amendment 7, "
+                                            "item 11)")
+    score.add_argument("--rehearsal-record", help="phase 2: the repeated rehearsal's record, which confirms each "
+                                                  "citation of --not-judged (amendment 7, item 11)")
     score.add_argument("--phase1-verdict", help="phase 2: phase 1's final record, for FR-57's two other lines")
     score.add_argument("--out", required=True)
     sub.add_parser("selftest", help="the judge's synthetic checks")
@@ -152,8 +173,18 @@ def main(argv=None):
         print(text)
         return 0 if ok else 1
     if args.command == "sample":
-        hashes = notes.read_sample_hashes(args.sample_note) if args.sample_note else None
-        report = table.structure_report(args.folders, hashes)
+        folders = list(args.folders)
+        if args.root and not folders:
+            folders = sorted(os.path.join(args.root, name) for name in os.listdir(args.root)
+                             if os.path.isdir(os.path.join(args.root, name)) and table.table_names(
+                                 os.path.join(args.root, name)))
+        report = table.structure_report(folders, None)
+        if args.sample_note:
+            if not args.root:
+                raise SystemExit("--sample-note needs --root: its paths are relative to the sample's root")
+            for what in notes.check_sample_note(args.root, args.sample_note):
+                report["departures"].append({"file": os.path.basename(args.sample_note), "run": None, "key": "",
+                                             "what": what})
         for path in args.map:
             m = notes.Map(path)
             report.setdefault("layouts", {})[path] = {"kind": "takeover map", "faults": m.faults,
@@ -173,7 +204,8 @@ def main(argv=None):
     code, record = score_files(args.phase, args.inputs, args.references, args.note, args.map, args.tables,
                                invented_inputs=args.invented_inputs, retry_owed_path=args.retry_owed,
                                sample_hashes_path=args.sample_hashes, not_judged_path=args.not_judged,
-                               phase1_verdict_path=args.phase1_verdict, out=args.out, retry_out=args.retry_out)
+                               phase1_verdict_path=args.phase1_verdict, out=args.out, retry_out=args.retry_out,
+                               rehearsal_record_path=args.rehearsal_record)
     if record is None:
         return code
     for request, value in sorted(record["requests"].items()):
