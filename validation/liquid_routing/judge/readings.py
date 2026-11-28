@@ -7,7 +7,7 @@ first (``LOOSER``) for the lead to rule. The second string of each says what the
 
 # J10, strict by default: a pair of T2's or T4's local orders with exactly one error at most 10 e_round makes
 # the L entry inconclusive by order (V7's rule read into CRITERIA §3.4). False is §3.4's text alone.
-L_PAIRS_TAKE_V7 = True
+L_PAIRS_TAKE_V7 = False
 
 LOOSER = ("J12",)
 
