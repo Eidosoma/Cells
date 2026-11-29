@@ -13,6 +13,7 @@ retry (CRITERIA.md sections 3 to 6); with `--invented` it judges the rehearsal a
 import argparse
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,7 +39,28 @@ def load_inputs(path):
 
 
 # ---------------------------------------------------------------------- C0 on the references
-def c0_references(spec_dir, refs_dir):
+_NUMBER = re.compile(r"(?<![\w@/.\-])[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?(?![\w.])")
+_RULE_CONSTANTS = {"1e-11", "1e-12", "0.0", "+0.0"}
+
+
+def redact(message):
+    """A C0 message with every number replaced by <v>, except output times (a number followed by " s") and
+    the rules' own constants, so that a report carries no reference value."""
+    def sub(m):
+        token = m.group(0)
+        after = message[m.end():m.end() + 2]
+        before = message[max(0, m.start() - 12):m.start()]
+        if token in _RULE_CONSTANTS or after == " s" or after.startswith(" s"):
+            return token
+        if before.endswith(("section ", "item ", "rule ", "reading ", "amendment ")):
+            return token   # a citation of the spec
+        return "<v>"
+    return _NUMBER.sub(sub, message)
+
+
+def c0_references(spec_dir, refs_dir, values=False):
+    """C0 on the references: the invented files first, against invented_inputs.json, then the registered ones.
+    The report names each fault and its rule; it carries no reference value unless `values` is set."""
     report = {"order": [], "files": {}}
     inv_path = os.path.join(refs_dir, "invented_inputs.json")
     reg_path = os.path.join(spec_dir, "inputs.json")
@@ -52,10 +74,12 @@ def c0_references(spec_dir, refs_dir):
             continue
         inputs, raw = load_inputs(inp_path)
         ref = read_reference(path, fam, inputs, raw)
-        report["files"][name] = {"refused": ref.refused, "faults": ref.faults[:500], "n_faults": len(ref.faults),
-                                 "held": sorted(set(ref.held))[:200], "n_held": len(ref.held),
-                                 "scale_departures": len(ref.scale_departures),
-                                 "largest_scale_departure": max((d[4] for d in ref.scale_departures), default=0.0)}
+        show = (lambda x: x) if values else redact
+        report["files"][name] = {"verdict": "refused" if ref.refused else "passes",
+                                 "faults": [show(f) for f in ref.faults[:500]], "n_faults": len(ref.faults),
+                                 "held": [show(h) for h in sorted(set(ref.held))[:200]], "n_held": len(ref.held),
+                                 "scale_departures_within_tolerance": sum(1 for d in ref.scale_departures
+                                                                          if d[4] <= 1e-12)}
     return report
 
 
@@ -350,6 +374,7 @@ def main(argv=None):
     a = sub.add_parser("c0-references")
     a.add_argument("--spec", required=True)
     a.add_argument("--references", required=True)
+    a.add_argument("--values", action="store_true", help="show reference values in the faults (judge only)")
     a.add_argument("--out")
     b = sub.add_parser("sample")
     b.add_argument("--spec", required=True)
@@ -364,7 +389,7 @@ def main(argv=None):
     c.add_argument("--out")
     args = ap.parse_args(argv)
     if args.cmd == "c0-references":
-        out = c0_references(args.spec, args.references)
+        out = c0_references(args.spec, args.references, values=args.values)
     elif args.cmd == "sample":
         out = sample_check(args.spec, args.sample)
     else:
