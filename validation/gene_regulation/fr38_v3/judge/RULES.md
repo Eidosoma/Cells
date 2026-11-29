@@ -473,16 +473,21 @@ never inconclusive.
 
 ## 16. The format sample (TABLE.md §6)
 
-- **The lead's two notes** (the lead's answer to Q8): `spec/FORMAT-SAMPLE-SHA256SUMS-<date>`, for the sample the
-  judge parses before its tag, and `spec/FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>`, for the sample regenerated
-  at the registration tag. Both are in `sha256sum`'s text form: 64 lowercase hexadecimal digits, two spaces, the
-  file's name.
-- **A note is refused, naming the fault,** where it is missing or not UTF-8, where a line is malformed, or where
-  a name appears twice (named).
-- **The judge recomputes each sample file's sha256** against the pre-tag note. A file missing from the note, a
-  listed file that is missing, or a departing hash is a fault, and a fault stops the tag.
-- **Every hash listed in either note is refused in judgement:** a registered table with one of those hashes is
-  refused.
+- **The lead's two notes** (the lead's ruling on Q8, which the author's dated amendment states in TABLE.md):
+  `spec/FORMAT-SAMPLE-SHA256SUMS-<date>`, for the sample the judge parses before its tag, and
+  `spec/FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>`, for the sample regenerated at the registration tag. A second
+  note on one date takes `-2`.
+- **Their form:** `sha256sum`'s text form, 64 lowercase hexadecimal digits, two spaces, then the path under the
+  sample's root. Every file of the sample is listed: `table/` and `table-retry/` with their `SHA256SUMS`, and the
+  README.
+- **The reader** reads every file matching either pattern directly in the spec folder, before any table.
+  - A malformed line, a note that is not UTF-8, or a path listed twice stops the judgement before any table is
+    read, naming the file and the line.
+  - The union of their hashes is refused in judgement: a registered table with one of those hashes is refused.
+- **Before its tag the judge checks the sample** against the latest pre-tag note (by date, then `-n`): every file
+  under the sample's root is listed with its hash, every listed path exists, and each hash is recomputed. A file
+  the note does not list, a listed file that is missing, or a departing hash is a fault, and a fault stops the
+  tag.
 - **It reads every file with §7's code in a structure-only mode:** keys, nesting and types, with no number, no
   echo value and no registered list length.
   - Kept: the JSON types (reals where TABLE.md requires reals, integers at the integer keys), the entry
@@ -569,7 +574,10 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
     verdicts agree either way while C1 passes. Plant catches do not: `Pa1` moves g1's w2 releases into
     `cell_0-g0-tx_a-w2`, which rule 3 makes constant at every output (SPEC.md:267–269), and SPEC.md:384's sample
     plant entry names that series. Does a C2 catch count at an entry that the reference classes constant?
-    **Held:** the compared times of plant catches.
+    The question reaches N01 too. Under the every-output reading, a constant entry is an entry where the honest
+    run passes (\|0 − 0\| ≤ τ_h), so a plant whose stepped entries are all honest-inconclusive still has
+    honest-passing entries, and N01 (CRITERIA.md:404–408) never makes it unscorable. Self-tests 14 and 15 show
+    it. **Held:** the compared times of plant catches, and N01's test.
 14. **Q14, `D rate0`'s reference entry.** Ruled by reading 1, item 1 (§6, item 5).
 15. **Q15, the plants' quantity names and g(ts).** Ruled by reading 1, item 2 (§6, item 13; §14).
 16. **Q16, C4 on a restart's part 2.** The identities of CRITERIA.md:157–166 read values at t = 0 (H(0), n(0),
@@ -601,9 +609,22 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
     refused (§4.1, item 3), or any rung that the plant's scoring reads being refused or missing, even where the
     honest run also fails? **Held.**
 
-## 19. Self-tests (CRITERIA.md §8)
+## 19. Self-tests (CRITERIA.md §8), and how to run the judge
 
 Self-tests 1 to 15 run on invented data only, in this folder's `selftest.py`. Each states its outcome as
-CRITERIA.md §8 does. To these the judge adds the classifier's counts (§5), and checks that the published lists
-reproduce READOUTS.md §2 (§4). A self-test that rests on an open question waits for its ruling and is reported
-as held.
+CRITERIA.md §8 does.
+- **Added checks:** the classifier's counts (§5); the published lists against READOUTS.md §2 (§4); the
+  constants note's refusals; and the sample notes' rules (§16).
+- **The invented data:** `synth.py` builds it. It keeps the registered blocks' IDs and shapes and invents every
+  number the tests read.
+- **A self-test that rests on an open question** asserts that the judge reports it held, and is listed as held.
+  It is completed when the question is ruled.
+
+**Commands.** Run each from this folder with the venv's Python, one thread, in a memory scope:
+- `python selftest.py [--out FILE]`: the self-tests;
+- `python judge.py c0-references --spec ../spec --references ../references/out`: C0 on the references, the
+  invented files first;
+- `python judge.py sample --spec ../spec --sample DIR`: the format sample, structure-only, against the lead's
+  pre-tag note;
+- `python judge.py judge --spec ../spec --references ../references/out --tables DIR/table [--retry
+  DIR/table-retry] [--invented]`: the judgement, or with `--invented` the rehearsal against the invented files.

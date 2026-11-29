@@ -47,6 +47,8 @@ class Constants:
 
 
 def latest_note(spec_dir):
+    if not os.path.isdir(spec_dir):
+        return None
     names = sorted((m.group(1), n) for n in os.listdir(spec_dir) if (m := NOTE_NAME.match(n)))
     return os.path.join(spec_dir, names[-1][1]) if names else None
 

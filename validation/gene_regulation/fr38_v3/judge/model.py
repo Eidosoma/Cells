@@ -150,6 +150,7 @@ class Family:
         self.windows = b.get("windows", {})
         self.cohorts = b.get("cohorts", [])
         self.exported_rows = {e["row"] for e in self.exports.values()}
+        self._memo = {}  # pure functions of the block and their arguments; the block is never changed after this
 
     # ------------------------------------------------------------------ runs
     def reference_run(self, run):
@@ -256,6 +257,15 @@ class Family:
 
     def published(self, run=None):
         """Every series READOUTS.md section 2 publishes for the family, in a run (ordered dict name -> Series)."""
+        key = ("published", run if self.has_zero_rate_safe(run) else None)
+        if key not in self._memo:
+            self._memo[key] = self._published(run)
+        return dict(self._memo[key])
+
+    def has_zero_rate_safe(self, run):
+        return run is not None and run in self.runs and self.has_zero_rate(run)
+
+    def _published(self, run=None):
         out = {}
 
         def add(s):
@@ -351,6 +361,12 @@ class Family:
 
     def table_series(self, run, labelled=True):
         """TABLE.md section 4.1: every series an entry of this run carries (ordered dict name -> Series)."""
+        key = ("table", run if self.has_zero_rate_safe(run) else None, labelled)
+        if key not in self._memo:
+            self._memo[key] = self._table_series(run, labelled)
+        return dict(self._memo[key])
+
+    def _table_series(self, run, labelled=True):
         out = dict(self.published(run))
         for q in self.places:
             for row in self.rows_at[q]:
@@ -409,6 +425,12 @@ class Family:
         return False
 
     def constant_mask(self, s, run=None, q18=None):
+        key = ("mask", s.name, run if self.has_zero_rate_safe(run) else (None if run is None else "plain"), q18)
+        if key not in self._memo:
+            self._memo[key] = self._constant_mask(s, run, q18)
+        return list(self._memo[key])
+
+    def _constant_mask(self, s, run=None, q18=None):
         """The class of each output of series `s` in a run, by SPEC.md section 8: True where constant, False
         where stepped, and None where the class rests on a held question (`int_D_row` at t = 0, Q18, while
         `q18` is None). `run` is the reference run whose classes apply (RULES.md section 5)."""

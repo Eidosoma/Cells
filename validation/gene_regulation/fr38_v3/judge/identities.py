@@ -63,7 +63,7 @@ def identities(fam, run, series, t, steps, consts, labelled=True, published=None
                     r = s - n[i]
                     res.add(i, r, membership_bound(km, n_l, n[i]))
                     rb = (km_exp + n_l + 1) * EPS * abs(n[i])
-                    res.reported.append((i, float(r), float(rb), abs(r) <= rb))
+                    res.reported.append((i, float(r), float(rb), bool(abs(r) <= rb)))
                 out.append(res)
         # Removal records' sums (a family with an event)
         for cell in fam.event_at:

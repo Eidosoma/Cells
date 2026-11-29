@@ -1,7 +1,7 @@
 """FR-38 v3's judge (RULES.md).
 
     judge.py c0-references --spec DIR --references DIR [--out FILE]
-    judge.py sample --spec DIR --sample DIR --note FILE [--out FILE]
+    judge.py sample --spec DIR --sample DIR [--out FILE]
     judge.py judge --spec DIR --references DIR --tables DIR [--retry DIR] [--invented] [--out FILE]
 
 `c0-references` parses the three invented files first, against `invented_inputs.json`, then the registered
@@ -26,7 +26,7 @@ from model import ZERO_RATE_RUN, Family  # noqa: E402
 from reference import read_reference  # noqa: E402
 from rulings import RULINGS, TO_CONFIRM, ruling  # noqa: E402
 from strictjson import load_path  # noqa: E402
-from table import read_sample_note, read_table_folder  # noqa: E402
+from table import NoteStop, pre_tag_note, read_table_folder, sample_hashes  # noqa: E402
 
 FAMILIES = ("A", "C", "D")
 CONTROLS = {"a": "A", "c": "C", "d": "D"}
@@ -60,27 +60,39 @@ def c0_references(spec_dir, refs_dir):
 
 
 # ---------------------------------------------------------------------- the format sample
-def sample_check(spec_dir, sample_dir, note_path):
-    inputs, _ = load_inputs(os.path.join(spec_dir, "inputs.json"))
-    sums, faults = read_sample_note(note_path)
-    report = {"note": os.path.basename(note_path), "faults": list(faults), "folders": {}}
+def sample_check(spec_dir, sample_dir):
+    """TABLE.md section 6 and the lead's ruling on Q8: the latest FORMAT-SAMPLE-SHA256SUMS note in the spec
+    folder lists every file of the sample (table/ and table-retry/ with their SHA256SUMS, and the README) by its
+    path under the sample's root; each hash is recomputed; the tables are read structure-only."""
     import hashlib
-    seen = set()
+    inputs, _ = load_inputs(os.path.join(spec_dir, "inputs.json"))
+    try:
+        note = pre_tag_note(spec_dir)
+    except NoteStop as exc:
+        return {"ok": False, "stopped": f"a sample note cannot be read: {exc}"}
+    if note is None:
+        return {"ok": False, "faults": ["the spec folder holds no FORMAT-SAMPLE-SHA256SUMS note"]}
+    name, _, date, n, sums = note
+    report = {"note": name, "faults": [], "folders": {}}
+    files = []
+    for root, _, fns in os.walk(sample_dir):
+        for fn in fns:
+            files.append(os.path.relpath(os.path.join(root, fn), sample_dir).replace(os.sep, "/"))
+    for rel in sorted(files):
+        with open(os.path.join(sample_dir, rel), "rb") as h:
+            digest = hashlib.sha256(h.read()).hexdigest()
+        if rel not in sums:
+            report["faults"].append(f"{rel} is not listed in {name}")
+        elif sums[rel] != digest:
+            report["faults"].append(f"{rel}: its sha256 departs from {name}'s")
+    for rel in sums:
+        if rel not in files:
+            report["faults"].append(f"{name} lists {rel}, which the sample does not hold")
     for folder in ("table", "table-retry"):
         d = os.path.join(sample_dir, folder)
         if not os.path.isdir(d):
             report["faults"].append(f"the sample has no {folder}/ folder")
             continue
-        for fn in sorted(os.listdir(d)):
-            rel = f"{folder}/{fn}"
-            with open(os.path.join(d, fn), "rb") as h:
-                digest = hashlib.sha256(h.read()).hexdigest()
-            match = [k for k in sums if k == rel or k == fn or k.endswith("/" + rel)]
-            if not match:
-                report["faults"].append(f"{rel} is not in the note")
-            elif sums[match[0]] != digest:
-                report["faults"].append(f"{rel}: its sha256 departs from the note's")
-            seen.update(match)
         folder_out = read_table_folder(d, inputs, retry=(folder == "table-retry"), structure_only=True)
         kinds, names = {}, set()
         for (run, key), ent in folder_out.entries.items():
@@ -94,9 +106,6 @@ def sample_check(spec_dir, sample_dir, note_path):
             report["faults"].append(f"{folder}/table_{fam}.json: {fault}")
         report["folders"][folder] = {"entry_kinds": kinds, "run_names": sorted(names),
                                      "ignored": folder_out.ignored}
-    for k in sums:
-        if k not in seen:
-            report["faults"].append(f"the note lists {k}, which the sample does not hold")
     report["ok"] = not report["faults"]
     return report
 
@@ -185,14 +194,73 @@ def verdict_of(run_outcomes, plant_outcomes):
     return "inconclusive"
 
 
-def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False, sample_notes=()):
+def aggregate(verdicts, cap=False):
+    """(d) from its sub-controls, or FR-38 v3 from (a), (c) and (d) (CRITERIA.md sections 4.2 and 4.3)."""
+    v = "fail" if "fail" in verdicts else ("pass" if all(x == "pass" for x in verdicts) else
+                                           ("held" if "held" in verdicts else "inconclusive"))
+    if cap and v == "pass":
+        v = "inconclusive"
+    return v
+
+
+def subcontrols(fam, runs, plant_outcomes):
+    """Control (d)'s three sub-controls (CRITERIA.md section 4.2), each judged and reported apart."""
+    subs = {"zero loss": {"plants": ["Pd1", "Pd2"]}, "two loss routes": {"plants": ["Pd3", "Pd4", "Pd5"]},
+            "constant stock": {"plants": ["Pd6"]}}
+    for s in subs.values():
+        s.update({"fails": [], "inconclusive": [], "held": [], "refused": []})
+    every = {"zero loss", "two loss routes", "constant stock"}
+    for n, r in runs.items():
+        for crit, readout, what in r.fails:
+            sets, unc = subcontrol_of(fam, n, "E4" if crit == "E4" else readout)
+            for s in sets:
+                subs[s]["fails"].append(f"{n}: {crit} {readout}")
+            if unc:
+                for s in every - sets:
+                    subs[s]["held"].append(f"Q19: {n} {readout}")
+        for readout, q in r.inconclusive:
+            for s in subcontrol_of(fam, n, readout)[0]:
+                subs[s]["inconclusive"].append(f"{n}: {readout}")
+        for q, what in r.held:
+            for s in subs:
+                subs[s]["held"].append(f"{q}: {n} {what}")
+        if r.refusals:
+            for s in subs:
+                subs[s]["refused"].append(f"{n}: {r.refusals[0]}")
+    for s in subs.values():
+        po = [plant_outcomes[p] for p in s["plants"]]
+        if s["fails"] or "not caught" in po:
+            s["verdict"] = "fail"
+        elif not s["inconclusive"] and not s["refused"] and not s["held"] and all(p == "caught" for p in po):
+            s["verdict"] = "pass"
+        elif s["held"] or "held" in po:
+            s["verdict"] = "held"
+        else:
+            s["verdict"] = "inconclusive"
+        s["plant_outcomes"] = dict(zip(s["plants"], po))
+        for k in ("fails", "inconclusive", "held", "refused"):
+            s[f"n_{k}"] = len(s[k])
+            s[k] = s[k][:50]
+    return subs
+
+
+def control_verdict(fam, ctrl, runs, plant_outcomes, capped=False):
+    """A control's verdict (CRITERIA.md section 4.2); `capped` where an unregistered run name caps its family."""
+    if ctrl != "d":
+        v = verdict_of([r.final() for r in runs.values()], list(plant_outcomes.values()))
+        return {"verdict": "inconclusive" if (capped and v == "pass") else v}
+    subs = subcontrols(fam, runs, plant_outcomes)
+    return {"verdict": aggregate([s["verdict"] for s in subs.values()], capped), "sub_controls": subs}
+
+
+def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
+    try:
+        refused_hashes = sample_hashes(spec_dir)   # read before any table (the lead's ruling on Q8)
+    except NoteStop as exc:
+        return {"verdict": "stopped", "stopped": f"the judgement stops before any table is read: {exc}"}
     inp_path = os.path.join(refs_dir, "invented_inputs.json") if invented else os.path.join(spec_dir, "inputs.json")
     inputs, raw = load_inputs(inp_path)
     consts_note = notes.read_constants(spec_dir)
-    refused_hashes = []
-    for note in sample_notes:
-        sums, _ = read_sample_note(note)
-        refused_hashes += list(sums.values())
     record = {"inputs": os.path.basename(inp_path), "constants": {"note": consts_note.path,
                                                                  "faults": consts_note.faults},
               "families": {}, "plants": {}, "controls": {}, "open_questions": {
@@ -244,62 +312,9 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False, sample
             record["controls"][ctrl] = {"verdict": "refused", "why": "its family was not judged"}
             continue
         fam = Family(f, inputs)
-        runs = all_results[f]
-        plants_f = [plant_results[p].outcome for p, d in plantdefs.PLANTS.items() if d["family"] == f]
-        if ctrl != "d":
-            v = verdict_of([r.final() for r in runs.values()], plants_f)
-            if f in first.capped_families and v == "pass":
-                v = "inconclusive"
-            record["controls"][ctrl] = {"verdict": v}
-            continue
-        subs = {"zero loss": {"plants": ["Pd1", "Pd2"]}, "two loss routes": {"plants": ["Pd3", "Pd4", "Pd5"]},
-                "constant stock": {"plants": ["Pd6"]}}
-        for s in subs.values():
-            s.update({"fails": [], "inconclusive": [], "held": [], "refused": []})
-        for n, r in runs.items():
-            for crit, readout, what in r.fails:
-                tag = "E4" if crit == "E4" else readout
-                sets, unc = subcontrol_of(fam, n, tag)
-                for s in sets:
-                    subs[s]["fails"].append(f"{n}: {crit} {readout}")
-                if unc:
-                    for s in ({"zero loss", "two loss routes", "constant stock"} - sets):
-                        subs[s]["held"].append(f"Q19: {n} {readout}")
-            for readout, q in r.inconclusive:
-                for s in subcontrol_of(fam, n, readout)[0]:
-                    subs[s]["inconclusive"].append(f"{n}: {readout}")
-            for q, what in r.held:
-                for s in subs:
-                    subs[s]["held"].append(f"{q}: {n} {what}")
-            if r.refusals:
-                for s in subs:
-                    subs[s]["refused"].append(f"{n}: {r.refusals[0]}")
-        for name, s in subs.items():
-            po = [plant_results[p].outcome for p in s["plants"]]
-            if s["fails"] or "not caught" in po:
-                s["verdict"] = "fail"
-            elif not s["inconclusive"] and not s["refused"] and not s["held"] and all(p == "caught" for p in po):
-                s["verdict"] = "pass"
-            elif s["held"] or "held" in po:
-                s["verdict"] = "held"
-            else:
-                s["verdict"] = "inconclusive"
-            s["plant_outcomes"] = dict(zip(s["plants"], po))
-            for k in ("fails", "inconclusive", "held", "refused"):
-                s[f"n_{k}"] = len(s[k])
-                s[k] = s[k][:50]
-        vs = [s["verdict"] for s in subs.values()]
-        v = "fail" if "fail" in vs else ("pass" if all(x == "pass" for x in vs) else
-                                         ("held" if "held" in vs else "inconclusive"))
-        if f in first.capped_families and v == "pass":
-            v = "inconclusive"
-        record["controls"]["d"] = {"verdict": v, "sub_controls": subs}
-    vs = [record["controls"][c]["verdict"] for c in CONTROLS]
-    v = "fail" if "fail" in vs else ("pass" if all(x == "pass" for x in vs) else
-                                     ("held" if "held" in vs else "inconclusive"))
-    if consts_note.refused and v == "pass":
-        v = "inconclusive"
-    record["verdict"] = v
+        po = {p: plant_results[p].outcome for p, d in plantdefs.PLANTS.items() if d["family"] == f}
+        record["controls"][ctrl] = control_verdict(fam, ctrl, all_results[f], po, f in first.capped_families)
+    record["verdict"] = aggregate([record["controls"][c]["verdict"] for c in CONTROLS], consts_note.refused)
     return record
 
 
@@ -323,7 +338,6 @@ def main(argv=None):
     b = sub.add_parser("sample")
     b.add_argument("--spec", required=True)
     b.add_argument("--sample", required=True)
-    b.add_argument("--note", required=True)
     b.add_argument("--out")
     c = sub.add_parser("judge")
     c.add_argument("--spec", required=True)
@@ -331,15 +345,14 @@ def main(argv=None):
     c.add_argument("--tables", required=True)
     c.add_argument("--retry")
     c.add_argument("--invented", action="store_true")
-    c.add_argument("--sample-note", action="append", default=[])
     c.add_argument("--out")
     args = ap.parse_args(argv)
     if args.cmd == "c0-references":
         out = c0_references(args.spec, args.references)
     elif args.cmd == "sample":
-        out = sample_check(args.spec, args.sample, args.note)
+        out = sample_check(args.spec, args.sample)
     else:
-        out = judge(args.spec, args.references, args.tables, args.retry, args.invented, args.sample_note)
+        out = judge(args.spec, args.references, args.tables, args.retry, args.invented)
     text = json.dumps(_jsonable(out), indent=1, sort_keys=True)
     if args.out:
         with open(args.out, "w") as h:

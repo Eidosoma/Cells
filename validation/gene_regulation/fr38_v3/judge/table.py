@@ -220,7 +220,7 @@ def read_sums(folder):
 
 
 def read_sample_note(path):
-    """One of the lead's format-sample notes (RULES.md section 16). Returns (name -> hash, faults)."""
+    """One of the lead's format-sample notes (RULES.md section 16). Returns (path -> hash, faults)."""
     faults = []
     if not os.path.exists(path):
         return {}, [f"{os.path.basename(path)} is missing"]
@@ -234,6 +234,43 @@ def read_sample_note(path):
     faults += [f"{os.path.basename(path)} line {n} is malformed" for n in bad]
     faults += [f"{os.path.basename(path)} names {name} twice" for name in dup]
     return sums, faults
+
+
+# The lead's two notes (the lead's ruling on Q8): FORMAT-SAMPLE-SHA256SUMS-<date> for the sample parsed before
+# the judge's tag, FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date> for the one regenerated at the registration tag;
+# a second note on one date takes -2.
+SAMPLE_NOTE = re.compile(r"^FORMAT-SAMPLE-(REGENERATED-)?SHA256SUMS-(\d{4}-\d{2}-\d{2})(?:-(\d+))?$")
+
+
+class NoteStop(Exception):
+    """A sample note the judge cannot read: the judgement stops before any table is read."""
+
+
+def sample_notes(spec_dir):
+    """Every note matching either pattern directly in the spec folder: [(name, regenerated, date, n, sums)].
+    Raises NoteStop, naming the file and the line, at a malformed line, a note that is not UTF-8, or a path
+    listed twice."""
+    out = []
+    for name in sorted(os.listdir(spec_dir)):
+        m = SAMPLE_NOTE.match(name)
+        if not m:
+            continue
+        sums, faults = read_sample_note(os.path.join(spec_dir, name))
+        if faults:
+            raise NoteStop("; ".join(faults))
+        out.append((name, bool(m.group(1)), m.group(2), int(m.group(3) or 1), sums))
+    return out
+
+
+def sample_hashes(spec_dir):
+    """The union of every sample note's hashes: a registered table with one of them is refused."""
+    return sorted({h for *_, sums in sample_notes(spec_dir) for h in sums.values()})
+
+
+def pre_tag_note(spec_dir):
+    """The latest FORMAT-SAMPLE-SHA256SUMS note (by date, then by its -n), or None."""
+    notes_ = [x for x in sample_notes(spec_dir) if not x[1]]
+    return max(notes_, key=lambda x: (x[2], x[3])) if notes_ else None
 
 
 # ---------------------------------------------------------------------- an entry
