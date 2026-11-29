@@ -10,6 +10,10 @@ heat). The elapsed time t it needs is kept in the rotor's angle scale, `rotor_an
 
 So `rotor_energy`'s residual (the works less the drag heat; a free rotor's W_x = D*) is D*(t) − N_r γ θ*(t)²/t × 10⁻⁹
 (R₅), and the shared energy ledger, which books the same drag heat, carries it too.
+
+**Its side effect** (ruled in the protocol's reading 6: admitted, nothing scored): carrying t in
+`rotor_angle_scale_rad` changes `rotor_turns`' bound, and so the tolerance of its pair in the entry's `checks`, under
+the plant; nothing scored reads that pair.
 """
 
 ID = "P5"

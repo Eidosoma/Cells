@@ -16,6 +16,12 @@ turning mode runs at the load w = w₀ + r j_(n−1), with no root, so j_n = j�
   t = 0), and the population's torque γ ω_p − τ_x there, 0 where the rotor is locked.
 
 So `rotor_energy`'s residual is N_r γ Θ² h Σ_(i ≤ n) j_i (j_(i−1) − j_i) × 10⁻⁹ (R₉), whatever the torque.
+
+**Its side effects** (ruled in the protocol's reading 6: admitted, nothing scored):
+- carrying the speed in `rotor_angle_scale_rad` changes `rotor_turns`' bound, and so the tolerance of its pair in the
+  entry's `checks`, under the plant; nothing scored reads that pair;
+- the lag reaches the one-way records (`forward`, `reverse`): their trapezoid evaluates each step's end at the speed
+  kept there, the next step's lag; they are not judged under P9.
 """
 
 ID = "P9"
