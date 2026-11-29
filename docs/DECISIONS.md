@@ -15217,3 +15217,33 @@ whole judgement. The independent checker confirms it next.
     whether the cause is the engine's arithmetic for the reverse record, the bound's rounding count, the reference or the
     scale. It changes no verdict.
   - Any new run is a new registration, the user's decision.
+
+## D440: no request to any paper's authors; XC1 works around the missing data from published and independent sources
+
+2026-11-29, written at about 22:45 UTC. The user: "So we're not sending anything to authors in this resarch we must work
+around it get adviser in on it".
+- **No request to any paper's authors,** for raw counts, supplements, constructs or unpublished values. This replaces
+  D438's "writing to the 2013 authors … is the user's own choice". The plan's option 0 and the XC2 ranking proposed such
+  requests; both are superseded. The letter drafted in the lane folder is kept for the record, marked never to be sent.
+- **The adviser's constraint:** a test counts only if its scored numbers exceed its free parameters and its outcome is not
+  already known. The lane's agents have now seen every 2013 voltage and the closed-form results, so anything re-run on those
+  voltages is labelled analysis, not a registered test.
+- **The workaround, in order:**
+  1. **The one author-free comparison that can fail:** option B's qualification of the carrier and the inward rectifier
+     against independent oocyte electrophysiology.
+     - Each source's availability and licence is checked through Europe PMC's metadata, not inferred from a blocked fetch.
+     - The full texts pass D421's countability gate (fit form, error type, n). With lactate's 2:1 from two laboratories,
+       the two-studies rule then applies.
+     - What an oocyte current–voltage world needs (the charged-row material term, the parameter on every diagram edge, a
+       clamp or held-drive form) is probed by parse, and only those engine gaps are unheld.
+  2. **The 2014 counts as a held-out test.** They carry n, so intervals exist. The question is whether a model calibrated on
+     2013 predicts a 2014 arm blind: the same oncogene, readout and stage, and an arm that does not rest on the
+     unmeasured chloride. If the response observer's free parameters are at least the scored arms, these are projections
+     again.
+  3. **The 2013 voltages as projections over declared alternatives:** the recording bath, the balancing cation, and steady
+     state against transient. Only statements that hold in all of them are drawn.
+  4. **"No n" is verified** against the public record, Table 2's footnotes and the supplement's availability, before
+     anything rests on it.
+- **The note on main is corrected** (ac349e00). The published GlyR hyperpolarisation needs either a transporter at steady
+  state or an impalement within minutes of the bath change, since a passive cell shows a transient of about 12 to 16 mV.
+  The published data cannot choose between them.
