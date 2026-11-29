@@ -370,6 +370,13 @@ class InnerStructure:
     # shift, so no structure, layout or program of those moves. Added by the @3 owner at the lead's
     # word (a recorded exception in this file).
     shifted_readers: tuple = ()
+    # FR-59's landing 1 (the lead's ruling (iii) of 29 November 2026): whether the definition picks
+    # cells.heat.exact_free_energy_heat@1 for @3's membranes, channels or pumps and every mover in
+    # the world books exactly (surface_pump_v3._exact_alone, from the declarations), so the energy
+    # ledger less the recorded excess is an identity there and is held to its rounding bound.
+    # False for every other definition, so no structure or program of those moves. Added by the
+    # @3 owner at the lead's word (a recorded exception in this file).
+    exact_alone: bool = False
 
     def __post_init__(self):
         ids = [kind_id for kind_id, _ in self.kinds]
@@ -416,6 +423,8 @@ class InnerStructure:
             )
         if type(self.floating_nodes) is not bool:
             raise ValueError("A structure's floating_nodes is a bool (whether a node floats)")
+        if type(self.exact_alone) is not bool:
+            raise ValueError("A structure's exact_alone is a bool (FR-59's exact charged booking)")
         pairs = self.one_way_records
         if not (
             isinstance(pairs, tuple)

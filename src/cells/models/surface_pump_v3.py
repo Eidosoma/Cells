@@ -316,7 +316,18 @@ ONE_WAY_PROJECTIVE_REFUSAL = (
 # its sum to rounding. Present only where the booking is picked (_kind_types), so no other world's
 # types, layouts or programs carry it (D148).
 EXACT_EXCESS = "exact_heat_excess_pJ"
-EXACT_STATE_AXES = {EXACT_EXCESS: ["membrane_slot"]}
+# The cumulative sum, per patch, of each step's exact shares' floor terms on the patch's movers
+# (pJ; S_K of the identity's rounding bound, exact_identity_bound): the reviewer's B_K = 2.5 eps
+# (K M_K + S_K), the lead's ruling of 29 November 2026. A restart and the device's row checks each
+# see one row, so the sum rides in the state.
+EXACT_TERMS = "exact_heat_terms_pJ"
+EXACT_STATE_AXES = {EXACT_EXCESS: ["membrane_slot"], EXACT_TERMS: ["membrane_slot"]}
+# The identity's ledger, present where the booking is picked: the energy ledger less the recorded
+# excess. In an exact-alone world (InnerStructure.exact_alone) it is held to exact_identity_bound;
+# in a mixed world, to today's energy bound. Today's energy bound is then no verdict on the raw
+# ledger, which counts an honest booking difference as error (the lead's ruling (iii)).
+EXACT_LEDGER = "exact_energy"
+EXACT_DIAGNOSTIC = "exact_energy_balance_error_pJ"
 EXACT_N2_REFUSAL = (
     f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs on the plain IMEX "
     "tableaux in version 1, not under N2's implicit conductances (FR-59)"
@@ -380,7 +391,8 @@ def working_size(spec):
     """Stored values per accepted step plus a margin (surface_pump.working_size): @2's, the
     channel populations', the declared kinds' (kind_row_values), a series world's junction
     gates (FR-30), @3's own one-way records (FR-50 phase 2, three per pair) and the exact
-    charged booking's recorded excess (FR-59, one per patch), each with the margin 2."""
+    charged booking's recorded excess and its terms (FR-59, two per patch), each with the margin
+    2."""
     x, s = spec.execution, len(spec.model.species_ids)
     series = (
         series_gates.GATE_COUNT * x.edge_capacity if declares_series_junctions(spec.model) else 0
@@ -396,7 +408,7 @@ def working_size(spec):
         + 2 * series
         + 2 * forms
         + 2 * len(ONE_WAY_STATE_AXES) * len(one_way_pairs(spec.model))
-        + 2 * x.membrane_capacity * _exact_picked(spec)
+        + 2 * len(EXACT_STATE_AXES) * x.membrane_capacity * _exact_picked(spec)
     )
 
 
@@ -514,8 +526,9 @@ def initial_values(spec, *, structure=None):
         own_state, own_layout = one_way_initial_values(spec, structure)
         fields |= own_state
         entries |= own_layout
-    if exact:  # FR-59's landing 1: the recorded excess, after the records, zero at the start.
-        fields[EXACT_EXCESS] = np.zeros_like(state.membrane_dissipated_energy_pJ)
+    if exact:  # FR-59's landing 1: the recorded excess and its terms, after the records, zero.
+        for name in EXACT_STATE_AXES:
+            fields[name] = np.zeros_like(state.membrane_dissipated_energy_pJ)
     kind = (
         types.FLOOR_LAYOUT_TYPE
         if "field_current_floor" in entries
@@ -2444,10 +2457,12 @@ def domain_valid(state, p, active, *, xp=jnp, structure=None):
         moved, heat = state.forms_face_transferred, state.forms_face_dissipated_energy_pJ
         valid &= xp.all(xp.isfinite(moved)) & xp.all(xp.isfinite(heat))
         valid &= xp.all(xp.where(p.forms_face_factor > 0, True, moved == 0))
-    if exact_patches(structure):  # FR-59's recorded excess: finite, and nothing on a padding patch.
-        excess = getattr(state, EXACT_EXCESS)
-        valid &= xp.all(xp.isfinite(excess))
-        valid &= xp.all(xp.where(p.membrane_active, True, excess == 0))
+    if exact_patches(structure):  # FR-59: finite, nothing on a padding patch, terms >= 0.
+        for name in EXACT_STATE_AXES:
+            value = getattr(state, name)
+            valid &= xp.all(xp.isfinite(value))
+            valid &= xp.all(xp.where(p.membrane_active, True, value == 0))
+        valid &= xp.all(getattr(state, EXACT_TERMS) >= 0)
     if structure is not None and structure.kinds:  # Each declared kind's own domain (§7.4 (k)).
         kinds = _kinds(structure)
         _, read_valid = _stage_read(state, p, kinds, xp=xp)  # The reads hold at this state too.
@@ -3905,13 +3920,14 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         # tableau's; a reversing mover below its floor books its trapezoid, its difference kept
         # in the recorded excess. The state is the tableau's; a share below its floor from a mover
         # that does not reverse, or a row whose shares miss its exact change, refuses the step.
-        heat, excess, ok = exact_patch_heat(
+        heat, excess, scale, ok = exact_patch_heat(
             state, stage, explicit, end_rates, dt, p, structure, xp=xp
         )
         valid &= ok
         stage = stage._replace(
             **{k: getattr(state, k) + v for k, v in heat.items()},
             **{EXACT_EXCESS: getattr(state, EXACT_EXCESS) + excess},
+            **{EXACT_TERMS: getattr(state, EXACT_TERMS) + scale},
         )
     if kinds:  # Gap 7: the kinds' per-stage values, their running extrema over the stages.
         extrema = _stage_extrema(kinds, state, explicit_states, explicit, p, xp=xp)
@@ -5233,6 +5249,9 @@ def balances(state, p, *, structure=None):
         _fold_kind_ledgers(
             result, state, p, _kinds(structure), xp=np, ledgers=structure.kind_ledgers
         )
+    if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
+        excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)
+        result[EXACT_LEDGER] = result["energy"] - excess
     return result
 
 
@@ -5515,6 +5534,37 @@ def exact_patches(structure):
     return structure is not None and bool(exact_patch_picks(structure.heat_bookings))
 
 
+def _exact_alone(model):
+    """Whether a parsed model picks the exact charged booking and every mover in its world books
+    exactly (InnerStructure.exact_alone; the lead's ruling (iii)): each patch's own routes under
+    `membranes` where any patch has a permeability, each channel population under `channels`,
+    each Na/K pump under `pumps`, each face that carries a row under the faces' exact booking
+    (D280), and no calcium pump, no junction with a permeability, no forms face, no declared kind
+    and no composite operator. Read from the declarations alone (moved_rows calls structure()).
+    False where the booking is not picked."""
+    bookings = tuple(getattr(model, "heat_bookings", ()))
+    picks = set(exact_patch_picks(bookings))
+    if not picks:
+        return False
+    if getattr(model, "kinds", ()) or getattr(model, "forms_faces", ()):
+        return False
+    if getattr(model, "operators", ()):
+        return False
+    membranes = getattr(model, "membranes", ())
+    if any(m.calcium_pump is not None for m in membranes):
+        return False
+    if any(any(j.permeability_m_per_s) for j in getattr(model, "junctions", ())):
+        return False
+    if any(any(m.permeability_m_per_s) for m in membranes) and inner_laws.MEMBRANES not in picks:
+        return False
+    if getattr(model, "channels", ()) and inner_laws.CHANNELS not in picks:
+        return False
+    if any(m.pump is not None for m in membranes) and inner_laws.PUMPS not in picks:
+        return False
+    faces = [f for f in getattr(model, "faces", ()) if any(f.diffusivity_m2_per_s)]
+    return not faces or (inner_laws.FACES, EXACT_FREE_ENERGY_HEAT) in bookings
+
+
 def _check_exact_patches(spec):
     """FR-59's landing 1, its scope at the definition (version 1: D280's rule for the faces, carried
     to charged rows). Every row (a species at a node) that an exact-booked mover moves is moved in
@@ -5592,7 +5642,8 @@ def _reverses(rates, *, xp):
 def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
     """cells.heat.exact_free_energy_heat@1 over one step for @3's patches, channel populations and
     Na/K pumps, each class where the structure picks it (FR-59's landing 1; seam D's branch X):
-    ({heat field: its increment}, the recorded excess's increment [membrane] in pJ, booked).
+    ({heat field: its increment}, the recorded excess's increment [membrane] in pJ, the shares'
+    floor terms [membrane] in pJ (EXACT_TERMS' increment), booked).
 
     explicit: the rates at each explicit stage (stage 0's at the start); finish: the rates at the
     step's end state (the trapezoid's evaluation, at the last-stage potentials).
@@ -5658,7 +5709,7 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
     def points(name):  # A mover's rate at the start, at each explicit stage, at the end.
         return [getattr(rates, name) for rates in explicit] + [getattr(finish, name)]
 
-    heat, excess = {}, xp.zeros_like(vbar)
+    heat, excess, scale = {}, xp.zeros_like(vbar), xp.zeros_like(vbar)
     positive = xp.asarray(True)
     moved_out = xp.zeros_like(drop)  # [species, membrane]: the exact movers' outward amounts,
     size = xp.zeros_like(drop)  # their magnitudes, each mover's own,
@@ -5669,6 +5720,7 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         moved = xp.where(route, end.membrane_transferred - start.membrane_transferred, 0.0)
         share = 1e-3 * moved * drop
         floor = -(factor * 1e-3) * terms * xp.abs(moved)
+        scale = scale + species_sum(1e-3 * terms * xp.abs(moved), xp=xp)
         flips = _reverses(points("membrane_transferred"), xp=xp) & route
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
@@ -5689,6 +5741,9 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         moved = xp.where(route, end.channel_transferred - start.channel_transferred, 0.0)
         share = 1e-3 * moved * drop[:, k]
         floor = -(factor * 1e-3) * terms[:, k] * xp.abs(moved)
+        scale = scale + channel_to_membrane_sum(
+            species_sum(1e-3 * terms[:, k] * xp.abs(moved), xp=xp), p, xp=xp
+        )
         flips = _reverses(points("channel_transferred"), xp=xp) & route
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
@@ -5712,6 +5767,7 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         floor = -(factor * 1e-3) * (
             xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)
         ) * xp.abs(xi)
+        scale = scale + 1e-3 * (xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)) * xp.abs(xi)
         flips = _reverses(points("pump_cycles"), xp=xp) & present
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
@@ -5740,13 +5796,15 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         bound = xp.abs(g0) + xp.abs(g1) + xp.abs(mu) * own
         bound = bound + xp.abs(mu) * (xp.abs(n0) + xp.abs(n1) + xp.abs(d0) + xp.abs(d1) + inputs)
         within &= xp.all(xp.where(rows, residual <= factor * bound, True))
-    return heat, excess, positive & within
+    return heat, excess, scale, positive & within
 
 
 def check_values(state, spec, steps=None, *, structure=None):
     """The family's host checks (surface_pump.checked_rows) with the channel ledgers."""
     _, p = initial_values(spec, structure=structure)
-    kinds = structure is not None and bool(structure.kinds or structure.forms_faces)
+    kinds = structure is not None and bool(
+        structure.kinds or structure.forms_faces or exact_patches(structure)
+    )  # FR-59: the identity's ledger is the structure's too.
     return first.checked_rows(
         state,
         spec,
@@ -5812,6 +5870,19 @@ def ledger_lists(structure):
     their values through balances (the kind's ledger_terms under the same names), which the shared
     check paths take with no edit. None is the module's."""
     names = LEDGER_NAMES + ("DEVICE_CHECKS", "DEVICE_DIAGNOSTICS")
+    if exact_patches(structure):  # FR-59: the identity's ledger (kinds are refused beside it).
+        ledgers = (*first.LEDGERS, EXACT_LEDGER)
+        diagnostics = (*first.LEDGER_DIAGNOSTICS, EXACT_DIAGNOSTIC)
+        after = first.DEVICE_DIAGNOSTICS[len(first.LEDGER_DIAGNOSTICS) :]  # The two ratios.
+        return SimpleNamespace(
+            LEDGERS=ledgers,
+            LEDGER_DIAGNOSTICS=diagnostics,
+            ledger_limits=partial(_exact_ledger_limits, structure=structure),
+            ENERGY_RTOL=first.ENERGY_RTOL,
+            DEVICE_CHECKS=("domain", *ledgers, "dissipation"),
+            DEVICE_DIAGNOSTICS=(*("max_" + k for k in diagnostics), *after),
+            ENERGY_UNBOUND=True,  # Today's bound is no verdict on the raw ledger (ruling (iii)).
+        )
     if structure is None or not structure.kind_ledgers:
         return SimpleNamespace(**{name: getattr(first, name) for name in names})
     own = [pair for _, pairs in structure.kind_ledgers for pair in pairs]
@@ -5826,6 +5897,35 @@ def ledger_lists(structure):
         DEVICE_CHECKS=("domain", *ledgers, "dissipation"),
         DEVICE_DIAGNOSTICS=(*("max_" + k for k in diagnostics), *after),
     )
+
+
+def exact_identity_bound(row, p, steps, flows, *, xp=np):
+    """B_K = 2.5 eps (K M_K + S_K), the rounding bound of the energy ledger less the recorded excess
+    in an exact-alone world (the reviewer's form; the lead's ruling of 29 November 2026): K the
+    row's accepted steps (at least 1), M_K X2's magnitude at the row, its energy flows and the
+    tissue ledger's stored terms (execution/energy_check.stored_terms_abs), and S_K the shares'
+    floor terms summed over the steps (EXACT_TERMS)."""
+    from cells.execution.energy_check import stored_terms_abs
+
+    magnitude = flows + stored_terms_abs(row, p, xp=xp)
+    terms = entity_sum(getattr(row, EXACT_TERMS), axis=None, xp=xp)
+    k = xp.maximum(steps, 1)
+    return 2.5 * np.finfo(float).eps * (k * magnitude + terms)
+
+
+def _exact_ledger_limits(
+    row, p, tol, rtol, *, steps, magnitudes, xp=np, flow_fields=None, structure
+):
+    """surface_pump.ledger_limits, then the identity ledger's bound (EXACT_LEDGER): in an
+    exact-alone world, exact_identity_bound; in a mixed world, today's energy bound."""
+    flows, bounds = first.ledger_limits(
+        row, p, tol, rtol, steps=steps, magnitudes=magnitudes, xp=xp, flow_fields=flow_fields
+    )
+    if structure.exact_alone:
+        own = exact_identity_bound(row, p, steps, flows, xp=xp)
+    else:
+        own = bounds[first.LEDGERS.index("energy")]
+    return flows, (*bounds, own)
 
 
 def _kind_ledger_limits(
@@ -5868,6 +5968,9 @@ def device_balances(state, p, *, structure=None):
         _fold_kind_ledgers(
             result, state, p, _kinds(structure), xp=jnp, ledgers=structure.kind_ledgers
         )
+    if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
+        excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)
+        result[EXACT_LEDGER] = result["energy"] - excess
     return result
 
 
@@ -5879,7 +5982,9 @@ def device_checks(previous, row, p, constants, steps, *, structure=None, margins
     """
     from cells.models.surface_pump_checks import row_checks
 
-    kinds = structure is not None and bool(structure.kinds or structure.forms_faces)
+    kinds = structure is not None and bool(
+        structure.kinds or structure.forms_faces or exact_patches(structure)
+    )  # FR-59: the identity's ledger is the structure's too.
     return row_checks(
         previous,
         row,
@@ -6219,7 +6324,9 @@ ONE_WAY_NOTES = MappingProxyType(
 
 
 # FR-59's landing 1: the recorded excess in the run view, its patch's own record.
-EXACT_VIEW = MappingProxyType({EXACT_EXCESS: ("pJ", "cumulative", "membrane")})
+EXACT_VIEW = MappingProxyType(
+    {EXACT_EXCESS: ("pJ", "cumulative", "membrane"), EXACT_TERMS: ("pJ", "cumulative", "membrane")}
+)
 EXACT_NOTES = MappingProxyType(
     {
         EXACT_EXCESS: "the exact charged booking's recorded excess, per patch "
@@ -6227,7 +6334,12 @@ EXACT_NOTES = MappingProxyType(
         "the steps of the trapezoid booked by a mover that reversed within a step and whose exact "
         "share fell below its floor, less that share (the lead's ruling L1 (c), D430). Zero where "
         "no such step occurred. Where every mover books exactly, the energy ledger's residual "
-        "equals its sum to rounding. It is a record the booking keeps, neither a heat nor a work"
+        "equals its sum to rounding. It is a record the booking keeps, neither a heat nor a work",
+        EXACT_TERMS: "the exact charged booking's floor terms, per patch: the sum over the steps "
+        "of each exact share's terms on the patch's movers, (|mu-bar_in| + |mu-bar_out| + 2) RT "
+        "+ |z F V-bar| per moved fmol and a pump's drive and stoichiometry beside them, in pJ "
+        "(FR-59). It is S_K of the rounding bound that holds the energy ledger less the recorded "
+        "excess where every mover books exactly; a record, neither a heat nor a work"
     }
 )
 
@@ -6554,6 +6666,7 @@ def structure(model):
         loops=_loops(model, routes),  # () by default (a factor's feedback).
         one_way_records=one_way_pairs(model),  # FR-50 phase 2: () by default.
         shifted_readers=shifted_readers(model),  # FR-64: () by default.
+        exact_alone=_exact_alone(model),  # FR-59: False by default.
     )
 
 

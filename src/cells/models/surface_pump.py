@@ -907,7 +907,11 @@ def checked_rows(
     # switch: where the definition selects it, today's energy bound is no verdict, while the
     # energy ledger is still evaluated, held finite and reported. Added by the @3 owner at the
     # lead's word (a recorded exception in this file).
-    unbound = "energy" if getattr(spec, "energy_check", None) is not None else None
+    # FR-59's exact charged booking (the lead's ruling (iii) of 29 November 2026), a static switch
+    # of the ledger protocol: where it is picked, today's bound reads the energy ledger less the
+    # recorded excess (its own ledger), and the raw ledger is no verdict, as under X2.
+    x2 = getattr(spec, "energy_check", None) is not None
+    unbound = "energy" if x2 or getattr(ledgers, "ENERGY_UNBOUND", False) else None
     def clauses(row, count, index, failing):
         found = [failure_clause(spec, *f) for f in failing]
         found += [failure_clause(spec, *f) for f in ([] if also is None else also(row, count))]

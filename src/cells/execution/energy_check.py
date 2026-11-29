@@ -20,12 +20,14 @@ those scalars and the run-level record, in the same code for host and device row
 - held steps: an operator's event step or halves the step's validity refuses (rule 1), and an
   out-of-band counted step (q outside [3.5, 4.6]); a held step carries a = 0 and must meet today's
   bound at its row;
-- a step whose recorded excess grows (FR-59's exact charged booking, exact_heat_excess_pJ: a
-  reversing mover booked its trapezoid) is held as an out-of-band step, never counted, and counts
-  toward the held cap: its full step and its halves differ by a booking choice, not by truncation
-  (the lead's ruling (a) of 29 November 2026). The mask is read on the host from the segment's
-  accepted states (excess_mask), so no rollout program changes; a world without the booking has
-  none, and check_segment's arithmetic is today's;
+- a step whose recorded excess changes (FR-59's exact charged booking, exact_heat_excess_pJ: a
+  reversing mover booked its trapezoid), in its full step or in either of its halves, is held as
+  an out-of-band step, never counted, and counts toward the held cap: its full step and its halves
+  differ by a booking choice, not by truncation (the lead's rulings (a) and its mirror case, 29
+  November 2026). The full step's change is read on the host from the segment's accepted states
+  (excess_mask); the halves' from a sixth per-step value, which the doubled step returns only
+  where the state carries the excess field (HALVES_FLAG), so every other world's doubled program
+  and check_segment's arithmetic are today's;
 - counted steps: not held under rule 1, with |d''| > 1000 eps M; q = d / d'';
 - a = 4/3 (d - d''); C_k = R_k - sum(a) - sum(held d); floor_k = 2.5 eps k M_k;
 - refused at the row: |C_k| > floor_k + sum|a| / 16, a held step above today's bound, or the
@@ -78,6 +80,9 @@ COUNT_FACTOR = 1000.0  # A counted step: |d''| > 1000 eps M.
 HELD_CAP = (8, 0.02)  # At most max(8, ceil(0.02 |Q|)) out-of-band held steps.
 EPS = float(np.finfo(np.float64).eps)
 VALUES_PER_STEP = 5  # R, R'', F, M and the halves' validity, kept per step on the device.
+# FR-59: where the state carries the exact charged booking's recorded excess, the doubled step also
+# returns whether either half changed it (one more value per step); every other world keeps five.
+HALVES_FLAG = "exact_heat_excess_pJ"
 MESSAGE = "Step-doubled energy check failed: "
 DIAGNOSTICS = (
     "max_step_doubled_energy_ratio",
@@ -363,18 +368,27 @@ def _terms(model, solver, tol, retiring):
 # ------------------------------------------------------------------ the step-doubling wrapper
 
 
-def doubled(checked_step, row_terms, residual):
+def doubled(checked_step, row_terms, residual, *, halves_flag=False):
     """The model's checked step taken whole and as two half steps from the same accepted state
     with the step's held control: (the full step's state, its validity, (R, R'', F, M at the full
-    step's end, the halves' validity))."""
+    step's end, the halves' validity)). halves_flag (static; FR-59, where the state carries the
+    recorded excess, HALVES_FLAG): a sixth value, whether either half changed the excess."""
 
     def step(state, dt, control, p, active):
         full, ok = checked_step(state, dt, control, p, active)
         half, first = checked_step(state, 0.5 * dt, control, p, active)
+        if halves_flag:
+            middle = half
         half, second = checked_step(half, 0.5 * dt, control, p, active)
         energy, flows, magnitude = row_terms(full, p)
-        return full, ok, (energy, residual(half, p), flows, magnitude, first & second)
+        values = (energy, residual(half, p), flows, magnitude, first & second)
+        if halves_flag:
+            begin, mid, end = (getattr(s, HALVES_FLAG) for s in (state, middle, half))
+            changed = jnp.any(mid != begin) | jnp.any(end != mid)
+            values = (*values, changed)
+        return full, ok, values
 
+    step.values_per_step = VALUES_PER_STEP + int(halves_flag)
     return step
 
 
@@ -396,7 +410,9 @@ def doubled_step(model, spec, layout):
     kept = _STEPS.get(key)
     if kept is not None and kept[0] is model:
         return kept[1]
-    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring))
+    state_type = getattr(_ledger_model(model), "STATE_TYPE", None)
+    flag = HALVES_FLAG in getattr(state_type, "_fields", ())  # FR-59: static, the state's fields.
+    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring), halves_flag=flag)
     if len(_STEPS) >= _STEPS_KEPT:
         _STEPS.pop(next(iter(_STEPS)))
     _STEPS[key] = (model, step)
@@ -408,6 +424,14 @@ def _idle(value):
     return (nan, nan, nan, nan, jnp.asarray(False))
 
 
+def _idle_values(step):
+    """The idle slot's values for a doubled step: today's five, or six where it returns the
+    halves' flag (FR-59), its value False (static, read from the step)."""
+    if getattr(step, "values_per_step", VALUES_PER_STEP) == VALUES_PER_STEP:
+        return _idle
+    return lambda value: (*_idle(value), jnp.asarray(False))
+
+
 def _discrete_rollout(state, steps, controls, parameters, active, step):
     def advance(carry, inputs):
         current, previous_ok = carry
@@ -415,7 +439,7 @@ def _discrete_rollout(state, steps, controls, parameters, active, step):
         updated, ok, values = jax.lax.cond(
             previous_ok,
             lambda y: step(y, dt, control, parameters, active),
-            lambda y: (y, jnp.array(False), _idle(y)),
+            lambda y: (y, jnp.array(False), _idle_values(step)(y)),
             current,
         )
         return (updated, ok), (updated, ok, values)
@@ -435,7 +459,7 @@ def _window_rollout(state, steps, controls, parameters, active, enabled, step):
         updated, ok, values = jax.lax.cond(
             real_step & previous_ok,
             lambda y: step(y, dt, control, parameters, active),
-            lambda y: (y, previous_ok, _idle(y)),
+            lambda y: (y, previous_ok, _idle_values(step)(y)),
             current,
         )
         return (updated, ok), (updated, ok, values)
@@ -453,7 +477,12 @@ eager_discrete_rollout = _discrete_rollout
 
 def trace_bytes(spec, steps):
     """The check's own per-step values on the device, with the estimate's margin of 2."""
-    return 2 * 8 * VALUES_PER_STEP * (steps + 1) if selected(spec) else 0
+    if not selected(spec):
+        return 0
+    from cells.definitions.surface_pump_v3_spec import exact_patch_picks
+
+    flag = bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ())))  # FR-59's sixth.
+    return 2 * 8 * (VALUES_PER_STEP + int(flag)) * (steps + 1)
 
 
 def event_mask(spec, times, model):
@@ -514,8 +543,8 @@ def _fold(start, values):
 
 
 def excess_mask(history):
-    """The steps of a segment whose recorded excess grew (FR-59's exact charged booking), from its
-    accepted states (history: a state of [row, ...] arrays, one row more than steps): where any
+    """The steps of a segment whose recorded excess changed (FR-59's exact charged booking), from
+    its accepted states (history: a state of [row, ...] arrays, one row more than steps): where any
     element of exact_heat_excess_pJ changed between a step's two rows. None where the state carries
     no recorded excess, which is every world that does not pick the booking: a static switch, so
     check_segment then runs today's arithmetic."""
@@ -530,10 +559,14 @@ def excess_mask(history):
 
 def check_segment(spec, record, first_step, values, events, *, rtol, excess=None):
     """(the record after a segment's accepted steps, their diagnostics), or NumericalError at the
-    first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step; events:
-    rule 1's event steps; first_step: the segment's first row's global step index (its start);
-    excess: the steps whose recorded excess grew (excess_mask), or None, today's."""
-    energy, half, flows, magnitude, halves = (np.asarray(v) for v in values)
+    first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step, and
+    where the state carries FR-59's recorded excess a sixth, whether either half changed it;
+    events: rule 1's event steps; first_step: the segment's first row's global step index (its
+    start); excess: the steps whose full step changed the recorded excess (excess_mask), or None,
+    today's. A step either marks is held as an out-of-band step and never counted."""
+    energy, half, flows, magnitude, halves, *flags = (np.asarray(v) for v in values)
+    if flags:  # FR-59: either half changed the recorded excess (HALVES_FLAG), held as the full's.
+        excess = flags[0].astype(bool) if excess is None else excess | flags[0].astype(bool)
     n = energy.size
     if n == 0:
         return record, dict.fromkeys(DIAGNOSTICS, 0.0)
@@ -547,7 +580,7 @@ def check_segment(spec, record, first_step, values, events, *, rtol, excess=None
         dh = half - previous
         held1 = ~halves.astype(bool) | events | ~np.isfinite(dh)
         counted = ~held1 & (np.abs(np.where(held1, 0.0, dh)) > COUNT_FACTOR * EPS * magnitude)
-        if excess is not None:  # FR-59: a growing recorded excess is never counted (static).
+        if excess is not None:  # FR-59: a changing recorded excess is never counted (static).
             counted = counted & ~excess
         q = np.where(counted, d / np.where(counted, dh, 1.0), np.nan)
         out_band = counted & ~((q >= BAND[0]) & (q <= BAND[1]))
