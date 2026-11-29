@@ -43,7 +43,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 from pathlib import Path
 
 from validation.gene_regulation.fr38_v3 import campaign, worlds
@@ -349,7 +348,9 @@ horizon; CRITERIA.md §9), with every number replaced by a meaningless one of th
 (`fr38_v3/format_sample.py`). Nothing here is a value of any world, and no number, list
 length, order of keys or entries, or equality between numbers may be taken from it (TABLE.md §6).
 
-**Made at** the build branch's revision `{head}`.
+**Made at:** its records ran at `{records}`, each from a clean checkout (`source.checkout_dirty`
+false in every entry; `source.snapshot` empty, since no frozen snapshot was made), and it was
+assembled at `{head}`.
 
 ## Files
 """
@@ -365,8 +366,8 @@ NOTES = """
 The refused entries, one of each kind (TABLE.md §5), each made by one change in its own process
 (the module docstring of `format_sample.py`):
 
-- `D unlabelled` at `2.0`: `definition` (an unknown key, refused at parse: no rows, `execution`
-  and `definition` null, `refusal.time_s` null);
+- `D unlabelled` at `2.0`: `definition` (an unknown key in the polymerisation's first chain,
+  refused at parse; its form is reading 4's, below);
 - `D unlabelled` at `1.0`: `domain` (a loss route's affinity above −1, refused by the engine's
   domain);
 - `C unlabelled` at `2.0`: `check` (the engine's material ledger, at a tolerance of 10⁻⁴⁰);
@@ -386,6 +387,9 @@ The refused entries, one of each kind (TABLE.md §5), each made by one change in
   named fields (never its `rows`), or null without X2; and each own-ledger operator's ledgers at
   the final state (amendment 1, item 2).
 - **A refused entry has no rows:** `t` [] and `series` {} (E3; amendment 1, item 9).
+- **An entry refused at parse** (reading 4): `definition` holds the declaration as submitted to the
+  engine (here, its world's declaration with the one unknown key); `inputs`, `execution`,
+  `energy_check` and a part 2's `restart` are null; `events` is []; `refusal.time_s` is null.
 - **`restart`** on a restart's part 2: the checkpoint's `time_s` and `step_index`, and `through`,
   a string naming how it was saved and loaded.
 - **`host_patch`** on a patch plant: `id`, `target` (the module attribute it replaces) and
@@ -398,9 +402,9 @@ the names they hold. Each family's series names are listed after its entries.
 """
 
 
-def readme(out, sums, found, n_forbidden, head):
+def readme(out, sums, found, n_forbidden, head, records):
     """README.md beside the tables (module docstring; TABLE.md §6)."""
-    lines = HEAD.format(head=head).split("\n")
+    lines = HEAD.format(head=head, records=records).split("\n")
     lines += [f"- `{k}` (sha256 `{v}`)" for k, v in sorted(sums.items())]
     lines += HOLDS.split("\n")
     for retry in (False, True):
@@ -447,15 +451,30 @@ def readme(out, sums, found, n_forbidden, head):
     return hashlib.sha256((out / "README.md").read_bytes()).hexdigest()
 
 
+def _revisions(work):
+    """The records' engine revisions, and whether every record's checkout was clean."""
+    revisions, clean = set(), True
+    for path in sorted(Path(work).glob("records*/**/record.json")):
+        source = json.loads(path.read_text())["source"] or {}
+        revisions.add(source.get("engine_revision"))
+        clean &= source.get("checkout_dirty") is False
+    return sorted(str(r) for r in revisions), clean
+
+
 def assemble(inputs_path, registered, work, out, spec):
+    """The sample into OUT from WORK's records. It deletes nothing: WORK's tables and OUT must
+    not exist yet. A written file that holds a home-folder path is refused."""
     work, out = Path(work), Path(out)
-    for folder in ("table", "table-retry"):
-        shutil.rmtree(work / folder, ignore_errors=True)
+    for folder in (work / "table", work / "table-retry", out):
+        if folder.exists():
+            raise ValueError(f"{folder} exists: give the sample fresh folders (it deletes nothing)")
+    revisions, clean = _revisions(work)
+    if len(revisions) != 1 or not clean:
+        raise ValueError(f"the records ran at {revisions}, clean {clean}: one clean revision only")
     present = found(inputs_path, work)
     campaign.table(inputs_path, record_folder(work, False), work / "table")
     campaign.table(inputs_path, record_folder(work, True), work / "table-retry", retry=True)
     forbidden = forbidden_numbers(work, inputs_path, registered, spec)
-    shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     sums = scrub(work, out, forbidden)
     import subprocess
@@ -463,7 +482,15 @@ def assemble(inputs_path, registered, work, out, spec):
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=worlds.ROOT, check=True
     ).stdout.strip()
-    sums["README.md"] = readme(out, sums, present, len(forbidden), head)
+    sums["README.md"] = readme(out, sums, present, len(forbidden), head, revisions[0])
+    home = str(Path.home())
+    held = [
+        str(p.relative_to(out))
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and home in p.read_text()
+    ]
+    if held:
+        raise RuntimeError(f"{held} hold a home-folder path ({home})")
     listing = "".join(f"{v}  {k}\n" for k, v in sorted(sums.items()))
     (work / "SAMPLE-SHA256SUMS").write_text(listing)
     return sums
