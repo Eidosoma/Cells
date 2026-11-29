@@ -405,6 +405,7 @@ def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced
 
 # ------------------------------------------------------------------ refusals
 STEP = re.compile(r"accepted step (\d+)")
+DOMAIN_STOP = re.compile(r"\bdomain failure\b")  # The runner's stepper refusals (runner.py).
 
 
 def refusal_kind(error, stage, model=None):
@@ -414,8 +415,11 @@ def refusal_kind(error, stage, model=None):
     - admission (cells.execution.runner.timeline: the trace budget and the step checks, X2's
       among them): a ConfigError of the step checks is `domain` (a step outside a declared
       domain), the trace budget's `definition`;
-    - run: a NumericalError whose head is the model's `domain` check is `domain`, any other
-      NumericalError (a ledger, the heat's monotonicity, X2's per-row cap and its whole-run
+    - run: a NumericalError that is a domain stop is `domain`, whichever form it takes: the
+      stepper's refusal of a step outside the operators' domains (cells.execution.runner's
+      "domain failure" messages: a loss's or the export's affinity above −1, a concentration
+      above 1 M, a non-positive amount), or a row whose head is the model's `domain` check. Any
+      other NumericalError (a ledger, the heat's monotonicity, X2's per-row cap and its whole-run
       conditions) is `check`;
     - anything else, at any stage, is `harness`."""
     if stage not in STAGES:
@@ -425,6 +429,8 @@ def refusal_kind(error, stage, model=None):
             return "definition" if "max_trace_bytes" in str(error) else "domain"
         return "definition"
     if isinstance(error, NumericalError) and stage == "run":
+        if DOMAIN_STOP.search(str(error)):
+            return "domain"
         if model is not None:
             check = failed_check(str(error), model.DEVICE_CHECKS, model.device_failure_message)
             if check == "domain":
