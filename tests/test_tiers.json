@@ -5812,6 +5812,14 @@
     }
    },
    {
+    "file": "tests/unit/test_rotary_load_tooling.py",
+    "seconds": 3.62,
+    "exit_code": 0,
+    "counts": {
+     "passed": 16
+    }
+   },
+   {
     "file": "tests/unit/test_row_checks_program.py",
     "seconds": 9.9,
     "exit_code": 0,
