@@ -14892,3 +14892,61 @@ adviser's.
 - **FR-39's Phase B** is redrafted under the adviser's conditions. The revised price is 8.25 to 12.0 agent-days. Version 1
   is a linear stretch law on a measured modulus; the comparison papers are uncited; an independent acceptance covers
   both the relaxation and the opening statistics. One home for the water flux law is the user's choice.
+
+## D433: liquid routing's engine lands and c1 is renewed; FR-39's laws sheet gains four amendments before its acceptance; FR-61/62's protocol is audited and revised
+
+2026-11-29, written at 03:58 UTC.
+
+- **Liquid routing's engine is landed** at 15790e80 (tag `liquid-routing-engine-landed-2026-11-29`), from `lr-engine`
+  769682a7.
+  - Its D148 round ran at 9a372d80 and carries over to 769682a7 by D229, since the two later commits change test files
+    only. The round record is `/mnt/workspaces/Cells/liquid-routing-build-20261128/round/SUMMARY.md`.
+  - FR's bitwise landing set passed on lane B at 03:15 UTC: every windowed run bitwise, and nothing unexpected.
+  - The trial merge onto main 9708e408 passed 533 tests: the changed test files, FR-38 v2's build test (main's only
+    non-docs change since the round's base) and the guard set. The quiet measurement's seconds are folded.
+  - **c1 is renewed** for G1's one declared difference. `crossrev-base/replacement_steady` is refused at both revisions
+    by the same check, and the head's message gains FR-54 item 2's M1 tail. The new c1
+    (`round/c1-769682a7/merged`, now read-only) is the old one copied as real files with that world's record replaced.
+    The additive check names that one exception, and G1 at 769682a7 against it is 113 of 113 equal. `gate.sh` and
+    `cache_qualify.sh` now default to it; the old c1 is kept read-only.
+  - **Next:** step 10's registration tag, then step 11's strings tag and phase 1's runs. The stack of FR-56, FR-60,
+    FR-66 and the X2 cache-key fix was gated on the earlier base, so its landing first checks the combination with this
+    engine by D229.
+- **FR-39's Phase B laws sheet** gains amendments 1 to 4, each tagged before any acceptance run and each only appending
+  (`fr39-phase-b-laws-amendment-1` to `-4-2026-11-29`).
+  - The code-blind references found that A2 as first written would fail a correct engine. An opening's allowed timing
+    error moved every later value far outside the episode's bands. Amendment 2 conditions each episode's reference on
+    the engine's recorded opening state, so the opening's error is judged once, at the opening.
+  - Amendment 3 judges event rows as events. Amendment 4 judges the clock H in a swelling at its declared accuracy
+    (D309's bound), not at the solver's tolerance, which the sheet says does not control it.
+  - Landing 1 is conformed (77098910), and its D148 round passes. Landing 2's eight design decisions are accepted. One is
+    the builder's recorded reading of a silence in the sheet: a σ_max lysis while a pore is open releases from the open
+    state.
+  - **A1's acceptance** is run by a non-builder. Its seeds and specs were hashed before any run and recorded by the lead.
+    The lead's first brief left out the sheet's swelling comparison; that was corrected before any run.
+  - **The slot count moved from 32 to 4** by the sheet's own remedy. At 32 slots the builder's development seeds reached
+    0.913 of the clock bound, after openings re-step the population, and a refused honest run would fail A1. At 4 slots
+    every seed stayed at 0.26, so A1 runs 384 populations, N = 1,536.
+- **FR-61/62's registered protocol** is audited by a spec auditor at 609af8ef.
+  - The audit found four points that would change what the references publish: P21's weak place at G6b, check 3 against
+    LAWS §0's reading of N_A, an undefined scale s_R, and a missing plant key. It also found many smaller points.
+  - The author's dated round (ceb63590) resolves them under ten strict-side rulings of the lead. Every published entry
+    is now judged, and every criterion and sub-rule has a plant or a judge self-test.
+  - The builder answered fourteen engine questions from the code. **The lead's ruling 3 is withdrawn:** a root
+    residual above its bound stays a `domain` refusal, because naming a stage's residual needs a core change, logged as
+    a follow-up. A root defect therefore leaves its arm inconclusive, never passed.
+  - Four more rulings fold into a short follow-up round: the argument domain, the lock's integer parser, the end-of-run
+    pairs, and P7's ledgers. The auditor re-runs before any tag.
+- **Also landed:**
+  - FR-61/62's design note of record (tag `fr61-62-note-landed-2026-11-29`);
+  - FR-38 v2's live driver (tag `fr38-v2-live-landed-2026-11-29`);
+  - FR-61/62 marked as designed, with FR-62's two deferred parts logged as waiting (9708e408).
+- **The cost of long runs:**
+  - The 14 µs step held to 12.6 s with no refusal.
+  - The timed long runs use 12 µs, because 14 s was not reached before the deadline.
+  - The timed block is quiet-gated from 03:15 UTC.
+- **Found, not caused by this work:**
+  - The origin-of-life invariance gate's frozen probe sets predate the law-ID hierarchy of 25 November, so the gate
+    fails identically at main and at FR-39's head.
+  - OL5's stored probe world predates the founder rule and is refused on main.
+  - Both are reported to the user with a proposal.
