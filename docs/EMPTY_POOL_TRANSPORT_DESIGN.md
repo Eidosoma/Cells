@@ -684,22 +684,23 @@ lead's cold measurement replaces them. A fix adds a row; there is one new file.
 
 ### 16.6 What rests on development evidence alone
 
-These items have no committed test. One tier-3 row would cover the first two: the reversal world under X2,
-through the windows. Adding it is the lead's choice.
-- **The trapezoid's values on the compiled path.** The compiled file sees a recorded excess of zero; the
-  reversal's values are host rows.
-- **The runner handing a booked world's history to X2.** X2's three rows call `check_segment` directly.
-  Development run 10 ran the whole path compiled from the worktree, not from a frozen snapshot.
+**Now covered.** The lead asked for one tier-3 row, and `tests/unit/test_exact_charged_heat_x2.py` is it: the
+reversal world under X2, through the windows. It covers two items:
+- the trapezoid's values on the compiled path;
+- the runner handing a booked world's history to X2. With the hold patched out, the same run is refused at
+  accepted step 29.
+
+**Still without a committed test:**
 - **The composite's device row checks:** planned only.
 - **The replacement family's refusal.** It shares the water family's code, and only the water family has a row.
 
-Three limits of what is tested:
+Three stated limits of what is tested:
 - **The held cap's row** seeds a record with six held steps. It is not a world with nine.
 - **`held_out_of_band`** and its stop message now also count the steps held for a recorded excess.
 - **The round's X2 worlds are stand-ins** for the registered protocols': FR-18's own world, FR-61/62's D148
   world and the N2 world. Rung 1, XC0 and X2's qualification harness are not among them. The hold is decided
   on the host, and its mask is None wherever no recorded excess exists, so every X2 world's record goes through
-  today's arithmetic. The lead decides whether that suffices.
+  today's arithmetic. The lead ruled on 29 November that this suffices.
 
 **Blindness.** The committed worlds reuse the design probes' constants, so FR-59's registration must choose
 other inputs (§9).
