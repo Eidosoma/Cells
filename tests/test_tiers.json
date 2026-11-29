@@ -426,7 +426,8 @@
   "/mnt/workspaces/Cells/fr49-c4-d148-20261128/d148/measure/measured.json",
   "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/measure/run/measured.json",
   "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json",
-  "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json"
+  "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json",
+  "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3650,6 +3651,13 @@
    "root": ".claude/worktrees/lr-tooling-land",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T05:13:23+00:00"
+  },
+  {
+   "git_revision": "1edcff5a3de1a1700a0c0889933b43008e7fe0bd",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr66-land-20261129/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T05:10:26+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -7305,10 +7313,10 @@
    },
    {
     "file": "tests/unit/test_region_readouts.py",
-    "seconds": 38.76,
+    "seconds": 40.47,
     "exit_code": 0,
     "counts": {
-     "passed": 9
+     "passed": 46
     }
    },
    {
