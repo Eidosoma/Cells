@@ -113,12 +113,13 @@ Every entry holds all of these keys, whatever its arm, role or status.
   counter-ion's amounts. The gauge fixes the potentials' reference alone, and `V_PN` is a difference.
 - **Numbers** compare to 10⁻¹² relative, exact zeros exactly, and `start_voltage_mV` to 10⁻⁶ mV absolute: a start voltage
   is realised from the pools' charges, whose sum cancels by a large factor, and 10⁻⁶ mV is far below every tolerance on
-  `V_PN`. For a real-valued key a JSON 4 equals 4.0; booleans, the lock's values and every count are compared with
-  their types too (below).
+  `V_PN`. For a real-valued key a JSON 4 equals 4.0; the booleans and the integer-typed keys are compared with their
+  types too (below).
 - **Types.** Booleans (`held`, `turned`) are JSON `true` and `false`, the echo's projections of the held rows and of
-  the rotor's turning population. The lock's values and every count are integers: the build parses the lock with a
-  parser of its own that admits only the integers 0 and 1, refuses any other value, and writes them back as integers,
-  and the echo compares them as integers. A value of the wrong type with an equal value (1 for `true`, `true` for 1) is
+  the rotor's turning population. **The integer-typed keys** are exactly these: the lock's values, `rotor.count`,
+  `population.steps_per_turn`, `register.lanes` and `register.states`. Every other number, `ion.valence` among them, is
+  real-valued. The build parses the lock with a parser of its own that admits only the integers 0 and 1, refuses any
+  other value, and writes them back as integers, and the echo compares them as integers. A value of the wrong type with an equal value (1 for `true`, `true` for 1) is
   a provenance fault, not a departing echo (CRITERIA.md §4): the physics is the registered one.
 - **A plant run's echo** differs from its world's block only at the keys its declared change touches: P3's
   `population.slip`, which holds `{"capacity_fmol_s": 5e-10}` (κ/20 at its place), and P6's `rotor.drag`, which holds
