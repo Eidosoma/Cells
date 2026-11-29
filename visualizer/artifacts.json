@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-tumour-replay",
+          "date": "2026-11-29",
+          "previous": "v60-engine-laws",
+          "viewer_revision": "61676ce719c1e327dd90e305a5851c4a90bcd3d7",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-replay",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-replay/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-replay/release.json",
+          "note": "Restored the 50 tumour replay runs and updated the card to distinguish the development replay from the two registered numerical comparisons. The staging, card, landing and tissue unit suites passed. The sheet browser check passed 19 of 21 on both runs, including opening the card and loading the sheet. The software browser missed the label dwell and frame time targets. Production page and replay references matched the release manifest."
+        },
+        {
           "id": "v60-engine-laws",
           "date": "2026-11-29",
           "previous": "v59-anatomy",
