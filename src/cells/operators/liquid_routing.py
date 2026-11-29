@@ -1633,7 +1633,11 @@ def _wash_form(start, new, control, p, due, index, *, xp):
         return xp.where(mask, getattr(start, field) + term, getattr(start, field))
 
     ion = p.routing_ion[:, None]
-    collected = add("routing_removed_fmol", sample, on)  # An ion's supplied is this (D266).
+    # An ion's supplied record is its removed record (D266), one value behind a barrier: one
+    # expression is not enough, since XLA may compute it once per consumer, and contract the
+    # product into the sum in one copy only (the wash's retirement found the 3/7 world's chloride
+    # records 2^-25 fmol apart in the router's program, and its outside ledger refused the step).
+    collected = barrier(add("routing_removed_fmol", sample, on), xp=xp)
     last_sample = xp.where(on, sample, start.routing_last_removed_fmol)
     drawn = xp.where(node, p.routing_event_wash_fraction[index] * p.extracellular_volume, 0.0)
     sink, inlet = p.routing_event_wash_sink[index], p.routing_event_wash_inlet[index]
