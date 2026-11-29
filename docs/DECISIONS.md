@@ -15044,3 +15044,63 @@ adviser's.
   `/mnt/workspaces/Cells/lr-checker-20261129/`.
 - **Next:** the wash's retirement landing (protocol §3.3), once FR-49's B and C1 have run; and the collector's opening as
   a node, later.
+
+## D436: the afternoon's rulings of 29 November: A2's go, FR-59's plan, FR-38 v3's second audit round, and the rotor's format sample
+
+2026-11-29, written at 15:05 UTC. The lead's rulings under D430's delegation. The adviser timed out, so each was made
+on the stricter reading.
+
+- **FR-39 landing 2's acceptance A2 is running** (route (a), D433), from 14:49:47 UTC, as seven units in cells.slice.
+  - **Bound before any registered run:** `spec/a2-seeds.json` (6237a7a2…), `spec/a2-spec.json` (4918b2cb…) and
+    `registered/manifest.json` (792da519…). They bind the sheet's amendment 5 tag (30a057a8), the build 6f7e3ccb and
+    `conditioned_am7.py` in its default form.
+  - **The seed check departs from A1's method, accepted.** No integer literal lies inside the seed block, which was
+    chosen before the new reference outputs existed. A1's 10⁷ margin below the block can no longer be met: the new
+    float-heavy outputs leave no gap that wide anywhere in [10⁹, 2³²), the largest being 7.4 × 10⁶. The margin's 16
+    hits are each classified, per file, as a float fragment, none seed-like. Both scans are bound in the seeds file.
+  - The lanes are CPUs 12, 13, 22, 28, 29 and 31, with 28 in place of the planned 30.
+- **FR-59: the plan step's rulings,** for landing 1 (`/mnt/workspaces/Cells/fr59-build-20261129/PLAN.md`).
+  - **L1 (c):** the trapezoid below the floor, with the excess recorded. **L3:** no composite operator beside the
+    booking. **The calcium pumps:** under Q3 (a), the exact pick is refused by name; admitting it later takes its own
+    D327 check.
+  - **The order is the note's:** landing 1 first, then the protocol, tagged after Q2, with no registered world stepped
+    before its tag. The independent acceptance of landing 1's identity claims comes before landing 1 lands.
+  - **The held bath:** the note's §5.2 adds zFφ_b to a voltage that already holds it. The general form is adopted: each
+    end's divided potential (RT ln c_b at a held node) and the patch's mean voltage. On the engine's own rows the general
+    form closes @3's ledger within 2.4 ε of the flows, and the doubled form misses by about 9.5 %, which gives the
+    acceptance a sized plant. The booking makes the ledger an identity, so the closure is consistency, not evidence.
+    Arm 3, a held bath at +20 mV, joins the registered comparison as its outside reference (D430's rule).
+  - **The price, accepted:** landing 1 at 2.55 to 3.6 agent-days and about 3 to 4 CPU-hours, against the note's 2.15 to
+    2.65. The excess is D148's round, D327's probe and X2's development run, which the note did not price. FR-59 in all
+    is 6.45 to 9.2 agent-days with Q2 (a), against the note's 4.8 to 6.1, or 4.4 to 6.3 with Q2 (b). Q2 is decided after
+    landing 1.
+- **FR-38 v3: the spec audit's second round** (`/mnt/workspaces/Cells/fr38-v3-protocol-20261129/AUDITOR-ROUND2-RELAY.md`).
+  - **κ_M is 128**, the engine's declared share domain (`SHARE_ULPS`), replacing N_ℓ/2. On synthetic share states the
+    auditor showed that the filed bound fails states the engine's own check accepts. A bound below the engine's domain
+    can fail an honest engine. N_ℓ/2 stays in the constants note as the expected value, with residuals reported
+    against it beside the verdict.
+  - **F13 is narrowed:** E, F, `int_S` and `int_J_I` keep their C2 judged, and only their order (C3) is reported. The
+    auditor's engine-like stand-in found no resolved order outside [2.5, 3.5], so dropping C2 was not supported.
+  - **The residuals R01 to R10 are ruled:**
+    - a plant is caught only where the honest entry at h passes;
+    - a table refused for its `SHA256SUMS` still has its entries judged, and the refusal caps the verdict;
+    - the judge forms the export's net itself;
+    - C0's label series are required at cells and finite nodes only.
+    Four of them wait on engine facts from the builder (R02, R03, R05, R06). Seven sub-rules gain owed self-tests.
+- **The rotor's format sample** (TABLE.md §7): the judge's structure-only parse of the sample at 983f16bf found one
+  departure, and it is the sample's.
+  - **The departure:** a parse-refused run echoes the raw definition's `"rpm"`, where TABLE §4 wants the registered
+    block's `"rad_per_s"`. §7's "must find no fault" is read strictly: the builder fixes the exporter, the sample is
+    regenerated with a second dated note of its sha256s, and the judge's tag follows a clean parse.
+  - Arm 6's empty `checks`, with each lane's closure under the record's `extra`, is accepted.
+  - The judge's reader refuses to judge when any note line is malformed, so that no malformed line can drop a sample's
+    refusal.
+- **The lead's privacy scan** (outside the checkout) compared main with main when run as `main HEAD` from a worktree. It
+  now defaults to the worktree it runs in and refuses a range that adds no commit. Every scan quoted today was rerun or
+  named its branch.
+- **Two test splits and their quiet measure.** The splits are FR-39 landing 1's permeating-lumen file and the rotor's
+  runs file. They are gated as stack 12 on main b96cab59, with the rotor's tooling, on lane A's CPUs 0, 2, 16 and 18.
+  - **The measure:** cold, at cap 90 s, on the trial tree. The new worlds file measured 89.46 s, under the cap but
+    without margin at the day's load, and is to be re-measured on a quiet machine.
+  - **The timed block's figures:** from about 14:04 UTC jobs outside Cells were pinned to the timed cores' siblings, so
+    the block's figures from then on are void under its own rule.
