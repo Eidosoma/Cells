@@ -101,8 +101,9 @@ Each is a different agent, and its work goes through the lead.
 - **The checker also confirms** that each run's `inputs` is what its `definition` says, that each plant's patch was on
   and is the reviewed one (by its sha256), that a refused or stopped run is the engine's own, the exporter's mapping of
   refusal kinds, the restart's checkpoint from its record and its registered path (loaded in a second process, on its
-  twin's machine and snapshot, with one thread in each: `TABLE.md` §3), and that the engine constants note matches the
-  snapshot's source.
+  twin's machine and snapshot, with one thread in each: `TABLE.md` §3), arm 4's charge anchors under `definition`
+  (±C·V₀, signed so that V_PN(0) = V₀: `SPEC.md` §1), and that the engine constants note matches the snapshot's
+  source.
 
 ## 4. Power, before any run (D366)
 
@@ -163,9 +164,9 @@ folder, by a dated change, before the registration tag and never after a run.
    exporter, as labelled development runs, honest and with the patches, X2 on the honest ones, with the lead's
    `registered_strings_rehearsal.json`. The judge scores the table end to end against `reference_invented.json`. Its
    worlds include a stall, so that filed constants too small for the engine are found there, and an arm 4 start whose
-   pools' charges cancel as strongly as `W4a`'s, for the starts of the voltage and the speed. An honest miss is a defect
-   to fix, or a bound to correct by §10's route, before any registered run. A plant caught by a path its row does not
-   name is renamed there, by a dated change, and never after a run.
+   cancellation factor (`SPEC.md` §7) is at least `W4a`'s, for the starts of the voltage and the speed. An honest miss
+   is a defect to fix, or a bound to correct by §10's route, before any registered run. A plant caught by a path its
+   row does not name is renamed there, by a dated change, and never after a run.
 10. **The registration tag `rotary-load-registered-<date>`,** at the head that merges main, the spec, the references, the
     build, the patches and the judge, before any registered run. At that head the lead re-runs the builder's checks, the
     judge's tests and C0, regenerates the format sample and compares it, and makes a trial merge.

@@ -150,8 +150,9 @@ With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w 
   an optional exponent with `e` or `E`. **A message meets M1's form** where it holds an occurrence, of any ledger of the
   note, whose numbers are both finite with |residual| > tolerance > 0. That decides an honest run's stop (§3.7, and
   the last rule of this section), whatever its kind.
-- **Clauses.** A **clause** is a `<ledger> ledger:` with a name of the note, complete or not, and what follows it; a
-  message **names** each ledger it has a clause for. The builder's reading of the engine: a stop's message carries one
+- **Clauses.** A **clause** is a `<ledger> ledger:` with a name of the note, not preceded by a letter, a digit or an
+  underscore (the guard of an occurrence holds for every clause), complete or not, and what follows it; a message
+  **names** each ledger it has a clause for. The builder's reading of the engine: a stop's message carries one
   clause for each ledger failing on its row (TABLE.md §5), so every clause names a failing ledger. A clause whose ledger
   the plant's row names by role (TABLE.md §6) is a **row clause**; the other clauses are recorded and decide nothing
   more.
@@ -499,11 +500,10 @@ The self-tests, each on a fabricated set of the registered forms:
 registered exporter, before the registration tag: the judge scores the builder's table of `inputs_invented.json`'s
 worlds against `reference_invented.json`, every class exercised, honest and planted (the engine plants with their
 patches), with the faults of §4 planted too. Its worlds include a stall, whose angle, speed and works rest on e_j alone,
-so that filed constants too small for the engine are found there, and a start whose pools' charges cancel against
-C V₀ by a factor at least `W4a`'s, so that the starts of `V_PN` and `omega` meet their bounds where the cancellation is
-strongest (SPEC.md §7). It must pass every honest entry, catch every plant,
-take every stop and refusal as expected, and flag every fault as §4 says. Its restart takes the registered path, a
-checkpoint written and loaded in a second process (TABLE.md §3).
+so that filed constants too small for the engine are found there, and a start whose cancellation factor (SPEC.md §7)
+is at least `W4a`'s, so that the starts of `V_PN` and `omega` meet their bounds where the cancellation is strongest. It
+must pass every honest entry, catch every plant, take every stop and refusal as expected, and flag every fault as §4
+says. Its restart takes the registered path, a checkpoint written and loaded in a second process (TABLE.md §3).
 
 - **No final fail can rest on a rounding bound that the rehearsal has not met,** since LAWS.md §9's counts are derived
   without the engine's arithmetic. A bound that an honest invented run misses is a defect (of the exporter, the judge,

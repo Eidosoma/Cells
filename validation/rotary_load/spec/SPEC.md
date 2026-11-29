@@ -228,9 +228,12 @@ anchors as §1 does for arm 4. Every world and run name takes the prefix `inv-`.
   row, its planted series and, for the stop paths, its R_p.
 - **Near-tight cases,** where a bound has little slack: a stall world, whose angle, speed and works rest on e_j alone;
   a world with no torque, for `external_work`; the lock; arm 4's identities with a large pool, as `W4b` has; an arm 4
-  start whose pools' charges cancel against C V₀ by a factor at least `W4a`'s, its anchors declared as §1's are,
-  for the starts of `V_PN` and `omega`; the register at stall; a schedule time that falls on an output, for `omega`
-  there; and a free rotor's zero-torque segment that holds the horizon.
+  start whose cancellation factor is at least `W4a`'s, its anchors declared as §1's are, for the starts of `V_PN` and
+  `omega`; the register at stall; a schedule time that falls on an output, for `omega` there; and a free rotor's
+  zero-torque segment that holds the horizon.
+- **A start's cancellation factor** is the larger of the two pools' charges of the moving ion over the charge that the
+  start voltage needs, max over X of |z| F V_X c_X0 / (C |V₀|), each in coulombs, from the inputs alone: the factor by
+  which each pool's inventory charge cancels to its anchor.
 - The builder runs exactly these worlds through the registered exporter for the rehearsal (CRITERIA.md §10).
 
 ## 8. The checks to pass before the tag
