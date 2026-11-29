@@ -140,6 +140,11 @@ def test_free_energy_zero_at_an_unchanged_state(world):
         ),
         (ValueError("the exporter"), "run", "harness"),
         (MemoryError(), "definition", "harness"),
+        (
+            NumericalError("a@1 domain failure on [0.0, 1.0]; no invalid step accepted"),
+            "run",
+            "domain",
+        ),
     ],
 )
 def test_refusal_kinds(error, stage, kind):
