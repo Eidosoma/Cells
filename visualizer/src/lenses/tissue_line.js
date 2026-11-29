@@ -31,6 +31,7 @@ import { MARKS } from "../layers/marks/index.js";
 import { declared } from "../layers/records.js";
 import { readTissueColours } from "../ui/tissue_styles.js";
 import { mountPartStyles } from "../ui/tissue_part.js";
+import { experimentPaper } from "../ui/experiment_paper.js";
 import { h, svg } from "../ui/dom.js";
 
 export const CELL_ID = "tissue:"; // a cell of a run: `tissue:<arm>:<cell index>`
@@ -347,8 +348,10 @@ export class TissueLineLens {
     // The names, measured. A line: its value and place, and its end words (and no routes); a sheet: its place, and its
     // value in small type where it fits, over it, and its end words under it; a group's words over it.
     const placeSays = this.line.entry.tissue?.place_says;
+    const paper = experimentPaper(this.catalogue.experiments.get(this.line.entry.part_of)?.paper);
     for (const block of blocks) {
       const { group } = block;
+      if (block.role === "main" && paper) block.paper = made("tissue-paper", [paper], { maxWidth: Math.min(roomWidth, 580) });
       if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [group.caption], { maxWidth: Math.min(roomWidth, 640) });
       else if (block.role === "main" && (this.door() || this.standing())) {
         // From the line: the sheet's door, small, at the picture's top right (its caption is in the card's block). Where the
@@ -480,6 +483,7 @@ export class TissueLineLens {
           fit(block.caption, sideBySide ? 230 : roomWidth);
           block.captionSide = sideBySide;
         }
+        top(block.paper);
         top(block.caption);
         // The door to the other part stands at the top right: beside the first line's names where the maps leave room there.
         // (Where the door is no wider than the maps' column, which stands over no name of the lines.)
@@ -631,7 +635,7 @@ export class TissueLineLens {
           x += label.width + 16;
         }
         if (block.door) block.door.at.x = block.size.width - block.door.width / 2;
-        for (const label of [block.caption, block.over, block.key]) if (label) label.at.x = block.size.width / 2;
+        for (const label of [block.paper, block.caption, block.over, block.key]) if (label) label.at.x = block.size.width / 2;
         width = Math.max(width, block.size.width);
         height += y + (height ? GAP : 0);
       }
@@ -768,7 +772,7 @@ export class TissueLineLens {
         label.local = { x: xOf(label.at.x), z: unit(label.at.y + label.height) };
       };
       root.updateMatrixWorld(true);
-      for (const label of [block.caption, block.question, block.door, block.over, block.key, block.switch, block.walk]) if (label) anchor(label);
+      for (const label of [block.paper, block.caption, block.question, block.door, block.over, block.key, block.switch, block.walk]) if (label) anchor(label);
       for (const row of block.rows) {
         row.block = block;
         rows.push(row);

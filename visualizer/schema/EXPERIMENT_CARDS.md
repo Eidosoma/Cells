@@ -125,7 +125,7 @@ whole as it opened: 189 kB with thirty cards, growing with each. Since then the 
 - **`cards.json`, the faces** (`cells.visualizer.experiment_cards@2`): the top level below (`bands`, `not_run`, `listing`,
   `built_from`), `details` (the name of the details' file beside it, `cards.details.json`), and `cards`, each card's face:
   the card whole with every field the face does not read left out (`tools/build_cards.py`, `face_of`). A face keeps `id`,
-  `band`, `kind`, `title`, `asks`, `shows`; of `standing`, `first`, `says`, `none`, `status`, `level` and `part`; of
+  `band`, `kind`, `title`, `asks`, `shows`, `paper`; of `standing`, `first`, `says`, `none`, `status`, `level` and `part`; of
   `record`, the entries with a verdict, each with `says`, its verdict's `passed`, `count` (`passed`, `of`, `unit`,
   `not_evaluable`) and `day.date`, and its `scope.says`; of `answer`, `answer`, `label` and `text`; `replay` whole (what a
   press opens, the still, the runs); and of `rows`, each row's `id` and `passed`. Every value of a face is the whole
@@ -183,7 +183,7 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
 | `rows` | A family verified row by row against references | `rows`: each `{id, claim, passed, reference, modules}`, from the run of record (`record[0]`), and `rows_from`; `rerun` |
 
   Optional on any card: `answer`; `cite` (`{says, from}`, the catalogue's own citation of a paper,
-  word for word); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
+  word for word); `paper` (`{title, venue, doi}`, copied from the same experiment for a visible link on the card and replay); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
   and found the same at the record's).
 - **`still`** is the landing's, typed in the source file (`replay.still`): `{light, dark, width, height}`, the stills of
   the card's opening view for each theme, as paths beside the page (`stills/<card>.<theme>.jpg`), and their size in

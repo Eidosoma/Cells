@@ -1049,12 +1049,20 @@ def build(source, readings, tracked: Tracked):
             outcome = tracked.experiment(card["answer"]["experiment"], where).get("outcome") or {}
             out["answer"] = {"from": "catalogue", "experiment": card["answer"]["experiment"], "judged": bool(outcome.get("judged")), "answer": outcome.get("answer"), "label": outcome.get("label"), "text": outcome.get("text"), "sources": stamped_sources(outcome.get("sources"), reading.get("stamped") or [], where)}
         if card.get("cite"):
-            text = tracked.experiment(card["cite"]["catalogue"], where)["plain"]
+            experiment = tracked.experiment(card["cite"]["catalogue"], where)
+            text = experiment["plain"]
             start = text.find(card["cite"]["starts"])
             end = text.find(card["cite"]["ends"], start)
             if start < 0 or end < 0:
                 raise Breach(f"{where}: the catalogue's words hold no citation from {card['cite']['starts']!r} to {card['cite']['ends']!r}")
             out["cite"] = {"says": text[start:end + len(card["cite"]["ends"])], "from": {"catalogue": card["cite"]["catalogue"], "field": "plain"}}
+            paper = experiment.get("paper")
+            if paper is not None:
+                if not isinstance(paper, dict) or any(not isinstance(paper.get(key), str) or not paper[key].strip() for key in ("title", "venue", "doi")):
+                    raise Breach(f"{where}: the catalogue's paper needs a title, venue and DOI")
+                if any(paper[key] not in out["cite"]["says"] for key in ("title", "doi")):
+                    raise Breach(f"{where}: the catalogue's paper title and DOI must match its full citation")
+                out["paper"] = {key: paper[key] for key in ("title", "venue", "doi")}
         if card.get("switch"):
             switch = reading["switch"]
             out["switch"] = {key: switch[key] for key in ("heading", "items", "source")}
@@ -1131,7 +1139,7 @@ def build(source, readings, tracked: Tracked):
 def face_of(card):
     """A card's face: what the landing draws on it and what the List and the search read (src/replay/landing.js, faceOf and
     the landing's sections), the card's own values, every other field left out. The whole card is its detail."""
-    face = {key: card[key] for key in ("id", "band", "kind", "title", "asks", "shows") if key in card}
+    face = {key: card[key] for key in ("id", "band", "kind", "title", "asks", "shows", "paper") if key in card}
     standing = card.get("standing") or {}
     face["standing"] = {key: standing[key] for key in ("first", "says", "none", "status", "level", "part") if key in standing}
     record = []

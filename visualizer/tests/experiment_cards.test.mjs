@@ -308,6 +308,11 @@ test("the gap-junction card distinguishes development replays from the two recor
     assert.deepEqual(agreementWords(card), []);
     assert.ok(catalogue.experiments[card.cite.from.catalogue].plain.includes(card.cite.says));
     assert.match(card.cite.says, /^J\. Grodstein, J\. Mathews and M\. Levin, .*doi:10\.64898\/2026\.09\.02\.748840 \(v1, CC BY 4\.0\)$/);
+    const paper = catalogue.experiments[card.cite.from.catalogue].paper;
+    assert.match(paper.title, /^Membrane voltage and connexin expression/);
+    assert.equal(paper.doi, "10.64898/2026.09.02.748840");
+    assert.deepEqual(card.paper, paper);
+    assert.deepEqual(faces.cards.find((face) => face.id === card.id).paper, paper);
     // The note's own paragraph on the switch, at the revision whose words it is.
     assert.equal(card.switch.heading, "The switch, in plain words");
     assert.equal(card.switch.items.length, 4);

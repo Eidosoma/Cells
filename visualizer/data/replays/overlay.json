@@ -20,6 +20,11 @@
       },
       "units": "The two forms state [mR] in their own units: the Norton form's runs in mM, the as-written runs in µM (in each, the preprint's scaled unit is one of them). The page never converts one to the other.",
       "label": "Gap-junction networks of a linear model, after Grodstein, Mathews and Levin (2026)",
+      "paper": {
+        "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",
+        "venue": "bioRxiv preprint",
+        "doi": "10.64898/2026.09.02.748840"
+      },
       "plain": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state, and how do the tumor's membrane voltage and connexin expression change that? The preprint's linear model of cells joined by gap junctions (its equations 1-2 and Figures 3, 5 and 8) run on Cells' engine: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, 2026, doi:10.64898/2026.09.02.748840 (v1, CC BY 4.0). Each arm is one network of the figures: two cells, Figure 5a's seven, or a chain, at one coupling.",
       "sources": [
         {

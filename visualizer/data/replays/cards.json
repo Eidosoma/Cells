@@ -121,6 +121,11 @@
    "kind": "replay",
    "title": "The tumour tissue",
    "asks": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?",
+   "paper": {
+    "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",
+    "venue": "bioRxiv preprint",
+    "doi": "10.64898/2026.09.02.748840"
+   },
    "standing": {
     "first": "Two numerical comparisons passed.",
     "says": "Two numerical comparisons passed. This model asks whether signals passed through tiny channels between adjacent cells can switch simulated tumour cells back to a healthy-like state. The linear benchmark passed 57 of 57 checks. A separate check found that the signal strength required for the switch was close to the value from an independent calculation on a line of 25 cells and a 25 × 25 grid. The 9 × 9 sheet shown here comes from earlier development runs. The registered work tested the model's calculations. The preprint's full tissue study, including its 3D case, is still open.",

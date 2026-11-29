@@ -18,6 +18,7 @@
 import { h, svg, statusSwatch, formatDate } from "./dom.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
 import { CARDS_FILE, DETAILS_FILE, CARD, cardsProblems, detailsProblems, landingOf, faceOf, detailOf, opensOf, partNameOf, stillOf, openFirst, bandHolding, controlOf, readKept, writeKept } from "../replay/landing.js";
+import { experimentPaper } from "./experiment_paper.js";
 
 // How near the screen a still must come before it is fetched, in pixels above and below what is in sight.
 export const STILL_MARGIN = 120;
@@ -291,6 +292,7 @@ export class LandingLens {
         { class: "landing-title" },
         h("button", { class: "landing-open", type: "button", "aria-label": `${face.title}. ${replay ? "Open its replay" : "Open its record"}.`, onclick: pressed }, face.title)
       ),
+      experimentPaper(card.paper),
       face.asks ? h("p", { class: "landing-asks" }, face.asks.text) : face.shows ? h("p", { class: "landing-asks" }, face.shows.text) : null,
       h(
         "div",
@@ -462,8 +464,10 @@ export const LANDING_CSS = /* css */ `
 .landing-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 .landing-band.is-first .landing-title { font-size: 19px; }
 .landing-open { text-align: left; }
-/* A press anywhere on a card is a press on its title: the title's button covers the card, and "more" stands above it. */
+/* A press on the card opens it. The source link and "more" stand above the title's hit area. */
 .landing-open::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.landing-card .experiment-paper { position: relative; z-index: 1; pointer-events: none; }
+.landing-card .experiment-paper a { pointer-events: auto; }
 .landing-asks { font-size: 13px; line-height: 1.45; color: var(--fg); overflow-wrap: anywhere; }
 .landing-standing { display: grid; gap: 4px; }
 .landing-first { font-size: 13px; font-weight: 600; line-height: 1.4; }

@@ -36,6 +36,7 @@ import { makeEntryLens, entryTab } from "./entry_views.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
 import { LandingLens, LANDING_CSS } from "./landing.js";
+import { experimentPaper } from "./experiment_paper.js";
 import { CARD } from "../replay/landing.js";
 import "./model_views.js"; // the views of model systems, each registered beside itself
 import { busyReasons } from "../core/busy.js";
@@ -1742,6 +1743,7 @@ class CellsViewer extends HTMLElement {
     const listPart = [h("p", { class: "eyebrow" }, example ? "Invented numbers" : development ? "Development run" : "Experiment"), h("p", { class: "card-title" }, heading)];
     return [
       ...listPart,
+      experimentPaper(this.replays.experiments.get(experiment)?.paper),
       // A part of this experiment (the tumour tissue's line), shown in the tab's place by a press (showPart): under its name and
       // above its runs, so that it is in sight with them.
       ...partDoors(this.model?.raw?.replays, experiment, (id) => this.showPart(id), { root: this.shadowRoot }),
