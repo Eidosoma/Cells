@@ -269,9 +269,15 @@ def test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released(swelli
     assert np.max(np.abs(rows_at(run, "tension_N_per_m", OBSERVED) - sigma)) <= 1e-8 * SIGMA_MAX
     (t_lysis,) = ref.t_events[0]
     assert abs(lysis["time_s"] - t_lysis) <= 1e-7
-    # Planted: the solve at L_p (1 + 1e-3) fails the comparison by orders of magnitude.
+    # Planted: the solve at L_p (1 + 1e-3) fails each comparison by orders of magnitude.
     planted = solve(world, horizon=12.0, times=OBSERVED, lp=L_P * (1 + 1e-3))
     assert np.max(np.abs(volume / planted.y[0] - 1.0)) > 1e3 * 1e-9
+    radius = (3.0 * planted.y[0] / (4.0 * math.pi)) ** (1.0 / 3.0)
+    planted_sigma = K * (4.0 * math.pi * radius**2 / (Q * world["founder"]["L@membrane"] / 2.0)
+                         - 1.0)  # fmt: skip
+    assert np.max(np.abs(rows_at(run, "tension_N_per_m", OBSERVED) - planted_sigma)) > (
+        1e3 * 1e-8 * SIGMA_MAX)
+    assert abs(lysis["time_s"] - planted.t_events[0][0]) > 1e3 * 1e-7
     # The release: the lumen's water back to the bath with its molecules, and every book closed.
     v_lysis = lysis["volume_released_m3"]
     assert run.rows["volume_m3"][-1, 0] == 0.0 and run.rows["volume_released_m3"][-1] == v_lysis
@@ -332,13 +338,20 @@ def test_the_pore_law_reads_the_elastic_tension_and_its_twin_s_steps(swelling):
     h_ref = ref.sol(observed)[1]
     assert np.max(np.abs(h - h_ref) / np.maximum(h_ref, 1e-12)) <= 1e-6
     assert abs(opening["time_s"] - t_open) <= 1e-6
-    sigma_ref = solve(world, horizon=t_open, times=[t_open])  # σ at the solve's opening
-    radius = (3.0 * sigma_ref.y[0][-1] / (4.0 * math.pi)) ** (1.0 / 3.0)
-    assert opening["sigma_N_per_m"] == pytest.approx(
-        K * (4.0 * math.pi * radius**2 / area_ref - 1.0), rel=1e-6, abs=0.0)
-    # Planted: ν_A·1.01 moves the solve's opening by about 1 ms, far beyond the tolerance.
+
+    def sigma_at(t):  # σ of the solve's V at time t
+        radius = (3.0 * solve(world, horizon=t, times=[t]).y[0][-1] / (4.0 * math.pi)) ** (1 / 3)
+        return K * (4.0 * math.pi * radius**2 / area_ref - 1.0)
+
+    assert opening["sigma_N_per_m"] == pytest.approx(sigma_at(t_open), rel=1e-6, abs=0.0)
+    # Planted: ν_A·1.01 moves the solve's H by 1% and its opening by about 1 ms, so each
+    # comparison fails far beyond its tolerance.
     planted = solve(world, horizon=12.0, times=OBSERVED, energy=energy, nu_a=NU_A * 1.01)
-    assert abs(opening["time_s"] - planted.t_events[1][0]) > 100 * 1e-6
+    t_planted = planted.t_events[1][0]
+    assert abs(opening["time_s"] - t_planted) > 100 * 1e-6
+    h_planted = planted.sol(observed)[1]
+    assert np.max(np.abs(h - h_planted) / np.maximum(h_planted, 1e-12)) > 1e3 * 1e-6
+    assert opening["sigma_N_per_m"] != pytest.approx(sigma_at(t_planted), rel=1e-6, abs=0.0)
     pores = run.statistics["pores"]
     assert 0.0 < pores["largest_clock_error_fraction"] <= 1.0
     # Each vesicle's threshold and fate, with its time and H (the acceptance's openings).
@@ -422,6 +435,7 @@ def test_a_floppy_vesicle_splits_by_its_mean_with_its_volume_and_stops_at_the_di
     assert daughters[0] == parent / 2 and daughters[0] + daughters[1] == parent
     scale = 1e-14 * abs(run.ledger["free_energy_kT"][0])  # F_v's rounding, at its size
     assert abs(fission["shear_work_kT"] - CLOSE) <= scale
+    assert abs(fission["shear_work_kT"] - (CLOSE + 1.0)) > scale  # planted: 1 k_BT more
     assert fission["lysed_at_birth"] == [False, False]
     # The lumen concentrates as water leaves: the dilute bound's stop, outside_domain.
     assert run.status == "outside_domain" and run.statistics["stop_reason"] == "dilute"
@@ -431,6 +445,8 @@ def test_a_floppy_vesicle_splits_by_its_mean_with_its_volume_and_stops_at_the_di
     lumen_count = sum(last[world.place_index(n)] for n in ("S@lumen", "G@lumen"))
     concentration = lumen_count / (run.rows["volume_m3"][-1, 0] * 1e3 * NA)
     assert abs(concentration / permeating_lumen.DILUTE_BOUND_M - 1.0) <= 10 * LOOSE["rtol"]
+    planted_bound = permeating_lumen.DILUTE_BOUND_M * (1 + 1e-6)  # a stop at another bound
+    assert abs(concentration / planted_bound - 1.0) > 10 * LOOSE["rtol"]
     # The volume book holds the sink's daughter: every book closed.
     assert run.volume["closes"] and run.ledger["closes"] and run.moieties["closes"]
     assert run.rows["volume_released_m3"][-1] == pytest.approx(daughters[1 - fission["followed"]],
@@ -491,9 +507,12 @@ def test_identical_founders_on_32_slots_open_each_at_its_own_draw(population, sw
     ref = solve({**world, "founder": founder}, horizon=7.0, times=OBSERVED, energy=50.0)
     draws = {key: energy for key, counter, _, energy, _ in run.statistics["pores"]["draws"]}
     assert len(draws) == SLOTS and all(key == slot << 32 for slot, key in enumerate(draws))
+    planted = solve({**world, "founder": founder}, horizon=7.0, times=OBSERVED, energy=50.0,
+                    nu_a=NU_A * 1.01)  # planted: ν_A·1.01 moves every crossing beyond 1e-6 s
     for e in openings:
         assert e["threshold_E"] == draws[e["key"]]
         assert abs(_crossing(ref, e["threshold_E"]) - e["time_s"]) <= 1e-6
+        assert abs(_crossing(planted, e["threshold_E"]) - e["time_s"]) > 1e-6
     fates = {v["key"]: v for v in run.statistics["pores"]["vesicles"]}
     assert {k: (v["fate"], v["time_s"], v["threshold_E"]) for k, v in fates.items()} == {
         e["key"]: ("opened", e["time_s"], e["threshold_E"]) for e in openings}
@@ -578,6 +597,7 @@ def test_a_composed_world_crosses_its_kink_and_stops_at_alpha_max_with_its_books
     assert run.statistics["restarts"] == 1  # α = 0, floppy to stretched
     alpha = run.rows["dilation"][:, 0]
     assert alpha[0] < 0.0 and abs(alpha[-1] / area_elasticity.ALPHA_MAX - 1) <= 1e-8
+    assert abs(alpha[-1] / (area_elasticity.ALPHA_MAX * (1 + 1e-6)) - 1) > 1e-8  # planted
     assert run.rows["row_kind"].tolist()[-1] == "outside_domain"
     world = spec.model.world
     counts = run.rows["counts"]
@@ -653,6 +673,8 @@ def test_a_shear_in_a_population_splits_the_floppy_slot_and_refuses_the_tense_on
     assert run.rows["volume_m3"][row, 1] == daughters[0]
     assert run.rows["volume_m3"][row, 2] == daughters[1]
     assert run.rows["alive"][row].tolist() == [True, True, True]
-    assert abs(floppy["shear_work_kT"] - CLOSE) <= 1e-14 * abs(run.ledger["free_energy_kT"][0])
+    scale = 1e-14 * abs(run.ledger["free_energy_kT"][0])
+    assert abs(floppy["shear_work_kT"] - CLOSE) <= scale
+    assert abs(floppy["shear_work_kT"] - (CLOSE + 1.0)) > scale  # planted: 1 k_BT more
     assert run.rows["tension_N_per_m"][row, 0] > 0.0 == run.rows["tension_N_per_m"][row, 1]
     assert run.volume["closes"] and run.ledger["closes"] and run.moieties["closes"]

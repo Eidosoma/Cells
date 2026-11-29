@@ -39,7 +39,12 @@ MECHANICS = ("none", "both", "elasticity alone", "lumen alone")
 REPRESENTATIONS = ("exact", "rate_equations")
 SINGLE = ("none", "hazard", "hold", "population", "shear", "transfer", "size division",
           "replacement", "withdrawal", "shell", "thermal rows", "potential change", "trace",
-          "diagnostic")  # fmt: skip
+          "diagnostic", "join", "permeation", "membrane step", "regular mixing",
+          "rate factor")  # fmt: skip
+COMPOSED = ("permeating_lumen: the composed world (a join, a permeant, a membrane conversion that "
+            "changes A_ref, regular mixing and the transition-state factor beside the permeating "
+            "lumen): its kink's restart, its strain stop, its books and margins, and the world's "
+            "own check with the mechanics, planted three ways")
 PAIRS = (("hazard", "population"), ("hazard", "shear"), ("population", "shear"))
 # The landing's checks for each combination expected to newly parse (PLAN §7, the plan step's
 # D327 list): (d) × permeating × both mechanics laws, with these pieces.
@@ -59,6 +64,11 @@ CHECKS = {
     "vesicle",
     "population + shear": "permeating_lumen: a shear in a population splits the floppy slot by its "
     "mean, each daughter's V in its own slot, at (k - 1) C_close, and refuses the tense one",
+    "join": COMPOSED,
+    "permeation": COMPOSED,
+    "membrane step": COMPOSED,
+    "regular mixing": COMPOSED,
+    "rate factor": COMPOSED,
 }
 
 
@@ -182,6 +192,52 @@ def piece(d, name):
                            "external_kT": [{"S@lumen": 0.1}]}]  # fmt: skip
     if name in ("trace", "diagnostic"):
         e[name] = True
+    if name == "join":  # L joins from the pool (finite there, held before)
+        _finite(w, "L", 10**6)
+        w["steps"].append({"id": "join", "locus": "membrane", "reactants": {"L@pool": 1},
+                           "products": {"L@membrane": 1},
+                           "law": "cells.reaction.phase_exchange@1",
+                           "insertion_velocity_m_per_s": {"value": 1e-6, "provenance": U}})
+    if name == "permeation":  # a permeant P enters the lumen from the pool
+        w["species"].append(species("P", {"p": 1}, solution=0.0))
+        w["phases"]["pool"]["species"].append({"id": "P", "kind": "finite"})
+        w["phases"]["lumen"]["species"].append("P")
+        w["founder"] |= {"P@pool": 10**6, "P@lumen": 1000}
+        w["steps"].append({"id": "enter", "locus": "membrane", "reactants": {"P@pool": 1},
+                           "products": {"P@lumen": 1},
+                           "law": "cells.reaction.membrane_permeation@1",
+                           "permeability_m_per_s": {"value": 1e-7, "provenance": U}})
+    if name in ("membrane step", "regular mixing", "rate factor"):
+        _second_lipid(w)
+    if name == "regular mixing":
+        w["free_energy"].append({"law": "cells.free_energy.regular_mixing@1",
+                                 "chi_kT": [{"pair": ["L", "M"], "chi": 0.5}]})
+    if name == "rate factor":
+        w["rate_factor"] = {"law": "cells.rate_factor.transition_state_factor@1",
+                            "catalysing_phase": "membrane",
+                            "entries": [{"catalyst": "M", "step": "convert", "ddG_kT": 0.3}]}
+
+
+def _finite(w, species_id, count):
+    """`species_id`'s pool place made finite, with `count` molecules."""
+    for entry in w["phases"]["pool"]["species"]:
+        if entry["id"] == species_id:
+            entry.clear()
+            entry |= {"id": species_id, "kind": "finite"}
+    w["founder"][f"{species_id}@pool"] = count
+
+
+def _second_lipid(w):
+    """A second membrane species M (two quanta) and a slow conversion L -> M at the membrane,
+    which changes the footprint, so A_ref moves with it."""
+    w["species"].append(species("M", {"l": 1}, solution=0.0, bilayer=-0.2))
+    w["phases"]["pool"]["species"].append({"id": "M", "kind": "held", "held_mM": 1e-6})
+    w["phases"]["membrane"]["species"].append("M")
+    w["geometry"]["area_per_leaflet"]["M"] = {"quanta": 2, "provenance": U}
+    w["founder"]["M@membrane"] = 1000
+    w["steps"].append({"id": "convert", "phase": "membrane", "reactants": {"L": 1},
+                       "products": {"M": 1}, "law": "cells.reaction.stochastic_mass_action@1",
+                       "forward_rate_per_s": 1e-4})
 
 
 def combinations():
