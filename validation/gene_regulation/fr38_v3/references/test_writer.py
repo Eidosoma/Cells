@@ -154,6 +154,52 @@ def known_rate(inputs):
     return fails
 
 
+def rule_examples(out_dir, inv):
+    """Each of SPEC.md §8's rules 1 to 13 at a named entry of the invented files, in its class."""
+    A = json.load(open(os.path.join(out_dir, "reference_invented_A.json")))
+    D = json.load(open(os.path.join(out_dir, "reference_invented_D.json")))
+    tA = A["times_s"]
+    sA, sD, sD0 = A["runs"]["A"]["series"], D["runs"]["D"]["series"], D["runs"]["D rate0"]["series"]
+    bA = inv["families"]["A"]
+    te = float(bA["replacements"][0]["time_s"])
+    w1 = float(bA["windows"]["w1"]["from_s"])
+    dt_out = float(bA["grid"]["output_every_s"])
+
+    def c(name, t):
+        return sA[name]["class"][tA.index(t)]
+
+    def allc(series, name):
+        return all(x == "constant" for x in series[name]["class"])
+
+    g1, g0w1 = "cell_0-g1-tx_a", "cell_0-g0-tx_a-w1"
+    rules = {
+        1: c("label_R@cell_0/resyn", 0.0) == "constant" and c("label_R@cell_0/resyn", dt_out) == "stepped",
+        2: c(f"label_R@cell_0/{g1}", te) == "constant" and c(f"label_R@cell_0/{g1}", te + dt_out) == "stepped",
+        3: allc(sA, "label_R@space_0/cell_0-g0-tx_a-w2") and allc(sA, "label_R@space_0/cell_0-g1-tx_a-w1"),
+        4: c(f"label_R@cell_0/{g0w1}", w1) == "constant" and c(f"label_R@cell_0/{g0w1}", w1 + dt_out) == "stepped",
+        5: allc(sA, "label_R_s@cell_0/cell_1-g0-tx_b") and allc(sA, "label_R_s@cell_1/cell_0-g0-tx_a"),
+        6: c("label_R_s@cell_0/pool0", te) == "stepped" and c("label_R_s@cell_0/pool0", te + dt_out) == "constant",
+        7: allc(sD, "label_R_s@cell_0/resyn"),
+        8: c("removed_R@cell_0/cell_0-g0-tx_a", te) == "constant"
+           and c("removed_R@cell_0/cell_0-g0-tx_a", te + dt_out) == "stepped"
+           and allc(sA, f"removed_R@cell_0/{g1}"),
+        9: allc(sA, "removed_H@rel_a/pool0") and c("removed_H@rel_a/resyn", te) == "constant"
+           and c("removed_H@rel_a/resyn", te + dt_out) == "stepped",
+        10: c("int_S@tx_a", 0.0) == "constant" and c("E@tx_b", 0.0) == "constant"
+            and c("E@tx_a", 0.0) == "stepped" and c("int_D_row@R@cell_0", 0.0) == "constant",
+        11: c("rem_C@tx_a", te) == "constant" and c("rem_C@tx_a", te + dt_out) == "stepped"
+            and c("int_Q@tx_a/g1", te) == "constant",
+        12: allc(sD, "int_D_row@R_s@cell_0") and allc(sD0, "int_D@deg_R_s") and allc(sD0, "H_deg@deg_R_s"),
+    }
+    sv = A["runs"]["A"]["survival"]
+    rules[13] = (any(e["ratio"] is None and e["alive_t2"]["class"] == "constant" for e in sv)
+                 and any(e["ratio"] is not None and e["ratio"]["class"] == "constant" for e in sv)
+                 and any(e["class"] == "constant" for e in A["runs"]["A"]["route2"]))
+    for k, ok in rules.items():
+        print(f"SPEC.md §8 rule {k}: {'exercised' if ok else 'NOT exercised'}", flush=True)
+    return [f"SPEC.md §8 rule {k} not exercised at its named entry" for k, ok in rules.items() if not ok]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -192,6 +238,7 @@ def main(argv=None):
         fails += f2
         print(f"{fam}: route 1 against route 2, largest |form - target| / g(ts) = {worst:.3f}", flush=True)
     fails += known_rate(inv)
+    fails += rule_examples(args.out, inv)
     missing = need_kinds - seen
     if missing:
         fails.append(f"series kinds not exercised: {sorted(missing)}")

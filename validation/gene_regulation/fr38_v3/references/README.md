@@ -2,14 +2,19 @@
 
 The reference solutions for families A, C and D of FR-38's third registered comparison, written
 afresh. They follow the spec folder at the criteria tag `fr38-v3-criteria-2026-11-29` (f272df69), with
-the lead's reading 1 (`spec/READING-1-2026-11-29.md`, 7dc49559 on `fr38-v3-protocol`) and the lead's
-later rulings on Pd1's zero-scale entry and on the judge's Q13 and Q18 (to be filed as a dated amendment
-before this folder's tag). Nothing here imports, runs or reads the engine.
+the lead's reading 1 (`spec/READING-1-2026-11-29.md`, 7dc49559), amendment 1
+(`spec/AMENDMENT-1-2026-11-29.md`, 40bdb4f7, tagged `fr38-v3-criteria-amendment-1-2026-11-29`) and
+reading 2 (`spec/READING-2-2026-11-29.md`, 4bb0ae30), all on `fr38-v3-protocol`, and the lead's ruling on
+route 2's plants (their honest value is the honest host form). This branch, cut from the criteria tag,
+does not carry those three files; they are cited here by commit. Nothing here imports, runs or reads the
+engine.
 
 ## What was read
 
 - **Read:** the spec folder at the tag; the sheet sections that `LAWS.md` names, at the same tag (the
-  sheet is unchanged since erratum J at 65aec194); reading 1; and the lead's written answers.
+  sheet is unchanged since erratum J at 65aec194); reading 1, amendment 1, reading 2 (which reaches only
+  the judge's code) and the spec folder's README and CHANGES as amendment 1 left them; and the lead's
+  written answers.
 - **Read past the named ranges (disclosed):** §9.12 readings 1 to 4 and 8, §9.16 item 10, §9.20's preamble
   and its option (b). Nothing in them is used.
 - **Not read:** the protocol document, `src/`, `tests/`, any other Python under `validation/`, FR-38's
@@ -95,7 +100,7 @@ the scale is the cumulative counter's (reading 1, item 6: `int_E@exp_a` for `int
 
 ## The readings
 
-**The lead's rulings** (reading 1, and the Pd1 ruling):
+**The lead's rulings** (reading 1; amendment 1, items 8 and 10; the ruling on route 2's plants):
 - `D rate0` publishes its route's two series, with empty `survival` and `route2` and its own checks
   (`deg_R_s` in `largest_y`).
 - Route 2's plant entries are one per cohort and place (or total), named `route2/<cohort>@<place>`, at
@@ -107,13 +112,16 @@ the scale is the cumulative counter's (reading 1, item 6: `int_E@exp_a` for `int
 - Z and Zp at A's cell_0 are in G, G_out and G_in. K and Y declare no potential and are in none.
 - The scale of `int_E@exp_a/g<k>` is that of `int_E@exp_a`.
 - An entry's accuracy is the global error at the entry, as above.
-- Pd1's `int_D@deg_R_s` has `scale` 0.0 and `relative_distance` null.
-- **Q13:** a C2-named quantity's planted distance, and its `time_s`, are taken over its stepped entries
-  only. A quantity with none is listed with distance 0 and null `time_s`, `honest`, `planted` (and
-  `grid_error`). Pd1's C1 quantities and Pa2's E3 labels keep their distance over every output. Each
-  entry says which basis it uses in `distance_over`: `"stepped entries"`, `"every output"` or
-  `"no stepped entry"`.
-- **Q18:** SPEC.md §8's rule 10 includes every summed loss `int_D_row`, constant at t = 0.
+- **Amendment 1, item 8 (Q13):** a C2-named quantity's planted distance, and its `time_s`, are taken over
+  its stepped entries only. A quantity with none is listed with distance 0 and null `time_s`, `honest`,
+  `planted` (and `grid_error`). Pd1's C1 quantities and Pa2's E3 labels keep their distance over every
+  output. Each entry says which basis it uses in `distance_over`: `"stepped entries"`, `"every output"` or
+  `"no stepped entry"`. Pd1's `int_D@deg_R_s`, a zero scale, has `scale` 0.0 and `relative_distance` null.
+- **Amendment 1, item 10 (Q18):** SPEC.md §8's rule 10 includes every summed loss `int_D_row`, constant at
+  t = 0, exactly zero there by structure.
+- **Route 2's plants (Pc3, Pd3):** the honest value is the honest host form on the references' own
+  counters, beside the plant's form on the same counters, so that the distance measures the plant's
+  effect alone.
 
 **The references' own readings** (the lead confirmed the first four):
 - `rem_C`, `rem_W` and `rem_H` exist only for the replaced chain and release (LAWS.md §6).
@@ -122,8 +130,6 @@ the scale is the cumulative counter's (reading 1, item 6: `int_E@exp_a` for `int
   `membership_sum`'s, which is relative to the row (SPEC.md §9). The closed forms are absolute fmol.
 - `largest_x_E` and `largest_y` are taken on the primary solve at every macro-step start and every
   output.
-- `int_D_row` is `constant` at t = 0, exactly zero there by structure (rule 10 as the ruling on Q18
-  reads it; READOUTS.md §5 already counts "the summed losses" among the counters).
 
 **The class check.** At every published entry of every run, real and invented:
 - every `constant` entry that SPEC.md §8's rules give is exactly +0.0 in all three solves;
@@ -149,8 +155,8 @@ the scale is the cumulative counter's (reading 1, item 6: `int_E@exp_a` for `int
   - Pd4: `int_D@deg_R_a` in place of the summed loss;
   - Pd6: n_R(ts)/n_R(t2).
 - **Route-2 plants (Pc3, Pd3).** Route 2's host form on the references' own counters, with β = 0 or with
-  K = k_a. The honest value is the route-2 target (the class), and g(ts) is |form on every output − form
-  on the even ones|.
+  K = k_a. The honest value is the honest form on the same counters, and g(ts) is its grid error,
+  |form on every output − form on the even ones|.
 
 **Sizing** (CRITERIA.md §6.4, at §7's ceilings), on the distances above (stepped entries for C2):
 - margin = relative distance / max(the expectation, κ ε S_h);
@@ -167,8 +173,8 @@ The margins are in `out/sizing.json`; 10 passes.
 
 `test_writer.py` writes `out/invented_inputs.json` and the three invented files. Then it checks:
 - every class, list length, constant entry and judged accuracy;
-- that every series kind, every constant rule, a structurally zero cohort with its undefined ratio, and
-  an entry of every plant are exercised;
+- that every series kind, each of SPEC.md §8's rules 1 to 13 at a named entry, a structurally zero
+  cohort with its undefined ratio, a constant ratio, and an entry of every plant are exercised;
 - that the largest x_E and y lie below −1.5;
 - that route 2's host form on the references' own counters meets the class targets (route 1) within its
   grid error, at every cohort, place and sample;
@@ -199,3 +205,5 @@ python regen_check.py --canonical out --seed 11 --other <...>/seed_29:29 --other
 - Python must not be run with `-I` or `-E`, which ignore `PYTHONHASHSEED`.
 - The files record the last commit that touched this folder outside `out/`, so committing `out/` does not
   change them.
+- `SHA256SUMS` lists every file of `out/`. `run_times.json` and `provenance.json` are outside the bitwise
+  check by design (run times, and the check's own record), so they differ on any fresh regeneration.

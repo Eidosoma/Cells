@@ -406,7 +406,11 @@ def plants_block(fam, block, runs, worlds, sols, times, ser, v64, sc, struct, S_
 def route2_plant(plant, run, w, block, ser, sc, v64, times, S_h, N_out, struct, beta_zero=False,
                  K_override=None, only=None):
     """Route 2's plants: one entry per cohort and place (or total), at the ts of its largest
-    planted distance over its stepped samples (reading 1, item 2; the ruling on Q13)."""
+    planted distance over its stepped samples (reading 1, item 2; amendment 1, item 8).
+
+    The honest value is the honest host form on the references' own counters, beside the
+    plant's form on the same counters, so that the distance measures the plant's effect alone
+    (the lead's ruling after amendment 1); g(ts) is the honest form's grid error there."""
     ser = dict(ser)
     ser["_times"] = times
     out = []
@@ -429,12 +433,7 @@ def route2_plant(plant, run, w, block, ser, sc, v64, times, S_h, N_out, struct, 
                 continue
             rows = []
             for ts in stepped:
-                it = times.index(ts)
-                if q == "total":
-                    honest = sum((ser[f"label_{cohort['row']}@{p}/{cohort['label']}"][it]
-                                  for p in cohort["places"]), LD(0))
-                else:
-                    honest = ser[f"label_{cohort['row']}@{q}/{cohort['label']}"][it]
+                honest = fine[ts][q]                              # the honest form, every output
                 d = abs(planted[ts][q] - honest)
                 g = abs(fine[ts][q] - coarse[ts][q])
                 thr = 3 * float(g) / sc2 + rounding
