@@ -10,7 +10,8 @@
   the strings note's revision, and fails closed with no registered inputs.
 - **The refusal kinds** follow the README's mapping, the naming pass's names included.
 - **The exporter** binds each record by its sha256 and lists the runs with no record; the sample replaces every number
-  and keeps every string; the constants note is the code's, and a departure is named.
+  and keeps every string; the constants note is the code's, a departure is named, and a note that repeats a key is
+  refused by name, where a last-wins read would pass it (CRITERIA §11).
 
 Its reason: the registered comparison's tooling, checked before the format sample and the rehearsal run it. Its
 seconds: about 4 (five parses and one driver run refused at parse: no step, no compile).
@@ -179,7 +180,7 @@ def test_the_exporter_binds_its_records_and_lists_the_missing(tmp_path):
     assert (tmp_path / "SHA256SUMS").read_text() == f"{sums['table_arm3.json']}  table_arm3.json\n"
 
 
-def test_the_sample_replaces_every_number_and_the_constants_note_is_the_codes():
+def test_the_sample_replaces_every_number_and_the_constants_note_is_the_codes(tmp_path):
     value = {"a": 3, "b": [1.25, math.nan, True, None, "kept"], "c": {"d": -2}}
     assert sample.replaced(value) == {"a": sample.INTEGER, "b": [sample.REAL, sample.REAL, True, None, "kept"],
                                       "c": {"d": sample.INTEGER}}  # fmt: skip
@@ -189,3 +190,9 @@ def test_the_sample_replaces_every_number_and_the_constants_note_is_the_codes():
     assert constants.departures(note) == []
     assert constants.departures(dict(note, c_reverse=1100.0)) == [
         "c_reverse is the code's 966.0, not 1100.0", "c_reverse lies in [0, 1024]"]
+    repeated = json.dumps(dict(note, c_forward=1100.0), indent=1)[:-2] + f',\n "c_forward": {note["c_forward"]!r}\n}}\n'
+    (tmp_path / "note.json").write_text(repeated)
+    assert json.loads(repeated) == note  # A last-wins read would pass it, the departing first value hidden.
+    assert constants.main(["check", str(tmp_path / "note.json")]) == 1
+    with pytest.raises(constants.NoteError, match="the note repeats the key 'c_forward'"):
+        constants.read(repeated)

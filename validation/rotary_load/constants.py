@@ -3,7 +3,9 @@
 The values are the code's: L_br is cells.laws.mechanics.overdamped_rotor.BISECTIONS, c₊ and c₋ its FORWARD_BOUND and
 REVERSE_BOUND, and a_max its ARGUMENT_BOUND, each derived in that module's docstring (the derivation the author files
 beside the note). `write` forms the note at a revision; `check` holds a note to the code it runs beside and to the
-ceilings (L_br ≥ 52, 0 ≤ c± ≤ 1024), for the registration's check, and exits 1 on a departure.
+ceilings (L_br ≥ 52, 0 ≤ c± ≤ 1024), for the registration's check, and exits 1 on a departure. It reads the note with
+every object's keys unique (`read`): a repeated key is refused by name (NoteError), never resolved to its last value,
+as CRITERIA §11 refuses such a note.
 
 Usage (PYTHONPATH at the snapshot or checkout):
   python -B -m validation.rotary_load.constants write OUT_JSON --revision REV
@@ -17,6 +19,25 @@ from pathlib import Path
 
 KIND = "rotary-load engine constants, version 1"
 KEYS = ("kind", "build_revision", "bracket_halvings", "c_forward", "c_reverse", "argument_bound")
+
+
+class NoteError(ValueError):
+    """A note that is not JSON whose every object holds each key once."""
+
+
+def _unique(pairs):
+    """json's object_pairs_hook: the object, or NoteError naming the first key it repeats."""
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise NoteError(f"the note repeats the key {key!r}")
+        out[key] = value
+    return out
+
+
+def read(text):
+    """The note's JSON, each object's keys unique (the module docstring)."""
+    return json.loads(text, object_pairs_hook=_unique)
 
 
 def note(revision):
@@ -59,7 +80,10 @@ def main(argv=None):
         Path(args.out).write_text(json.dumps(note(args.revision), indent=1) + "\n", encoding="utf-8")
         print(json.dumps(note(args.revision)))
         return 0
-    found = departures(json.loads(Path(args.note).read_text(encoding="utf-8")))
+    try:
+        found = departures(read(Path(args.note).read_text(encoding="utf-8")))
+    except NoteError as error:
+        found = [str(error)]
     print("\n".join(found) if found else "the note holds the code's constants, within the ceilings")
     return 1 if found else 0
 
