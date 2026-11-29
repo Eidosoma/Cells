@@ -1,8 +1,11 @@
 # A label on an exchangeable group, through reversible conversions (FR-58): design note
 
-**Status: a design, written 25 November 2026 at main 0767867f on branch `fr58-design`. Nothing is built.** Integration
-grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs are those before the
-rename (D345, D346).
+**Status: a design, written 25 November 2026 at main 0767867f on branch `fr58-design`. Nothing is built.**
+- **Answered on 25 and 28 November 2026** (D385, D430), and recorded on 29 November at main b96cab59, on the same
+  branch (§15). Where §15 differs from §1 to §14, it holds.
+
+Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
+are those before the rename (D345, D346); §15 gives today's where they differ.
 
 **The request:** FR-58 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md), normal priority (the user, D365).
 
@@ -413,3 +416,45 @@ names this refusal.
 - (b) With this build, opt-in per route. +0.5 to 0.75 day, since the report carries them.
 - **Recommended: (a).** A label cannot show a one-way extent where the shares are equal, so (b) is worth taking if that
   reading is wanted.
+
+## 15. Answers (25 and 28 November 2026, D385 and D430)
+
+The user delegated the four questions to the lead, who ruled with the adviser: Q2 on 25 November (D385), and Q1, Q3
+and Q4 on 28 November (D430, item 3): "FR-58 1a 3a 4a, with no row fuel now and a fresh price at its plan step". D430's
+general rule (item 2) applies as well. Recorded on 29 November 2026 at main b96cab59, before the build's plan.
+
+1. **Q1, the exchange curve: (a), third order, by K1.** The label amounts take the reactions' own three stages (§6.2).
+   - Within a node, each label's total, the end split and one-way moves are exact to rounding.
+   - The analytic curve is met at third order (§6.3).
+2. **Q2, cycle laws that change a carrier at one end: (b)** (D385).
+   - A flux-force law carries the group in complete cycles, forward at J₊ and back at J₊e^x, where the definition
+     states that the group moves only in complete cycles. The statement is recorded with the run.
+   - The claim is limited. Wherever partial steps of a cycle exchange the group, the label is a lower bound, and any
+     comparison with a measured incorporation is one-sided.
+   - The state-resolved form, (c), would be a new law with sourced step rates: a separate request (D385).
+   - Net-flow forms, closures and the gene unit's rows stay refused (§3, §8).
+   - **No row fuel now** (D430). The live Na/K pump takes its fuel from maintained reservoirs, not species rows. So a
+     label on its ATP needs row fuel for that pump, a candidate request that is not built now. In this build, (b)
+     reaches only populations whose carriers are moved species rows. Held fuel keeps today's refusal: its
+     maintenance's new material is not reported.
+3. **Q3, qualification: (a).** The frozen values (§10), the builder's rows and an independent acceptance.
+   - **D430's general rule.** A claim that is an identity or a closed form needs no registered comparison, provided
+     two things hold: an agent who is not the builder evaluates it as an independent acceptance, and a plant shows
+     that each check can fail.
+   - **Where the energy ledger itself becomes an identity, an outside reference is still needed.** That is not this
+     note's case. FR-58 books no energy and changes no ledger (§7.1), so §11 stands: no registered comparison.
+   - The build's plan names each claim's independent acceptance and its plants.
+4. **Q4, the reactions' cumulative one-way extents: (a), not now.** FR-50's priced door stays as it is.
+5. **A fresh price at the plan step.** §13 gives 4 to 4.75 agent-days, and Q2 (b) adds 1.5 to 2. Both are priced again
+   at main, in agent-days and CPU-hours, with the reasons for any gap.
+6. **The points for the lead in §13** were not among D430's rulings: the names (`groups`, `LABEL_CONVERSIONS`,
+   `ConversionStages`, `advance_conversions`, `group_amounts`), copies and positions in version 1, and `moiety`
+   optional. They stay open, for the lead at the plan step.
+7. **Today's IDs and files.** §13's open ID now has its row: the passive law is
+   `cells.species_reaction.ideal_detailed_balance_mass_action@1`. The other four IDs are as §13 gives them. The owner,
+   the reactions and the shares are in `src/cells/operators/species_labels.py`,
+   `src/cells/operators/species_reactions.py` and `src/cells/numerics/label_shares.py`.
+8. **The order.** The rename landed with the legacy cleanup (D390), and liquid routing's engine has landed (D433), so
+   §13's order is met. The build follows liquid routing (D430) and starts on the lead's word after the plan.
+9. **D385's reading of §2.** §2's row on the gene unit says what a row given twice would do there. It is not a fault
+   today, since a species listed twice is refused at parse (D385). §8's item 6 refuses it for the rows FR-58 adds.
