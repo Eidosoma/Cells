@@ -127,7 +127,7 @@ folder, by a dated change, before the registration tag and never after a run.
   their planted residuals (`LAWS.md` §11).
 - **P10 to P21 are added,** as record and mapping plants that the judge forms from honest rows (P14's series are the
   references'), so that every criterion has a plant. They take no run. **Every other sub-rule** has a judge self-test on a
-  fabricated set, T1 to T17 (`CRITERIA.md` §6.4), where no plant can reach it.
+  fabricated set, T1 to T18 (`CRITERIA.md` §6.4), where no plant can reach it.
 - **P21 reads the ratio** at all three places: `G6b`'s and `G6c`'s forward means both lie near 100 by design, so a
   forward count's z would not catch it at `G6b` (the builder's answer to §12, item 10).
 - The author's desk check on neighbouring inputs (§13) found every plant it sized clear of 10 by at least a factor of
@@ -155,14 +155,15 @@ folder, by a dated change, before the registration tag and never after a run.
    constants against `src/`. The lead records each patch's sha256.
 7. **The judge's reader** parses `reference_invented.json`, then runs C0 on the references, reads the constants note,
    parses the format sample (`TABLE.md` §7) and a meaningless sample of the strings note's layout, and passes its
-   self-tests T1 to T17, each with its stated outcome (`CRITERIA.md` §6.4). Tag: **`rotary-load-judge-<date>`**. A
+   self-tests T1 to T18, each with its stated outcome (`CRITERIA.md` §6.4). Tag: **`rotary-load-judge-<date>`**. A
    registration names a reader that exists (D308).
 8. **The lead's C0 dry run:** the tagged judge's C0 on the tagged references, printing names and pass or fail only, so
    that a fault has a remedy. At judgement it is repeated.
 9. **The rehearsal** (`CRITERIA.md` §10): the builder runs `inputs_invented.json`'s worlds through the registered
    exporter, as labelled development runs, honest and with the patches, X2 on the honest ones, with the lead's
    `registered_strings_rehearsal.json`. The judge scores the table end to end against `reference_invented.json`. Its
-   worlds include a stall, so that filed constants too small for the engine are found there. An honest miss is a defect
+   worlds include a stall, so that filed constants too small for the engine are found there, and an arm 4 start whose
+   pools' charges cancel as strongly as `W4a`'s, for the starts of the voltage and the speed. An honest miss is a defect
    to fix, or a bound to correct by §10's route, before any registered run. A plant caught by a path its row does not
    name is renamed there, by a dated change, and never after a run.
 10. **The registration tag `rotary-load-registered-<date>`,** at the head that merges main, the spec, the references, the
@@ -307,13 +308,16 @@ code.
 - **a root defect, as a fail:** one that the root's guard catches leaves its run refused and its arm inconclusive, not
   failed, since the engine names no stage residual (§9); one that the guard admits, below the judged entries' and the
   rotor ledgers' bounds, is not seen;
+- **how far the filed constants widen the bounds:** c± enter the R tolerances, through e_j, and K₄, so filed values
+  above what an engine needs also widen class S's τ and its order threshold of 10 e_round, and can change which retry is
+  owed; every plant is sized at the ceilings, so no plant's power rests on the filed values;
 - any difference below a stated tolerance or τ;
 - that a restart was a restart, and that a patch was the reviewed one: the checker's;
 - a coarse run that a retry drops, below `CRITERIA.md` §3.3's bound for it: its claim is dropped, not passed;
 - a load error in the register below the Z statistics' reach: a shift δ in one rate's exponent fails that count's z_mean
   only above about 6/√(μM), near 0.013 at `G6b`'s means, and z_L only above six of the ratio's standard errors, near
   0.019 at `G6b` and 0.014 at `G6a` and `G6c` (LAWS.md §8, at the registered means);
-- the exporter's mapping of refusal kinds, beyond what a message's M1 form shows: the checker's;
+- the exporter's mapping of refusal kinds, beyond what a message's M1 form shows (`CRITERIA.md` §3.6): the checker's;
 - the register's family with finite inventories or with charge;
 - how a hold is realised: only that the drive stayed constant within the bounds.
 
@@ -364,8 +368,8 @@ outside the ladder went to one step.
 11. **P9's step lag** stands (the lead, on the builder's reading that the stage's form has no kind-local form).
 12. **Arm 3's ten worlds outside the ladder** run at one step, 1/16 s (the lead).
 
-**The builder's questions B1 to B14,** engine facts on which the second round's strict readings rest, answered on
-29 November from the code (no registered world run), with the lead's five rulings, and folded in as part 3 of
+**The builder's questions B1 to B15,** engine facts on which the second round's strict readings rest, answered on
+29 November from the code (no registered world run), with the lead's rulings, and folded in as parts 3 and 4 of
 `spec/CHANGES-2026-11-29.md`:
 - **B1, the drag heat:** booked as N_r γ ω² from the declared drag, never as W_p + W_x, and exactly zero at γ = 0. The
   `Z` worlds' `drag_heat` stays class E.
@@ -387,7 +391,8 @@ outside the ladder went to one step.
   P6's echo is bounded to its two forms (`TABLE.md` §4).
 - **B9:** `omega` at a row is the engine's readout at the row's state, a schedule's new value in force at its own time.
 - **B10, the argument domain:** no refusal bounds the exponentials' arguments today, so the build adds one, on the
-  absolute sum of each argument's parts (the lead's ruling; `LAWS.md` §9.4, `CRITERIA.md` §11).
+  absolute sum of each argument's parts (the lead's ruling; `LAWS.md` §9.4, `CRITERIA.md` §11). A part that holds the
+  voltage counts both node potentials (B15).
 - **B11:** booleans are kept as booleans; the build gives the lock an integer-only parser (the lead's ruling).
 - **B12, a root's stop:** the engine has no such event, since a stage's validity is a yes or no. The root's guard stays a
   `domain` refusal, and a root defect is inconclusive, not failed (the lead's ruling withdraws the second round's
@@ -395,9 +400,14 @@ outside the ladder went to one step.
 - **B13, the end-of-run pairs:** an engine helper forms each ledger's pair from the engine's own functions, X2's pair
   alone standing for the energy ledger under X2 (the lead's ruling). `CRITERIA.md` §3.7's rule on `checks` can catch only
   an exporter's fault.
-- **B14, the start voltage:** realised from the nodes' charges through the impermeant counter-ion's amounts, and read
-  back far within 10⁻⁶ mV on an invented world. Arm 4's worlds name the outside node as the gauge
-  (`closure.gauge_reference`), without which the engine refuses them (`SPEC.md` §1).
+- **B14, the start voltage:** each node declares a charge anchor that its inventory must match within the parse's
+  allowance, and arm 4's worlds name the outside node as the gauge (`closure.gauge_reference`), without which the
+  engine refuses them (`SPEC.md` §1). How V(0) is formed is B15's.
+- **B15, the voltage's parts, and the start:** at t = 0 the engine's field solve reads the declared anchors alone, so
+  arm 4 declares each anchor as ±C V₀, signed so that V_PN(0) = V₀, and V(0) is never a sum of the pools' cancelling
+  charges (`SPEC.md` §1). ω's start therefore takes no voltage term: the lead's ruling withdraws the voltage allowance
+  that the auditor's second round had led to. A part of an argument that holds the voltage counts the two node
+  potentials, |φ_P| + |φ_N| (`LAWS.md` §9.4).
 
 ## 13. Disclosures (29 November 2026)
 
@@ -481,6 +491,15 @@ probe script and its output in the builder's plan folder, which this author did 
 
 None sets a number here: the spec names the domain's bound and X2's constants without their values, and the 10⁻⁶ mV
 tolerance and every other number stand as they were.
+
+**Read for part 4 of 29 November, as text, whole:** the spec auditor's second round at 4d7c609f with the lead's rulings
+(`/mnt/workspaces/Cells/fr61-62-protocol-20261129/AUDITOR-ROUND2-RELAY.md`), with its later update on the builder's
+answer B15, which names `BUILDER-ANSWER-B15.md`; that file was not opened. The relay states that every figure computed
+on a registered world was removed, and none is in it. Seen there: the builder's probe on an invented world, in which a
+start voltage declared through anchors of ±C·V₀ came back exactly V₀; and the gauge at 0 V. The class enumeration
+that this round re-ran (`enumerate_classes_v2.py` and its output, in the author's scratch folder) reads `inputs.json`
+alone: under the old wording it found one entry, `T5f`'s `omega` at the horizon, a structural zero outside class E,
+and under part 4's none.
 
 **Not read:** engine source, tests, run output, the builder's plan folder and branch (its probe among them), the design
 note's sections of faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, the auditor's

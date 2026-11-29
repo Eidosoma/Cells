@@ -45,9 +45,9 @@ The net ν = `forward` − `reverse` and the angle (2π/3) ν are formed by the 
 
 | Arm | R (rounding) | S (step-halving) | E (equal) | Other |
 | --- | --- | --- | --- | --- |
-| 3 | every series of §1, at every output, at both steps | – | zero at t = 0: `theta` and every accumulated series; `external_work` at every output of a world with no torque; `drag_heat` at every output of a world with zero drag | D |
+| 3 | every series of §1, at every output, at every step that runs (the ladder's two, the other worlds' one) | – | zero at t = 0: `theta` and every accumulated series; `external_work` at every output of a world with no torque; `drag_heat` at every output of a world with zero drag | D |
 | 4 | the run's own identities (CRITERIA.md §3.2): material, turns, the rotor's energy, at every output; the starts at t = 0 (`n_P`, `n_N`, `V_PN`, `omega`) | every series of §1 at every output after t = 0 (the world's `compare_s`) | zero at t = 0, as arm 3; `external_work` up to a world's first non-zero torque (all of `W4b`, and `W4a` to 2 s); `omega` from the lock's start to before its end; inside the lock, every row equal to the lock's first row; the restart equal to its twin | D |
-| 5 | every series of the world, at every output, at both steps | – | zero at t = 0; in a free rotor's zero-torque segment, every row equal to the segment's first, and `omega` zero from the segment's start to before its end | D |
+| 5 | every series of the world, at every output, at both steps | – | zero at t = 0; in a free rotor's zero-torque segment, every row equal to the segment's first, and `omega` zero from the segment's start to before its end, or to the horizon, included, in the last segment (SPEC.md §0) | D |
 | 6 | each lane's `reservoir_work` and `heat` against (A − w) ν | – | each lane's `start`, `final` and four holds | Z: the counts' means and spreads, and the ratio; D |
 
 The classes:

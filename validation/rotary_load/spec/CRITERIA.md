@@ -26,8 +26,10 @@ has a plant, or a judge self-test on a fabricated set, that can fail it (§6.4).
 
       e_y(t) = Σ_k Δt_k E_y,k + 32 (S + 1) u s_y(t) + a_y(t)
 
-  and for `omega` at a row, with k the segment in force there (a schedule's time starts its segment):
-  e_ω = Θ e_j,k + 8 u |ω*| + a_ω (Θ e_j is 0 for a free rotor).
+  and for `omega` at a row, with k the segment in force there (a schedule's time starts its segment, and the last
+  segment holds the horizon, SPEC.md §0): e_ω = Θ e_j,k + 8 u |ω*| + a_ω (Θ e_j is 0 for a free rotor). In arm 4, whose
+  one R entry of `omega` is its start, e_j,k is e_j at t = 0, formed by LAWS.md §9.1 from the reference's magnitudes
+  there (`cases`, `start`).
 
 ## 2. Steps, and the retry
 
@@ -59,7 +61,8 @@ has a plant, or a judge self-test on a fabricated set, that can fail it (§6.4).
   - **the starts,** at t = 0, against the reference's values: |n_P − V_P c_P0| ≤ 4 u V_P c_P0 and
     |n_N − V_N c_N0| ≤ 4 u V_N c_N0 (the product of a volume and a concentration, 1; a conversion between an amount and a
     concentration, where the engine holds one and is declared the other, 2; the store, 1); |V_PN − V₀| ≤ 10⁻⁶ mV
-    (TABLE.md §4's reason: a voltage realised from charges whose sum cancels); and |ω − ω*(0)| ≤ e_ω (§1);
+    (TABLE.md §4's bound: V(0) is the field solve of the declared anchors, ±C V₀, SPEC.md §1, and lies far within it);
+    and |ω − ω*(0)| ≤ e_ω (§1, with e_j at t = 0), with no voltage term, since V(0) is formed from the anchors alone;
 
   with K₄ = 64 + c₊ + c₋; s_θ, s_Wp, s_Wx and s_D the published scales at that output; s_m the total variation of the
   reference's m over the run (`cases`, `max`, `m_variation`); and e_j,max formed by LAWS.md §9.1 from the reference's
@@ -111,9 +114,10 @@ For a series y of a world with steps h₁ > h₂ > h₃, each half the last, ove
   `omega`, at both steps, with e_y(t) of §1 summed over the torque segments. An entry whose reference class is E is
   C5.2's.
 - **C5.2 (E).** Zero at t = 0, as C3.2. **In a zero-torque segment** of a free rotor (a segment whose level is 0.0,
-  in force from t_k to t_(k+1)): at every output t with t_k ≤ t ≤ t_(k+1), `theta`, `drag_heat` and `external_work`
-  equal their values at the segment's first such output bit for bit (the rotor does not move from t_k to t_(k+1)); and
-  `omega` is zero, of either sign, at every output t with t_k ≤ t < t_(k+1). An equality needs two outputs in the
+  in force from t_k to t_(k+1), the last segment's t_(k+1) being the horizon, SPEC.md §0): at every output t with
+  t_k ≤ t ≤ t_(k+1), `theta`, `drag_heat` and `external_work` equal their values at the segment's first such output bit
+  for bit (the rotor does not move from t_k to t_(k+1)); and `omega` is zero, of either sign, at every output of the
+  segment (t_k ≤ t < t_(k+1), and in the last segment t_k ≤ t ≤ the horizon). An equality needs two outputs in the
   segment.
 - **C5.3 (D).** Every judged run completes (§3.7).
 
@@ -139,30 +143,35 @@ With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w 
 
 ### 3.6 M: a stop's message, on a plant whose named path is a stop
 
-- **M1.** The message holds, anywhere, at least one occurrence of
-  `<ledger> ledger: residual <num> <unit>, tolerance <num> <unit>`, with one space at each place shown. `<ledger>` is a
-  name in the strings note and is not preceded by a letter, a digit or an underscore; both `<unit>`s are the note's unit
-  for it; `<num>` is an optional sign, digits with an optional point and fraction, and an optional exponent with `e` or
-  `E`. Every `<ledger> ledger:` with a name in the note is followed by the rest. In each occurrence both numbers are
-  finite and |residual| > tolerance > 0. **One occurrence names a ledger that the plant's row names,** by its role in
-  the strings note (TABLE.md §6).
-- **Several occurrences.** A stop's message holds an occurrence for each ledger failing on its row (TABLE.md §5). An
-  occurrence whose ledger the plant's row names by role is a **row occurrence**; the others are recorded and decide
-  nothing more. A message **names** a ledger where it holds `<ledger> ledger:` with that ledger's name, complete or not.
-  A stop whose message names no ledger of its plant's row is a stop by a check the row does not name (§6.3).
-- **M2, on every stop path,** holds on every row occurrence, each on its own: | |residual| − |R_p(t_stop)| | ≤
+- **M1's form.** An occurrence is `<ledger> ledger: residual <num> <unit>, tolerance <num> <unit>`, with one space at
+  each place shown. `<ledger>` is a name in the strings note's `ledgers` (TABLE.md §6) and is not preceded by a letter,
+  a digit or an underscore, so that `energy` is not read inside `rotor_energy`, nor `charge` inside `global_charge`;
+  both `<unit>`s are the note's unit for it; `<num>` is an optional sign, digits with an optional point and fraction, and
+  an optional exponent with `e` or `E`. **A message meets M1's form** where it holds an occurrence, of any ledger of the
+  note, whose numbers are both finite with |residual| > tolerance > 0. That decides an honest run's stop (§3.7, and
+  the last rule of this section), whatever its kind.
+- **Clauses.** A **clause** is a `<ledger> ledger:` with a name of the note, complete or not, and what follows it; a
+  message **names** each ledger it has a clause for. The builder's reading of the engine: a stop's message carries one
+  clause for each ledger failing on its row (TABLE.md §5), so every clause names a failing ledger. A clause whose ledger
+  the plant's row names by role (TABLE.md §6) is a **row clause**; the other clauses are recorded and decide nothing
+  more.
+- **M1, on a plant's stop path,** holds where the message has at least one row clause, and every row clause is a
+  complete occurrence whose numbers are both finite with |residual| > tolerance > 0.
+- **M2, on every stop path,** holds on every row clause, each on its own: | |residual| − |R_p(t_stop)| | ≤
   tolerance + half a unit in the residual's last printed digit + 32 (S_stop + 1) u s_R(t_stop) + τ_R(t_stop), with R_p
-  the references' planted residual for the occurrence's ledger (LAWS.md §11, published at every step time of the
-  plant's run), t_stop the refusal's `time_s`, S_stop = t_stop/h, s_R LAWS.md §11's scale, and τ_R the truncation
-  term. A t_stop that is not a step time of the run leaves M2 unformed, and the plant unscorable.
+  the references' planted residual for the clause's ledger (LAWS.md §11, published at every step time of the plant's
+  run), t_stop the refusal's `time_s`, S_stop = t_stop/h, s_R LAWS.md §11's scale, and τ_R the truncation term. A t_stop
+  that is not a step time of the run leaves M2 unformed, and the plant unscorable. **The last printed digit's unit** is
+  10^(E − f), with f the digits printed after the point (0 where there is no point) and E the printed exponent (0 where
+  there is none): M2 compares at the precision that the message prints.
 - **τ_R** is zero where every rate is constant on each step (arms 3 and 5, where the engine's discrete residual equals
   the continuous one to rounding). In arm 4 (P7) it is three times the distance, at the stop row's time, between R_p and
   the same residual formed by LAWS.md §10's step-error model at the plant's step: the engine integrates R_p by steps, and
   that distance bounds its truncation as a scheme of the same order does. The references publish it beside R_p
   (`truncation`).
-- **The message decides a stop, not the exporter's kind.** A refusal of any kind whose message holds an occurrence of
-  M1's form with |residual| > tolerance is a stop (§3.7). Why: the kind is the exporter's mapping, which the judge
-  cannot see, and a real stop exported as `harness` or `domain` would otherwise be refused, not failed.
+- **The message decides a stop, not the exporter's kind.** A refusal of any kind whose message meets M1's form is a
+  stop (§3.7). Why: the kind is the exporter's mapping, which the judge cannot see, and a real stop exported as
+  `harness` or `domain` would otherwise be refused, not failed.
 
 ### 3.7 D: a stopped honest run
 
@@ -198,7 +207,7 @@ readout.
 | Fault | What follows |
 | --- | --- |
 | **A departing echo of `inputs`:** a value departs (key for key at every level, the world's block without `outputs_s`, `compare_s` and `execution`; numbers to 10⁻¹² relative, `start_voltage_mV` to 10⁻⁶ mV absolute, exact zeros, strings and the integer-typed keys of TABLE.md §4 exact, lists in their length and order), or a key the block lacks or holds. A plant differs only by its declared change (TABLE.md §4). The echo's `step_s` follows the entry's `step_s` (the next row) | The run is another world's physics. It is **refused, and nothing of it is judged** |
-| **A provenance fault:** `source` incomplete; `checkout_dirty` true; a missing `record_sha256` or snapshot; an `engine_revision` other than the registration tag's (the rehearsal's: its strings note's `revision`); a `snapshot_patch_sha256` other than an empty file's; two runs of the tables with one `record_sha256`; a `host_patch` present outside role `plant` (one absent on a plant run is §6.3's); `world`, `variant`, `plant`, `steps` (the registered grid's count) or `restart` departing from the registered run; `ids` departing from the strings note's, `step_s` other than the registered step bit for bit, or another `seed` (each leaves the run's physics the registered one, or names it wrongly, so its readouts are still evidence, and a strings note's typo hides no fail); an echo departing in type alone, with an equal value (an integer for a boolean, a boolean for an integer, a real for an integer-typed key, TABLE.md §4); a missing key of TABLE.md §3; a `t` that does not strictly increase; a completed run with a `refusal` or a refused one without; one run name in two places of the tables; a retry run outside `table-retry/`; a table's `kind`, `arm` or `units` departing; an absent strings note, or one that holds no entry for the run; and **an honest run's `execution` departing** from the registered one (§12) | The run is **refused, but its readouts are judged** and a fail stands |
+| **A provenance fault:** `source` incomplete; `checkout_dirty` true; a missing `record_sha256` or snapshot; an `engine_revision` other than the registration tag's (the rehearsal's: its strings note's `revision`); a `snapshot_patch_sha256` other than an empty file's; two runs of the tables with one `record_sha256`; a `host_patch` present outside role `plant` (one absent on a plant run is §6.3's); `world`, `variant`, `plant`, `steps` (the registered grid's count) or `restart` departing from the registered run; `ids` departing from the strings note's, `step_s` other than the registered step bit for bit, or another `seed` (each leaves the run's physics the registered one, or names it wrongly, so its readouts are still evidence, and a strings note's typo hides no fail); an echo departing in type alone, with an equal value (an integer for a boolean, a boolean for an integer or for a real-valued key, a real for an integer-typed key, TABLE.md §4); a missing key of TABLE.md §3; a `t` that does not strictly increase; a completed run with a `refusal` or a refused one without; one run name in two places of the tables; a retry run outside `table-retry/`; a table's `kind`, `arm` or `units` departing; an absent strings note, or one that holds no entry for the run; and **an honest run's `execution` departing** from the registered one (§12) | The run is **refused, but its readouts are judged** and a fail stands |
 | A judged leaf missing or mistyped, or a series shorter than `t` | That readout is **refused**; the rest of the run is judged |
 | **A non-finite judged leaf** | In a completed honest run, **its entry fails**: a non-finite value where a finite one is registered is a wrong value. In a refused run's kept rows, a refused readout. In a plant run, its plant is unscorable at that entry |
 | A recorded-only leaf missing, mistyped or non-finite | Flagged to the checker. Refuses nothing |
@@ -210,7 +219,7 @@ readout.
 | A table whose sha256 is missing from or departs from its folder's `SHA256SUMS`; a folder with no `SHA256SUMS`; or a table that holds a duplicate key | Every run in it is **refused**, and every entry that can be formed is judged, a fail standing; an entry that a repeated key reaches is formed from every occurrence |
 | A table that does not parse | Every run in it is refused, and none can be formed; they count as missing |
 | A table whose sha256 is a line of a format-sample note (TABLE.md §7) | Every run in it is refused, and **nothing of it is judged**: its numbers are no run's |
-| The strings note with a duplicate key or departing from its layout | Every run it binds is refused; their readouts are judged, a fail standing |
+| The strings note with a duplicate key, a key repeated at any level, or departing from its layout | The note is refused, as a duplicate key refuses a table: every run it binds is refused, and their readouts are judged, a fail standing |
 | The engine constants note missing, with a duplicate key, outside a ceiling, departing from its layout, or with a sha256 other than the strings note's `constants_sha256` | §11: every entry is formed at the ceilings, a fail stands, and arms 3, 4 and 5 are at best inconclusive |
 
 - **A refused run cannot pass.** With no failing entry it is at best inconclusive, and so is its arm.
@@ -222,14 +231,21 @@ readout.
   departing echo of `inputs` (another world's physics, against which this folder's references are no evidence); a
   format-sample table (no run's numbers); and an entry under an unregistered name (no registered run).
 - **C0, before any table is opened** (the lead records the tables' hashes first): the judge reads
-  `reference_invented.json`, then each reference file, and refuses a file that:
+  `reference_invented.json`, then each reference file, recomputes in decimal arithmetic at 50 significant digits (never
+  in binary64), and refuses a file that:
   - lacks a key of SPEC.md §6, holds a duplicate key, or carries another `inputs_sha256`;
   - carries an entry's class other than SPEC.md §4's rule gives it, a class outside E, R, S and Z, or a non-E entry
     whose scale is zero (the judge forms every class from SPEC.md §4, never from the file);
   - carries a scale other than LAWS.md §9.3's formula gives, beyond the values' accuracies: in arms 3 and 5 from the
     `cases`' rates and the inputs' schedule (the switching times are not all outputs); in arm 4 from the file's own
     values at the segments' ends, which are outputs; for a pool's amount, its largest magnitude; for a start, its own
-    |value|; or a `rate_error` coefficient other than LAWS.md §9.2's formula gives from the file's root quantities;
+    |value|; or a `rate_error` coefficient other than LAWS.md §9.2's formula gives from the file's root quantities, by
+    more than 10⁻³⁰ of the magnitude its formula's terms add to (each sum inside an absolute value taken as the sum of
+    its terms' magnitudes, so that a coefficient that cancels, such as |x + w₀ + 2 r j*| near stall, is held to its
+    terms' precision and not to its own; a formula whose terms are all zero must give zero). Why 10⁻³⁰: the root
+    quantities are correct to 40 significant digits, with accuracies at most 10⁻³⁸ of their scales (SPEC.md §3), so a
+    correct coefficient, a short formula of them, lies many orders within it, while a wrong formula departs by order
+    one of the coefficient;
   - lacks a check that SPEC.md §8 asks of its arm and worlds, or holds one whose `passes` disagrees with its own
     residual and bound, or that fails;
   - lacks a plant place (§6.1), or holds a plant row whose margin, recomputed from its distance and expected
@@ -237,10 +253,11 @@ readout.
   - carries an `accuracy` above its bound (10⁻³⁸ of its scale for a closed form or a root, 10⁻³⁰ for arm 4's
     trajectories and integrals), or constants other than LAWS.md §0's literals by exact decimal value.
 - **A refused reference** leaves judged every entry that needs none of its values, a fail standing: the twins and the
-  restart, the lock's and the residences' rows, the zeros, C4.2's material identity and its starts, arm 6's counts and
-  books, D, and M1. Only the entries that need it are not judged (every comparison with a reference value, C4.2's turns
-  and the rotor's energy, which need its scales and maxima, and M2, which needs R_p and s_R), and its arm and request
-  lines are then at best inconclusive.
+  restart, the lock's and the residences' rows, the zeros, C4.2's material identity and its starts but `omega`'s, arm
+  6's counts and books, D, and M1. Only the entries that need it are not judged (every comparison with a reference
+  value, `omega`'s start among them, which needs ω*(0) and the start's magnitudes; C4.2's turns and the rotor's energy,
+  which need its scales and maxima; and M2, which needs R_p and s_R), and its arm and request lines are then at best
+  inconclusive.
 - **A refused `reference_invented.json`** at judgement stops the judge before any table is opened; the lead remedies it
   by a dated change before judging (the C0 dry run, the protocol's §5, finds it early).
 
@@ -315,9 +332,10 @@ in the strings note (TABLE.md §6).
   names). It is scored with that run's honest tolerance at the place, never with the planted series' own. A retry's step
   is no plant place.
 - **Caught,** at every place its row names: every series it names fails its named check at some entry; or, for an
-  engine plant with a stop path, the run is stopped, its message meets M1, and M2 holds on every row occurrence (§3.6).
-- **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped with
-  a message that names a ledger of its row, where M1 fails or M2 fails on any row occurrence; a record or mapping plant
+  engine plant with a stop path, the run is stopped, M1 holds, and M2 holds on every row clause (§3.6).
+- **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped
+  whose message names a ledger of its row, where M1 fails or M2 fails on any row clause; one refused with kind `check`
+  whose message names no ledger of the note (it fails M1: a stop that no ledger accounts for); a record or mapping plant
   with a named series passing at every entry; **a Z plant whose |z| is at most 6** (strict: the margin rule sets its
   planted |z| at 60 or more, ten times the fail band's edge). A plant not caught fails its request.
 - **A plant on a class-S check at one step** (P7, P11, P12 and P13, at `W4a h=0.0078125`) fails that check where
@@ -326,8 +344,9 @@ in the strings note (TABLE.md §6).
   fails where its error at h₃ exceeds the honest τ and its own order, formed by §3.3 from its three series, lies outside
   [1.5, 2.5].
 - **Unscorable:** a plant whose honest run is refused by any route, stopped or missing; an engine plant run that is
-  missing, refused for another reason, stopped by a check its row does not name (its message names no ledger of the
-  row, §3.6), or has a departing echo, a null
+  missing, refused for another reason (kind `domain`, `definition` or `harness`, with a message that does not meet M1's
+  form), stopped by a check its row does not name (its message names ledgers of the note, none of them the row's,
+  §3.6), or has a departing echo, a null
   `host_patch`, an energy check, another material tolerance, or a non-finite named entry; one whose named entries are
   not formed. It is neither caught nor "not caught", and leaves its request at best inconclusive.
 - **A plant run with a provenance fault** is scored as it ran: a "not caught" stands, and a catch is unscorable.
@@ -335,7 +354,7 @@ in the strings note (TABLE.md §6).
 ### 6.4 Every criterion and sub-rule has a plant or a judge self-test
 
 Where no engine or record plant can reach a rule, a **judge self-test** shows it can fail: a fabricated set, built by
-the judge before its tag, which its scoring must fail, refuse or flag as the rule says (D430). The self-tests T1 to T17
+the judge before its tag, which its scoring must fail, refuse or flag as the rule says (D430). The self-tests T1 to T18
 are listed after the table, and each must give its stated outcome before the judge's tag.
 
 | Criterion or sub-rule | Its plants, or its self-tests |
@@ -347,10 +366,10 @@ are listed after the table, and each must give its stated outcome before the jud
 | C4.1, error | P7, P11, P12, P13, P14 |
 | C4.1, the order window | P14 (the low side); T4 (the high side); T5 (one difference at rounding) |
 | C4.1, the retry and the dropped coarse run | T6 |
-| C4.2, material; turns; the rotor's energy; the starts | P11; P7, P12; P13; T7 |
+| C4.2, material; turns; the rotor's energy; the starts, `omega`'s among them | P11; P7, P12; P13; T7 |
 | C4.3, zeros; the lock's series; the lock's `omega`; the restart | T2; P15; T8; P16 |
 | C5.1 | P4, P6, and P5 on its completing path; `omega` at a switch time: T1 |
-| C5.2, the segment's equality; its `omega`; the zeros at t = 0 | P17; T8; T2 |
+| C5.2, the segment's equality; its `omega`, at a segment's start and at the horizon; the zeros at t = 0 | P17; T8, T1; T2 |
 | C6.1, holds; `final`; `start` | P18; P19; T9 |
 | C6.2 | P20 |
 | C6.3, z_L; every z_mean and z_spread | P21; T10 |
@@ -360,9 +379,13 @@ are listed after the table, and each must give its stated outcome before the jud
 | E bit for bit | T15 |
 | C0's refusals of a reference | T16 |
 | C6.3's band and its retry over 2M lanes | T17 |
+| §6.3's scoring of the plants | T18 |
 
 The self-tests, each on a fabricated set of the registered forms:
-- **T1:** a run whose `omega` at t = 0, and at a schedule's time, is the old segment's speed: C3.1 and C5.1 fail there.
+- **T1:** `omega` written wrongly where a value comes into force: at t = 0 as zero, in a world whose speed there is not
+  zero (C3.1 and C5.1 fail it); at a switch time of a turned world of arm 5, as the old segment's speed (C5.1 fails it);
+  at `T5f`'s 3.0625 s, where a zero-torque segment starts, as the old segment's speed (C5.2 fails it); and at `T5f`'s
+  horizon, inside its last segment, as a non-zero speed (C5.2 fails it).
 - **T2:** one structural-zero entry set to the smallest subnormal: C3.2, C4.3 and C5.2 fail it.
 - **T3:** an honest run refused with kind `check`: it fails; one refused `domain`: refused, not failed; one refused
   `harness` whose message meets M1's form: a stop, and it fails; a completed honest run whose `checks` hold a residual
@@ -371,29 +394,49 @@ The self-tests, each on a fabricated set of the registered forms:
 - **T5:** a triple with exactly one difference at 10 e_round or below, at τ and above it: inconclusive, and failed.
 - **T6:** an owed entry writes `retry_owed.json` with the right run; a fabricated retry table forms the finer triple;
   a dropped coarse run whose error is above (h₁/h₄)^(5/2) τ′ fails its entry.
-- **T7:** a start off by 8 u of itself, and a voltage off by 2 × 10⁻⁶ mV at t = 0: C4.2's starts fail.
+- **T7:** a start off by 8 u of itself, a voltage off by 2 × 10⁻⁶ mV at t = 0, and an `omega` at t = 0 off by twice its
+  e_ω, formed with the start's magnitudes: C4.2's starts fail each.
 - **T8:** an `omega` of 2⁻¹⁰⁷⁴ inside a lock and inside a zero-torque segment: C4.3 and C5.2 fail.
 - **T9:** one lane's `start` shifted by one state: C6.1 fails.
 - **T10:** lanes drawn by the judge from the exact Poisson laws of a registered world's reference (LAWS.md §8): the
   honest draws pass; each count shifted by seven of its standard errors fails its z_mean; lanes replaced by their means,
-  with no spread, fail every z_spread; forward and reverse exchanged fail z_L.
-- **T11:** a stop's message with its digits removed; one naming a ledger the plant's row does not name; one with
-  |residual| at or below its tolerance: M1 fails each, and scored, the first and third are not caught and the second is
-  unscorable.
-- **T12:** a stop whose residual lies ten of its tolerances from R_p: M2 fails; and a message with two row
-  occurrences, one within M2 and one ten tolerances from its R_p, beside an occurrence of a ledger the row does not
-  name: not caught.
-- **T13:** one fabricated entry for each row of §4's table, scored as the row says; among them a lock value written as
-  a real (a provenance fault), an `ion.valence` of 1.0 (no fault: a real-valued key), and a P6 echo holding the
-  converted value with `"per": "rad_per_s"`, a third form (a departing echo).
+  with no spread, fail every z_spread; forward and reverse exchanged fail z_L (at `G6a` and `G6c`); and at `G6b`, where
+  that exchange leaves z_L unchanged, lanes drawn with the forward law's mean raised by the factor e^(16 s_L), with
+  s_L = √(1/(M μ⁺) + 1/(M μ⁻)) the ratio's standard error at the reference's means, fail z_L (its expected value is near
+  16, ten standard deviations above the fail band's edge; the other statistics' outcomes are not this test's).
+- **T11:** a stop's message with its digits removed; one naming only another ledger of the note; one with |residual| at
+  or below its tolerance; one, refused `check`, naming no ledger of the note; and, for P2, whose row names the energy
+  ledger, one whose only clause is `rotor_energy`'s: M1 fails each, and scored, the first, third and fourth are not
+  caught, and the second and fifth are unscorable (the fifth shows that `energy` is not read inside `rotor_energy`).
+- **T12:** a stop whose residual lies ten of its tolerances from R_p: M2 fails; a message with two row clauses, one
+  within M2 and one ten tolerances from its R_p, beside a clause of a ledger the row does not name: not caught; and the
+  digits rule, on messages that print each number with three digits after the point and an exponent (as `1.234e-11`,
+  whose unit in the last digit is 10⁻¹⁴): a residual whose distance from R_p exceeds M2's other terms by 0.4 of that unit
+  holds M2, and one that exceeds them by 0.6 of it fails M2.
+- **T13:** one fabricated entry for each row of §4's table, scored as the row says, and within the provenance fault's
+  row one for each fault it lists, since each is its own check in the reader and one entry shows only its own; among
+  them a lock value written as a real and an `ion.valence` of `true` (each a provenance fault), an `ion.valence` of 1.0
+  (no fault: a real-valued key), an `energy_check.other` holding one key (an honest run's execution departing: a
+  provenance fault), a strings note with a key repeated (the note refused, every run it binds refused, their readouts
+  judged), and a P6 echo holding the converted value with `"per": "rad_per_s"`, a third form (a departing echo).
 - **T14:** a constants note above a ceiling, and one whose sha256 departs from the strings note's: refused, and the
   entries formed at the ceilings.
 - **T15:** one value of one E series moved by one unit in the last place, and a swapped twin: each fails.
-- **T16:** a reference file with one entry's class changed, one scale and one `rate_error` coefficient multiplied by
-  two, one check removed, one `passes` set true over a failing residual, and one margin restated above 10 over a smaller
-  ratio: C0 refuses each.
+- **T16:** one reference file for each of C0's refusals: one entry's class changed; a class outside E, R, S and Z; a
+  non-E entry of zero scale; one scale and one `rate_error` coefficient multiplied by two; a coefficient that cancels,
+  published off its formula by 10⁻²⁰ of its terms' magnitude (refused) and by 10⁻⁴⁰ of it (accepted); a key
+  of SPEC.md §6 removed; a duplicate key; another `inputs_sha256`; one check removed; one `passes` set true over a
+  failing residual; one check that fails, its `passes` false; a plant place removed; one margin restated above 10 over a
+  smaller ratio; an E plant row with a zero distance; an `accuracy` above its bound; and a constant other than LAWS.md
+  §0's literal: C0 refuses each but the one stated as accepted.
 - **T17:** a world's lanes drawn with one count's z_mean placed in (4.5, 6]: inconclusive, the retry owed; a second set
   of lanes drawn honestly: every Z entry formed again over the 2M lanes, and passed.
+- **T18:** §6.3's scoring, one fabricated plant for each of its outcomes: caught by a named series; caught by a stop
+  with M1 and M2; not caught, completing with every named entry passing; not caught, a Z plant at |z| ≤ 6; a one-step S
+  plant scored with the retry's τ′ where its entry owed the retry, and with the first triple's τ otherwise; P14 failing
+  by its error and by its order outside [1.5, 2.5]; unscorable, its honest run refused; unscorable, its run refused
+  `harness` with no clause; and a plant run with a provenance fault, its "not caught" standing and its catch
+  unscorable. Each is scored as §6.3 says, and a plant not caught fails its request.
 
 ## 7. The retry
 
@@ -456,7 +499,9 @@ The self-tests, each on a fabricated set of the registered forms:
 registered exporter, before the registration tag: the judge scores the builder's table of `inputs_invented.json`'s
 worlds against `reference_invented.json`, every class exercised, honest and planted (the engine plants with their
 patches), with the faults of §4 planted too. Its worlds include a stall, whose angle, speed and works rest on e_j alone,
-so that filed constants too small for the engine are found there. It must pass every honest entry, catch every plant,
+so that filed constants too small for the engine are found there, and a start whose pools' charges cancel against
+C V₀ by a factor at least `W4a`'s, so that the starts of `V_PN` and `omega` meet their bounds where the cancellation is
+strongest (SPEC.md §7). It must pass every honest entry, catch every plant,
 take every stop and refusal as expected, and flag every fault as §4 says. Its restart takes the registered path, a
 checkpoint written and loaded in a second process (TABLE.md §3).
 
@@ -521,8 +566,10 @@ written before the code (D308).
   confirmation and of D424's fallback. It is fixed here before any run and is read from no residual.
 - **The comparison:** `execution.energy_check.id` equals the strings note's `ids.x2` exactly, and its `cap` equals the
   double of 2 × 10⁻³ bit for bit. X2's block has exactly two keys, `check` and `integration_error_cap`, with no
-  defaults, which the exporter maps to `id` and `cap`. `other` must be an object, and the judge compares nothing in it:
-  {} or X2's module constants, as the exporter's README lists them, for the checker.
+  defaults, which the exporter maps to `id` and `cap`. **`other` is exactly {}:** X2 has no configuration beyond its two
+  keys, so any key in `other` is an honest run's `execution` departing from the registered one (§4). X2's module
+  constants are code, which the registered snapshot pins and the checker confirms against `src/`; the exporter may
+  record them in the run's record file, never in `execution`.
 - **Plant runs carry no energy check** (D417, reading 1). No plant here is aimed at X2, so each is caught by its named
   check. **Arm 6 carries none:** X2 runs on ARS(2,2,2) alone, and the register is exact events.
 - **The judge checks both sides** (D417, reading 3). `energy_check` is the one allowed difference between a plant run's

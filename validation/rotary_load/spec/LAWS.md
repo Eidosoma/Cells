@@ -248,6 +248,11 @@ which are at most the scale s_y.
   note's derivation lists them, is at most a_max, the note's `argument_bound`. The engine refuses a stage outside it
   through the stage's validity: kind `domain`, named by the exporter's naming pass (TABLE.md §5), since the engine's own
   message is generic. a_max is small enough that c± stay within their ceilings.
+- **A part that holds the membrane voltage** counts the two node potentials, |φ_P| + |φ_N|, scaled as the part scales
+  the voltage, and not their difference: the kind forms the voltage term as one term, but its rounding grows with both
+  potentials. In arm 4 one node is the gauge, at 0 V, so this is the kind's own count. The build's refusal counts the
+  same (the builder's answer B15). The pools' charges and the counter-ion's amounts enter no argument: their rounding
+  reaches one only through the voltage's own.
 - **A root defect** inside the domain has no stop of its own: the engine reports a stage's validity only as yes or no.
   CRITERIA.md §3.7 says what judges it.
 - **The filed value is the derivation's,** never raised above it toward a ceiling.
