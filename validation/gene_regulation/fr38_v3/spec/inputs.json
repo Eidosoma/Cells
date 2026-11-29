@@ -1656,7 +1656,7 @@
    "name": "A reordered",
    "plant_kind": null,
    "role": "reordered",
-   "variant": "every per-cell list declared in reverse order: cells, patches, pools, chains, releases, degradations, exports, outside degradations, the label owner's initial entries and the experiment's controls; matched with A by ID"
+   "variant": "the cells, patches, pools, chains (with their releases), degradations, exports and outside degradations declared in reverse order; the nodes, species, the label owner's entries and the experiment's controls keep their order, as in the builder's reorder probe; matched with A by ID"
   },
   {
    "change": null,

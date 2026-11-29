@@ -90,11 +90,15 @@ and `route2`):
 | Labels, removal records by label, survival counts | 2 | The share update's split (erratum C) |
 | A survival ratio, through its counts | 2 | – |
 
-**A survival readout.** The two counts form one C2 readout over t2 and the later samples, per cohort. The
-ratio's tolerance is ratio_ref × (τ / alive_t2 + τ / alive_ts), from the reference's counts. At a cohort that
-SPEC.md §8 makes structurally zero, C1 applies: both counts are +0.0 bit for bit, and the ratio is reported
-as undefined; a ratio of 0, NaN or infinity there fails. At any other cohort a ratio reported as undefined
-fails.
+**A survival readout.** The two counts form one C2 readout over t2 and the later samples, per cohort, with
+tolerance τ. The ratio's tolerance is τ (1 + ratio_ref) / alive_t2, from the reference's ratio and its count
+at t2: FR-38 v2's ratio_ref × (τ / alive_t2 + τ / alive_ts), written so that it stays defined where the count
+at ts is zero. Where SPEC.md §8, rule 13, makes a count constant, C1 applies:
+- **a count constant at t2:** both counts are +0.0 bit for bit, and the ratio is reported as undefined; a
+  ratio of 0, NaN or infinity there fails;
+- **a count constant at ts only:** that count is +0.0 bit for bit, and the ratio is +0.0 bit for bit.
+
+Anywhere else a ratio reported as undefined fails.
 
 **Route 2,** per cohort, place and total, at each sample time (LAWS.md §9):
 
@@ -130,7 +134,7 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
 | **The node:** `n_R@<node>`(t) = `n_R@<node>`(0) + Σ_e (`int_E_fwd@<e>` − `int_E_bwd@<e>`) − `int_D@<node's route>` | A, C |
 | **The export's parts:** `int_E@<e>` = `int_E_fwd@<e>` − `int_E_bwd@<e>` | every export |
 | **The summed loss:** `int_D_row@<row>@<place>` = Σ_(r at place) `int_D@<r>` | every published row |
-| **Per producer and generation** (§9.16 item 4, §9.17.3): H(t_b⁺) + A_g = H_g,end + Σ_f [n_f(t_end) − n_f(t_b⁺)] + Σ_f D_g,f + E_g. For a living generation t_end = t and H_g,end = H(t); for g0 of cell_0, t_end = t_e and H_g,end = `rem_H@rel_a`. A, D and E are the generation's own counters; n_f(t_b⁺) is the start (0) or the supplied amount (t_e); H(t_e⁺) = 0 | every producer; A's g0 and g1 |
+| **Per producer and generation** (§9.16 item 4, §9.17.3): H(t_b⁺) + A_g = H_g,end + Σ_f [n_f(t_end) − n_f(t_b⁺)] + Σ_f D_g,f + E_g. For a living generation t_end = t and H_g,end = H(t); for g0 of cell_0, t_end = t_e and H_g,end = `rem_H@rel_a`. A, D and E are the generation's own completions, net losses and net export: `<counter>/g<k>` in family A's cell_0, and the cumulative counters for a chain with one generation (`tx_b`, and families C and D). n_f(t_b⁺) is the start (t_b = 0) or the supplied amount (t_b = t_e), and H(t_e⁺) = 0 | every producer; A's g0 and g1 |
 | **The machines:** `F@<pool>` + `E@<chain>` − M_pool = 0 | every pool |
 | **The residues:** r `int_S@<chain>` = `W@<chain>` + L `int_Q@<chain>` + `rem_W@<chain>` | every chain |
 | **The moieties:** each moiety's total over every row at every place, the transit and the holds changes only by Σ_rows weight × (supplied − removed) − residue weight × (`rem_W` + L `rem_H`) | every family |
@@ -138,15 +142,15 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
 ### 3.5 E1 to E4, the engine-only equalities
 
 Each is bit for bit unless a row says otherwise, at every rung that both runs have, over the named series
-only. A difference in any other key of the table is flagged to the checker and reported beside the
-verdict, and fails nothing by itself.
+only (and `checks` where a row names it). A difference in any other key of the table is flagged to the
+checker and reported beside the verdict, and fails nothing by itself.
 
 | Equality | Over |
 | --- | --- |
-| **E1, a labelled run and its unlabelled twin** (`A`, `C`, `D` with their twins) | Every series of the table but the labels and the removal records by label: rows at every place (the unpublished ones included), books, counters, generations' counters, removal counters, replacement records, heats, G and its event terms; and `checks`, the twin's being a bit-equal subset of its run's |
-| **E2, the restart** (`A restart` against `A` at h) | Every series of the table, the labels, removal records by label and generations' counters included: part 1's at every output to 9600 s, and part 2's from 9600 s to 12,000 s; and `checks` at the end |
-| **E3, the reorder** (`A reordered` against `A`, by ID) | E1's series bit for bit. Every label and removal record by label within ρ_R = κ_R ε S_h s_y, at each output, with s_y the label's scale: where two exports' backward parts mix a node's labels, the summation order of the share update can move a share by rounding (the builder's probe, round.json) |
-| **E4, the zero-loss forms** (`D rate0` against `D`) | Every series of `D`, the labels included. The rate-0 route's own series are C1 entries (SPEC.md §8) |
+| **E1, a labelled run and its unlabelled twin** (`A`, `C`, `D` with their twins) | **The physical series:** every series of the table but the labels and the removal records by label, that is rows at every place (the unpublished ones included), books, counters, generations' counters, removal counters, replacement records, heats, G and its event terms. And `checks`, the twin's being a bit-equal subset of its run's: both carry X2 |
+| **E2, the restart** (`A restart` against `A` at h) | Every series of the table, the labels, removal records by label and generations' counters included: part 1's at every output to 9600 s, and part 2's from 9600 s to 12,000 s. And `checks` at the end, which rests on the checkpoint carrying X2's run-level record (the protocol's B18) |
+| **E3, the reorder** (`A reordered` against `A`, by ID) | E1's physical series bit for bit. Every label and removal record by label within ρ_R = κ_R ε S_h s_y, at each output, with s_y the label's scale: where two exports' backward parts mix a node's labels, the summation order of the share update can move a share by rounding (the builder's probe, round.json). Not `checks`, whose ledgers sum over cells in declaration order |
+| **E4, the zero-loss forms** (`D rate0` against `D`) | Every series of `D`, the labels included. The rate-0 route's own series are C1 entries (SPEC.md §8). Not `checks` |
 
 ### 3.6 Reported, not judged
 
@@ -257,7 +261,7 @@ routes' re-synthesis and the export's return large enough to show the defects th
 | Plant | Mechanism | Kind | Must be caught in | By |
 | --- | --- | --- | --- | --- |
 | `Pa1` | **The producer label never switches at the replacement:** `tx_a`'s source is declared without `producer`, with a hand-written schedule over the honest run's eleven labels that names g0's labels throughout (its own, then `-w1` in w1, `-w2` in w2) and never g1's | world data | `A` | C2 on the labels of R and R_s |
-| `Pa2` | **Generations keyed by position, not by ID:** the label owner pairs each producer's derived schedule with the chains in declaration order, so in the reordered run each chain's releases take the other cell's labels | in-process patch, on `A reordered` | `A reordered` | E3, and C2 on the labels |
+| `Pa2` | **Generations keyed by position, not by ID:** the label owner pairs each producer's derived schedule with the chains in declaration order, so in the reordered run each chain's releases take the other cell's labels | in-process patch, on `A reordered` | `A reordered` | E3 on the labels |
 | `Pa3` | **The removal booked to the newcomer:** the label owner records each departing row's whole pre-event amount at `cell_0-g1-tx_a` | in-process patch | `A` | C2 on `removed_<row>@cell_0/<label>` |
 | `Pa4` | **The newcomer's birth values ignored:** the operator's event part leaves each counter's birth value at the founder's, so g1's own counters read cumulative from t = 0 | in-process patch | `A` | C2 on `<counter>/g1` |
 | `Pa5` | **The restart drops the applied-replacement state:** on loading the checkpoint, the record of replacements applied per slot and the counters' birth values are reset to their values before any event | in-process patch, at load | `A restart`, part 2 | E2 |
@@ -273,9 +277,10 @@ routes' re-synthesis and the export's return large enough to show the defects th
 | `Pd6` | **Survival read from the stock:** n_R(ts) / n_R(t2) for `tx/g0/win/durable` | host form | `D` | C2 on the survival ratio |
 
 **Negative controls.** `Pa1`, `Pa2`, `Pa3`, `Pa4`, `Pc1`, `Pc2` and `Pc4` act on labels or counters only, so
-each one's physical series (E1's list but the generations' counters, for `Pa4`) must equal its honest run's
-bit for bit. A plant whose negative control fails is unscorable: its patch did more than its registered
-change.
+each one's physical series (E1's series, less the generations' counters for `Pa4`) must equal its honest
+run's bit for bit. Not `checks`: a plant run carries no X2 and its honest run does, so their energy ledgers
+differ by design (D414 measured that X2 changes no honest value). A plant whose negative control fails is
+unscorable: its patch did more than its registered change.
 
 ### 6.2 How they run
 
@@ -353,8 +358,9 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
 4. **C3:** orders of p − 0.6 and 3.6 are inconclusive, p − 0.4 and 3.4 pass, and a difference at 10 e_round
    leaves the order unresolved and reported.
 5. **The retry:** an inconclusive run that passes, fails or stays inconclusive at the retry.
-6. **Survival:** an undefined ratio at an active cohort fails; 0, NaN or infinity at a zero cohort fails;
-   undefined there passes.
+6. **Survival:** an undefined ratio at an active cohort fails; 0, NaN or infinity where the count at t2 is
+   constant fails, and undefined there passes; where only the count at ts is constant, +0.0 passes and any
+   other ratio fails; the ratio's tolerance stays finite at a zero count at ts.
 7. **Route 2:** at K = 0 it is the window's release sum; at one place without export it equals the
    known-rate form; a zero cohort is +0.0 by rule; the coarse grid keeps every even-index output.
 8. **C4:** each identity with a residual at twice its bound fails, at half passes.

@@ -85,7 +85,10 @@ behaviour on neighbouring shapes. No engine has run a registered world.
 factor of at least 2 in a dimensionless group (CRITERIA.md §9). Every ID is written in today's spelling.
 
 **Family A, control (a).** Two cells, each with its own producer (`tx_a` in cell_0, `tx_b` in cell_1),
-both exporting R into one shared finite node (the lead's ruling Q5 (a)). cell_0's occupant is replaced at
+both exporting R into one shared finite node (the lead's ruling Q5 (a)). `A reordered` declares the cells,
+patches, pools, chains, degradations, exports and outside degradations in reverse order, and keeps the
+nodes, species, the label owner's entries and the experiment's controls in theirs: the lists the builder's
+reorder probe reversed and kept. cell_0's occupant is replaced at
 6000 s, midway through the chase of window w1's cohort, and the run restarts at 9600 s, w2's end, after the
 replacement. Two windows, so that the founder has a judged cohort before the event and the newcomer one
 after it. The newcomer's template carries rates that differ from the founder's, so that a newcomer running
@@ -157,7 +160,9 @@ Each role is a different agent, and its work goes through the lead (the plan's �
      family A's weak coupling rows are refused at parse;
    - the exporter's extensions, as tooling, before the tag, so that the registration tag freezes no live
      helper (the plan's §1.6 and §3.3).
-2. **Erratum J** is tagged (`gr1-sheet-fr38-erratum-j-2026-11-29`).
+2. **Erratum J** is tagged (`gr1-sheet-fr38-erratum-j-2026-11-29`) once the builder has answered B2, B4 and
+   B9 (§11) from the code: its item 5 and part of item 3 state those engine readings as sheet text. An
+   answer that differs becomes a dated change to the erratum before its tag.
 3. **The spec audit** reads the spec folder alone. The author folds its findings in, dated and disclosed.
 4. **The criteria tag** `fr38-v3-criteria-2026-11-2x`: this document and the spec folder. The bands, counts
    and classes are fixed from here, with one dated route for the engine constants (CRITERIA.md §7).
@@ -251,8 +256,8 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 | 2 | The discrimination worlds and their bounds | C: a weak drive with the return material and x_E ≤ −1.51 by an analytic bound; D: two-route re-synthesis made material (strict side) in a synthetic world; A: x_E ≤ −3.2 and −28. Every bound in LAWS.md §10. A miss there fails the comparison (CRITERIA.md §5) |
 | 3 | The classes and their laws; an erratum J? | **Yes:** erratum J (sheet §9.23) states them first, for its own tag. LAWS.md §4 quotes the laws at every place. Per generation through derived labels: two windows in A (w1 for the founder and cell_1, w2 for the newcomer and cell_1), one in C and D. Across the replacement: removal recorded by label, supplied rows at the species' label, the emptied hold at the base. At the node: both one-way parts and the node's own re-synthesis |
 | 4 | Judged, reported, not compared | READOUTS.md §5. Judged: every published row, book and counter, each loss route's own counter, the summed losses, the exports' one-way counters, every label at every place (the node's included), the replacement's records, the generations' counters, survival and route 2. Reported: the stage complexes and every energy readout. Not compared: rows no route moves |
-| 5 | The `constant` entries by structure | SPEC.md §8: a generation's classes and counters before its birth, the two classes that never receive a release, window classes before their window, every removal record before the event, the hold's record at every label but the base, a zero-loss row's re-synthesised class and losses, the rate-0 route's series, and the structurally zero cohorts |
-| 6 | The engine-only equalities | CRITERIA.md §3.5: E1 twins and E2 the restart bit for bit; E3 the reorder bit for bit for every physical series and within ρ_R for labels (the lead's fact 5); E4 the zero-loss forms bit for bit |
+| 5 | The `constant` entries by structure | SPEC.md §8's thirteen rules: every class but `pool0` and every counter at t = 0; a generation's classes and counters before its birth; the two classes that never receive a release; window classes before their window; a never-exported row's other producer's labels, and its classes at the replaced cell after the event; a zero-loss row's re-synthesised class and losses, and the rate-0 route's series; the removal records and counters before the event, and after it where their class was zero; and the cohorts' zero counts. The rules are closed: an enumeration of every published entry of `inputs.json` by reachability gives exactly them (§12) |
+| 6 | The engine-only equalities | CRITERIA.md §3.5: E1 twins and E2 the restart bit for bit, each with `checks`; E3 the reorder bit for bit for every physical series and within ρ_R for labels (the lead's fact 5), without `checks`; E4 the zero-loss forms bit for bit. The plants' negative controls compare series only, since a plant run carries no X2 |
 | 7 | The tolerances | CRITERIA.md §3: v2's C2 form, with its rounding from engine constants filed by a dated route with ceilings (the lead's first lesson); p = 3 for amounts and counters at every place, 2 for labels, by rule for the one-way counters; D271's window [p − 0.5, 3.5]; one retry at 1, 0.5 and 0.25 s |
 | 8 | Route 2's host forms | One general form (LAWS.md §9): the summed gross rate, k = 0, the export with its return, removal at a replacement, and per generation from its own counter; its grid error by the even-index outputs; and route 2's own step estimate from the rungs |
 | 9 | The plants | CRITERIA.md §6: fifteen, each with its mechanism, kind, must-catch run and named check; the 10× sizing at stated expectations and at the constants' ceilings; bit-for-bit negative controls for the label-only patches; a plant smoke on invented worlds (the lead's third lesson); a plant the engine refuses is unscorable |
@@ -314,6 +319,16 @@ judge's tag; an answer that changes a world, a class or a band becomes a dated a
 - **B17.** Version 1's limits hold as this registration reads them: no schedule change of a replaced slot's
   route after the founder's death (A's controls are constant), and one departed generation in state (A has
   one event).
+- **B18.** The checkpoint carries X2's run-level record, so that part 2's `checks` at the end equal `A`'s
+  (E2). The builder's restart probe does not record whether X2 was on.
+
+**What rests on an answer still owed:**
+- **Erratum J's item 5 and item 3's node inflow** state B2, B4 and B9 as sheet text: its tag waits for them
+  (§6, item 2).
+- **E4's bit-for-bit claim** rests on B15, **family A's `held` cell_0** on B3, and **E2's `checks`** on B18.
+- **Every engine-constant band** rests on B11's note; until it is filed, every entry is formed at the
+  ceilings (CRITERIA.md §7).
+- An answer that differs is settled by a dated amendment before the judge's tag, never after a run.
 
 ## 12. Disclosures: what this registration's author has seen
 
@@ -349,6 +364,19 @@ scripts; any engine source beyond the ID table's lines; any engine record of a r
   quasi-steady e^(x_E) of about 0.095, each by formula from the inputs. No trajectory of any quantity was
   computed, and no engine was imported.
 - `inputs_gen.py`: writes `inputs.json` from the same declarations.
+- `classes_check.py`: enumerates every published (run, series, output) of `inputs.json` and classes it by
+  structure alone, by reachability over the one-way parts and the events and, independently, by SPEC.md
+  §8's rules. They agree on every entry (A 5270 constant label entries and 12 constant removal records after
+  the event; C 189; D 486). Its first run found that §8 lacked several rules, which this text now states.
+- `spec_tables_check.py`: checks every number SPEC.md's tables state against `inputs.json`, and the grid
+  rule; no fault.
+- **sha256:**
+  - `design.py` 3b07e96b59577d5ab98a88e5ba1728e48b19594b05b4253d14824aee06f5d9b7;
+  - `inputs_gen.py` 922efabbf18d5fbae806d092beaa98459edbf949a3fb351db825b0fcbca1c484;
+  - `classes_check.py` 1dda55ff37805287b93923e66c818aef4aafd9e98cafa9fa1e6dfb8dd5b6782b;
+  - `spec_tables_check.py` 19916c45793c18a0d7ebd687b02ccd981c4ce7a001fae00130d0ed9b1102c3c1;
+  - `inputs.json` as committed: 38e7d8bc7a8ef3e686415069a04471cfd6d536a74e3b2fee303b380fa1753574, which
+    `inputs_gen.py` regenerates byte for byte.
 - The sheet's own check, `sheet_check.py`, before and after erratum J: it passes unchanged.
 - A few JSON reads and arithmetic one-liners ran unpinned, outside the scope.
 

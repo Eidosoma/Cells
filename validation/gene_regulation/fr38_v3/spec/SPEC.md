@@ -249,25 +249,50 @@ Each (run, quantity, time) entry carries a class, fixed by your model before any
 (`agreement.py`'s rule at zero uncertainty).
 
 **`constant`, value `+0.0` exactly, with null accuracy,** where your model is exactly zero by its
-structure:
-- **Every class of a generation** at every place and every output before its birth: family A's
-  `cell_0-g1-*` labels at every t ≤ t_e.
-- **A window's class that never receives a release:** family A's `cell_0-g0-tx_a-w2` (the founder dies
-  before w2) and `cell_0-g1-tx_a-w1` (the newcomer is born after w1), at every place and output.
-- **A window's class at every t ≤ its window's start,** at every place.
-- **A generation's own counter** at every output before its birth (g1's at t ≤ t_e).
-- **Every removal counter, removal record by label and replacement record** (removed and supplied) at
-  every output t ≤ t_e, since the row at t_e is the state before the event.
-- **The hold's removal record** at every label but `resyn`, at every output.
-- **Family D's zero-loss row R_s:** its `resyn` class at every output; its summed loss
-  (`int_D_row@R_s@cell_0`) at every output; and in `D rate0` the route's net loss and heat
-  (`int_D@deg_R_s`, `H_deg@deg_R_s`) at every output.
-- **The structurally zero cohorts** (family A's `tx_a/g0/w2/*` and `tx_a/g1/w1/*`): both survival counts,
-  and route 2's targets, at every sample.
+structure. The rules below are closed: an enumeration of every published (run, series, output) of
+`inputs.json`, by structure alone (which sources have acted and which one-way parts reach each place, by
+each output), gives exactly these entries and no others.
+
+*Labels* (`label_<row>@<place>/<label>`), at every place they are published:
+1. **At t = 0,** every class but `pool0`.
+2. **Before a generation's birth:** every class of that generation at every output t ≤ its birth (family
+   A's `cell_0-g1-*` at t ≤ t_e).
+3. **A window that never receives a release:** a window's class whose window opens at or after its
+   generation's death, or closes at or before its birth, at every output (family A's `cell_0-g0-tx_a-w2`
+   and `cell_0-g1-tx_a-w1`).
+4. **Before a window opens:** a window's class at every output t ≤ its window's start.
+5. **A row that no export moves** (R_s): a producer's label at any cell but its producer's, at every
+   output (family A's `cell_1-g0-tx_b*` at cell_0, and `cell_0-g*-tx_a*` at cell_1).
+6. **That row at a replaced cell after the event:** every class but `resyn` and the newcomer's own, at
+   every output t > t_e (family A's R_s at cell_0: `pool0` and the founder's labels).
+7. **A row with no loss route in use and no supply:** its `resyn` class at every output (family D's R_s, in
+   `D` and `D rate0`).
+
+*Removal records by label* (family A):
+8. Every `removed_<row>@cell_0/<label>` at every output t ≤ t_e, and after t_e at every label whose class
+   at cell_0 is constant at t_e by rules 1 to 7: for R `cell_0-g0-tx_a-w2`, the three `cell_0-g1-tx_a*` and
+   `cell_1-g0-tx_b-w2`; for R_s those and `cell_1-g0-tx_b`, `cell_1-g0-tx_b-w1`.
+9. Every `removed_H@rel_a/<label>` but `resyn`, at every output; `removed_H@rel_a/resyn` at t ≤ t_e.
+
+*Books, counters and records:*
+10. **At t = 0:** every cumulative counter of LAWS.md §6 (the generations' own included), every heat,
+    `G_minus_G0`, every stage complex, `W@<chain>`, and `E@<chain>` where the machine is `returned`.
+11. **Before the event:** every removal counter, replacement record (removed and supplied), `G_out`, `G_in`
+    and `G_rem@<chain>` at every output t ≤ t_e; and every generation's own counter at every output t ≤ its
+    birth.
+12. **An idle route or a row with none:** family D's `int_D_row@R_s@cell_0` at every output; in `D rate0`,
+    `int_D@deg_R_s` and `H_deg@deg_R_s` at every output.
+
+*Survival and route 2:*
+13. **A cohort's count, or a route-2 target,** at a sample where its class is constant at every one of its
+    places by rules 1 to 7. Where the count at t2 is so, the ratio is undefined (`null`); where only the
+    count at ts is so, the ratio is `constant` +0.0. Family A's `tx_a/g0/w2/*` and `tx_a/g1/w1/*` are zero
+    at every sample; `tx_a/g0/w1/short_lived` is zero at 8400 and 10,800 s, after the replacement, since
+    R_s does not leave cell_0 and returns to it from nowhere.
 
 **`stepped`** for every other entry, with `value`, `accuracy` and `scale`. That includes every amount
-that is merely small: a cross-cell return, a founder's label in cell_0 after t_e (it can return from the
-node), and the survival ratio of 1 at a zero-loss row.
+that is merely small: a cross-cell return of R, a founder's label of R in cell_0 after t_e (it can return
+from the node), and the survival ratio of 1 at a zero-loss row.
 
 **Never `spread`.** Every world is deterministic.
 
@@ -358,8 +383,10 @@ Every number in the sample is a placeholder, 0.0, of the right type, not a value
 - Each series has one entry per output, in order. `class`, `value` and `accuracy` are parallel lists. A
   `constant` entry's accuracy is null. `status` is READOUTS.md's `judged` or `reported`.
 - `scale` is per series (READOUTS.md §4), and per survival or route-2 entry.
-- **Survival at a structurally zero cohort:** both counts are `constant` +0.0 with null accuracy, and
-  `"ratio": null` stands for undefined. Elsewhere the ratio is an entry.
+- **Survival where a count is constant** (§8, rule 13): a constant count is `{"class": "constant",
+  "value": 0.0, "accuracy": null}`. Where the count at t2 is constant, `"ratio": null` stands for
+  undefined; where only the count at ts is, the ratio is a constant entry, +0.0. Elsewhere the ratio is a
+  stepped entry.
 - **Route 2:** one entry per cohort, sample time and place, and one with `"place": "total"` for the sum.
 - `checks` holds every check of §9 by name, each its largest residual.
 - **Floats** are written with `repr`, which round-trips exactly; times are the inputs' doubles.
