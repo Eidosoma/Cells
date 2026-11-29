@@ -255,12 +255,13 @@ readout.
     segment's range, between m's values at the segment's two end outputs (from `n_P`, ends included, within their
     accuracies); a term of `max` below any value of it that the file gives outside the lock: `start`'s, and, at every
     output outside the lock, |j*| = |ω*|/Θ and |w*| = Θ |γ ω* − τ_x|/k_BT from `omega` and the torque in force (a
-    lock's outputs, where ω is zero, are not formed);
-    or an `m_variation` other than Σ over the segments of |n_P(t_(k+1)) − n_P(t_k)|, from `n_P` at the segments' ends,
-    beyond the values' accuracies. **Why this suffices:** arm 4's state is the single number m (LAWS.md §6), monotone
-    on each segment (SPEC.md §8, check 4), so an m inside a segment's range is a state the trajectory visits, and a term
-    recomputed there cannot exceed its true maximum. An inflated `max` is therefore refused, and one understated above
-    every value that C0 can form narrows a bound, never widens one;
+    lock's outputs, where ω is zero, are not formed), beyond the values' accuracies; or an `m_variation` other than Σ
+    over the segments of |n_P(t_(k+1)) − n_P(t_k)|, from `n_P` at the segments' ends, beyond the values' accuracies.
+    A `cases` value carries no accuracy of its own: in these checks its accuracy is one unit in its 40th significant
+    digit, its string's rounding (SPEC.md §3). **Why this suffices:** arm 4's state is the single number m (LAWS.md
+    §6), monotone on each segment (SPEC.md §8, check 4), so an m inside a segment's range is a state the trajectory
+    visits, and a term recomputed there cannot exceed its true maximum. An inflated `max` is therefore refused, and one
+    understated above every value that C0 can form narrows a bound, never widens one;
   - lacks a check that SPEC.md §8 asks of its arm and worlds, or holds one whose `passes` disagrees with its own
     residual and bound, or that fails;
   - lacks a plant place (§6.1), or holds a plant row whose margin, recomputed from its distance and expected
@@ -454,8 +455,9 @@ The self-tests, each on a fabricated set of the registered forms:
   literal; and, in arm 4, a `start` value raised by 10⁻²⁰ of its terms' magnitude, a root term of `max` raised by
   10⁻²⁰ of its terms' magnitude against its recomputation at `max_state`, a `max_state` naming a segment inside the
   lock, one whose m lies outside its segment's range, a `max.w` below the |w*| formed at an unlocked output, an
-  `m_variation` raised by a tenth, and (accepted) a `max.w` below the |w| that a lock output would give: C0 refuses
-  each but the two stated as accepted.
+  `m_variation` raised by a tenth, (accepted) a `max.w` below the |w| that a lock output would give, and (accepted) a
+  maximum attained on an output and published one unit in its 40th digit below the value formed there, as two
+  independent roundings may leave it: C0 refuses each but the three stated as accepted.
 - **T17:** a world's lanes drawn with one count's z_mean placed in (4.5, 6]: inconclusive, the retry owed; a second set
   of lanes drawn honestly: every Z entry formed again over the 2M lanes, and passed.
 - **T18:** §6.3's scoring, one fabricated plant for each of its outcomes: caught by a named series; caught by a stop
