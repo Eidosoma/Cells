@@ -906,6 +906,7 @@ def test_the_built_in_kinds_hold_the_step_terms_their_laws_declare():
                 "stage_term",
                 "material_term",
             ),
+            "cells.cycle.ion_rotary_step@1": ("stage_term", "material_term"),  # FR-62's, at X.
             # Its material term alone, which holds no charged row: refused at a compartment's node.
             **dict.fromkeys(
                 (

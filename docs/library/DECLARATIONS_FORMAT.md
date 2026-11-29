@@ -226,7 +226,10 @@ repeat them.
   binding closure's totals stay exact (CORE_SEAMS §5.2), or null;
 - `cycle`: its general form (seam A's cycle form), or null. Where it is set, the form carries the
   law: the form's own checks apply, `moves` may be empty and the kernels null, and `changes` holds
-  the form's rows, one for each row a mode changes, with that `mode`;
+  the form's rows, one for each row a mode changes, with that `mode`. The form's `rotation` is null
+  but on a law whose modes turn a rotor (FR-62, 29 November 2026; laws/cycles/forms.Rotation): its
+  steps per mode, and the names of the parameters that hold the steps per turn and each turning
+  mode's load and voltage shares, which the cycle kind's rotor axis reads;
 - `electroneutral`: true where a cycle moves no charge from one end to the other whatever species a
   population binds, as for a law whose rate has no voltage term. Its host refuses by name a
   population that moves charge. Only a law with a general form can declare it;

@@ -27,6 +27,10 @@ those scalars and the run-level record, in the same code for host and device row
 - at the run's end, decided over the whole run as registered: the median of the counted q in
   [3.5, 4.6] (none counted: at rounding, not applied), and at most max(8, ceil(0.02 |Q|))
   out-of-band held steps.
+A stop's message (cells.execution.errors, FR-54's form) is today's message as its head, then the
+clause `energy ledger: residual <|C|> pJ, tolerance <allowance> pJ` at its row (the run's last row
+for the whole-run conditions, end_pair), then its accepted step: the rotary-load protocol's M1 form
+(its TABLE.md §5), which the registration requires of X2's stops.
 In an X2 run today's energy bound is not applied as a verdict (surface_pump.checked_rows and
 surface_pump_checks.row_checks, static switches); the energy ledger is still evaluated and
 reported, and every other ledger is checked as today.
@@ -57,7 +61,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from cells.definitions.specs import ConfigError
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_clause, stop_message
 
 # The models this check reads (surface_tissue, surface_pump) are imported where it runs, so a
 # process that only imports the runner, with the check off, imports what it did before X2.
@@ -549,11 +553,13 @@ def check_segment(spec, record, first_step, values, events, *, rtol):
         first = [(int(np.flatnonzero(bad)[0]), reason) for reason, bad in failures if bad.any()]
         if first:
             j, reason = min(first, key=lambda item: item[0])
-            raise NumericalError(
+            head = (
                 MESSAGE + f"{reason} at accepted step {int(k[j])} "
                 f"(|C| {abs(corrected[j]):.3e} pJ, allowance {allowance[j]:.3e} pJ, "
                 f"sum |a| {sum_abs[j]:.3e} pJ, F {flows[j]:.3e} pJ)"
             )
+            clause = energy_clause(corrected[j], allowance[j])
+            raise NumericalError(stop_message(head, [clause], step=int(k[j])))
         ratio = np.where(
             allowance > 0, np.abs(corrected) / np.where(allowance > 0, allowance, 1.0),
             np.where(corrected == 0, 0.0, np.inf),
@@ -589,19 +595,48 @@ def summary(record):
     )
 
 
-def decide(record):
+def decide(record, pair=None, step=None):
     """The whole-run conditions at the run's end, as registered (amendment 2 was not adopted):
-    the summary, or NumericalError naming the condition that fails."""
+    the summary, or NumericalError naming the condition that fails. pair: a callable giving the
+    last row's (C, allowance) (end_pair), called only for a failing condition's clause; step: the
+    run's last accepted step."""
     out = summary(record)
     median = out["median_step_ratio"]
+    failed = None
     if median is not None and not BAND[0] <= median <= BAND[1]:
-        raise NumericalError(
+        failed = (
             MESSAGE + f"the order condition: the median step ratio {median:.4g} over "
             f"{out['counted_steps']} counted steps lies outside [{BAND[0]}, {BAND[1]}]"
         )
-    if out["held_out_of_band"] > out["held_cap"]:
-        raise NumericalError(
+    elif out["held_out_of_band"] > out["held_cap"]:
+        failed = (
             MESSAGE + f"{out['held_out_of_band']} out-of-band steps are held, above the cap of "
             f"{out['held_cap']} for {out['counted_steps']} counted steps"
         )
+    if failed is not None:
+        if pair is None:
+            raise NumericalError(failed)
+        raise NumericalError(stop_message(failed, [energy_clause(*pair())], step=step))
     return out
+
+
+def energy_clause(corrected, allowance):
+    """X2's clause in the M1 form (cells.execution.errors.ledger_clause): the energy ledger's |C|
+    against its allowance, in pJ, with their ratio."""
+    corrected, allowance = abs(float(corrected)), float(allowance)
+    ratio = corrected / allowance if allowance > 0 else None
+    return ledger_clause("energy", corrected, allowance, "pJ", ratio=ratio)
+
+
+def end_pair(model, spec, checkpoint):
+    """X2's pair at a checkpoint's row, (C, allowance): C = R − Σa − Σ held d from its record, as
+    check_segment forms it, and the allowance floor(k, M) + Σ|a| / 16, with M evaluated at the
+    row alone (the rollout's M to a few tenths of eps M: check_binding's note). Under X2 it stands
+    for the energy ledger's pair at a run's end (cells.execution.ledger_pairs)."""
+    record = checkpoint.energy_check
+    row_terms, _ = terms(model, spec, checkpoint.layout)
+    params = model.parameters(spec, checkpoint.layout)
+    _, _, magnitude = (float(v) for v in jax.jit(row_terms)(checkpoint.state, params))
+    corrected = record.residual - record.sum_a - record.sum_held_d
+    k = float(checkpoint.step_index)
+    return corrected, floor(k, magnitude) + KAPPA * record.sum_abs_a

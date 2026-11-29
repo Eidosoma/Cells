@@ -154,6 +154,16 @@ def parse_batch(data):
         worlds.append(WorldSpec(identity, parse_spec(entry["simulation"])))
     if len({w.world_id for w in worlds}) != len(worlds):
         raise ConfigError("World IDs must be distinct")
+    for w in worlds:  # FR-61, FR-62 (D327): a rotor runs on the scalar runner and its windows.
+        rotors = [
+            r.id for _, d in getattr(w.simulation.model, "kinds", ()) for r in getattr(d, "rotors", ())
+        ]  # fmt: skip
+        if rotors:
+            raise ConfigError(
+                f"World {w.world_id}: the cycle kind's rotors ({', '.join(rotors)}) run on the scalar "
+                "runner and its windows in version 1, so a batch, vector windows included, refuses "
+                "them (FR-61, FR-62; D327)"
+            )
     first = worlds[0].simulation
     model = get_model(first.model)
     # The first world's signature is read even when it is alone, so that a model can refuse a
