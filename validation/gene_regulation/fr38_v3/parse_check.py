@@ -33,7 +33,6 @@ KIND = "cells.fr38_v3.execution_keys@1"
 
 
 def check_one(inputs, name, key, retry):
-    from cells.definitions import pump_composite_spec as cs
     from cells.definitions.specs import parse_spec
     from cells.execution import energy_check as energy
     from cells.execution import runner
@@ -51,7 +50,7 @@ def check_one(inputs, name, key, retry):
         model.initial_values(spec)
         runner.timeline(spec, energy_check=True)
         steps = len(EventGrid(spec)) - 1
-        execution = cs.to_dict(spec)["execution"]
+        execution = spec.to_dict()["execution"]  # The whole definition's, X2's block included.
         faults = campaign.compare_echo(
             campaign.echo(spec), campaign.role_echo(inputs, name, step, part)
         )

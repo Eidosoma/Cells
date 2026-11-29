@@ -535,9 +535,9 @@ def _leaf(v):
 
 
 def energy_declaration(spec):
-    from cells.definitions import pump_composite_spec as cs
-
-    x = cs.to_dict(spec)["execution"].get("energy_check")
+    """TABLE.md §3's `energy_check`, from the whole definition (`spec.to_dict()`): the composite's
+    own serializer (pump_composite_spec.to_dict) leaves the opt-in execution blocks out."""
+    x = spec.to_dict()["execution"].get("energy_check")
     if x is None:
         return None
     other = {k: v for k, v in x.items() if k not in ("check", "integration_error_cap")}
@@ -673,9 +673,9 @@ def _step(inputs, run_, key, retry):
 
 
 def _definition(spec):
-    from cells.definitions import pump_composite_spec as cs
-
-    return cs.to_dict(spec)
+    """The engine's declaration as run: the whole definition, `spec.to_dict()`, which
+    cells.execution.runner.run itself re-parses (the opt-in `execution.energy_check` included)."""
+    return spec.to_dict()
 
 
 # ------------------------------------------------------------------ the table

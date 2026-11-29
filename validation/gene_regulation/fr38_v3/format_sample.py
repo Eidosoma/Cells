@@ -9,20 +9,22 @@ type, and a README listing every key and type to the leaf.
 - a refused entry of each kind: `definition`, `domain`, `check` and `harness`;
 - the retry's folder.
 
-**Where its entries come from:**
-- The step smoke's records: `A`, `C`, `D` at 2, 1 and 0.5 s, and the retry's 0.25 s.
-- The plant smoke's records: every plant, `A reordered`, `A restart`'s parts and `D rate0` at h.
-- The sample's own runs (`run-job`), each in its own process:
-  - the twins at h;
-  - four refused entries, each made by one change in its own process:
-    - `definition`: an unknown key in the polymerisation's first chain, refused at parse;
-    - `domain`: family D's M2 start at cell_0 raised to 0.1 mM, so that `deg_R_b`'s affinity y
-      lies above −1, which the engine's domain refuses;
-    - `check`: X2's cap at 10⁻¹⁴, which its per-row cap stops;
-    - `harness`: the exporter raising after the run.
+**Its own worlds and runs, so that it regenerates from the code alone** (TABLE.md §6: the lead
+regenerates it at the registration's head):
+- `short_inputs` writes the sample's inputs from the builder's invented file. They keep every shape,
+  with each family's timing scaled to a 1200 s horizon and 60 s outputs. A's windows are 120–360 s
+  and 720–960 s, its event 600 s and its checkpoint 960 s; C's and D's windows are scaled in step.
+- JOBS runs every entry above, one process each, in two queues (QUEUES), a restart's part 2 after
+  its part 1.
+- The four refused entries are each made by one change in their own process:
+  - `definition`: an unknown key in the polymerisation's first chain, refused at parse;
+  - `domain`: family D's M2 start at cell_0 raised to 0.1 mM, so that `deg_R_b`'s affinity y lies
+    above −1, which the engine's stepper refuses;
+  - `check`: R's material-balance tolerance at 10⁻⁴⁰, which the engine's ledger check stops;
+  - `harness`: the exporter raising after the run.
 
-  Their names are registered runs' at keys the sample does not otherwise fill: `D unlabelled` at 2
-  and 1 s, `C unlabelled` at 2 and 1 s.
+  Their names are registered runs' at keys the sample does not otherwise fill: `D unlabelled` at
+  2 and 1 s, and `C unlabelled` at 2 and 1 s.
 
 **The scrub** (FR-38 v2's method): every number of the tables is replaced, in walk order, by a
 fresh one of its own type, counting up from 10¹² (integers) or 2 × 10¹² + 0.5 (floats). Each value
@@ -31,9 +33,10 @@ or of the spec folder's literals. Each table is written with its keys sorted. Ea
 message has its numbers replaced by `<number>`, and each `record` path is cut to its part under
 the sample's work folder. A written table that still holds a source's number is refused.
 
-python -m validation.gene_regulation.fr38_v3.format_sample run-job --inputs FILE --job N --out DIR
+python -m validation.gene_regulation.fr38_v3.format_sample short-inputs --invented FILE --out FILE
+python -m validation.gene_regulation.fr38_v3.format_sample run-job --inputs FILE --job N --work DIR
 python -m validation.gene_regulation.fr38_v3.format_sample assemble --inputs FILE --registered FILE
-    --step STEP_RECORDS --plants PLANT_RECORDS --own OWN_RECORDS --work WORK --out OUT
+    --work DIR --out DIR --spec DIR
 """
 
 import argparse
@@ -45,17 +48,39 @@ from pathlib import Path
 
 from validation.gene_regulation.fr38_v3 import campaign, worlds
 
-JOBS = (  # (run, key, fault): the sample's own runs (module docstring).
-    ("A unlabelled", "0.5", None),
-    ("C unlabelled", "0.5", None),
-    ("D unlabelled", "0.5", None),
-    ("D unlabelled", "2.0", "definition"),
-    ("D unlabelled", "1.0", "domain"),
-    ("C unlabelled", "2.0", "check"),
-    ("C unlabelled", "1.0", "harness"),
+H, RETRY = "0.5", "0.25"
+JOBS = (  # (run, key, retry, fault): the sample's own runs (module docstring), in queue order.
+    *(("A", key, False, None) for key in ("2.0", "1.0", "0.5")),
+    ("A reordered", H, False, None),
+    ("A unlabelled", H, False, None),
+    ("A restart", "part 1", False, None),
+    ("A restart", "part 2", False, None),
+    *((name, H, False, None) for name in ("Pa1", "Pa2", "Pa3", "Pa4")),
+    ("Pa5", "part 1", False, None),
+    ("Pa5", "part 2", False, None),
+    ("A", RETRY, True, None),
+    ("A restart", "part 1", True, None),
+    ("A restart", "part 2", True, None),
+    *(("C", key, False, None) for key in ("2.0", "1.0", "0.5")),
+    ("C unlabelled", H, False, None),
+    *((name, H, False, None) for name in ("Pc1", "Pc2", "Pc4")),
+    *(("D", key, False, None) for key in ("2.0", "1.0", "0.5")),
+    ("D rate0", H, False, None),
+    ("D unlabelled", H, False, None),
+    *((name, H, False, None) for name in ("Pd1", "Pd5")),
+    ("D unlabelled", "2.0", False, "definition"),
+    ("D unlabelled", "1.0", False, "domain"),
+    ("C unlabelled", "2.0", False, "check"),
+    ("C unlabelled", "1.0", False, "harness"),
+    ("C", RETRY, True, None),
+    ("D", RETRY, True, None),
 )
+FIRST_OF_SECOND_QUEUE = 16  # Family A's jobs in one queue, C's and D's in the other.
+QUEUES = (tuple(range(FIRST_OF_SECOND_QUEUE)), tuple(range(FIRST_OF_SECOND_QUEUE, len(JOBS))))
+SHORT = dict(horizon_s=1200.0, output_every_s=60.0, event_s=600.0, checkpoint_s=960.0)
+A_WINDOWS = {"w1": (120.0, 360.0), "w2": (720.0, 960.0)}
 DOMAIN_M2_MM = 0.1  # D's M2 at cell_0: deg_R_b's y about +1.4, above the domain's −1.
-CHECK_CAP = 1e-14
+CHECK_ATOL_FMOL = 1e-40
 INT_BASE = 10**12
 FLOAT_BASE = 2.0e12 + 0.5
 LITERAL = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w.])")
@@ -88,7 +113,7 @@ def _fault(fault):
             cell = next(c for c in raw["model"]["cells"] if c["id"] == "cell_0")
             cell["initial_amount_fmol"]["M2"] = DOMAIN_M2_MM * float(cell["volume_pL"])
         elif fault == "check":
-            raw["execution"]["energy_check"] = dict(worlds.X2, integration_error_cap=CHECK_CAP)
+            raw["execution"]["material_balance_atol_fmol"]["R"] = CHECK_ATOL_FMOL
         else:
             raise ValueError(f"no fault {fault!r}")
         return raw
@@ -96,39 +121,69 @@ def _fault(fault):
     worlds.definition = definition
 
 
-def run_job(inputs, job, out):
-    name, key, fault = JOBS[job]
+def short_inputs(invented, out):
+    """The sample's inputs (module docstring) from the builder's invented file."""
+    inputs, _, _ = worlds.load(invented)
+    for family, b in inputs["families"].items():
+        scale = SHORT["horizon_s"] / b["grid"]["horizon_s"]
+        b["grid"].update(
+            horizon_s=SHORT["horizon_s"],
+            output_every_s=SHORT["output_every_s"],
+            outputs=int(SHORT["horizon_s"] / SHORT["output_every_s"]) + 1,
+        )
+        for name, w in b["windows"].items():
+            bounds = (
+                A_WINDOWS[name]
+                if family == "A"
+                else tuple(120.0 * round(x * scale / 120.0) for x in (w["from_s"], w["to_s"]))
+            )
+            w["from_s"], w["to_s"] = bounds
+        for r in b["replacements"]:
+            r["time_s"] = SHORT["event_s"]
+        if b.get("restart"):
+            b["restart"]["checkpoint_s"] = SHORT["checkpoint_s"]
+    for run in inputs["runs"]:
+        if run["name"] == "Pa1":
+            (w1, w2) = (A_WINDOWS["w1"], A_WINDOWS["w2"])
+            label = "cell_0-g0-tx_a"
+            run["change"]["schedule"] = [
+                dict(label=label, time=0.0),
+                dict(label=f"{label}-w1", time=w1[0]),
+                dict(label=label, time=w1[1]),
+                dict(label=f"{label}-w2", time=w2[0]),
+                dict(label=label, time=w2[1]),
+            ]
+    inputs["governs"] = (
+        "the format sample's worlds (format_sample.short_inputs): never a registered world"
+    )
+    Path(out).write_text(json.dumps(inputs, indent=1) + "\n")
+    return out
+
+
+def record_folder(work, retry):
+    return Path(work) / ("records-retry" if retry else "records")
+
+
+def run_job(inputs, job, work):
+    name, key, retry, fault = JOBS[job]
     _fault(fault)
-    return campaign.run(inputs, name, key, out)
+    return campaign.run(inputs, name, key, record_folder(work, retry), retry=retry)
 
 
 # ------------------------------------------------------------------ the tables
 
 
-def _copy(source, target, name, key):
-    src = campaign.record_dir(source, name, key) / "record.json"
-    if src.exists():
-        dst = campaign.record_dir(target, name, key)
-        dst.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst / "record.json")
-        return True
-    return False
-
-
-def gather(inputs_path, step, plants, own, work):
-    """The sample's records into WORK/records and WORK/records-retry, by run and key."""
+def found(inputs_path, work):
+    """The (retry, run, key) whose record the sample's own runs wrote."""
     inputs, _, _ = worlds.load(inputs_path)
-    work = Path(work)
-    found = []
-    for retry, folder in ((False, work / "records"), (True, work / "records-retry")):
+    out = []
+    for retry in (False, True):
         for run in inputs["runs"]:
             for key in worlds.keys(inputs, run["name"], retry):
-                sources = [Path(step) / "retry"] if retry else [step, plants, own]
-                for source in sources:
-                    if _copy(source, folder, run["name"], key):
-                        found.append((retry, run["name"], key))
-                        break
-    return found
+                path = campaign.record_dir(record_folder(work, retry), run["name"], key)
+                if (path / "record.json").exists():
+                    out.append((retry, run["name"], key))
+    return out
 
 
 def _numbers(x):
@@ -288,9 +343,10 @@ def _block(paths, skip=()):
 HEAD = """# FR-38 v3's format sample
 
 The builder's own table code (`validation/gene_regulation/fr38_v3/campaign.py`, through
-`validation/gene_regulation/world_readouts.py`), run on the builder's invented worlds
-(`fr38_v3/invented.py`; CRITERIA.md §9), with every number replaced by a meaningless one of the
-same type (`fr38_v3/format_sample.py`). Nothing here is a value of any world, and no number, list
+`validation/gene_regulation/world_readouts.py`), run on the sample's own invented worlds (the
+builder's invented file, `fr38_v3/invented.py`, with every family's timing scaled to a 1200 s
+horizon; CRITERIA.md §9), with every number replaced by a meaningless one of the same type
+(`fr38_v3/format_sample.py`). Nothing here is a value of any world, and no number, list
 length, order of keys or entries, or equality between numbers may be taken from it (TABLE.md §6).
 
 **Made at** the build branch's revision `{head}`.
@@ -313,7 +369,7 @@ The refused entries, one of each kind (TABLE.md §5), each made by one change in
   and `definition` null, `refusal.time_s` null);
 - `D unlabelled` at `1.0`: `domain` (a loss route's affinity above −1, refused by the engine's
   domain);
-- `C unlabelled` at `2.0`: `check` (X2's per-row cap);
+- `C unlabelled` at `2.0`: `check` (the engine's material ledger, at a tolerance of 10⁻⁴⁰);
 - `C unlabelled` at `1.0`: `harness` (the exporter raised after the run).
 
 ## Notes for the reader
@@ -391,13 +447,13 @@ def readme(out, sums, found, n_forbidden, head):
     return hashlib.sha256((out / "README.md").read_bytes()).hexdigest()
 
 
-def assemble(inputs_path, registered, step, plants, own, work, out, spec):
+def assemble(inputs_path, registered, work, out, spec):
     work, out = Path(work), Path(out)
-    for folder in ("records", "records-retry", "table", "table-retry"):
+    for folder in ("table", "table-retry"):
         shutil.rmtree(work / folder, ignore_errors=True)
-    found = gather(inputs_path, step, plants, own, work)
-    campaign.table(inputs_path, work / "records", work / "table")
-    campaign.table(inputs_path, work / "records-retry", work / "table-retry", retry=True)
+    present = found(inputs_path, work)
+    campaign.table(inputs_path, record_folder(work, False), work / "table")
+    campaign.table(inputs_path, record_folder(work, True), work / "table-retry", retry=True)
     forbidden = forbidden_numbers(work, inputs_path, registered, spec)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -407,7 +463,7 @@ def assemble(inputs_path, registered, step, plants, own, work, out, spec):
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=worlds.ROOT, check=True
     ).stdout.strip()
-    sums["README.md"] = readme(out, sums, found, len(forbidden), head)
+    sums["README.md"] = readme(out, sums, present, len(forbidden), head)
     listing = "".join(f"{v}  {k}\n" for k, v in sorted(sums.items()))
     (work / "SAMPLE-SHA256SUMS").write_text(listing)
     return sums
@@ -416,28 +472,27 @@ def assemble(inputs_path, registered, step, plants, own, work, out, spec):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
+    short = sub.add_parser("short-inputs")
+    short.add_argument("--invented", required=True)
+    short.add_argument("--out", required=True)
     job = sub.add_parser("run-job")
     job.add_argument("--inputs", required=True)
     job.add_argument("--job", type=int, required=True)
-    job.add_argument("--out", required=True)
+    job.add_argument("--work", required=True)
     asm = sub.add_parser("assemble")
-    for name in ("inputs", "registered", "step", "plants", "own", "work", "out", "spec"):
+    for name in ("inputs", "registered", "work", "out", "spec"):
         asm.add_argument(f"--{name}", required=True)
     args = parser.parse_args(argv)
-    if args.command == "run-job":
-        print(run_job(args.inputs, args.job, args.out))
+    if args.command == "short-inputs":
+        print(short_inputs(args.invented, args.out))
+    elif args.command == "run-job":
+        print(run_job(args.inputs, args.job, args.work))
     else:
-        sums = assemble(
-            args.inputs,
-            args.registered,
-            args.step,
-            args.plants,
-            args.own,
-            args.work,
-            args.out,
-            args.spec,
+        print(
+            json.dumps(
+                assemble(args.inputs, args.registered, args.work, args.out, args.spec), indent=1
+            )
         )
-        print(json.dumps(sums, indent=1))
     return 0
 
 
