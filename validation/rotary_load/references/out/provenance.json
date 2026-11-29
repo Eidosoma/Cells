@@ -3,11 +3,11 @@
  "decimal": "1.70",
  "files_sha256": {
   "inputs_invented.json": "e3af74b383ae8a24f61266a9c981edf403a1cb667b7255c0e2c9a03f70fac1c2",
-  "reference_arm3.json": "763a96e3af6e27c6e7b7375b06e75649b3291485ece813221531ade0f34965a5",
-  "reference_arm4.json": "b531974fd20a5dc271de485384b06f99f3ce3d471bed77dcd5a168b8ac7ed6e9",
-  "reference_arm5.json": "91a603ec07a493076e4376f04779d140c82da47d2e3c5dedc97b67941f876fd0",
-  "reference_arm6.json": "bfaec18bdfdbe9db691166847c8536256ff855c87285a9a1a590cbaca58c9c68",
-  "reference_invented.json": "071797d55b4f9427d0da0d6ac215f9fc25d3091a76dd3dcf66acb919381534b5"
+  "reference_arm3.json": "5cd90948875b0f69150e1c7da32de1bf00e218237f27147eb1b6d768ccfce1ed",
+  "reference_arm4.json": "23650272fd114a8816a87a7d05ecb9f726ab234205d56854846c337579a8aa2c",
+  "reference_arm5.json": "0639e8b18acc4687d45f91758be8383480c3c315bab303d17a75ff30160d4e1b",
+  "reference_arm6.json": "f2839df785f26dda1d80d85c3b4d4133bb3b986262401dc71a12e3282b60c979",
+  "reference_invented.json": "eda6dd368f0af0e55440274cfdf6dc5be1a66388deaf5dd0b0fc5b940ba95ece"
  },
  "inputs_sha256": "d316bacf3cff96fe4c09f5f0ec3655ac1acbfc93cc97c3848c2c95b77ef6ec95",
  "kind": "rotary-load references provenance, version 1",
@@ -29,5 +29,5 @@
   ],
   "own": 20261129
  },
- "writer_revision": "83fd2fad10d09a7ba1833a9833c1f83069f97cd7"
+ "writer_revision": "dd99cdd2b179ebdb441ca0f2fe6f1f7d5fe41ab4"
 }
