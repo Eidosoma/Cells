@@ -255,11 +255,16 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 **CPU,** one thread per run:
 - **35 registered runs** in 37 processes: family A 10 (three triples and the restart's two parts), C 6, D 9,
   and 10 plant runs at h (`Pa5` in two parts).
-- **Memory** (the builder's B13 and R06): family A's trace is about 2.6 GiB at h and 5.2 GiB at the retry's
-  0.25 s, and its one trace cap covers the retry from the start (at least 5,589,095,792 bytes), so **every
-  run of family A, the retry's included, runs in a scope of at least 8 GB.** An invented A world at A's
-  registered timing peaked at 2.66 GiB at h and 2.99 GiB at 0.25 s under that cap, with X2 on (the builder's
-  R06). C and D need under 1 GiB of trace. The trace cap is an execution key, one per family (CRITERIA.md §3.7).
+- **Memory** (the builder's B13 and R06, as corrected in the fourth round): each family's one trace cap is at
+  least the engine's admission estimate for the whole grid at the retry's 0.25 s, computed on the final
+  registered definition before the registration tag and recorded with its working size W (CRITERIA.md
+  §3.7). On the builder's invented worlds at the registered timing, illustrative only, that estimate is
+  about 2.6 GiB at h and 5.2 GiB at 0.25 s in A; at 0.25 s, 0.88 GiB in C's gauge layout, 1.04 GiB in a
+  bath layout (the kind SPEC.md §3 registers) and 0.59 GiB in D.
+  The estimate is not a bound on a process's memory, so the scope rests on measured peaks: that A world
+  peaked at 2.66 GiB at h, above its estimate, and 2.99 GiB at 0.25 s, with X2 on, inside `MemoryMax=8G`.
+  So **every run of family A, the retry's included, runs in a scope of at least 8 GB.** The trace cap is an
+  execution key, one per family.
 - Scaling v2's cost per step and cell (D414's X2-off arm, about 228 s per run at h over 28,800 steps), with
   X2 adding about half on honest runs and 30–45 s of compilation per process: **about 3 CPU-hours** for the
   runs.
@@ -278,7 +283,7 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 | 6 | The engine-only equalities | CRITERIA.md §3.5: E1 twins and E2 the restart bit for bit, each with `checks`; E3 the reorder bit for bit for every physical series and within ρ_R for labels (the lead's fact 5), without `checks`; E4 the zero-loss forms bit for bit. The plants' negative controls compare series only, since a plant run carries no X2 |
 | 7 | The tolerances | CRITERIA.md §3: v2's C2 form, with its rounding from engine constants filed by a dated route with ceilings whose reasons are itemized (the lead's first lesson); p = 3 for amounts and counters at every place, 2 for labels, and 3 for the one-way counters by the constants' note (2 where no note settles it); D271's window [p − 0.5, 3.5], C3 reported for route 2 and the stage sums; the membership bound at the engine's declared share domain, κ_M = 128, with the expected value (N_ℓ + 1)/2 reported beside it; one retry at 1, 0.5 and 0.25 s, which re-makes the support runs, the restart included |
 | 8 | Route 2's host forms | One general form (LAWS.md §9): the summed gross rate, k = 0, the export with its return, removal at a replacement (after the readout at t_e), and per generation from its own counter; its grid error by the even-index outputs; route 2's own step estimate from the rungs; and its structural zero on the counter's increments |
-| 9 | The plants | CRITERIA.md §6: fifteen, each with its mechanism, kind, must-catch run and named check; one-step scoring at the honest first triple's τ at h, never the retry's, and only where the honest entry passes (R01); the 10× sizing at stated expectations (route 2's from its own grid error) and at the constants' ceilings; bit-for-bit negative controls, over series, for the label-only patches; a plant smoke on invented worlds (the lead's third lesson); a plant the engine refuses, or whose honest run is refused, is unscorable |
+| 9 | The plants | CRITERIA.md §6: fifteen, each with its mechanism, kind, must-catch run and named check; one-step scoring at the honest first triple's τ at h, never the retry's, and only where the honest entry passes (R01); the 10× sizing at stated expectations (route 2's from its own grid error) and at the constants' ceilings; bit-for-bit negative controls, over series, for the label-only patches; a plant smoke on invented worlds (the lead's third lesson); a plant the engine refuses, or whose honest run is refused, is unscorable, and so is one with no honest-passing entry (N01, which governs FR-47's rule) |
 | 10 | The verdict | One verdict that passes only when (a), (c) and (d) pass, each reported, and (d)'s three sub-controls judged and reported apart (the lead's rulings Q7 (a), Q8 (a)) |
 | 11 | X2 | §7: on every honest run at 2 × 10⁻³, none on plants (D417), checked on both sides; an honest run X2 stops fails |
 | 12 | TABLE | `TABLE.md`: run names from `inputs.json`, one entry shape, `inputs` read back from the parsed definition by a registered echo schema per role with its integer-typed keys, each role's series, the number format, the refusal kinds, and the format sample registered by hash in a dated note before the judge's tag |
@@ -320,7 +325,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B10, the derived labels | Eleven per row, SPEC.md §2's names and order; MAX_LABELS 64 | None |
 | B11, the engine constants | Derived from the code: κ_A 4, κ_L 5, κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it), κ_I 8, FLOOR 10⁻²² fmol, κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check |
 | B12, the layout | Cells reaching only the node are refused, and the node as gauge is refused at a replacement; a held bath behind zero-permeability patches binds | A held bath `bath_0` in A (a patch from each cell) and in C |
-| B13, X2 and storage | X2 completes on C's and D's shapes at every step; A's shape needs about 2.6 GiB of trace storage at h and 5.2 GiB at 0.25 s | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
+| B13, X2 and storage | X2 completes on C's and D's shapes at every step; on an invented world of A's shape, the trace's admission estimate is about 2.6 GiB at h and 5.2 GiB at 0.25 s (illustrative; §9) | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
 | B14, D's compositions | Compile and run at every step; R_s's re-synthesised class exactly 0 | None |
 | B15, a rate-0 route | Bit for bit no route, in 105 fields with the labels; its counter and heat +0.0 | E4 stands |
 | B16, the IDs | Every one parses in today's spelling | None |
@@ -330,7 +335,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | R02, `Pa1` and R_s | A release takes its chain's own source label into either fate row; the label in force applies only to re-synthesis and supplied rows | Stated in LAWS.md §4, CRITERIA.md §6.1 and SPEC.md §10 |
 | R03, the twin | No label owner, no producers or windows anywhere, no label arrivals; each release keeps its `label` field | The twin's echo: `labels` null, no `windows`, `label_at` `"release"` |
 | R05, a held bath | The label state keeps a column there that never moves | The labels C0 requires are at cells and finite nodes; a bath is exempt |
-| R06, the trace cap | Checked once at admission against the run's estimate; exact minima at the retry's step on the registered layouts | One cap per family covering the retry from the start; A in scopes of at least 8 GB |
+| R06, the trace cap (corrected in the fourth round) | Checked once at admission against the estimate for the whole grid from t = 0, 8·[W·(S + 1 + N_out) + 4(S + 1)] + 80(S + 1) bytes; the estimate bounds no process's memory; the builder's figures are from invented worlds at the registered timing | One cap per family, at least the estimate at the retry's 0.25 s on the final registered definition, recorded with its W; A in scopes of at least 8 GB, on measured peaks |
 
 **What still rests on a later check:** the constants' note on the non-builder reviewer's confirmation against
 `src/` before the judge's tag, and every band on the step and plant smokes before the registration tag.
@@ -402,7 +407,16 @@ constants note. Nothing else of the auditor's or the builder's folders was opene
 
 **For its second round,** read as text: the lead's relay of the auditor's second round at 65aec194
 (`AUDITOR-ROUND2-RELAY.md`, its registered-world figures withheld); the builder's revised answers and
-constants draft of 14:31; and the builder's answers to R02, R03, R05 and R06 as the lead relayed them.
+constants draft of 14:31; and an early copy of the builder's answers to R02, R03, R05 and R06, whose R06
+statements the builder later corrected (the fourth round).
+
+**For its third and fourth rounds,** read as text: the lead's relays (`AUDITOR-ROUND3-RELAY.md`,
+`AUDITOR-ROUND4-RELAY.md`), and nothing of the builder's. From the fourth round on, engine facts come only
+from the lead's relays. The fourth round's checks ran pinned to CPU 29 in the scope, in the author's
+`scratch/round4/checks.py` (sha256 bdba9937e59041a665f53e426899909351d125e483b9883e3f700a78ce41b50d): the relayed trace
+estimate, evaluated at `inputs.json`'s registered timing with the relayed W, reproduces each relayed figure
+to the byte, and the cross-references and self-test numbering hold; `spec_tables_check.py`, re-run, finds
+no fault. As in earlier rounds, a few JSON reads and arithmetic one-liners ran unpinned.
 
 **The advisor** was consulted before the text was written and before the first handback.
 

@@ -169,15 +169,16 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
 - **κ_M = 128 is a code fact:** the engine's declared share domain, `SHARE_ULPS`, the share-sum check
   |fl(Σ_ℓ s_ℓ) − 1| ≤ 128 ε that the engine applies at every step (the builder's B11; the lead's ruling on
   F07, which replaces N_ℓ/2). A bound below that domain could fail a run the engine itself accepts.
+- The check reads the shares' sum as the engine rounds it, and that rounding adds at most (N_ℓ − 1) ε/2
+  (the audit's fourth round, item 6): the true sum can depart from 1 by up to (κ_M + (N_ℓ − 1)/2) ε.
 - Each label in the table is fl(n s_ℓ), one rounding of at most ε/2 of n s_ℓ: at most ε/2 of n in all.
 - The judge sums the N_ℓ labels in binary64, left to right, in the order SPEC.md lists them (`resyn`,
-  `pool0`, then each producer's labels in SPEC.md's order), which adds at most (N_ℓ − 1) ε/2 of the running
-  sums, each at most n (1 + κ_M ε): under N_ℓ ε/2 of n.
-- So the residual is at most (κ_M + N_ℓ/2 + 1/2) ε n, and the bound (κ_M + N_ℓ + 1) ε n holds it with room:
-  (129 + N_ℓ) ε n, 140 ε n in A and 133 ε n in C and D.
-- **This bound is wider** than the registered κ_M ε n it replaced (the audit's F07), by the products' and the
-  judge's sum's roundings and by the engine's whole declared domain, so that no state the engine accepts
-  fails it.
+  `pool0`, then each producer's labels in SPEC.md's order), which adds at most (N_ℓ − 1) ε/2 of n.
+- So the worst residual is about (κ_M + N_ℓ − 1/2) ε n, to first order in ε, and the bound
+  (κ_M + N_ℓ + 1) ε n holds it with 1.5 ε n of room: (129 + N_ℓ) ε n, 140 ε n in A and 133 ε n in C and D.
+- **This bound is wider** than the registered κ_M ε n it replaced (the audit's F07), by the check's, the
+  products' and the judge's sum's roundings and by the engine's whole declared domain, so that no state the
+  engine accepts fails it.
 - **Reported beside the verdict, not judged:** each residual against the derivation's expected bound,
   ((N_ℓ + 1)/2 + N_ℓ + 1) ε n, 18 ε n in A and 7.5 ε n in C and D, from the share update's arithmetic:
   (N_ℓ + 1) u per update with the reciprocal (§7's note keeps (N_ℓ + 1)/2 as that expectation; the lead's
@@ -224,16 +225,25 @@ TABLE.md §5 gives the kinds.
   `max_trace_bytes` or the windows path, are one per family: every execution key but the step is the same
   across a family's honest runs and its plants (whose one allowed difference is `energy_check`), and
   recorded in `definition` (the builder's reading in B13, confirmed here).
-- **The trace cap covers every rung from the start** (the lead's ruling on R06). The engine checks it once,
-  at admission, against the trace's estimate for the run's step count (the builder's R06). So a family's
-  one `max_trace_bytes` is at least its estimate at the retry's 0.25 s, which the builder recomputes with
-  the engine's own two functions on the final registered definition. On the registered layouts the exact
-  minima are 5,589,095,792 bytes in A, 948,565,680 in C and 636,243,952 in D; a round value with margin,
-  such as 6 GiB (6,442,450,944 bytes) in A, covers A in either bath layout. A cap set for h alone would
-  make the retry's runs departing executions, refused.
+- **The trace cap covers the whole grid from the start** (the lead's ruling on R06, as corrected in the
+  fourth round). The engine checks it once, at admission, against its estimate for the whole grid from
+  t = 0: 8·[W·(S + 1 + N_out) + 4(S + 1)] + 80(S + 1) bytes, with W the definition's working size, S the
+  step count and N_out the output count. So a family's one `max_trace_bytes` is at least that estimate at
+  the retry's 0.25 s, **computed on the final registered definition before the registration tag, and
+  recorded with its W.** A restart's part 2, A's reordered run and every retry need the family's full
+  figure, and one key per family covers them all. A cap set for h alone would make the retry's runs
+  departing executions, refused.
+  - **Illustrative figures only,** from the builder's invented worlds at the registered timing, which hold
+    for a registered definition only where its W is the same: A 5,589,095,792 bytes (W = 14,480, its bath
+    layout; 6 GiB, 6,442,450,944 bytes, covers A in either bath layout); C 948,565,680 (W = 2,708, a gauge
+    layout) or 1,111,661,808 (W = 3,176, B12's bath layout, the kind SPEC.md §3 registers); D 636,243,952
+    (W = 2,040).
 - **Family A's runs, the retry's included, run in a memory scope of at least 8 GB** (the lead's ruling on
-  R06). The admission estimate is conservative: an invented A world at A's registered timing, under the
-  covering cap with X2 on, peaked at 2.66 GiB at h and 2.99 GiB at 0.25 s (the builder's R06).
+  R06). The admission estimate is the engine's check of the trace cap, not a bound on a process's memory:
+  on the builder's invented A world, the peak at h, 2,857,062,400 bytes (2.66 GiB), was above its estimate
+  of 2,806,247,792, and the peak at 0.25 s, 3,212,124,160 (2.99 GiB), was 57 % of its estimate. The scope
+  rests on those measured peaks: that world, at A's registered timing, under the covering cap with X2 on,
+  completed inside `MemoryMax=8G` at both steps.
 - No refused run is repeated at another step, and a refused run takes no retry.
 
 ## 4. Verdicts
@@ -396,12 +406,21 @@ unscorable: its patch did more than its registered change.
   is then neither caught nor "not caught", and its control is at best inconclusive: the cause is the honest
   first triple's inconclusive estimate, not the plant. **This softens a fail:** such a plant no longer
   fails its control as "not caught".
+  - **N01 governs FR-47's rule** (the lead's ruling in the fourth round): where a plant has no
+    honest-passing entry and also an honest τ_h above its planted distance, it is unscorable, since that
+    τ_h comes from an untrusted estimate. **This softens a fail** in that case, against a reading that
+    applied FR-47's rule first.
+  - **A known limit:** the trigger is all or nothing. A plant whose effect lies only at honest-inconclusive
+    entries, while other entries of its named readouts pass, stays "not caught": for example `Pa1`, whose
+    effect starts at t_e, if the honest first triple is inconclusive only after the event; a must-catch
+    plant's control then fails. Closing the limit exactly would need per-entry planted distances, which
+    SPEC.md §10 does not publish (the audit's fourth round).
 - **A plant run that the engine refuses,** by its books, its checks or its domain, is **unscorable:**
   neither caught nor "not caught", and FR-38 v3 is then at best inconclusive. It never counts as caught by
   the refusal (the third lesson the lead carried over; D414). The plant smoke (§9) exists to prevent it.
 - **A plant run with an energy check** is unscorable.
 - **If an honest tolerance exceeds a must-catch plant's distance** after the runs, that plant is not caught,
-  and its control fails (FR-47's rule).
+  and its control fails (FR-47's rule), unless N01 above makes it unscorable.
 - An unscorable plant leaves its control at best inconclusive, and never fails it by itself.
 
 ### 6.4 Sizing, before the registration tag
@@ -500,7 +519,7 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
     execution is refused with its fail standing.
 11. **Plants:** a plant run with an energy check, a definition differing beyond its change, a refused plant
     run, a refused honest run and a failed negative control are each unscorable; a planted distance below
-    the honest tolerance is not caught; a C0-named missing series catches `Pd2`; a plant whose honest entry
+    the honest tolerance, at a plant with an honest-passing entry, is not caught; a C0-named missing series catches `Pd2`; a plant whose honest entry
     owed a retry is scored with the first triple's τ at h; **a plant identical to its honest run is not
     caught, also at an entry where the honest entry is itself over τ_h with its order outside the window
     (R01)**; `Pa2`'s E3 catch fires on one label beyond ρ_R; `Pa5` with equal series and differing `checks`
@@ -520,6 +539,10 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
     unregistered run name caps its family at "at best inconclusive" (R08); and a plant whose every named
     readout is honest-inconclusive at h is unscorable, its control at best inconclusive, never "not caught"
     (N01).
+15. **The audit's fourth round, N01's boundary:** a plant with exactly one honest-passing entry, not caught
+    there, is "not caught", whatever it does at its honest-inconclusive entries, and a must-catch plant's
+    control then fails; and a plant with no honest-passing entry whose honest τ_h exceeds its planted
+    distance is unscorable, N01 governing FR-47's rule.
 
 ## 9. The first-run rule, the smokes and the rehearsal
 

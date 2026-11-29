@@ -61,7 +61,7 @@ silent change.
 | `CRITERIA.md` | The criteria, bands, engine constants, plants and verdicts, fixed before any reference exists |
 | `TABLE.md` | The engine export contract: the table that the builder's exporter writes and the judge's reader parses |
 | `ENGINE-CONSTANTS-2026-11-29.json` | The engine constants of CRITERIA.md §7, filed from the builder's derivation from the code, for the non-builder reviewer's confirmation before the judge's tag |
-| `CHANGES-2026-11-29.md` | The dated round of 29 November: the spec audit's findings and the builder's answers, folded in before the criteria tag, each change with its reason |
+| `CHANGES-2026-11-29.md` | The dated rounds of 29 November, in four sections: the spec audit's findings and the builder's answers, folded in before the criteria tag, each change with its reason |
 
 ## Where your work goes
 
