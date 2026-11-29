@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-27 UTC.
+Last updated: 2026-11-29 UTC.
 
 This is the source of current implementation status. Milestone definitions live
 in [Roadmap](docs/ROADMAP.md), scientific updates in
@@ -8,6 +8,16 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 [Decisions](docs/DECISIONS.md). The complete status history up to 8 November
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
+
+## 29 November 2026 (night)
+
+- **Liquid routing (FR-54, FR-57) is registered** (004c008d, tag `liquid-routing-registered-2026-11-29`; strings note
+  7da377de). **FR-54 passes** its judged run; FR-57's phase-1 lines pass, its arm 6 waits for phase 2 (D434). Engine
+  15790e80, tooling 307d2f97.
+- **FR-39 Phase B landing 1** accepted by A1 (1,536 vesicles) and landed at cccd3ccf; landing 2 built, its amendment 5
+  and A2 pending the user's tolerance choice (D433, D434).
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a), FR-66 (e7252d96), a tier-3 readers fix
+  (8a7ccb82). FR-61/62's protocol in its fourth dated round (D434).
 
 ## Open FR and core work (25 November 2026, morning)
 

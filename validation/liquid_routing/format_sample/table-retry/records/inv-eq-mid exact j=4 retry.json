@@ -1,0 +1,470 @@
+{
+ "arm": 23,
+ "entry": {
+  "checks": {
+   "device_checks": [
+    "domain",
+    "local",
+    "outside",
+    "total",
+    "charge",
+    "electrode",
+    "global_charge",
+    "energy",
+    "reservoir_work",
+    "electrode_work",
+    "metabolic_work",
+    "dissipation"
+   ],
+   "diagnostics": {
+    "max_balance_error_fmol": -601.0759275888016,
+    "max_capacitor_charge_error_C": -437.1895878463156,
+    "max_electrode_charge_error_C": -498.9774783092446,
+    "max_electrode_work_error_pJ": 478.69581606416114,
+    "max_energy_balance_error_pJ": 920.1774842109503,
+    "max_energy_balance_relative": 355.9936036376348,
+    "max_extracellular_balance_error_fmol": -782.8775632278825,
+    "max_global_balance_error_fmol": -762.522129438574,
+    "max_global_charge_bound_ratio": 109.86404457128697,
+    "max_global_charge_error_C": 427.2866211524763,
+    "max_metabolic_work_error_pJ": -943.1287466342468,
+    "max_reservoir_work_error_pJ": -837.8896401879174
+   },
+   "failed": null,
+   "ledgers_at_end": {
+    "charge": [
+     -322.6211788165306,
+     -724.5926114287486,
+     -438.69708624904695,
+     -444.7598861357285
+    ],
+    "electrode": [
+     751.2221280328779,
+     -793.602217814466,
+     -974.1218419517246
+    ],
+    "electrode_work": [
+     -210.9764281681422,
+     -67.87811610442111,
+     330.8073530270501
+    ],
+    "energy": 520.193099680585,
+    "global_charge": 168.83509553809745,
+    "local": [
+     [
+      -452.20062422018043
+     ],
+     [
+      101.52505108183982
+     ],
+     [
+      -781.9184839107467
+     ],
+     [
+      -403.73817247842294
+     ]
+    ],
+    "metabolic_work": [
+     -834.6980096192449,
+     -93.1131332330832,
+     252.05725493972068,
+     521.5142871532876,
+     144.95297241289018,
+     935.6940968790248
+    ],
+    "outside": [
+     [
+      354.66523757396476,
+      108.36261224360646,
+      -808.2133924470427
+     ],
+     [
+      -30.47324638674411,
+      104.62114775919304,
+      -786.8910978091075
+     ],
+     [
+      125.05452038460021,
+      -377.0907070407293,
+      -245.44482126711296
+     ],
+     [
+      -481.87542568900994,
+      -693.9508960709861,
+      -198.42763374505444
+     ]
+    ],
+    "reservoir_work": [
+     -784.5530764842023,
+     -292.80369275122575,
+     217.6560438162678
+    ],
+    "total": [
+     -897.508804287379,
+     -624.3339205601785,
+     200.48646759807593,
+     -216.9724692671275
+    ]
+   }
+  },
+  "definition": {
+   "execution": {
+    "backend": "cpu",
+    "capacity": 643,
+    "channel_capacity": -164,
+    "dt": -544.8895489548981,
+    "edge_capacity": -282,
+    "extracellular_capacity": -6,
+    "face_capacity": 11,
+    "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    "jit": true,
+    "material_balance_atol_fmol": {
+     "Cl": -126.77948207106317,
+     "K": -681.428303748063,
+     "Na": 148.8113345477891,
+     "T": 450.3369746947799
+    },
+    "max_steps": -534,
+    "max_trace_bytes": -31,
+    "membrane_capacity": -456,
+    "precision": "float64",
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "experiment": {
+    "calcium_pump_controls": [],
+    "channel_controls": [],
+    "end_time": 234.95404310171216,
+    "junction_controls": [],
+    "membrane_controls": [
+     {
+      "membrane_id": "wall_cell_0",
+      "schedule": [
+       {
+        "availability": 889.4417646884933,
+        "time": 604.3659014478944
+       }
+      ]
+     },
+     {
+      "membrane_id": "contact_1",
+      "schedule": [
+       {
+        "availability": -208.33051411596205,
+        "time": 936.4794347383752
+       }
+      ]
+     },
+     {
+      "membrane_id": "contact_2",
+      "schedule": [
+       {
+        "availability": -154.11989533777137,
+        "time": -229.01393115376595
+       }
+      ]
+     }
+    ],
+    "observation_times": [
+     -447.29852984425554,
+     -804.932131631432
+    ],
+    "pump_controls": []
+   },
+   "model": {
+    "cells": [
+     {
+      "fixed_charge_equivalent_fmol": 824.7660634984479,
+      "id": "cell_0",
+      "initial_amount_fmol": {
+       "Cl": 169.79676553954437,
+       "K": -794.5914304534971,
+       "Na": -478.251580308107,
+       "T": 578.2720175768661
+      },
+      "initial_charge_C": 389.0595267595327,
+      "volume_pL": 187.54760425973973
+     }
+    ],
+    "channels": [],
+    "closure": {
+     "gauge_reference": null,
+     "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+    },
+    "extracellular": [
+     {
+      "boundary_potential_V": 586.5468188191983,
+      "fixed_charge_equivalent_fmol": -758.3810745554018,
+      "id": "bath",
+      "initial_amount_fmol": {
+       "Cl": -846.2838187063786,
+       "K": -879.8672641047388,
+       "Na": -189.0776617546244,
+       "T": -984.7022684124972
+      },
+      "initial_charge_C": 873.8813839611007,
+      "reservoir": true,
+      "volume_pL": 522.610275722886
+     },
+     {
+      "boundary_potential_V": 563.8265568240292,
+      "fixed_charge_equivalent_fmol": 953.065337733168,
+      "id": "1",
+      "initial_amount_fmol": {
+       "Cl": 639.1992251848451,
+       "K": 767.8432346796849,
+       "Na": -116.80499324135451,
+       "T": 415.43442382723947
+      },
+      "initial_charge_C": -971.1697127760727,
+      "reservoir": false,
+      "volume_pL": 690.578434653906
+     },
+     {
+      "boundary_potential_V": 153.71627492007792,
+      "fixed_charge_equivalent_fmol": 467.6047134714672,
+      "id": "2",
+      "initial_amount_fmol": {
+       "Cl": -793.0186125050215,
+       "K": -765.616469110679,
+       "Na": -882.6647503269331,
+       "T": -74.73728485017
+      },
+      "initial_charge_C": 366.7831903843846,
+      "reservoir": false,
+      "volume_pL": -169.68895508056096
+     }
+    ],
+    "faces": [
+     {
+      "area_m2": -613.0450985655644,
+      "diffusivity_m2_per_s": {
+       "Cl": -961.8416556007985,
+       "K": 661.8139246085443,
+       "Na": 840.1866388082897,
+       "T": -656.8400200334506
+      },
+      "id": "face_1_2",
+      "law": "cells.route.logmean_electrodiffusion@1",
+      "length_m": 637.8047764173878,
+      "receiver": "2",
+      "sender": "1"
+     }
+    ],
+    "heat_bookings": {
+     "faces": "cells.heat.exact_free_energy_heat@1"
+    },
+    "id": "cells.model.resolved_pump_composite@1",
+    "inner_model": "cells.model.resolved_pump_tissue@3",
+    "junctions": [],
+    "membranes": [
+     {
+      "area_m2": 122.51972499469343,
+      "calcium_pump": null,
+      "capacitance_F": 404.2492462074374,
+      "id": "wall_cell_0",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "bath",
+      "permeability_m_per_s": {
+       "Cl": 289.8446890612356,
+       "K": -189.39178522840155,
+       "Na": -820.9222279836099,
+       "T": 187.9727858706483
+      },
+      "pump": null
+     },
+     {
+      "area_m2": 19.096895436286104,
+      "calcium_pump": null,
+      "capacitance_F": -663.7889655019758,
+      "id": "contact_1",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "1",
+      "permeability_m_per_s": {
+       "Cl": 727.9216731436541,
+       "K": -160.4477592072933,
+       "Na": -924.6584840956106,
+       "T": -669.1028776050492
+      },
+      "pump": null
+     },
+     {
+      "area_m2": -693.8244044694511,
+      "calcium_pump": null,
+      "capacitance_F": 701.4740915638461,
+      "id": "contact_2",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "2",
+      "permeability_m_per_s": {
+       "Cl": -323.7941252945367,
+       "K": 441.9412338639702,
+       "Na": -226.56906286473918,
+       "T": -538.2502367005914
+      },
+      "pump": null
+     }
+    ],
+    "operators": [],
+    "species": [
+     {
+      "id": "Na",
+      "valence": 684
+     },
+     {
+      "id": "K",
+      "valence": 182
+     },
+     {
+      "id": "Cl",
+      "valence": 723
+     },
+     {
+      "id": "T",
+      "valence": 405
+     }
+    ],
+    "temperature_K": 536.447445232141
+   },
+   "schema_version": -857
+  },
+  "digests": {},
+  "events": [],
+  "heat": "exact",
+  "heat_id": "cells.heat.exact_free_energy_heat@1",
+  "host_patch": null,
+  "inputs": {
+   "collectors": [],
+   "end_s": 597.4387440142023,
+   "events": [],
+   "faces_pL_per_s": [
+    [
+     "1",
+     "2",
+     {
+      "T": -87.8010200524252
+     }
+    ]
+   ],
+   "inlets_mM": {},
+   "labels": null,
+   "links_pL_per_s": [],
+   "sites": null,
+   "start_fmol": {
+    "T": {
+     "1": -789.2618683778473,
+     "2": 130.7169778395271
+    }
+   },
+   "step_s": -162.06250532035892,
+   "temperature_K": -943.5237327863455,
+   "volumes_pL": {
+    "1": -452.9916938348215,
+    "2": 375.8983847474419
+   }
+  },
+  "largest_ion_change_fmol": 241.11735399119834,
+  "operators": [],
+  "refusal": null,
+  "restart": null,
+  "series": {
+   "H_face": [
+    954.8021647237058,
+    994.4252351695332
+   ],
+   "n_T_1": [
+    -841.9043501547402,
+    427.732138846432
+   ],
+   "n_T_2": [
+    590.7973203755091,
+    335.08812246960633
+   ],
+   "transfer_T": [
+    383.57343205463076,
+    -83.95188904991608
+   ]
+  },
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "source": {
+   "blas_threads": 53,
+   "checkout_dirty": false,
+   "engine_revision": "239b6eb70a0ab1ec3665b73618f1c9cfca28c99b",
+   "jax": "0.11.1",
+   "machine": "x86_64",
+   "numpy": "2.5.3",
+   "python": "3.13.5",
+   "scipy": "1.18.1",
+   "snapshot": "/mnt/workspaces/Cells/lr-tooling-20261129/snap-land-239b6eb7",
+   "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "status": "completed",
+  "step_s": 663.5243108030238,
+  "steps": -202,
+  "t": [
+   -235.07632282609075,
+   -442.23470423737035
+  ],
+  "variant": null,
+  "world": "inv-eq-mid"
+ },
+ "extra": {
+  "runtime": {
+   "cpu_affinity": [
+    153
+   ],
+   "jax_enable_x64": true,
+   "jax_platforms": "cpu",
+   "jaxlib": "0.11.1"
+  },
+  "seconds": 856.5817546391213
+ },
+ "job": {
+  "arm": 595,
+  "block": {
+   "collectors": [],
+   "end_s": "one step",
+   "events": [],
+   "faces_pL_per_s": [
+    [
+     "1",
+     "2",
+     {
+      "T": 36.35550210708493
+     }
+    ]
+   ],
+   "inlets_mM": {},
+   "labels": null,
+   "links_pL_per_s": [],
+   "outputs_s": "one step",
+   "sites": null,
+   "start_fmol": {
+    "T": {
+     "1": 111.84817679014395,
+     "2": 466.40702201075646
+    }
+   },
+   "temperature_K": -811.578477761579,
+   "volumes_pL": {
+    "1": 492.98305786802075,
+    "2": -873.711165892727
+   }
+  },
+  "definition": null,
+  "expects": null,
+  "heat": "exact",
+  "judged": false,
+  "kind": "liquid-routing job, version 1",
+  "pair": null,
+  "role": "judged",
+  "run": "inv-eq-mid exact j=4 retry",
+  "step_s": -76.58466762612579,
+  "time_limit_step": null,
+  "variant": null,
+  "world": "inv-eq-mid"
+ },
+ "kind": "liquid-routing engine run record, version 1",
+ "run": "inv-eq-mid exact j=4 retry"
+}

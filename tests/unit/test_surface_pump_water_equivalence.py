@@ -22,7 +22,7 @@ import pytest
 
 from cells.definitions.specs import parse_spec
 from cells.execution.batch import BatchSpec, WorldSpec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.execution.vector_windows import run_vector_windowed
 from cells.execution.windows import WindowPolicy
@@ -158,7 +158,7 @@ def host_message(model, history, spec, steps):
     try:
         model.check_values(history, spec, steps=steps)
     except NumericalError as error:
-        return str(error)
+        return message_head(str(error))  # FR-54, item 2: each model's numbers follow its bounds.
     return None
 
 

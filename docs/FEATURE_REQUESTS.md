@@ -66,8 +66,8 @@ and a general feature, never one built for one study (D144).
 | [FR-58](#fr-58--a-label-on-an-exchangeable-group-carried-through-reversible-conversions) | A label on an exchangeable group, carried through reversible conversions | Normal (logged by the user, 24 November 2026; D365) | **Logged:** labels follow species rows; nothing names the group that crosses | A design note, after FR-50 and FR-44 |
 | [FR-59](#fr-59--reversible-transport-into-an-initially-empty-finite-ion-pool) | Reversible transport into an initially empty finite ion pool | Normal (logged by the user, 24 November 2026; D365) | **Logged:** positive-domain laws; species kept positive by a declared trace | A design note: a boundary-capable path, refined in step |
 | [FR-60](#fr-60--work-at-a-scheduled-change-of-a-states-energy) | Work at a scheduled change of a state's energy | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no level change books its work | A design note: exact events, an ensemble spread class |
-| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no torque ledger (MODULE_SYSTEM §7 rule (a)) | One design note with FR-62 |
-| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Logged:** cycles book ions, not angle or load work | One design note with FR-61 |
+| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Designed** (29 November; D430): note `ROTARY_LOAD_DESIGN.md` landed; protocol in drafting | One design note with FR-62 |
+| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Designed** (29 November; D430): protocol in drafting; two parts waiting (Q4, Q6) | One design note with FR-61 |
 | [FR-63](#fr-63--a-ph-dependent-kv15-activation) | A pH-dependent Kv1.5 activation, re-formed as a declared pH shift on its population (FR-64, D356) | Normal (logged by the user, 24 November 2026; D353) | **Calibration report landed** 27 November 2026 at 03d96f54 (D420): each preparation's shift per pH unit with its sources (−23.4, −19.2 and −7.8 mV), its FR-64 declaration and window. No registered comparison now (D419's rule) | None open: the calibration report is its check, and the Kv1.5 control-midpoint gap is an indication (D423). It reopens if a study with a printed fit form, error type and n appears |
 | [FR-64](#fr-64--a-declared-voltage-shift-on-a-channel-population) | A declared voltage shift on a channel population: an ion's reversal or a sourced shift per pH unit, read by its gates or its block | Normal (logged by the user, 24 November 2026; D356, D361) | **Landed** 27 November 2026 at ff5c5fdc (tag `fr64-landed-2026-11-27`, D418), its D148 round passing 9 of 9: one optional key on a channel population, whose gates and block read V − ΔV, ΔV an ion's reversal or a sourced shift per pH unit. FR-51's block `reference` key moved into it with no alias | FR-63's calibration report (D399) |
 | [FR-65](#fr-65--turnover-beside-a-changing-volume) | Turnover beside a changing volume: reading the current volume and masks beside water, partition or insertion | **High** (logged by the user, 24 November 2026, as part of FR-43; D365) | **Landed** 26 November 2026 at ae349721 (tag `fr65-landed-2026-11-26`, D398): turnover reads the current volume and its masks beside water, partition and insertion, with a lumen at nodes turnover does not read (D375). Exactly the note's 19 of 5,559 sequences newly parse; replacement@2, which gives no hook, is refused beside turnover by the volume rule | **The coupling step landed** 27 November 2026 at 00cfbda1 (tag `fr65-coupling-landed-2026-11-27`, D407): both coupling versions read the current cell volume beside water, so A1 in a swelling cell is admitted; 32 sequences newly admitted, none lost |
@@ -2759,6 +2759,10 @@ and the user.
 
 **Status (24 November):** logged. A design note comes first.
 
+**Status (29 November):** designed. The design note of record, `docs/ROTARY_LOAD_DESIGN.md`, landed on 29 November
+(tag `fr61-62-note-landed-2026-11-29`). The lead ruled its questions under the user's delegation (D430, item 3). Arms 1
+and 2 go to a non-builder's independent acceptance with plants; the registered protocol for arms 3 to 6 is in drafting.
+
 ## FR-62 — Ion transfer coupled to a rotary step
 
 **Logged 24 November 2026 by the user; priority normal (the user, D365).**
@@ -2812,6 +2816,14 @@ exchanged with an external load, and the electrochemical free energy drawn from 
 - It shares one design note with FR-61, and so reopens MODULE_SYSTEM §7 rule (a).
 
 **Status (24 November):** logged. A design note comes first.
+
+**Status (29 November):** designed, with the same note and protocol as FR-61 (D430, item 3). Two parts of the
+request are deferred and **waiting**:
+- **The finite-reservoir version** (the design note's Q4, ruled (a)): ion inventories and the capacitor's charge
+  changed at each exact event. The engine runs the mean flux, and the exact-event register is the discrete check.
+  It waits for a capacitor term in the exact-event family (Q4 (b)) or a charged exact-event operator (Q4 (c)).
+- **The calibration-range readout** (Q6, ruled (a)): it waits for the first rate law that reads a measured force
+  table, and is built with that law's request.
 
 ## FR-63 — A pH-dependent Kv1.5 activation
 
