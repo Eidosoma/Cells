@@ -634,7 +634,8 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
             *inputs["families"][run_["family"]].get("zero_rate_route", {}),
             *inputs["families"][run_["family"]]["outside_degradations"],
         ]
-        series = readout.readouts(spec, result, loss_order=loss)
+        origin = readout.origin_row(spec) if part == "part 2" else None  # Its t = 0 row.
+        series = readout.readouts(spec, result, loss_order=loss, origin=origin)
         t = [float(x) for x in np.asarray(result.observations.times)]
         for k, v in series.items():
             v = np.asarray(v, dtype=float)
