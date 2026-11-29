@@ -354,9 +354,10 @@ horizon; CRITERIA.md §9), with every number replaced by a meaningless one of th
 (`fr38_v3/format_sample.py`). Nothing here is a value of any world, and no number, list
 length, order of keys or entries, or equality between numbers may be taken from it (TABLE.md §6).
 
-**Made at:** its records ran at `{records}`, each from a clean checkout (`source.checkout_dirty`
-false in every entry; `source.snapshot` empty, since no frozen snapshot was made), and it was
-assembled at `{head}`.
+**Made at:** its records ran at `{records}`, from a clean git worktree, not a frozen snapshot:
+`source.checkout_dirty` is false in every entry, and `source.snapshot` is empty by design. TABLE.md
+§6 asks no snapshot of the sample; the registered runs come from a frozen snapshot, and the lead
+regenerates the sample from one at the registration tag. {cache} It was assembled at `{head}`.
 
 ## Files
 """
@@ -408,9 +409,16 @@ the names they hold. Each family's series names are listed after its entries.
 """
 
 
-def readme(out, sums, found, n_forbidden, head, records):
+CACHE = {
+    True: "Its runs used the development compilation cache (`scripts/run_detached.sh --jax-cache`),"
+    " which changes no result.",
+    False: "Its runs were cold, with no compilation cache.",
+}
+
+
+def readme(out, sums, found, n_forbidden, head, records, cache=False):
     """README.md beside the tables (module docstring; TABLE.md §6)."""
-    lines = HEAD.format(head=head, records=records).split("\n")
+    lines = HEAD.format(head=head, records=records, cache=CACHE[bool(cache)]).split("\n")
     lines += [f"- `{k}` (sha256 `{v}`)" for k, v in sorted(sums.items())]
     lines += HOLDS.split("\n")
     for retry in (False, True):
@@ -467,7 +475,7 @@ def _revisions(work):
     return sorted(str(r) for r in revisions), clean
 
 
-def assemble(inputs_path, registered, work, out, spec):
+def assemble(inputs_path, registered, work, out, spec, cache=False):
     """The sample into OUT from WORK's records. It deletes nothing: WORK's tables and OUT must
     not exist yet. A written file that holds a home-folder path is refused."""
     work, out = Path(work), Path(out)
@@ -488,7 +496,7 @@ def assemble(inputs_path, registered, work, out, spec):
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=worlds.ROOT, check=True
     ).stdout.strip()
-    sums["README.md"] = readme(out, sums, present, len(forbidden), head, revisions[0])
+    sums["README.md"] = readme(out, sums, present, len(forbidden), head, revisions[0], cache)
     home = str(Path.home())
     held = [
         str(p.relative_to(out))
@@ -515,6 +523,7 @@ def main(argv=None):
     asm = sub.add_parser("assemble")
     for name in ("inputs", "registered", "work", "out", "spec"):
         asm.add_argument(f"--{name}", required=True)
+    asm.add_argument("--cache", action="store_true", help="the runs used the compilation cache")
     args = parser.parse_args(argv)
     if args.command == "short-inputs":
         print(short_inputs(args.invented, args.out))
@@ -523,7 +532,8 @@ def main(argv=None):
     else:
         print(
             json.dumps(
-                assemble(args.inputs, args.registered, args.work, args.out, args.spec), indent=1
+                assemble(args.inputs, args.registered, args.work, args.out, args.spec, args.cache),
+                indent=1,
             )
         )
     return 0
