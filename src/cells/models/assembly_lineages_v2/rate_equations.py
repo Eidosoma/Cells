@@ -933,10 +933,14 @@ class Problem:
         """Σ_s c_s,in (mol/L), on the host."""
         return permeating_lumen.concentration_M(np.asarray(n) @ self.lumen_mask, x, self.world)
 
+    def founder_volume_m3(self, n):
+        """V₀ = v₀·V_sph(A_ref) (m³) of a founder vesicle's whole-world counts n [P]."""
+        area_ref = self.q * float(np.asarray(n, dtype=np.float64) @ self.quanta) / 2.0
+        return permeating_lumen.founder_volume_m3(self.world, area_ref)
+
     def founder_volume(self, n):
         """x₀ = ρ0·V₀ of a founder vesicle's whole-world counts n [P], V₀ = v₀·V_sph(A_ref)."""
-        area_ref = self.q * float(np.asarray(n, dtype=np.float64) @ self.quanta) / 2.0
-        return self.rho0 * permeating_lumen.founder_volume_m3(self.world, area_ref)
+        return self.rho0 * self.founder_volume_m3(n)
 
     def view(self, n, forward):
         """The laws' View at real counts n with the common state m = n (consumed 0), and, with a
@@ -1542,17 +1546,20 @@ class Shape:
         if not self.population:
             y = np.concatenate((n, np.zeros(p.P), np.zeros(2)))
             if self.permeating:  # FR-39 Phase B: the founder's V₀ = v₀ V_sph(A_ref), as x₀
+                self.founder_m3 = [p.founder_volume_m3(n)]  # V₀ itself, A2's scale for V
                 y = np.concatenate((y, [p.founder_volume(n)], np.zeros(2)))
             return y, np.ones(1, dtype=bool)
         founders = world.population["founders"]
         slots = np.zeros((self.K, self.V))
         volumes = np.zeros(self.K)
+        self.founder_m3 = []
         for i, vesicle in enumerate(founders):
             full = np.zeros(p.P)
             full[: len(world.places)] = vesicle
             slots[i] = full[self.places]
             if self.permeating:
                 volumes[i] = p.founder_volume(n + full)
+                self.founder_m3.append(p.founder_volume_m3(n + full))
         alive = np.arange(self.K) < len(founders)
         y = np.concatenate((n, slots.reshape(-1), np.zeros(p.P), np.zeros(2)))
         if self.permeating:
@@ -2307,13 +2314,15 @@ class _Run:
         and the opening's own heat and work are booked with it, so ΔF cancels in the event's
         total."""
         before = self.world_f()
-        sigma = volume = None
+        sigma = volume = counts = None
         for s, n in self.shape.assemblies(self.y, self.alive):
             if s == slot:
                 sigma = float(self.p.tension(n)) if self.p.osmotic else None
                 if self.p.permeating:  # FR-39 Phase B: the elastic σ, and the volume released
                     sigma = self.slot_tension(slot, n)
                     volume = self.slot_volume(slot) / self.p.rho0
+                    # every place's count at the event, before the release (amendment 2, §A2.1)
+                    counts = np.asarray(n, dtype=np.float64)[: len(self.world.places)].tolist()
         returned, w = self.release(slot)
         self.alive = self.alive.copy()
         self.alive[slot] = False
@@ -2336,6 +2345,7 @@ class _Run:
         record |= {"returned": returned, "release_heat_kT": q, "release_reservoir_work_kT": w}
         if volume is not None:  # FR-39 Phase B: the lumen's water, back to the bath
             record["volume_released_m3"] = volume
+            record["counts"] = counts
         self.events.append(record)
         self.keys[slot] = -1
         self.drop_clock(slot)
@@ -2840,6 +2850,7 @@ def _volume_book(state):
     gap = np.abs((totals - totals[0]) - flows) / max(1.0, abs(totals[0]))
     return {
         "identity": "sum of the living V(t) + V released - sum of V(0) = the integral of J_w",
+        "founder_volume_m3": [float(v) for v in shape.founder_m3],  # each founder's V₀, exactly
         "initial_m3": float(totals[0] / p.rho0),
         "water_in_m3": float(flows[-1] / p.rho0),
         "released_m3": float(state.rows[-1][7]["volume_out"] / p.rho0),

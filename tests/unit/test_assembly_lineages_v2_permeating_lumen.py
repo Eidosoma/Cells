@@ -307,6 +307,11 @@ def test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released(swelli
     assert run.volume["closes"] and run.volume["largest_relative_gap"] <= 1e-12
     v0 = run.rows["volume_m3"][0, 0]
     assert run.volume["water_in_m3"] == pytest.approx(v_lysis - v0, rel=1e-9, abs=0.0)
+    # V₀ by its formula in the order written (amendment 1, §A1.5), recorded exactly (A2's scale
+    # for V, amendment 2, §A2.2); the start row's V is x₀/ρ0, within two roundings of it.
+    v0_exact = 1.0 * (Q * world["founder"]["L@membrane"] / 2.0) ** 1.5 / (6.0 * math.sqrt(math.pi))
+    assert run.volume["founder_volume_m3"] == [v0_exact]
+    assert abs(v0 / v0_exact - 1.0) <= 4 * 2.0**-52
     assert run.ledger["closes"] and run.moieties["closes"] and run.dissipation["holds"]
     assert np.all(np.diff(run.rows["water_heat_kT"]) >= 0.0)
     heat = run.rows["heat_kT"] - run.rows["continuous_heat_kT"]  # the events' heat
@@ -352,6 +357,20 @@ def test_the_pore_law_reads_the_elastic_tension_and_its_twin_s_steps(swelling):
     assert opening["rate_per_s"] == pytest.approx(math.exp(log_k), rel=1e-12, abs=0.0)
     assert (opening["work_kT"], opening["opening_heat_kT"], opening["delta_F_kT"]) == (
         pore_clock.opening_from_f(spec.model.world, area_ref, opening["sigma_N_per_m"]))
+    # The two-part booking (amendment 2, §A2.3) from the sheet's §5.1 directly: q_open = −ΔF_open,
+    # ΔF_open = σ_β/σ − ln(A_ref·n_s); the release's part closes the books (run.ledger, below).
+    sigma_beta = math.pi * GAMMA**2 / (KB * T_K)
+    n_s = (4.0 * math.pi * ETA * NU_A * math.exp(-E_A / (R_GAS * 298.15))
+           / (math.sqrt(math.pi) * GAMMA * KB**-0.5 * 298.15))  # fmt: skip
+    delta_f = sigma_beta / opening["sigma_N_per_m"] - math.log(area_ref * n_s)
+    assert opening["opening_heat_kT"] == pytest.approx(-delta_f, rel=1e-12, abs=1e-12)
+    assert opening["opening_heat_kT"] != pytest.approx(-delta_f - math.log(2.0), rel=1e-6)  # η·2
+    assert {"release_heat_kT", "release_reservoir_work_kT"} <= set(opening)
+    # The opening's state, every place's count and V (amendment 2, §A2.1): no solute crosses.
+    names = [place.name for place in spec.model.world.places]
+    at_opening = dict(zip(names, opening["counts"], strict=True))
+    for place in ("L@membrane", "S@lumen", "G@lumen"):
+        assert at_opening[place] == world["founder"][place], place
     # Against the independent solve: H at the observations and the opening's time.
     ref = solve(world, horizon=12.0, times=OBSERVED, energy=energy)
     (t_open,) = ref.t_events[1]
@@ -366,6 +385,8 @@ def test_the_pore_law_reads_the_elastic_tension_and_its_twin_s_steps(swelling):
         return K * (4.0 * math.pi * radius**2 / area_ref - 1.0)
 
     assert opening["sigma_N_per_m"] == pytest.approx(sigma_at(t_open), rel=1e-6, abs=0.0)
+    v_open = solve(world, horizon=t_open, times=[t_open]).y[0][-1]
+    assert opening["volume_released_m3"] == pytest.approx(v_open, rel=1e-6, abs=0.0)
     # Planted: ν_A·1.01 moves the solve's H by 1% and its opening by about 1 ms, so each
     # comparison fails far beyond its tolerance.
     planted = solve(world, horizon=12.0, times=OBSERVED, energy=energy, nu_a=NU_A * 1.01)
