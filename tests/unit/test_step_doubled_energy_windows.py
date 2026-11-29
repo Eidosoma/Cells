@@ -209,7 +209,8 @@ def test_a_step_whose_recorded_excess_grows_is_held_and_counts_toward_the_held_c
         four times its allowance: development run 7's case;
       - with six steps already held, the three more exceed the cap of 8, and the run is refused
         at its end.
-    One small compile of X2's row terms; 5.7 s on CPU 6 beside other jobs."""
+    One small compile of X2's row terms: 5.7 to 10.3 s on CPU 6 beside other jobs, the lead's cold
+    measurement to replace."""
     from cells.execution import energy_check as energy
     from cells.execution.errors import NumericalError
     from cells.execution.schedule import control_values
