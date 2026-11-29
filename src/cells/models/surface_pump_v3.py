@@ -5525,12 +5525,29 @@ def _check_exact_patches(spec):
     face or a declared kind) is refused, naming both: the exact shares would split a change another
     mover also made. Held baths are admitted: a held node's divided potential is RT ln c_b, its
     amount being held (the design note's §5.2, as corrected on 29 November 2026). N2 is refused
-    (EXACT_N2_REFUSAL); composite operators are the composite's admission
-    (pump_composite.exact_patch_errors)."""
+    (EXACT_N2_REFUSAL), and so are forms faces and declared kinds, whose closures and stage reads
+    can make free amounts differ from the stored totals the shares read (D327); composite operators
+    are the composite's admission (pump_composite.exact_patch_errors)."""
     m = spec.model
     picks = set(exact_patch_picks(m.heat_bookings))
     if spec.execution.solver in imex.IMPLICIT_CONDUCTANCE_IDS:
         raise ConfigError(EXACT_N2_REFUSAL)
+    named = ", ".join(sorted(picks))
+    forms = sorted(f.id for f in getattr(m, "forms_faces", ()))
+    if forms:  # D327: refused by name until a world qualifies the pair.
+        raise ConfigError(
+            f"{EXACT_FREE_ENERGY_HEAT} on @3's {named} refuses forms faces ({', '.join(forms)}) in "
+            "version 1: their binders' forms carry rows whose free amounts differ from the stored "
+            "totals the shares read (FR-59, D327)"
+        )
+    kinds = [kind_id for kind_id, _ in getattr(m, "kinds", ())]
+    if kinds:  # D327: refused by name until a world qualifies the pair.
+        raise ConfigError(
+            f"{EXACT_FREE_ENERGY_HEAT} on @3's {named} refuses declared kinds ({', '.join(kinds)}) "
+            "in version 1: a kind's stage read or closure can make the free amounts differ from "
+            "the stored totals the shares read, and its own movers and ledgers lie outside the "
+            "booking's scope (FR-59, D327)"
+        )
     ends = {patch.id: (patch.inside, patch.outside) for patch in m.membranes}
     ends |= {j.id: (j.sender, j.receiver) for j in m.junctions}
     ends |= {f.id: (f.sender, f.receiver) for f in m.faces}

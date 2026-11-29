@@ -314,6 +314,40 @@ def test_the_exact_charged_booking_refuses_what_lies_outside_its_scope(edit, mes
     parse_spec(raw)
 
 
+def _kinds_world():  # The passive routes' closed pair (a declared kind), picking the booking.
+    from tests.unit.test_passive_routes_kind import closed_pair
+
+    raw = closed_pair()
+    raw["model"][spec3.HEAT_BOOKINGS_KEY] = dict(pool_worlds.EXACT_PICKS)
+    return raw
+
+
+def _forms_world():  # A forms face's world (the rapid-binding world's), picking the booking.
+    from tests.unit import test_rapid_binding_world as rapid
+
+    raw = rapid.face_world(rapid.FORMS, floating=True)
+    raw["model"][spec3.HEAT_BOOKINGS_KEY] = dict(pool_worlds.EXACT_PICKS)
+    return raw
+
+
+@pytest.mark.parametrize(
+    "build,message",
+    [
+        (_kinds_world, "refuses declared kinds .* in version 1"),
+        (_forms_world, "refuses forms faces .* in version 1"),
+    ],
+)
+def test_the_exact_charged_booking_refuses_declared_kinds_and_forms_faces(build, message):
+    """D327: a kind's stage read or closure, or a binder's forms on a forms face, can make the free
+    amounts differ from the stored totals the shares read; both are refused by name in version 1,
+    and each world parses without the pick."""
+    raw = build()
+    with pytest.raises(ConfigError, match=message):
+        parse_spec(raw)
+    raw["model"].pop(spec3.HEAT_BOOKINGS_KEY)
+    parse_spec(raw)
+
+
 def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family():
     """The lead's ruling L3 (D430): the composite refuses every operator beside the booking, and the
     water family, whose fixed fields drop the recorded excess, refuses the booking itself. The
