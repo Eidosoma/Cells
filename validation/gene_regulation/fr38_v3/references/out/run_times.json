@@ -1,0 +1,62 @@
+{
+ "hash_seed_proof": {
+  "invented": {
+   "PYTHONHASHSEED": "11",
+   "hash_of_fr38": -7509973783378486806,
+   "hash_randomization": 1,
+   "ignore_environment": 0
+  },
+  "registered": {
+   "PYTHONHASHSEED": "11",
+   "hash_of_fr38": -7509973783378486806,
+   "hash_randomization": 1,
+   "ignore_environment": 0
+  }
+ },
+ "invented": {
+  "A": {
+   "main/primary": 13.48682885686867,
+   "main/refined": 26.348949059844017,
+   "main/second": 11.527716791024432,
+   "total": 51.532417540904135
+  },
+  "C": {
+   "main/primary": 8.078575774095953,
+   "main/refined": 17.49292690004222,
+   "main/second": 4.741862379014492,
+   "total": 30.524161564884707
+  },
+  "D": {
+   "Pd1/primary": 11.563983049010858,
+   "Pd5/primary": 10.76720789913088,
+   "main/primary": 5.027535035973415,
+   "main/refined": 17.931188421091065,
+   "main/second": 2.9824796291068196,
+   "rate0/primary": 11.869723291834816,
+   "total": 60.34155529504642
+  }
+ },
+ "registered": {
+  "A": {
+   "main/primary": 55.08554451609962,
+   "main/refined": 86.3039725299459,
+   "main/second": 33.79567262111232,
+   "total": 175.81457949592732
+  },
+  "C": {
+   "main/primary": 72.5053821678739,
+   "main/refined": 93.47006680187769,
+   "main/second": 23.316740629961714,
+   "total": 190.32782948296517
+  },
+  "D": {
+   "Pd1/primary": 26.17182718287222,
+   "Pd5/primary": 26.149501082953066,
+   "main/primary": 25.618760977871716,
+   "main/refined": 50.415098330006,
+   "main/second": 13.469604752957821,
+   "rate0/primary": 25.190283491043374,
+   "total": 167.7033167318441
+  }
+ }
+}

@@ -1,0 +1,2147 @@
+{
+ "constants": {
+  "N_A_per_mol": "6.02214076e23",
+  "RT_kJ_per_mol": 2.578730581020227,
+  "R_J_per_mol_K": 8.31446261815324,
+  "copy_fmol": 1.6605390671738468e-09,
+  "k_B_J_per_K": "1.380649e-23",
+  "standard_concentration_mM": 1000.0,
+  "temperature_K": 310.15,
+  "trace_mM": 1e-12
+ },
+ "families": {
+  "A": {
+   "chains": {
+    "tx_a": {
+     "cell": "cell_0",
+     "draws": {
+      "N": 1
+     },
+     "id": "tx_a",
+     "k_I_per_mM_s": 1500.0,
+     "pool": "pol_a",
+     "product": "R",
+     "release": {
+      "durable_fraction": 0.55,
+      "dwell_s": 700.0,
+      "fates": {
+       "durable": "R",
+       "short_lived": "R_s"
+      },
+      "id": "rel_a",
+      "initial_copies": 40,
+      "label_at": "release",
+      "machine": "held"
+     },
+     "releases": {
+      "Pi": 2
+     },
+     "residues": 1080,
+     "saturation_mM": {
+      "N": 0.03
+     },
+     "speed_nt_per_s": 45.0,
+     "stages": 8,
+     "template_copies": 2
+    },
+    "tx_b": {
+     "cell": "cell_1",
+     "draws": {
+      "N": 1
+     },
+     "id": "tx_b",
+     "k_I_per_mM_s": 1300.0,
+     "pool": "pol_b",
+     "product": "R",
+     "release": {
+      "durable_fraction": 0.3,
+      "dwell_s": 900.0,
+      "fates": {
+       "durable": "R",
+       "short_lived": "R_s"
+      },
+      "id": "rel_b",
+      "initial_copies": 30,
+      "label_at": "release",
+      "machine": "returned"
+     },
+     "releases": {
+      "Pi": 2
+     },
+     "residues": 1080,
+     "saturation_mM": {
+      "N": 0.03
+     },
+     "speed_nt_per_s": 45.0,
+     "stages": 8,
+     "template_copies": 1
+    }
+   },
+   "cohorts": [
+    {
+     "chain": "tx_a",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_0-g0-tx_a-w1",
+     "name": "tx_a/g0/w1/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_0-g0-tx_a-w1",
+     "name": "tx_a/g0/w1/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_0-g0-tx_a-w2",
+     "name": "tx_a/g0/w2/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": true,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_0-g0-tx_a-w2",
+     "name": "tx_a/g0/w2/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": true,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "durable",
+     "generation": 1,
+     "label": "cell_0-g1-tx_a-w1",
+     "name": "tx_a/g1/w1/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": true,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "short_lived",
+     "generation": 1,
+     "label": "cell_0-g1-tx_a-w1",
+     "name": "tx_a/g1/w1/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": true,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "durable",
+     "generation": 1,
+     "label": "cell_0-g1-tx_a-w2",
+     "name": "tx_a/g1/w2/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    },
+    {
+     "chain": "tx_a",
+     "fate": "short_lived",
+     "generation": 1,
+     "label": "cell_0-g1-tx_a-w2",
+     "name": "tx_a/g1/w2/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    },
+    {
+     "chain": "tx_b",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_1-g0-tx_b-w1",
+     "name": "tx_b/g0/w1/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_b",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_1-g0-tx_b-w1",
+     "name": "tx_b/g0/w1/short_lived",
+     "places": [
+      "cell_1"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ],
+     "window": "w1"
+    },
+    {
+     "chain": "tx_b",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_1-g0-tx_b-w2",
+     "name": "tx_b/g0/w2/durable",
+     "places": [
+      "cell_0",
+      "cell_1",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    },
+    {
+     "chain": "tx_b",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_1-g0-tx_b-w2",
+     "name": "tx_b/g0/w2/short_lived",
+     "places": [
+      "cell_1"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ],
+     "window": "w2"
+    }
+   ],
+   "control": "a",
+   "degradations": {
+    "deg_R_a": {
+     "k_per_s": {
+      "stated": "1/1700",
+      "value": 0.000588235294117647
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R"
+    },
+    "deg_R_b": {
+     "k_per_s": {
+      "stated": "1/2100",
+      "value": 0.0004761904761904762
+     },
+     "monomer": "M",
+     "place": "cell_1",
+     "row": "R"
+    },
+    "deg_R_s_a": {
+     "k_per_s": {
+      "stated": "1/500",
+      "value": 0.002
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R_s"
+    },
+    "deg_R_s_b": {
+     "k_per_s": {
+      "stated": "1/450",
+      "value": 0.0022222222222222222
+     },
+     "monomer": "M",
+     "place": "cell_1",
+     "row": "R_s"
+    }
+   },
+   "exports": {
+    "exp_a": {
+     "cell": "cell_0",
+     "chain": "tx_a",
+     "coupling": {
+      "M": 1,
+      "N": -1,
+      "Pi": 2
+     },
+     "k_E_per_s": {
+      "stated": "1/1100",
+      "value": 0.0009090909090909091
+     },
+     "node": "space_0",
+     "patch": "patch_0",
+     "row": "R",
+     "saturation_mM": {
+      "N": 0.07
+     }
+    },
+    "exp_b": {
+     "cell": "cell_1",
+     "chain": "tx_b",
+     "coupling": {
+      "Z": -1,
+      "Zp": 1
+     },
+     "k_E_per_s": {
+      "stated": "1/700",
+      "value": 0.0014285714285714286
+     },
+     "node": "space_0",
+     "patch": "patch_1",
+     "row": "R",
+     "saturation_mM": {
+      "Z": 0.25
+     }
+    }
+   },
+   "grid": {
+    "horizon_s": 3600.0,
+    "output_every_s": 60.0,
+    "outputs": 61,
+    "retry_rungs_s": [
+     1.0,
+     0.5,
+     0.25
+    ],
+    "rungs_s": [
+     2.0,
+     1.0,
+     0.5
+    ]
+   },
+   "labels": {
+    "declared": [
+     "resyn",
+     "pool0"
+    ],
+    "in_force": "resyn",
+    "initial": {
+     "pool0": 1.0
+    },
+    "producers": {
+     "tx_a": [
+      "w1",
+      "w2"
+     ],
+     "tx_b": [
+      "w1",
+      "w2"
+     ]
+    },
+    "rows": [
+     "R",
+     "R_s"
+    ]
+   },
+   "outside_degradations": {
+    "deg_R_o": {
+     "k_per_s": {
+      "stated": "1/900",
+      "value": 0.0011111111111111111
+     },
+     "monomer": "M",
+     "node": "space_0",
+     "row": "R"
+    }
+   },
+   "patches": {
+    "patch_0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "space_0",
+     "permeability": 0.0
+    },
+    "patch_1": {
+     "area_m2": 2e-10,
+     "inside": "cell_1",
+     "outside": "space_0",
+     "permeability": 0.0
+    },
+    "patch_b0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "bath_0",
+     "permeability": 0.0
+    },
+    "patch_b1": {
+     "area_m2": 2e-10,
+     "inside": "cell_1",
+     "outside": "bath_0",
+     "permeability": 0.0
+    }
+   },
+   "places": {
+    "bath_0": {
+     "kind": "held bath",
+     "volume_pL": 1.5
+    },
+    "cell_0": {
+     "kind": "cell",
+     "volume_pL": 0.9
+    },
+    "cell_1": {
+     "kind": "cell",
+     "volume_pL": 1.6
+    },
+    "space_0": {
+     "kind": "finite node",
+     "volume_pL": 0.6
+    }
+   },
+   "pools": {
+    "pol_a": {
+     "cell": "cell_0",
+     "machines_copies": 5000
+    },
+    "pol_b": {
+     "cell": "cell_1",
+     "machines_copies": 7000
+    }
+   },
+   "potentials": "invented: residue potential within the sheet's section 3.3 range",
+   "replacements": [
+    {
+     "generation": 1,
+     "slot": "cell_0",
+     "template": "T_a",
+     "time_s": 1440.0
+    }
+   ],
+   "residue_mu_RT": 7.6,
+   "restart": {
+    "checkpoint_s": 2640.0
+   },
+   "samples": {
+    "w1": {
+     "t2_s": 840.0,
+     "ts_s": [
+      1080.0,
+      1440.0,
+      2160.0,
+      3000.0
+     ]
+    },
+    "w2": {
+     "t2_s": 2640.0,
+     "ts_s": [
+      3120.0,
+      3600.0
+     ]
+    }
+   },
+   "species": {
+    "K": {
+     "valence": 1
+    },
+    "M": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "N": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 3
+     },
+     "standard_mu_RT": 23.8,
+     "valence": 0
+    },
+    "Pi": {
+     "moieties": {
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "R": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": 8208.0,
+     "valence": 0
+    },
+    "R_s": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": 8208.0,
+     "valence": 0
+    },
+    "Y": {
+     "valence": -1
+    },
+    "Z": {
+     "moieties": {
+      "zeta": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "Zp": {
+     "moieties": {
+      "zeta": 1
+     },
+     "standard_mu_RT": -7.0,
+     "valence": 0
+    }
+   },
+   "starts": {
+    "bath_0": {
+     "K": {
+      "fmol": 225.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 225.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 1.5e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    },
+    "cell_0": {
+     "K": {
+      "fmol": 135.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 0.045000000000000005,
+      "from": {
+       "mM": 0.05
+      }
+     },
+     "N": {
+      "fmol": 1.1700000000000002,
+      "from": {
+       "mM": 1.3
+      }
+     },
+     "Pi": {
+      "fmol": 2.7,
+      "from": {
+       "mM": 3.0
+      }
+     },
+     "R": {
+      "fmol": 2.49080860076077e-08,
+      "from": {
+       "copies": 15
+      }
+     },
+     "R_s": {
+      "fmol": 1.3284312537390774e-08,
+      "from": {
+       "copies": 8
+      }
+     },
+     "Y": {
+      "fmol": 135.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    },
+    "cell_1": {
+     "K": {
+      "fmol": 240.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 0.17600000000000002,
+      "from": {
+       "mM": 0.11
+      }
+     },
+     "N": {
+      "fmol": 3.04,
+      "from": {
+       "mM": 1.9
+      }
+     },
+     "Pi": {
+      "fmol": 8.0,
+      "from": {
+       "mM": 5.0
+      }
+     },
+     "R": {
+      "fmol": 3.653185947782463e-08,
+      "from": {
+       "copies": 22
+      }
+     },
+     "R_s": {
+      "fmol": 1.4944851604564622e-08,
+      "from": {
+       "copies": 9
+      }
+     },
+     "Y": {
+      "fmol": 240.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 1.2800000000000002,
+      "from": {
+       "mM": 0.8
+      }
+     },
+     "Zp": {
+      "fmol": 0.96,
+      "from": {
+       "mM": 0.6
+      }
+     }
+    },
+    "space_0": {
+     "K": {
+      "fmol": 90.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 90.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 6e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    }
+   },
+   "templates": {
+    "T_a": {
+     "rates": {
+      "deg_R_a": {
+       "stated": "1/1300",
+       "value": 0.0007692307692307692
+      },
+      "deg_R_s_a": {
+       "stated": "1/400",
+       "value": 0.0025
+      },
+      "exp_a": {
+       "stated": "1/800",
+       "value": 0.00125
+      },
+      "tx_a": {
+       "stated": "2200.0",
+       "value": 2200.0
+      }
+     },
+     "slot": "cell_0",
+     "starts_fmol": {
+      "K": {
+       "fmol": 135.0,
+       "from": {
+        "mM": 150.0
+       }
+      },
+      "M": {
+       "fmol": 0.054,
+       "from": {
+        "mM": 0.06
+       }
+      },
+      "N": {
+       "fmol": 1.26,
+       "from": {
+        "mM": 1.4
+       }
+      },
+      "Pi": {
+       "fmol": 2.9699999999999998,
+       "from": {
+        "mM": 3.3
+       }
+      },
+      "R": {
+       "fmol": 6.642156268695387e-09,
+       "from": {
+        "copies": 4
+       }
+      },
+      "R_s": {
+       "fmol": 3.3210781343476936e-09,
+       "from": {
+        "copies": 2
+       }
+      },
+      "Y": {
+       "fmol": 135.0,
+       "from": {
+        "mM": 150.0
+       }
+      },
+      "Z": {
+       "fmol": 9e-13,
+       "from": {
+        "mM": 1e-12
+       }
+      },
+      "Zp": {
+       "fmol": 9e-13,
+       "from": {
+        "mM": 1e-12
+       }
+      }
+     }
+    }
+   },
+   "windows": {
+    "w1": {
+     "from_s": 240.0,
+     "to_s": 840.0
+    },
+    "w2": {
+     "from_s": 2040.0,
+     "to_s": 2640.0
+    }
+   }
+  },
+  "C": {
+   "chains": {
+    "tx": {
+     "cell": "cell_0",
+     "draws": {
+      "N": 1
+     },
+     "id": "tx",
+     "k_I_per_mM_s": 1800.0,
+     "pool": "pol",
+     "product": "R",
+     "release": {
+      "durable_fraction": 0.7,
+      "dwell_s": 400.0,
+      "fates": {
+       "durable": "R",
+       "short_lived": "R_s"
+      },
+      "id": "rel",
+      "initial_copies": 35,
+      "label_at": "release",
+      "machine": "returned"
+     },
+     "releases": {
+      "Pi": 2
+     },
+     "residues": 1080,
+     "saturation_mM": {
+      "N": 0.03
+     },
+     "speed_nt_per_s": 45.0,
+     "stages": 8,
+     "template_copies": 2
+    }
+   },
+   "cohorts": [
+    {
+     "chain": "tx",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_0-g0-tx-win",
+     "name": "tx/g0/win/durable",
+     "places": [
+      "cell_0",
+      "space_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 600.0,
+     "ts_s": [
+      900.0,
+      1200.0,
+      1500.0,
+      1800.0
+     ],
+     "window": "win"
+    },
+    {
+     "chain": "tx",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_0-g0-tx-win",
+     "name": "tx/g0/win/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 600.0,
+     "ts_s": [
+      900.0,
+      1200.0,
+      1500.0,
+      1800.0
+     ],
+     "window": "win"
+    }
+   ],
+   "control": "c",
+   "degradations": {
+    "deg_R": {
+     "k_per_s": {
+      "stated": "1/1300",
+      "value": 0.0007692307692307692
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R"
+    },
+    "deg_R_s": {
+     "k_per_s": {
+      "stated": "1/350",
+      "value": 0.002857142857142857
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R_s"
+    }
+   },
+   "exports": {
+    "exp": {
+     "cell": "cell_0",
+     "chain": "tx",
+     "coupling": {
+      "Z": -1,
+      "Zp": 1
+     },
+     "k_E_per_s": {
+      "stated": "1/600",
+      "value": 0.0016666666666666668
+     },
+     "node": "space_0",
+     "patch": "patch_0",
+     "row": "R",
+     "saturation_mM": {
+      "Z": 0.5
+     }
+    }
+   },
+   "grid": {
+    "horizon_s": 1800.0,
+    "output_every_s": 30.0,
+    "outputs": 61,
+    "retry_rungs_s": [
+     1.0,
+     0.5,
+     0.25
+    ],
+    "rungs_s": [
+     2.0,
+     1.0,
+     0.5
+    ]
+   },
+   "labels": {
+    "declared": [
+     "resyn",
+     "pool0"
+    ],
+    "in_force": "resyn",
+    "initial": {
+     "pool0": 1.0
+    },
+    "producers": {
+     "tx": [
+      "win"
+     ]
+    },
+    "rows": [
+     "R",
+     "R_s"
+    ]
+   },
+   "outside_degradations": {
+    "deg_R_o": {
+     "k_per_s": {
+      "stated": "1/150",
+      "value": 0.006666666666666667
+     },
+     "monomer": "M",
+     "node": "space_0",
+     "row": "R"
+    }
+   },
+   "patches": {
+    "patch_0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "space_0",
+     "permeability": 0.0
+    },
+    "patch_b0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "bath_0",
+     "permeability": 0.0
+    }
+   },
+   "places": {
+    "bath_0": {
+     "kind": "held bath",
+     "volume_pL": 1.6
+    },
+    "cell_0": {
+     "kind": "cell",
+     "volume_pL": 2.0
+    },
+    "space_0": {
+     "kind": "finite node",
+     "volume_pL": 0.45
+    }
+   },
+   "pools": {
+    "pol": {
+     "cell": "cell_0",
+     "machines_copies": 6000
+    }
+   },
+   "potentials": "invented: synthetic residue potential, outside the sheet's section 3.3 range",
+   "replacements": [],
+   "residue_mu_RT": -10.9,
+   "restart": null,
+   "samples": {
+    "win": {
+     "t2_s": 600.0,
+     "ts_s": [
+      900.0,
+      1200.0,
+      1500.0,
+      1800.0
+     ]
+    }
+   },
+   "species": {
+    "K": {
+     "valence": 1
+    },
+    "M": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "N": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 3
+     },
+     "standard_mu_RT": 23.8,
+     "valence": 0
+    },
+    "Pi": {
+     "moieties": {
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "R": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": -11772.0,
+     "valence": 0
+    },
+    "R_s": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": -11772.0,
+     "valence": 0
+    },
+    "Y": {
+     "valence": -1
+    },
+    "Z": {
+     "moieties": {
+      "zeta": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "Zp": {
+     "moieties": {
+      "zeta": 1
+     },
+     "standard_mu_RT": -2.2,
+     "valence": 0
+    }
+   },
+   "starts": {
+    "bath_0": {
+     "K": {
+      "fmol": 240.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 240.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 1.6e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    },
+    "cell_0": {
+     "K": {
+      "fmol": 300.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 0.004,
+      "from": {
+       "mM": 0.002
+      }
+     },
+     "N": {
+      "fmol": 2.8,
+      "from": {
+       "mM": 1.4
+      }
+     },
+     "Pi": {
+      "fmol": 7.2,
+      "from": {
+       "mM": 3.6
+      }
+     },
+     "R": {
+      "fmol": 2.9889703209129245e-08,
+      "from": {
+       "copies": 18
+      }
+     },
+     "R_s": {
+      "fmol": 9.963234403043082e-09,
+      "from": {
+       "copies": 6
+      }
+     },
+     "Y": {
+      "fmol": 300.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 3.0,
+      "from": {
+       "mM": 1.5
+      }
+     },
+     "Zp": {
+      "fmol": 2.0,
+      "from": {
+       "mM": 1.0
+      }
+     }
+    },
+    "space_0": {
+     "K": {
+      "fmol": 67.5,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 0.00045000000000000004,
+      "from": {
+       "mM": 0.001
+      }
+     },
+     "N": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 67.5,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 4.5e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    }
+   },
+   "templates": {},
+   "windows": {
+    "win": {
+     "from_s": 240.0,
+     "to_s": 600.0
+    }
+   }
+  },
+  "D": {
+   "chains": {
+    "tx": {
+     "cell": "cell_0",
+     "draws": {
+      "N": 1
+     },
+     "id": "tx",
+     "k_I_per_mM_s": 1200.0,
+     "pool": "pol",
+     "product": "R",
+     "release": {
+      "durable_fraction": 0.5,
+      "dwell_s": 600.0,
+      "fates": {
+       "durable": "R",
+       "short_lived": "R_s"
+      },
+      "id": "rel",
+      "initial_copies": 21,
+      "label_at": "release",
+      "machine": "returned"
+     },
+     "releases": {
+      "Pi": 2
+     },
+     "residues": 1080,
+     "saturation_mM": {
+      "N": 0.03
+     },
+     "speed_nt_per_s": 45.0,
+     "stages": 8,
+     "template_copies": 2
+    }
+   },
+   "cohorts": [
+    {
+     "chain": "tx",
+     "fate": "durable",
+     "generation": 0,
+     "label": "cell_0-g0-tx-win",
+     "name": "tx/g0/win/durable",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R",
+     "structural_zero": false,
+     "t2_s": 720.0,
+     "ts_s": [
+      1020.0,
+      1380.0,
+      1800.0
+     ],
+     "window": "win"
+    },
+    {
+     "chain": "tx",
+     "fate": "short_lived",
+     "generation": 0,
+     "label": "cell_0-g0-tx-win",
+     "name": "tx/g0/win/short_lived",
+     "places": [
+      "cell_0"
+     ],
+     "row": "R_s",
+     "structural_zero": false,
+     "t2_s": 720.0,
+     "ts_s": [
+      1020.0,
+      1380.0,
+      1800.0
+     ],
+     "window": "win"
+    }
+   ],
+   "control": "d",
+   "degradations": {
+    "deg_R_a": {
+     "k_per_s": {
+      "stated": "1/2500",
+      "value": 0.0004
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R"
+    },
+    "deg_R_b": {
+     "k_per_s": {
+      "stated": "1/1100",
+      "value": 0.0009090909090909091
+     },
+     "monomer": "M2",
+     "place": "cell_0",
+     "row": "R"
+    }
+   },
+   "exports": {},
+   "grid": {
+    "horizon_s": 1800.0,
+    "output_every_s": 30.0,
+    "outputs": 61,
+    "retry_rungs_s": [
+     1.0,
+     0.5,
+     0.25
+    ],
+    "rungs_s": [
+     2.0,
+     1.0,
+     0.5
+    ]
+   },
+   "labels": {
+    "declared": [
+     "resyn",
+     "pool0"
+    ],
+    "in_force": "resyn",
+    "initial": {
+     "pool0": 1.0
+    },
+    "producers": {
+     "tx": [
+      "win"
+     ]
+    },
+    "rows": [
+     "R",
+     "R_s"
+    ]
+   },
+   "outside_degradations": {},
+   "patches": {
+    "patch_0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "bath_0",
+     "permeability": 0.0
+    }
+   },
+   "places": {
+    "bath_0": {
+     "kind": "held bath",
+     "volume_pL": 0.9
+    },
+    "cell_0": {
+     "kind": "cell",
+     "volume_pL": 0.8
+    }
+   },
+   "pools": {
+    "pol": {
+     "cell": "cell_0",
+     "machines_copies": 7000
+    }
+   },
+   "potentials": "invented: synthetic residue potential, outside the sheet's section 3.3 range",
+   "replacements": [],
+   "residue_mu_RT": -11.4,
+   "restart": null,
+   "samples": {
+    "win": {
+     "t2_s": 720.0,
+     "ts_s": [
+      1020.0,
+      1380.0,
+      1800.0
+     ]
+    }
+   },
+   "species": {
+    "K": {
+     "valence": 1
+    },
+    "M": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "M2": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 1
+     },
+     "standard_mu_RT": -0.8,
+     "valence": 0
+    },
+    "N": {
+     "moieties": {
+      "nucleoside": 1,
+      "phosphorus": 3
+     },
+     "standard_mu_RT": 23.8,
+     "valence": 0
+    },
+    "Pi": {
+     "moieties": {
+      "phosphorus": 1
+     },
+     "standard_mu_RT": 0.0,
+     "valence": 0
+    },
+    "R": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": -12312.0,
+     "valence": 0
+    },
+    "R_s": {
+     "labelled": true,
+     "moieties": {
+      "nucleoside": 1080,
+      "phosphorus": 1080
+     },
+     "standard_mu_RT": -12312.0,
+     "valence": 0
+    },
+    "Y": {
+     "valence": -1
+    }
+   },
+   "starts": {
+    "bath_0": {
+     "K": {
+      "fmol": 135.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "M2": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 9e-13,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 135.0,
+      "from": {
+       "mM": 150.0
+      }
+     }
+    },
+    "cell_0": {
+     "K": {
+      "fmol": 120.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 0.0008,
+      "from": {
+       "mM": 0.001
+      }
+     },
+     "M2": {
+      "fmol": 0.0016,
+      "from": {
+       "mM": 0.002
+      }
+     },
+     "N": {
+      "fmol": 1.6,
+      "from": {
+       "mM": 2.0
+      }
+     },
+     "Pi": {
+      "fmol": 2.5600000000000005,
+      "from": {
+       "mM": 3.2
+      }
+     },
+     "R": {
+      "fmol": 2.4243870380738163e-08,
+      "from": {
+       "copies": 14.6
+      }
+     },
+     "R_s": {
+      "fmol": 3.3210781343476934e-08,
+      "from": {
+       "copies": 20
+      }
+     },
+     "Y": {
+      "fmol": 120.0,
+      "from": {
+       "mM": 150.0
+      }
+     }
+    }
+   },
+   "steady_start": {
+    "H0_copies": 21,
+    "R0_copies": 14.6,
+    "rule": "LAWS.md section 8: H(0) near J tau and R(0) near p J / k_net at the start's affinities, declared as these rounded inputs"
+   },
+   "templates": {},
+   "windows": {
+    "win": {
+     "from_s": 300.0,
+     "to_s": 720.0
+    }
+   },
+   "zero_rate_route": {
+    "deg_R_s": {
+     "k_per_s": {
+      "stated": "0",
+      "value": 0.0
+     },
+     "monomer": "M",
+     "place": "cell_0",
+     "row": "R_s"
+    }
+   }
+  }
+ },
+ "governs": "the invented worlds of the code-blind references (SPEC.md section 12; reading 1, item 3)",
+ "judge_plants": [
+  {
+   "change": "LAWS.md section 9's form with every backward rate beta = 0",
+   "family": "C",
+   "kind": "host form",
+   "name": "Pc3",
+   "on": "C"
+  },
+  {
+   "change": "a copy of D's entry at 0.5 s without the series int_D_row@R_s@cell_0",
+   "family": "D",
+   "kind": "record",
+   "name": "Pd2",
+   "on": "D"
+  },
+  {
+   "change": "the form for tx/g0/win/durable with K = deg_R_a's rate alone",
+   "family": "D",
+   "kind": "host form",
+   "name": "Pd3",
+   "on": "D"
+  },
+  {
+   "change": "a copy of D's entry at 0.5 s with int_D_row@R@cell_0 replaced by int_D@deg_R_a",
+   "family": "D",
+   "kind": "record",
+   "name": "Pd4",
+   "on": "D"
+  },
+  {
+   "change": "the survival ratio of tx/g0/win/durable read as n_R@cell_0(ts) / n_R@cell_0(t2)",
+   "family": "D",
+   "kind": "host form",
+   "name": "Pd6",
+   "on": "D"
+  }
+ ],
+ "runs": [
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "A",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "A",
+   "plant_kind": null,
+   "role": "judged",
+   "variant": null
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "A",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "A reordered",
+   "plant_kind": null,
+   "role": "reordered",
+   "variant": "the cells, patches, pools, chains (with their releases), degradations, exports and outside degradations declared in reverse order; the nodes, species, the label owner's entries and the experiment's controls keep their order, as in the builder's reorder probe; matched with A by ID"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "A",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": false,
+   "name": "A unlabelled",
+   "plant_kind": null,
+   "role": "twin",
+   "variant": "no label owner, no label arrivals"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "A",
+   "judged_as": null,
+   "keys": [
+    "part 1",
+    "part 2"
+   ],
+   "labelled": true,
+   "name": "A restart",
+   "plant_kind": null,
+   "role": "restart",
+   "variant": "part 1 runs A at 0.5 s from 0 to 2640 s and writes the checkpoint; part 2 loads it in a second process and runs to 3600 s"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "C",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "C",
+   "plant_kind": null,
+   "role": "judged",
+   "variant": null
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "C",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": false,
+   "name": "C unlabelled",
+   "plant_kind": null,
+   "role": "twin",
+   "variant": "no label owner, no label arrivals"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "D",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "D",
+   "plant_kind": null,
+   "role": "judged",
+   "variant": "R_s with no loss route"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "D",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "D rate0",
+   "plant_kind": null,
+   "role": "judged",
+   "variant": "R_s with the route deg_R_s (to M) at rate 0"
+  },
+  {
+   "change": null,
+   "energy_check": {
+    "cap": 0.002,
+    "id": "cells.execution.step_doubled_energy@1"
+   },
+   "family": "D",
+   "judged_as": null,
+   "keys": [
+    "2.0",
+    "1.0",
+    "0.5"
+   ],
+   "labelled": false,
+   "name": "D unlabelled",
+   "plant_kind": null,
+   "role": "twin",
+   "variant": "D with no label owner and no label arrivals"
+  },
+  {
+   "change": {
+    "declared": [
+     "resyn",
+     "pool0",
+     "cell_0-g0-tx_a",
+     "cell_0-g0-tx_a-w1",
+     "cell_0-g0-tx_a-w2",
+     "cell_0-g1-tx_a",
+     "cell_0-g1-tx_a-w1",
+     "cell_0-g1-tx_a-w2"
+    ],
+    "labels": "tx_a is declared without `producer`; R and R_s list by hand the eight labels not derived for tx_b (resyn, pool0, cell_0-g0-tx_a, cell_0-g0-tx_a-w1, cell_0-g0-tx_a-w2, cell_0-g1-tx_a, cell_0-g1-tx_a-w1, cell_0-g1-tx_a-w2), the label owner derives tx_b's three, and tx_a's source schedule is hand-written on R, as the source entry {species: R, source: tx_a, schedule} (the builder's B6: the same eleven names, in the honest run's order)",
+    "producers": {
+     "tx_b": [
+      "w1",
+      "w2"
+     ]
+    },
+    "schedule": [
+     {
+      "label": "cell_0-g0-tx_a",
+      "time": 0.0
+     },
+     {
+      "label": "cell_0-g0-tx_a-w1",
+      "time": 240.0
+     },
+     {
+      "label": "cell_0-g0-tx_a",
+      "time": 840.0
+     },
+     {
+      "label": "cell_0-g0-tx_a-w2",
+      "time": 2040.0
+     },
+     {
+      "label": "cell_0-g0-tx_a",
+      "time": 2640.0
+     }
+    ],
+    "source_entry": {
+     "source": "tx_a",
+     "species": "R"
+    }
+   },
+   "energy_check": null,
+   "family": "A",
+   "judged_as": "A",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pa1",
+   "plant_kind": "world data",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "each producer's derived schedule is paired with the chains in declaration order, not by chain ID",
+    "target": "the label owner's pairing of producer schedules with chains"
+   },
+   "energy_check": null,
+   "family": "A",
+   "judged_as": "A reordered",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pa2",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "each departing row's whole pre-event amount is recorded at cell_0-g1-tx_a",
+    "target": "the label owner's removal record at a replacement"
+   },
+   "energy_check": null,
+   "family": "A",
+   "judged_as": "A",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pa3",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "each counter's birth value is left at the founder's, so the newcomer's own counters read cumulative from t = 0",
+    "target": "the operator's event part"
+   },
+   "energy_check": null,
+   "family": "A",
+   "judged_as": "A",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pa4",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "the replacements applied per slot and the counters' birth values are reset to their values before any event",
+    "target": "the load of the checkpoint (part 2)"
+   },
+   "energy_check": null,
+   "family": "A",
+   "judged_as": "A restart",
+   "keys": [
+    "part 1",
+    "part 2"
+   ],
+   "labelled": true,
+   "name": "Pa5",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": "its own part 1, as A restart's with no energy check, writes the checkpoint; its part 2 loads that checkpoint with the patch"
+  },
+  {
+   "change": {
+    "change": "one net transfer J_E from the cell to the node at the cell's shares, in place of the two one-way parts",
+    "target": "the export's report to the label owner"
+   },
+   "energy_check": null,
+   "family": "C",
+   "judged_as": "C",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pc1",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "the backward part enters the cell at the species' label in force (resyn), its node shares dropped",
+    "target": "the export's backward part in the label owner"
+   },
+   "energy_check": null,
+   "family": "C",
+   "judged_as": "C",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pc2",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "it enters at cell_0-g0-tx-win, not at the species' label in force",
+    "target": "the outside degradation's re-synthesis in the label owner"
+   },
+   "energy_check": null,
+   "family": "C",
+   "judged_as": "C",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pc4",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "zero_rate_route.deg_R_s.k_per_s": {
+     "stated": "2^-40",
+     "value": 9.094947017729282e-13
+    }
+   },
+   "energy_check": null,
+   "family": "D",
+   "judged_as": "D rate0",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pd1",
+   "plant_kind": "world data",
+   "role": "plant",
+   "variant": null
+  },
+  {
+   "change": {
+    "change": "k_b n e^(y_a), at deg_R_a's affinity; its net move still returns M2",
+    "target": "deg_R_b's backward part in the operator"
+   },
+   "energy_check": null,
+   "family": "D",
+   "judged_as": "D",
+   "keys": [
+    "0.5"
+   ],
+   "labelled": true,
+   "name": "Pd5",
+   "plant_kind": "in-process patch",
+   "role": "plant",
+   "variant": null
+  }
+ ],
+ "schema": "cells.fr38_v3.inputs@1"
+}

@@ -1,0 +1,106 @@
+{
+ "check": "every output file but run_times.json is bitwise equal under every seed listed",
+ "files": {
+  "invented_inputs.json": "57e6ec4b9be854ed929e34ea22eacc205562b1905ab72de2d92105da5c9ba7d9",
+  "reference_A.json": "6282c9de02429e34740ef00935fde6c93a1148871fbb2128f1c89b678bd8a8dc",
+  "reference_C.json": "5d41d1bcf1ef04927e294294cb3fa2f723503156e6a09310acfd470b8e4dc216",
+  "reference_D.json": "4c0228727e92fc5c6e9dda717fb22b22ffb9e3341db8f6a26a5277a67518a0e4",
+  "reference_invented_A.json": "11f837ba56ffadfcc7b106e5c2e53436469fcae5cccbd844163f7b2b660e7640",
+  "reference_invented_C.json": "32a046754d722baacd4c08722032cdc6cd16d98ee5cded762fc1128cf7da7e8d",
+  "reference_invented_D.json": "063be248bc124d12fdfe2c3763549dba0923c0ce8b1d30818d33fae2a2bf4b1c",
+  "sizing.json": "e85bf6cb8a4601ddf7e78403cca153551e43fcfaeb65a074432e11aca9b08812",
+  "sizing_invented.json": "643939c38d9c7b1dc7daa65dfac5d834d3c6608f1bfcf094ea7d26df5dfcfd80"
+ },
+ "kind": "cells.fr38_v3.references_provenance@1",
+ "other_seeds": [
+  {
+   "hash_seed_proof": {
+    "invented": {
+     "PYTHONHASHSEED": "29",
+     "hash_of_fr38": 1506174690836193674,
+     "hash_randomization": 1,
+     "ignore_environment": 0
+    },
+    "registered": {
+     "PYTHONHASHSEED": "29",
+     "hash_of_fr38": 1506174690836193674,
+     "hash_randomization": 1,
+     "ignore_environment": 0
+    }
+   },
+   "seed": 29,
+   "sha256": {
+    "invented_inputs.json": "57e6ec4b9be854ed929e34ea22eacc205562b1905ab72de2d92105da5c9ba7d9",
+    "reference_A.json": "6282c9de02429e34740ef00935fde6c93a1148871fbb2128f1c89b678bd8a8dc",
+    "reference_C.json": "5d41d1bcf1ef04927e294294cb3fa2f723503156e6a09310acfd470b8e4dc216",
+    "reference_D.json": "4c0228727e92fc5c6e9dda717fb22b22ffb9e3341db8f6a26a5277a67518a0e4",
+    "reference_invented_A.json": "11f837ba56ffadfcc7b106e5c2e53436469fcae5cccbd844163f7b2b660e7640",
+    "reference_invented_C.json": "32a046754d722baacd4c08722032cdc6cd16d98ee5cded762fc1128cf7da7e8d",
+    "reference_invented_D.json": "063be248bc124d12fdfe2c3763549dba0923c0ce8b1d30818d33fae2a2bf4b1c",
+    "sizing.json": "e85bf6cb8a4601ddf7e78403cca153551e43fcfaeb65a074432e11aca9b08812",
+    "sizing_invented.json": "643939c38d9c7b1dc7daa65dfac5d834d3c6608f1bfcf094ea7d26df5dfcfd80"
+   }
+  },
+  {
+   "hash_seed_proof": {
+    "invented": {
+     "PYTHONHASHSEED": "1129",
+     "hash_of_fr38": 8914746287204794448,
+     "hash_randomization": 1,
+     "ignore_environment": 0
+    },
+    "registered": {
+     "PYTHONHASHSEED": "1129",
+     "hash_of_fr38": 8914746287204794448,
+     "hash_randomization": 1,
+     "ignore_environment": 0
+    }
+   },
+   "seed": 1129,
+   "sha256": {
+    "invented_inputs.json": "57e6ec4b9be854ed929e34ea22eacc205562b1905ab72de2d92105da5c9ba7d9",
+    "reference_A.json": "6282c9de02429e34740ef00935fde6c93a1148871fbb2128f1c89b678bd8a8dc",
+    "reference_C.json": "5d41d1bcf1ef04927e294294cb3fa2f723503156e6a09310acfd470b8e4dc216",
+    "reference_D.json": "4c0228727e92fc5c6e9dda717fb22b22ffb9e3341db8f6a26a5277a67518a0e4",
+    "reference_invented_A.json": "11f837ba56ffadfcc7b106e5c2e53436469fcae5cccbd844163f7b2b660e7640",
+    "reference_invented_C.json": "32a046754d722baacd4c08722032cdc6cd16d98ee5cded762fc1128cf7da7e8d",
+    "reference_invented_D.json": "063be248bc124d12fdfe2c3763549dba0923c0ce8b1d30818d33fae2a2bf4b1c",
+    "sizing.json": "e85bf6cb8a4601ddf7e78403cca153551e43fcfaeb65a074432e11aca9b08812",
+    "sizing_invented.json": "643939c38d9c7b1dc7daa65dfac5d834d3c6608f1bfcf094ea7d26df5dfcfd80"
+   }
+  }
+ ],
+ "own_hash_seed_proof": {
+  "invented": {
+   "PYTHONHASHSEED": "11",
+   "hash_of_fr38": -7509973783378486806,
+   "hash_randomization": 1,
+   "ignore_environment": 0
+  },
+  "registered": {
+   "PYTHONHASHSEED": "11",
+   "hash_of_fr38": -7509973783378486806,
+   "hash_randomization": 1,
+   "ignore_environment": 0
+  }
+ },
+ "own_seed": 11,
+ "platform": {
+  "blas_threads": {
+   "MKL_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1"
+  },
+  "long_double": "float128, 64-bit significand, eps 1.0842021724855044e-19, 16-byte storage",
+  "machine": "x86_64",
+  "mpmath": "not used: stdlib decimal, 50 digits",
+  "numpy": "2.5.3",
+  "operating_system": "Linux-6.12.117+deb13-cloud-amd64-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "scipy": "1.18.1"
+ },
+ "seeds_checked": [
+  29,
+  1129
+ ]
+}
