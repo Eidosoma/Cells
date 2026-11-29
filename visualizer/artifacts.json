@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-tumour-credit",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-paper",
+          "viewer_revision": "95fdfe10930f2e586436e8c9bc0734a913d77428",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-credit",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-credit/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-credit/release.json",
+          "note": "Added the preprint byline and licence to the tumour replay sources and displayed the byline below the paper title on the replay and card. Removed the numerical comparison section from the card face. All 47 targeted tests passed. Desktop and phone browser checks verified the citation and replay navigation, and live responses matched the release manifest."
+        },
+        {
           "id": "v60-tumour-paper",
           "date": "2026-11-29",
           "previous": "v60-tumour-replay",
