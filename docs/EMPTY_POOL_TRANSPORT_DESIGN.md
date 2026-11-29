@@ -301,6 +301,16 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
   is defined at row 0.
 - **X2** (`step_doubled_energy@1`, required of registered runs) applies unchanged. The booking closes to rounding, so
   only a step with a recorded excess is counted, as X2 counts any step (its held cap allows up to 8, or 2%).
+  - **Corrected 29 November 2026,** at the build, with the lead's ruling (a).
+    - **The fault.** X2 does not apply unchanged. Take a full step that books a reversing mover's trapezoid while
+      its two half steps book exactly. X2 neither counted nor held that step, and its a = 4/3 d over-corrected by
+      d/3. That is four times its allowance, whatever the excess's size (an invented world: the build's
+      development run 7).
+    - **The fix.** X2 now holds a step whose recorded excess grows, as it holds an operator's event step: a = 0,
+      today's bound at its row. Such a step is never counted, and it counts toward the held cap.
+    - **What does not change.** The mask is read on the host from the segment's accepted states
+      (`execution/energy_check.excess_mask`), so no rollout program changes. A world without the booking has no
+      mask.
 
 ## 6. Composition and restart
 
