@@ -474,7 +474,7 @@ the plan's price.
    - There is no momentum ledger. MODULE_SYSTEM's row is corrected with the build.
 2. **Q2, where a rotor lives: (a).** A rotor axis on the cycle kind, with one owner and one ledger.
    - The fallback §10 named for a free rotor, Q2 (b), is closed.
-   - A free rotor runs on a population axis of length zero (§14.1, item 11).
+   - A free rotor runs on a population axis of length zero (read again on 29 November: §14.1, item 11).
 3. **Q3, drag on a chemical rotor: (a).** It is in the first build: the scalar solve, in the smooth-torque limit.
 4. **Q4, how discrete: (a).**
    - The engine runs the mean flux, and the discrete check is the exact-event register, with no engine change there.
@@ -491,7 +491,7 @@ the plan's price.
 **§12's three points for the lead** stand as proposed:
 - λ is declared, with no default;
 - `count` is one per entity, and one unit turns each rotor;
-- rotors are refused beside slot changers in version 1, by the allow-list of §14.3.
+- rotors are refused beside slot changers in version 1, by the allow-list the lead ruled on 29 November (§14.3).
 
 ## 14. At main 618efdb4, 29 November: read again, and ruled
 
@@ -518,7 +518,8 @@ carried an outside workload (§14.8).
    - The one-way ratios are 2.528, 0.974 and 0.371.
    - The supplies equal the net steps in every lane, and the heat equals the reservoir work within 7.1e-15 k_BT.
    - FR-60's build changes `models/assembly_lineages_v2`, so the register is probed again after FR-60 lands.
-3. **There are 19 cycle laws, 17 of them on the cycle kind** (§1 counted 15 and 13). The new ones are:
+3. **There are 19 cycle laws, 17 of them on the cycle kind.** §1 counted 13 on the kind, and the note's probe of 25
+   November listed 15 in all. The new ones are:
    - `cells.cycle.atp_driven_transporter_mass_action_positive@2`;
    - `cells.cycle.electroneutral_symport_reversible_tanh@1` and `cells.cycle.na_k_2anion_symport_reversible_tanh@1`;
    - `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`.
@@ -542,13 +543,16 @@ carried an outside workload (§14.8).
    - What X2 adds on the rotor's plants is to be measured on invented worlds. A misbooking that scales with dt puts its
      step out of band. X2 holds such a step, and judges it against today's bound and by the run's count of held steps,
      not at its own floor.
-8. **The trapezoid booking conflicts with `rotor_energy`'s rounding class** (§6's row).
+8. **The trapezoid booking conflicts with `rotor_energy`'s rounding class** (§6's row; S).
    - `trapezoid_fields` books only a kind's heat fields, so the two works stay on the tableau.
+   - The step combines a kind's state rates by the explicit tableau's last row, (δ, 1 − δ, 0) (`applied` in
+     `models/surface_pump_v3.imex_step`).
    - The ledger then carries dt [δ D_s + (1 − δ) D_γ − (D_s + D_e)/2] per step.
      - D is the drag heat's rate at the step's start, at stage γ and at its end.
      - δ = 1 − 1/(2γ) ≈ −0.707 for ARS(2,2,2).
-   - That is zero only at a constant speed. The trapezoid is refused by name beside a rotor in version 1.
-9. **The tableau's weight δ ≈ −0.707.**
+   - That is zero only at a constant speed. The trapezoid is refused by name beside a rotor in version 1, and a row in
+     the build confirms the residual.
+9. **The tableau's weight δ ≈ −0.707** (S, by the same row of the tableau).
    - The drag heat's increment is non-negative only where its rate at stage γ is at least −δ/(1 − δ) ≈ 0.41 of its
      rate at the step's start.
    - §4.1's "never decreasing" holds for a free rotor, whose speed is constant within a step.
@@ -588,11 +592,11 @@ carried an outside workload (§14.8).
   - It is given to every row the population moves. For the first law, these are the ion's two rows.
   - The step holds dt times it within the explicit bound at every explicit stage.
   - A charged ion is also held by the charge rule.
-- **With drag, the turning mode's slopes are the exact derivatives of the solved flux.** Each is the drag-free slope at
-  the loaded X divided by f′ = 1 + r(λj⁺ + (1 − λ)j⁻) ≥ 1 (§3.3), inside the one evaluation.
+- **With drag, the turning mode's slopes are the exact derivatives of the solved flux** (S, §3.3). Each is the drag-free
+  slope at the loaded X divided by f′ = 1 + r(λj⁺ + (1 − λ)j⁻) ≥ 1, inside the one evaluation.
   - Drag therefore only relaxes the bound.
   - A slip mode's slopes are unchanged.
-- **The rotor adds no term.** It has no torque against angle and no inertia, and its torque balance is solved, not
+- **The rotor adds no term** (S). It has no torque against angle and no inertia, and its torque balance is solved, not
   integrated, so it has no time scale of its own. A free rotor's step is exact at any dt.
 - **There is no definition-time term.** The law is monomial, and a charged monomial population's bare stage term is +inf
   (K6). A moved row that version 1's proton buffer holds is refused by name, by the material term's existing refusal.
@@ -605,7 +609,7 @@ carried an outside workload (§14.8).
 - **The order (D308).** No engine code until the protocol's judge has committed its rules, as liquid routing's builders
   waited. This note lands on main, docs only, before the build starts.
 - **X2.**
-  - It is on for the honest runs of the registered ARS(2,2,2) arms.
+  - It is on for "the honest runs of the ARS(2,2,2) arms" (the lead's words).
   - The exact-event register takes none, since X2 needs @3's step.
   - Plant runs follow the protocol's own plant rule (D417). The lead recommends X2 off there, unless a plant is aimed at
     X2, so that each plant is caught by its named check.
@@ -707,7 +711,8 @@ Each admitted combination has a check, and each other one is refused by name.
   - Each honest run costs about three times the step's work, plus a second compiled program.
   - There is one compile per world only once `x2-cache-key` has landed. Before that it is one per run length: 78 to 100
     s each on MT-1b's world.
-  - For 10 to 20 honest runs, about 0.5 to 1.5 CPU-hours.
+  - For 10 to 20 honest runs (the plan's 15 to 25, less arms 1 and 2): about 0.5 to 1.5 CPU-hours, the plan's figure,
+    kept as an upper estimate.
 
 **The order:**
 1. This note lands on main, docs only.
