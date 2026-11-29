@@ -43,8 +43,11 @@ zero-size elsewhere), `label_removed_fmol` [labelled species, label, cell] and
 `label_pool_removed_fmol` [pool reporter, label, pool], what left at its events by label, cumulative
 from t = 0 (erratum E); beside an exchanging event (`exchanging`, FR-44; zero-size elsewhere),
 `label_outside_removed_fmol` [labelled species, label, outside node], what left at its liquid
-exchanges by label, cumulative from t = 0 (fmol); `label_closure_relative` [labelled species],
-a diagnostic: the largest closure residual of any reporter's half-step so far
+exchanges by label, cumulative from t = 0 (fmol); beside a collector of routed liquid
+(`collectors_of`, FR-57; zero-size elsewhere), `label_collected_fmol` [labelled species, label,
+collector], what reached each collector by label, cumulative from t = 0 (fmol);
+`label_closure_relative` [labelled species], a diagnostic: the largest closure residual of any
+reporter's half-step so far
 (label_shares.closure_residual), relative to the amounts involved. It measures each reporter's own
 consistency, its booked move against its reported one-way parts, at rounding; that no other mover
 touched the row is the definition's refusals' to hold, not this record's.
@@ -54,8 +57,11 @@ reporter (contract.reports_labels: turnover, the reactions' driven routes, and t
 polymerisation with the gene regulation lane's side), the shares are advanced from the half-step's
 start and end amounts and its moves (numerics/label_shares.advance: exact for a constant
 per-molecule rate within the half-step, second-order otherwise; without arrivals the shares are
-kept bit for bit). The physical state and validity are the reporter's, bit for bit, so a labelled
-run's physical fields and records equal the unlabelled run's.
+kept bit for bit). Each reporting half-step's report is read by its declared kind
+(contract.label_half_step): "moved", these moves, or "exchanged" (FR-57), a routed liquid's
+LiquidExchange, read as an exchanging event's. The physical state and validity are the
+reporter's, bit for bit, so a labelled run's physical fields and records equal the unlabelled
+run's.
 
 Stage 2 and D296 (docs/NEUTRAL_LABELS_DESIGN.md section 8): where the inner step takes labels=,
 its faces' and routes' one-way transfers carry their sources' shares (advance_inner), and so do
@@ -78,6 +84,39 @@ its event's declared kind (contract.label_event), never by its shape.
 - Cells' shares are not touched: the report's axis is the outside nodes, so an exchange of a
   cell's own liquid cannot be expressed in version 1.
 
+Admission by species (FR-44 step 3; D327, D424; docs/NEUTRAL_LABELS_DESIGN.md §14). A split writer
+that reports no one-way moves is admitted beside the owner only where its law is on BY_SPECIES, it
+declares its rows (the contract's ROW_MOVES and written_rows, FR-43 part 3's one authority), and no
+species of its written rows is labelled. The test is by species, not by row: a labelled species has
+shares at every cell and finite node, and an unreported change at one node would be carried onward
+by every later transfer. Version 1 lists cells.operator.site_occupancy@1 alone, whose half-steps
+write amounts only at its pools, which are its written rows, and keep every other entry bit for
+bit. Beside such a writer and the owner, the other operator laws must all lie in one of the
+writer's qualified sets (BY_SPECIES), any subset of one, each set qualified together by its own
+check:
+- FR-44 step 3's: the wash, D152's reactions, turnover and exchange, qualified by
+  tests/unit/test_neutral_labels_sites.py's twin (D425);
+- FR-49's C4 (fr49-compartment-compositions-v1, amendment 2): the compartments
+  (cells.operator.cell_owned_compartments@1), expression
+  (cells.operator.templated_polymerisation@1) with its routes in cells only, turnover and the wash,
+  anchored on the compartments: it applies only where they are declared, since C4 qualifies its
+  laws in a compartment world.
+Each of these is refused by name (by_species_errors, fail closed) until a world qualifies it:
+- an operator law in no set, all named in one message (NOT_A_PARTNER);
+- laws each in some set but in no one set together, expression with no compartment declared among
+  them (NOT_TOGETHER);
+- a partner's variant that no set's check qualifies (PARTNER_VARIANT): in version 1, an export or an
+  outside degradation of cells.operator.templated_polymerisation@1 (amendment T);
+- a channel population where the set that admits the composition was qualified with none (CHANNEL):
+  in version 1, beside C4's set, whose world declares no channel;
+- an internalising population, which no registered world needs (D424), and a population that
+  binds from a cell (an inward patch face or a contact): the twin qualifies binding at outside
+  nodes only, so version 1 writes no cell row;
+- the inner model's later options: cells.model.resolved_pump_tissue@3's own one-way records, a
+  blocked channel population, a declared voltage shift, the sparse field solver, and X2, which is
+  attached after the definition's checks and so is refused at binding (initial_values).
+A labelled ligand stays refused: it waits for sites as label reporters (D327).
+
 Refused (fail closed), each refusal naming the FR-42 stage that lifts it:
 - a labelled species moved inside the inner step (registry moved_in_step) by anything the inner
   step does not report: every mover before @3's side lands (stage 2); afterwards a charged face,
@@ -89,7 +128,7 @@ Refused (fail closed), each refusal naming the FR-42 stage that lifts it:
   buffers, cells.binding.rapid_binding@1's closure rows), whatever moves it (closure_errors);
 - an operator whose split part writes species amounts without reporting (turnover, exchange,
   reactions and templated polymerisation report; FR-42's stage 3 added exchange and the reactions'
-  passive routes);
+  passive routes), unless it is admitted by species (above);
 - an event that writes species amounts and reports neither the slots it replaced nor a liquid
   exchange, a closer or retirer of slots, and a provider of the amount references (no FR-42 stage
   plans them yet);
@@ -103,6 +142,7 @@ part, so no reporter runs there.
 """
 
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 
 import jax.numpy as jnp
 import numpy as np
@@ -118,10 +158,13 @@ from cells.operators.contract import (
     EMPTIED,
     EXCHANGED,
     LABEL_EVENT_KINDS,
+    LABEL_HALF_STEP_KINDS,
+    MOVED,
     LiquidExchange,
     Operator,
     label_event,
     label_event_error,
+    label_half_step_error,
     reports_labels,
     takes_labels,
 )
@@ -143,6 +186,132 @@ REPORTED_MOVERS = {
     "junction": inner_laws.MEMBRANE_ROUTE_LAW_ID,
 }
 NOT_PLANNED = "no FR-42 stage plans it yet"
+# FR-44 step 3, admission by species (D327, D424; module docstring).
+SITES_LAW = "cells.operator.site_occupancy@1"
+COMPARTMENTS_LAW = "cells.operator.cell_owned_compartments@1"
+# Its refusals by name (operator_errors, by_species_errors).
+LABELLED_ROW = "a writer admitted by species writes a labelled row"
+NOT_A_PARTNER = "an operator not admitted beside labels and a writer admitted by species"
+NOT_TOGETHER = "operators not admitted together beside labels and a writer admitted by species"
+PARTNER_VARIANT = "a partner's variant not admitted beside labels and a writer admitted by species"
+CHANNEL = (
+    "a channel population not admitted beside labels, its qualified set and a writer admitted by "
+    "species"
+)
+UNQUALIFIED = "a variant not admitted beside labels"
+OPTION = "an inner-model option not admitted beside labels and a writer admitted by species"
+
+
+@dataclass(frozen=True)
+class QualifiedSet:
+    """Operator laws admitted together beside a writer admitted by species and the owner, any
+    subset of them, qualified by one check; with an anchor, only where that law is declared."""
+
+    name: str
+    laws: tuple
+    check: str
+    anchor: str | None = None
+    channels: bool = True  # Whether its check qualified channel populations beside the set.
+
+    def admits(self, others, declared):
+        """Whether these other laws lie in this set, where its anchor, if any, is declared."""
+        return set(others) <= set(self.laws) and (self.anchor is None or self.anchor in declared)
+
+    def described(self):
+        where = f", where {self.anchor} is declared" if self.anchor else ""
+        return f"{self.name}'s {{{', '.join(self.laws)}}}{where} ({self.check})"
+
+
+@dataclass(frozen=True)
+class BySpecies:
+    """A split writer admitted by species: its qualified sets (QualifiedSet), its declaration's
+    variants not yet qualified, each (what, function(declaration) -> the IDs that declare it), and
+    its partners' variants not yet qualified, each (law, what, function(the partner's declaration)
+    -> the IDs that declare it)."""
+
+    sets: tuple
+    unqualified: tuple
+    partner_variants: tuple = ()
+
+    @property
+    def partners(self):
+        """Every law of its sets, in order: the laws admitted beside it in some set."""
+        return tuple(dict.fromkeys(law for qualified in self.sets for law in qualified.laws))
+
+    def together(self, others, declared):
+        """Whether one set admits all these other laws together."""
+        return any(qualified.admits(others, declared) for qualified in self.sets)
+
+    def described(self):
+        return "; ".join(qualified.described() for qualified in self.sets)
+
+
+def _internalising(declaration):
+    """The site operator's populations that internalise (D424: refused by name beside labels)."""
+    return tuple(p.id for p in declaration.populations if p.internalisation_rate is not None)
+
+
+def _cell_facing(declaration):
+    """The site operator's populations that bind from a cell, an inward patch face or a contact
+    (site_occupancy.facing_node): refused by name beside labels until a world qualifies a cell
+    pool, since the twin binds at outside nodes only."""
+    return tuple(
+        p.id
+        for p in declaration.populations
+        if p.owner_kind == "contact" or (p.owner_kind == "patch" and p.facing != "outside")
+    )
+
+
+def _reaches_outside(declaration):
+    """Expression's exports and outside degradations (amendment T): C4 qualifies expression with
+    its routes in cells only, World L's form."""
+    return tuple(
+        route.id
+        for route in (
+            *getattr(declaration, "exports", ()),
+            *getattr(declaration, "outside_degradations", ()),
+        )
+    )
+
+
+EXPRESSION_LAW = "cells.operator.templated_polymerisation@1"
+BY_SPECIES = MappingProxyType(
+    {
+        SITES_LAW: BySpecies(
+            sets=(
+                QualifiedSet(
+                    "FR-44 step 3",
+                    (
+                        "cells.operator.scheduled_compartment_wash@1",
+                        "cells.operator.local_species_reactions@1",
+                        "cells.operator.scheduled_species_turnover@1",
+                        "cells.operator.scheduled_species_exchange@1",
+                    ),
+                    "tests/unit/test_neutral_labels_sites.py, D425",
+                ),
+                QualifiedSet(
+                    "FR-49's C4",
+                    (
+                        COMPARTMENTS_LAW,
+                        EXPRESSION_LAW,
+                        "cells.operator.scheduled_species_turnover@1",
+                        "cells.operator.scheduled_compartment_wash@1",
+                    ),
+                    "fr49-compartment-compositions-v1, amendment 2",
+                    anchor=COMPARTMENTS_LAW,
+                    channels=False,  # C4's world declares none (the lead's ruling, D327).
+                ),
+            ),
+            unqualified=(
+                ("an internalising population", _internalising),
+                ("a population facing a cell (an inward patch face or a contact)", _cell_facing),
+            ),
+            partner_variants=(
+                (EXPRESSION_LAW, "an export or an outside degradation", _reaches_outside),
+            ),
+        ),
+    }
+)
 
 STATE_AXES = {
     "label_share": ["label_species", "label_slot", "cell_slot"],
@@ -161,6 +330,9 @@ STATE_AXES = {
         "label_slot",
         "extracellular_slot",
     ],
+    # FR-57: what reached each collector of routed liquid, by label, cumulative from t = 0 (fmol);
+    # zero-size along the first axis without a collector (collectors_of).
+    "label_collected_fmol": ["label_collected_species", "label_slot", "label_collector"],
 }
 LAYOUT_FIELDS = (
     "label_rows",  # [labelled species] int64: their rows of the model's species axis.
@@ -527,9 +699,13 @@ def source_controls(spec, declaration, schedule, times):
 
 
 def operator_errors(spec):
-    """The fail-closed refusals of the composition's operators (module docstring), as messages."""
+    """The fail-closed refusals of the composition's operators (module docstring), as messages:
+    a split writer that reports nothing is refused in today's words unless it is admitted by
+    species (BY_SPECIES, a declared ROW_MOVES, and no labelled species among its written rows),
+    and beside one that is, by_species_errors' refusals by name."""
     errors, events = [], replacing(spec)
-    for op, _, _ in composite_spec.entries(spec):
+    labelled = labelled_species(spec)
+    for op, declaration, _ in composite_spec.entries(spec):
         if op.LABEL_OWNER:
             continue
         if events and op.LABEL_POOLS and op.EVENT and not takes_labels(op.event):
@@ -542,12 +718,15 @@ def operator_errors(spec):
         writes = set(AMOUNT_FIELDS) & set(op.ENTITY_WRITES) - replaces
         where = f"{op.LAW_ID} beside {LAW_ID}"
         kind_error = label_event_error(op)  # FR-44: no report is read as another kind's.
+        step_error = label_half_step_error(op)  # FR-57: likewise, a half-step's report.
         if op.RETIRES or op.CLOSES:
             errors.append(f"{where}: it closes or retires slots ({NOT_PLANNED})")
         elif set(AMOUNT_VIEWS) & set(op.VIEW_FIELDS):
             errors.append(f"{where}: its view changes species amounts ({NOT_PLANNED})")
         elif kind_error:
             errors.append(f"{where}: {kind_error} (fail closed)")
+        elif step_error:
+            errors.append(f"{where}: {step_error} (fail closed)")
         elif replaces and not (op.EVENT and takes_labels(op.event)):
             errors.append(f"{where}: its events write species amounts ({NOT_PLANNED})")
         elif writes and op.EVENT and not op.SPLIT and label_event(op) != EXCHANGED:
@@ -556,11 +735,137 @@ def operator_errors(spec):
                 f"nor a liquid exchange ({NOT_PLANNED})"
             )
         elif writes and op.SPLIT and not reports_labels(op):
+            if op.LAW_ID not in BY_SPECIES or op.ROW_MOVES is None:  # Today's words.
+                errors.append(
+                    f"{where}: it writes species amounts without reporting its one-way moves "
+                    f"({NOT_PLANNED})"
+                )
+                continue
+            written = sorted({name for name, _ in op.written_rows(spec, declaration)} & labelled)
+            if written:
+                errors.append(
+                    f"{where}: it writes species amounts without reporting its one-way moves, and "
+                    f"it writes the labelled {', '.join(written)}: {LABELLED_ROW} (admission by "
+                    "species admits only a writer of unlabelled rows; a labelled ligand waits for "
+                    "sites as label reporters, D327)"
+                )
+    return errors + by_species_errors(spec)
+
+
+def by_species_writers(spec):
+    """(operator, declaration) of the composition's split writers on BY_SPECIES that declare their
+    rows (ROW_MOVES), in declared order. Beside the owner each is admitted by species unless it
+    writes a labelled species, which operator_errors refuses."""
+    return tuple(
+        (op, declaration)
+        for op, declaration, _ in composite_spec.entries(spec)
+        if op.LAW_ID in BY_SPECIES and op.ROW_MOVES is not None
+    )
+
+
+def inner_options(spec):
+    """((declared, what), ...): the inner model's later options that a writer admitted by species
+    is refused beside. These are the same five as FR-45's list beside site sets
+    (site_occupancy.check_set_composition)."""
+    from cells.numerics.surface_field import SPARSE_SOLVER_ID
+
+    m = spec.model
+    channels = getattr(m, "channels", ())
+    return (
+        (
+            bool(getattr(m, "one_way_records", ())),
+            "cells.model.resolved_pump_tissue@3's own one_way records (FR-50 phase 2)",
+        ),
+        (
+            any(getattr(c, "block", None) is not None for c in channels),
+            "a blocked channel population (FR-51)",
+        ),
+        (
+            any(getattr(c, "voltage_shift", None) is not None for c in channels),
+            "a declared voltage shift (FR-64)",
+        ),
+        (spec.execution.field_solver == SPARSE_SOLVER_ID, f"the field solver {SPARSE_SOLVER_ID}"),
+        (getattr(spec, "energy_check", None) is not None, "execution.energy_check (X2, D224)"),
+    )
+
+
+def option_errors(spec, writers):
+    """The inner model's declared later options beside the writers admitted by species, named
+    in one message, or none."""
+    if not writers:
+        return []
+    options = [what for declared, what in inner_options(spec) if declared]
+    if not options:
+        return []
+    names = ", ".join(op.LAW_ID for op, _ in writers)
+    return [
+        f"{', '.join(options)} beside {LAW_ID} and {names} admitted by species: {OPTION}; "
+        "refused until a world qualifies each beside them (D327)"
+    ]
+
+
+def by_species_errors(spec):
+    """FR-44 step 3's refusals by name beside a writer admitted by species (module docstring;
+    D327, D424), as messages, none without such a writer:
+    - every operator law in none of the writer's qualified sets, all named in one message
+      (NOT_A_PARTNER, today's words);
+    - laws each in some set, but in no one set together (NOT_TOGETHER), C4's set counting only
+      where its anchor, the compartments, is declared;
+    - each partner's variant not yet qualified (PARTNER_VARIANT: expression's exports and outside
+      degradations);
+    - a channel population where no set that admits the composition qualified one (CHANNEL: beside
+      C4's set);
+    - each of the writer's variants not yet qualified (an internalising population, and one
+      facing a cell);
+    - the inner model's later options (option_errors)."""
+    writers = by_species_writers(spec)
+    if not writers:
+        return []
+    entries = composite_spec.entries(spec)
+    laws = tuple(dict.fromkeys(op.LAW_ID for op, _, _ in entries))
+    errors = []
+    for op, declaration in writers:
+        entry = BY_SPECIES[op.LAW_ID]
+        others = [law for law in laws if law not in (LAW_ID, op.LAW_ID)]
+        outside = [law for law in others if law not in entry.partners]
+        where = f"beside {LAW_ID} and {op.LAW_ID} admitted by species"
+        if outside:
             errors.append(
-                f"{where}: it writes species amounts without reporting its one-way moves "
-                f"({NOT_PLANNED})"
+                f"{', '.join(outside)} {where}: {NOT_A_PARTNER}; version 1 admits beside both only "
+                f"a subset of one qualified set: {entry.described()}, each with its own check "
+                "(D327)"
             )
-    return errors
+        elif not entry.together(others, laws):
+            errors.append(
+                f"{', '.join(others)} {where}: {NOT_TOGETHER}; version 1 admits beside both only a "
+                f"subset of one qualified set: {entry.described()} (D327)"
+            )
+        else:
+            admitting = [q for q in entry.sets if q.admits(others, laws)]
+            channels = tuple(c.id for c in getattr(spec.model, "channels", ()) or ())
+            if channels and not any(q.channels for q in admitting):
+                names = " and ".join(f"{q.name}'s" for q in admitting)
+                errors.append(
+                    f"{', '.join(channels)} {where}: {CHANNEL}; {names} check qualifies its set "
+                    "with no channel population, so one is refused until a world qualifies it "
+                    "(D327)"
+                )
+        for law, what, find in entry.partner_variants:
+            for partner, partner_declaration, _ in entries:
+                found = find(partner_declaration) if partner.LAW_ID == law else ()
+                if found:
+                    errors.append(
+                        f"{law} {where}: {PARTNER_VARIANT}: {what} ({', '.join(found)}); refused "
+                        "until a world qualifies it (D327)"
+                    )
+        for what, find in entry.unqualified:
+            found = find(declaration)
+            if found:
+                errors.append(
+                    f"{op.LAW_ID} beside {LAW_ID}: {UNQUALIFIED}: {what} ({', '.join(found)}); "
+                    "refused until a world qualifies it (D424)"
+                )
+    return errors + option_errors(spec, writers)
 
 
 def in_step_errors(spec, declaration, reports):
@@ -696,6 +1001,18 @@ def exchanging(spec):
     return any(label_event(op) == EXCHANGED for op, _, _ in composite_spec.entries(spec))
 
 
+def collectors_of(spec):
+    """The collectors of the composition's reported liquid (FR-57; contract.label_collectors), in
+    declared order, static: the record of what reached each exists only with one, zero-size
+    elsewhere, so every other labelled world keeps its fields (D148 case 2)."""
+    return tuple(
+        c
+        for op, declaration, _ in composite_spec.entries(spec)
+        if not op.LABEL_OWNER
+        for c in op.label_collectors(declaration)
+    )
+
+
 def bind(spec, declaration):
     declaration = derived(spec, declaration)[0]  # Amendment G: the producers' labels too.
     m, x = spec.model, spec.execution
@@ -743,6 +1060,7 @@ def bind(spec, declaration):
     )
     events = replacing(spec)  # Static: the records' first axes (erratum E).
     exchanges = exchanging(spec)  # FR-44, likewise.
+    collected = collectors_of(spec)  # FR-57, likewise; its last axis the collectors.
     state = dict(
         label_share=share,
         label_outside_share=outside_share,
@@ -753,6 +1071,7 @@ def bind(spec, declaration):
         label_outside_removed_fmol=np.zeros(
             (count if exchanges else 0, width, x.extracellular_capacity)
         ),
+        label_collected_fmol=np.zeros((count if collected else 0, width, len(collected))),
     )
     return state, layout
 
@@ -782,12 +1101,20 @@ def _all_nodes(values, p, *, xp):
     return values
 
 
-def advance(start, end, moves, p, *, xp=jnp, pool=None):
+def advance(start, end, moves, p, *, xp=jnp, pool=None, kind=MOVED):
     """end with the label shares advanced by one reporter's applied half-step from start, given
     its moves (out [m, node], into [m, label, node], transfers): label_shares.advance at the cells
     and the outside nodes, and the closure diagnostic's running maximum. The node axis is the cells
     then the outside nodes, or the cells alone (contract). A pool reporter (LABEL_POOLS; pool: its
-    position among them) gives a fourth part, its pools' (advance_pools)."""
+    position among them) gives a fourth part, its pools' (advance_pools). kind: the half-step's
+    report kind (contract.label_half_step, static): "moved", the above; "exchanged" (FR-57), a
+    LiquidExchange read by the exact map (advance_exchange)."""
+    if kind not in LABEL_HALF_STEP_KINDS:  # Fail closed: no report is read as another kind's.
+        raise ValueError(f"{LAW_ID}: a half-step's report kind is one of {LABEL_HALF_STEP_KINDS}")
+    if kind == EXCHANGED:
+        if pool is not None:
+            raise ValueError(f"{LAW_ID}: an exchanged half-step report carries no pools")
+        return advance_exchange(start, end, moves, p, xp=xp)
     if pool is not None:
         return advance_pools(start, end, moves, p, pool, xp=xp)
     out, into, transfers = moves
@@ -940,15 +1267,43 @@ def advance_exchange(before, end, report, p, *, xp=jnp):
       in label_outside_removed_fmol [m, label, outside node].
     - The buffer (supplied) joins the base, whatever window is open (label_shares.exchange).
     - Where nothing is exchanged the shares and the record keep their bits, and cells' shares are
-      never touched."""
+      never touched.
+    - Routed liquid (FR-57; the report's carried and collected, () in the wash's report, which is
+      then read as above, op for op): each carried portion keeps its source's shares just before
+      the event or half-step, and a collected one leaves its node with them (an inlet's at the
+      base), recorded by label in label_collected_fmol [m, label, collector]
+      (label_shares.routed_exchange, the exact map)."""
     if not isinstance(report, LiquidExchange):
         raise ValueError(f"{LAW_ID}: an exchanged report is a LiquidExchange (operators/contract)")
-    removed, supplied = report
+    removed, supplied = report.removed, report.supplied
     shares = before.label_outside_share  # [m, label, outside node] just before the event.
     n0 = amounts(before, p, xp=xp)[1]  # [m, outside node], the rows the sample was taken from.
-    new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
+    if not (report.carried or report.collected):  # Static: the wash's report (FR-44).
+        new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
+        record = end.label_outside_removed_fmol + removed[:, None, :] * shares
+        return end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    transfers = (report.carried,) if report.carried else ()
+    lost = None
+    if report.collected:  # Static: collectors. What reached them, from each origin.
+        amount, source, destination = report.collected
+        node = source >= 0  # An inlet's liquid (source -1) leaves no node and joins the base.
+        at = xp.where(node, source, 0)
+        lost = label_shares._scatter_nodes(
+            xp.zeros_like(n0), at, xp.where(node[None, :], amount, 0.0), xp=xp
+        )
+    new = label_shares.routed_exchange(
+        shares, n0, removed, supplied, p.label_present, transfers, lost, xp=xp
+    )
     record = end.label_outside_removed_fmol + removed[:, None, :] * shares
-    return end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    out = end._replace(label_outside_share=new, label_outside_removed_fmol=record)
+    if report.collected and end.label_collected_fmol.shape[0]:
+        base = (xp.arange(shares.shape[1]) == 0).astype(shares.dtype)[None, :, None]
+        origin = xp.where(node[None, None, :], shares[:, :, at], base)  # [m, label, entity]
+        arrived = label_shares._scatter_nodes(
+            xp.zeros_like(end.label_collected_fmol), destination, amount[:, None, :] * origin, xp=xp
+        )
+        out = out._replace(label_collected_fmol=end.label_collected_fmol + arrived)
+    return out
 
 
 def advance_inner(start, end, transfers, p, *, xp=jnp):
@@ -1003,8 +1358,10 @@ def labels_domain_valid(state, p, *, xp):
         state.label_removed_fmol,
         state.label_pool_removed_fmol,
         state.label_outside_removed_fmol,
+        state.label_collected_fmol,
     ):
-        if record.shape[0]:  # Static: present beside a replacing or an exchanging event alone.
+        if record.shape[0]:  # Static: present beside a replacing or an exchanging event, or a
+            # collector of routed liquid, alone.
             valid = valid & xp.all(xp.isfinite(record) & (record >= 0))
     return valid
 
@@ -1031,6 +1388,7 @@ class NeutralArrivalLabels(Operator):
         "label_removed_fmol": "fmol",
         "label_pool_removed_fmol": "fmol",
         "label_outside_removed_fmol": "fmol",
+        "label_collected_fmol": "fmol",
     }
     RECORD_KINDS = {
         "label_share": "level",
@@ -1040,6 +1398,7 @@ class NeutralArrivalLabels(Operator):
         "label_removed_fmol": "cumulative",
         "label_pool_removed_fmol": "cumulative",
         "label_outside_removed_fmol": "cumulative",
+        "label_collected_fmol": "cumulative",
     }
     RECORD_DIAGNOSTICS = ("label_closure_relative",)
 
@@ -1058,6 +1417,8 @@ class NeutralArrivalLabels(Operator):
         events = replacing(spec)
         removed = tuple(s.id for s in declaration.species) if events else ()
         exchanged = tuple(s.id for s in declaration.species) if exchanging(spec) else ()
+        collectors = collectors_of(spec)
+        collected = tuple(s.id for s in declaration.species) if collectors else ()
         return {
             "label_removed_species": {
                 "id": "label_removed_species",
@@ -1071,6 +1432,18 @@ class NeutralArrivalLabels(Operator):
                 "holds": "labelled species, its material leaving outside nodes at liquid "
                 "exchanges recorded",
                 "carries": exchanged,
+            },
+            "label_collected_species": {
+                "id": "label_collected_species",
+                "ids": collected,
+                "holds": "labelled species, its material reaching collectors of routed liquid "
+                "recorded",
+                "carries": collected,
+            },
+            "label_collector": {
+                "id": "label_collector",
+                "ids": collectors,
+                "holds": "collector of routed liquid, by label what reached it recorded",
             },
             "label_removed_pool_owner": {
                 "id": "label_removed_pool_owner",
@@ -1225,6 +1598,15 @@ class NeutralArrivalLabels(Operator):
     # ------------------------------------------------------------ binding
 
     def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+        # FR-44 step 3 (D424): execution.energy_check is attached after the definition's checks
+        # have run (energy_check_spec.parse_definition), so they never see it. Every run binds
+        # here first, so a world with a writer admitted by species refuses X2 here, by name,
+        # before its first step, as the site operator's sets do (SiteOccupancy.initial_values).
+        # Only X2 is read here: the definition's checks have already refused every other option.
+        if getattr(spec, "energy_check", None) is not None:
+            errors = option_errors(spec, by_species_writers(spec))
+            if errors:
+                raise ConfigError("; ".join(errors))
         return bind(spec, declaration)
 
     # ------------------------------------------------------------ the composite's calls
@@ -1236,8 +1618,8 @@ class NeutralArrivalLabels(Operator):
             return p.label_rows, control.label_arrival
         return p.label_rows, control.label_arrival, control.label_source_arrival[source]
 
-    def advance(self, start, end, moves, p, *, xp, pool=None):
-        return advance(start, end, moves, p, xp=xp, pool=pool)
+    def advance(self, start, end, moves, p, *, xp, pool=None, kind=MOVED):
+        return advance(start, end, moves, p, xp=xp, pool=pool, kind=kind)
 
     def rows(self, p):
         """The inner step's labels argument (FR-42's stage 2): the labelled rows."""

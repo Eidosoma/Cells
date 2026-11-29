@@ -67,6 +67,14 @@ TENSION_HOLD = "cells.operator.tension_hold@1"
 # that declares none runs as exact events, as before.
 RATE_EQUATIONS = "cells.assembly_representation.rate_equations@1"
 
+# FR-39 Phase B, landing 1 (D430, D432; docs/VESICLE_PORES_PHASE_B_LAWS.md, tagged
+# fr39-phase-b-laws-2026-11-28): a lumen whose volume is a coordinate, filled by water through the
+# membrane, and the membrane's tension from its area strain, declared in a world's `mechanics` under
+# `lumen_volume: permeating`, in the deterministic representation only. A world that declares
+# neither runs as before.
+PERMEATING_LUMEN = "cells.assembly_mechanics.permeating_lumen@1"
+AREA_ELASTICITY = "cells.assembly_mechanics.area_elasticity@1"
+
 # The family's interfaces, declared in its row of the static model table (registry/model_table.py).
 # @1's three stay @1's: a transfer is now a step (not cells.exchange_law@1's single-molecule
 # exchange), and a rate factor here is one factor per step pair on its common state (a new major of
@@ -79,6 +87,7 @@ OPERATOR_INTERFACE = "cells.assembly_operator@1"  # OL3: an operator of the fami
 POPULATION_INTERFACE = "cells.population_structure@1"  # OL2 milestone 3 (§0.2c rule 15).
 HAZARD_INTERFACE = "cells.assembly_hazard@1"  # FR-31: a vesicle's hazard on a clock.
 REPRESENTATION_INTERFACE = "cells.assembly_representation@1"  # OL6: a level of detail (D304)
+MECHANICS_INTERFACE = "cells.assembly_mechanics@1"  # FR-39 Phase B: a vesicle's mechanics
 
 MODE = "single_lineage"  # OL1: one assembly per world, no fission (OL3 adds division).
 POPULATION = "population"  # OL2 milestone 3: K slots sharing one pool (population.py).

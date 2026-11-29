@@ -56,8 +56,9 @@ import numpy as np
 from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.pump_composite_spec import MODEL_ID, entries, identity, projection
 from cells.definitions.specs import ChannelChange, ConfigError
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_unit, stop_message
 from cells.models import pump_composite_adapter as pump3
+from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
@@ -71,6 +72,7 @@ from cells.operators.contract import (
     ViewFunction,
     factor_reads,
     label_event,
+    label_half_step,
     monotone_heat,
     part_reads,
     part_stages,
@@ -221,9 +223,10 @@ def occupant_event_times(spec):
     }
 
 
-# FR-51's follow-up (D327's operator gap). These operators repopulate, move or open channel slots:
-# they rewrite a slot's law, permeability, patch or activity, never the block's per-slot fields
-# (channel_block_*). So a slot they rewrite would keep its old block, and a blocked population
+# FR-51's follow-up (D327's operator gap), widened by FR-64 to every declared voltage shift. These
+# operators repopulate, move or open channel slots: they rewrite a slot's law, permeability, patch
+# or activity, never the block's or the shift's per-slot fields (channel_block_*, channel_shift_*).
+# So a slot they rewrite would keep its old block or shift, and a population that declares either
 # beside one is refused by name until a world qualifies the pair.
 SLOT_WRITERS = (
     "cells.operator.scheduled_cell_replacement@1",
@@ -256,17 +259,34 @@ def one_way_record_errors(pairs, spec):
 
 
 def block_slot_errors(pairs, spec):
-    """FR-51: one message per slot-rewriting operator (SLOT_WRITERS) beside a blocked population
-    (cells.channel_block.open_channel_block_weighted_modes@1); [] without a block."""
-    blocked = [c.id for c in getattr(spec.model, "channels", ()) if getattr(c, "block", None)]
-    if not blocked:
-        return []
-    return [
-        f"{op.LAW_ID} rewrites channel slots but not the block's per-slot fields, so it is refused "
-        f"beside the blocked population(s) {blocked} until a world qualifies the pair (FR-51)"
-        for op, _ in pairs
-        if op.LAW_ID in SLOT_WRITERS
+    """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
+    blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
+    included, and one beside a population whose voltage shift has no block (a gate's); [] without
+    either."""
+    channels = getattr(spec.model, "channels", ())
+    blocked = [c.id for c in channels if getattr(c, "block", None)]
+    shifted = [
+        c.id
+        for c in channels
+        if getattr(c, "voltage_shift", None) is not None and not getattr(c, "block", None)
     ]
+    out = []
+    for op, _ in pairs:
+        if op.LAW_ID not in SLOT_WRITERS:
+            continue
+        if blocked:
+            out.append(
+                f"{op.LAW_ID} rewrites channel slots but not the block's per-slot fields, so it is "
+                f"refused beside the blocked population(s) {blocked} until a world qualifies the "
+                "pair (FR-51)"
+            )
+        if shifted:
+            out.append(
+                f"{op.LAW_ID} rewrites channel slots but not a voltage shift's per-slot fields, so "
+                f"it is refused beside the shifted population(s) {shifted} until a world qualifies "
+                "the pair (FR-64)"
+            )
+    return out
 
 
 def check_definition(spec):
@@ -1373,6 +1393,9 @@ class Composition:
             op for op in operators if self.label_owner is not None and reports_labels(op)
         )
         self.label_reporters = frozenset(self.label_reporters_in_order)
+        # FR-57: each reporter's half-step report kind, by which the owner reads its report
+        # (static; contract.label_half_step: "moved" unless it declares "exchanged").
+        self.label_half_step_kinds = {op: label_half_step(op) for op in self.label_reporters}
         # D296: each source reporter's and pool reporter's position among them (static), the
         # label owner's axes (species_labels.reporters).
         self.label_sources = {
@@ -1900,7 +1923,8 @@ class Composition:
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool), ok
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)
         if routes and op.LAW_ID in self.midpoint:  # Static: a self-moved route's target.
@@ -2422,6 +2446,7 @@ class Composition:
             dissipation=self.DISSIPATION_FIELDS,
             steps=steps,
             ledgers=self.inner,  # The inner ledgers' lists, from its object (§7.4 (p)).
+            also=lambda row, count: [f[1:] for f in self._own_failures(row, p, count)],
         )
         if not self.own_ledger_operators:
             return diagnostics
@@ -2436,21 +2461,38 @@ class Composition:
         extra = {"max_" + k: 0.0 for op in self.own_ledger_operators for k in op.LEDGER_DIAGNOSTICS}
         with np.errstate(all="ignore"):
             for row, count in zip(rows, counts, strict=True):
+                failing = self._own_failures(row, p, count)
+                if failing:  # FR-54, item 2: the first one's head, then every failing ledger.
+                    op, name = failing[0][0], failing[0][1]
+                    clauses = [surface_pump.failure_clause(spec, *f[1:]) for f in failing]
+                    head = op.LEDGER_MESSAGE + name
+                    raise NumericalError(stop_message(head, clauses, step=count))
                 for op in self.own_ledger_operators:
                     values = self._own_ledgers(op, row, p, xp=np)
-                    bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
-                    for (name, value), key, bound in zip(
-                        values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
-                    ):
-                        if (
-                            not np.isfinite(value).all()
-                            or not np.isfinite(bound).all()  # The fourth review's finding 2.
-                            or np.any(np.abs(value) > bound)
-                        ):
-                            raise NumericalError(op.LEDGER_MESSAGE + name)
+                    named = zip(values.values(), op.LEDGER_DIAGNOSTICS, strict=True)
+                    for value, key in named:
                         key = "max_" + key
                         extra[key] = max(extra[key], float(np.max(np.abs(value), initial=0)))
         return diagnostics | extra
+
+    def _own_failures(self, row, p, count):
+        """((operator, name, value, bound, unit), ...): every operator's own ledger that fails on
+        a row, in declared order (a value or bound not finite, or |value| above its bound)."""
+        found = []
+        with np.errstate(all="ignore"):
+            for op in self.own_ledger_operators:
+                values = self._own_ledgers(op, row, p, xp=np)
+                bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
+                for (name, value), key, bound in zip(
+                    values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
+                ):
+                    if (
+                        not np.isfinite(value).all()
+                        or not np.isfinite(bound).all()  # The fourth review's finding 2.
+                        or np.any(np.abs(value) > bound)
+                    ):
+                        found.append((op, name, value, bound, ledger_unit(key)))
+        return found
 
     def _check_actual_domains(self, state, p):
         """A retiring composition's domain, on each actual row at its view (S5 design §2): the

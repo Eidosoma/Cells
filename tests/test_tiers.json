@@ -417,7 +417,19 @@
   "/mnt/workspaces/Cells/fr50-phase2-20261126/timed-319d2c23/measure/measured.json",
   "/mnt/workspaces/Cells/fr65-coupling-20261126/round/measure/measured.json",
   "/mnt/workspaces/Cells/fr45-build-20261127/round/measure/measured-tiers-1-2.json",
-  "/mnt/workspaces/Cells/fr45-tooling-20261127/landing/measure/measured.json"
+  "/mnt/workspaces/Cells/fr45-tooling-20261127/landing/measure/measured.json",
+  "/mnt/workspaces/Cells/fr64-build-20261127/round/measure/measured.json",
+  "/mnt/workspaces/Cells/tier-fold-20261127/measure/measured.json",
+  "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/measure/measured-twin-only.json",
+  "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/measure/measured-labels-only.json",
+  "/mnt/workspaces/Cells/fr49-pairing-build-20261127/d148/measure/measured.json",
+  "/mnt/workspaces/Cells/fr49-c4-d148-20261128/d148/measure/measured.json",
+  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/measure/run/measured.json",
+  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json",
+  "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json",
+  "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json",
+  "/mnt/workspaces/Cells/fr39-land1-20261129/measure/measured.json",
+  "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3571,6 +3583,97 @@
    "root": "/mnt/workspaces/Cells/fr45-tooling-20261127/landing/snap-head-d09b6544",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-27T13:19:52+00:00"
+  },
+  {
+   "git_revision": "12e58d36f73ac4f1add0bb31ed4c855b9db0ce25",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr64-build-20261127/round/snap-head-12e58d36",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-27T14:33:26+00:00"
+  },
+  {
+   "git_revision": "4b2519a16d32e6dcc2abfc14e842e15b697195ac",
+   "dirty": false,
+   "root": ".claude/worktrees/tier-fold-20261127",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-27T22:27:47+00:00"
+  },
+  {
+   "git_revision": "03dea4dec4554ffc37573d8632a891542f959fd4",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/snap-head-03dea4de",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-28T00:42:05+00:00"
+  },
+  {
+   "git_revision": "03dea4dec4554ffc37573d8632a891542f959fd4",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/snap-head-03dea4de",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-28T00:42:05+00:00"
+  },
+  {
+   "git_revision": "4ce7d5d1a08d176fa3b342c5a2eb993734438a75",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr49-pairing-build-20261127/snapshots/head-4ce7d5d1",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-28T03:42:48+00:00"
+  },
+  {
+   "git_revision": "3fa360da8d56c555c274f5e8548582a15aad8319",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr49-c4-d148-20261128/snapshots/head-3fa360da",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-28T15:19:33+00:00"
+  },
+  {
+   "git_revision": "f2a7b79695c6b5aea60c3057244bffd85f540a0d",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/snap-head-f2a7b796",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T00:49:57+00:00"
+  },
+  {
+   "git_revision": "769682a71f8c9148ea87eb19e4c2ae0ca22edb40",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/snap-head-769682a7",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T00:53:10+00:00"
+  },
+  {
+   "git_revision": "701bcaa25622ab9af8776499a1e5ed446bb6d2d4",
+   "dirty": false,
+   "root": ".claude/worktrees/lr-tooling-land",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T05:13:23+00:00"
+  },
+  {
+   "git_revision": "1edcff5a3de1a1700a0c0889933b43008e7fe0bd",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr66-land-20261129/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T05:10:26+00:00"
+  },
+  {
+   "git_revision": "e7070bc2ea9f3740f0eb665eb8dc063a5eed67be",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr39-land1-20261129/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T06:44:36+00:00"
+  },
+  {
+   "git_revision": "d3f92216082a24412d268b597502818e2f32f6b5",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/lr-lift-land-20261129/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T07:40:34+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -3731,10 +3834,10 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_spec.py",
-    "seconds": 2.27,
+    "seconds": 9.33,
     "exit_code": 0,
     "counts": {
-     "passed": 18
+     "passed": 110
     }
    },
    {
@@ -3923,10 +4026,10 @@
    },
    {
     "file": "tests/unit/test_calcium_store.py",
-    "seconds": 2.42,
+    "seconds": 2.62,
     "exit_code": 0,
     "counts": {
-     "passed": 9
+     "passed": 10
     }
    },
    {
@@ -3963,10 +4066,10 @@
    },
    {
     "file": "tests/unit/test_cell_owned_compartments.py",
-    "seconds": 10.91,
+    "seconds": 12.0,
     "exit_code": 0,
     "counts": {
-     "passed": 235
+     "passed": 244
     }
    },
    {
@@ -4372,10 +4475,10 @@
    },
    {
     "file": "tests/unit/test_field_solver_enforcement.py",
-    "seconds": 15.82,
+    "seconds": 15.71,
     "exit_code": 0,
     "counts": {
-     "passed": 76
+     "passed": 78
     }
    },
    {
@@ -4540,10 +4643,10 @@
    },
    {
     "file": "tests/unit/test_fr45_judge.py",
-    "seconds": 0.62,
+    "seconds": 0.97,
     "exit_code": 0,
     "counts": {
-     "passed": 58
+     "passed": 60
     }
    },
    {
@@ -4576,6 +4679,22 @@
     "exit_code": 0,
     "counts": {
      "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_fr49_judge_bc.py",
+    "seconds": 6.68,
+    "exit_code": 0,
+    "counts": {
+     "passed": 77
+    }
+   },
+   {
+    "file": "tests/unit/test_fr49_judge_c4.py",
+    "seconds": 8.29,
+    "exit_code": 0,
+    "counts": {
+     "passed": 41
     }
    },
    {
@@ -5051,6 +5170,22 @@
     }
    },
    {
+    "file": "tests/unit/test_liquid_routing.py",
+    "seconds": 4.63,
+    "exit_code": 0,
+    "counts": {
+     "passed": 58
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_tooling.py",
+    "seconds": 0.52,
+    "exit_code": 0,
+    "counts": {
+     "passed": 7
+    }
+   },
+   {
     "file": "tests/unit/test_long_duration_harness.py",
     "seconds": 0.97,
     "exit_code": 0,
@@ -5413,10 +5548,10 @@
    },
    {
     "file": "tests/unit/test_osmotic_water.py",
-    "seconds": 2.92,
+    "seconds": 2.77,
     "exit_code": 0,
     "counts": {
-     "passed": 28
+     "passed": 29
     }
    },
    {
@@ -5661,10 +5796,10 @@
    },
    {
     "file": "tests/unit/test_results_baseline.py",
-    "seconds": 1.47,
+    "seconds": 1.87,
     "exit_code": 0,
     "counts": {
-     "passed": 11
+     "passed": 13
     }
    },
    {
@@ -5749,10 +5884,10 @@
    },
    {
     "file": "tests/unit/test_site_occupancy.py",
-    "seconds": 8.28,
+    "seconds": 10.04,
     "exit_code": 0,
     "counts": {
-     "passed": 107
+     "passed": 136
     }
    },
    {
@@ -5869,7 +6004,7 @@
    },
    {
     "file": "tests/unit/test_species_registry_movers.py",
-    "seconds": 2.32,
+    "seconds": 2.52,
     "exit_code": 0,
     "counts": {
      "passed": 16
@@ -6061,10 +6196,10 @@
    },
    {
     "file": "tests/unit/test_wash_schedule.py",
-    "seconds": 9.7,
+    "seconds": 8.73,
     "exit_code": 0,
     "counts": {
-     "passed": 45
+     "passed": 51
     }
    },
    {
@@ -6227,6 +6362,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 13
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py",
+    "seconds": 108.14,
+    "exit_code": 0,
+    "counts": {
+     "passed": 12
     }
    },
    {
@@ -6625,6 +6768,14 @@
     }
    },
    {
+    "file": "tests/unit/test_fr49_world_b.py",
+    "seconds": 27.03,
+    "exit_code": 0,
+    "counts": {
+     "passed": 3
+    }
+   },
+   {
     "file": "tests/unit/test_fr49_world_l.py",
     "seconds": 77.73,
     "exit_code": 0,
@@ -6666,7 +6817,7 @@
    },
    {
     "file": "tests/unit/test_fr51_compiled_ends.py",
-    "seconds": 64.54,
+    "seconds": 46.65,
     "exit_code": 0,
     "counts": {
      "passed": 1
@@ -6706,10 +6857,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 35.09,
+    "seconds": 37.28,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 11
     }
    },
    {
@@ -6849,6 +7000,54 @@
     }
    },
    {
+    "file": "tests/unit/test_liquid_routing_labelled_wash.py",
+    "seconds": 44.21,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_labels.py",
+    "seconds": 48.68,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_lift.py",
+    "seconds": 63.91,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_resume.py",
+    "seconds": 65.63,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_runs.py",
+    "seconds": 54.76,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_twins.py",
+    "seconds": 64.03,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
     "file": "tests/unit/test_mechanical_equilibrium.py",
     "seconds": 47.57,
     "exit_code": 0,
@@ -6922,10 +7121,10 @@
    },
    {
     "file": "tests/unit/test_neutral_arrival_labels.py",
-    "seconds": 59.93,
+    "seconds": 66.55,
     "exit_code": 0,
     "counts": {
-     "passed": 51
+     "passed": 103
     }
    },
    {
@@ -7146,10 +7345,10 @@
    },
    {
     "file": "tests/unit/test_region_readouts.py",
-    "seconds": 38.76,
+    "seconds": 40.47,
     "exit_code": 0,
     "counts": {
-     "passed": 9
+     "passed": 46
     }
    },
    {
@@ -7475,10 +7674,10 @@
    },
    {
     "file": "tests/unit/test_surface_pump_v3_populations.py",
-    "seconds": 23.41,
+    "seconds": 30.51,
     "exit_code": 0,
     "counts": {
-     "passed": 84
+     "passed": 155
     }
    },
    {
@@ -7545,6 +7744,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_voltage_shift_compiled.py",
+    "seconds": 78.56,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
@@ -7820,6 +8027,12 @@
    {
     "file": "tests/unit/test_membrane_trafficking_restart.py",
     "seconds": 90.12,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_neutral_labels_sites.py",
+    "seconds": 90.14,
     "exit_code": null,
     "counts": {}
    },

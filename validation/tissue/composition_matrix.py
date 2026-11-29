@@ -45,6 +45,7 @@ from cells.numerics import surface_field, surface_imex
 from cells.operators import OPERATORS
 from cells.operators import bath_schedule as bath_operator
 from cells.operators import compartments as compartments_operator
+from cells.operators import liquid_routing as routing_operator
 from cells.operators import membrane_trafficking as trafficking_operator
 from cells.operators import partition as partition_operator
 from cells.operators import species_labels as labels_operator
@@ -52,6 +53,7 @@ from cells.operators.contract import (
     EXCHANGED,
     label_event,
     label_event_error,
+    label_half_step_error,
     reports_labels,
     takes_labels,
 )
@@ -99,6 +101,7 @@ TRAFFICKING = trafficking_operator.LAW_ID
 PRODUCER = "cells.operator.population_unit_turnover@1"
 INTEGER = "cells.operator.integer_unit_population@1"  # FR-43 part 3 (D315).
 LABELS = labels_operator.LAW_ID
+ROUTER = routing_operator.LAW_ID  # FR-54 and FR-57's liquid routing.
 
 OPS = "src/cells/operators/"
 TESTS = "tests/unit/"
@@ -634,6 +637,35 @@ def _tags():
             "node may be one (not shown nominal)",
             (),
         )
+    # Liquid routing (liquid_routing.py, FR-54 and FR-57) declares the wash's fixed reads of its
+    # nodes (CONFLICTS_VIEW, scoped to its nodes at its event), and its split part reads the same
+    # declared values.
+    tags[("reads", ROUTER, WATER, "extracellular_volume")] = (
+        REAL,
+        "The router moves liquid by its nodes' declared volumes (route's portions and the flow's "
+        "propagator); water changes finite nodes' volumes",
+        (),
+    )
+    for lumen in (LUMEN_1, LUMEN_2):
+        tags[("reads", ROUTER, lumen, "extracellular_volume")] = (
+            REAL,
+            "The router reads its nodes' declared volumes; a lumen changes its node's volume (not "
+            "shown nominal)",
+            (),
+        )
+    for name in ("extracellular_amount_reference", "outside_active"):
+        tags[("reads", ROUTER, INSERTION_1, name)] = (
+            REAL,
+            "Insertion@1 opens onset nodes and changes their anchors; a routed node may be one "
+            "(not shown nominal)",
+            (),
+        )
+        tags[("reads-closed", ROUTER, INSERTION_2, name)] = (
+            REAL,
+            "Insertion@2 closes onset nodes and pads their anchors until their onset; a routed "
+            "node may be one (not shown nominal)",
+            (),
+        )
     anchors = "Insertion@2's closure pads the anchors of its onset nodes until their onset"
     tags[("reads-closed", REACTIONS, INSERTION_2, "extracellular_amount_reference")] = (
         REAL,
@@ -992,9 +1024,7 @@ _TRAFFICKING_FIRST = tuple(
 # The producer's own writer rule refuses it beside trafficking before the compartments' list is
 # read (its check runs first in sequence(PRODUCER, TRAFFICKING)), so that rule alone marks it.
 _COMPARTMENTS_FIRST = tuple(
-    pair
-    for pair in _TRAFFICKING_OFF
-    if pair not in _TRAFFICKING_FIRST and PRODUCER not in pair and WASH not in pair
+    pair for pair in _TRAFFICKING_OFF if pair not in _TRAFFICKING_FIRST and PRODUCER not in pair
 )
 # The laws those pairs name beside trafficking, in the matrix's order: the rule's text names them.
 _OFF_BOTH_LISTS = tuple(
@@ -1003,9 +1033,6 @@ _OFF_BOTH_LISTS = tuple(
         key=LAWS.index,
     )
 )
-# The compartment wash is off both lists too; its pairs with trafficking are refused there first.
-_WASH_FIRST = tuple(pair for pair in _TRAFFICKING_OFF if WASH in pair)
-
 # cells.operator.population_unit_turnover@1 refuses every other writer of population units, in either order
 # (population_unit_turnover.check_writers).
 _UNIT_WRITERS = tuple(
@@ -1031,18 +1058,22 @@ def _labels_refuse(law):
     (species_labels.operator_errors): a closer or retirer, a provider of the amount references, a
     labels-taking event whose report kind its declarations contradict, an event that writes
     species amounts and reports neither the slots it replaced nor a liquid exchange (FR-44), or a
-    split part that writes them without reporting."""
+    split part that writes them without reporting, unless it is admitted by species (FR-44 step
+    3: on BY_SPECIES with its rows declared, refused only where it writes a labelled species, a
+    rule at the definition)."""
     op = OPERATORS[law]
     replaces = set(labels_operator.AMOUNT_FIELDS) & {*op.EVENT_REPLACES, *op.STATE_RESETS}
     writes = set(labels_operator.AMOUNT_FIELDS) & set(op.ENTITY_WRITES) - replaces
+    by_species = law in labels_operator.BY_SPECIES and op.ROW_MOVES is not None
     return bool(
         op.RETIRES
         or op.CLOSES
         or set(labels_operator.AMOUNT_VIEWS) & set(op.VIEW_FIELDS)
         or label_event_error(op)
+        or label_half_step_error(op)
         or (replaces and not (op.EVENT and takes_labels(op.event)))
         or (writes and op.EVENT and not op.SPLIT and label_event(op) != EXCHANGED)
-        or (writes and op.SPLIT and not reports_labels(op))
+        or (writes and op.SPLIT and not reports_labels(op) and not by_species)
     )
 
 
@@ -1237,18 +1268,20 @@ RULES = (
         solver=(SolverRefusal(_FIELD_INPUT_LAWS, SPARSE_PAIRS),),
     ),
     dict(
-        rule="no blocked channel population (cells.channel_block.open_channel_block_weighted_modes@1) beside an "
-        "operator that rewrites channel slots",
+        rule="no blocked channel population "
+        "(cells.channel_block.open_channel_block_weighted_modes@1), and no population with a "
+        "declared voltage shift, beside an operator that rewrites channel slots",
         laws=pump_composite.SLOT_WRITERS,
         level="data",
         check="src/cells/models/pump_composite.py::block_slot_errors",
         test=TESTS + "test_surface_pump_v3_populations.py::"
         "test_a_block_beside_an_operator_that_rewrites_channel_slots_is_refused",
         tag=REAL,
-        why="They rewrite a slot's law, permeability, patch or activity, never the block's "
-        "per-slot fields, so a slot they rewrite would keep its old block: refused until a world "
-        "qualifies the pair (FR-51's follow-up, D360). Without a declared block each composes as "
-        "before",
+        why="They rewrite a slot's law, permeability, patch or activity, never the block's or the "
+        "shift's per-slot fields, so a slot they rewrite would keep its old block or shift: "
+        "refused until a world qualifies the pair (FR-51's follow-up, D360; widened by FR-64 to "
+        "every declared shift, a gate's included). Without a declared block or shift each "
+        "composes as before",
     ),
     dict(
         rule="an onset node's volume is its declared anchor: its provider must declare "
@@ -1602,12 +1635,12 @@ RULES = (
         test=TESTS + "test_cell_owned_compartments.py::test_the_admitted_list_fails_closed",
         tag=REAL,
         why="A new operator may treat outside nodes as environment (the closed-compartment design "
-        "§4). It marks the off-list pairs the declarations admit (site occupancy: FR-1's door for "
-        "it, §4; the compartment wash and cells.operator.site_occupant_replacement@1, off the list until FR-49's "
-        "later pieces admit them; expression and the labels have been on it, each with its own "
-        "check, since FR-49's first pieces, D327) and stands behind the declarations' refusals of "
-        ""
-        "the rest",
+        "§4). It marks the off-list pairs the declarations admit "
+        "(cells.operator.site_occupant_replacement@1, off the list by FR-49's ruling 7, and "
+        "FR-43 part 3's cells.operator.integer_unit_population@1) and stands behind the "
+        "declarations' refusals of the rest. Expression and the labels have been on it since "
+        "FR-49's first pieces, and site occupancy and the wash since its site pairing and wash "
+        "narrowing (D327), each with its own check",
         marks=_off_list(True),
         behind=_off_list(False),
     ),
@@ -1634,29 +1667,15 @@ RULES = (
         laws=(TRAFFICKING, *_OFF_BOTH_LISTS),
         level="law",
         check=OPS + "compartments.py::check_definition",
-        test=TESTS + "test_membrane_trafficking.py::test_each_refusal_fires_with_its_reason",
+        test=TESTS + "test_cell_owned_compartments.py::test_the_admitted_list_fails_closed",
         tag=REAL,
         why="Trafficking requires the compartments, whose check runs first, and each law named "
-        "is on neither admitted list, so the compartments' message is the one given: the case "
-        "'site occupancy beside it' asserts it for cells.operator.site_occupancy@1. Trafficking's "
-        "own reasons "
-        "(for sites, that they move with their membrane only from version 1.1) are a second wall "
-        "these compositions never reach",
+        "is on neither admitted list, so the compartments' fail-closed message is the one given. "
+        "Since FR-49's site pairing that is FR-43 part 3's "
+        "cells.operator.integer_unit_population@1 alone: beside trafficking, site occupancy and "
+        "the wash now meet trafficking's own list (the case 'site occupancy beside it' asserts its "
+        "message), whose reasons are this rule's second wall",
         marks=_COMPARTMENTS_FIRST,
-    ),
-    dict(
-        rule="beside cells.operator.scheduled_membrane_trafficking@1, the compartments' admitted list refuses "
-        "the compartment wash first",
-        laws=(TRAFFICKING, WASH),
-        level="law",
-        check=OPS + "compartments.py::check_definition",
-        test=TESTS + "test_wash_schedule.py::test_each_refusal_fires_with_its_reason",
-        tag=REAL,
-        why="Trafficking requires the compartments, whose check runs first, and "
-        "cells.operator.scheduled_compartment_wash@1 is not on their admitted list: the case 'beside the "
-        "compartments' asserts that message. The wash's own refusals at the definition are a "
-        "second wall this composition never reaches",
-        marks=_WASH_FIRST,
     ),
     dict(
         rule="no declared path moves a washed node's neutral species across its surface: the "
@@ -1713,8 +1732,8 @@ RULES = (
         tag=REAL,
         why="A compartment lies behind its owner's membrane: secretion into it is a later step, "
         "with its own books at the compartment's node; routes in the owner's cytosol compose "
-        "(FR-49, D327). A transfer of a listed row there waits for FR-49's combination checks "
-        "(FR-43 part 3)",
+        "(FR-49, D327). A transfer of a listed row there waits for a world that qualifies it, "
+        "which no FR-49 check is (FR-43 part 3)",
     ),
     dict(
         rule="beside a compartment, cells.operator.neutral_arrival_labels@1 refuses membrane state",
@@ -1727,6 +1746,49 @@ RULES = (
         "ruling 4). Today the labels refuse membrane state's admitted writers anyway; the check "
         "names the reason, before the membrane-state wall's rule, and stays refused if that list "
         "widens",
+    ),
+    dict(
+        rule=f"beside a compartment, {SITES} binds on its bounding patch only from the "
+        "compartment, or from the sites its node owns",
+        laws=(COMPARTMENTS, SITES),
+        level="data",
+        check=OPS + "site_occupancy.py::check_compartments",
+        test=TESTS + "test_site_occupancy.py::test_fr49_sites_beside_a_compartment",
+        tag=REAL,
+        why="FR-49's site pairing (D327; rulings 2 and 3; validation/fr49/REGISTRATION.md, Part "
+        "H): a population or shared site set facing the owner's cytosol on a bounding patch "
+        "never reads the compartment, so it is refused by name; one facing the compartment, and "
+        "one its node owns (FR-28, whose layout is the facing one's), are admitted, with World B "
+        "and C2 their registered checks. Internalisation from a compartment stays refused (FR-1's "
+        "and FR-2's door)",
+    ),
+    dict(
+        rule=f"beside a compartment, {WASH} washes no compartment's node",
+        laws=(COMPARTMENTS, WASH),
+        level="data",
+        check=OPS + "wash_schedule.py::refuse_compartment_nodes",
+        test=TESTS + "test_wash_schedule.py::test_each_refusal_fires_with_its_reason",
+        tag=REAL,
+        why="FR-49's wash narrowing (D327; ruling 5; validation/fr49/REGISTRATION.md, Part H): a "
+        "cell-owned compartment lies behind its owner's membrane, out of the liquid's reach, so "
+        "its node among the wash's nodes is refused, before the surface rule, whether or not an "
+        "event names it; a wash of another finite node is admitted, with World B and C1 its "
+        "registered checks",
+    ),
+    dict(
+        rule=f"beside a compartment, {SITES} and {WASH} refuse the inner model's later options: "
+        "cells.model.resolved_pump_tissue@3's own one-way records, a block, a voltage shift, the "
+        "sparse field solver and X2",
+        laws=(COMPARTMENTS, SITES, WASH),
+        level="data",
+        check=OPS + "compartments.py::refuse_later_options",
+        test=TESTS + "test_site_occupancy.py::"
+        "test_fr49_the_later_options_are_refused_beside_sites_or_the_wash",
+        tag=REAL,
+        why="D327's rule, by FR-49's D327 probe (validation/fr49/d327_probe.py, D424): World B, C1 "
+        "and C2 declare none of them, so each is refused by name beside either until a world "
+        "qualifies the pair; X2 at binding, since it attaches after the definition's checks. A "
+        "compartment world with neither law keeps them",
     ),
     dict(
         rule="D152 refuses RK4",
@@ -1881,9 +1943,53 @@ RULES = (
         ),
     ),
     dict(
+        rule=f"beside {LABELS}, {SITES} is admitted by species: it writes no labelled species, "
+        "binds at outside nodes only and internalises nothing, and composes beside both only with "
+        "a subset of one qualified set, FR-44 step 3's (the wash, D152's reactions, turnover and "
+        "exchange) or FR-49's C4 (the compartments, expression with its routes in cells only, "
+        "turnover and the wash, where the compartments are declared), and with none of the inner "
+        "model's later options",
+        laws=(
+            LABELS,
+            SITES,
+            WASH,
+            REACTIONS,
+            TURNOVER,
+            EXCHANGE,
+            COMPARTMENTS,
+            "cells.operator.templated_polymerisation@1",
+        ),  # fmt: skip
+        level="data",
+        check=OPS + "species_labels.py::by_species_errors",
+        test=TESTS + "test_neutral_arrival_labels.py::"
+        "test_a_split_writer_is_admitted_by_species_only_beside_its_partners",
+        tag=REAL,
+        why="D327, D424 and fr49-compartment-compositions-v1's amendment 2: a split writer that "
+        "reports nothing leaves a labelled row's shares unfollowed, so it is admitted only where "
+        "none of its written rows (FR-43 part 3's written_rows) is labelled. The site operator "
+        "writes amounts only at its pools. FR-44 step 3's four are qualified together by "
+        "test_neutral_labels_sites.py's labelled and unlabelled twins, and C4's four by FR-49's "
+        "C4. Beside both, a law in no set is refused by name, laws in no one set together by "
+        "NOT_TOGETHER (expression with no compartment among them), expression's exports and "
+        "outside degradations by PARTNER_VARIANT, a channel population beside C4's set by CHANNEL, "
+        "and so are an internalising population, one facing a cell, and the five later options, X2 "
+        "at binding",
+    ),
+    dict(
         rule=f"beside site_sets, {SITES} admits only the design note's §15 partners: the wash, @2, "
-        "the bath schedule, replacement@1, turnover, exchange and D152's reactions (FR-45)",
-        laws=(SITES, WASH, COUPLING_2, BATH, REPLACEMENT_1, TURNOVER, EXCHANGE, REACTIONS),
+        "the bath schedule, replacement@1, turnover, exchange and D152's reactions (FR-45), and "
+        "the compartments (FR-49)",
+        laws=(
+            SITES,
+            WASH,
+            COUPLING_2,
+            BATH,
+            REPLACEMENT_1,
+            TURNOVER,
+            EXCHANGE,
+            REACTIONS,
+            COMPARTMENTS,
+        ),
         level="data",
         check=OPS + "site_occupancy.py::check_set_composition",
         test=TESTS + "test_site_occupancy.py::test_fr45_the_partners_beside_sets_parse",
@@ -1894,7 +2000,9 @@ RULES = (
         "(run_batch_windowed in the D148 round); turnover, exchange, the reactions and a face at a set's "
         "node writing its ligands, and the bath schedule's and replacement@1's passivity, in "
         "test_site_competition_partners_runs.py; @2's θ on a shared set in "
-        "test_species_regulated_availability.py. Every other operator law is refused by name "
+        "test_species_regulated_availability.py; the compartments' facing rule in "
+        "test_site_occupancy.py::test_fr49_sites_beside_a_compartment, with FR-49's C2 the pair's "
+        "registered check (its site pairing, D327). Every other operator law is refused by name "
         "(test_site_occupancy.py::test_definition_refusals), as is a shared set on a replaced slot "
         "(check_slots)",
     ),
@@ -1920,8 +2028,8 @@ RULES = (
     ),
     dict(
         rule="beside site_sets, the inner model's later options are refused: @3's own one-way "
-        "records, a blocked channel population, the sparse field solver and the step-doubled "
-        "energy check (FR-45)",
+        "records, a blocked channel population, a declared voltage shift, the sparse field solver "
+        "and the step-doubled energy check (FR-45; the shift's entry is FR-64's, D327)",
         laws=(SITES,),
         level="data",
         check=OPS + "site_occupancy.py::check_set_composition",
@@ -1929,10 +2037,10 @@ RULES = (
         "test_fr45_the_inner_options_beside_sets_are_refused_by_name",
         tag=REAL,
         why="None is among the design note's §15 partners, and no world qualifies one beside a "
-        "set (D327): FR-50 phase 2, FR-51, FR-17 and X2 (D224). X2's block is attached after the "
-        "definition's checks (energy_check_spec.parse_definition), so a set world selecting it "
-        "parses, and its binding refuses it, before any step. The user's open X2 question "
-        "(D406) may reverse that refusal, with a qualification",
+        "set (D327): FR-50 phase 2, FR-51, FR-64, FR-17 and X2 (D224). X2's block is attached "
+        "after the definition's checks (energy_check_spec.parse_definition), so a set world "
+        "selecting it parses, and its binding refuses it, before any step. The user's open X2 "
+        "question (D406) may reverse that refusal, with a qualification",
         solver=(
             SolverRefusal(
                 (SITES,),
@@ -1941,6 +2049,68 @@ RULES = (
                 test=TESTS + "test_site_occupancy.py::test_definition_refusals",
             ),
         ),
+    ),
+    dict(
+        rule=f"{ROUTER} admits beside it only the label owner, private site populations and the "
+        "reactions (PARTNERS); every other operator law is refused by name",
+        laws=(ROUTER,),
+        level="law",
+        check=OPS + "liquid_routing.py::check_definition",
+        test=TESTS + "test_liquid_routing.py::"
+        "test_the_router_admits_its_partners_only_and_each_with_its_check",
+        tag=REAL,
+        why="D327 (the lead's ruling of 28 November 2026; FR-44's partner rule in D424 is the "
+        "precedent): each pair the router newly admits has a check or a refusal by name, and only "
+        "these three have checks (the partner rows, the takeover's labelled twins and the "
+        "registration's worlds). It marks the off-list pairs the declarations admit and stands "
+        "behind their refusals of the rest",
+        marks=_off_list(True, ROUTER, (ROUTER, *routing_operator.PARTNERS)),
+        behind=_off_list(False, ROUTER, (ROUTER, *routing_operator.PARTNERS)),
+    ),
+    dict(
+        rule="no declared path moves a routed node's neutral species across its surface: the "
+        "patch's own permeability, a kind's route, an exchange route, a site population's "
+        "internalisation from the node, or the gene unit's export into the node or outside "
+        "degradation there; a face only in the lift's form (FR-54, item 3)",
+        laws=(ROUTER, SITES),
+        level="data",
+        check=OPS + "wash_schedule.py::surface_crossings",
+        test=TESTS
+        + "test_liquid_routing.py::test_each_refusal_at_the_definition_is_raised_by_name",
+        tag=REAL,
+        why="The wash's surface rule, read with the router's own law skipped: the router's books "
+        "do not see such a crossing. A face at an exchanged node is admitted in the lift's form, "
+        "one neutral species and no other row, under the exact heat or where kh and chi allow",
+    ),
+    dict(
+        rule="at a flow's nodes the router's rows have no other writer: the reactions and a site "
+        "population's binding there are refused by name",
+        laws=(ROUTER, REACTIONS, SITES),
+        level="data",
+        check=OPS + "liquid_routing.py::check_definition",
+        test=TESTS
+        + "test_liquid_routing.py::test_each_refusal_at_the_definition_is_raised_by_name",
+        tag=REAL,
+        why="A flow's exact step is its network's linear system, and another writer's "
+        "half-steps beside it are unmeasured (version 1; its sole_rows, through the species "
+        "registry's rule). Beside its events the reactions are admitted, as FR-44's labelled "
+        "twins need",
+    ),
+    dict(
+        rule=f"beside {ROUTER}, the inner model's later options are refused: @3's own one-way "
+        "records, a blocked channel population, a declared voltage shift, the sparse field "
+        "solver, X2, the projective mode, fine windows and a batch of any size",
+        laws=(ROUTER,),
+        level="data",
+        check=OPS + "liquid_routing.py::check_options",
+        test=TESTS + "test_liquid_routing.py::"
+        "test_a_clock_step_other_than_dt_and_options_attached_later_are_refused_by_name",
+        tag=REAL,
+        why="D327: no registered world declares one beside the router, so each is refused by "
+        "name until a world qualifies the pair; X2, the projective mode and fine windows at "
+        "binding (refuse_attached), since they attach after the definition's checks, and a batch "
+        "by its batch signature, read for every world (execution/batch.py)",
+        solver=(SolverRefusal((ROUTER,), SPARSE_PAIRS),),
     ),
 )
 

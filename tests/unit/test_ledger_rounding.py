@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.execution.schedule import control_values
 from cells.laws.electrochemistry import CHARGE_PER_FMOL
@@ -145,7 +145,7 @@ def host_first_failure(model, spec, history):
                 type(history)(*(v[: j + 1] for v in history)), spec, steps=np.arange(j + 1)
             )
         except NumericalError as error:
-            return str(error)
+            return message_head(str(error))  # Its head: M1's clauses follow (FR-54).
         return None
 
     rows = len(history.amount_increment)
@@ -292,7 +292,7 @@ def test_work_ledger_allowance_detects_twice_its_floor_at_each_horizon(version, 
         except NumericalError as error:
             message = str(error)
         assert (message is not None) == detected, (factor, message)
-        assert not detected or message.endswith("metabolic_work")
+        assert not detected or message_head(message).endswith("metabolic_work")
         # The device check gives the same verdict with the same count.
         checks = jax.jit(model.device_checks)
         row = type(seeded)(*(v[0] for v in seeded))
@@ -324,7 +324,7 @@ def seeded_charge_verdicts(runs, version, seconds, factor):
         model.check_values(seeded, spec, steps=[n])
         message = None
     except NumericalError as error:
-        message = str(error).removeprefix(surface_pump.LEDGER_MESSAGE)
+        message = message_head(str(error)).removeprefix(surface_pump.LEDGER_MESSAGE)
     checks = jax.jit(model.device_checks)
     seeded_row = type(seeded)(*(v[0] for v in seeded))
     failed, _ = checks(seeded_row, seeded_row, p, model.device_check_constants(spec), n)

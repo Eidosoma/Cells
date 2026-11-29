@@ -51,6 +51,7 @@ node. What the hook admits is in tests/unit/test_neutral_labels_kinds.py.
 import contextlib
 import copy
 import math
+import re
 from fractions import Fraction
 
 import numpy as np
@@ -113,6 +114,7 @@ def same_physics(labelled, plain):
         "label_removed_fmol",  # Erratum E's records: zero-size without a replacing event.
         "label_pool_removed_fmol",
         "label_outside_removed_fmol",  # FR-44's: zero-size without an exchanging event.
+        "label_collected_fmol",  # FR-57's: zero-size without a collector of routed liquid.
     }
 
 
@@ -453,6 +455,32 @@ def test_an_exchange_dilutes_each_label_exactly(row, plant):
     if not (f or buffer):  # Nothing exchanged: the start's bits.
         holds &= bits(new) == bits(shares)
     assert holds == (plant is None)
+
+
+def test_routed_liquid_keeps_each_portions_shares_exactly():
+    """FR-57's exact map (label_shares.routed_exchange; docs/
+    LIQUID_ROUTING_DESIGN.md §3.5), in NumPy: node 0 (60 fmol at 2/3 and 1/3) sends 10 to node 1
+    and loses 5 to a collector; node 1 (30 fmol, base only) keeps its own, takes node 0's 10 at
+    node 0's shares and 4 from an inlet at the base. Each label's material is kept s_k + carried
+    s_source,k + supplied [k = 0], within 4 ulps of the new amount; a node nothing reaches keeps its
+    bits."""
+    shares = np.array([[[2 / 3, 1.0, 0.5], [1 / 3, 0.0, 0.5]]])
+    n0 = np.array([[60.0, 30.0, 8.0]])
+    present = np.ones((1, 2), dtype=bool)
+    transfers = ((np.array([[10.0]]), np.array([0]), np.array([1])),)
+    lost = np.array([[5.0, 0.0, 0.0]])
+    supplied = np.array([[0.0, 4.0, 0.0]])
+    new = ls.routed_exchange(shares, n0, 0.0 * n0, supplied, present, transfers, lost, xp=np)
+    after = (45.0, 44.0)  # The engine's new amounts: 60 - 10 - 5, and 30 + 10 + 4.
+    exact = (
+        (45 * Fraction(2, 3), 45 * Fraction(1, 3)),
+        (30 + 10 * Fraction(2, 3) + 4, 10 * Fraction(1, 3)),
+    )
+    for node, (amount, want) in enumerate(zip(after, exact, strict=True)):
+        material = [Fraction(amount) * Fraction(float(x)) for x in new[0, :, node]]
+        bound = 4 * Fraction(float(np.spacing(amount)))
+        assert all(abs(m - e) <= bound for m, e in zip(material, want, strict=True)), node
+    assert bits(new[:, :, 2]) == bits(shares[:, :, 2])  # Nothing reached node 2.
 
 
 def replaced_and_washed(wash_first):
@@ -1059,7 +1087,8 @@ def _part(law, **over):
     base = dict(
         LAW_ID=law, LABEL_OWNER=False, LABEL_POOLS=False, EVENT=False, SPLIT=False,
         RETIRES=False, CLOSES=False, EVENT_REPLACES={}, STATE_RESETS=(), ENTITY_WRITES=(),
-        VIEW_FIELDS=(), LABEL_EVENT=None, event=lambda state, control, p, *, xp: None,
+        VIEW_FIELDS=(), LABEL_EVENT=None, LABEL_HALF_STEP=None,
+        event=lambda state, control, p, *, xp: None,
     )  # fmt: skip
     return SimpleNamespace(**(base | over))
 
@@ -1157,3 +1186,587 @@ def test_a_labelled_definition_is_refused_where_labels_cannot_follow_it(case):
     raw, scope = made if isinstance(made, tuple) else (made, contextlib.nullcontext())
     with scope, pytest.raises(ConfigError, match=message):
         parse_spec(raw)
+
+
+# ------------------------------------------------------------------ admission by species (FR-44)
+#
+# D327 and D424 (operators/species_labels.py, "Admission by species"). Host only: planted
+# declarations, parses and layouts, nothing compiled. The compiled twins of the site operator beside
+# the owner and its four partners are tests/unit/test_neutral_labels_sites.py's.
+
+SITES = "cells.operator.site_occupancy@1"
+WASH = "cells.operator.scheduled_compartment_wash@1"
+COMPARTMENTS = "cells.operator.cell_owned_compartments@1"
+EXPRESSION = "cells.operator.templated_polymerisation@1"
+TURNOVER = "cells.operator.scheduled_species_turnover@1"
+REACTIONS = "cells.operator.local_species_reactions@1"
+NOT_TOGETHER = "operators not admitted together beside labels and a writer admitted by species"
+PARTNER_VARIANT = "a partner's variant not admitted beside labels and a writer admitted by species"
+CHANNEL = (
+    "a channel population not admitted beside labels, its qualified set and a writer admitted by "
+    "species"
+)
+CL_HALF = {"well": {"base": 0.5, "cohort": 0.5}}
+
+
+def _writer(law, written, moves="conversion", populations=()):
+    """A planted split writer of amounts that reports nothing, with its written rows, and its
+    declaration (the populations the site operator's variants read)."""
+    from types import SimpleNamespace
+
+    op = _part(
+        law,
+        SPLIT=True,
+        ROW_MOVES=moves,
+        ENTITY_WRITES={"amount_increment": ("tests_fmol",)},
+        half_step=lambda state, h, control, p, *, xp: None,
+        written_rows=lambda spec, declaration: tuple(written),
+    )
+    return op, SimpleNamespace(populations=tuple(populations))
+
+
+def _owner(*species):
+    from types import SimpleNamespace
+
+    declaration = SimpleNamespace(species=tuple(SimpleNamespace(id=s) for s in species))
+    return _part(LAW, LABEL_OWNER=True), declaration
+
+
+def _internalising_population():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        id="r_int", internalisation_rate=0.1, owner_kind="patch", facing="outside"
+    )
+
+
+def _cell_facing_population():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(id="k0", internalisation_rate=None, owner_kind="contact", facing="first")
+
+
+def _exporting_expression():
+    """A planted expression with an export and an outside degradation (amendment T's routes)."""
+    from types import SimpleNamespace
+
+    declaration = SimpleNamespace(
+        exports=(SimpleNamespace(id="export_R"),),
+        outside_degradations=(SimpleNamespace(id="deg_R_space_0"),),
+    )
+    return _part(EXPRESSION), declaration
+
+
+BY_SPECIES_CASES = {  # (the planted entries besides the owner of S, the refusal's words or None)
+    "a listed writer of unlabelled rows": ([_writer(SITES, [("L", "n")])], None),
+    "a listed writer of a labelled row": (
+        [_writer(SITES, [("S", "n"), ("L", "n")])],
+        "it writes the labelled S: a writer admitted by species writes a labelled row",
+    ),
+    "a listed writer that declares no ROW_MOVES (today's words)": (
+        [_writer(SITES, [("L", "n")], moves=None)],
+        "it writes species amounts without reporting its one-way moves (no FR-42 stage plans it "
+        "yet)",
+    ),
+    "a declared writer not on the list (today's words)": (
+        [_writer("tests.operator.writer@1", [("L", "n")])],
+        "tests.operator.writer@1 beside cells.operator.neutral_arrival_labels@1: it writes species "
+        "amounts without reporting its one-way moves (no FR-42 stage plans it yet)",
+    ),
+    "a partner beside a listed writer": (
+        [
+            _writer(SITES, [("L", "n")]),
+            (_part("cells.operator.scheduled_species_turnover@1"), None),
+        ],
+        None,
+    ),
+    "a non-partner beside a listed writer": (
+        [_writer(SITES, [("L", "n")]), (_part("tests.operator.other@1"), None)],
+        "tests.operator.other@1 beside cells.operator.neutral_arrival_labels@1 and "
+        "cells.operator.site_occupancy@1 admitted by species: an operator not admitted beside "
+        "labels and a writer admitted by species",
+    ),
+    "the compartments beside a listed writer (C4's set, anchored)": (
+        [_writer(SITES, [("L", "n")]), (_part(COMPARTMENTS), None)],
+        None,
+    ),
+    "C4's whole set beside a listed writer": (
+        [_writer(SITES, [("L", "n")])]
+        + [(_part(law), None) for law in (COMPARTMENTS, EXPRESSION, TURNOVER, WASH)],
+        None,
+    ),
+    "expression beside a listed writer, no compartment declared (C4's anchor)": (
+        [_writer(SITES, [("L", "n")]), (_part(EXPRESSION), None)],
+        f"cells.operator.templated_polymerisation@1 beside {LAW} and {SITES} admitted by species: "
+        f"{NOT_TOGETHER}",
+    ),
+    "the compartments with the reactions (in no one set together)": (
+        [_writer(SITES, [("L", "n")]), (_part(COMPARTMENTS), None), (_part(REACTIONS), None)],
+        f"{COMPARTMENTS}, {REACTIONS} beside {LAW} and {SITES} admitted by species: {NOT_TOGETHER}",
+    ),
+    "the compartments with expression that exports (a partner's variant)": (
+        [_writer(SITES, [("L", "n")]), (_part(COMPARTMENTS), None), _exporting_expression()],
+        f"{EXPRESSION} beside {LAW} and {SITES} admitted by species: {PARTNER_VARIANT}: an export "
+        "or an outside degradation (export_R, deg_R_space_0)",
+    ),
+    "a listed writer's internalising population": (
+        [_writer(SITES, [("L", "n")], populations=[_internalising_population()])],
+        "a variant not admitted beside labels: an internalising population (r_int)",
+    ),
+    "a listed writer's population facing a cell": (
+        [_writer(SITES, [("L", "n")], populations=[_cell_facing_population()])],
+        "a variant not admitted beside labels: a population facing a cell (an inward patch face or "
+        "a contact) (k0)",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BY_SPECIES_CASES))
+def test_a_split_writer_is_admitted_by_species_only_beside_its_partners(case, monkeypatch):
+    """FR-44 step 3 (D327, D424; planted declarations, no world). A split writer that writes
+    amounts and reports nothing is admitted beside the owner only on BY_SPECIES, with ROW_MOVES
+    declared and no labelled species among its written rows (FR-43 part 3's written_rows). An
+    undeclared writer and one off the list keep today's words. Beside an admitted writer the other
+    operator laws must lie in one qualified set (FR-44 step 3's, or FR-49's C4, anchored on the
+    compartments): a law in no set is refused by today's words, laws in no one set together by
+    NOT_TOGETHER, and expression's exports by PARTNER_VARIANT; so are its internalising populations
+    and those facing a cell."""
+    from types import SimpleNamespace
+
+    from cells.operators import species_labels as labels
+
+    planted, words = BY_SPECIES_CASES[case]
+    entries = tuple((op, declaration, None) for op, declaration in [_owner("S"), *planted])
+    monkeypatch.setattr(labels.composite_spec, "entries", lambda spec: entries)
+    spec = SimpleNamespace(model=SimpleNamespace(), execution=SimpleNamespace(field_solver=None))
+    found = labels.operator_errors(spec)
+    if words is None:
+        assert found == [], found
+    else:
+        assert any(words in e for e in found), found
+
+
+def _labelled_well(*species, **well):
+    """The wash fixtures' well with its two site populations (their ligand S), the named species
+    labelled base and cohort, Cl half and half at the well."""
+    initial = {"Cl": CL_HALF}
+    return with_labels(
+        wfx.well(**well), [(name, ["base", "cohort"], initial.get(name, {})) for name in species]
+    )
+
+
+def _replaced_with_w():
+    """FR-26's replaced-slot world: cell_1 replaced at 5 ms, a population on its contact patch reset
+    by W (cells.operator.site_occupant_replacement@1), with Cl labelled."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    raw = sfx.replaced_sites([sfx.population("r1", patch="contact_1")], {"r1": (0.5, 1.0, None)})
+    return with_labels(raw, [("Cl", ["base", "cohort"], {})])
+
+
+def _labelled_sets():
+    """FR-45's development world, two ligands on one shared set, with S labelled (no ligand)."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    raw = sfx.set_world(
+        [sfx.member("p1", ligand="Q1"), sfx.member("p2", ligand="Q2")],
+        [sfx.site_set()],
+        node_mM={"Q1": 1e-3, "Q2": 1e-3},
+    )
+    return with_labels(raw, [("S", ["base", "cohort"], {})])
+
+
+def _internalising_sites():
+    """D150's face-free cell with one outward population on its contact that internalises into
+    cell_0 (no labels)."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    return sfx.face_free_sites([sfx.population("r_int", k_int=0.1)])
+
+
+def _inward_sites():
+    """D150's face-free cell with one population on its contact patch's inward face, binding from
+    cell_0 (no labels)."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    return sfx.face_free_sites([sfx.population("r_in", face="inside")])
+
+
+def _sparse_labelled_well():
+    raw = _labelled_well("Cl")
+    raw["execution"]["field_solver"] = (
+        "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
+    )
+    return raw
+
+
+BY_SPECIES_REFUSED = {
+    "a labelled site ligand": (
+        lambda: _labelled_well(wfx.TRACER, "Cl"),
+        "it writes the labelled S: a writer admitted by species writes a labelled row",
+    ),
+    "an internalising population (D424)": (
+        lambda: with_labels(_internalising_sites(), [("Cl", ["base", "cohort"], {})]),
+        "a variant not admitted beside labels: an internalising population (r_int)",
+    ),
+    "two contact populations, each facing a cell": (
+        lambda: with_labels(_contact_world(), [("Cl", ["base", "cohort"], {})]),
+        "a population facing a cell (an inward patch face or a contact) (k0, k1)",
+    ),
+    "an inward population, facing its patch's cell": (
+        lambda: with_labels(_inward_sites(), [("Cl", ["base", "cohort"], {})]),
+        "a population facing a cell (an inward patch face or a contact) (r_in)",
+    ),
+    "the replacement and its occupant reset, non-partners": (
+        _replaced_with_w,
+        "cells.operator.scheduled_cell_replacement@1, cells.operator.site_occupant_replacement@1 "
+        "beside cells.operator.neutral_arrival_labels@1 and cells.operator.site_occupancy@1 "
+        "admitted by species: an operator not admitted beside labels",
+    ),
+    "the sparse field solver, an inner-model option": (
+        _sparse_labelled_well,
+        "the field solver cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1 beside "
+        "cells.operator.neutral_arrival_labels@1 and cells.operator.site_occupancy@1 admitted by "
+        "species: an inner-model option not admitted",
+    ),
+    "labels beside site sets (FR-45's partner rule, unchanged)": (
+        _labelled_sets,
+        "an operator not admitted beside site sets: cells.operator.neutral_arrival_labels@1",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BY_SPECIES_REFUSED))
+def test_beside_labels_a_writer_admitted_by_species_is_refused_by_name_where_unqualified(case):
+    """FR-44 step 3 (D327, D424; parses only). The site operator stays refused beside the owner
+    where it writes a labelled species, and beside an admitted one these are refused by name: an
+    internalising population, a population facing a cell (a contact's, or an inward patch face's),
+    every operator law but the four partners
+    (cells.operator.scheduled_cell_replacement@1 and cells.operator.site_occupant_replacement@1
+    here), and the inner model's later options (the sparse field solver here; the others are
+    test_the_inner_models_later_options_are_refused_by_name). Labels beside shared site sets stay
+    FR-45's refusal."""
+    make, words = BY_SPECIES_REFUSED[case]
+    with pytest.raises(ConfigError, match=re.escape(words)):
+        parse_spec(make())
+
+
+def test_the_site_operator_beside_labels_parses_where_its_ligand_is_unlabelled():
+    """FR-44 step 3 (parses only): the wash fixtures' well with its sites and Cl labelled, its two
+    populations on patches and, with the wall's sites owned by the well (FR-28), one on a node."""
+    parse_spec(_labelled_well("Cl"))
+    parse_spec(_labelled_well("Cl", wall="node"))
+
+
+def _with_kind(raw, entry):
+    from cells.kinds import passive_routes
+
+    out = copy.deepcopy(raw)
+    out["model"].setdefault(passive_routes.MODEL_KEY, []).append(entry)
+    return out
+
+
+KIND_ROWS = {  # A declared kind's route beside the labels and the site operator (D424's call 3).
+    "on an unlabelled species (S, the ligand), admitted": (
+        dict(id="s_route", patch="specimen_face", law="cells.route.passive_neutral_permeation@1",
+             species=wfx.TRACER, permeability_m_per_s=1e-12),
+        ("Cl",),
+    ),
+    "on a labelled species (Na), refused as today": (
+        dict(id="rectifier_Na", patch="wall_specimen",
+             law="cells.route.inward_rectifier_linear_driving_force@1", species="Na",
+             g_ref_S_per_m2=1.0, k_ref_mM=5.0, v_half_V=0.01, slope_V=0.01),
+        ("Na",),
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", sorted(KIND_ROWS))
+def test_a_declared_kind_beside_labels_and_sites_is_read_as_today(case):
+    """FR-44 step 3 (D424's call 3; parses only): declared kinds stay admitted beside the owner and
+    a writer admitted by species, under the owner's existing per-species checks
+    (species_labels.in_step_errors). The well with its sites and a declared kind's route parses
+    where the route moves an unlabelled species. Where it moves a labelled one the refusal is
+    today's: the same message as the same world without the sites (an inward rectifier, whose flux
+    has no one-way form)."""
+    entry, species = KIND_ROWS[case]
+    labelled = [(name, ["base", "cohort"], CL_HALF if name == "Cl" else {}) for name in species]
+    raw = with_labels(_with_kind(wfx.well(), entry), labelled)
+    if species == ("Cl",):
+        parse_spec(raw)
+        return
+    with pytest.raises(ConfigError) as beside_sites:
+        parse_spec(raw)
+    with pytest.raises(ConfigError) as today:
+        parse_spec(with_labels(_with_kind(wfx.well(sites=False), entry), labelled))
+    assert str(beside_sites.value) == str(today.value)
+    assert "rectifier_Na runs cells.route.inward_rectifier_linear_driving_force@1" in str(
+        today.value
+    )
+
+
+@pytest.mark.parametrize(
+    "option", ["one_way_records", "a blocked channel", "a shifted channel", "energy_check"]
+)
+def test_the_inner_models_later_options_are_refused_by_name(option):
+    """FR-44 step 3 (D424): beside the owner and a writer admitted by species, the inner model's
+    later options are refused by name, FR-45's list beside site sets (the sparse field solver is a
+    parse row above). One-way records, a blocked channel and a declared voltage shift are set on
+    the parsed well's model, so the fields read must be the model's own (replace refuses a field it
+    lacks). X2 is attached after the definition's checks have run, so the world parses and its
+    binding refuses it before any step."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from cells.definitions.energy_check_spec import CHECK_ID
+    from cells.operators import species_labels as labels
+    from cells.registry.models import get_model
+
+    raw = _labelled_well("Cl")
+    if option == "energy_check":
+        raw["execution"]["energy_check"] = {"check": CHECK_ID, "integration_error_cap": 3e-3}
+        spec = parse_spec(raw)
+        with pytest.raises(
+            ConfigError, match=re.escape("execution.energy_check (X2, D224) beside")
+        ):
+            get_model(spec.model).initial_values(spec)
+        return
+    spec = parse_spec(raw)
+    m = spec.model
+    if option == "one_way_records":
+        changed, words = replace(m, one_way_records=(SimpleNamespace(),)), "own one_way records"
+    elif option == "a blocked channel":
+        blocked = SimpleNamespace(id="blocked", block=SimpleNamespace())
+        changed, words = replace(m, channels=(*m.channels, blocked)), "a blocked channel population"
+    else:
+        shifted = SimpleNamespace(id="shifted", block=None, voltage_shift=SimpleNamespace())
+        changed, words = replace(m, channels=(*m.channels, shifted)), "a declared voltage shift"
+    found = labels.by_species_errors(replace(spec, model=changed))
+    assert any(words in e and labels.OPTION in e for e in found), found
+
+
+def _four_way(wash, monkeypatch):
+    """C4's forms on an invented compartment world (validation/tissue/compartment_fixtures.py's
+    loaded compartment: cell_0 loads S into lys_0 at ecs_0 through contact_0), with FR-49's two
+    list entries patched into the compartments' admitted list: an outward population on the
+    bounding patch binding S, unlabelled, with Cl labelled, and with `wash` a second finite node
+    joined to cell_0 and washed (the four-way form) or none (the three-way form)."""
+    from cells.operators import compartments
+    from validation.tissue import compartment_fixtures as cfx
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    monkeypatch.setattr(compartments, "ADMITTED", (*compartments.ADMITTED, SITES, WASH))
+    raw = cfx.loaded_compartment()
+    if wash:
+        m, e, x = raw["model"], raw["experiment"], raw["execution"]
+        node = copy.deepcopy(next(n for n in m["extracellular"] if n["id"] == cfx.NODE))
+        node["id"] = "well"
+        m["extracellular"].append(node)
+        x["extracellular_capacity"] = len(m["extracellular"])
+        patch = copy.deepcopy(next(p for p in m["membranes"] if p["id"] == cfx.PATCH))
+        patch.update(id="patch_cell_0_well", outside="well")
+        m["membranes"].append(patch)
+        x["membrane_capacity"] = len(m["membranes"])
+        for c in [c for c in e["membrane_controls"] if c["membrane_id"] == cfx.PATCH]:
+            e["membrane_controls"].append(dict(copy.deepcopy(c), membrane_id=patch["id"]))
+        raw = wfx.with_wash(raw, ["well"], [(0.01, "well", 0.5, {wfx.TRACER: 1e-9})])
+    raw = sfx.with_site_occupancy(raw, [sfx.population("lumen_sites", patch=cfx.PATCH)])
+    return with_labels(raw, [("Cl", ["base", "cohort"], {})])
+
+
+@pytest.mark.parametrize("wash", [True, False], ids=["the four-way form", "without a wash"])
+def test_fr44s_invented_world_loading_the_compartment_by_exchange_is_not_together(
+    wash, monkeypatch
+):
+    """D424 and amendment 2: C4's one home is the partner rule, which admits the compartments
+    beside the owner and the sites only within C4's qualified set. FR-44's invented compartment
+    world loads its compartment by exchange, which lies in FR-44 step 3's set and not in C4's, so
+    its four-way form and its three-way form without a wash stay refused, by NOT_TOGETHER, naming
+    both laws. Parses only."""
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(_four_way(wash, monkeypatch))
+    message = str(refused.value)
+    assert NOT_TOGETHER in message and COMPARTMENTS in message, message
+    assert "cells.operator.scheduled_species_exchange@1" in message.split(NOT_TOGETHER)[0], message
+
+
+def _c4_world(name):
+    """FR-49's C4 worlds (validation/fr49/worlds_c4.py) and their variants, for the D327 rows."""
+    from validation.fr49 import worlds as fw
+    from validation.fr49 import worlds_bc as wb
+    from validation.fr49 import worlds_c4 as w4
+
+    if name.startswith("subset:"):
+        kept = [law for law in name.split(":")[1].split("+") if law]
+        return w4.subset_world([*kept, COMPARTMENTS])
+    owner = dict(patch=None, face=None)
+    worlds_c4 = {
+        "C4": lambda: w4.world_c4(),
+        "C4's twin (no wash event)": lambda: w4.world_c4(event=False),
+        "C4's unlabelled twin": lambda: w4.world_c4(labelled=False),
+        "C4's unbound twin": lambda: w4.world_c4(bound=False),
+        "C4's population owned by C's node (FR-28)": lambda: w4.world_c4(
+            placement=dict(owner, node=fw.NODE)
+        ),
+        "C4's population at the washed well (FR-44's shape F)": lambda: w4.world_c4(
+            placement=dict(patch=wb.W_PATCH)
+        ),
+        "C4's population inward on the bounding patch": lambda: w4.world_c4(
+            placement=dict(face="inside")
+        ),
+        "expression, labels and the sites with no compartment declared": lambda: w4.without(
+            w4.world_c4(), COMPARTMENTS
+        ),
+        "C4 with a gate-free K leak on the owner's wall": lambda: __import__(
+            "validation.fr49.d327_probe", fromlist=["with_leak"]
+        ).with_leak(w4.world_c4()),
+    }
+    return worlds_c4[name]()
+
+
+C4_SUBSETS = [  # C4's qualified set's seven proper subsets that hold the compartments (A2.7).
+    "subset:" + "+".join(kept)
+    for size in (2, 1, 0)
+    for kept in __import__("itertools").combinations((EXPRESSION, TURNOVER, WASH), size)
+]
+C4_ROWS = {  # world -> the refusal's words, or None where it parses.
+    **dict.fromkeys(
+        ["C4", "C4's twin (no wash event)", "C4's unlabelled twin", "C4's unbound twin"], None
+    ),
+    **dict.fromkeys(C4_SUBSETS, None),
+    "C4's population owned by C's node (FR-28)": None,
+    "C4's population at the washed well (FR-44's shape F)": None,
+    "C4's population inward on the bounding patch": "a population facing a cell",
+    "expression, labels and the sites with no compartment declared": NOT_TOGETHER,
+    "C4 with a gate-free K leak on the owner's wall": CHANNEL,
+}
+
+
+@pytest.mark.parametrize("name", list(C4_ROWS))
+def test_fr49s_c4_worlds_parse_or_are_refused_by_name(name):
+    """Amendment 2 (D327): C4's four registered runs' worlds parse, the unlabelled twin's
+    composition among them (it parsed before the lift, with no listed check: C4's unlabelled twin
+    is its run). Each of C4's qualified set's seven proper subsets that hold the compartments
+    parses, from C4's world with the other laws removed (A2.7's host rows). A population owned by
+    C's node, or at the washed well, parses; one inward on the bounding patch, expression with no
+    compartment declared, and C4 with a gate-free K leak (the lead's ruling: no registered world
+    declares a channel beside C4's composition) are refused by name. Parses only."""
+    words = C4_ROWS[name]
+    if words is None:
+        parse_spec(_c4_world(name))
+    else:
+        with pytest.raises(ConfigError, match=re.escape(words)):
+            parse_spec(_c4_world(name))
+
+
+def _contact_world():
+    """Two cells joined by the gated junction j0, a population on each side of it (each faces its
+    side's cell), and ecs_0 joined to cell_0."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    raw = fx.world(
+        cells=(("cell_0", 1.0), ("cell_1", 1.0)),
+        nodes=(("ecs_0", 1.0),),
+        contacts=(("contact_0", "cell_0", "ecs_0"),),
+        faces=(),
+        junctions=(("j0", "cell_0", "cell_1"),),
+        end=0.01,
+        trace_mM=sfx.TRACE_mM,
+        concentrations_mM=dict(cell_0=1e-3, cell_1=1e-3, ecs_0=1e-3),
+    )
+    pops = [
+        sfx.population("k0", contact="j0", side="first"),
+        sfx.population("k1", contact="j0", side="second"),
+    ]
+    return sfx.with_site_occupancy(raw, pops)
+
+
+def _pools_and_rows(raw):
+    """The site operator's pools on the host-bound layout, as (species, node) rows, against its
+    written_rows (FR-43 part 3)."""
+    from cells.definitions import pump_composite_spec as cs
+    from cells.operators import site_occupancy as so
+    from cells.registry.models import get_model
+
+    spec = parse_spec(raw)
+    _, p = get_model(spec.model).initial_values(spec)
+    ids = list(spec.model.species_ids)
+    cells = [c.id for c in spec.model.cells]
+    outside = [c.id for c in spec.model.extracellular]
+    pools = {
+        (ids[r], (cells if k == so.CELL else outside)[n])
+        for k, r, n in zip(
+            np.asarray(p.site_pool_kind).tolist(),
+            np.asarray(p.site_pool_row).tolist(),
+            np.asarray(p.site_pool_node).tolist(),
+            strict=True,
+        )
+    }
+    ((op, declaration, _),) = [e for e in cs.entries(spec) if e[0].LAW_ID == SITES]
+    return pools, set(op.written_rows(spec, declaration))
+
+
+COMPLETENESS = {
+    "two patch populations (the well)": lambda: wfx.well(),
+    "a node-owned population (the well's wall, FR-28)": lambda: wfx.well(wall="node"),
+    "two contact populations": _contact_world,
+    "an internalising population": _internalising_sites,
+}
+
+
+@pytest.mark.parametrize("world", sorted(COMPLETENESS))
+def test_the_site_operators_pools_are_its_written_rows(world):
+    """FR-44 step 3's admission reads the site operator's written_rows, so they must be every row
+    its half-steps write. Its half-steps write amounts only at its pools (site_pool_row and
+    site_pool_node; every other entry is kept bit for bit by their select), so on the host-bound
+    layout the pools equal the written rows: patch, node-owned, contact and internalising
+    populations (no labels: the site operator alone)."""
+    pools, written = _pools_and_rows(COMPLETENESS[world]())
+    assert pools == written, (sorted(pools), sorted(written))
+
+
+def test_a_written_rows_that_misses_a_pool_is_caught(monkeypatch):
+    """The comparison's plant: written_rows without an internalising population's receiving cell
+    must differ from the pools."""
+    from cells.operators import site_occupancy as so
+
+    def facing_only(self, spec, declaration):
+        m = spec.model
+        return tuple(
+            dict.fromkeys((p.ligand, so.facing_node(m, p)[1]) for p in declaration.populations)
+        )
+
+    monkeypatch.setattr(so.SiteOccupancy, "written_rows", facing_only)
+    pools, written = _pools_and_rows(_internalising_sites())
+    assert pools - written == {("S", "cell_0")}, (sorted(pools), sorted(written))
+
+
+def _site_layout(raw):
+    """The site operator's layout arrays of a definition, bound on the host (no step)."""
+    from cells.registry.models import get_model
+
+    spec = parse_spec(raw)
+    layout = get_model(spec.model).initial_values(spec)[1]
+    return {
+        f: np.asarray(getattr(layout, f)) for f in type(layout)._fields if f.startswith("site_")
+    }
+
+
+def test_fr49s_c4_node_owned_population_binds_as_c4s_own_layout():
+    """Amendment 2's D327 listing (host only, bound, no step). A population owned by C's node binds
+    to the site layout of C4's patch population facing C, array for array, bit for bit: FR-28's
+    layout identity in C4's world, World B's B6 form."""
+    from validation.fr49 import worlds as fw
+    from validation.fr49 import worlds_c4 as w4
+
+    facing = _site_layout(w4.world_c4())
+    other = _site_layout(w4.world_c4(placement=dict(patch=None, face=None, node=fw.NODE)))
+    assert len(facing) > 10 and facing.keys() == other.keys()
+    same = {
+        f: facing[f].dtype == other[f].dtype
+        and facing[f].shape == other[f].shape
+        and facing[f].tobytes() == other[f].tobytes()
+        for f in facing
+    }
+    differ = [f for f, equal in same.items() if not equal]
+    assert differ == [], differ

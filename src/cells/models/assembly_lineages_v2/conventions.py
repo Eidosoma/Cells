@@ -16,7 +16,9 @@ readers of one world (the engine and an independent reference) cannot differ sil
   and the membrane's extent is E(m) = N(m) - c + 1 on the pair's common state m. An extension
   point: OL2 adds values (an area on m); this one keeps its meaning.
 - `lumen_volume`: `declared`, a constant volume_L. An extension point: OL2 adds a volume from the
-  counts; this one keeps its meaning.
+  counts (`osmotic`); this one keeps its meaning. FR-39 Phase B adds `permeating`, a volume that is
+  a coordinate of the deterministic representation, filled by water through the membrane
+  (cells.assembly_mechanics.permeating_lumen@1); like `osmotic` it is declared only with a geometry.
 - `empty_catalyst_phase`: `uncatalysed`: a rate factor is 1 where its catalysing phase is empty at
   m (the last-molecule factor of GARD's pair-consistent form).
 - `last_molecule` (§0.2a, "The last molecule" and "The empty common state"): `kept` (any measure)
@@ -57,6 +59,7 @@ RESERVED = MappingProxyType(
 OFFSET = MappingProxyType({"multinomial": 0, "multinomial_less_one": 1})
 ENCOUNTER = "exchange_encounter"  # OL2's conditional token (§0.2b rule 1).
 OSMOTIC = "osmotic"  # OL2's lumen_volume value, only with a geometry (§0.2b rule 2).
+PERMEATING = "permeating"  # FR-39 Phase B's lumen_volume value, only with a geometry
 ENCOUNTERS = ("insertion_area", "diffusion_radius")
 LAST_MOLECULE_MEASURES = MappingProxyType(
     {
@@ -92,6 +95,12 @@ def parse(raw, *, geometry=False):
         raise ConfigError(
             "world: conventions: lumen_volume osmotic takes the lumen's volume from the "
             "membrane's area, so the world declares a geometry (§0.2b rule 2)"
+        )
+    if raw.get("lumen_volume") == PERMEATING and not geometry:
+        raise ConfigError(
+            "world: conventions: lumen_volume permeating takes the membrane's reference area from "
+            "a bilayer geometry, so the world declares cells.assembly_geometry.bilayer_geometry@1 "
+            "(FR-39 Phase B)"
         )
     if geometry or ENCOUNTER in raw:
         return _parse_with_encounter(raw, geometry)
@@ -137,13 +146,13 @@ def _parse_with_encounter(raw, geometry):
             f"world: conventions: {ENCOUNTER} is one of {', '.join(ENCOUNTERS)}, not {value!r}"
         )
     inner = {key: v for key, v in raw.items() if key != ENCOUNTER}
-    osmotic = inner.get("lumen_volume") == OSMOTIC
-    if osmotic:  # Validated as OL1's six, then set: OL1's own refusal text is unchanged.
+    lumen = inner.get("lumen_volume")
+    if lumen in (OSMOTIC, PERMEATING):  # Validated as OL1's six, then set: OL1's text unchanged.
         inner["lumen_volume"] = "declared"
     out = parse(inner)
     fields = {key: getattr(out, key) for key in TOKENS}
-    if osmotic:
-        fields["lumen_volume"] = OSMOTIC
+    if lumen in (OSMOTIC, PERMEATING):
+        fields["lumen_volume"] = lumen
     return Conventions(**fields, exchange_encounter=value)
 
 

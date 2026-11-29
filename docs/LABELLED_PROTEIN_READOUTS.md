@@ -79,4 +79,6 @@ receiver rises only under transfer, and the cumulative loss only under destructi
   routes take the protein from one to another. Cells has no route from one compartment directly to
   another, and no motor-driven transport law.
 - **Photobleaching has no engine counterpart.** An imaging loss that is not the protein's fate is
-  the study's correction, made before scoring.
+  the study's correction, made before scoring. FR-66's passive reader (`cells.assays.fluorescence`;
+  [FLUORESCENCE_READER_DESIGN.md](FLUORESCENCE_READER_DESIGN.md)) reads bright amounts through
+  collection masks against a prebleach state that the caller supplies, and it models no bleaching.

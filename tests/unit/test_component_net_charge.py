@@ -44,7 +44,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.laws.electrochemistry import CHARGE_PER_FMOL
 from cells.models import surface_pump, surface_pump_v3, surface_tissue
@@ -292,7 +292,7 @@ def test_supply_leak_behind_the_closed_patch_is_refused_on_both_sides_of_the_bou
         surface_pump.check_values(seeded, spec, steps=[n])
         message = None
     except NumericalError as error:
-        message = str(error).removeprefix(surface_pump.LEDGER_MESSAGE)
+        message = message_head(str(error)).removeprefix(surface_pump.LEDGER_MESSAGE)
     assert message == first
     seeded_row = type(seeded)(*(v[0] for v in seeded))
     constants = surface_pump.device_check_constants(spec)

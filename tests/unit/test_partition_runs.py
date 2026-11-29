@@ -351,7 +351,7 @@ def test_the_record_is_state_wherever_state_goes(division_run, tmp_path):
     blank = history._replace(
         **{k: np.zeros_like(getattr(history, k)) for k in partition.RECORD.values()}
     )
-    with pytest.raises(NumericalError, match="accounting failed: local$"):
+    with pytest.raises(NumericalError, match=r"accounting failed: local( \| |$)"):
         model.check_values(blank, spec, steps)
 
 

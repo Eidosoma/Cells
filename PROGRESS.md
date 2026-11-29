@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-27 UTC.
+Last updated: 2026-11-29 UTC.
 
 This is the source of current implementation status. Milestone definitions live
 in [Roadmap](docs/ROADMAP.md), scientific updates in
@@ -8,6 +8,16 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 [Decisions](docs/DECISIONS.md). The complete status history up to 8 November
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
+
+## 29 November 2026 (night)
+
+- **Liquid routing (FR-54, FR-57) is registered** (004c008d, tag `liquid-routing-registered-2026-11-29`; strings note
+  7da377de). **FR-54 and FR-57 both pass** their registered comparison, phase 2's arm 6 included, and the independent
+  checker confirms (D435). Engine 15790e80, tooling 307d2f97, lift 9017859a.
+- **FR-39 Phase B landing 1** accepted by A1 (1,536 vesicles) and landed at cccd3ccf; landing 2 built, its amendment 5
+  and A2 pending the user's tolerance choice (D433, D434).
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a), FR-66 (e7252d96), a tier-3 readers fix
+  (8a7ccb82). FR-61/62's protocol in its fourth dated round (D434).
 
 ## Open FR and core work (25 November 2026, morning)
 
@@ -27,7 +37,30 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
   - FR-45's engine: shared site sets in `cells.operator.site_occupancy@1` (D411, de72e530), its D148 round passing.
   - The `results_baseline` fix, with G1's c1 renewed additively (D413).
   - FR-45's tooling (D415), and its registration merged into main.
-  - Next: FR-45's addenda, then its judged run; FR-64's build (D410). The user has D414's refinement of the X2 rule.
+  - **FR-45 v1's judged run passes** (D416). All 15 criteria pass on 904 entries, and the 120 baseline entries pass too.
+    All nine plants are caught.
+    - It ran from 3e4635cb (tag `fr45-judged-2026-11-27`), after its addenda (0c888d9a) and its job command (3e4635cb)
+      landed and were confirmed by a non-builder.
+  - The user answered D414 (D417): X2 applies to a registration's honest runs, and its plant runs follow its own plant
+    rule. The adviser agrees, and D417 records five readings.
+  - **FR-64,** a declared voltage shift on a channel population (D418, ff5c5fdc). Its D148 round passes 9 of 9.
+  - **FR-63's calibration report** (D420, 03d96f54) is FR-63's check. D419's rule gives no registered comparison now.
+  - **The Kv1.5 control-midpoint gap** (D420, D421): the user left the choice to the lead and the adviser.
+    - The choice is a sourced law for mammalian cells, gated on a like-for-like count of the studies.
+    - **The gate closes at (c)** (D423). Only Longobardo et al. is countable: Trapani and Korn print no fit form, and Kehl
+      et al. give no n for the midpoint. So the gap is an indication, and nothing is built.
+    - Its price goes to the user before any build.
+  - The four stale tier rows (D418) are folded, at 107ca515: counts 241, 78, 60 and 13, all in tier 1.
+  - D417's check is done: liquid routing needs X2 by amendment, or a reasoned waiver, before its run; FR-49 needs nothing.
+  - **Three plans read together (D424):**
+    - **FR-44's admission by species is landed** (D425, c9ab3207).
+    - **FR-49's pairing and narrowing is landed** (D426, f2cca425). World B, C1 and C2 pass their registered judgement,
+      with every plant caught.
+    - **Liquid routing builds** (D427 to D429): amendment 7 and the reading note are committed (1bba5faf) for the spec
+      auditor's re-run and their tag. Builder A's c1 to c3 are on `lr-engine`, and builder B's tooling runs. The
+      judge's agent was stopped by a safeguard, and how to continue it is with the user.
+    - **FR-49's C4 passes and is landed** (D431, 03f217e2): every criterion passes and every plant is caught. The
+      four-way form is admitted.
   - FR-45 next: a fresh review of the engine-table contract and the lead's remaining rulings, then the binding tag and the build.
 - **26 November, evening: four landings.**
   - FR-43 part 3's co-writers engine build (D395, 4be34f74).
@@ -71,21 +104,33 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
     `docs/LIQUID_ROUTING_DESIGN.md` (968bd182, branch `fr54-57-design`); 8.25 to 10.5 agent-days, after the
     rename. The protocol and spec are tagged (`liquid-routing-criteria-2026-11-25`), and amendment 5
     (with amendment 6, dd21509b) settles an independent audit's findings (D383). The references are tagged
-    (`liquid-routing-references-2026-11-25`, D384), and the line holds. The wash retires only after FR-49's World B and C1 and FR-45's W2 and W7 have run, or those runs are
-    pinned to an earlier snapshot.
+    (`liquid-routing-references-2026-11-25`, D384), and the line holds. FR-45's W2 and W7 (D416) and FR-49's World B and C1
+    (D426) have run, so the wash's retirement waits only on liquid routing's takeover.
+    **X2 (D412, D417, D424):** arms 1 to 6 judge heats on ARS(2,2,2), and the tagged spec selects no X2 (D412's listing
+    missed it).
+    - The plan recommends a reasoned waiver, since T4 already bounds the default heat's step error.
+    - That, and the price of 15.5 to 21.5 agent-days, are the user's (D424).
+    - So before its run, an amendment selects X2 on its honest runs, or a reasoned waiver is recorded.
+    - Its plant comparison (CRITERIA:165) reads inputs, solver, heat and operators, not `execution`. So X2 on honest runs
+      only would not make a plant depart.
+    - FR-49's World B, C1 and C2 judge no energy readout, so X2 stays optional there.
   - **FR-65** (high, part of FR-43; D365, D375, D398): turnover beside a changing volume, with a lumen. The first build is
-    landed (ae349721). The coupling's step is built (branch `fr65-coupling`, D402); its round follows FR-50 phase 2's landing. The water worlds' run view (§9.2)
-    goes to water's owner.
-  - **FR-64** (normal; D356, D361): one declared voltage shift on a channel population, with FR-63 (normal; D353)
-    re-formed as a pH shift on it. Note `docs/VOLTAGE_SHIFT_DESIGN.md` (377a1b34, branch `fr64-design`); the build
-    follows FR-50 phase 2's landing (D402).
+    landed (ae349721), and so is the coupling step (00cfbda1, D407). The water worlds' run view (§9.2) goes to water's
+    owner.
+  - **FR-64** (normal; D356, D361, D418): **landed** (ff5c5fdc). A declared voltage shift on a channel population.
+  - **FR-63** (normal; D353, D420, D423): a pH shift on it. Its calibration report is landed (03d96f54). The Kv1.5
+    midpoint gap closed as an indication, with nothing built (D423).
   - **FR-53** (normal; D371, D370): a rounding allowance for global ledgers. Note `docs/LEDGER_ROUNDING_DESIGN.md`
-    (774fdcd5); D370 corrects its premise for the pump-tissue family. FR-47's ledger limit: the
-    evidence recommends keeping it, with the user to decide (D379).
-  - **FR-55** (normal; D344, D351): its note recommends no build. **FR-58 to FR-62** (normal; D365) and **FR-66**
-    (medium; D372) have design notes on branches, with questions for the user (D379); so does **FR-56** (172fce4c, D380).
-  - **FR-39, FR-40, FR-41** (high, D286) and the architecture items (D299) are unchanged; no decision of 23 to 24
-    November moves them.
+    (774fdcd5); D370 corrects its premise for the pump-tissue family. Its questions wait for D371's three evidence
+    reads. FR-47's ledger limit is kept (the user, D390); its docs fix is owed.
+  - **FR-55** (normal; D344, D351): no build (the user, D390, D394); its note is still to land. **FR-58 to FR-62**
+    (normal; D365) and **FR-66** (medium; D372) have design notes on branches, with questions for the user (D379); so
+    does **FR-56** (172fce4c, D380). A digest of all their questions is with the user (28 November).
+  - **FR-39** (high, D286): OL6 is finished (D368, D393), so its Phase B is unblocked; its laws sheet and plan are being
+    drafted for discussion (28 November). **FR-40** (high): a metadata-only source search runs. **FR-41** (high) is
+    parked until a study with paired, tabulated data appears (D292's check; the feature index).
+  - **The architecture items (D299):** item 2's two cases have landed (D306, D398, D407); item 3's measurement plan is
+    being drafted (28 November); item 4, the site and sink pair, waits for liquid routing.
 - **Registrations and judged runs still to come:**
   - **FR-51's two-potassium registration has stopped by its own §3** (D391, the user's choice, 26 November): the
     10 mM trace in Panama's Fig. 3E cannot be identified, so neither held-out curve was read or scored. The
@@ -94,10 +139,11 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
     uncovered readout controls go to a later registration, FR-38 v3 (D354).
   - **FR-43 part 3's co-writers** (D328, D383, D394, D395, D402, D403): the engine build is landed (4be34f74), and the
     registered comparison **passes**: 3 arms, 6 families, 20 of 20 plants, 5,230 entries; the independent checker agrees.
-  - **FR-45** (D327, D377, D394): its judge is the builder's own, written with its build; the build starts next, once the
-    lead has ruled which tag binds its registration. W2 and W7 stay on the wash or are pinned.
-  - **FR-49's World B and combination checks C1 and C2** (D331): after the site pairing and the wash narrowing;
-    C4's four-way form by amendment once admission by species lands.
+  - **FR-45** (D327, D377, D394, D416): **its judged run passes,** run from 3e4635cb.
+    - All 15 criteria pass on 904 entries, and the 120 baseline entries pass too.
+    - All nine plants are caught.
+  - **FR-49's World B and combination checks C1 and C2 pass** (D426, f2cca425). C4's four-way form comes next, by amendment,
+    written against the wash (D424).
   - **GJ-N1** (D330, D337, D338, D388): judged on 25 November 2026, passed on the line and on the 2D field. The references land with the next landing; the 3D field is not run.
   - **FR-30** (D343, D344, D350, D366): parked as development-only, narrowly reopened for two phases at a declared
     voltage. Ek-Vitorín 2016 is undetermined by structure (D341, D342), so nothing is fitted (D379); D366's
@@ -335,7 +381,8 @@ November are listed in the two sections near the top, one line each.
   with explicit cycles, so the implicit block is dropped (D302;
   [evidence](/mnt/workspaces/Cells/mito-step0-20261122/)). The host path's closure re-solve is removed,
   bit-identical (b6da1b60, tag `binding-ledger-reuse-landed-2026-11-22`; 182.5 to 143.6 ms per host
-  step). The half-step energy check is now the cost driver: about 300 CPU-h per 300 s world.
+  step). The half-step energy check is now the cost driver: a 300 s world at 16 µs takes about 100–110
+  core-hours with it, against 38–42 without (D305, which withdrew D302's 300).
 
 - **The near-event snap landed (22 November 2026).** Stage 1 (the clock, D283) and stage 2 (5337db54,
   tag `d283-snap-stage2-landed-2026-11-22`): every operator's grid check asks the clock's one predicate,

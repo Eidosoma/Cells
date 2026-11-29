@@ -14080,3 +14080,967 @@ It is a port check: it shows that the live engine computes legacy's written equa
   3. their confirmation by a reviewer who is not the builder (N1, N2, B4);
   4. the lead's hashes;
   5. the judged run.
+
+## D416: FR-45 v1's judged run passes
+
+2026-11-27, written at 14:57 UTC.
+
+**FR-45 v1, several ligands competing for one shared, wash-retained site capacity, passes its registered comparison.**
+All 15 criteria pass on their 904 entries, and all nine plants are caught. The verdict's total of 1,024 entries also
+counts 120 baseline-only entries, which serve the plants and are not tallied by the criteria. Every one of them passed.
+No entry failed, was unformed, was faulted or was inconclusive, and the judge found no fault. X2 was waived for this registration (D412).
+
+- **The addenda** landed at 0c888d9a (tag `fr45-addenda-landed-2026-11-27`), after the parse-only passes of twelve
+  registered worlds (W1eq never). There are six: the refusal mapping, the checks list, the execution record, the plants'
+  changes and patches, the host-entity values and the species floors.
+  - A reviewer who is not the builder confirmed them against `src/` (N1, N2, B4).
+  - The review found one driver bug: a failure was named by message prefix, so `electrode_work`'s was named
+    `electrode`. Failures are now named by the engine's exact message, with a planted row. It also corrected two
+    sentences.
+  - The same reviewer then re-confirmed the landed state: the diff, the plant runs through the landed driver, and the
+    judge's three literals (the refusal mapping, the operators list and P2's path).
+- **The job command** landed at 3e4635cb (tag `fr45-jobs-landed-2026-11-27`). It moved the building of the judged jobs
+  into the checkout before any run, so the run's snapshot holds it, and the launcher only queues.
+- **The lead's checks before launch,** made as a non-builder with no world stepped:
+  - **Timing:** invented worlds at the registered sizes took about 4.3 minutes and under 1 GB. Each run had 4G and no
+    time limit.
+  - **G:** the references' G, called through the judge's own path for every world and heat node, returns.
+  - **Names:** every amount name the references hold is formed by the engine from the registered inputs.
+  - **Run table:** the judge's built-in run table equals the 23 job files in world, dt, saved steps, horizon and wash
+    time.
+  - **W1eq's start:** the driver reads it at the contract's paths.
+  - **Registered names:** every invented-name branch in the driver, exporter and judge takes the registered path.
+  - **Job files:** checked against the parse passes, and hashed.
+  - **The lead's table reader:** an independent copy of the contract editor's reader, adapted to registered names.
+  - **Launch note version 3** fixed what every outcome would mean before the run.
+- **The run:**
+  - **Snapshot:** `fr45-registered-runs-20261127/source-3e4635cb` (`freeze_snapshot.py --scope full
+    --require-clean`, 3,988 files).
+  - **Runs:** 23, from 14:40 to 14:54 UTC, two at a time on CPUs 6 and 7. Every driver exited 0, and no run was
+    refused by the harness.
+  - **Unchanged afterwards:** the snapshot and the job files.
+- **Outcomes:**
+  - Every honest run completed except W5, which the stage condition refused at its first step, as C7 requires.
+  - Six plant runs were refused, all by named checks.
+  - P2, P3, P9 and W5-P4 completed and were judged on their entries.
+- **The table** (sha256 b7651cd6…), hashed by the lead before any judge step:
+  - the lead's reader finds no fault;
+  - the judge's structure pass finds no fault, and its plant rule no departure;
+  - against the format sample it shows no extra pattern. It lacks only the sample's missing run and its
+    externally installed module.
+- **The verdict** (`fr45-judge-run-20261127/judgement/verdict.json`, sha256 57df599d…), by criterion:
+
+  | Criterion | Entries |
+  | --- | --- |
+  | C1 | 321 |
+  | C2a | 37 |
+  | C2b | 25 |
+  | C3a | 57 |
+  | C3b | 57 |
+  | C3c | 59 |
+  | C4a | 42 |
+  | C4b | 18 |
+  | C4c | 8 |
+  | C5 | 120 |
+  | C6 | 9 |
+  | C7 | 1 |
+  | C8 | 14 |
+  | C9 | 124 |
+  | C10 | 12 |
+
+  These 904 entries all pass. The 120 baseline-only entries (`BASELINE_ONLY`) are W1p's C1 (30), C3b (6) and C9 (14),
+  and W3p's C1 (70). Each passed as its plant's baseline, with no baseline failure.
+- **How each plant was caught:**
+  - in the amounts: P1 and P2 (C1), and P9 (C9);
+  - in the heat: P3 (C3b);
+  - by W5-P4's admission: P4 (C7);
+  - by its own check's refusal:
+    - P1, by its dissipation check as well;
+    - P6, by its energy ledger;
+    - P8, by its moiety ledger;
+    - P5 in W2 and W7, by their energy ledger after the wash, with C6 also catching it;
+    - P7, by its moiety ledger at step 1, as the lead's step-5 reading foresaw.
+- **What follows:**
+  - FR-45's washed worlds W2 and W7 have now run, so the wash's retirement (D364) waits only on FR-49's World B and C1,
+    or on pinning them.
+  - FR-49's site pairing follows FR-45 (D327).
+  - FR-64's D148 round is under way.
+- **Records:**
+  - the runs: `/mnt/workspaces/Cells/fr45-registered-runs-20261127/`, with `LAUNCH-NOTE.md` (version 3, versions 1 and
+    2 kept), the snapshot, the job files, the runs, the records and the table;
+  - the judge and the lead's tools: `/mnt/workspaces/Cells/fr45-judge-run-20261127/`;
+  - the lead's hash records: `/mnt/workspaces/Cells/d172-restructure-20261115-01/fr45-judged-run-inputs-hashes-20261127-3e4635cb.json`,
+    `fr45-judged-jobs-hashes-20261127.json` and `fr45-table-sha256-20261127.json`.
+
+  The annotated tag `fr45-judged-2026-11-27` marks 3e4635cb, the commit from which the runs and the judge ran.
+- **Corrected after the push,** in a follow-up commit. As first pushed, D416:
+  - gave 1,024 entries without the split above;
+  - said seven plant runs were refused (it is six; the seventh refusal was W5, an honest run);
+  - listed P1 under its refusal only;
+  - gave a typed time.
+
+  The pushed commit message of f073086e and the tag's message keep "1,024 entries", the verdict's total with the
+  baselines.
+
+## D417: the user's answer on D414: X2 applies to a registration's honest runs, and its plant runs follow its own plant rule
+
+2026-11-27, written at 15:29 UTC.
+
+- **The user's answer to D414's question is yes.** Where a registration must select X2 (D412: its criteria judge energy
+  readouts on ARS(2,2,2) worlds), X2 applies to its honest runs. Its plant runs follow the registration's own plant
+  rule, unless the registration states otherwise.
+  - **The adviser agrees,** at the user's request:
+    - X2 is a requirement on the runs a claim rests on;
+    - a plant is a control whose detection path the registration fixes in advance;
+    - D414 measured that X2 changes no honest value, so on plant runs it could only change how they are scored.
+- **Readings** by the lead and the adviser, so that the rule can be applied without a further question:
+  1. **A plant run carries no `energy_check`** unless its registration says otherwise. A registration that turns X2
+     on for its plants also says whether X2's refusal catches a plant.
+  2. **"Honest" means every run that is not a plant run,** a plant's baseline twin and any convergence runs included.
+  3. **A plant run then differs from its honest twin in `execution.energy_check`.**
+     - A contract that takes a plant run's execution record as its honest run's names `energy_check` as the one
+       allowed difference.
+     - Its judge checks both sides: the honest runs carry X2 at the registered cap, and the plant runs carry none.
+       Otherwise the difference would score as a departure, and the plant would escape.
+  4. **It holds from D417 on, and nothing judged is re-scored.** D381 (FR-38 v2) and D324 (FR-43 part 2) stand, and
+     D414's confirmation is closed.
+  5. **D414's "FR-43 part 2 would pass with X2 on its honest runs only" was derived, not run.** It follows from two
+     measured facts: the honest values are bit-identical with X2 on, and the X2-off runs reproduce D324.
+- **A check follows, and does not block:** each registration tagged but not yet judged (liquid routing's, and FR-49's
+  World B and C1 and C2) is checked for two things:
+  - whether D412 makes it select X2;
+  - whether its plant-twin comparison reads `execution`.
+
+  Where both hold, it is amended before its run.
+
+## D418: FR-64, a declared voltage shift on a channel population, is landed
+
+2026-11-27, written at 15:54 UTC.
+
+- **Landed** at ff5c5fdc (tag `fr64-landed-2026-11-27`), from e90e6e1e. The landing's trial passed 370 tests, the
+  tier-3 record's test among them.
+  - **What it adds:** one optional key on a channel population of `cells.model.resolved_pump_tissue@3`.
+    - The population's gates and its open-channel block read V − ΔV, where ΔV is an ion's reversal or a declared shift
+      per pH unit of the local free protons.
+    - Permeation, its heat and its charge still read the membrane voltage.
+    - The set of shifts is closed.
+  - **FR-51's block `reference` key** moves into the declaration with no alias, and is refused by name at its old
+    place. @3 keeps its major (D410). The Lean lane's drivers that declare the old key reach that lane through the
+    user, as FR-64's rulings say.
+  - **D327:** each newly admitted pairing has a check, or a refusal by name:
+    - FR-50's one-way records on a shifted population: compiled, with three plants;
+    - six host rows for the operators that reach a reader's inputs;
+    - the sparse field solver: a twin row.
+
+    FR-45's site sets and X2 are refused by name beside a shift until qualified.
+    - The site-set refusal is the disclosed edit of `src/cells/operators/site_occupancy.py`.
+    - That file's docstring still calls the X2 question open. It is left as is, so that the landed head is the gated
+      one, and is corrected at the file's next change.
+- **The D148 round passes 9 of 9** (`/mnt/workspaces/Cells/fr64-build-20261127/round/verdict.json`):
+  - **The measurement,** cold, one file per core: `test_voltage_shift_compiled.py` enters tier 2 at 78.56 s.
+  - **The port checks:** 44 groups byte for byte, and FR-51's and FR-50 phase 2's verdicts at the head equal D377's and
+    D405's.
+  - **The judges' derivative programs:** 261 files identical.
+  - **`gate.sh`,** at 2167b327 against 3e4635cb:
+    - IDs: 75 added and 2 removed, each renamed or moved and covered;
+    - crossrev: 11 of 11 sets identical;
+    - tiers 1+2: 501 files, none changed;
+    - G1: 113 of 113 worlds equal to the renewed c1.
+  - **FR's bitwise set** passes.
+  - **After the gate:**
+    - only docs lie between the gated head and the landing head: the note's §17.11 sentence and main's D416 and D417
+      records;
+    - the measured head, 12e58d36, differs from the landing head in no `src/` or test file.
+- **Disclosed:**
+  - **Costs at the frozen head:**
+    - a shifted world costs 7.9 % more a step than its unshifted twin, and the composed world 6.7 % more;
+    - an unshifted world's cost is covered by the identical derivative programs, not by a timing;
+    - O2(b)'s saving is within noise, and O2(b) stands for its clarity.
+  - **Departures:** six in the note's §17.9. Among them is the calcium-store pH row's small margin; if it moves, the row
+    is re-derived from theory, never re-tuned.
+- **The tier record:** main's equals the record the gate ran against, and tier 3 is unchanged.
+  - Four rows are stale. They are main's, not FR-64's: each count is the same at base 3e4635cb.
+
+    | File | Recorded | Now |
+    | --- | --- | --- |
+    | `test_cell_owned_compartments.py` | 235 | 241 |
+    | `test_field_solver_enforcement.py` | 76 | 78 |
+    | `test_fr45_judge.py` | 58 | 60 |
+    | `test_results_baseline.py` | 11 | 13 |
+
+  - They are folded at the next measurement.
+- **Next:** FR-63's calibration report (D399).
+
+## D419: FR-63's registered comparison is left to the lead; the rule is fixed before its calibration report lands
+
+2026-11-27, written at 16:26 UTC. The user: "lets go on the decision as you see fit".
+
+- **The decision delegated:** whether FR-63 gets a registered comparison against held-out quantities (D399), after the
+  Lean track's audit found candidates. The delegation covers this decision only. The adviser's view is taken, at the
+  user's standing request. The rule is fixed now and applied when the calibration report lands.
+- **The rule:**
+  1. **A held-out quantity must lie inside its preparation's declared pH window.**
+     - FR-64's pH shift requires a closed `ph_window`, and refuses a world whose pH leaves it. A wider window is an
+       extrapolation that a registration would own (`docs/FR64_VOLTAGE_SHIFT_DESIGN.md` §3.5).
+     - Each preparation's window is its two calibration levels.
+     - So the extra pH levels lie outside: Trapani's 6.2, 8.0 and 8.5, Longobardo's 5.5 and 10.0, and Kehl's 5.9. They
+       are evidence about the range, reported as indications, not held-out tests.
+  2. **In-window kinetics test the base law `kv1p5_mh@1` and the shift together:** Longobardo's activation time
+     constant at +60 mV, and its tail-decay times at pH 7.4 and 6.5.
+     - A comparison is fair only if the base law reproduces that readout at control pH in that preparation.
+     - That is a registered gate: if it fails, the result is inconclusive, not a fail.
+  3. **Kehl's conductance across pH:** the shift moves no conductance, so it stays with the K–pH interaction as an
+     indication.
+  4. **One study:** a verdict on one preparation's quantity is an indication, and a fail changes no law form.
+  5. **Bands:** set by a stated rule on the reported errors. No engine output at a candidate readout is computed before
+     a tag.
+  6. **The outcome:**
+     - **If the rule gives yes:** the first step is a short design note with its price, reported to the user at FR-63's
+       normal priority.
+     - **If no:** the calibration report is FR-63's check (D399), and the candidates stay listed as indications.
+- **A disclosure.** While weighing rule 2, the lead evaluated `kv1p5_mh@1`'s activation time-constant formula, from
+  FR-64's note, at +60 mV and at the tail voltage of −40 mV.
+  - So the lead is not blind to the model's side of those two readouts.
+  - Any registration using them is written and banded by an agent who has not seen it, under rule 5, and states this
+    exposure.
+  - The report agent was told to save no kinetics from the engine.
+
+## D420: FR-63's calibration report is landed; D419's rule gives no registered comparison now; the Kv1.5 midpoint gap is put to the user
+
+2026-11-27, written at 16:44 UTC.
+
+- **The report landed** at 03d96f54 (tag `fr63-calibration-report-landed-2026-11-27`), from a2fda668: `docs/FR63_CALIBRATION_REPORT.md`
+  and `validation/fr63/calibration_check.py`, with no `src/` change.
+  - The trial merge's ID guard found the law's bare old spelling in a comment of the check. The lead wrote it in full
+    (a2fda668). So the landed driver differs from check-02's (5b95145d) by that one comment.
+  - **Each preparation's shift per pH unit,** a secant with one SE:
+
+    | Preparation | Shift per pH unit |
+    | --- | --- |
+    | Trapani and Korn (HEK293) | −23.4 ± 5.1 mV |
+    | Longobardo et al. (Ltk−) | −19.2 ± 2.5 mV |
+    | Kehl et al. (HEK293) | −7.8 ± 2.2 mV |
+
+    Each carries FR-64's declaration and a closed window over its two levels.
+  - **The development check** shows the engine's steady-state midpoint moving by exactly the declared shift. That is
+    circular, and calibrates nothing.
+  - **The held-out quantities** are listed, and none was computed.
+- **D419's rule, applied: no registered comparison now.** The calibration report is FR-63's check (D399).
+  - **Rows 1 to 3** are the extra pH levels. They lie outside their windows, so they are indications.
+  - **Row 6,** Kehl et al.'s conductance, is an indication. Its pH levels are not in the Lean files, which is a relay to
+    the Lean track.
+  - **Rows 4 and 5,** Longobardo et al.'s kinetics at the calibration levels: not now. They reopen if the law is aligned
+    with that preparation.
+    - The law's control midpoint sits 8.2 mV above that preparation's, and its slope factor is 6.4 mV against the
+      fitted 4.9 and 5.2 mV.
+    - So a control-pH gate would test a law already off that preparation's steady state.
+    - D419's exposure stands: the lead has evaluated the law's time-constant formula at those readouts' voltages.
+- **The Kv1.5 control-midpoint gap, under the user's rule** that two or more independent studies confirming something
+  Cells does not reproduce must be explained and fixed.
+  - **The gap:** three studies put the control midpoint at −14.2 to −18.3 mV. The law's m∞ midpoint is −6.0 mV.
+  - **Only its direction and rough size are established.** The labs' midpoints are fits to tail currents after
+    prepulses (Trapani and Korn's fit form is unprinted), and the engine's is m∞'s.
+  - **Why:** `cells.channel.kv1p5_mh@1` is a parity law. Its coefficients are BETSE v1.5.0's Kv1p5 model (SPEC-006).
+    That model cites Philipson et al. 1991 (Kv1.5 in oocytes), but nothing ties −6.0 mV to that paper. The law was
+    never fit to these cells. This corrects the lead's earlier "oocytes, so expected", which was an inference.
+  - **Options for the user:**
+    - **(a) A declared constant shift.** It is a new kind, so a new request: the FR-64 note's closed set admits
+      `reversal_of` and `ph` only.
+      - It aligns a preparation's steady-state midpoint, and nothing else.
+      - It moves the whole gate, and the gate's domain check reads the shifted voltage (−120 to +60 mV). So each
+        offset lowers the highest admitted voltage by 8 to 12 mV, below the preparations' own +60, +65 and +100 mV
+        protocol steps.
+      - It also re-fits a parity law from the world's side.
+    - **(b) A sourced Kv1.5 law fit to mammalian cells, beside the parity law.** A design note comes first, with its
+      price.
+      - It starts from a source survey, with two or more studies per parameter. The midpoint has three studies; the
+        slope and the kinetics are Longobardo et al.'s alone, so an indication.
+      - It names the fit data before any fit, and keeps rows 4 and 5 out.
+    - **(c) Document only.** The parity law reproduces its reference simulator by design. Whether the two-studies rule
+      covers a parity law is the user's call.
+  - **The question for the user:** must Kv1.5 reproduce these cells' steady-state midpoints only, or their currents and
+    kinetics too?
+- **Disclosed:** the report agent read `lean/PROGRESS.md` lines 1 to 80, FR-51's progress sections included. It
+  opened neither FR-51's figure nor `kir_spermine_potassium.json`.
+- **From now on,** builders' briefs ask for the guard set and `test_model_table.py` before hand-back.
+
+## D421: the Kv1.5 midpoint gap: a sourced law for mammalian cells, gated on a like-for-like count of the studies
+
+2026-11-27, written at 17:02 UTC. The user: "lets go adviser you and you dccide on this".
+
+- **The choice, by the lead and the adviser under the user's delegation:** option (b) of D420, gated.
+  - **(b)** is a sourced Kv1.5 law for mammalian cells, beside the parity law.
+  - **(a),** a constant shift, is dropped. It would align the midpoint only, and it lowers the admitted voltage below the
+    studies' own protocol steps.
+  - **(c),** document only, is taken only if the gate below closes the gap. Exempting a parity law would narrow the
+    user's two-studies rule.
+  - The delegation covers the choice, not the build. The design note's price goes to the user before any build.
+- **The gate, written before any run.** It counts the studies like for like.
+  1. **A study counts** only if all three hold:
+     - its control midpoint's fit form, error type and n are known, from the paper or the Lean files;
+     - its control protocol runs inside the parity law's declared domain, −120 to +60 mV;
+     - it is independent of the other counted studies.
+
+     A missing item goes to the Lean relay, and the study is not counted meanwhile.
+  2. **For each counted study,** a fresh agent runs the lab's own control protocol (its prepulses, tail voltage, control
+     pH and external K) on the unshifted parity law. It fits the law's tail currents with the lab's own fit form, and
+     saves the fitted midpoint only:
+     - no decay time;
+     - no activation time constant;
+     - nothing at acid pH.
+
+     The same protocol produces row 4's decay, which stays unscored.
+  3. **A study shows a gap** when |V½(lab) − V½(law, lab's protocol and fit)| exceeds twice the lab's standard error of
+     the control midpoint (the SEM, or the SD over √n).
+  4. **Two or more counted studies with a gap in the same direction:** a source survey and a design note follow, by a
+     fresh agent.
+     - Every parameter the law fixes needs two or more independent studies, looking beyond FR-63's three.
+     - A one-study parameter is carried from the old form and labelled an indication. If only the midpoint qualifies,
+       the note says plainly that the result is the old form with a sourced midpoint, and that the +60 mV ceiling
+       stays.
+     - The note names the fit data before any fit, and keeps Longobardo et al.'s kinetics (rows 4 and 5) out of it.
+       Once the law is tagged, those rows become the comparison D420 left open.
+     - The note answers four more questions:
+       - who else on main would use the law (never build for one experiment);
+       - a fixed-number law against a general gate with declared parameters;
+       - the provenance class, which is not parity;
+       - that the parity law stays untouched, and that no code or coefficients are taken from another simulator.
+  5. **Fewer than two:** (c). The gap is recorded as an indication in FR-63's records. The gate reopens if new studies
+     appear.
+
+## D422: the Kv1.5 like-for-like gate (D421) is open: no study is countable yet, for missing information, and the relay goes to the Lean track
+
+2026-11-27, written at 17:35 UTC.
+
+- **The result:** the gate agent counted no study.
+  - Every "no" is "not established", read from the Lean files alone, and no item is an "established no".
+  - No engine run was made, no like-for-like midpoint formed, and no 2 SE test applied.
+
+  | Study | Established | Not established |
+  | --- | --- | --- |
+  | Trapani and Korn | — | the fit form (a "modified Boltzmann" with its exponent unprinted); the prepulse range and durations |
+  | Longobardo et al. | — | the fitted equation (and whether its maximum was fixed); the holding potential and the prepulse range; independence from Kehl et al. |
+  | Kehl et al. | the protocol, inside the law's domain | the error type, n and the fit form of the control midpoint; independence from Longobardo et al. |
+- **Reading D421,** whose own two sentences conflict: "(c) only if the gate closes the gap", against "fewer than two:
+  (c)". The lead and the adviser read it so:
+  - rule 5 applies once each study is either compared, or established as uncountable;
+  - an item the paper does not print is an "established no";
+  - until then the gate is open, nothing is built, and the gap stays D420's indication.
+
+  The 2 SE test and "midpoint only" stand.
+- **The refusals,** reported to the user as they are:
+  - Longobardo et al.'s and Trapani and Korn's publisher pages returned HTTP 403;
+  - the tool refused an archived copy of Kehl et al.'s former journal site (web.archive.org).
+
+  None was retried, and no further fetch is sent; the Lean track reads these papers.
+- **The engine, corrected.** The agent's "no voltage clamp" rested on a name search.
+  - The engine has no voltage-clamp operator, but a peak tail may need none.
+  - The gates can be held at a prepulse voltage by the charge anchor, with the population closed, as check-01 did
+    through a compiled run.
+  - The clamped entry point (`clamped_channel_flux`, FR-34) gives the instantaneous current at a tail voltage, from the
+    state's gates.
+  - Whether a lab's tail needs a step inside a run is settled when a run is in sight. If a step is truly missing, it is
+    a general feature with a price for the user, and no clamp is written in `validation/`.
+- **The relay to the Lean track,** through the user, asks for rule 1's items only:
+  - per study: the fit form as printed, the error type and n of the control midpoint, and the control prepulse range;
+  - whether Longobardo et al. and Kehl et al. share authors;
+  - how the Lean track's own replay held and stepped the voltage.
+
+  The replay's fitted midpoints were not read: they are the parity law under near-lab protocols, which is the gate's
+  answer.
+- **The gate's driver** (`validation/fr63/like_for_like.py`, branch `fr63-like-for-like`, ee9d503d) runs no engine
+  model. AGENTS.md makes landing such tooling the user's approval, so it is not landed. Its record (43 citations and 4
+  absence checks) is in `/mnt/workspaces/Cells/kv15-gate-20261127/`.
+- **Disclosed:**
+  - some of the agent's reads ran outside a memory scope, unpinned;
+  - listings showed other Lean sections' headings and file names, FR-51's among them, never their content;
+  - the FR-51 figure and `kir_spermine_potassium.json` were not opened.
+
+## D423: the Kv1.5 like-for-like gate closes at (c): one countable study, so the midpoint gap is an indication
+
+2026-11-27, written at 20:18 UTC. The Lean track answered D422's relay, through the user.
+
+- **Countability, by D421 rule 1** and D422's reading that an item the paper does not print is an "established no":
+  - **Longobardo et al. 2001: counts.**
+    - Its fit form is printed: Equation 1, y = 1/[1 + exp(−(E − Eₕ)/s)], with the normalized maximum fixed at 1, Eₕ being
+      the 50 % activation voltage.
+    - Error type and n: SEM, n = 38, for the control midpoint.
+    - Its control protocol is inside the law's domain: held at −80 mV, prepulses −80 to +60 mV in 10 mV steps of 250 ms
+      each, then a −40 mV tail at pH 7.4.
+  - **Trapani and Korn 2003: established uncountable.** The Methods name a "modified Boltzmann" but print no activation
+    equation, so the fit form is not printed. Its −15.3 ± 0.8 mV (SE, n = 5) is the fitted quantity the authors call
+    half-activation, and its relation to the 50 % crossing cannot be checked.
+  - **Kehl et al. 2002: established uncountable.**
+    - The midpoint's own n is unreported; the caption's n = 6 belongs to the relative maximal conductance.
+    - The paper does not say whether the 1.9 in −18.3 ± 1.9 mV is the SD across cells or a pooled fit's parameter
+      uncertainty.
+  - **Independence:** the authors do not overlap. Longobardo et al. are a Madrid group, and Kehl et al. a British
+    Columbia group.
+- **The outcome, by D421 rule 5: (c).** One countable study cannot make the rule's two, so Longobardo et al.'s
+  like-for-like midpoint is not computed: it could not change the outcome.
+  - The Kv1.5 control-midpoint gap is recorded as an indication in FR-63's records, and nothing is built.
+  - The parity law stays as it is.
+  - The gate reopens if a study with the rule's items appears, or if the missing items are found in a source.
+- **The engine question of D422 is answered** by the Lean track's own replay: a peak-tail protocol needs no voltage
+  clamp.
+  - The replay advanced the native gate kinetics at a constant prepulse voltage, with the engine's exponential update.
+  - It then passed the gate state and the tail voltage to `clamped_channel_flux`, which reads the instantaneous tail
+    current.
+
+  The replay's fitted midpoints were not read.
+- **Not landed:** the gate's driver (`validation/fr63/like_for_like.py`, branch `fr63-like-for-like`). It is tooling, and
+  the Lean track's answers supersede its countability record.
+
+## D424: three plans read together: FR-44's admission by species, FR-49's pairing and narrowing, and liquid routing's proposal
+
+2026-11-27, written at 23:24 UTC. The user: "lets go", and "use up to 5 agents". The adviser's view is taken.
+
+- **The plans:**
+  - `/mnt/workspaces/Cells/fr44-admission-plan-20261127/PLAN.md`;
+  - `/mnt/workspaces/Cells/fr49-pairing-plan-20261127/PLAN.md`;
+  - `/mnt/workspaces/Cells/liquid-routing-plan-20261127/PLAN.md`.
+
+  All three were read-only, and their parse probes ran only on the CPUs they were given.
+- **The order,** which all three plans give:
+  1. FR-44's admission by species;
+  2. FR-49's site pairing and wash narrowing, landing together, with World B, C1 and C2 judged on the wash before FR-49
+     merges;
+  3. liquid routing's shared edits and landing;
+  4. C4 on the wash;
+  5. liquid routing's phase 1, the lift landing, and phase 2;
+  6. the wash's retirement.
+
+  The router's compartments entry waits for the retirement, with a C1 takeover check.
+- **FR-44's rulings,** on its plan's questions:
+  - `ROW_MOVES` and `written_rows` serve the step: D327's `written_species` hook was replaced by FR-43 part 3.
+  - `cells.operator.site_occupancy@1` alone is admitted by species. The six other writers keep today's message.
+  - The partners are the wash, the reactions, turnover and exchange, shown by one compiled labelled/unlabelled twin in
+    a new tier-2 file. Every other law, and the inner model's five later options, are refused by name.
+  - **C4's four-way form has one home:** a refusal by name in the partner rule in `species_labels.py`. A parse row
+    with FR-49's two list entries patched in shows that it holds, and FR-49 adds no clause of its own.
+  - **An internalising population is refused by name.** No registered world needs it.
+  - It lands first. Its price is about 0.95 agent-day, against D327's 0.5.
+- **FR-49's rulings,** on its plan's twelve questions:
+  - It lands together, with one World B twin at 0.1 s, the literal reading.
+  - The facing refusal is a new name in `site_occupancy.REFUSALS`, not a prefix of any other.
+  - The wash's compartment refusal sits in `wash_schedule.py`, through the helper `compartment_nodes`.
+  - World B is a compiled test in a new file. C1 and C2 are covered by parse rows.
+  - No FR-49 criterion selects X2, since none judges an energy readout.
+  - The refusal in `templated_polymerisation` stays, and is reworded.
+  - C4's amendment is written against the wash.
+  - **Two more items need a check:** `cells.operator.species_regulated_availability@2` reading a lumen-facing population,
+    and sets with a wash elsewhere. Each gets a host row, or a refusal by name, not "inherited, with no world".
+  - **Plants (b) and (d)** are what the new refusals refuse. So they are in-process patches below the checks, reviewed
+    by an agent who is not the builder before the judge's tag, as FR-45's were (N1).
+  - **Part H's Matrix row** (REGISTRATION §2) is a landing host row, not a judged criterion, so it takes a dated
+    reading before the landing, not an erratum.
+    - Its marks are read against today's numbering.
+    - The trafficking-first rule that FR-52 later extended survives for `cells.operator.integer_unit_population@1`
+      only.
+    - The regenerated block must equal the committed one.
+  - **The judge,** `judge_bc.py`, imports `LABELS_ONLY` from `judge_l.py`. Its reader is checked on invented
+    format samples and tagged before any result is read (D308).
+  - **The runs** follow FR-45's pre-launch list: jobs built in the checkout and checked, the registered names, the
+    judge's literals against the jobs, and a launch note. The lead runs the judge.
+  - Its price is about 3.25 to 4.0 agent-days, with its D148 round and twelve judged runs.
+- **Both builders** run FR-64's D327 sequence probe, head against base. Each newly parsing set gets a check or a refusal
+  by name, and the probe covers the inner model's later options, X2 among them. Both run the guard set and
+  `test_model_table.py` before handing back.
+- **Liquid routing is held for the user.** Nothing of it starts, its judge and its new files included, until the user
+  has answered:
+  - **The price:** 15.5 to 21.5 agent-days, against the note's 8.25 to 10.5, calibrated on FR-45's overrun (D409).
+  - **X2,** whose reach the plan corrects to arms 1 to 6, all of which judge a heat on ARS(2,2,2). The planner
+    recommends a reasoned waiver, with the engine refusing X2 by name beside the router.
+    - **For the waiver:** X2 would count only the default face heat's step error, in arms 1 and 2. T4 already bounds
+      that error at every judged default run: by class R, equal to the declared closed form to rounding, and by
+      class B, within the law's Taylor remainder. Elsewhere, events are held steps and flow heats are exact per
+      portion.
+    - **The blindness cuts both ways.** A cap chosen now is not blind, since the dt study's residuals were seen. But
+      FR-8's 2e-3 predates that study, and the seen residuals inform a waiver just as much.
+    - **The fallback** is amendment 7: about 1 to 1.5 days and a re-tag, with a 2e-3 cap, exempting the expected stops,
+      the recorded runs and P8.
+  - **Two builders,** if elapsed time matters.
+- **Corrections:**
+  - the note of record is `docs/LIQUID_ROUTING_DESIGN.md` at 968bd182, whose five commits after f66a4828 hold the 25
+    November rulings that the tagged spec uses;
+  - D417's check said arms 5 and 6, and it is arms 1 to 6.
+- **For the router, later:** FR-45's driver will need a delimited message head, not a prefix match, which is what
+  misnamed `electrode_work`.
+
+## D425: FR-44 step 3, admission by species, is landed
+
+2026-11-28, written at 01:41 UTC.
+
+- **Landed** at c9ab3207 (tag `fr44-admission-landed-2026-11-28`), from 754ee7ef. The trial passed 98 tests.
+  - Beside the label owner, `cells.operator.site_occupancy@1` is admitted where none of its `written_rows` is a labelled
+    species.
+  - Its partners are the wash, the reactions, turnover and exchange.
+  - **Refused by name:**
+    - every other law, FR-49's C4 included (its one home, D424);
+    - the inner model's five later options;
+    - an internalising population;
+    - a population facing a cell, which goes beyond D424 and is disclosed.
+  - Only `species_labels.py` changes in `src/`.
+- **The D148 round,** on the gated head 03dea4de:
+  - IDs: 31 additions only;
+  - crossrev: 11 of 11 sets identical;
+  - tiers 1+2: 501 files, none changed;
+  - G1: 113 of 113;
+  - FR's set passes.
+
+  The derivative programs were not run, since the change is host-only.
+- **Tiers:**
+  - the compiled twin (`test_neutral_labels_sites.py`) measured 90.14 s, over the cap, so it is in tier 3, gated by the
+    host rows, and its tier-3 record is frozen;
+  - the labels file is in tier 2 at 80.81 s, measured beside the twin's compile; its 30 new rows take about 3 s.
+
+  The landing folded the labels file's row only, since tier-3 files are never folded.
+- **Next:** FR-49 merges main and regenerates the matrix block. C4's four-way form now meets this step's partner rule.
+
+## D426: FR-49's site-occupancy pairing and wash narrowing are landed, and World B, C1 and C2 pass their registered judgement
+
+2026-11-28, written at 04:32 UTC.
+
+- **Landed** at f2cca425 (tag `fr49-bc-landed-2026-11-28`), from 4ce7d5d1. The trial passed 175 tests.
+  - **The pairing:** `cells.operator.site_occupancy@1` joins `cells.operator.cell_owned_compartments@1`'s admitted list.
+    - A population or set facing the compartment, or owned by its node, is admitted.
+    - An inward one on a bounding patch is refused by name.
+    - The compartments join the site sets' partners.
+  - **The narrowing:** `cells.operator.scheduled_compartment_wash@1` joins the list. A compartment's node among the washed
+    nodes is refused by name.
+  - **Also refused by name:** the inner model's later options in such worlds, by the builder's `refuse_later_options`,
+    kept and disclosed.
+  - **C4's four-way form** is refused by FR-44's partner rule, its one home (D424, D425).
+- **The registered judgement passes:**
+  - the judge was tagged `fr49-compartment-compositions-v1-judge-bc-2026-11-28` on 4ce7d5d1, before any registered run;
+  - the judged revision is marked by `fr49-bc-judged-2026-11-28`;
+  - the verdict is `/mnt/workspaces/Cells/fr49-judge-bc-run-20261128/judgement/verdict.json`, sha256 50c1446d….
+  - **World B:**
+    - B1, every host check on every row;
+    - B2, conservation, with a relative gap of 1.4e-16 against a 1e-10 bound;
+    - B3, the transient's order ratio, 8.20 in [7.2, 8.8];
+    - B4, the equilibrium, within 4.4e-14;
+    - B5, the wash elsewhere: no array differs from the twin, the well was washed once and lys never, and the twin had no
+      event;
+    - B6, the node-owned variant's layout, bit for bit.
+  - **C1:**
+    - C1-1: 53 arrays of O, C and their non-W patches, bit for bit the twin's;
+    - C1-2: W's amounts at 902 s are LAWS.md §4's, within 1e-13;
+    - C1-3: every host check passes, with the label closure at 1.42e-16 against 64 ε.
+  - **C2:**
+    - C2-1, conservation, within 1.1e-16;
+    - C2-2, the order ratio, 8.21;
+    - C2-3, the equilibrium, within 8.8e-13.
+  - **The plants, each caught by its registered criterion:**
+    - (a) by B4 (2.9 %);
+    - (b) by B2 and B4;
+    - (c) by B4 (1.3 %);
+    - (d) by B2, B4 and B5;
+    - C1's plant by C1-2;
+    - C2's plant by C2-3 (2.9 % and 6.1 %).
+  - **The runs:** 12, from a clean snapshot of 4ce7d5d1, each in its own process, 03:47 to 03:53 UTC, all completed.
+    - Before the judge ran, the snapshot and job files were unchanged, the records were hashed
+      (`fr49-bc-records-hashes-20261128.json`), and the references equalled their tag's blobs.
+    - The lead read the real references by structure only before the runs, with no value printed. That settled C1's
+      well-check key.
+- **The readings,** each dated before the tag:
+  - READING-1: Part H's Matrix row, read against today's numbering;
+  - READING-2: the judge's seven readings and the review's four fixes;
+  - READING-3: C1-1's entity rule, the well list and the first-run rules.
+- **The non-builder review,** four passes, by a reviewer who is not the builder: the plants, the driver and the judge.
+  - Each finding was ruled, and every ruling made the judge stricter.
+  - **Disclosed:** its first pass ran registered worlds at their registered horizons before the judge's tag. The lead's
+    brief did not forbid it, and FR-49's registration has no first-run rule. Those runs are review evidence, not
+    results, and the builder never opened them.
+- **The D148 round, 5 of 5:**
+  - IDs: 117 added and 2 removed, as declared;
+  - crossrev: 11 of 11 sets identical;
+  - tiers 1+2: 503 files, none changed;
+  - G1: 113 of 113;
+  - FR's bitwise set passes;
+  - the judges' derivative programs: 261 files identical.
+
+  Tiers: `test_fr49_world_b.py` enters tier 2 at 27 s, and `test_fr49_judge_bc.py` tier 1 at 6.7 s.
+- **What follows:**
+  - FR-49's C4, by amendment, written against the wash (D424), now that admission by species has landed;
+  - the wash's retirement (D364): FR-45's W2 and W7 and FR-49's World B and C1 have all run, so it waits only on liquid
+    routing's takeover, which is held for the user's answer on its price and X2 (D424).
+
+## D427: the user's answers: liquid routing builds at its price, with X2 waived and two builders; FR-49's C4 plan starts
+
+2026-11-28, written at 10:41 UTC. The user: "1. yes. 2. yes".
+
+- **Liquid routing (FR-54 and FR-57) builds at its plan's price,** 15.5 to 21.5 agent-days (D424).
+  - **X2 is waived for its registration,** by the reasoned waiver D424 recommended.
+    - X2 would count only the default face heat's step error, in arms 1 and 2.
+    - T4 already bounds that error at every judged default run: by class R, equal to the declared closed form, and by
+      class B, within the law's Taylor remainder.
+    - Elsewhere, events are held steps and flow heats are exact per portion.
+
+    No amendment is made, and the engine refuses X2 beside the router by name, as beside site sets and a shift.
+  - **Two builders,** the lead's reading of "yes" to that part. They split the protocol's Builder role:
+    - one takes the operator and the lift branch;
+    - the other takes `validation/liquid_routing/worlds.py`, the exporter, the format sample, `takeover_map.json` and
+      `takeover_pairs.json` with its script.
+  - **The order is the protocol's own** (`docs/LIQUID_ROUTING_PROTOCOL.md` §5, at `liquid-routing-amendment-6-2026-11-25`).
+    - The judge writes its rules from the spec, untagged, before any engine code exists (D308's order).
+    - The builders start once those rules are committed.
+  - **The note of record,** `docs/LIQUID_ROUTING_DESIGN.md` at 968bd182 (D424), lands on main first, docs only.
+- **FR-49's C4 begins with a plan step:** the amendment, the code-blind references, the judge and the engine's lifting of
+  C4's refusal, written against the wash before it retires (D424, D426).
+
+## D428: FR-49's Amendment 2 (C4) is tagged and landed; C4's build and liquid routing's two builders start, after the judge's rules
+
+2026-11-28, written at 12:11 UTC.
+
+- **FR-49's Amendment 2** is tagged `fr49-compartment-compositions-v1-amendment-2-2026-11-28` (on 9273259d) and landed on
+  main (c536bf77). The adviser's view was taken.
+  - **The step:** C4 runs at 0.5 s. At C1's 2 s, World B's sites fail the site operator's stage condition at the first
+    step.
+  - **The lift:** C4's refusal is lifted for qualified sets anchored on the compartments, not by a flat partner-list
+    addition. That admits 8 new law sets, against 48 for the flat form, and each of the seven proper subsets gets a
+    host row or a refusal by name.
+  - **References: none new (R1).** C4's values are pointers into `cases.json`'s L, C1 and B entries, judged against
+    `fr49-references-2026-11-24`. Registered values and decoupling gates refuse to judge any run whose definition
+    breaks them. The registration never promised C4 a reference, so this corrects D427's line, which said "the
+    code-blind references".
+  - **The remedy:** if development shows a bitwise claim (C4-1, C4-4 or C4-7) failing, it is a dated further amendment
+    before any registered run, never a narrowed reading.
+  - **A refusal:** the planner's recursive search for a frozen list that might hold `REGISTRATION.md` was refused by
+    the permission classifier, since the walk would have entered `lean/`. No one retried it.
+    - The question was settled by the enforcement itself instead: tier 1 at the amendment's commit (314 files, none
+      changed against the record) and FR-49's tier-2 files (7 passed).
+    - The lead read L.json by structure only: its 61 sample times all lie on the 0.5 s grid.
+- **C4's build** starts on branch `fr49-c4`, by FR-49's builder. A non-builder reviews plants (d) and (e) before the
+  judge's tag. C4 holds `species_labels.py`, `composition_matrix.py`, `PUMP_COMPOSITE.md` and the labels docs until it
+  lands.
+- **Liquid routing:**
+  - **The judge's rules** are written and committed untagged (`lr-judge` at e04e16ce, 101 of 101 synthetic checks),
+    before any engine code, as the protocol's §5 step 5 requires. Its open readings and four TABLE layout gaps are the
+    lead's to rule before the judge's tag.
+  - **Builder A** builds the operator and the lift branch (`lr-engine`). **Builder B** builds the worlds, the exporter,
+    the format sample and the takeover files (`lr-tooling`).
+  - Each reads only what the protocol's Builder row allows, and edits C4's shared files only after C4 lands.
+
+## D429: liquid routing's amendment 7 and the lead's reading note are committed; its judge's agent is stopped by a safeguard; C4's plant (e) takes a horizon of its own; more agents for the backlog
+
+2026-11-28, written at 14:06 UTC.
+
+- **Liquid routing's judge readings, ruled with the adviser:**
+  - **J10 is off.** CRITERIA §3.4 is explicit that an unresolved pair is reported, not judged, and V7 names §3.5 alone.
+    It is the one ruling that removes an inconclusive outcome. The judge's selftest is 101 of 101 at `lr-judge` 29514bd3.
+  - **J12 is kept,** as the text: "An event adds 8 u s, once" (CRITERIA §1).
+  - **A correction of the lead's own:** a relay to builder B of the judge's reading of TABLE broke the protocol's
+    independence (the exporter is written from TABLE alone) and was withdrawn. Builder B found most of it binding in the
+    tagged text anyway.
+- **Amendment 7 and the lead's reading note** are committed on `lr-amendment-7` (head 1bba5faf, docs only, four paths;
+  274 citations checked against their lines). An author agent sorted the judge's 39 readings (12 the text, 15 silences
+  filled strictly, 12 to the amendment) and builder B's 34 points (14, 18 and 2). The spec auditor re-runs on that head
+  before its tag. The lead's rulings in it:
+  - the author's stricter proposals over the judge's readings on a duplicate key, a run named twice, τ's accuracy and
+    the step test (no tolerance enters);
+  - a P8 run that completes with a provenance fault is unscorable (V2, R10);
+  - J12's term counts per event, deliveries included: looser than once per run by at most 16 u s, disclosed;
+  - a ledger's error counts as an amount in arm 7's map, so the router maps the wash's ion-ledger error as a ninth
+    meaning (builder A, A-FORMS);
+  - an error nothing names is kind `harness`, never `domain`;
+  - an invented world differs from every registered one by a factor of at least 2 in one group its outputs depend on.
+  - **Item 10(b), the user's to overrule before the registration tag:** a retry's finer step is not a plant place. That
+    reads §6.1's "every exact step" on the registered grid, against its literal words, because no plant's power was
+    stated there before any run. The tagged references hold a plants row at every place §6.1 names (the lead's check by
+    name, no value read), so they need no change.
+  - Builder B may read `references/out/inputs_invented.json` alone, as protocol §5 step 9 needs.
+- **The builds:**
+  - Builder A's c1 to c3 are on `lr-engine` (658fafd1, 020afd4e, 626fb785), and the lift branch is at 7df37889. An
+    invented wash pair runs compiled with every shared state field and all nine mapped records bit for bit.
+  - Builder B's tooling without the router is at `lr-tooling` 2905f5b5. Its first smoke batch reused folder numbers; that
+    is disclosed, and the batch was rerun on its own numbers.
+- **The judge's agent was stopped by Anthropic's safeguards** (a flagged message, "reasoning_extraction") while it
+  answered the lead's question on ten unused reading numbers. Its committed work stands. The lead did not take up its
+  work and asked the user how to continue; the lead and the adviser recommend a fresh judge agent in the same role after
+  amendment 7's tag.
+- **FR-49's C4:**
+  - The gate-free K leak beside C4's set is refused by name (`CHANNEL`, acfb3d54), after a parse check found no
+    registered world declaring it. The judge (`judge_c4`) and its tier-1 test (33 rows, about 7 s) are written
+    (08139131). The lead's reader check on the references tag's invented samples passes. Reading 4 (6858da3c) records
+    plant (e)'s layout check, and that a plant record that does not complete forms no catch.
+  - **The plant review:** (d) passes. On C4's own declared values, (e) is caught to 1260 s, but its site load rises
+    toward five times θ and would most likely be refused near 2862 s of 3600 s, so it would not be a catch.
+  - **The ruling, with the adviser, the user's to overrule before the launch:** a dated Amendment 3, by A2.7's
+    further-amendment route, gives (e) its own registered horizon of 1800 s, with its mechanism unchanged. C4-8 for (e)
+    is then read at 31 of L's 61 sample times, a registered change. The amendment discloses that the horizon was chosen
+    from the plant's predicted trajectory, the reviewer's out-of-engine integration of a reduced model to 3600 s, and
+    every development run of (e).
+  - **The launch is held** until the reviewer bounds every other registered run's load over the whole horizon, host-only.
+    The truncation premise is tested by a development pair of the unbound twin, and the launcher is rehearsed on a
+    development job.
+  - The reviewer's first pass used an invented stand-in for `references/spec/cases.json`, which the lead's brief had
+    barred; leave to read that file alone followed.
+- **The backlog,** on the user's word ("we can use more agents if we need if we can speed up the backlog"), up to the cap
+  of seven:
+  - a digest of the design notes' questions, now with the user;
+  - a scout's next steps;
+  - FR-39's Phase B laws sheet and plan, a measurement plan for the cost of long runs (D299 item 3), and FR-40's
+    metadata-only source search, all docs or workspace only.
+
+## D430: the user's answers of 28 November: a fresh judge for liquid routing, the three small builds first, and the lead's rulings on the rest
+
+2026-11-28, written at 15:41 UTC. The user answered the lead's list: "1. Agreed / 2. All agreed as you see fit /
+3. you decide / 4. as you suggests / 5. as you suggest / 6. sounds good". The recommendations were the lead's and the
+adviser's.
+
+1. **Liquid routing's judge:** a fresh judge agent in the same role (protocol §3) continues from its predecessor's
+   committed code (`lr-judge` 29514bd3), the spec at amendment 7's tag and the reading note. Every self-test outcome it
+   changes traces to a named item of amendment 7. The record discloses that two agents held the role. The question on
+   ten unused reading numbers is dropped: none appears in the committed code or its history (amendment 7's note).
+2. **The three small builds go first,** ahead of FR-61/62 and the high items (a change to D365's and D393's order), as
+   one stack:
+   - **FR-56:** 1a 2a 3a 4a 5a. A preparation's measured (temperature, area) rows are read at parse into the footprint,
+     as an optional key of the bilayer geometry, with no new ID, refused outside the rows, and with no registered
+     comparison. It guards only worlds that declare rows; FR-68's design covers the rest.
+   - **FR-60:** 2a, and the rest as its note recommends. Its price must include an independent acceptance of the
+     work's closed form.
+   - **FR-66:** 1b 2a 3b 4a 5a. Its approval as tooling (AGENTS.md) is the user's, given here.
+   - **A general rule:** a claim that is an identity or a closed form needs no registered comparison, provided an agent
+     who is not the builder evaluates it as an independent acceptance, and a plant shows the check can fail. Where the
+     energy ledger itself becomes an identity (FR-59's case), an outside reference is still needed.
+3. **The lead's rulings, delegated** (with the adviser): FR-59 1a 3a 4a, its Q2 after landing 1. FR-58 1a 3a 4a, with
+   no row fuel now and a fresh price at its plan step. FR-61/62 Q4 (a) and Q6 (a), each deferring part of FR-62's
+   request, and 1a 2a 3a 5a, selecting X2 rather than waiving it, its build decided at the plan's price. FR-53 is parked
+   until a world near 10⁴ cells or a GPU qualification is wanted; its Q5 is answered with D380's GPU question after the
+   cost plan reports. These build after liquid routing.
+4. **The cost of long runs (D299 item 3):** the minimum scope first: P0 (the old 52 ms rerun under the timing lock),
+   the cache-key fix and the core timing table, about 4 to 5 agent-days and 9 timed-core hours. Accuracy is labelled by
+   its class where no independent reference exists. Figures taken while the sibling CPUs were busy are voided. The
+   composite's GPU figures require XLA's deterministic flag. A cheaper X2 gets a note of options after the campaign. The
+   two million-step runs go side by side in one night; D307's grounded allowance already closed D305's charge refusal.
+   The GPU planner and GH200 wait for the CPU table. Builder B moves off CPUs 20-21 before P0.
+5. **FR-39's three citations** of the two comparison papers stay unverified, after the permission system refused
+   their fetch. The laws' equations are taken from independent sources. No one fetches those papers.
+6. **On record, unchanged:** liquid routing's item 10(b) (a retry's step is no plant place) stands, overrulable by the
+   user before the registration tag. FR-49's Amendment 3 has already been applied in C4's passing judged run.
+
+## D431: FR-49's C4 passes its judged run and is landed: the four-way form is admitted
+
+2026-11-28, written at 16:23 UTC.
+
+- **The judged run.** C4's judge is tagged `fr49-compartment-compositions-v1-judge-c4-2026-11-28` (3fa360da), after a
+  non-builder review in four passes and the lead's reader check on the references tag's invented samples (record
+  byte-equal at 08139131 and 3fa360da). The eight jobs, written from a clean frozen snapshot of 3fa360da and byte-equal
+  to the reviewer's, ran detached on lane B, after a rehearsal of the launcher on a development job of the honest world.
+  All eight completed. The lead hashed the records, then ran the tagged judge with the references archived from
+  `fr49-references-2026-11-24`. **Verdict: passed** (verdict.json sha256 e0abe6af…).
+  - C4-1 to C4-8 pass, and none is inconclusive.
+  - Every plant is caught: (a) by C4-6; (c) by C4-6; (d) by C4-1 and C4-5; (c1) by C4-2; (e) by C4-7 and C4-8, at its
+    own 1800 s (Amendment 3, D429).
+- **The landing** (03f217e2, tag `fr49-c4-landed-2026-11-28`). The builder's D148 round, on the landing head against
+  ccb953b7, gave crossrev 11 of 11 sets identical; tiers 1 and 2 on 504 files with no outcome or count changed; G1's
+  113 of 113 worlds equal to c1 bit for bit; FR-49's set passing; and the derivative programs identical. So the
+  qualified worlds' physical values are bit for bit through the lift, and nothing needed renewal. The fold adds
+  `test_fr49_judge_c4.py` to tier 1 (8.29 s) and re-measures `test_neutral_arrival_labels.py` (58.53 s, tier 2). By
+  Amendment 2's A2.7 and D327, the qualified sets' lift lands with the pass.
+- **Disclosed** (as in D429): the lead's first brief barred the declared-inputs file, so the reviewer's first pass ran
+  on an invented stand-in; the reviewer integrated a reduced model of plant (e)'s system outside the engine; every
+  development run of (e) is in Amendment 3's A3.7.
+- **Next:** liquid routing's label path (builder A's c8) now proceeds, and the wash's retirement waits only on liquid
+  routing's arm 7.
+
+## D432: liquid routing's amendment 7 and judge are tagged, and its rehearsal runs; the three small builds are accepted and re-gated; the mitochondria world's step limit moved
+
+2026-11-28, written at 23:07 UTC.
+
+- **Liquid routing:**
+  - **Amendment 7** is tagged `liquid-routing-amendment-7-2026-11-28` (3d05aadb). The spec auditor re-ran on the amended
+    head and confirmed the fixes to the places where its first pass found the text hiding a fail: item 8's bound pairs,
+    item 11's named entries, J16 (the lead's own ruling, reversed) and an arm whose reference C0 refuses (item 17).
+  - **The judge** is tagged `liquid-routing-judge-2026-11-28` (cd5e5b51), after step 7. Its self-test passes 156 of 156.
+    C0 passes on every reference file, 837 of 837. The format sample's 45 files recompute against the lead's dated note
+    of their sha256s. Its structure, and L1's and L3's layout samples, parse with no fault. Two agents held the role,
+    which the tag discloses.
+  - **The lead's C0 dry run** (step 8), from the tagged judge on the tagged references, printing names only: every file
+    passes, 837 PASS and 0 FAIL.
+  - **The builds:** builder A's label path and shared docs (c8, c9; `lr-engine` 2218c8e2, `lr-lift` 9f5dc09c) keep all
+    17 label worlds identical, with crossrev identical. Labels beside a flow at a faced node are refused by name,
+    since no registered world declares labels and a face together. Builder B's format sample covers every kind.
+  - **The rehearsal (step 9) runs,** on the lead's strings note for it (`lr-spec-notes` c4b748d3). Builder B drafted the
+    note; the lead verified it by its own derivation from the 72 definitions and its own canonical hash of the pair.
+  - **A refusal, with the user's leave:** Claude Code's safety check refused a compound command of the judge's, because
+    of an `rm -rf` on a variable path. Nothing ran. The user gave leave, and only the merge and the archive were run,
+    into a new folder, with no removal.
+- **FR-56, FR-60 and FR-66** were each accepted by an independent reviewer who is not their builder. FR-56 and FR-60
+  were each first rejected narrowly, for a check that could not fail: `pytest.approx` with only `rel` keeps an
+  absolute tolerance of 1e-12, and a planted cache fault went unseen. FR-66's three findings were fixed.
+  - **The stacked gate** (D229), with the X2 cache-key fix, found one real fault: three old-spelling IDs in FR-60's new
+    code, caught by the rename's guard, now fixed (e90f23e8). Its other refusals were files killed at the 300 s cap under
+    load. The re-gate is queued to start when the machine is quiet.
+  - The lead's first declaration omitted each head's `additions_from`, so the IDs check refused it first.
+- **The cost of long runs (D299 item 3):**
+  - **P0:** the old 52 ms was load; the doubled step costs 15.2 to 15.6 ms.
+  - **The mitochondria world's step limit moved.** The material term of 25 November (78c6184c, 4edf35c3) lowered MT-1b
+    Step 0's admissible step from at least 16 µs to 14 µs, and no gate held that world. At 14 µs its error stays far
+    inside the bands, so the rule binds on stability, not accuracy; whether the synthase's term should bind is a separate
+    engine question. The user agreed a host row against a stated ceiling (branch `mt1b-step-row`). MT-1b's world parses
+    only with the same development lift of the closure-lag budget that every MT-1b figure since D302 used.
+  - **State 3** passes at 4 µs.
+  - **The sparse field solver** is not bit for bit @2 on the 825-node tissue. D330's equality was shown on its own field
+    world only, and the design note says the sparse solver is not bitwise in general.
+- **A correction:** the gates' load was not only external. The lead's own agents ran on lane A CPUs in scopes without
+  the lane lock, and `lane_busy` counts `cells-*` units only. An outside workload, which is not a Cells unit, also loaded
+  every CPU from about 22:40. Pinning or pausing it is the user's.
+- **The user's answers, 28 November:** leave for the judge's rerun; FR-39's Phase B as recommended, with the adviser's
+  view taken; the MT-1b row; FR-40 waits for a better-matched study.
+- **FR-39's Phase B** is redrafted under the adviser's conditions. The revised price is 8.25 to 12.0 agent-days. Version 1
+  is a linear stretch law on a measured modulus; the comparison papers are uncited; an independent acceptance covers
+  both the relaxation and the opening statistics. One home for the water flux law is the user's choice.
+
+## D433: liquid routing's engine lands and c1 is renewed; FR-39's laws sheet gains four amendments before its acceptance; FR-61/62's protocol is audited and revised
+
+2026-11-29, written at 03:58 UTC.
+
+- **Liquid routing's engine is landed** at 15790e80 (tag `liquid-routing-engine-landed-2026-11-29`), from `lr-engine`
+  769682a7.
+  - Its D148 round ran at 9a372d80 and carries over to 769682a7 by D229, since the two later commits change test files
+    only. The round record is `/mnt/workspaces/Cells/liquid-routing-build-20261128/round/SUMMARY.md`.
+  - FR's bitwise landing set passed on lane B at 03:15 UTC: every windowed run bitwise, and nothing unexpected.
+  - The trial merge onto main 9708e408 passed 533 tests: the changed test files, FR-38 v2's build test (main's only
+    non-docs change since the round's base) and the guard set. The quiet measurement's seconds are folded.
+  - **c1 is renewed** for G1's one declared difference. `crossrev-base/replacement_steady` is refused at both revisions
+    by the same check, and the head's message gains FR-54 item 2's M1 tail. The new c1
+    (`round/c1-769682a7/merged`, now read-only) is the old one copied as real files with that world's record replaced.
+    The additive check names that one exception, and G1 at 769682a7 against it is 113 of 113 equal. `gate.sh` and
+    `cache_qualify.sh` now default to it; the old c1 is kept read-only.
+  - **Next:** step 10's registration tag, then step 11's strings tag and phase 1's runs. The stack of FR-56, FR-60,
+    FR-66 and the X2 cache-key fix was gated on the earlier base, so its landing first checks the combination with this
+    engine by D229.
+- **FR-39's Phase B laws sheet** gains amendments 1 to 4, each tagged before any acceptance run and each only appending
+  (`fr39-phase-b-laws-amendment-1` to `-4-2026-11-29`).
+  - The code-blind references found that A2 as first written would fail a correct engine. An opening's allowed timing
+    error moved every later value far outside the episode's bands. Amendment 2 conditions each episode's reference on
+    the engine's recorded opening state, so the opening's error is judged once, at the opening.
+  - Amendment 3 judges event rows as events. Amendment 4 judges the clock H in a swelling at its declared accuracy
+    (D309's bound), not at the solver's tolerance, which the sheet says does not control it.
+  - Landing 1 is conformed (77098910), and its D148 round passes. Landing 2's eight design decisions are accepted. One is
+    the builder's recorded reading of a silence in the sheet: a σ_max lysis while a pore is open releases from the open
+    state.
+  - **A1's acceptance** is run by a non-builder. Its seeds and specs were hashed before any run and recorded by the lead.
+    The lead's first brief left out the sheet's swelling comparison; that was corrected before any run.
+  - **The slot count moved from 32 to 4** by the sheet's own remedy. At 32 slots the builder's development seeds reached
+    0.913 of the clock bound, after openings re-step the population, and a refused honest run would fail A1. At 4 slots
+    every seed stayed at 0.26, so A1 runs 384 populations, N = 1,536.
+- **FR-61/62's registered protocol** is audited by a spec auditor at 609af8ef.
+  - The audit found four points that would change what the references publish: P21's weak place at G6b, check 3 against
+    LAWS §0's reading of N_A, an undefined scale s_R, and a missing plant key. It also found many smaller points.
+  - The author's dated round (ceb63590) resolves them under ten strict-side rulings of the lead. Every published entry
+    is now judged, and every criterion and sub-rule has a plant or a judge self-test.
+  - The builder answered fourteen engine questions from the code. **The lead's ruling 3 is withdrawn:** a root
+    residual above its bound stays a `domain` refusal, because naming a stage's residual needs a core change, logged as
+    a follow-up. A root defect therefore leaves its arm inconclusive, never passed.
+  - Four more rulings fold into a short follow-up round: the argument domain, the lock's integer parser, the end-of-run
+    pairs, and P7's ledgers. The auditor re-runs before any tag.
+- **Also landed:**
+  - FR-61/62's design note of record (tag `fr61-62-note-landed-2026-11-29`);
+  - FR-38 v2's live driver (tag `fr38-v2-live-landed-2026-11-29`);
+  - FR-61/62 marked as designed, with FR-62's two deferred parts logged as waiting (9708e408).
+- **The cost of long runs:**
+  - The 14 µs step held to 12.6 s with no refusal.
+  - The timed long runs use 12 µs, because 14 s was not reached before the deadline.
+  - The timed block is quiet-gated from 03:15 UTC.
+- **Found, not caused by this work:**
+  - The origin-of-life invariance gate's frozen probe sets predate the law-ID hierarchy of 25 November, so the gate
+    fails identically at main and at FR-39's head.
+  - OL5's stored probe world predates the founder rule and is refused on main.
+  - Both are reported to the user with a proposal.
+
+## D434: liquid routing is registered and FR-54 passes its judged run; FR-39's landing 1 is accepted and landed; FR-66, FR-56, FR-60 and the X2 cache fix land
+
+2026-11-29, written at 07:05 UTC.
+
+- **Liquid routing (FR-54, FR-57):**
+  - The tooling landed at 307d2f97, with no `src/` change. Its first format sample named a home-folder worktree as each
+    record's snapshot, which the privacy scan caught before anything was pushed. The sample was regenerated from frozen
+    `/mnt` snapshots on a clean branch whose history never held the path. The lead's second dated hash note was
+    recomputed independently of the builder's list, and the judge's tagged reader re-parsed the sample with no fault.
+  - **Registered** at 004c008d (tag `liquid-routing-registered-2026-11-29`), by fast-forwarding main to the exact commit
+    the lead's step-10 checks ran on. Those checks:
+    - the builder's checks;
+    - the judge's 156 self-tests and C0's 837 passes;
+    - the sample regenerated equal under the masks, with the restart manifest's source hash read as a source-identity
+      hash;
+    - the guard set and 46 readers.
+  - Main moved during the first pass (FR-66), so step 10 was repeated at the moved head, and main was held still until
+    both tags.
+  - The strings note followed as the next commit (7da377de, tag `liquid-routing-strings-2026-11-29`). It was checked by
+    parse at the registration head: the 129 definitions, strings, ledgers and 21 retries are identical to the verified
+    draft.
+  - **Phase 1** ran 129 runs in 8 minutes from the tag's clean snapshot, with no driver failure. The lead recorded the
+    tables' hashes before the judge opened them.
+  - **FR-54 passes**, not provisionally. Arm 1 passes on all 521 entries and arm 2 on all 3,219, the stopped-run report
+    passes, and all six of FR-54's plants are caught. No retry is owed.
+  - **FR-57's phase-1 lines pass:** flow alone (arms 3 to 5) and the takeover (arm 7), with all ten of their plants caught.
+    FR-57 stays inconclusive until arm 6 runs in phase 2.
+  - **A regression the round missed:** the weekly tier 3 found three tests in `test_secreted_species_guards.py` reading
+    a refusal by its exact ending, which FR-54 item 2's M1 tail changed. They are fixed to read the message head (test
+    only, 8a7ccb82), and a search finds no other such reader.
+  - The lift's gated landing for phase 2 is in its gate.
+- **FR-39's Phase B, landing 1, is accepted and landed** at cccd3ccf (tag `fr39-phase-b-landing-1-landed-2026-11-29`).
+  - **A1**, by a non-builder against the code-blind references, accepted 77098910:
+    - all 19 counts of 1,536 vesicles in their pass bands;
+    - every opening within the clock's declared accuracy;
+    - the swelling within its bands;
+    - P1 to P3 caught as the sheet names them;
+    - the decade check not admitted, as the sheet provides.
+  - The slot count moved from 32 to 4 by the sheet's own remedy. At 32, development seeds reached 0.913 of the clock
+    bound after openings re-step the population; at 4, every seed stayed at the pre-opening floor of 0.26.
+  - The laws sheet gained amendments 1 to 4, each tagged before any run:
+    - inputs defined exactly;
+    - A2 conditioned on the engine's recorded opening state, since as first written it would fail a correct engine;
+    - event rows judged as events;
+    - the clock judged at its declared accuracy (D309), not at the solver's tolerance.
+  - Landing 1's merge with main reproduces A1's runs bit for bit, and its gate passed.
+  - **Landing 2 (pore episodes)** is built. Two engine faults were found by development runs and fixed. Amendment 5 is
+    being drafted from the build's evidence that the episode books' drift is rounding, not a leak; its bands are tested
+    on seven development records before any tag. A2 does not start before the user's choice between rtol 10⁻¹³ with
+    rounding-derived bands, and the named clock change.
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a) and FR-66 (e7252d96).
+  - The stacked gate of 28 November was invalid, because its unit had a 6 GB memory cap and 19 test files were killed
+    for memory; that was the lead's error. The re-gate on today's main blamed FR-66 alone, for a test stand-in lacking
+    an attribute that liquid routing's engine reads. Its fixture was fixed (test only), and FR-66 passed its own gate.
+- **FR-61/62's protocol:**
+  - Two spec-audit rounds and fifteen engine questions answered by the builder from the code.
+  - The lead's root-stop ruling was withdrawn: a root defect stays a `domain` refusal, inconclusive, never a pass.
+  - The ω-start ruling was replaced by a stricter one: the anchors are declared as ±C·V₀, so the start voltage is exact
+    by construction.
+  - Part 4 is under the auditor's check before the criteria tag.
+
+## D435: liquid routing's registered comparison passes: FR-54 and FR-57, confirmed by the independent checker
+
+2026-11-29, written at 08:50 UTC.
+
+- **`liquid-routing-v1` passes for both requests.**
+  - **FR-54** passes on all three lines in phase 1: the first step (arm 1), the exchange (arm 2) and the stopped-run
+    report. All of its plants are caught.
+  - **FR-57** passes on all three lines: flow alone (arms 3 to 5) and the takeover (arm 7) in phase 1, and flow beside
+    diffusion (arm 6) in phase 2. Every plant is caught.
+  - No retry was owed in either phase.
+  - **Phase 1** ran 129 runs from the registration tag's clean snapshot (004c008d). **Phase 2** ran 5 runs from the lift's
+    gated landing (9017859a, tag `liquid-routing-phase2-registered-2026-11-29`), with its strings note the next commit.
+  - The tagged judge (cd5e5b51) was unchanged throughout. C0 ran before each table was opened, and the lead's hashes of
+    each table predate the judge's reading.
+- **Phase 2's departure from the protocol's letter, and its remedy.** Phase 2's `src` differs from phase 1's by the lift
+  and by FR-39's landing 1, which landed between the two phases. A trace of arm 6's runs found three executed files that
+  differ from the rehearsed lift branch, none in arm 6's physics: the energy check, the mechanics interfaces and the ID
+  checks. By protocol §5 step 13, arm 6's rehearsal was repeated at the landing before its tag, and it passed with no
+  miss. The rehearsal's strings note took the landing's revision as `lift_revision` in a dated copy.
+- **The independent checker** (protocol §5 step 14) confirms all six of its duties:
+  - provenance of all 134 runs, with snapshots equal to their tags' trees and tables equal to the lead's hashes;
+  - the exporter's refusal kinds, against the engine's own refusals;
+  - the strings notes against every run;
+  - the judge's scoring, re-run from its own archive and byte-identical in both phases;
+  - the three recorded flags on `F7 h=1.0`, as CRITERIA §3.1's expected difference from its no-router twin;
+  - the first-run rule: no registered world was stepped before its tag, and the rehearsals used invented worlds only.
+
+  It names three departures of letter, none touching a verdict: phase 2's wider `src` difference (above); the second
+  format-sample note's name, which is not amendment 7 item 9's form; and a cosmetic log line. The record is in
+  `/mnt/workspaces/Cells/lr-checker-20261129/`.
+- **Next:** the wash's retirement landing (protocol §3.3), once FR-49's B and C1 have run; and the collector's opening as
+  a node, later.

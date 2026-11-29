@@ -593,17 +593,154 @@ twin row checks this on every row.
 **What stays refused:**
 - **A path that moves a neutral species across a washed node's surface:** the wash's own
   refusals (D263).
-- **Site populations beside labels:** `site_occupancy@1` writes amounts without reporting them.
-  Admission by species (D327's step 3) lifts this for unlabelled rows.
-- **A compartment beside the wash:** the compartments' admitted list refuses it until FR-49's wash
-  narrowing. FR-49's C1 world, which is also the inherited three-way composition, is a refusal
-  row.
+- **Site populations beside labels:** `cells.operator.site_occupancy@1` writes amounts without
+  reporting them. Admission by species (§14) lifts this where the populations bind unlabelled
+  ligands.
+- **A compartment's node among the washed nodes:** the wash refuses it by name since FR-49's wash
+  narrowing, which admits `cells.operator.scheduled_compartment_wash@1` on
+  `cells.operator.cell_owned_compartments@1`'s list for a wash of other nodes only. FR-49's C1
+  world, which is also the inherited three-way composition, now parses as a host row; its
+  registered judgement is FR-49's Part C. Beside the labels and the sites together, the
+  compartments are admitted only within FR-49's C4 qualified set, with expression, turnover and the
+  wash (§14; fr49-compartment-compositions-v1, amendment 2).
 
 **Tests (D224):**
 
 | File | Rows |
 | --- | --- |
 | `test_neutral_arrival_labels.py` (NumPy) | The map on six rows, with two plants failing; a wash and a replacement in the composite's event stage, in both orders; turnover's clearance at a washed node keeping the diluted shares; the report kinds on planted declarations; `same_physics`'s set |
-| `test_wash_schedule.py` (NumPy) | Either order parses; the labelled event's report, in NumPy and compiled; a whole wash after an earlier one, with plant 5 failing on its two cases; a labelled gene-unit export and a labelled exchange route at the washed node refused, each parsing beside a wash of another node; FR-49's C1 world refused |
+| `test_wash_schedule.py` (NumPy) | Either order parses; the labelled event's report, in NumPy and compiled; a whole wash after an earlier one, with plant 5 failing on its two cases; a labelled gene-unit export and a labelled exchange route at the washed node refused, each parsing beside a wash of another node; FR-49's C1 world parsing (a host row), and a compartment's node among the washed nodes refused |
 | `test_neutral_labels_events.py` (compiled) | The twins: five washes, three of them at 3/7 (D266's condition); every physical record bit for bit; the identities, the records and the books on every row |
 | `test_wash_schedule_resume.py` (compiled) | The resume across a wash, at the wash row through a snapshot and one step after, with the redo and skip plants |
+
+## 14. Admission by species (FR-44 step 3; D327, D424)
+
+**What it admits:** `cells.operator.site_occupancy@1` beside the label owner where no ligand of its
+populations is labelled, beside a subset of one of two qualified sets (`BY_SPECIES`'s sets), each
+qualified together by its own check:
+- **FR-44 step 3's:** the wash, D152's reactions, turnover and exchange
+  (`test_neutral_labels_sites.py`, D425);
+- **FR-49's C4:** `cells.operator.cell_owned_compartments@1`,
+  `cells.operator.templated_polymerisation@1` with its routes in cells only, turnover and the wash
+  (fr49-compartment-compositions-v1, amendment 2). It is anchored on the compartments: it applies
+  only where they are declared, since C4 qualifies its laws in a compartment world. The lift lands
+  with C4's passing verdict, judged on the wash.
+
+**The rule** (`species_labels.operator_errors`, `BY_SPECIES`).
+- **Before:** every split part that writes species amounts and reports no one-way moves was
+  refused, whatever species it wrote.
+- **Now:** a writer on `BY_SPECIES` is admitted if it declares its rows (the contract's
+  `ROW_MOVES` and `written_rows`, FR-43 part 3's one authority; D327's `written_species` hook
+  became these) and none of its written rows is a labelled species.
+- **The test is by species, not by row.** A labelled species has shares at every cell and
+  finite node, and an unreported change at any one of them would be carried onward by every later
+  transfer.
+- **The list holds the site operator alone.**
+  - Its half-steps write amounts only at its pools, which are exactly its written rows, and they
+    keep every other entry bit for bit.
+  - A host row holds this on patch, node-owned, contact and internalising populations, with a
+    plant.
+  - The other six writers that report nothing keep today's refusal, word for word: the injection,
+    trafficking, the unit producer, both lumens and the integer population.
+
+**Refused by name beside an admitted writer** (`by_species_errors`, fail closed), each until a world
+qualifies it:
+- **every operator law in neither set,** named in one message (`NOT_A_PARTNER`, today's words);
+- **laws each in some set but in no one set together** (`NOT_TOGETHER`): the compartments or
+  expression beside the reactions or exchange, and expression with no compartment declared, since
+  C4's set is anchored on the compartments. FR-44's invented compartment world, which loads its
+  compartment by exchange, is among them;
+- **a partner's variant that no set's check qualifies** (`PARTNER_VARIANT`): in version 1, an export
+  or an outside degradation of `cells.operator.templated_polymerisation@1` (amendment T);
+- **a channel population where the admitting set was qualified with none** (`CHANNEL`): in version 1,
+  beside C4's set, whose world declares no channel. No registered world declares one there (the
+  lead's ruling, D327's strict option);
+- **an internalising population,** which no registered world needs, and **a population that binds
+  from a cell** (an inward patch face or a contact). The twin qualifies binding at outside nodes
+  only, so an admitted writer writes no cell row in version 1;
+- **the inner model's later options,** FR-45's list beside sets:
+  - `cells.model.resolved_pump_tissue@3`'s own one-way records;
+  - a blocked channel population;
+  - a declared voltage shift;
+  - the sparse field solver;
+  - X2, which is attached after the definition's checks, so the owner's binding refuses it.
+
+**Still refused:**
+- **A labelled ligand.** It waits for sites as label reporters (D327's priced follow-up).
+- **Shared site sets beside labels,** by FR-45's partner rule.
+
+**Tests (D224):**
+
+| File | Rows |
+| --- | --- |
+| `test_neutral_arrival_labels.py` (host) | The rule on planted declarations; the refusals by name on parsed worlds, contact and inward populations among them; a declared kind beside the sites, admitted on an unlabelled species and refused as today on a labelled one; the inner model's options; the two qualified sets on planted declarations, with C4's anchor, `NOT_TOGETHER` and `PARTNER_VARIANT`; C4's registered worlds and its set's seven proper subsets that hold the compartments, parsing (FR-49's C4 world builders); FR-44's invented world, loading its compartment by exchange, refused as not together; the site operator's pools equal to its written rows, with a plant |
+| `test_neutral_labels_sites.py` (compiled, new) | FR-44's twin world with the well's sites kept and Cl and Q labelled, beside the four partners. Every physical record is bit for bit the unlabelled twin's; the well's identities at each wash; in the specimen, the base gains exactly exchange's import and the cohort exactly turnover's production |
+
+**No new state:**
+- no resume row and no FR-49 judge erratum are needed;
+- `same_physics`'s set is unchanged;
+- D148's criteria hold by construction, since only definition-time and binding-time checks
+  change.
+
+## 15. Routed liquid (FR-57; liquid routing's label path)
+
+**What it admits:** the label owner beside `cells.operator.liquid_routing@1`, in either order. The
+router moves liquid between finite nodes, inlets, sinks and growing collectors, by events and by
+flows ([liquid routing design](LIQUID_ROUTING_DESIGN.md) §3.5).
+
+**The report** (`operators/contract.py`). The router's event and its half-step both report what
+they move, `(state, valid, LiquidExchange)`, and both declare the kind "exchanged". The half-step's
+kind is `LABEL_HALF_STEP`, a contract amendment that landed with its handling: a reporting
+half-step's report is read by its kind, "moved" (FR-42's one-way moves, the default) or "exchanged".
+The report has four parts, each in fmol:
+- `removed` [labelled species, outside node]: what went into sinks, at events;
+- `supplied` [labelled species, outside node]: what came from inlets;
+- `carried`, `(amount, source, destination)`: liquid moved from node to node;
+- `collected`, `(amount, source, destination)`: liquid that reached a collector, its source an
+  outside node, or -1 for an inlet's liquid.
+
+The wash's report keeps its two parts, `carried` and `collected` defaulting to (), and the owner
+reads it as before (§13), op for op.
+
+**How the router reports:**
+- **At a wash-form exchange** it gives the wash's own report: this step's level records at the
+  nodes exchanged. So the takeover's labelled pair is bit for bit the wash's.
+- **At general portions and at each half-step of a flow,** each portion is the step's own
+  expression, recomputed from barriered copies of its inputs. So a labelled run's physical program
+  keeps its fusions and its bits.
+- **The state and validity are the unlabelled call's,** bit for bit.
+
+**The exact map** (`numerics/label_shares.routed_exchange`; the wash's `exchange` is unchanged, so
+FR-49's plant copy of it still matches). At a node, x_k = kept s_k + Σ carried s_source,k + supplied
+[k = 0], where kept = n − removed − every portion out. The shares are x over its sum.
+- **It is exact for a flow, not only for an event.** Each label's material obeys the same linear,
+  species-blind system, so carrying the start shares along the propagator's portions gives the end
+  materials. FR-42's continuous update and `advance_transfers`' predictor-corrector are not used.
+- **Carried liquid keeps its source's shares** just before the event or half-step.
+- **An inlet's liquid joins the base,** even while a window is open, as a buffer does (§13).
+
+**The record** `label_collected_fmol` [labelled species, label, collector] holds what reached each
+collector, by label, cumulative from t = 0.
+- **It is attributed by origin.** Each step adds every node's portion that ended in the collector,
+  at that node's start shares, plus the inlets' liquid at the base. So a chain's upstream liquid,
+  which can reach the collector within one step, keeps its own shares. Keying the record by the
+  node that a collector's link leaves would book that liquid at the wrong shares (the design's
+  §3.5).
+- **Its axes:** its own collector axis (`label_collector`, the router's collectors read through the
+  contract's `label_collectors`), so it is well formed without the router. It is zero-size along
+  its first axis without a collector.
+- `same_physics`'s exact set gains it. So does FR-49's judge, by its erratum 2.
+
+**What stays refused:**
+- **Sites beside the labels and the router:** the router is on no qualified set of the admission
+  by species (§14), so `NOT_A_PARTNER` refuses it there.
+- **Ions:** they never move with a flow. At a wash-form exchange a labelled ion is booked as the
+  wash books it (§13).
+
+**Tests (D224):**
+
+| File | Rows |
+| --- | --- |
+| `test_neutral_arrival_labels.py` (NumPy) | The exact map with a carried portion and a loss, exact in Fractions |
+| `test_liquid_routing.py` (NumPy) | The labelled chain's half-step, with plant 11's three cases failing: a carried portion at its destination's shares, an inlet at the open window's label, a collector's portion at its outlet's shares. Also a sink and a collector booked apart at one event, and the labelled calls bit for bit the unlabelled |
+| `test_liquid_routing_labels.py` (compiled) | A labelled flow and event against the unlabelled twin (`same_physics`), the tag conserved on every row, and the wash and its router form labelled alike, bit for bit |

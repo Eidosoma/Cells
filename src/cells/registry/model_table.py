@@ -201,6 +201,8 @@ MODELS = MappingProxyType(
                 "cells.models.assembly_lineages_v2.gate_factor",  # FR-21
                 "cells.models.assembly_lineages_v2.pore_nucleation",  # FR-31 (D287)
                 "cells.models.assembly_lineages_v2.rate_equations",  # OL6 (D304)
+                "cells.models.assembly_lineages_v2.permeating_lumen",  # FR-39 Phase B (D432)
+                "cells.models.assembly_lineages_v2.area_elasticity",  # FR-39 Phase B (D432)
             ),
             operator_homes=(
                 "cells.models.assembly_lineages_v2.division",
@@ -209,6 +211,7 @@ MODELS = MappingProxyType(
                 "cells.models.assembly_lineages_v2.withdrawal",  # FR-35 (D261)
                 "cells.models.assembly_lineages_v2.tension_hold",  # FR-31 (D287)
                 "cells.models.assembly_lineages_v2.size_division",  # OL6 S7 (D304)
+                "cells.models.assembly_lineages_v2.potential_change",  # FR-60 (D430)
             ),
             interfaces=(
                 "cells.reaction_law@1",
@@ -219,6 +222,7 @@ MODELS = MappingProxyType(
                 "cells.population_structure@1",
                 "cells.assembly_hazard@1",  # FR-31 (D287)
                 "cells.assembly_representation@1",  # OL6 (D304)
+                "cells.assembly_mechanics@1",  # FR-39 Phase B (D432)
             ),
             runner="cells.models.assembly_lineages_v2.runner:run",
         ),
