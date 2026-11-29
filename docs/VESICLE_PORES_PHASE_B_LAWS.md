@@ -1432,13 +1432,17 @@ per-vesicle opening band. The binomial bands of the draws count events, and take
   counted with them.
 - **Host edits** at openings, reseals and releases copy y exactly, except the radius and a released
   slot's x. Units are converted only when rows are written.
+  - One step rewrites a component: a step from an E2 zero (FR-47), in a world that declares E2
+    places, books Q_c by the closure identity. It touches no judged channel, and the ledger's
+    tolerance covers it.
 - **The clock H** is carried outside y. Each step's increment is formed from its six terms, then
   added once.
 - **Time** is accumulated as t ← t + h, one rounding per ordinary step. A stop sets t exactly to the
   stop, and a crossing adds θ·h.
 
-**The condition** (for (a) and for §A5.1's books). Each takes a magnitude M formed at the rows. It is
-a worst case when, at every step it covers, the step's partial sums stay within 4M/3 in magnitude.
+**The condition** (for (a) and for §A5.1's books). Each takes a magnitude M formed at the rows. It
+is a worst case when, at every step it covers, the step's partial sums stay within 4M/3 in
+magnitude.
 - A partial sum exceeds M only by the step's own terms, or by a running value's rise above its row
   values between two rows.
 - The integrals' rates have one sign: each heat channel's by the second law, and ∫Q's and each
@@ -1496,8 +1500,10 @@ channel), judged at a row as its value or as its change since the segment's star
 - **n_x** is the located crossings in that range: from a per-row count if the record carries one,
   otherwise the run's total, `statistics.crossings`.
 - **|t|** is the absolute time at the row or event. t only grows, so |t| bounds every step's.
-- **The state's lag.** The state at a label t sits at the exact sum of its steps' h. The difference
-  is its lag, and each accepted step moves it by at most half an ulp of |t|:
+- **The state's lag** (this sheet's reading of the step loop, where a landing step is taken as
+  h = stop − t and t is then set to the stop). The state at a label t sits at the exact sum of its
+  steps' h. The difference is its lag, and each accepted step moves it by at most half an ulp of
+  |t|:
   - an ordinary step rounds t ← t + h once;
   - a step that lands on a stop is taken as h = stop − t, and t is then set to the stop. The label
     is exact, but the state arrives with the lag it had, and forming h can add half an ulp of the
@@ -1506,8 +1512,8 @@ channel), judged at a row as its value or as its change since the segment's star
   - the time since the opening, t − t_k, is one more subtraction: the 1.
 - **So the lag accumulates over every step since the comparison's origin, not only since the last
   stop.** A stop makes the label exact, not the state's time.
-- **The origin** is the segment's start because R1's laws do not read the absolute time. A world
-  whose laws do (a schedule) takes n from t = 0.
+- **The origin** is the segment's start because none of this sheet's laws reads the absolute time,
+  and R1 declares no schedule (§11.3). A world with a schedule takes n from t = 0.
 - **A worst case.**
 
 **Where λ enters.** A label is compared with a time on the reference's own clock in two places:
@@ -1533,12 +1539,19 @@ does not change stands as amendments 2 to 4 have it.
   reseal freezes (a heat or a leak channel, or ∫Q) keeps the rate it had while the pore was open.
 - **An event row** (amendment 3) takes the same band, with |ẏ_ref|·(δt* + e_t) in place of
   |ẏ_ref|·λ. Here |ẏ_ref| is the larger of the reference's one-sided rates at its event.
+- **An event that a guard locates** (an opening, a reseal, a rupture, a σ_max lysis, a domain stop)
+  pins the guarded quantity g on both sides: H − E, r, r/R, σ, or the domain's quantity.
+  - At that event's row, g takes no ρ, and its ρ enters no booking there.
+  - Its rounding moves the located crossing instead. So that event's time band gains ρ_g/|ġ_ref|,
+    with ġ_ref the reference's rate of g at its event: δt* for a state event, and the opening's
+    band below.
 - **An event's time,** since its episode's opening or its segment's start:
 
       |τ − τ_ref| ≤ δt* + λ,   δt* = 10·(rtol·max(1 s, |τ|) + e_t)
 
   - |τ| is as in §A2.2.
-- **An opening's time** (§A1.1 in A1, and the next opening in A2 by §A2.1): δt_H + e_t + λ.
+- **An opening's time** (§A1.1 in A1, and the next opening in A2 by §A2.1): δt_H + e_t + λ +
+  ρ_H/k_ref, the last being the guard's term above, with Ḣ = k.
 - **An event's booking** (q_open, q_settle, q_reseal, a release): amendment 3's band, plus ρ_g.
 - **H in a swelling** (amendment 4): 2 × 10⁻³·H_ref + 10⁻¹⁰·N_acc + e_H + ρ_H, plus |Ḣ_ref|·λ at a
   row. At an event row, amendment 3's term replaces |Ḣ_ref|·λ.
@@ -1575,15 +1588,18 @@ nothing. The plant is then replaced by another of the same kind, and the replace
 - **Q5:** the u_1 < u_0 band, unchanged;
 - **Q6:** the in-episode bands and the state events' times.
 
-**The power, restated** (D430). Before this amendment is tagged, and before the honest comparison is
-evaluated, each plant's named catch is shown to fire under §A5.7's bands:
-- **A change of law (Q1–Q3, Q6)** is shown from the reference alone. The reference runs with the
-  plant applied, from the same conditioned starts, and is compared with the honest reference at the
-  honest run's row times.
+**The power, restated** (D430). Each plant's named catch is shown to fire under §A5.7's bands,
+before the honest comparison is evaluated. It is shown from the reference alone, with no engine run,
+before this amendment is tagged:
+- **A change of law (Q1–Q3, Q6).** The reference runs with the plant applied, from the same
+  conditioned starts, and is compared with the honest reference at the honest run's row times.
   - Each band is formed from the honest run's records (its n, n_x, M and row times) and from the
     reference's e_t and e_y.
-- **A change of procedure (Q4, Q5),** which no reference can apply, is shown from the plant run's
-  own records, against the reference.
+- **Q5, by construction.** With u_1 = u_0 in every run, the count of runs with u_1 < u_0 is 0, below
+  the band's lower end.
+- **Q4, as a threshold.** At each reseal, the reference gives the smallest move past its crossing,
+  along its own trajectory, that takes q_reseal out of its band. When the plant runs, its own
+  records must show a step-end reseal beyond that threshold, at one reseal at least.
 - **To fire,** the plant leaves its named band at one judged row or event at least. A plant that
   cannot is replaced before the honest comparison by a stronger one of the same kind, and the
   replacement is recorded.
