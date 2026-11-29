@@ -2485,7 +2485,8 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
     slots_ok = True
     mono_slots = None
     rotating = ROTOR_LAYOUT_FIELDS[0] in type(p)._fields  # Static (FR-61, FR-62): rotors declared.
-    rate_parts = xp.zeros(x.shape)  # [M, P]: each mode's ln S as a sum of parts (B10), for rotors.
+    # [M, P]: each mode's ln S as a sum of parts (B10), for rotors; no array without them (D148).
+    rate_parts = xp.zeros(x.shape) if rotating else None
     if _mono(p):  # Static: a monomial form is declared (K6).
         slot_node = xp.where(p.cycle_mono_slot_at_n, n_node[None, :], p_node[None, :])
         c_slot = conc[p.cycle_mono_slot_species, slot_node]  # [R, P], free (the stage's read)
