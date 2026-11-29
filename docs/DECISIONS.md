@@ -15247,3 +15247,28 @@ around it get adviser in on it".
 - **The note on main is corrected** (ac349e00). The published GlyR hyperpolarisation needs either a transporter at steady
   state or an impalement within minutes of the bath change, since a passive cell shows a transient of about 12 to 16 mV.
   The published data cannot choose between them.
+
+## D441: rotary-load-v1's independent checker confirms the registered fail
+
+2026-11-29, written at about 23:40 UTC. The checker wrote its own code from CRITERIA, LAWS and READOUTS. It hashed its
+results before it opened the judge's record (`/mnt/workspaces/Cells/rotary-load-checker-20261129/`, `checker_record.json`).
+- **All seven duties are confirmed:**
+  1. **Provenance:** the snapshot equals the tag's tree, the tables equal the lead's hashes, and all 55 records are bound.
+  2. **Every run's `definition` agrees with its `inputs`.**
+  3. **The strings note** holds against every run's IDs.
+  4. **The engine constants** are found in the snapshot's source where the derivation says.
+  5. **Every `host_patch`** matches its patch file.
+  6. **The checker's own recomputation of every entry, plant and verdict** agrees with the judge throughout. The 13 failing `reverse` entries agree to the judge's six printed digits, each formed three ways.
+  7. **The first-run rule** held.
+- **The verdicts stand (D439).** Arm 3 fails, and arms 4, 5 and 6 pass. All 21 plants are caught, and FR-61 and FR-62 each fail
+  on line 3. The fail stays on record beside any later pass.
+- **The failing entries' size:** errors of about 4 × 10⁻²² to 4 × 10⁻²¹ fmol against tolerances about 1.1 to 1.8 times
+  smaller, at the finest step only. The other 51 `reverse` entries of the two worlds pass, the largest at 0.95 of its
+  tolerance. A post-verdict diagnosis, labelled and non-blind, is running.
+- **Three departures of letter, none touching a verdict:**
+  - The constants note's derivation names `src/cells/laws/forms.py` where it means `src/cells/laws/cycles/forms.py`. The file
+    is equal at both revisions, and the constants are where the derivation says.
+  - Plants P5 and P9 differ from the reviewed head (6998240e) in docstring lines only, which reading 6 asked for. Their code
+    is equal by syntax tree.
+  - The lead filed no separate record of the patches' sha256s (protocol §5 step 6). Each run's `host_patch` sha256 equals the
+    snapshot's patch file, which binds the same thing.
