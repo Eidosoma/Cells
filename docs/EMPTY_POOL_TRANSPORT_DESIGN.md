@@ -1,8 +1,11 @@
 # Reversible transport into an initially empty ion pool (FR-59): design note
 
 **Status: a design, written 25 November 2026 at main 0767867f on branch `fr59-design`. Nothing is built.**
+- **Answered on 28 November 2026** (D430), and recorded on 29 November at main 407e9ed3, on branch `fr59-build`
+  (§15). Where §15 differs from §1 to §14, it holds.
+
 Integration would grant no acceptance (D143). **S** marks this note's own reading, derivation or desk figure. Paths,
-lines and IDs are those of 0767867f, before the rename (D345, D346).
+lines and IDs in §1 to §14 are those of 0767867f, before the rename (D345, D346).
 
 **The request:** FR-59 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md), normal priority (the user, D365).
 
@@ -478,3 +481,33 @@ folder.
 | D `probe_d_checks` | The shares recomputed on the engine's own rows; the trace ladder; the plants |
 | E `probe_e_reversal` | The shares' sign where the pump reverses inside a step |
 | F `probe_f_bath` | Probe D's check with a held bath, a passive Cl route and two leak populations |
+
+## 15. Answers (28 November 2026, D430)
+
+The user delegated the four questions to the lead, who ruled with the adviser (D430, item 3): 1a, 3a and 4a, with Q2
+decided after landing 1. D430's general rule (item 2) applies as well. Recorded on 29 November 2026 at main 407e9ed3,
+before the build's plan.
+
+1. **Q1, the exact charged booking: (a).** Seam D's branch X is built, as landing 1 (§4.2, §5.2, §12).
+   - It books each patch's, channel population's and Na/K pump's exact share.
+   - It brings the floor, the raw sum, a reversing mover's trapezoid, the scope's refusals and the composite's
+     admission.
+   - D217 left branch X for approval. This is that approval, given under the user's delegation.
+2. **Q2, a true zero or a declared trace: decided after landing 1.**
+   - Landing 2 waits for that ruling: the key, the domain, the closed-domain law and the readout forms (§5.1, §5.3,
+     §11).
+   - Landing 1 alone already runs a trace start (§4.3), so it is a sound end either way.
+3. **Q3, the laws in version 1: (a).** Constant-field patches and channel populations, and the Na/K cycle, in @3 alone.
+   - The static rule of §3.1 is written for every law.
+   - Later widenings are not ruled. The note's order was (c), then (b), each when it has a consumer.
+4. **Q4, a registered comparison: (a).** A small one, with code-blind references (§9).
+   - **D430's general rule.** A claim that is an identity or a closed form needs no registered comparison, provided
+     two things hold: an agent who is not the builder evaluates it as an independent acceptance, and a plant shows
+     that each check can fail.
+   - **Where the energy ledger itself becomes an identity, an outside reference is still needed.** That is this note's
+     case (§4.2, §10). Under the exact booking the ledger no longer tests work or heat, so work and heat keep the
+     code-blind references.
+   - The build's plan names, for each claim of §9, whether it goes to the registered comparison or to an independent
+     acceptance, and its plants.
+5. **The points for the lead (§13, L1 to L5)** were not among D430's rulings. They stay open, for the lead at the plan
+   step. L1 and L3 bind landing 1; L2, L4 and L5 bind landing 2.
