@@ -219,22 +219,21 @@ mechanics law, after the other two:
   and `accepted_steps`; the moieties' record adds `by_moiety`, each moiety's
   `largest_relative_drift`, `magnitude`, `terms` (every pool place and every living vesicle's
   places, a single lineage's every place, each held place's supply and the sinks' loss) and
-  `tolerance`, with `tolerance` the smallest of them and `closes` each moiety's own. Every other
-  world keeps the fixed 1e-12 for both books (static dispatch), its records unchanged.
+  `tolerance`, its bound; `closes` is each moiety's own verdict, and `smallest_bound` (in place of
+  the fixed `tolerance`), the smallest of the moieties' bounds, is informational only. A2's judge
+  forms every bound, for both books, from the records itself and never reads an engine tolerance
+  field. Every other world keeps the fixed 1e-12 for both books (static dispatch), its records
+  unchanged.
 - **The world's own check** adds `episode`: at drawn open states about the founder, the radius law
   against −k_BT ∂F_cont/∂r, and the three channels' heats against the pore's flows' release of
   F_cont (Σ_s (μ_s − μ_bath,s)·J_s + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt) by differentiation, each to
   1e-9 of its terms' scale, and each channel ≥ 0.
 - **Rows** in an episode world add `pore_radius_m` [K] (NaN while closed), `pore_counter` [K], and
-  `accepted_steps` and `crossings`, the steps and located crossings the row's state and time carry
-  (amendment 5, §A5.6's n and n_x, as differences between rows): the run's accepted steps and
-  located crossings when the row is written, an event row's including its own crossing step; a
-  peak row's state is its own re-step from its step's start and its time t + θh, as a crossing's,
-  so its counts are one more each than the run's before that step. So `crossings` is not
-  cumulative across a peak row: a later row reads one lower unless a crossing lies between, since
-  a later state and time carry none of the peak's re-step (`accepted_steps` never falls); and
-  `moiety_out` [by moiety, in `moieties.names`' order], each moiety's net loss to the sinks
-  (§A5.1's out_m),
+  `accepted_steps` and `crossings`, the run's accepted steps and located crossings when the row is
+  written (amendment 5, §A5.6's n and n_x, as differences between rows), both monotone: an event
+  row's include its own crossing step, and a peak row's are the run's before its step (its side
+  step's six roundings lie well inside §A5.6's per-step allowance); and `moiety_out` [by moiety,
+  in `moieties.names`' order], each moiety's net loss to the sinks (§A5.1's out_m),
   and, cumulative over the slots, `pore_out_m3`, `friction_heat_kT`, `convection_heat_kT`,
   `diffusion_heat_kT` (inside `heat_kT` and `continuous_heat_kT`), `leaked_convective` and
   `leaked_diffusive` [by lumen place]. `pore_clock_H` holds E_k while a slot's pore is open.

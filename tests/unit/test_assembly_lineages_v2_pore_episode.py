@@ -272,12 +272,10 @@ def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode, tm
         assert run.rows["volume_m3"][i, 0] == pytest.approx(ref[0], rel=1e-9, abs=0.0)
         assert counts[i, s_at] == pytest.approx(ref[2], rel=1e-8, abs=0.0)
         assert counts[i, g_at] == pytest.approx(ref[3], rel=1e-8, abs=0.0)
-    # Each row's counts (amendment 5, §A5.6's n and n_x): the run's, and a peak row's its re-step's
+    # Each row's counts (amendment 5, §A5.6's n and n_x): the run's, both monotone
     steps, located = run.rows["accepted_steps"], run.rows["crossings"]
-    assert np.all(np.diff(steps) >= 0) and steps[-1] == run.statistics["accepted"]
-    assert located[-1] == run.statistics["crossings"]
-    peak = kinds.index("peak")
-    assert steps[peak] > steps[peak - 1] and located[peak] > located[peak - 1]
+    assert np.all(np.diff(steps) >= 0) and np.all(np.diff(located) >= 0)
+    assert steps[-1] == run.statistics["accepted"] and located[-1] == run.statistics["crossings"]
     # The episode's books, at the engine's reseal: ∫Q, the leaks and the heats by channel
     ref = at((first, second), t_end)
     assert record["pore_out_m3"] == pytest.approx(ref[4], rel=1e-6, abs=0.0)
@@ -459,7 +457,7 @@ def test_an_episode_world_s_book_refuses_a_defect_of_twice_its_bound(episode, bo
         (entry,) = [m for m in honest["by_moiety"] if m["name"] == "s"]
         bound = rate_equations.rounding_tolerance(state, entry["magnitude"], entry["terms"])
         assert entry["tolerance"] == bound and entry["largest_relative_drift"] <= bound
-        assert honest["closes"] and honest["tolerance"] <= bound
+        assert honest["closes"] and honest["smallest_bound"] <= bound and "tolerance" not in honest
         s_at = [pl.name for pl in state.world.places].index("S@lumen")
         total = float(state.p.moieties[list(state.p.moiety_names).index("s")]
                       @ state.rows[0][2][: state.p.P])  # the s moiety's T(0): lumen and pool

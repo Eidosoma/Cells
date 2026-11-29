@@ -151,8 +151,9 @@ FORMAT_RATE_EQUATIONS.md).
 - **The bookings,** exact local forms of q_settle and q_reseal at each event, checked by the
   closure at every row; the world's own check ties the channels' heats to F_cont's gradients.
 - **The linear books** (the moieties' and the volume's) hold to amendment 5's rounding bound,
-  max(1e-12, ε(4N + 2n_c)·S) (rounding_tolerance), where every other world keeps the fixed 1e-12;
-  each row records the run's accepted steps and located crossings.
+  max(1e-12, ε(4N + 2n_c)·S) (rounding_tolerance), each moiety to its own, where every other world
+  keeps the fixed 1e-12; each row records the run's accepted steps and located crossings (both
+  monotone) and each moiety's net loss to the sinks, so the bounds can be formed from the records.
 
 **Slices:** S1 (OL1's laws), S2 (vesicles: geometry, the osmotic lumen, lysis, the shared pool,
 shear fission, serial transfer) and S3 (the pore clock and held tensions); FR-47 (the shell); FR-39
@@ -2358,16 +2359,15 @@ class _Run:
         self.H[slot], self.E[slot] = 0.0, np.inf
 
     # -- rows and books
-    def row(self, kind, *, time=None, y=None, clock=None, counts=None):
+    def row(self, kind, *, time=None, y=None, clock=None):
         extra = {"H": (self.H if clock is None else clock).copy(),
                  "hold": [self.booked["hold"][h.index] for h in self.holds],
                  "volume_out": self.volume_out}  # fmt: skip
         if self.p.episodes:  # landing 2: each slot's counter and whether its pore is open, and the
-            # steps and located crossings the row's state and time carry (amendment 5, §A5.6's n
-            # and n_x): the run's so far, or a peak row's own `counts`
-            steps, crossings = (self.accepted, self.located) if counts is None else counts
+            # run's accepted steps and located crossings when the row is written (amendment 5,
+            # §A5.6's n and n_x; a peak row's are those before its step)
             extra |= {"counter": self.counter.copy(), "open": self.open.copy(),
-                      "accepted": steps, "crossings": crossings}  # fmt: skip
+                      "accepted": self.accepted, "crossings": self.located}  # fmt: skip
         self.rows.append((kind, self.t if time is None else time,
                           np.asarray(self.y if y is None else y, dtype=np.float64).copy(),
                           self.alive.copy(), self.keys.copy(), self._booked_total(),
@@ -3112,10 +3112,7 @@ class _Run:
             self._record_extremum(entry, name, value, time)
             if name == "peak":  # the refined peak's own row, its state the re-step's
                 clock = self._frozen(_dense_clock(self.H, self.carried, [theta])[0])
-                # its state is a step from the step's start, and its time t + θh, as a
-                # crossing's: one step and one crossing more than the run's before its step
-                self.row("peak", time=time, y=again, clock=clock,
-                         counts=(self.accepted + 1, self.located + 1))  # fmt: skip
+                self.row("peak", time=time, y=again, clock=clock)
 
     def hold_in_force(self):
         """The hold whose interval [start_s, end_s) holds the segment in progress, or None."""
@@ -3627,8 +3624,9 @@ def _episode_arrays(state, ys, extras):
     """Landing 2's rows (FORMAT_RATE_EQUATIONS.md): each slot's pore radius r (NaN while closed)
     and counter, and the episodes' books, cumulative and summed over the slots: ∫Q dt (m³), the
     friction's, convection's and diffusion's heats (inside heat_kT and continuous_heat_kT), and
-    each lumen place's leaked count by convection and by diffusion; with amendment 5's terms, the
-    steps and crossings each row carries and each moiety's net loss to the sinks."""
+    each lumen place's leaked count by convection and by diffusion; and amendment 5's terms, the
+    run's accepted steps and located crossings at each row and each moiety's net loss to the
+    sinks."""
     p, shape = state.p, state.shape
     width, S = shape.episode_width, shape.S
     blocks = ys[:, shape.episode_at : shape.episode_at + shape.K * width].reshape(
@@ -3751,7 +3749,8 @@ def _books(state):
         "tolerance": 1e-12,
         "closes": bool(drift.max(initial=0.0) <= 1e-12),
     }
-    if p.episodes:  # FR-39 Phase B, landing 2 (amendment 5, §A5.1): each moiety to its rounding
+    if p.episodes:  # FR-39 Phase B, landing 2 (amendment 5, §A5.1): each moiety to its own bound
+        del moiety["tolerance"]
         moiety |= _episode_moieties(state, totals, drift, np.asarray(sizes))
     return ledger, moiety
 
@@ -3767,8 +3766,9 @@ def _episode_moieties(state, totals, drift, sizes):
     rounding_tolerance, with S_m the largest of Σ|a_m,i n_i| + Σ|a_m,i supplied_i| + |out_m| over
     the rows, over max(1, |T_m(0)|), and n_c the terms of its total as the records give them, at
     the row with the most: every pool place and every living vesicle's places (a single lineage's
-    every place), each held place's supply and the sinks' loss. `tolerance` is then the smallest of
-    the moieties' tolerances, and `closes` each moiety's own."""
+    every place), each held place's supply and the sinks' loss. `closes` is each moiety's own
+    verdict; `smallest_bound`, the smallest of the moieties' bounds, is informational only (in
+    place of the fixed `tolerance`), since A2's judge forms every bound from the records itself."""
     p, shape = state.p, state.shape
     places = len(p.world.places)
     vesicles = int(shape.pool_place[:places].sum()) + _living(state) * shape.V
@@ -3782,7 +3782,7 @@ def _episode_moieties(state, totals, drift, sizes):
         closes = closes and worst <= tolerance
         by_moiety.append({"name": name, "largest_relative_drift": worst, "magnitude": magnitude,
                           "terms": terms, "tolerance": tolerance})  # fmt: skip
-    return {"tolerance": min(m["tolerance"] for m in by_moiety), "closes": bool(closes),
+    return {"closes": bool(closes), "smallest_bound": min(m["tolerance"] for m in by_moiety),
             "accepted_steps": int(state.accepted), "by_moiety": by_moiety}  # fmt: skip
 
 
