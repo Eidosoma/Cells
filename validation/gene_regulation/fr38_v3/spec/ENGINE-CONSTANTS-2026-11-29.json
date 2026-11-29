@@ -3,23 +3,35 @@
  "date": "2026-11-29",
  "filed_by": "the registration's author, from the builder's derivation from the code (question B11), relayed by the lead",
  "engine_revision": "95e1f4c24aadb6e358d005e08532d77920d9917b",
- "status": "filed before the judge's tag (CRITERIA.md section 7); the non-builder reviewer confirms each value against src/ before that tag, and a value the review changes is a new dated note; after a registered run nothing changes",
- "model": "u = 2^-53 and eps = 2^-52; one rounded operation errs by at most u of its result; the transcendental functions within their tested bounds (log 1, exp 2, expm1 4, log1p 2 ulps); a step is two half-steps of the gene unit's three-stage update in the composite's split order (events, first halves, inner step, second halves), each half-step followed by one share update; errors add at most linearly over steps",
+ "status": "filed before the judge's tag (CRITERIA.md section 7), revised in the second round of 29 November: kappa_M is the code's declared domain (the lead's ruling on F07); the non-builder reviewer confirms each value against src/ before that tag, SHARE_ULPS = 128 among them, and a value the review changes is a new dated note; after a registered run nothing changes",
+ "model": "u = 2^-53 and eps = 2^-52; one rounded operation errs by at most u of its result; the transcendental functions within their tested bounds (log 1, exp 2, expm1 4, log1p 2 ulps); a step is two half-steps of the gene unit's three-stage update in the composite's split order (events, first halves, inner step, second halves), each half-step followed by one share update; errors add at most linearly over steps; the rates' half-step moves g are taken from the registration's declared inputs at h = 0.5 s, so the counted values rest on the inputs' rates as well as on the code; three steps are argued rather than counted (the linear accumulation, the share update's common-mode decay, the identities' cancellation of the extents' errors)",
  "values": {
   "kappa_A": 4,
   "kappa_L": 5,
-  "kappa_M": {"A": 5.5, "C": 2.0, "D": 2.0},
+  "kappa_M": 128,
   "kappa_I": 8,
   "FLOOR_fmol": 1e-22,
   "kappa_R": 7,
   "p_int_E_fwd": 3,
-  "p_int_E_bwd": 3
+  "p_int_E_bwd": 3,
+  "kappa_M_expected": {
+   "A": 5.5,
+   "C": 2.0,
+   "D": 2.0
+  }
  },
- "ceilings": {"kappa_A": 64, "kappa_L": 64, "kappa_M": 256, "kappa_I": 64, "FLOOR_fmol": 1e-20, "kappa_R": 64},
+ "ceilings": {
+  "kappa_A": 64,
+  "kappa_L": 64,
+  "kappa_M": 256,
+  "kappa_I": 64,
+  "FLOOR_fmol": 1e-20,
+  "kappa_R": 64
+ },
  "derivations": {
   "kappa_A": "per half-step one accumulation (at most u s_y) and the increment's evaluation error K u g s_y, K = 17 operations from the stage values to the move, g a half-step's gross move over the scale; per step 2 (1 + 17 g) u: at most 1.03 eps for rows, holds, counters and free machines, and 3.8 eps for the engaged machines through the stage complexes at g = 0.17; so 4",
-  "kappa_L": "a label is fl(n s); per share update three per-label roundings (the product with the share, the sum with the arrivals' term, the division) and at most 0.19 u for the arrivals' own error, the factors common to a site's labels being removed by the next normalization; two updates per step, 3.2 eps, with the row's own 1: 4.2; so 5",
-  "kappa_M": "after every update |sum s - 1| <= N_labels u = (N_labels / 2) eps: the sum over the labels takes N_labels - 1 roundings and the divisions one each, and events and the declared initial shares are exact; N_labels is 11 in A and 4 in C and D. CRITERIA.md section 3.4's bound (kappa_M + N_labels + 1) eps n then covers the exporter's products and the judge's left-to-right sum. The engine's own check at 128 ulps (SHARE_ULPS) is a fail-safe beyond it",
+  "kappa_L": "a label is fl(n s); per share update three per-label roundings (the product with the share, the sum with the arrivals' term, the product with the reciprocal of the site's total, as the compiled program forms the division) and at most 0.19 u for the arrivals' own error; the factors common to a site's labels are removed by the next normalization (argued); two updates per step, 3.2 eps, with the row's own 1: 4.2; so 5",
+  "kappa_M": "128 is the code's declared share domain, label_shares.SHARE_ULPS: the share-sum check |fl(sum s) - 1| <= 128 eps that the engine applies at every step's end, and FR-38 v2's value; a smaller kappa_M could fail a state the engine accepts. kappa_M_expected = N_labels / 2 (5.5 in A, 2 in C and D) keeps the share update's arithmetic as the expected value, for CRITERIA.md section 3.4's reported comparison against (N_labels/2 + N_labels + 1) eps n; the builder's count gives, after an update, |sum s - 1| <= (N_labels + 1) u with the reciprocal's rounding, and for the whole membership sum (N_labels + 1) eps n, 12 eps n in A, inside that reported bound",
   "kappa_I": "every identity of CRITERIA.md section 3.4 holds exactly in exact arithmetic, each move being applied from one extent; the residual grows by the accumulators' roundings, one per half-step each; the largest count is the per-producer identity's 8 terms, 16 u = 8 eps per step",
   "FLOOR_fmol": "the operator's own ledgers' floor, FLOOR_FMOL in the operator's module",
   "kappa_R": "the physical inputs are bit for bit between a run and its reordered twin with two exporters into one node (B19); a label can then differ only through both runs' per-label budgets of the share path, 2 x 3.2 eps per step; so 7",

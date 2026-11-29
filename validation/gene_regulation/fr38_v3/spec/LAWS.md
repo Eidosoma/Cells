@@ -112,10 +112,14 @@ X_q its amount at place q and s_X,q = X_q / n_f,q its share:
 | `<cell>-g<g>-<chain>-<w>` | released by generation g of the chain during window w | Q_f while g lives and t is in w, at g's cell |
 | `<cell>-g<g>-<chain>` | released by generation g outside every window | Q_f while g lives and t is in no window, at g's cell |
 
+- **A release takes its chain's own source label,** into either fate row: the chain's derived schedule, or
+  a hand-written one declared on its durable row, whose labels the short-lived row shares (the builder's
+  R02). The species' label in force applies only to re-synthesis and to supplied rows.
 - A release joins the label in force **at the start of its step:** a window [t1, t2) holds the releases
   of every step that starts in it. Every window bound is on every rung's step grid, so the exact law
   switches at t1 and t2.
-- **Initial shares:** `pool0` 1.0 at every place, for R and R_s.
+- **Initial shares:** `pool0` 1.0 at every cell and finite node, for R and R_s. A held bath holds no shares:
+  the engine refuses initial shares there, since a held bath's composition is held (the builder's B5).
 - **The sum** P_q + B_q + Σ C_q = n_f,q holds at every place and time.
 - **R_s is never exported.** Its classes live at its cell only; at a node every class of R_s but
   `pool0` is exactly zero and `pool0` stays at its start.

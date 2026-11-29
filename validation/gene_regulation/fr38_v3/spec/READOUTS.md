@@ -88,7 +88,7 @@ A cohort's label is `<cell>-g<g>-<chain>-<w>`, and its places are LAWS.md §9's.
 | Quantity | s_y |
 | --- | --- |
 | An amount, the hold, an occupancy, a counter, a removal counter, a replacement record | max over the outputs of \|y\| |
-| A generation's own counter `<counter>/g<k>` | max over the outputs of \|X\|, the cumulative counter it is formed from (with its birth value, the terms of LAWS.md §6) |
+| A generation's own counter `<counter>/g<k>` | max over the outputs of \|X\|, the cumulative counter it is formed from (with its birth value, the terms of LAWS.md §6). **This is wider** than the generation's own maximum (the audit's F17): its rounding term and accuracy requirement grow with it |
 | A label, or a removal record by label, at a place | max over the outputs of its row's amount at that place (for `removed_H`, of the hold) |
 | A survival count | max over the outputs of its row's amount summed over the cohort's places |
 | `route2` of a cohort, per place and total | max over the outputs of the generation's own release counter into the cohort's fate |
@@ -101,28 +101,21 @@ A row's term moves when a route in use in that run moves it, decided from the wo
 
 ## 5. Judged, reported, not compared
 
-**Judged,** in every family: every published row, the holds, every counter but those reported below
-(each loss route's net loss, the summed losses, the completions, the releases and the exports' counters
-among them), family A's removal counters, replacement records, generations' counters and removal records
-by label, every label, `survival` and `route2`.
+**Judged,** in every family: every published row, the holds, the engaged and free machines, every counter
+(the initiations, stage exits, completions, releases, each loss route's net loss, the summed losses and
+the exports' counters among them), family A's removal counters, replacement records, generations' counters
+and removal records by label, every label, `survival` and `route2`.
+- **For the sums over a chain's stages,** the engaged machines `E@<chain>`, the free machines `F@<pool>`,
+  the stage exits `int_S@<chain>` and the initiations `int_J_I@<chain>` with their generations' counters,
+  C2 is judged and only the order is reported, not judged, as route 2's is (CRITERIA.md §3.3, which gives
+  the reason and the effect). This is the lead's ruling on the audit's F13, and replaces the round's first
+  reading, which had moved the four to reported.
 
 **Reported,** with their gaps, tolerances as CRITERIA.md §3 would form them, and observed orders:
 - the stage complexes `C@<chain>/<j>` and the residues in transit `W@<chain>`: their resolved orders have
   left D271's window at these steps before (D334), and no control reads them;
-- **the sums over a chain's stages:** the engaged machines `E@<chain>`, the free machines `F@<pool>`, the
-  stage exits `int_S@<chain>` and the initiations `int_J_I@<chain>` (λ F integrated), with their
-  generations' counters. Each sums the stage complexes' errors, whose signs differ by stage, so its
-  observed order can leave the window as theirs can, and no reason keeps it inside. The machines identity
-  (CRITERIA.md §3.4), which closes at rounding, still judges them, and C1 judges their `constant` entries;
 - every heat class, `G_minus_G0`, `G_out`, `G_in`, `G_rem@<chain>`, and the energy identities (CRITERIA.md
   §3.6): no energy readout is judged (the lead's ruling on the plan's Q6).
-
-**Why the rest stays judged** (the spec audit's F13): FR-38 v2 judged the same readouts (the completions
-`int_Q@<chain>`, the holds, the releases, the fate rows, the losses and the labels) at the same judged
-step, h = 0.5 s, and the same stage rate, v/r = 1/3 s⁻¹, and none of its runs was inconclusive (D381). The
-exports' counters take the same three-stage update as those amounts (the builder's B8). The four sums
-above are reported because a sum can also cancel its stages' errors, which v2's judged set did not
-include.
 
 **A reported series' `constant` entries are still judged bit for bit** (CRITERIA.md §3.1): "reported"
 exempts a series from §3.2 and §3.3 only.

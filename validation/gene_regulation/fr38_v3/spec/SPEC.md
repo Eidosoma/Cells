@@ -69,7 +69,8 @@ each stage exit draws N (one per residue) and releases Pi (two per residue); N's
 **The labels,** on R and R_s in every labelled run:
 - declared labels `resyn` (the base, and the species' label in force from t = 0 throughout) and
   `pool0`;
-- initial shares `pool0` 1.0 at every place;
+- initial shares `pool0` 1.0 at every cell and finite node, and none at a held bath, where the engine
+  refuses them (the builder's B5);
 - each chain is a derived producer (§9.20.1, option (a)) with the family's windows. The label owner
   derives `<cell>-g<g>-<chain>` and `<cell>-g<g>-<chain>-<w>` for every generation g and window w.
 
@@ -329,7 +330,7 @@ quantity its named check compares, as the plant would change it.
 
 | Plant | What you compute |
 | --- | --- |
-| Pa1 | `A` with `tx_a`'s labels never switching at t_e: g1's releases enter g0's labels (`cell_0-g1-tx_a-<w>` into `cell_0-g0-tx_a-<w>`, and its own label into g0's), and every g1 label stays 0. Every label series of R and R_s at every place |
+| Pa1 | `A` with `tx_a`'s labels never switching at t_e: g1's releases enter g0's labels (`cell_0-g1-tx_a-<w>` into `cell_0-g0-tx_a-<w>`, and its own label into g0's), and every g1 label stays 0, in R and R_s alike, since a release takes its chain's own source label into either fate row. Every label series of R and R_s at every place |
 | Pa2 | `A`, reordered, with each producer's derived schedule paired with the chains in declaration order: `tx_b`'s releases take `tx_a`'s labels (cell_0's names, switching at t_e) and `tx_a`'s take `tx_b`'s (cell_1's). Every label series |
 | Pa3 | `A` with the removal booked to the newcomer: each row's whole pre-event amount recorded at `cell_0-g1-tx_a`. Every removal record |
 | Pa4 | `A` with the newcomer's birth values ignored: g1's own counters read cumulative from t = 0. Every g1 counter |

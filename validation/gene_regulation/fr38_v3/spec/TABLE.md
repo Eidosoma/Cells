@@ -11,9 +11,11 @@ side's code. Extra keys are allowed and ignored.
   table file, its sha256, two spaces and its name. The retry's go in `table-retry/`, in the same form.
 - **A table whose sha256 departs from its folder's `SHA256SUMS`, or is missing from it, is refused:** every
   run in it is refused. **An absent `SHA256SUMS`** leaves every table of its folder missing from it, so
-  each is refused the same way. A malformed line leaves the table it should name missing from the list. In
-  every case the refused tables' entries are still judged, so a fail in them stands (CRITERIA.md §4.1),
-  and the lead's recorded hashes are the remedy.
+  each is refused the same way. A malformed line leaves the table it should name missing from the list.
+  **This refusal is not a C0 refusal** (the lead's ruling on R07): the refused tables' entries are still
+  judged and reported, so a fail in them stands, and the refusal caps the verdict of every run they hold
+  (CRITERIA.md §4.1). The lead's recorded hashes are the remedy. **This is stricter** than the rule it
+  replaced, under which an absent `SHA256SUMS` refused nothing (the audit's F22).
 - **The lead records each file's sha256 before any reference value is read.**
 - **The exporter writes nothing that is formed across runs, rungs or a host form:** no difference, ratio,
   estimate, survival readout or route 2. The judge forms those. A sum within one row of one run (the summed
@@ -31,7 +33,8 @@ side's code. Extra keys are allowed and ignored.
 
 - A registered (run, key) in neither `runs` nor `missing` is missing.
 - **A run name that `inputs.json` does not register** is refused, nothing of it is judged, and its family
-  is at best inconclusive. The one exception is a judge plant's name (`inputs.json`'s `judge_plants`: `Pc3`,
+  is at best inconclusive. **This is stricter** than the earlier rule, which refused the entry alone (the
+  audit's F22 and R08). The one exception is a judge plant's name (`inputs.json`'s `judge_plants`: `Pc3`,
   `Pd2`, `Pd3`, `Pd4`, `Pd6`): an entry under it is ignored and recorded, and refuses nothing, since the
   judge forms those plants itself.
 - Matching is by name, never by position or key order.
@@ -61,8 +64,10 @@ run's `refusal` is null. A refused run keeps the rows it has: `t` and `series` m
 
 - **Numbers.** Every number in `t`, `series` and the time keys is a JSON real as Python's `json` writes a
   float (its `repr`): −0.0 is written `-0.0` and read back as −0.0, and an integral value keeps its point
-  (`0.0`). JSON integers appear only at `steps`, `blas_threads`, `step_index` and §3.1's integer-typed keys.
-  `null` stands only where this file says so. NaN and infinity do not occur.
+  (`0.0`). Outside `inputs`, JSON integers appear only at `steps`, `blas_threads`, `step_index` and §3.1's
+  integer-typed keys. **In `inputs`, §3.1 governs** (the lead's ruling on R04): the echo reproduces the
+  declared block, so a real-typed echo key accepts any JSON number, and its integer-typed keys hold JSON
+  integers. `null` stands only where this file says so. NaN and infinity do not occur.
 - **C0 refuses an entry** whose `source` lacks a key, has another type at one, or has `checkout_dirty`
   true: the runs come from a clean frozen snapshot. The judge records all of `source` and flags entries that
   differ in `engine_revision` or `snapshot` from one another, or whose `snapshot_patch_sha256` is not the
@@ -92,14 +97,15 @@ registration's own, not a declaration, and is not echoed.
 compared by value. A start given in copies (`D`'s R, 59.6 copies) is echoed only as its fmol literal, a
 real.
 
-**Each role's echo,** against which C0 compares (CRITERIA.md §3.0):
+**Each role's echo,** against which C0 compares (CRITERIA.md §3.0). This table is the one place that lists
+every designed difference between a run's echo and its family's block:
 
 | Role | Its echo |
 | --- | --- |
 | `A`, `C`, `D` | The family block's echoed keys as they stand; `D` has no `deg_R_s` |
 | `D rate0` | `D`'s, with `zero_rate_route.deg_R_s` under `degradations` |
 | `A reordered` | `A`'s: the echo is keyed by ID, so the order of declaration does not appear |
-| A twin | Its judged run's, with `labels` null |
+| A twin | Its judged run's, with `labels` null and no `windows`: an unlabelled definition holds no label owner, and the windows live only inside its producer entries. Each release's `label_at` stays `"release"`, since the twin keeps its release's label field (the builder's R03; the lead's ruling on R03) |
 | `A restart` part 1, part 2 | `A`'s, with `grid.horizon_s` 9600.0 in part 1; part 2's is `A`'s, from its checkpoint |
 | A plant | Its honest run's (`judged_as`), with its registered change of `inputs.json` and nothing else. `Pa1`: `labels.producers` `{"tx_b": ["w1", "w2"]}`, `labels.declared` the eight labels of its change, and `labels.schedules` `{"tx_a": <its schedule>}`, the source entry on R. `Pd1`: `degradations.deg_R_s.k_per_s.value` 2⁻⁴⁰. `Pa5`'s parts: `A restart`'s parts'. A patch plant's echo equals its honest run's: its change is in `host_patch` |
 
@@ -108,7 +114,10 @@ real.
 **Every completed entry's `series` holds, for its family:**
 - every series READOUTS.md §2 publishes, by its name;
 - every row at every place, `n_<row>@<place>`, the unpublished ones included (K and Y; the rows no route
-  moves), and in a labelled run every label of every labelled row at every place, `label_<row>@<place>/<label>`;
+  moves), and in a labelled run every label of every labelled row at every **cell and finite node**,
+  `label_<row>@<place>/<label>`. **A held bath is exempt** (the lead's ruling on R05): the engine keeps a
+  share column there that never moves, `resyn` 1.0 and every other label exactly 0 at every output (the
+  builder's R05). A label series written at a held bath is recorded only, and judged nowhere;
 - in family A, `removed_<row>@cell_0/<label>` for every labelled row and label, and `removed_H@rel_a/<label>`
   for every label.
 

@@ -230,9 +230,9 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 - **A label's departure under reordering smaller than ρ_R** (CRITERIA.md §3.5), which rounding is allowed.
 - **Energy:** heats, G and the account across the event are reported only.
 - **Two replacements of one slot, a newcomer's scheduled p, or a passive export** (§2).
-- **The stage complexes and the residues in transit, and the sums over a chain's stages** (the engaged and
-  free machines, the stage exits and the initiations), which are reported: an order outside the window
-  there is no evidence against a control here (the audit's F13).
+- **The stage complexes and the residues in transit,** which are reported, and **the order of the sums over
+  a chain's stages** (the engaged and free machines, the stage exits and the initiations), whose C2 is
+  judged and whose C3 is reported (the audit's F13): an order deficit there leaves no run inconclusive.
 - **That a restart was a restart, and the checkpoint's identity:** the checker confirms them from the
   records.
 - **What a refused plant would have shown:** a plant the engine refuses is unscorable, never caught by the
@@ -255,9 +255,11 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 **CPU,** one thread per run:
 - **35 registered runs** in 37 processes: family A 10 (three triples and the restart's two parts), C 6, D 9,
   and 10 plant runs at h (`Pa5` in two parts).
-- **Memory** (the builder's B13): family A's runs need about 2.6 GiB of trace storage at h, which fits a 6 GB
-  scope, and 5.2 GiB at the retry's 0.25 s, which needs a scope above 6 GB (8 GB) or the windows path; C and
-  D need at most 0.9 GiB. The trace cap is an execution key, one per family (CRITERIA.md §3.7).
+- **Memory** (the builder's B13 and R06): family A's trace is about 2.6 GiB at h and 5.2 GiB at the retry's
+  0.25 s, and its one trace cap covers the retry from the start (at least 5,589,095,792 bytes), so **every
+  run of family A, the retry's included, runs in a scope of at least 8 GB.** An invented A world at A's
+  registered timing peaked at 2.66 GiB at h and 2.99 GiB at 0.25 s under that cap, with X2 on (the builder's
+  R06). C and D need under 1 GiB of trace. The trace cap is an execution key, one per family (CRITERIA.md §3.7).
 - Scaling v2's cost per step and cell (D414's X2-off arm, about 228 s per run at h over 28,800 steps), with
   X2 adding about half on honest runs and 30–45 s of compilation per process: **about 3 CPU-hours** for the
   runs.
@@ -271,12 +273,12 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 | 1 | Every input, fresh | `inputs.json` and SPEC.md §1 to §4: fresh volumes, pools, chains (L 1080, 45 nt/s), releases, fates and rates, windows, samples, horizons and grids; the replacement at 6000 s from template `T_a` with its own rates; the restart's join at w2's end, 9600 s; the node volumes; both couplings and every rate; every potential (μ°_N 23.8; μ°_res 7.6, −10.9, −11.4; Zp −10.0 and −1.2; M2 −0.8). Each differs from v2's and from the builder's probes (CRITERIA.md §9) |
 | 2 | The discrimination worlds and their bounds | C: a weak drive with the return material and x_E ≤ −1.51 by an analytic bound; D: two-route re-synthesis made material (strict side) in a synthetic world; A: x_E ≤ −3.2 and −28. Every bound in LAWS.md §10. A miss there fails the comparison (CRITERIA.md §5) |
 | 3 | The classes and their laws; an erratum J? | **Yes:** erratum J (sheet §9.23) states them first, for its own tag. LAWS.md §4 quotes the laws at every place. Per generation through derived labels: two windows in A (w1 for the founder and cell_1, w2 for the newcomer and cell_1), one in C and D. Across the replacement: removal recorded by label, supplied rows at the species' label, the emptied hold at the base. At the node: both one-way parts and the node's own re-synthesis |
-| 4 | Judged, reported, not compared | READOUTS.md §5. Judged: every published row, the holds, the completions, releases and losses, each loss route's own counter, the summed losses, the exports' net and one-way counters, every label at every place (the node's included), the replacement's records, the generations' counters, survival and route 2. Reported: the stage complexes, the sums over a chain's stages (E, F, `int_S`, `int_J_I`, whose orders can leave the window; the audit's F13), and every energy readout. Not compared: rows no route moves |
+| 4 | Judged, reported, not compared | READOUTS.md §5. Judged: every published row, the holds, the completions, releases and losses, each loss route's own counter, the summed losses, the exports' net and one-way counters, every label at every place (the node's included), the replacement's records, the generations' counters, survival and route 2. The sums over a chain's stages (E, F, `int_S`, `int_J_I`) keep C2 judged with their order reported (the audit's F13, as the lead ruled it in the second round). Reported: the stage complexes and every energy readout. Not compared: rows no route moves |
 | 5 | The `constant` entries by structure | SPEC.md §8's thirteen rules: every class but `pool0` and every counter at t = 0; a generation's classes and counters before its birth; the two classes that never receive a release; window classes before their window; a never-exported row's other producer's labels, and its classes at the replaced cell after the event; a zero-loss row's re-synthesised class and losses, and the rate-0 route's series; the removal records and counters before the event, and after it where their class was zero; and the cohorts' zero counts. The rules are closed: an enumeration of every published entry of `inputs.json` by reachability gives exactly them (§12) |
 | 6 | The engine-only equalities | CRITERIA.md §3.5: E1 twins and E2 the restart bit for bit, each with `checks`; E3 the reorder bit for bit for every physical series and within ρ_R for labels (the lead's fact 5), without `checks`; E4 the zero-loss forms bit for bit. The plants' negative controls compare series only, since a plant run carries no X2 |
-| 7 | The tolerances | CRITERIA.md §3: v2's C2 form, with its rounding from engine constants filed by a dated route with ceilings whose reasons are itemized (the lead's first lesson); p = 3 for amounts and counters at every place, 2 for labels, and 3 for the one-way counters by the constants' note (2 where no note settles it); D271's window [p − 0.5, 3.5]; one retry at 1, 0.5 and 0.25 s, which re-makes the support runs, the restart included |
+| 7 | The tolerances | CRITERIA.md §3: v2's C2 form, with its rounding from engine constants filed by a dated route with ceilings whose reasons are itemized (the lead's first lesson); p = 3 for amounts and counters at every place, 2 for labels, and 3 for the one-way counters by the constants' note (2 where no note settles it); D271's window [p − 0.5, 3.5], C3 reported for route 2 and the stage sums; the membership bound at the engine's declared share domain, κ_M = 128; one retry at 1, 0.5 and 0.25 s, which re-makes the support runs, the restart included |
 | 8 | Route 2's host forms | One general form (LAWS.md §9): the summed gross rate, k = 0, the export with its return, removal at a replacement (after the readout at t_e), and per generation from its own counter; its grid error by the even-index outputs; route 2's own step estimate from the rungs; and its structural zero on the counter's increments |
-| 9 | The plants | CRITERIA.md §6: fifteen, each with its mechanism, kind, must-catch run and named check; one-step scoring at the honest first triple's τ at h, never the retry's; the 10× sizing at stated expectations (route 2's from its own grid error) and at the constants' ceilings; bit-for-bit negative controls, over series, for the label-only patches; a plant smoke on invented worlds (the lead's third lesson); a plant the engine refuses, or whose honest run is refused, is unscorable |
+| 9 | The plants | CRITERIA.md §6: fifteen, each with its mechanism, kind, must-catch run and named check; one-step scoring at the honest first triple's τ at h, never the retry's, and only where the honest entry passes (R01); the 10× sizing at stated expectations (route 2's from its own grid error) and at the constants' ceilings; bit-for-bit negative controls, over series, for the label-only patches; a plant smoke on invented worlds (the lead's third lesson); a plant the engine refuses, or whose honest run is refused, is unscorable |
 | 10 | The verdict | One verdict that passes only when (a), (c) and (d) pass, each reported, and (d)'s three sub-controls judged and reported apart (the lead's rulings Q7 (a), Q8 (a)) |
 | 11 | X2 | §7: on every honest run at 2 × 10⁻³, none on plants (D417), checked on both sides; an honest run X2 stops fails |
 | 12 | TABLE | `TABLE.md`: run names from `inputs.json`, one entry shape, `inputs` read back from the parsed definition by a registered echo schema per role with its integer-typed keys, each role's series, the number format, the refusal kinds, and the format sample registered by hash in a dated note before the judge's tag |
@@ -310,7 +312,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B2, a row at an event's time | The state before the event: the composite applies its events first in the step leaving t_e | Erratum J's item 5 stands as written |
 | B3, `held` on a replaced slot | Admitted; the event frees every machine | None |
 | B4, the label in force | One per species, from its own arrival schedule, at every place; re-synthesis at a cell or a node, and supplied rows, enter it | Wording in erratum J, item 5, and LAWS.md §4 |
-| B5, initial shares at the node | Declarable | None |
+| B5, initial shares at the node | Declarable at a finite node; refused at a held bath, whose composition is held | "Every place" reads "every cell and finite node" in LAWS.md §4 and SPEC.md §1 |
 | B6, `Pa1`'s world data | Refused as worded (the derived `tx_b` labels appended twice); one form parses with the same eleven names | `Pa1`'s registered change |
 | B7, birth values | Held for the chain's three counters, the release's two, each degradation's, and each one-way part of the export, not its net | The generations' counters gain the export's one-way parts; the net is formed from them |
 | B8, the one-way counters | Exist, cumulative from t = 0, booked by the gene unit's three-stage update | p = 3 by the constants' note, 2 where none settles it |
@@ -318,13 +320,17 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B10, the derived labels | Eleven per row, SPEC.md §2's names and order; MAX_LABELS 64 | None |
 | B11, the engine constants | Derived from the code: κ_A 4, κ_L 5, κ_M (the shares' sum) N_ℓ/2, κ_I 8, FLOOR 10⁻²² fmol, κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check |
 | B12, the layout | Cells reaching only the node are refused, and the node as gauge is refused at a replacement; a held bath behind zero-permeability patches binds | A held bath `bath_0` in A (a patch from each cell) and in C |
-| B13, X2 and storage | X2 completes on C's and D's shapes at every step; A's shape needs about 2.6 GiB of trace storage at h and 5.2 GiB at 0.25 s | An execution rule (CRITERIA.md §3.7) and the lane's memory (§9) |
+| B13, X2 and storage | X2 completes on C's and D's shapes at every step; A's shape needs about 2.6 GiB of trace storage at h and 5.2 GiB at 0.25 s | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
 | B14, D's compositions | Compile and run at every step; R_s's re-synthesised class exactly 0 | None |
 | B15, a rate-0 route | Bit for bit no route, in 105 fields with the labels; its counter and heat +0.0 | E4 stands |
 | B16, the IDs | Every one parses in today's spelling | None |
 | B17, version 1's limits | They hold, but a second event on one slot binds rather than being refused | C0 compares `events` with the registered one |
 | B18, X2 in the checkpoint | Carried and restored; the resumed run's X2 record equals the uninterrupted run's | E2's `checks` stands; `Pa5` runs its own parts |
 | B19, the node's sum under reorder | The node's R gains the exports' nets as a sum in declaration order: two terms commute, three or more may not | E3 names the two-exporter condition |
+| R02, `Pa1` and R_s | A release takes its chain's own source label into either fate row; the label in force applies only to re-synthesis and supplied rows | Stated in LAWS.md §4, CRITERIA.md §6.1 and SPEC.md §10 |
+| R03, the twin | No label owner, no producers or windows anywhere, no label arrivals; each release keeps its `label` field | The twin's echo: `labels` null, no `windows`, `label_at` `"release"` |
+| R05, a held bath | The label state keeps a column there that never moves | The labels C0 requires are at cells and finite nodes; a bath is exempt |
+| R06, the trace cap | Checked once at admission against the run's estimate; exact minima at the retry's step on the registered layouts | One cap per family covering the retry from the start; A in scopes of at least 8 GB |
 
 **What still rests on a later check:** the constants' note on the non-builder reviewer's confirmation against
 `src/` before the judge's tag, and every band on the step and plant smokes before the registration tag.
@@ -393,6 +399,10 @@ scripts; any engine source beyond the ID table's lines; any engine record of a r
 and rulings (`AUDITOR-FINDINGS-RELAY.md`, with every registered-world figure removed); the builder's answers
 to B2 to B19 (`BUILDER-ANSWERS-B2-B18.md`), with their figures measured on invented worlds; and its draft
 constants note. Nothing else of the auditor's or the builder's folders was opened.
+
+**For its second round,** read as text: the lead's relay of the auditor's second round at 65aec194
+(`AUDITOR-ROUND2-RELAY.md`, its registered-world figures withheld); the builder's revised answers and
+constants draft of 14:31; and the builder's answers to R02, R03, R05 and R06 as the lead relayed them.
 
 **The advisor** was consulted before the text was written and before the first handback.
 
