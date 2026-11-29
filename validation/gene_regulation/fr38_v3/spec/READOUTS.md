@@ -117,11 +117,12 @@ by label, every label, `survival` and `route2`.
 - every heat class, `G_minus_G0`, `G_out`, `G_in`, `G_rem@<chain>`, and the energy identities (CRITERIA.md
   §3.6): no energy readout is judged (the lead's ruling on the plan's Q6).
 
-**Why the rest stays judged** (the spec audit's F13): the completions `int_Q@<chain>`, the holds, the
-releases, the fate rows, the losses, the exports and the labels are driven by the last stage's flux alone,
-through the hold's first-order filter, with no sum across stages whose errors could cancel. In FR-38 v2's
-arm A every such readout resolved at order 3.00 (amounts) or 2.00 to 2.74 (labels), inside the window (its
-protocol's disclosures, on made-up values).
+**Why the rest stays judged** (the spec audit's F13): FR-38 v2 judged the same readouts (the completions
+`int_Q@<chain>`, the holds, the releases, the fate rows, the losses and the labels) at the same judged
+step, h = 0.5 s, and the same stage rate, v/r = 1/3 s⁻¹, and none of its runs was inconclusive (D381). The
+exports' counters take the same three-stage update as those amounts (the builder's B8). The four sums
+above are reported because a sum can also cancel its stages' errors, which v2's judged set did not
+include.
 
 **A reported series' `constant` entries are still judged bit for bit** (CRITERIA.md §3.1): "reported"
 exempts a series from §3.2 and §3.3 only.

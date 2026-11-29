@@ -46,14 +46,14 @@ run's `refusal` is null. A refused run keeps the rows it has: `t` and `series` m
 | `status` | `"completed"` or `"refused"` |
 | `run`, `role` | strings: the run's name and role in `inputs.json` (`judged`, `reordered`, `twin`, `restart`, `plant`) |
 | `step_s`, `steps` | number; integer. `steps` is recorded, and flagged where it departs from the horizon over the step |
-| `t` | list of numbers: the rows' times, at every output of the run's grid, the first 0 (in `A restart` part 2, 9600) |
+| `t` | list of numbers: the rows' times, at every output of the run's grid, the first 0 (in `A restart`'s and `Pa5`'s part 2, 9600) |
 | `series` | object: every series of §4 by name, each a list as long as `t` |
 | `events` | list, in time order: in family A, `[{"kind": "replacement", "time_s", "slot", "template", "generation"}]` as the definition schedules it; `[]` elsewhere. C0 compares it with the registered replacements (CRITERIA.md §3.0) |
 | `inputs` | the run's world, read back from **the definition the engine parsed and ran**, in the vocabulary of `inputs.json`'s family block, with `step_s` added. Not a copy of this folder's numbers |
 | `definition` | the engine's own declaration, as run (recorded) |
 | `energy_check` | null, or `{"id", "cap", "other"}` as run: `id` and `cap` are compared exactly with CRITERIA.md §1; `other` is recorded |
 | `checks` | the engine's own ledgers and checks at the end, as the engine's own functions form them (recorded; read by E1 and E2) |
-| `restart` | null, or on `A restart` part 2 `{"time_s", "step_index", "through"}`: the checkpoint's time and step index, and how it was saved and loaded |
+| `restart` | null, or on `A restart`'s and `Pa5`'s part 2 `{"time_s", "step_index", "through"}`: the checkpoint's time and step index, and how it was saved and loaded |
 | `host_patch` | null, or on a patch plant `{"id", "target", "change"}`: the plant's name, the function it replaces, and its change in words |
 | `refusal` | null, or `{"kind", "message", "time_s"}`: the message as the engine raised it, `kind` as §5, and `time_s` the time of the row that failed (null at parse) |
 | `source` | `engine_revision`, `checkout_dirty` (boolean), `snapshot`, `snapshot_patch_sha256`, `python`, `numpy`, `scipy`, `jax`, `blas_threads` (integer), `machine`: all strings but those marked |

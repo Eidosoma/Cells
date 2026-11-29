@@ -194,7 +194,7 @@ the trace), joined by `patch_0`.
 
 | File | Runs you publish | Why |
 | --- | --- | --- |
-| `reference_A.json` | `A` | One physical solution serves `A`, `A reordered`, `A unlabelled`, `A restart` and A's plants' honest base. The reordered run, the twin and the restart are the engine's own checks (CRITERIA.md §4), not yours |
+| `reference_A.json` | `A` | One physical solution serves `A`, `A reordered`, `A unlabelled`, `A restart` and A's plants' honest base. The reordered run, the twin and the restart are the engine's own checks (CRITERIA.md §3.5), not yours |
 | `reference_C.json` | `C` | It serves `C` and `C unlabelled` |
 | `reference_D.json` | `D` and `D rate0` | `D` serves `D` and `D unlabelled`. `D rate0` is physically `D`: publish under it only the two series of its rate-0 route (§8) |
 

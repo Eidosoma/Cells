@@ -230,7 +230,9 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 - **A label's departure under reordering smaller than ρ_R** (CRITERIA.md §3.5), which rounding is allowed.
 - **Energy:** heats, G and the account across the event are reported only.
 - **Two replacements of one slot, a newcomer's scheduled p, or a passive export** (§2).
-- **The stage complexes and the residues in transit,** which are reported.
+- **The stage complexes and the residues in transit, and the sums over a chain's stages** (the engaged and
+  free machines, the stage exits and the initiations), which are reported: an order outside the window
+  there is no evidence against a control here (the audit's F13).
 - **That a restart was a restart, and the checkpoint's identity:** the checker confirms them from the
   records.
 - **What a refused plant would have shown:** a plant the engine refuses is unscorable, never caught by the
@@ -361,19 +363,20 @@ scripts; any engine source beyond the ID table's lines; any engine record of a r
   quasi-steady e^(x_E) of about 0.095, each by formula from the inputs. No trajectory of any quantity was
   computed, and no engine was imported.
 - `inputs_gen.py`: writes `inputs.json` from the same declarations.
-- `classes_check.py`: enumerates every published (run, series, output) of `inputs.json` and classes it by
-  structure alone, by reachability over the one-way parts and the events and, independently, by SPEC.md
-  §8's rules. They agree on every entry (A 5270 constant label entries and 12 constant removal records after
+- `classes_check.py`: enumerates the published label entries, removal records by label and cohort samples
+  of `inputs.json` (the entries whose class turns on reachability; the counters', books' and records' rules
+  are by time alone) and classes each by structure, by reachability over the one-way parts and the events
+  and, independently, by SPEC.md §8's rules. They agree on every entry (A 5270 constant label entries and 12 constant removal records after
   the event; C 189; D 486). Its first run found that §8 lacked several rules, which this text now states.
 - `spec_tables_check.py`: checks every number SPEC.md's tables state against `inputs.json`, and the grid
   rule; no fault.
 - `pc3_sizing.py` (the dated round, finding F08): a desk sizing of `Pc3` on four neighbouring worlds of
-  family C's shape, each input moved 5 to 10 per cent from C's and never the registered world, with the
-  laws reduced to the linear part that route 2 reads (the hold at a constant completion rate, constant
-  coupling and affinities), solved exactly by matrix exponentials. Route 2's honest error lay within
-  3 g(ts) at every entry, and `Pc3`'s largest distance was 1700 to 3500 times 30 g(ts) at 30 s outputs (430
-  at 60 s), while 3.7 × 10⁻⁴ of route 2's scale, below the earlier 10⁻³ expectation's 10×. So the
-  expectation moved to g(ts), and `Pc3` was not enlarged.
+  family C's shape, never the registered world, with the laws reduced to the linear part that route 2
+  reads (the hold at a constant completion rate, constant coupling and affinities), solved exactly by
+  matrix exponentials. Route 2's honest error lay within 3 g(ts) at every entry, and `Pc3` clears its 10×
+  rule under the expectation 3 g(ts), though not under the earlier 10⁻³ of route 2's scale. So the
+  expectation moved to g(ts), and `Pc3` was not enlarged; the figures stay in the author's folder, and the
+  references' sizing at the registered world is the real check.
 - **sha256,** after the dated round:
   - `design.py` 66a9260c220ea6e2284d4b3b477a3eb157ceed093bdf7342fd0fce9f5a9c7114;
   - `inputs_gen.py` ec2bbbbec09f361f74923783add6714e32ad504b9fb0e7671d57d0ce8fb2a9d4;

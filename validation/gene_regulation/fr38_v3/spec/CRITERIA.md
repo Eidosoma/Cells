@@ -263,8 +263,9 @@ TABLE.md §5 gives the kinds.
 | Two loss routes | R: its row, both routes' counters, its summed loss, its classes and its cohort's route 2; M and M2 | `Pd3`, `Pd4`, `Pd5` |
 | A constant stock | R and `H@rel` as amounts; R's window class and its survival | `Pd6` |
 
-  - Every other judged entry of family D (N, Pi, the machines, the chain's and the release's counters,
-    C4's identities, E1) counts for all three. A readout listed under two counts for both.
+  - Every other judged entry of family D (N, Pi, the chain's completions and the release's counters, the
+    C1 entries of its reported series, C4's identities with the machines identity among them, and E1)
+    counts for all three. A readout listed under two counts for both.
   - A sub-control passes when every judged entry it counts passes and its plants are caught; fails when one
     fails or a scorable plant is not caught; and is inconclusive otherwise.
   - (d) passes when all three pass, fails when any fails, and is inconclusive otherwise.
@@ -308,7 +309,7 @@ routes' re-synthesis and the export's return large enough to show the defects th
 | `Pa2` | **Generations keyed by position, not by ID:** the label owner pairs each producer's derived schedule with the chains in declaration order, so in the reordered run each chain's releases take the other cell's labels | in-process patch, on `A reordered` | `A reordered` | E3 on the labels |
 | `Pa3` | **The removal booked to the newcomer:** the label owner records each departing row's whole pre-event amount at `cell_0-g1-tx_a` | in-process patch | `A` | C2 on `removed_<row>@cell_0/<label>` |
 | `Pa4` | **The newcomer's birth values ignored:** the operator's event part leaves each counter's birth value at the founder's, so g1's own counters read cumulative from t = 0 | in-process patch | `A` | C2 on `<counter>/g1` |
-| `Pa5` | **The restart drops the applied-replacement state:** on loading the checkpoint, the record of replacements applied per slot and the counters' birth values are reset to their values before any event | in-process patch, at load | `A restart`, part 2 | E2 |
+| `Pa5` | **The restart drops the applied-replacement state:** on loading the checkpoint, the record of replacements applied per slot and the counters' birth values are reset to their values before any event | in-process patch, at its part 2's load | `A restart`'s form, part 2 | E2 on part 2's series, from 9600 s |
 | `Pc1` | **The export reported as one net transfer with the cell's shares** (erratum H, item 3 (b), as first tagged) | in-process patch | `C` | C2 on the labels at both places |
 | `Pc2` | **The return booked as new:** the backward part enters the cell at the species' label in force, `resyn`, its node shares dropped | in-process patch | `C` | C2 on the labels at both places |
 | `Pc3` | **Route 2 without the return:** LAWS.md §9's form with every β = 0 | host form, the judge's | `C` | C2 on `route2` |
@@ -322,7 +323,8 @@ routes' re-synthesis and the export's return large enough to show the defects th
 
 **Negative controls.** `Pa1`, `Pa2`, `Pa3`, `Pa4`, `Pc1`, `Pc2` and `Pc4` act on labels or counters only, so
 each one's physical series (E1's series, less the generations' counters for `Pa4`) must equal its honest
-run's bit for bit. Not `checks`: a plant run carries no X2 and its honest run does, so their energy ledgers
+run's bit for bit. **`Pa5`'s part 1,** which runs before its patch acts, must equal `A`'s every series at
+every output to 9600 s bit for bit: a departure there is no catch, and makes `Pa5` unscorable. Not `checks`: a plant run carries no X2 and its honest run does, so their energy ledgers
 differ by design (D414 measured that X2 changes no honest value). A plant whose negative control fails is
 unscorable: its patch did more than its registered change.
 
@@ -332,9 +334,10 @@ unscorable: its patch did more than its registered change.
   at h only, with no energy check.
 - **`Pa5` runs its own two parts,** neither with an energy check: its part 1 is `A restart`'s part 1 with no
   X2, and writes a checkpoint that so carries no X2 record; its part 2 loads that checkpoint with the patch
-  and runs to 12,000 s. Its E2 compares series only, part 1's and part 2's against `A` at h, never
-  `checks`: a plant run carries no X2 and `A` does (the lead's ruling on F02; the builder's B18 shows the
-  honest checkpoint carries X2's record).
+  and runs to 12,000 s. It never loads the honest checkpoint, which carries X2's record (the builder's
+  B18), so no question of loading that record without X2 arises. Its part 1 is its negative control
+  (§6.1), and its catch is E2 on part 2's series alone, from 9600 s, against `A` at h, never `checks`: a
+  plant run carries no X2 and `A` does (the lead's ruling on F02).
 - **Patches** live under `validation/gene_regulation/fr38_v3/plants/`, never in `src/`, each named in its
   run's `host_patch` with its target and its change. The non-builder reviewer checks each against `src/`
   before the registration tag.
@@ -474,8 +477,8 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds of each family's shape at
   every registered step (2, 1, 0.5 and 0.25 s), with X2 on at the cap, so that no step, stage or X2 admission
   is refused at registration. A refusal found is changed by a dated commit before the tag.
-- **The plant smoke.** Before the registration tag, every plant run (world data and patch) on an invented
-  world of its family's shape, with no energy check. It must complete, refused by nothing, and its named
+- **The plant smoke.** Before the registration tag, every plant run (world data and patch), `Pa5`'s part 1
+  among them, on an invented world of its family's shape, with no energy check. It must complete, refused by nothing, and its named
   check must see a difference beyond the invented honest tolerance (for C1 and E2 catches, any difference).
   A plant that fails its smoke is enlarged or replaced by a dated amendment before the tag.
 - **The rehearsal.** The builder runs the references' invented worlds through the exporter, and the judge

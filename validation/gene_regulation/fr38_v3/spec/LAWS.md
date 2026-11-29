@@ -195,7 +195,7 @@ M2 accumulate. Compute its exact trajectory.
 
 The engine side's route 2 is this host form, applied by the judge to the engine's own counters on the
 output grid. You publish its target, the cohort's class at each sample time (READOUTS.md §3), and you
-apply the form to your own counters only to size plants (SPEC.md §6).
+apply the form to your own counters only to size plants (SPEC.md §10).
 
 **The cohort** of chain ρ's generation g, fate f and window w = [t1, t2). **Its places** P: f's places
 (R: every cell with an export of R or its producer, and the node; R_s: its producer's cell alone).
