@@ -73,7 +73,7 @@ silent change.
 
 ## How this folder changes
 
-- **Before the criteria tag** (`fr38-v3-criteria-2026-11-2x`), the author edits it in place.
+- **Before the criteria tag** (`fr38-v3-criteria-2026-11-29`), the author edits it in place.
 - **After it,** every change is a dated amendment, `AMENDMENT-<n>-<date>.md`, that states what it
   changes, whether a verdict can depend on it, and what its author read. A later amendment governs an
   earlier file where they differ. Nothing changes after a registered run.
