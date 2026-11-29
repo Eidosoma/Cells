@@ -51,19 +51,24 @@ from cells.definitions.specs import (
     require_fields,
 )
 from cells.models.assembly_lineages_v2 import (
+    AREA_ELASTICITY,
+    BILAYER_GEOMETRY,
     FREE_ENERGY_INTERFACE,
     GEOMETRY_INTERFACE,
     HAZARD_INTERFACE,
     IDEAL_MIXING,
     MASS_ACTION,
+    MECHANICS_INTERFACE,
     MEMBRANE_PERMEATION,
     MODE,
     MODEL_ID,
     MODES,
+    PERMEATING_LUMEN,
     PHASE_EXCHANGE,
     POPULATION,
     PORE_NUCLEATION,
     PRESCRIBED_SHELL,
+    RATE_EQUATIONS,
     RATE_FACTOR_INTERFACE,
     REACTION_INTERFACE,
     SHELL_PERMEATION,
@@ -206,7 +211,10 @@ def parse_world(raw):
     )
     species = world_rules.parse_species(raw["species"])
     osmotic = conventions.lumen_volume == conventions_rules.OSMOTIC
-    places, volumes = world_rules.parse_phases(raw["phases"], species, osmotic=osmotic)
+    permeating = conventions.lumen_volume == conventions_rules.PERMEATING  # FR-39 Phase B
+    places, volumes = world_rules.parse_phases(
+        raw["phases"], species, osmotic=osmotic, permeating=permeating
+    )
     if type(raw["steps"]) is not list or not raw["steps"]:
         raise ConfigError("world: steps is a non-empty list")
     reaction_laws = family_laws(REACTION_INTERFACE)
@@ -216,7 +224,9 @@ def parse_world(raw):
     )
     if len({s.id for s in steps}) != len(steps):
         raise ConfigError("world: step IDs are unique")
-    founder = world_rules.parse_founder(raw["founder"], places)
+    founder = world_rules.parse_founder(
+        raw["founder"], places, maximum=world_rules.founder_maximum(conventions)
+    )
     role = raw.get("world_role")
     if role is not None and role not in world_rules.ROLES:
         raise ConfigError(
@@ -248,6 +258,9 @@ def parse_world(raw):
         law = _law(block["law"], GEOMETRY_INTERFACE, "geometry")
         world = dataclasses.replace(world, geometry=(law.law_id, law.parse_data(block, world)))
     _lumen_potential_refusals(world)  # FR-48: absent unless a species declares one
+    if "mechanics" in raw:  # FR-39 Phase B: the permeating lumen and its area elasticity
+        world = dataclasses.replace(world, mechanics=parse_mechanics(raw["mechanics"], world))
+    _mechanics_refusals(world)  # FR-39 Phase B: nothing unless permeating or mechanics declared
     if world.inner_sites and (world.geometry is None or world.geometry[0] != PRESCRIBED_SHELL):
         raise ConfigError(  # FR-46 (R6): even when no step binds from the lumen
             f"world: sites: an inner pair is declared, which version 1 admits in a "
@@ -266,6 +279,7 @@ def parse_world(raw):
         _convention_refusals(probe)
         _geometry_refusals(probe)
         _osmotic_refusals(probe)
+        _permeating_founder_refusals(probe)  # FR-39 Phase B: only under lumen_volume permeating
     if "division" in raw and _sized(raw["division"]):  # OL6 S7 (size_division.py), by law
         from cells.models.assembly_lineages_v2 import size_division
 
@@ -284,6 +298,9 @@ def parse_world(raw):
             raise ConfigError("world: hazard names its law")
         law = _law(block["law"], HAZARD_INTERFACE, "hazard")
         world = dataclasses.replace(world, hazard=(law.law_id, law.parse_data(block, world)))
+        from cells.models.assembly_lineages_v2 import geometry as geometry_rules
+
+        geometry_rules.rows_refusals(world)  # FR-56 (D430): no rows beside the pore law
     return world
 
 
@@ -313,6 +330,153 @@ def _lumen_potential_refusals(world):
                 f"world: species {s.id} declares a lumen potential without a solution potential; "
                 "the records report Δ = μ°_lumen − μ°_solution (FR-48)"
             )
+
+
+def parse_mechanics(raw, world):
+    """FR-39 Phase B: the world's `mechanics`, a list of laws of cells.assembly_mechanics@1 of this
+    family, each {law, ...} and at most once. Version 1 lists exactly the permeating lumen, then its
+    area elasticity: the elastic law reads the lumen's volume, and the lumen's water reads the
+    tension (the sheet's §1)."""
+    if type(raw) is not list or not raw:
+        raise ConfigError("world: mechanics is a non-empty list of laws, each {law, ...}")
+    out = []
+    for entry in raw:
+        if not isinstance(entry, dict) or "law" not in entry:
+            raise ConfigError("world: mechanics: each entry names its law")
+        law = _law(entry["law"], MECHANICS_INTERFACE, "mechanics law")
+        out.append((law.law_id, law.parse_data(entry, world)))
+    ids = tuple(law_id for law_id, _ in out)
+    if len(set(ids)) != len(ids):
+        raise ConfigError("world: mechanics lists a law twice")
+    if ids != (PERMEATING_LUMEN, AREA_ELASTICITY):
+        raise ConfigError(
+            f"world: mechanics lists {PERMEATING_LUMEN}, then {AREA_ELASTICITY}, each once, in "
+            "version 1, not " + ", ".join(ids) + ": the elastic law reads the lumen's volume, and "
+            "the lumen's water reads the tension (FR-39 Phase B)"
+        )
+    return tuple(out)
+
+
+def _mechanics_refusals(world):
+    """FR-39 Phase B's refusals that read the world, not a founder: mechanics exactly under
+    `lumen_volume: permeating`, with a bilayer geometry, no thermal rows (version 1), a lumen with
+    its species, the lumen's kinetics at X = 1 (§0.2c rule 7, as under the osmotic lumen) and every
+    vesicle species with a pool place for a lysis (§0.2c rule 8). Nothing for any other world."""
+    permeating = world.conventions.lumen_volume == conventions_rules.PERMEATING
+    if world.mechanics is not None and not permeating:
+        names = ", ".join(law_id for law_id, _ in world.mechanics)
+        raise ConfigError(
+            f"world: mechanics ({names}) needs the lumen's volume as a coordinate, which only "
+            f"lumen_volume permeating gives, so it is refused under lumen_volume "
+            f"{world.conventions.lumen_volume} (FR-39 Phase B)"
+        )
+    if not permeating:
+        return
+    if world.mechanics is None:
+        raise ConfigError(
+            f"world: under lumen_volume permeating the world declares its mechanics: "
+            f"[{PERMEATING_LUMEN} (c_ext, L_p and the founders' reduced volume), "
+            f"{AREA_ELASTICITY} (K)] (FR-39 Phase B)"
+        )
+    if world.geometry is None or world.geometry[0] != BILAYER_GEOMETRY:
+        raise ConfigError(
+            f"world: lumen_volume permeating reads the membrane's reference area from "
+            f"{BILAYER_GEOMETRY} (FR-39 Phase B)"
+        )
+    if world.geometry[1].get("thermal"):
+        raise ConfigError(
+            "world: geometry: thermal_rows beside lumen_volume permeating are refused in version "
+            "1, until a row covers a reference area that varies with temperature (FR-56; FR-39 "
+            "Phase B)"
+        )
+    by_name = {p.name: p for p in world.places}
+    if not [p for p in world.places if p.phase == world_rules.LUMEN]:
+        raise ConfigError("world: lumen_volume permeating needs a lumen with its species")
+    for step in world.steps:  # §0.2c rule 7: the lumen's kinetics read X = 1, as osmotic's
+        lumen_in = sum(c for n, c in step.reactants if by_name[n].phase == world_rules.LUMEN)
+        if step.locus == world_rules.LUMEN and lumen_in >= 2:
+            raise ConfigError(
+                f"world: step {step.id} has {lumen_in} lumen reactant molecules; under "
+                "lumen_volume permeating the lumen's kinetics read X = 1, as under the osmotic "
+                "lumen, so it is refused (§0.2c rule 7; FR-39 Phase B)"
+            )
+        if step.locus == world_rules.MEMBRANE and lumen_in >= 1:
+            raise ConfigError(
+                f"world: step {step.id} is a membrane-locus step with a lumen reactant; under "
+                "lumen_volume permeating the lumen's kinetics read X = 1, as under the osmotic "
+                "lumen, so it is refused (§0.2c rule 7; FR-39 Phase B)"
+            )
+    pool = {p.species for p in world.places if p.phase == world_rules.POOL}
+    homeless = sorted(
+        {p.species for p in world.places if p.phase in (world_rules.MEMBRANE, world_rules.LUMEN)}
+        - pool
+    )
+    if homeless:
+        raise ConfigError(
+            "world: in a world that can lyse, every membrane and lumen species has a pool place to "
+            f"return to; {', '.join(homeless)} has none (§0.2c rule 8)"
+        )
+
+
+def _permeating_founder_refusals(world):
+    """FR-39 Phase B's founder checks (the vesicle with the pool, as `world.founder`): the bath's
+    held c_ext is at least the pool's declared solutes (§0.2c rule 6), the lumen holds solutes, and
+    the founder at V₀ = v₀·V_sph(A_ref) lies in the laws' domains: Σ c_in ≤ 0.25 M, α ≤ α_max and
+    σ ≤ σ_max (the sheet's §3.5, §4.4; §0.2c rule 8)."""
+    if world.conventions.lumen_volume != conventions_rules.PERMEATING:
+        return
+    from cells.models.assembly_lineages_v2 import area_elasticity, geometry, permeating_lumen
+
+    c_ext = permeating_lumen.outside_mM(world)
+    solutes = 0.0
+    pool_volume = world.volume(world_rules.POOL)
+    for place, count in zip(world.places, world.founder, strict=True):
+        if place.phase != world_rules.POOL:
+            continue
+        if place.held:
+            solutes += place.held_mM
+        else:
+            solutes += count / (permeating_lumen.AVOGADRO * pool_volume) * 1e3
+    if c_ext < solutes:
+        raise ConfigError(
+            f"world: the outside's total osmolarity, {c_ext:g} mM, is below its declared pool "
+            f"solutes' total, {solutes:.6g} mM (§0.2c rule 6)"
+        )
+    n_lumen = sum(c for p, c in zip(world.places, world.founder, strict=True)
+                  if p.phase == world_rules.LUMEN)  # fmt: skip
+    if n_lumen < 1:
+        raise ConfigError(
+            "world: under lumen_volume permeating the founder's lumen holds solutes: an empty "
+            "lumen has no osmotic floor, and water would leave it to zero volume (FR-39 Phase B)"
+        )
+    quanta = geometry.place_quanta(world, len(world.places))
+    footprint = sum(int(c) * int(k) for c, k in zip(world.founder, quanta, strict=True))
+    area_ref = float(geometry.area_m2(world, footprint))
+    volume = permeating_lumen.founder_volume_m3(world, area_ref)
+    rho = permeating_lumen.rho0(world)
+    concentration = permeating_lumen.concentration_M(float(n_lumen), rho * volume, world)
+    if concentration > permeating_lumen.DILUTE_BOUND_M:
+        raise ConfigError(
+            f"world: the founder's lumen holds {concentration:.6g} M of solutes at its reduced "
+            f"volume, beyond the dilute lumen's {permeating_lumen.DILUTE_BOUND_M:g} M (the sheet's "
+            "§4.4; FR-39 Phase B)"
+        )
+    import numpy as np
+
+    _, area_proj = area_elasticity.sphere(volume, np)
+    alpha = float(area_elasticity.dilation(area_proj, area_ref))
+    if alpha > area_elasticity.ALPHA_MAX:
+        raise ConfigError(
+            f"world: the founder's areal strain, {alpha:.6g}, is beyond alpha_max = "
+            f"{area_elasticity.ALPHA_MAX:g} (the sheet's §3.5; FR-39 Phase B)"
+        )
+    sigma = float(area_elasticity.tension(alpha, area_elasticity.modulus(world), np))
+    sigma_max = world.geometry[1]["sigma_max_N_per_m"][0]
+    if sigma > sigma_max:
+        raise ConfigError(
+            f"world: the founder's tension, {sigma:.6g} N/m, is beyond sigma_max, {sigma_max:g} "
+            "N/m (§0.2c rule 8)"
+        )
 
 
 def _sized(block):
@@ -401,6 +565,11 @@ def _declares_shell(raw):
         raise ConfigError(
             "world: a prescribed shell's lumen is declared, not osmotic: the wall does not swell "
             "(FR-21)"
+        )
+    if tokens.get("lumen_volume") == conventions_rules.PERMEATING:  # FR-39 Phase B
+        raise ConfigError(
+            "world: a prescribed shell's lumen is declared, not permeating: the wall does not "
+            "swell, and a shell has no tension (FR-21; FR-39 Phase B)"
         )
     if conventions_rules.ENCOUNTER in tokens:
         raise ConfigError(
@@ -676,6 +845,9 @@ def world_to_dict(world):
     if world.hazard is not None:
         law_id, data = world.hazard
         out["hazard"] = registry.lookup(law_id).data_to_dict(data)
+    if world.mechanics is not None:  # FR-39 Phase B: written only when declared (D148)
+        out["mechanics"] = [{"law": law_id, **registry.lookup(law_id).data_to_dict(data)}
+                            for law_id, data in world.mechanics]  # fmt: skip
     return out
 
 
@@ -715,7 +887,7 @@ def parse_experiment(raw, world=None):
 
         schedules = division_rules.parse_schedules(raw["schedules"], world)
     horizon = finite_number(raw["time_horizon_s"], "experiment: time_horizon_s", positive=True)
-    return Experiment(
+    experiment = Experiment(
         time_horizon_s=horizon,
         event_limit=bounded_integer(raw["event_limit"], "experiment: event_limit", maximum=2**62),
         row_every_events=bounded_integer(
@@ -728,6 +900,11 @@ def parse_experiment(raw, world=None):
         diagnostic=_boolean(raw.get("diagnostic", False), "experiment: diagnostic"),
         tension_holds=_holds(raw["tension_holds"]) if "tension_holds" in raw else (),
     )
+    if any(s.kind == "potential_change" for s in experiment.schedules):  # FR-60: the horizon
+        from cells.models.assembly_lineages_v2 import potential_change
+
+        potential_change.cross_checks(experiment)
+    return experiment
 
 
 def _holds(raw):
@@ -801,6 +978,14 @@ def parse(data):
         experiment = parse_experiment(raw["experiment"], model.world)
         rate_equations.refusals(model.world, experiment, execution)
         return SimulationSpec(model, experiment, execution)
+    if model.world.mechanics is not None or (
+        model.world.conventions.lumen_volume == conventions_rules.PERMEATING
+    ):  # FR-39 Phase B (D287): the exact kernel has no volume coordinate
+        raise ConfigError(
+            f"world: lumen_volume permeating and the laws of {MECHANICS_INTERFACE} run in "
+            f"{RATE_EQUATIONS} only: the exact kernel has no volume coordinate, so exact events "
+            "refuse them (D287; FR-39 Phase B)"
+        )
     held = isinstance(raw["experiment"], dict) and "tension_holds" in raw["experiment"]
     if model.world.hazard is not None and model.world.hazard[0] == PORE_NUCLEATION and held:
         from cells.models.assembly_lineages_v2 import pore_nucleation  # FR-31 Phase A (OL6 S3)

@@ -62,6 +62,7 @@ LAW_FAMILIES = MappingProxyType(  # {a law interface: its laws' family}
         "cells.assembly_hazard@1": "assembly_hazard",
         "cells.assembly_observable@1": "assembly_observable",
         "cells.assembly_representation@1": "assembly_representation",
+        "cells.assembly_mechanics@1": "assembly_mechanics",  # FR-39 Phase B (D432, the user's 2e)
     }
 )
 # The words of the pieces that no registry holds (D383): a law inside an operator or a kind, a fuel

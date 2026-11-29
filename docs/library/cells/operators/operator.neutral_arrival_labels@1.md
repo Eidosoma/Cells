@@ -10,8 +10,8 @@ substance stays one [species row](../../GLOSSARY.md#species-row), and the operat
 cell and [finite node](../../GLOSSARY.md#finite-node), the shares of it that arrived in each window.
 No law reads the shares, so labelling never changes the dynamics, the energy or a physical record.
 Each process that moves the substance reports its one-way moves, and the shares follow them. At
-events, a replaced cell's material takes the label in force, and a wash removes every label in
-proportion while its fresh buffer joins the unlabelled base. Surface sites that bind only unlabelled
+events, a replaced cell's material takes the label in force; liquid washed out or routed between
+wells carries its labels, and fresh liquid joins the unlabelled base. Surface sites that bind only unlabelled
 substances may sit beside it. Left out: movers that do not report, such as charged faces, channels
 and pumps, sites binding a labelled substance, and an exchange of a cell's own liquid.
 
@@ -21,8 +21,9 @@ and pumps, sites binding a labelled substance, and an exchange of a cell's own l
 - **Chemistry:** isotope-free bookkeeping: material is split by arrival time, and every label
   carries the same chemical potential.
 - **Physics:** a passive scalar carried on the material's flows, with no free energy of its own.
-- **Computing:** shares advanced from each reporter's one-way moves and each event's typed
-  report; no part of its own, and zero-size records where no event of their kind is declared.
+- **Computing:** shares advanced from each reporter's one-way moves and each typed report of an
+  event or a routed half-step; no part of its own, and zero-size records where nothing of their
+  kind is declared.
 
 ## At a glance
 
@@ -52,10 +53,11 @@ and pumps, sites binding a labelled substance, and an exchange of a cell's own l
 | `label_removed_fmol` | Owns | label_removed_species, label_slot, cell_slot | fmol | Not stated |
 | `label_pool_removed_fmol` | Owns | label_removed_pool_owner, label_slot, label_pool | fmol | Not stated |
 | `label_outside_removed_fmol` | Owns | label_outside_removed_species, label_slot, extracellular_slot | fmol | Not stated |
+| `label_collected_fmol` | Owns | label_collected_species, label_slot, label_collector | fmol | Not stated |
 | `label_arrival` | Controls | | Not stated | |
 | `label_source_arrival` | Controls | | Not stated | |
 
-Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative) and `label_outside_removed_fmol` (cumulative).
+Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative), `label_outside_removed_fmol` (cumulative) and `label_collected_fmol` (cumulative).
 
 <!-- /generated -->
 

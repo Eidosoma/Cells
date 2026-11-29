@@ -17,7 +17,9 @@ Each claim with a planted error it must catch (D187):
   the event step's rates bitwise);
 - K2: the refusals: a cut at a lysing event (its time would need cells.relations' same-time
   order), a changed world, a new branch word, a single-lineage start or stop (rung S), a stop
-  outside its range, and a checkpoint whose file, source or state changed.
+  outside its range, and a checkpoint whose file, source or state changed. FR-56's A6: a resumed
+  world at another temperature is refused, since a footprint's rows are resolved at its one
+  temperature (planted through checkpoints.admit: the temperature among what may differ).
 
 World-compiling cost: one population program (two worlds of one structure, K = 6) and about 20
 runs, 70.01 s for the whole file on the timed lane. Reason: the claim is the runs' own bitwise
@@ -189,7 +191,7 @@ def test_the_planted_restores_are_caught(worlds):
         runner.run(spec, start=rebuilt).check()
 
 
-def test_the_checkpoint_refusals(worlds, tmp_path):
+def test_the_checkpoint_refusals(worlds, tmp_path, monkeypatch):
     spec, a = worlds["lysis"]
     e = a.population["lyses"][0]["event"]
     with pytest.raises(ConfigError, match="lysed a vesicle"):  # its time needs same-time order
@@ -210,6 +212,14 @@ def test_the_checkpoint_refusals(worlds, tmp_path):
     d["experiment"]["time_horizon_s"] = float(c.clock["time"]) / 2
     with pytest.raises(ConfigError, match="ends after the checkpoint's time"):
         runner.run(parse_spec(d), start=c)
+    d = spec.to_dict()  # FR-56's A6: one temperature per run (cooler, so the founder stays below
+    d["model"]["world"]["units"]["temperature_K"] -= 20.0  # sigma_max)
+    with pytest.raises(ConfigError, match="not .*model.world.units.temperature_K"):
+        runner.run(parse_spec(d), start=c)
+    path = "model.world.units.temperature_K"
+    monkeypatch.setattr(checkpoints, "MAY_DIFFER", (*checkpoints.MAY_DIFFER, path))  # Planted.
+    assert checkpoints.admit(parse_spec(d), c)[0]["differs"] == [path]
+    monkeypatch.undo()
     for stop in (0, spec.experiment.event_limit, 2.0):
         with pytest.raises(ConfigError, match="A stop is an event count"):
             runner.run(spec, stop=stop)

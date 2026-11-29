@@ -135,6 +135,12 @@ def parse(entry, world):
                              fraction=fraction)  # fmt: skip
 
 
+def to_dict(s):
+    """A withdrawal's declaration (division.SCHEDULE_KINDS' writer)."""
+    return {"index": s.index, "kind": s.kind, "times_s": list(s.times), "fraction": s.fraction,
+            "buffer": list(s.fresh)}  # fmt: skip
+
+
 def refuse_beyond_capacity(world, schedule, pool, capacity):
     """D261 item 5: before the draw, each place's pre-wash count plus its buffer count is at most
     the capacity (the k = 0 worst case), so no refusal depends on the draw."""

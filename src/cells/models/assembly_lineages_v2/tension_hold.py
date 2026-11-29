@@ -15,7 +15,8 @@ the micropipette (Kwok and Evans 1981, Eq. 2; Evans and Smith 2011, §2.3 and Ap
     then comes from F, with σ_max ≤ σ_β/4, and the clock is on the device (OL6 S4,
     pore_device.py);
   - a world with a hold refuses `lumen_volume: osmotic`, so the hazard reads σ_hold and nothing
-    else (the sheet's §3);
+    else (the sheet's §3), and so `lumen_volume: permeating` (FR-39 Phase B), whose tension is the
+    area-elastic σ from F, with σ_max ≤ σ_β/4 (a third tension source, in a branch of its own);
   - σ ≤ σ_β/4, with σ_β = πΓ²/(k_B·T) from the world's line tension and temperature (the sheet's
     §2: σ_β ≫ σ; declared, uncited).
 
@@ -95,6 +96,9 @@ def cross_checks(world, holds):
     if pores and not holds and world.conventions.lumen_volume == "osmotic":
         sigma_from_f(world)  # OL6 S4: σ from F, the clock on the device (pore_device.py)
         return
+    if pores and not holds and world.conventions.lumen_volume == "permeating":
+        sigma_from_f(world)  # FR-39 Phase B: the area-elastic σ from F, in (d) only
+        return
     if pores and not holds:
         raise ConfigError(
             f"world: hazard: {PORE_NUCLEATION} reads a held tension, and in Phase A the only "
@@ -111,6 +115,12 @@ def cross_checks(world, holds):
         raise ConfigError(
             "experiment: tension_holds: a world with a hold refuses lumen_volume osmotic, so the "
             "pore law reads the held tension and nothing else (the sheet's §3)"
+        )
+    if world.conventions.lumen_volume == "permeating":  # FR-39 Phase B
+        raise ConfigError(
+            "experiment: tension_holds: a world with a hold refuses lumen_volume permeating, so "
+            "the pore law reads the held tension and nothing else, and no hold works against the "
+            "elastic membrane (the sheet's §3; FR-39 Phase B)"
         )
     _, gamma, _, _ = pore_nucleation.parameters(world)
     beta = pore_nucleation.sigma_beta(gamma, world.units.temperature_K)

@@ -66,7 +66,10 @@ HOSTPY=${HOSTPY:-python3}
 # C1 renewed for results_baseline's fix (D410): all 113 worlds as G1 saved them at 813dd072, each
 # array of c1-605331c2 (D307's renewal) bit for bit and each world's final state added
 # (scripts/gates/c1_additive_check.py; its manifest's renewal record keeps D307's as its earlier).
-C1=${C1:-/mnt/workspaces/Cells/global-charge-bound-20261122/c1-813dd072/merged}
+# C1 renewed again for liquid routing's landing (D433): c1-813dd072 copied as real files, with only
+# crossrev-base/replacement_steady's record replaced (its refusal at both revisions gains FR-54 item 2's M1
+# tail), checked additive with that one declared exception; the old c1 kept read-only.
+C1=${C1:-/mnt/workspaces/Cells/liquid-routing-build-20261128/round/c1-769682a7/merged}
 BASELINE=${BASELINE:-/mnt/workspaces/Cells/d172-restructure-20261115-01/acceptance/baseline-44227075}
 REC=${REC:-/mnt/workspaces/Cells/core-fixes-20261116/record-cda5dc82}
 TIERS=${TIERS:-tests/test_tiers.json}

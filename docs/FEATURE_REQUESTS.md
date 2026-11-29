@@ -59,15 +59,15 @@ and a general feature, never one built for one study (D144).
 | [FR-51](#fr-51--two-voltage-dependent-blocking-modes-on-one-channel-population) | Two voltage-dependent blocking modes on one channel population | **High** (logged by the user, 23 November 2026) | **Landed** 24 November 2026 at 955765ef (tag `fr51-landed-2026-11-24`); judged against fr51-channel-block-v1, every criterion passing | The slot-refusal follow-up; the law's registration after FR-64's note; the two-arm registration (D353, D356) |
 | [FR-52](#fr-52--passive-cohort-observations-for-integer-functional-units) | Passive cohort observations for integer functional units: the expected surviving initial and newly assembled units at one site | **High** (logged by the user, 24 November 2026) | **Landed** 27 November 2026 at ab8b599c (tag `fr52-landed-2026-11-27`, D404), from the note `docs/PASSIVE_COHORT_DESIGN.md` (D371, D375, D377, D400): an engine record kept at each event, with the trace reader in `validation/fr52_cohorts/` as the independent check. Version 1 covers chains (dimer to tetramer) and single-subunit activation through a declared identity map, a split makes a new unit, and the declared pairings need exactly min(R, P) pairs | Done. The world `FR52_cohorts` is in crossrev's qualification set |
 | [FR-53](#fr-53--a-rounding-allowance-for-global-ledgers-at-every-row) | A rounding allowance for global ledgers at every row: the first window's bound no tighter than the sum's own rounding | Normal (logged by the user, 24 November 2026 as high; lowered by the user, D371) | **Logged:** at steps 0 and 1 the bound is the bare atol, and the host reads 0.28 of it on 625 cells, growing about as √N | A design note: a derived summation allowance per row, or compensated global sums, with the planted faults still caught |
-| [FR-54](#fr-54--passive-neutral-diffusion-between-two-finite-liquid-regions-qualified-against-the-exact-two-well-solution-then-a-wash-at-a-diffusion-connected-node) | Passive neutral diffusion between two finite liquid regions, qualified against the exact two-well solution; then a wash at a diffusion-connected node | **High** (logged by the user, 24 November 2026; D341) | **Designed and registered, with FR-57** (D362, D364, D381, D383, D384): one liquid router moves liquid between inlets, finite nodes and records, and takes over the wash (note `docs/LIQUID_ROUTING_DESIGN.md` on `fr54-57-design`). Its protocol is tagged (`liquid-routing-criteria-2026-11-25`), amendments 5 and 6 settle an independent audit of its spec, and the code-blind references are tagged (`liquid-routing-references-2026-11-25`) | The build, 8.25 to 10.5 agent-days with the wash's takeover (D364), queued after FR-52 (D393). The wash retires only after FR-49's World B and C1 and FR-45's W2 and W7 have run, or are pinned to an earlier snapshot (D362, D364) |
+| [FR-54](#fr-54--passive-neutral-diffusion-between-two-finite-liquid-regions-qualified-against-the-exact-two-well-solution-then-a-wash-at-a-diffusion-connected-node) | Passive neutral diffusion between two finite liquid regions, qualified against the exact two-well solution; then a wash at a diffusion-connected node | **High** (logged by the user, 24 November 2026; D341) | **Passed its registered comparison** 29 November 2026 (D435): `liquid-routing-v1` registered at 004c008d (tag `liquid-routing-registered-2026-11-29`), engine landed at 15790e80; arms 1 and 2 pass on every entry, the stopped-run report passes, every plant caught; the independent checker confirms | The wash's retirement landing (protocol §3.3), after FR-49's B and C1 |
 | [FR-55](#fr-55--an-input-dependent-closing-rate-for-regulated-availability-closed-until-one-labs-same-patch-record-of-closing-at-two-calcium-levels-exists) | An input-dependent closing rate for regulated availability (dose-dependent deactivation), closed until one lab's same-patch record of closing at two calcium levels exists | Normal (logged by the user, 24 November 2026; D344; lowered by D351) | **Closed, not built** (D390, D394): its design note recommends no build (`fr55-design`, 6109cfad; D378), and the Lean track's search found no same-patch closing record at two calcium levels, D351's condition | None until such a record exists; FR-55 then reopens (D390) |
 | [FR-56](#fr-56--a-temperature-dependent-molecular-footprint) | A temperature-dependent molecular footprint with a declared, sourced expansion coefficient | Normal (logged by the user, 24 November 2026; D344) | **Logged:** a fixed footprint per species; two methods confirm POPC's expansion on warming | A design note |
-| [FR-57](#fr-57--passive-tracer-carried-by-a-prescribed-liquid-flow-between-finite-liquid-regions) | Passive tracer carried by a prescribed liquid flow between finite liquid regions | **High** (logged by the user, 24 November 2026) | **Designed and registered, with FR-54** (D362, D364, D381, D383, D384): the same router carries prescribed flows, stepped exactly by the declared network's matrix exponential, into a collector that starts empty and can later open as a node. Version 1 admits a flow only where a node's throughput per half-step is at most 1 (D381) | The build, with FR-54's (D364), queued after FR-52 (D393) |
+| [FR-57](#fr-57--passive-tracer-carried-by-a-prescribed-liquid-flow-between-finite-liquid-regions) | Passive tracer carried by a prescribed liquid flow between finite liquid regions | **High** (logged by the user, 24 November 2026) | **Passed its registered comparison** 29 November 2026 (D435), with FR-54: flow alone (arms 3 to 5) and the takeover (arm 7) in phase 1, flow beside diffusion (arm 6) in phase 2 after the lift's gated landing (9017859a, tag `liquid-routing-phase2-registered-2026-11-29`); every plant caught; the checker confirms | The collector's opening as a node (later; protocol §5) |
 | [FR-58](#fr-58--a-label-on-an-exchangeable-group-carried-through-reversible-conversions) | A label on an exchangeable group, carried through reversible conversions | Normal (logged by the user, 24 November 2026; D365) | **Logged:** labels follow species rows; nothing names the group that crosses | A design note, after FR-50 and FR-44 |
 | [FR-59](#fr-59--reversible-transport-into-an-initially-empty-finite-ion-pool) | Reversible transport into an initially empty finite ion pool | Normal (logged by the user, 24 November 2026; D365) | **Logged:** positive-domain laws; species kept positive by a declared trace | A design note: a boundary-capable path, refined in step |
 | [FR-60](#fr-60--work-at-a-scheduled-change-of-a-states-energy) | Work at a scheduled change of a state's energy | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no level change books its work | A design note: exact events, an ensemble spread class |
-| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no torque ledger (MODULE_SYSTEM §7 rule (a)) | One design note with FR-62 |
-| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Logged:** cycles book ions, not angle or load work | One design note with FR-61 |
+| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Designed** (29 November; D430): note `ROTARY_LOAD_DESIGN.md` landed; protocol in drafting | One design note with FR-62 |
+| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Designed** (29 November; D430): protocol in drafting; two parts waiting (Q4, Q6) | One design note with FR-61 |
 | [FR-63](#fr-63--a-ph-dependent-kv15-activation) | A pH-dependent Kv1.5 activation, re-formed as a declared pH shift on its population (FR-64, D356) | Normal (logged by the user, 24 November 2026; D353) | **Calibration report landed** 27 November 2026 at 03d96f54 (D420): each preparation's shift per pH unit with its sources (−23.4, −19.2 and −7.8 mV), its FR-64 declaration and window. No registered comparison now (D419's rule) | None open: the calibration report is its check, and the Kv1.5 control-midpoint gap is an indication (D423). It reopens if a study with a printed fit form, error type and n appears |
 | [FR-64](#fr-64--a-declared-voltage-shift-on-a-channel-population) | A declared voltage shift on a channel population: an ion's reversal or a sourced shift per pH unit, read by its gates or its block | Normal (logged by the user, 24 November 2026; D356, D361) | **Landed** 27 November 2026 at ff5c5fdc (tag `fr64-landed-2026-11-27`, D418), its D148 round passing 9 of 9: one optional key on a channel population, whose gates and block read V − ΔV, ΔV an ion's reversal or a sourced shift per pH unit. FR-51's block `reference` key moved into it with no alias | FR-63's calibration report (D399) |
 | [FR-65](#fr-65--turnover-beside-a-changing-volume) | Turnover beside a changing volume: reading the current volume and masks beside water, partition or insertion | **High** (logged by the user, 24 November 2026, as part of FR-43; D365) | **Landed** 26 November 2026 at ae349721 (tag `fr65-landed-2026-11-26`, D398): turnover reads the current volume and its masks beside water, partition and insertion, with a lumen at nodes turnover does not read (D375). Exactly the note's 19 of 5,559 sequences newly parse; replacement@2, which gives no hook, is refused beside turnover by the volume rule | **The coupling step landed** 27 November 2026 at 00cfbda1 (tag `fr65-coupling-landed-2026-11-27`, D407): both coupling versions read the current cell volume beside water, so A1 in a swelling cell is admitted; 32 sequences newly admitted, none lost |
@@ -2497,6 +2497,10 @@ loosens no bound beyond what that rounding requires. Every planted fault the che
   - the second still holds 2 fmol.
 - **The diffusion** before and after the event is compared with the analytical solution at successively smaller steps.
 
+**Status (29 November):** passed its registered comparison, `liquid-routing-v1` (D435). The record is in
+`/mnt/workspaces/Cells/liquid-routing-judge-20261128/` (phase 1 and phase 2 verdicts) and the checker's in
+`/mnt/workspaces/Cells/lr-checker-20261129/`.
+
 ## FR-55 — An input-dependent closing rate for regulated availability: closed until one lab's same-patch record of closing at two calcium levels exists
 
 **Logged 24 November 2026 by the user, priority high (D344); lowered to normal by the user (D351).**
@@ -2620,6 +2624,10 @@ prescribed flow cannot be expressed: buffer in at Q, through chambers in series,
 delivery's split between resident and arriving liquid differs. The order-dependence check uses a third delivery: 1, 3
 and 3 mM gives (0, 0.523248, 0.137341), and 3, 3 and 1 mM gives (0, 0, 0.660589). Design note: `docs/LIQUID_ROUTING_DESIGN.md`
 on `fr54-57-design`, one router that takes over the wash.
+
+**Status (29 November):** passed its registered comparison, `liquid-routing-v1` (D435). The record is in
+`/mnt/workspaces/Cells/liquid-routing-judge-20261128/` (phase 1 and phase 2 verdicts) and the checker's in
+`/mnt/workspaces/Cells/lr-checker-20261129/`.
 
 ## FR-58 — A label on an exchangeable group, carried through reversible conversions
 
@@ -2759,6 +2767,10 @@ and the user.
 
 **Status (24 November):** logged. A design note comes first.
 
+**Status (29 November):** designed. The design note of record, `docs/ROTARY_LOAD_DESIGN.md`, landed on 29 November
+(tag `fr61-62-note-landed-2026-11-29`). The lead ruled its questions under the user's delegation (D430, item 3). Arms 1
+and 2 go to a non-builder's independent acceptance with plants; the registered protocol for arms 3 to 6 is in drafting.
+
 ## FR-62 — Ion transfer coupled to a rotary step
 
 **Logged 24 November 2026 by the user; priority normal (the user, D365).**
@@ -2812,6 +2824,14 @@ exchanged with an external load, and the electrochemical free energy drawn from 
 - It shares one design note with FR-61, and so reopens MODULE_SYSTEM §7 rule (a).
 
 **Status (24 November):** logged. A design note comes first.
+
+**Status (29 November):** designed, with the same note and protocol as FR-61 (D430, item 3). Two parts of the
+request are deferred and **waiting**:
+- **The finite-reservoir version** (the design note's Q4, ruled (a)): ion inventories and the capacitor's charge
+  changed at each exact event. The engine runs the mean flux, and the exact-event register is the discrete check.
+  It waits for a capacitor term in the exact-event family (Q4 (b)) or a charged exact-event operator (Q4 (c)).
+- **The calibration-range readout** (Q6, ruled (a)): it waits for the first rate law that reads a measured force
+  table, and is built with that law's request.
 
 ## FR-63 — A pH-dependent Kv1.5 activation
 
