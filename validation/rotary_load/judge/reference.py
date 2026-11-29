@@ -140,7 +140,7 @@ def _need(obj, key, where):
     return obj[key]
 
 
-def run_c0(path, arm, registry, mode, invented=False):
+def run_c0(path, arm, registry, mode, invented=False, places=None):
     """C0 on one reference file. arm is the file's arm (3 to 6), or 0 for reference_invented.json, which holds
     every world of its registry. Returns a Reference; ref.ok is False when C0 refuses the file."""
     ref = Reference(path, arm)
@@ -160,7 +160,7 @@ def run_c0(path, arm, registry, mode, invented=False):
     doc = jsonio.plain(res.obj)
     ref.doc = doc
     try:
-        _c0_body(ref, doc, arm, registry, mode, invented)
+        _c0_body(ref, doc, arm, registry, mode, invented, places)
     except Refused as r:
         ref.refuse(*r.args[0])
     except (KeyError, TypeError, ValueError, IndexError, InvalidOperation, ArithmeticError) as exc:
@@ -168,7 +168,7 @@ def run_c0(path, arm, registry, mode, invented=False):
     return ref
 
 
-def _c0_body(ref, doc, arm, registry, mode, invented):
+def _c0_body(ref, doc, arm, registry, mode, invented, places=None):
     if not isinstance(doc, dict):
         raise Refused(("missing_key", "not an object"))
     for k in TOP_KEYS:
@@ -200,9 +200,9 @@ def _c0_body(ref, doc, arm, registry, mode, invented):
     for w in worlds:
         _guard(ref, _check_world, ref, doc, w)
     _guard(ref, _check_checks, ref, doc, worlds)
-    _guard(ref, _check_plants, ref, doc, registry, arm, mode)
+    _guard(ref, _check_plants, ref, doc, registry, arm, mode, places)
     _guard(ref, _check_reported, ref, doc, registry, arm)
-    _guard(ref, _check_planted_series, ref, doc, registry, arm, mode)
+    _guard(ref, _check_planted_series, ref, doc, registry, arm, mode, places)
     if not isinstance(doc["reported"], list):
         ref.refuse("missing_key", "reported is not a list")
     if not isinstance(doc["provenance"], dict):
@@ -576,7 +576,7 @@ def _row_step_matches(row_step, want):
     return is_number(row_step) and Fraction(float(row_step)) == want
 
 
-def _check_plants(ref, doc, registry, arm, mode):
+def _check_plants(ref, doc, registry, arm, mode, places=None):
     rows = doc["plants"]
     if not isinstance(rows, list):
         raise Refused(("missing_key", "plants is not a list"))
@@ -586,7 +586,7 @@ def _check_plants(ref, doc, registry, arm, mode):
             _need(r, k, "plants[]")
         parsed.append(r)
     ref.plants = parsed
-    expected = plantdefs.expected_rows(registry, arm, mode, parsed)
+    expected = plantdefs.expected_rows(registry, arm, mode, parsed, places)
     for e in expected:
         hits = [r for r in parsed if r["plant"] == e["plant"] and r["world"] == e["world"]
                 and _row_step_matches(r["step_s"], e["step"])
@@ -677,12 +677,12 @@ def _check_reported(ref, doc, registry, arm):
                     break
 
 
-def _check_planted_series(ref, doc, registry, arm, mode):
+def _check_planted_series(ref, doc, registry, arm, mode, places=None):
     ps = doc["planted_series"]
     if not isinstance(ps, dict):
         raise Refused(("missing_key", "planted_series is not an object"))
     ref.planted_series = ps
-    for pid, world, h, series in plantdefs.expected_planted(registry, arm, mode, ref.plants):
+    for pid, world, h, series in plantdefs.expected_planted(registry, arm, mode, ref.plants, places):
         d = ref.planted(pid, world, h)
         if d is None:
             ref.refuse("missing_key", "planted_series lacks %s %s|%s" % (pid, world, float(h) if h else h))

@@ -204,10 +204,17 @@ class PlantScorer:
             oc, det = self._stop_path(prun, inst, spec["stop_roles"])
             return _provenance(oc, inst), det, None
         smap = {}
+        nonfinite = False
         for check, series, cls in engine_named(prun.plant, prun.world):
             ents = self._named_entries(prun, hrun, inst, check, series)
             smap[series] = series_outcome(ents)
+            nonfinite = nonfinite or any(e.outcome == C.NOT_FORMED and e.detail and "non-finite" in e.detail
+                                         for e in ents)
         oc = place_outcome(smap)
+        if nonfinite and oc == CAUGHT:
+            # CRITERIA.md 6.3: an engine plant run with a non-finite named entry is unscorable (a "not caught"
+            # by another named series stands, the strict side).
+            return UNSCORABLE, "a non-finite named entry", smap
         return _provenance(oc, inst), None, smap
 
     def _named_entries(self, prun, hrun, view, check, series):
@@ -297,7 +304,7 @@ class PlantScorer:
     # ----- record and mapping plants -----
     def _places(self, pid):
         J = self.J
-        return record_places(J.registry, J.mode, J.plant_rows())[pid]
+        return record_places(J.registry, J.mode, J.plant_rows(), J.places)[pid]
 
     def _honest(self, wname, step):
         J = self.J
@@ -557,6 +564,7 @@ class PlantScorer:
             if counts is None or regref is None:
                 sc.add(w.name, UNSCORABLE, "the counts or the next world's register block are not formed")
                 continue
-            z = C.register_stats(counts[0], counts[1], regref, nxt.affinity)["z_L"]
+            # Against the next world's reference: its mu+- and its affinity, the ratio's expected value there.
+            z = C.register_stats(counts[0], counts[1], regref, regref["affinity"])["z_L"]
             oc = CAUGHT if (z is not None and abs(z) > C.Z_FAIL) else NOT_CAUGHT
             sc.add(w.name, oc, {"against": nxt.name, "z_L": dstr(z)}, {"ratio": oc})

@@ -33,7 +33,7 @@ def read_retry_owed(path):
 
 
 class Judgement:
-    def __init__(self, registry, refs, constants, strings, tables, mode, owed=None, retry_pass=False):
+    def __init__(self, registry, refs, constants, strings, tables, mode, owed=None, retry_pass=False, places=None):
         """refs: {world name: Reference}; owed: {retry run name: world name} (the final pass), or None."""
         self.registry = registry
         self.refs = refs
@@ -44,6 +44,7 @@ class Judgement:
         self.mode = mode
         self.owed = owed or {}
         self.retry_pass = retry_pass
+        self.places = places  # the record and mapping plants' places; None: CRITERIA.md 6.1's
         self.entries = []
         self.s_results = {}  # (world, series) -> {"first": SResult, "retry": SResult or None, "owed": bool}
         self.z_owed = set()
@@ -254,8 +255,10 @@ class Judgement:
 
     # ----- verdicts -----
     def run_verdict(self, name):
+        """CRITERIA.md section 8. A run's entries are those it owns; a support run's own entries (its D, and the
+        restart's comparisons, which belong to its judged run) are read as well, so that its status counts."""
         insts = self.tables.of(name)
-        ents = [e for e in self.entries if e.owner == name]
+        ents = [e for e in self.entries if e.owner == name or e.run == name]
         if any(e.outcome == C.FAIL for e in ents):
             return C.FAIL
         if not insts:

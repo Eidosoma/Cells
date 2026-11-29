@@ -142,15 +142,17 @@ def _step(lit):
     return Fraction(lit)
 
 
-def record_places(registry, mode, rows):
+def record_places(registry, mode, rows, places=None):
     """{pid: [(world name, step)]} for the record and mapping plants: CRITERIA.md section 6.1 in the registered
-    mode; the invented reference's rows at the rehearsal (P14's step is the triple)."""
+    mode; the invented reference's rows at the rehearsal (P14's step is the triple). `places` replaces the
+    registered table (the self-tests' own worlds)."""
     out = {}
+    table = places if places is not None else REGISTERED_PLACES
     for pid in PLANT_ORDER:
         if PLANTS[pid]["kind"] == ENGINE:
             continue
         if mode == "registered":
-            out[pid] = [(w, _step(s)) for w, s in REGISTERED_PLACES[pid]]
+            out[pid] = [(w, _step(s)) for w, s in table[pid]]
         else:
             seen = []
             for r in rows or []:
@@ -165,7 +167,7 @@ def record_places(registry, mode, rows):
     return out
 
 
-def expected_rows(registry, arm, mode, rows):
+def expected_rows(registry, arm, mode, rows, places=None):
     """Every plant row a reference file of this arm (0: the invented file) must hold (SPEC.md section 6)."""
     exp = []
     for run in registry.plant_runs():
@@ -174,7 +176,7 @@ def expected_rows(registry, arm, mode, rows):
         for check, series, cls in engine_named(run.plant, run.world):
             exp.append({"plant": run.plant, "world": run.world.name, "step": run.h, "series": series,
                         "check": check, "cls": cls})
-    places = record_places(registry, mode, rows)
+    places = record_places(registry, mode, rows, places)
     for pid, pl in places.items():
         if mode != "registered" and not pl:
             exp.append({"plant": pid, "world": None, "step": None, "series": None, "check": None, "cls": None})
@@ -198,7 +200,7 @@ def expected_rows(registry, arm, mode, rows):
     return exp
 
 
-def expected_planted(registry, arm, mode, rows):
+def expected_planted(registry, arm, mode, rows, places=None):
     """(pid, world, step, series) of every planted series SPEC.md section 5 places in planted_series."""
     out = []
     for run in registry.plant_runs():
@@ -207,7 +209,7 @@ def expected_planted(registry, arm, mode, rows):
         if run.plant in ("P2", "P4", "P6", "P7", "P9"):
             ser = [s for _, s, _ in engine_named(run.plant, run.world) if s != "turns"]
             out.append((run.plant, run.world.name, run.h, ser))
-    for wname, _ in record_places(registry, mode, rows).get("P14", []):
+    for wname, _ in record_places(registry, mode, rows, places).get("P14", []):
         w = registry.worlds.get(wname)
         if w is None or (arm != 0 and w.arm != arm):
             continue

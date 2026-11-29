@@ -688,6 +688,16 @@ def _check_instance(inst, td, top_faults, layout, registry, strings):
     rec = e.get("record")
     if isinstance(rec, str) and rec != "records/%s.json" % inst.name:
         inst.flags.append("record names %s, not records/%s.json" % (rec, inst.name))
+    # Recorded-only leaves (series the world does not judge): flagged to the checker, refusing nothing.
+    ser = e.get("series")
+    if isinstance(ser, dict) and not reg.world.is_register:
+        for k, v in ser.items():
+            if k in reg.world.series:
+                continue
+            if not isinstance(v, list) or not all(is_number(x) for x in v):
+                inst.flags.append("recorded-only series %s missing a number or mistyped (flagged)" % k)
+            elif any(isinstance(x, float) and not math.isfinite(x) for x in v):
+                inst.flags.append("recorded-only series %s holds a non-finite value (flagged)" % k)
     # Where the run stands.
     in_retry = td.folder == layout.retry
     if reg.is_retry and not in_retry:
