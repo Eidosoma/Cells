@@ -46,6 +46,7 @@
         "path": ["tissue", "intro", "items", 0, "says"]
       },
       "map": "exp.gap_junction",
+      "show_standing_on_card": false,
       "none": "The two comparisons cover specific calculations in the model. The card also includes earlier development replays.",
       "cite": {
         "catalogue": "gap-junction-linear-network",

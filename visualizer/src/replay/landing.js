@@ -253,7 +253,8 @@ export function stillOf(card, dark = false) {
  * day, its scope line, shortened); how many runs it has and whether it plays here (`plays`, from opensOf).
  */
 export function faceOf(card, { plays = null } = {}) {
-  const words = standingWords(card);
+  const showStanding = card.show_standing_on_card !== false;
+  const words = showStanding ? standingWords(card) : { first: null, face: "" };
   const asks = text(card?.asks) ? shorten(card.asks, FACE.asks) : null;
   const shows = !asks && text(card?.shows) ? shorten(card.shows, FACE.asks) : null;
   const standing = shorten(words.face, FACE.standing);
@@ -261,7 +262,7 @@ export function faceOf(card, { plays = null } = {}) {
   const runs = Number.isInteger(card?.replay?.runs) ? card.replay.runs : null;
   const rows = Array.isArray(card?.rows) ? card.rows.length : null;
   const cut = Boolean(asks?.cut || shows?.cut || standing.cut || verdicts.some((verdict) => verdict.scope?.cut));
-  return { id: card.id, kind: card.kind, title: text(card.title) || card.id, asks, shows, first: words.first, level: levelOf(card), standing, answer: answerOf(card), verdicts, runs, rows, plays: Boolean(plays), replay: card.kind === "replay" || Boolean(card.replay), cut };
+  return { id: card.id, kind: card.kind, title: text(card.title) || card.id, asks, shows, first: words.first, level: showStanding ? levelOf(card) : null, standing, answer: answerOf(card), verdicts, runs, rows, plays: Boolean(plays), replay: card.kind === "replay" || Boolean(card.replay), cut };
 }
 
 /**

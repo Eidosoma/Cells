@@ -23,7 +23,9 @@
       "paper": {
         "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",
         "venue": "bioRxiv preprint",
-        "doi": "10.64898/2026.09.02.748840"
+        "doi": "10.64898/2026.09.02.748840",
+        "byline": "Grodstein, Mathews & Levin (2026)",
+        "licence": "CC BY 4.0"
       },
       "plain": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state, and how do the tumor's membrane voltage and connexin expression change that? The preprint's linear model of cells joined by gap junctions (its equations 1-2 and Figures 3, 5 and 8) run on Cells' engine: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, 2026, doi:10.64898/2026.09.02.748840 (v1, CC BY 4.0). Each arm is one network of the figures: two cells, Figure 5a's seven, or a chain, at one coupling.",
       "sources": [

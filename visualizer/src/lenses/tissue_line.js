@@ -31,7 +31,7 @@ import { MARKS } from "../layers/marks/index.js";
 import { declared } from "../layers/records.js";
 import { readTissueColours } from "../ui/tissue_styles.js";
 import { mountPartStyles } from "../ui/tissue_part.js";
-import { experimentPaper } from "../ui/experiment_paper.js";
+import { experimentPaper, paperUrl } from "../ui/experiment_paper.js";
 import { h, svg } from "../ui/dom.js";
 
 export const CELL_ID = "tissue:"; // a cell of a run: `tissue:<arm>:<cell index>`
@@ -57,6 +57,7 @@ export class TissueLineLens {
     this.labels = labels;
     this.catalogue = new Catalogue(model.raw.replays);
     this.line = lineOf(model.raw.replays, partId);
+    this.paper = this.catalogue.experiments.get(this.line?.entry.part_of)?.paper;
     this.player = new Player();
     this.root = new THREE.Group();
     this.root.name = "tissue";
@@ -348,7 +349,7 @@ export class TissueLineLens {
     // The names, measured. A line: its value and place, and its end words (and no routes); a sheet: its place, and its
     // value in small type where it fits, over it, and its end words under it; a group's words over it.
     const placeSays = this.line.entry.tissue?.place_says;
-    const paper = experimentPaper(this.catalogue.experiments.get(this.line.entry.part_of)?.paper);
+    const paper = experimentPaper(this.paper);
     for (const block of blocks) {
       const { group } = block;
       if (block.role === "main" && paper) block.paper = made("tissue-paper", [paper], { maxWidth: Math.min(roomWidth, 580) });
@@ -1387,6 +1388,10 @@ export class TissueLineLens {
 
   chrome() {
     const line = this.line;
+    const doi = paperUrl(this.paper);
+    const paperSource = doi && this.paper.byline
+      ? { name: this.paper.byline, url: doi, holds: this.paper.venue, licence: this.paper.licence }
+      : null;
     const status = this.error ? `The tissue could not be shown: ${this.error}` : this.loading ? "Loading the tissue's runs…" : null;
     const revision = this.runs[0]?.run.info.revision;
     const chrome = {
@@ -1413,7 +1418,10 @@ export class TissueLineLens {
                   { key: "time-scale", label: "Time down the maps", options: TIME_SCALES, active: this.scale, set: (value) => this.setScale(value) },
                 ]
               : [],
-            sources: line.sources.map((source) => ({ name: source.path, url: this.model.sourceUrl?.(source) || null, holds: source.where, licence: source.revision ? `at ${source.revision.slice(0, 8)}` : "" })),
+            sources: [
+              ...(paperSource ? [paperSource] : []),
+              ...line.sources.map((source) => ({ name: source.path, url: this.model.sourceUrl?.(source) || null, holds: source.where, licence: source.revision ? `at ${source.revision.slice(0, 8)}` : "" })),
+            ],
           }
         : { heading: "The tissue", stats: [], text: status || "", sources: [] },
       legend: { title: "Shown", items: [] },

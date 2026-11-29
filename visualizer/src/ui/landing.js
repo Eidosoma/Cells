@@ -294,13 +294,15 @@ export class LandingLens {
       ),
       experimentPaper(card.paper),
       face.asks ? h("p", { class: "landing-asks" }, face.asks.text) : face.shows ? h("p", { class: "landing-asks" }, face.shows.text) : null,
-      h(
-        "div",
-        { class: "landing-standing" },
-        face.first ? h("p", { class: "landing-first" }, face.first) : null,
-        level ? h("p", { class: "landing-level", title: level.says || "" }, level.status && this.known(level.status) ? statusSwatch(level.status) : null, level.label) : null,
-        face.standing.text ? h("p", { class: "landing-says" }, face.standing.text) : null
-      ),
+      face.first || level || face.standing.text
+        ? h(
+            "div",
+            { class: "landing-standing" },
+            face.first ? h("p", { class: "landing-first" }, face.first) : null,
+            level ? h("p", { class: "landing-level", title: level.says || "" }, level.status && this.known(level.status) ? statusSwatch(level.status) : null, level.label) : null,
+            face.standing.text ? h("p", { class: "landing-says" }, face.standing.text) : null
+          )
+        : null,
       face.answer ? h("p", { class: "landing-answer" }, mark(face.answer.mark), face.answer.label) : null,
       verdicts.length ? h("ul", { class: "landing-verdicts" }, verdicts) : null,
       h("p", { class: "landing-foot" }, h("span", { class: "landing-runs" }, foot), h("button", { class: "landing-more", type: "button", "aria-label": `${face.title}: the record in full`, onclick: () => this.choose(CARD + card.id) }, "more"))

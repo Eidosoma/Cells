@@ -1035,6 +1035,8 @@ def build(source, readings, tracked: Tracked):
         if card.get("shows"):
             out["shows"] = card["shows"]
         out["standing"] = standing_of(card, tracked, reading, where)
+        if card.get("show_standing_on_card") is False:
+            out["show_standing_on_card"] = False
         band = by_band[card["band"]]
         status = out["standing"].get("status")
         if band.get("status") and status != band["status"]:
@@ -1062,7 +1064,10 @@ def build(source, readings, tracked: Tracked):
                     raise Breach(f"{where}: the catalogue's paper needs a title, venue and DOI")
                 if any(paper[key] not in out["cite"]["says"] for key in ("title", "doi")):
                     raise Breach(f"{where}: the catalogue's paper title and DOI must match its full citation")
-                out["paper"] = {key: paper[key] for key in ("title", "venue", "doi")}
+                optional = ("byline", "licence")
+                if any(not isinstance(paper[key], str) or not paper[key].strip() for key in optional if key in paper):
+                    raise Breach(f"{where}: the catalogue's paper byline and licence must be nonempty strings when given")
+                out["paper"] = {key: paper[key] for key in ("title", "venue", "doi", *optional) if key in paper}
         if card.get("switch"):
             switch = reading["switch"]
             out["switch"] = {key: switch[key] for key in ("heading", "items", "source")}
@@ -1139,7 +1144,7 @@ def build(source, readings, tracked: Tracked):
 def face_of(card):
     """A card's face: what the landing draws on it and what the List and the search read (src/replay/landing.js, faceOf and
     the landing's sections), the card's own values, every other field left out. The whole card is its detail."""
-    face = {key: card[key] for key in ("id", "band", "kind", "title", "asks", "shows", "paper") if key in card}
+    face = {key: card[key] for key in ("id", "band", "kind", "title", "asks", "shows", "paper", "show_standing_on_card") if key in card}
     standing = card.get("standing") or {}
     face["standing"] = {key: standing[key] for key in ("first", "says", "none", "status", "level", "part") if key in standing}
     record = []

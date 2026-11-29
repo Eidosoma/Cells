@@ -59,8 +59,8 @@ A change of the map's words alone (same revision) needs only `python3 tools/buil
   The map and the landing cannot say two things: `tests/experiment_cards.test.mjs` holds each field
   equal to the part's.
 - **A map part with no status** (the gap-junction work): `status` and `level` are null, `none` is the
-  card's typed reason, and `first` is the first sentence of the map's words, "Development work, not
-  judged (D138).", which the landing shows first, beside every picture of that work.
+  card's typed reason, and `first` is the first sentence of the map's words. A card's source can
+  set `show_standing_on_card` to false to show the standing only in its detailed record.
 - **A level** is the map's, exactly as the map gives it, on every card that reads a map part: "Failed
   qualification" on the card that failed, "Implemented and guarded" where the map says so.
   `standing.tests` lists the tests the map's part names among its sources (none where it names none).
@@ -183,7 +183,8 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
 | `rows` | A family verified row by row against references | `rows`: each `{id, claim, passed, reference, modules}`, from the run of record (`record[0]`), and `rows_from`; `rerun` |
 
   Optional on any card: `answer`; `cite` (`{says, from}`, the catalogue's own citation of a paper,
-  word for word); `paper` (`{title, venue, doi}`, copied from the same experiment for a visible link on the card and replay); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
+  word for word); `paper` (`{title, venue, doi, byline?, licence?}`, copied from the same experiment
+  for the citation on the card and replay); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
   and found the same at the record's).
 - **`still`** is the landing's, typed in the source file (`replay.still`): `{light, dark, width, height}`, the stills of
   the card's opening view for each theme, as paths beside the page (`stills/<card>.<theme>.jpg`), and their size in
@@ -347,8 +348,8 @@ Rows:
   has not seen folds the same way. A folded band's cards are not drawn, reached or fetched. A card asked for (by its
   detail's address, from the List, or by the way back from its view) opens its band first. Which bands a visitor
   opened is kept in the browser's own storage, where it may be kept.
-- Show a card's `standing.first` before anything else where it has one; a null `level` shows no
-  level.
+- Show `standing.first` at the top of the standing where the card has one. Hide the standing when
+  `show_standing_on_card` is false, and omit a null `level`.
 - `none` is the card's reason for having no level, in its own words or the catalogue's.
   `level_withheld`, `count_withheld` and `snapshot.says` are the tool's own words for what a card
   leaves off: for a card's detail at most, never in place of a standing, and never as the record's.

@@ -189,6 +189,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .experiment-paper-label { color: var(--muted); font-size: 11px; font-weight: 600; }
 .experiment-paper a { color: var(--fg); width: fit-content; max-width: 100%; font-weight: 600; text-decoration: underline; text-underline-offset: 0.17em; }
 .experiment-paper a:hover { color: var(--accent); }
+.experiment-paper-byline { color: var(--muted); font-size: 12px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat b { display: block; font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { display: block; font-size: 11px; line-height: 1.25; color: var(--muted); }

@@ -51,6 +51,7 @@
     "first": "Two numerical comparisons passed.",
     "none": "The two comparisons cover specific calculations in the model. The card also includes earlier development replays."
    },
+   "show_standing_on_card": false,
    "cite": {
     "says": "J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, 2026, doi:10.64898/2026.09.02.748840 (v1, CC BY 4.0)",
     "from": {
@@ -61,7 +62,9 @@
    "paper": {
     "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",
     "venue": "bioRxiv preprint",
-    "doi": "10.64898/2026.09.02.748840"
+    "doi": "10.64898/2026.09.02.748840",
+    "byline": "Grodstein, Mathews & Levin (2026)",
+    "licence": "CC BY 4.0"
    },
    "switch": {
     "heading": "The switch, in plain words",
