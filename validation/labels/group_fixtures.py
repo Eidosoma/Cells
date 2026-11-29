@@ -39,7 +39,7 @@ def reactions_world(profile, moieties, reactions, *, mu=None, dt=1 / 64, end=1.0
             trace_mM=fx.TRACE_mM,
             diffusivity_m2_per_s=fx.D_S,
             floor_fmol=fx.FLOOR_FMOL,
-            concentrations_mM={"cell_0": cell, "ecs_0": node},
+            concentrations_mM={"cell_0": float(cell), "ecs_0": float(node)},
         )
     species = [
         rfx.species(name, moieties=moieties.get(name), mu=(mu or {}).get(name, 0.0))
@@ -213,17 +213,17 @@ def n6():
 
 
 def n9(table):
-    """N9: P + Q <-> R + S, every amount 1 fmol, 1 fmol/s each way, the group once on each, all of
-    P's labelled; two legal tables, P to R and Q to S ("PR") or P to S and Q to R ("PS"),
-    declared."""
+    """N9: P + Q <-> R + U, every amount 1 fmol, 1 fmol/s each way, the group once on each, all of
+    P's labelled; two legal tables, P to R and Q to U ("PR") or P to U and Q to R ("PU"),
+    declared. (The fixture world declares S already.)"""
     raw = reactions_world(
-        {"P": (1.0, 1.0), "Q": (1.0, 1.0), "R": (1.0, 1.0), "S": (1.0, 1.0)},
+        {"P": (1.0, 1.0), "Q": (1.0, 1.0), "R": (1.0, 1.0), "U": (1.0, 1.0)},
         {"P": {"Pa": 1, "Zg": 1}, "Q": {"Qb": 1, "Zg": 1}, "R": {"Pa": 1, "Zg": 1},
-         "S": {"Qb": 1, "Zg": 1}},
-        [rfx.passive("pair", {"cells": ["cell_0"]}, {"P": 1, "Q": 1}, {"R": 1, "S": 1}, 1.0)],
+         "U": {"Qb": 1, "Zg": 1}},
+        [rfx.passive("pair", {"cells": ["cell_0"]}, {"P": 1, "Q": 1}, {"R": 1, "U": 1}, 1.0)],
     )  # fmt: skip
-    pairs = (("P", "R", 1), ("Q", "S", 1)) if table == "PR" else (("P", "S", 1), ("Q", "R", 1))
-    carriers = [carrier("P", 1, TRACED), carrier("Q", 1), carrier("R", 1), carrier("S", 1)]
+    pairs = (("P", "R", 1), ("Q", "U", 1)) if table == "PR" else (("P", "U", 1), ("Q", "R", 1))
+    carriers = [carrier("P", 1, TRACED), carrier("Q", 1), carrier("R", 1), carrier("U", 1)]
     return raw, [group("Z", "Zg", carriers, conversions=[("pair", pairs)])]
 
 
@@ -334,16 +334,16 @@ def partner_world(partner):
     if partner == "reactions":
         raw, groups = example(nodes=BOTH, end=4 / 64)
         return with_groups(raw, groups)
-    if partner == "turnover":  # H-X made at ecs_0, a row the reactions (in the cell) leave to it.
-        raw, groups = example_at({"cells": ["cell_0"]})
-        groups[0]["carriers"][1]["initial"] = [dict(node="ecs_0", shares={"tracer": 0.5,
-                                                                          "unlabelled": 0.5})]
+    if partner == "turnover":  # H-X made in the cell, a row the reactions (at ecs_0) leave to it.
+        raw, groups = example_at({"outside": ["ecs_0"]})
+        groups[0]["carriers"][1]["initial"] = [dict(node="cell_0", shares={"tracer": 0.5,
+                                                                           "unlabelled": 0.5})]
         raw["model"]["operators"].append(
             dict(law=TURNOVER, species=[_identity("HX")], templates=[],
-                 routes=[dict(id="make_hx", species="HX", node="ecs_0", kind="production")])
+                 routes=[dict(id="make_hx", species="HX", node="cell_0", kind="production")])
         )  # fmt: skip
         raw["experiment"]["turnover_controls"] = [
-            dict(route_id="make_hx", carrier_id=None, schedule=[dict(time=0.0, rate=0.1)])
+            dict(route_id="make_hx", carrier_id="cell_0", schedule=[dict(time=0.0, rate=0.1)])
         ]
         return with_groups(raw, groups)
     if partner == "exchange":  # G-X exported from the cell into ecs_0 (the reactions at ecs_0).
@@ -378,11 +378,19 @@ def partner_world(partner):
         from validation.tissue import wash_schedule_fixtures as wfx
 
         raw, groups = example(nodes=BOTH, end=4 / 64)
-        buffer = {"GX": 1.0, "H": 3.0, "G": 1.0, "HX": 3.0}
         return takeover.router_side(
-            wfx.with_wash(with_groups(raw, groups), ["ecs_0"], [(2 / 64, "ecs_0", 0.25, buffer)])
-        )
+            wfx.with_wash(with_groups(raw, groups), ["ecs_0"],
+                          [(2 / 64, "ecs_0", 0.25, node_buffer(raw, "ecs_0"))])
+        )  # fmt: skip
     raise ValueError(f"no partner world {partner!r}")
+
+
+def node_buffer(raw, node):
+    """{species: mM}: every neutral species at a node's own declared composition (a wash-form
+    exchange's buffer that keeps every amount, as the router asks of an inlet)."""
+    (entry,) = [n for n in raw["model"]["extracellular"] if n["id"] == node]
+    neutral = [s["id"] for s in raw["model"]["species"] if s.get("valence", 0) == 0]
+    return {s: entry["initial_amount_fmol"][s] / entry["volume_pL"] for s in neutral}
 
 
 PARTNERS = ("reactions", "turnover", "exchange", "replacement", "compartments", "water",

@@ -118,8 +118,17 @@ def test_n2_n3_n4_meet_their_frozen_scheme_values():
     assert gf.copies_of(spec, p, state, "Q/P", "cell_0") == pytest.approx(
         0.63347534218183401, rel=1e-13, abs=1e-16
     )
-    spec, _, p, state = run(gf.n4(copies=1))
+    spec, _, p, state = run(gf.n4(), on_layout=copies_read_as_one)
     assert abs(gf.copies_of(spec, p, state, "Q/P", "cell_0") - 0.63347534218183401) > 0.1
+
+
+def copies_read_as_one(p):
+    """Plant: every group row's copies, and every carry's count, read as 1 (a declaration that
+    says so is refused at the definition as unbalanced)."""
+    return p._replace(
+        label_group_copies=np.ones_like(p.label_group_copies),
+        label_conversion_count=np.ones_like(p.label_conversion_count),
+    )
 
 
 def transposed_map(p):
@@ -150,7 +159,7 @@ def test_n5_one_way_keeps_the_donors_shares_and_back_does_not_unmix():
     """N5: a driven A-X + B -> A + B-X for half a second, then its reverse. In each phase the
     donor's shares are kept bit for bit (nothing arrives at it), and the receiver's labelled copies
     are its start ones plus the donor's share times what it received, at rounding. Planted, the
-    receiver's share carried in place of the donor's moves the donor's shares."""
+    receiver's share carried in place of the donor's breaks the receiver's identity."""
     raw, groups = gf.n5()
     spec, _, p, half = gf.host_run(gf.with_groups(raw, groups), 64)
     share = np.asarray(half.label_share)
@@ -163,17 +172,29 @@ def test_n5_one_way_keeps_the_donors_shares_and_back_does_not_unmix():
     assert np.asarray(back.label_share)[1, :, 0].tolist() == np.asarray(
         half.label_share
     )[1, :, 0].tolist()  # B-X, the donor in the second phase: its shares kept.
-    _, _, _, planted = gf.host_run(gf.with_groups(raw, groups), 64,
-                                   owner_advance=receivers_share)  # fmt: skip
-    assert np.asarray(planted.label_share)[0, :, 0].tolist() != [0.3, 0.7]
+    with receivers_share():  # The donor keeps its shares by the guard; the receiver does not.
+        spec, _, p, planted = gf.host_run(gf.with_groups(raw, groups), 64)
+    moved = float(planted.amount_increment[ids.index("BX"), 0])
+    assert abs(gf.copies_of(spec, p, planted, "X/BX", "cell_0") - (0.2 + 0.7 * moved)) > 1e-3
 
 
-def receivers_share(owner, start, new, moves, p, report):
-    """Plant: each carry takes its destination's share, not its source's (the kernel's donor and
-    taker read swapped, through the kernel with its pairs transposed and its amounts swapped)."""
-    stages, arrival = report
-    swapped = stages._replace(forward=stages.reverse, reverse=stages.forward)
-    return owner.advance(start, new, moves, transposed_map(p), xp=np, stages=(swapped, arrival))
+class receivers_share:
+    """Plant: each carry takes its receiver's stage share in place of its donor's: the kernel's
+    own source with that one line changed, in place of the kernel while the context lasts."""
+
+    HONEST = "donor = share[src, :, node]"
+
+    def __enter__(self):
+        source = inspect.getsource(ls.advance_conversions)
+        assert source.count(self.HONEST) == 1
+        namespace = dict(vars(ls))
+        exec(source.replace(self.HONEST, "donor = share[dst, :, node]"), namespace)
+        self.honest = ls.advance_conversions
+        ls.advance_conversions = namespace["advance_conversions"]
+        return self
+
+    def __exit__(self, *_):
+        ls.advance_conversions = self.honest
 
 
 def test_n6_the_group_equals_explicit_label_rows():
@@ -195,8 +216,8 @@ def test_n6_the_group_equals_explicit_label_rows():
     k = list(spec_e.model.species_ids).index("HXt")
     explicit_value = float(q.amount_reference[k, 0] + s.amount_increment[k, 0])
     assert group_value == pytest.approx(explicit_value, rel=1e-13, abs=1e-16)
-    spec, _, p, planted = gf.host_run(gf.with_groups(grouped, groups), 128,
-                                      owner_advance=receivers_share)  # fmt: skip
+    with receivers_share():
+        spec, _, p, planted = gf.host_run(gf.with_groups(grouped, groups), 128)
     assert abs(gf.copies_of(spec, p, planted, "X/HX", "cell_0") - explicit_value) > 1e-3
 
 
@@ -204,10 +225,10 @@ def test_n7_the_domain_holds_on_random_networks_from_traces():
     """N7 (a proved bound, D437 Q10): random networks of two to four carriers, some at a trace, at
     and near the reactions' stage edge. Every share stays in [0, 1], each row's labels sum to its
     copies at rounding, and each label's total over the carriers is kept within the rounding
-    class. Planted, an explicit carry at the donor's start shares (one stage, no K1) leaves the
-    domain."""
+    class. Planted, the same stages at ten times the stage condition leave the domain (the
+    scheme's R(z) is negative past z of about 1.6): the proof rests on that condition."""
     rng = np.random.default_rng(58)
-    negatives = 0
+    left = 0
     for trial in range(6):
         spec, p, state, report, start = random_half_step(rng)
         new = sl.advance_groups(start, state, *report, p, xp=np)
@@ -215,8 +236,12 @@ def test_n7_the_domain_holds_on_random_networks_from_traces():
             assert np.all(shares >= 0) and np.all(shares <= 1), trial
             assert np.all(np.abs(shares.sum(axis=1) - 1) <= ls.SHARE_ULPS * EPS), trial
         assert np.all(np.asarray(new.label_closure_relative) <= 64 * EPS), trial
-        negatives += explicit_carry_goes_negative(start, report, p)
-    assert negatives > 0
+        stages, arrival = report  # Planted: the stages at ten times the stage condition.
+        beyond = stages._replace(forward=10.0 * stages.forward, reverse=10.0 * stages.reverse)
+        planted = sl.advance_groups(start, state, beyond, arrival, p, xp=np)
+        shares = np.asarray(planted.label_share)
+        left += int(np.any(shares < 0) or np.any(shares > 1))
+    assert left > 0
 
 
 def random_half_step(rng):
@@ -236,8 +261,12 @@ def random_half_step(rng):
         for k in range(count - 1)
     ]  # fmt: skip
     raw = gf.reactions_world(profile, moieties, reactions)
-    start = {"cell_0": {"unlabelled": 0.5, "tracer": 0.5}}
-    groups = [gf.group("X", "Xg", [gf.carrier(n, 1, start) for n in names])]
+    carriers = []
+    for n in names:  # Each carrier its own shares, so the label moves between them.
+        tracer = float(rng.uniform(0.0, 1.0))
+        start = {"cell_0": {"unlabelled": 1.0 - tracer, "tracer": tracer}}
+        carriers.append(gf.carrier(n, 1, start))
+    groups = [gf.group("X", "Xg", carriers)]
     spec = parse_spec(gf.with_groups(raw, groups))
     model = get_model(spec.model)
     state, p = model.initial_values(spec)
@@ -254,34 +283,12 @@ def random_half_step(rng):
     return spec, p, advanced, (stages, labels[1]), state
 
 
-def explicit_carry_goes_negative(start, report, p):
-    """The plant's domain: one explicit carry of the half-step's whole one-way amounts at the
-    donors' start shares (no stages) gives a negative labelled amount somewhere."""
-    stages, _ = report
-    forward = stages.forward.sum(axis=0) * 1.0
-    reverse = stages.reverse.sum(axis=0) * 1.0
-    first = p.label_rows.shape[0] - p.label_group_copies.shape[0]
-    shares = np.concatenate((start.label_share, start.label_outside_share), axis=2)[first:]
-    held = np.asarray(stages.amounts)[0, first:, :]
-    x = held[:, None, :] * shares
-    src, dst = p.label_conversion_source, p.label_conversion_destination
-    node, count, route = p.label_conversion_node, p.label_conversion_count, p.label_conversion_route
-    for e in range(src.shape[0]):
-        if src[e] < 0 or dst[e] < 0:
-            continue
-        f, r = count[e] * forward[route[e]], count[e] * reverse[route[e]]
-        a, b = shares[src[e], :, node[e]].copy(), shares[dst[e], :, node[e]].copy()
-        x[dst[e], :, node[e]] += f * a - r * b
-        x[src[e], :, node[e]] -= f * a - r * b
-    return int(np.any(x < -1e-12))
-
-
 def test_n9_both_legal_tables_follow_their_own_maps():
-    """N9: P + Q <-> R + S, two carriers a side, so two legal maps, each declared. With P to R, P's
-    label reaches R and never S; with P to S, the reverse; each at rounding of the scheme's closed
+    """N9: P + Q <-> R + U, two carriers a side, so two legal maps, each declared. With P to R, P's
+    label reaches R and never U; with P to U, the reverse; each at rounding of the scheme's closed
     form for one pair, (1 - R(z)^S)/2 (§6.3)."""
     expected = gf.scheme_pair(1.0, 1.0, 1.0, gf.H, 128)
-    for table, target, other in (("PR", "R", "S"), ("PS", "S", "R")):
+    for table, target, other in (("PR", "R", "U"), ("PU", "U", "R")):
         spec, _, p, state = run(gf.n9(table))
         assert gf.copies_of(spec, p, state, f"Z/{target}", "cell_0") == pytest.approx(
             expected, rel=1e-13, abs=1e-16
@@ -326,6 +333,7 @@ def test_the_physics_is_the_unlabelled_runs_bit_for_bit():
     plain_raw = gf.with_groups(raw, groups)
     plain_raw["model"]["operators"] = [o for o in plain_raw["model"]["operators"]
                                        if o["law"] != gf.LAW]  # fmt: skip
+    plain_raw["experiment"].pop("label_arrivals")
     spec = parse_spec(plain_raw)
     model = get_model(spec.model)
     state, p = model.initial_values(spec)
@@ -386,10 +394,7 @@ def test_n8_a_row_given_twice_in_the_routers_report_dilutes_each_alike():
         raw, groups,
         species=[("GX", ["base", "tracer"], {"ecs_0": {"base": 0.75, "tracer": 0.25}})],
     )  # fmt: skip
-    ids = [s["id"] for s in labelled["model"]["species"]]
-    buffer = {name: node["initial_amount_fmol"][name] / node["volume_pL"]
-              for node in labelled["model"]["extracellular"] if node["id"] == "ecs_0"
-              for name in ids if name in ("GX", "H", "G", "HX")}  # fmt: skip
+    buffer = gf.node_buffer(raw, "ecs_0")
     washed = wfx.with_wash(labelled, ["ecs_0"], [(0.5, "ecs_0", 0.25, buffer)])
     routed = takeover.router_side(washed)
     spec = parse_spec(routed)
@@ -414,7 +419,7 @@ def test_n8_a_row_given_twice_in_the_routers_report_dilutes_each_alike():
     skipped = report._replace(removed=np.where(second, 0.0, report.removed))
     planted = model.label_owner.advance_event(state, new, skipped, control, p, kind="exchanged",
                                               xp=np)  # fmt: skip
-    assert np.asarray(planted.label_outside_share)[names.index("X/GX"), 1, k] > 0.2
+    assert abs(np.asarray(planted.label_outside_share)[names.index("X/GX"), 1, k] - 0.1875) > 1e-3
 
 
 # ------------------------------------------------------------------ refusals by name (§8)
@@ -521,7 +526,7 @@ def test_two_legal_maps_need_a_declaration_and_a_wrong_one_is_refused():
     with pytest.raises(ConfigError, match="moves 2 copies at P"):
         parse_spec(gf.with_groups(raw, groups))
     raw, groups = gf.n9("PR")
-    groups[0]["conversions"][0]["pairs"] = [["R", "P", 1], ["Q", "S", 1]]
+    groups[0]["conversions"][0]["pairs"] = [["R", "P", 1], ["Q", "U", 1]]
     with pytest.raises(ConfigError, match="which it does not take from and make on"):
         parse_spec(gf.with_groups(raw, groups))
     raw = gf.reactions_world(
@@ -573,26 +578,26 @@ def test_beside_groups_only_the_partners_are_admitted_and_the_rest_refused_by_na
 
 
 @pytest.mark.parametrize("partner", gf.PARTNERS)
-def test_each_partner_beside_groups_parses_binds_and_steps(partner):
-    """Each admitted partner beside groups, with its check (D327, D437): the composition parses,
-    binds and takes four valid host steps of the composite (split_step, NumPy), every group row's
-    shares stay a partition in [0, 1], and every report closes at rounding (the closure
-    diagnostic). Their worlds are group_fixtures.partner_world's: turnover making a carrier, the
-    exchange exporting one, a replaced cell, the compartment, water's swelling cell, the coupling's
-    two versions (the second routed onto the reaction's multiplier), and the router's exchange (N8
-    above)."""
+def test_each_partner_beside_groups_parses_and_binds_its_map(partner):
+    """Each admitted partner beside groups (D327, D437): the composition parses and binds, its group
+    rows follow the species' own on the labelled axis, each carrying its carrier's species row,
+    and the map is bound, every carry on a reactions route at an active node. Their host steps,
+    four valid steps of the composite each with the host's checks on its rows, are the D327
+    probe's (validation/labels/d327_groups.py), and the router's report is N8's row above."""
     spec = parse_spec(gf.partner_world(partner))
     model = get_model(spec.model)
     state, p = model.initial_values(spec)
-    dt = spec.execution.dt
-    for k in range(4):
-        control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in cs.control_values(spec, [k * dt])))
-        state, ok = model.split_step(state, dt, control, p, xp=np)
-        assert bool(ok), (partner, k)
-    for shares in (np.asarray(state.label_share), np.asarray(state.label_outside_share)):
-        assert np.all(shares >= 0) and np.all(shares <= 1), partner
-        assert np.all(np.abs(shares.sum(axis=1) - 1) <= ls.SHARE_ULPS * EPS), partner
-    assert np.all(np.asarray(state.label_closure_relative) <= 64 * EPS), partner
+    (owner,) = [d for o, d, _ in cs.entries(spec) if o.LABEL_OWNER]
+    rows = sl.labelled_rows(sl.derived(spec, owner)[0])
+    ids = list(spec.model.species_ids)
+    assert [ids[k] for k in np.asarray(p.label_rows)] == [r.species for r in rows]
+    groups = [r for r in rows if r.group is not None]
+    assert np.asarray(p.label_group_copies).tolist() == [float(r.copies) for r in groups]
+    entries = np.asarray(p.label_conversion_route).shape[0]
+    assert entries > 0 and np.all(np.asarray(p.label_conversion_count) > 0)
+    nodes = np.concatenate((np.asarray(p.active), np.asarray(p.outside_active)))
+    assert np.all(nodes[np.asarray(p.label_conversion_node)])
+    assert np.asarray(state.label_share).shape[0] == len(rows)
 
 
 @pytest.mark.parametrize("option", ["energy_check", "projective", "fine_windows", "batch"])

@@ -11,8 +11,7 @@ declare). crossrev's sets and G1's worlds hold no label world, so the gates' own
 
 FR-58's L1 (groups; /mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md §6.1) adds no state leaf
 and six layout leaves, zero-size without groups (species_labels.GROUP_LAYOUT_FIELDS), named with
---new-layout and checked zero-size. Its stage-1 world is the labels test's, widened with FR-58's
-four species and exchange, through the builder's variant with no groups, so the base parses it.
+--new-layout and checked zero-size; no world here declares groups, which the base refuses.
 
 Its first use is liquid routing's first probe (FR-57; the build plan's §5.1 step 2,
 /mnt/workspaces/Cells/liquid-routing-plan-20261127/PLAN.md): the contract's half-step report kind
@@ -53,8 +52,7 @@ def _fr42():
     from tests.unit import test_neutral_arrival_labels as nal
 
     return {
-        # Without FR-58's groups, which the base refuses: the head's world, its groups dropped.
-        "fr42_stage1_reporters": lambda: nal.labelled(nal.world(), groups=False),
+        "fr42_stage1_reporters": lambda: nal.labelled(nal.world()),
         "fr42_replaced": nal.replaced_world,
         "fr42_replaced_then_washed": lambda: nal.replaced_and_washed(False),
         "fr42_washed_then_replaced": lambda: nal.replaced_and_washed(True),
