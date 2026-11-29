@@ -701,3 +701,338 @@ composition.
 - Evans and Rawicz 1990;
 - Manning and Kay 2023;
 - Rawicz et al. 2000 in full, which is **wanted** for §3.6.
+
+## Amendment 1 (29 November 2026)
+
+**Why.** The code-blind references found 22 gaps (G1–G22) and structural findings (F2, F3, F5, F6)
+in this sheet as tagged, and the builder raised two items (B1, B2).
+
+**How it reads.**
+- This amendment resolves each item. It states requirements and the rules that fix values. It writes
+  no value that a reference computes.
+- Where there was a choice, it takes the strict side.
+- It overrides any earlier line of the sheet that it contradicts. Everything else stands.
+- The table gives each item's ruling, its reason, and whether an acceptance may depend on it.
+  §A1.1–§A1.7 give the rulings that need more than a line.
+
+| Item | Ruling | Reason | Acceptance may depend on it |
+| --- | --- | --- | --- |
+| G1 | A1's population is N = 1,536 vesicles: 48 independent runs of R1-swell, each a population of 32 identical founders, pooled (§A1.1) | The clock bound tightens as a population's slots grow, so no population exceeds 32 slots. N is set by the plants' power at FR-60's levels, computed from the reference alone before any run; whole runs are added if a plant falls short | Yes |
+| G2 | A1's checkpoints are the 19 opening quantiles (§A1.1). The 1 s observation grid is not used for A1 | F5: that grid holds one informative point | Yes |
+| G3 | FR-60's levels, per checkpoint: pass band at 10⁻⁵, fail band at 10⁻⁹. No widening for the number of checkpoints (§A1.1) | The plan fixed FR-60's levels. Not widening is the strict side of multiplicity | Yes |
+| G4 | A1's plants P1–P3 and A2's plants Q1–Q6 (§A1.1, §A1.2) | An acceptance needs a plant that shows each check can fail (D430) | Yes |
+| G5 | Landing 1 records every threshold drawn, opened or not, with its fate and time (§A1.4) | The per-vesicle check and the quantile counts need them | Yes |
+| G6 | A2's comparison rule (§A1.2) | The sheet lacked one | Yes |
+| G7 | The engine's settings, the clock bound, the decade check, ties and the closure (§A1.3) | The bands are valid only where the engine's error moves no count | Yes |
+| G8 | W = Σ_i k_i·n_i, the footprint in quanta, real in (d). A_ref = q·W/2. R1's lipid count is N_lipid = round(8π·R_nom²/q), with R_nom = 10⁻⁵ m and one quantum per lipid, so A_ref = q·N_lipid/2 is not exactly 4π·R_nom² (§A1.5) | The world's founder counts are integers at parse, whichever representation runs | Yes |
+| G9 | Founder counts are integers: each is round() (to the nearest, half to even) of its expression in §A1.5, as the engine declares it. In (d) the state is real from then on | Forced by the world's parser, not chosen. The reference recomputes at these integers | Yes |
+| G10 | Derived inputs are defined by formula, not by their printed roundings (§A1.5) | So both sides use the same inputs | Yes |
+| G11 | ρ in Re is the leaking liquid's density, the lumen's (§A1.5) | It is larger than water's, so Re is larger and the domain stop is stricter | Only through the domain stop. An acceptance run that stops fails |
+| G12 | R1-closure is withdrawn from version 1 (§A1.6) | An under-declared world cannot be accepted | No: §11.2 item 6 stays a development check |
+| G13 | At an opening, σ is the closed state's at the located crossing H = E, with r = 0: the hazard's σ. It sets r_c, δr and ΔF_open. After the start, σ is the state's, with A_proj less πr_0² | The pair and the start are defined at the instant of opening | Yes |
+| G14 | R1 declares `multinomial`, so c = 0 (§11.3's tokens). With one membrane species and no membrane step, the membrane's term is constant and cancels from every booking | Stated already, now pointed to | No |
+| G15 | The release booking at a rupture or a σ_max lysis (§A1.7) | It was the existing release in name only | Yes, in A1's books (the engine's own check), and in A2 if a release occurs |
+| G16 | S is the sinks' total (OL6 §2.1). No sink acts in R1's worlds, so S = 0 there. The bath's water is no work column: N_A·c_ext·V is inside F_lumen, so J_w books heat only. W is the held places' reservoir work, continuous and at events. F_cont(t) − F_cont(0) = W(t) − Q(t) − S(t), where Q is the continuous heat plus every event's booking | Each term named | Yes |
+| G17 | R1-limit changes only K (× 10⁵), the sucrose bath (200.84 mM) and the pore law (absent). Every other place and value of R1 stays, glucose included | The fewest unstated changes | Yes, for R1-limit |
+| G18 | §11.3's quasi-static estimate is illustrative. It assumed E = ln 2, the median threshold, and an instant burst to α = 0 | It is not a law | No |
+| G19 | Observation times are 0, 1, 2, … s, up to and including the horizon. The start row is written | As OL6's rows: the start, each observation, each event, the end | Yes |
+| G20 | Extrema are refined, not taken at accepted steps (§A1.4) | A time band means nothing at step resolution | Yes |
+| G21 | Each episode records V and every vesicle place's count at its opening and at its end. Rows carry the full state (§A1.4) | Recorded, not derived | Yes |
+| G22 | The pending threshold is recorded (§A1.4) | A reference needs every E drawn | Yes |
+| F2 | The reseal is the first strict downward crossing of r_min after the pore has been above it (§A1.6) | The start r_0 may lie below r_min | Yes |
+| F3 | R1-episode's horizon is extended to 300 s, about twelve swelling relaxation times. Every episode that begins before it is judged (§A1.2) | The strict side judges more episodes | Yes |
+| F5 | As G2 and G5 | — | Yes |
+| F6 | q_settle's closed form is an A2 check (§A1.2) | It is exact, and derived from §5.3 | Yes |
+| B1 | The founder's reduced volume v_0 = V_0/V_sph(A_ref) is declared by `permeating_lumen@1`, as `founder_reduced_volume`, with its provenance, and V_0 = v_0·A_ref^(3/2)/(6√π). R1 declares v_0 = 1, so α_0 = 0 to rounding, and R_0 := (A_ref/(4π))^(1/2), not R_nom | A founder just spherical at zero tension | Yes |
+| B2 | Σ_s c_s,in ≤ 0.25 M is refused at parse on the founder, by name. At run time its upward crossing stops the run `outside_domain`, as Re > Re_max and α > α_max do | A domain bound is checked where the state can cross it | An acceptance run that stops fails |
+| B3 | R1 carries the scaffolding the engine requires of every world: a step (a decoupled pool pair X ⇌ Y), a pool place for the lipid (held at the trace), and c_ext at least the pool's declared solutes. All three are part of R1, and they leave its physics unchanged (§A1.5) | The engine's parse rules: a world declares a step; a lysis returns its lipids to a pool place; c_ext covers the pool's solutes (§0.2c rule 6) | Yes: c_ext includes the pair |
+
+**One more requirement, not among the gaps.** R1's founder counts exceed the world parser's
+founder bound of 2³¹ − 1.
+- Under `lumen_volume: permeating`, whose worlds run only in (d), a founder count may be any
+  integer up to 2⁵³, which is exact in binary64. This covers single lineages and populations
+  alike.
+- Every other world keeps 2³¹ − 1, with its refusal unchanged.
+- Acceptance: yes. R1 cannot be declared without it.
+
+### A1.1 A1, landing 1: the opening statistics under a changing tension (G1–G4, F5)
+
+**The world and the seeds.**
+- **The world** is R1-swell: R1 with the pore law, where an opening is Phase A's rupture. It runs
+  as independent populations of 32 identical founders under `cells.population.shared_pool@1`, with
+  every bath place held. There are 48 runs, so N = 1,536.
+- **The slot count** is at most 32, since the clock bound (§A1.3) tightens as a population's slots
+  grow.
+  - It is fixed before any honest run, from development runs on seeds disjoint from the
+    acceptance's.
+  - If those runs show the bound near its limit, the slot count is lowered and the run count
+    raised, to keep N.
+  - A run that the bound refuses in the honest set fails A1.
+- **The pooling rule.** Each checkpoint's count is the sum over the runs. Independent runs give
+  independent Bin(n_run, q) counts under the law, so the pooled count is Bin(N, q) exactly.
+- **Each run's seed and slot count** are fixed in the acceptance's spec before any run. The seeds
+  are disjoint from every spent seed.
+
+**The checkpoints.** t_q, where 1 − exp(−H_ref(t_q)) = q, for q = 0.05, 0.10, …, 0.95.
+- They come from the reference's H_ref alone.
+- They are fixed in the acceptance's spec before any engine run.
+
+**The statistic.** The number of vesicles opened by t_q, cumulative. Under the law it is
+Bin(N, q) exactly:
+- σ(t) is the same for every vesicle until its own opening;
+- each threshold is an independent unit exponential;
+- a release goes to held places and reaches no other vesicle.
+
+**The bands.** FR-60's shape: each checkpoint's band is the largest central one with at most half
+its level in either tail.
+- **Pass:** every count lies in its pass band, at the level 10⁻⁵ per checkpoint. The family-wise
+  false-failure level is then at most 19 × 10⁻⁵. Its exact value, from a dynamic program over the
+  multinomial increments, is computed in the spec before any run.
+- **A plant must land outside the fail band,** at the level 10⁻⁹ per checkpoint, at one checkpoint
+  or more. Its escape probability must be at most 10⁻⁶, computed from the reference alone before
+  any run.
+
+**The plants** (G4), each in the engine only, through a scoped registry or a planted layout:
+- **P1:** ν_A × 1.5. Caught by the counts and by the per-vesicle check: it moves every opening far
+  beyond δt_H.
+- **P2:** K × 1.2. Caught by the counts and by the per-vesicle check: σ(t), and so every opening,
+  moves.
+- **P3:** the threshold taken as 1 − u in place of −ln u. Caught by the counts only. The per-vesicle
+  check reads the engine's own recorded E, so a wrong transform from u to E is invisible to it.
+
+**The counts do not depend on the clock.** A D309-sized error in H moves an opening probability by
+at most 2 × 10⁻³·max(H·e^(−H)) = 7.4 × 10⁻⁴ (derived), far less than a band's half-width at
+N = 1,536. So the counts are A1's statistical test.
+
+**The per-vesicle check tests the engine's declared clock accuracy, D309's, and no tighter one**
+(rtol does not control H). Each vesicle's recorded opening time t_open is compared with the
+reference's t_ref(E) for its recorded threshold E (§A1.4):
+
+    |t_open − t_ref(E)| ≤ δt_H + e_t,   δt_H = (2 × 10⁻³·E + 10⁻¹⁰·N_acc)/k_ref
+
+- **The numerator** is D309's per-step bound on H, |U^H| ≤ 10⁻¹⁰ + 2 × 10⁻³·|ΔH|, summed over the
+  accepted steps to the opening, where H = E. N_acc is the number of those steps. Where the
+  per-opening count is not recorded, the run's total is used, an upper bound.
+- **k_ref** is dH/dt = k_v at t_ref(E), from the reference.
+- **e_t** is the reference's own event-time error.
+
+**The swelling.** One founder's V, σ and H at the observation times are compared with the reference
+under §A1.2's band form.
+
+### A1.2 A2, landing 2: the relaxation after an opening (G4, G6, F3, F6)
+
+**The world.** R1-episode, as 128 single-lineage runs. Their seeds are fixed in the spec before any
+run.
+
+**The horizon** (F3) is 300 s, with observations every 1 s.
+- It is about twelve τ_sw, where τ_sw = 1/λ is R1's founder's swelling relaxation time about
+  α = 0: λ = (2L_p/R_0)·(1.5·c_in·R_gas·T + 2K/R_0), with c_in the founder's lumen concentration
+  in mol/m³ (derived by linearising §2–§4; τ_sw ≈ 25 s in R1).
+- **Reason:** the drive left after each burst shrinks, so the late intervals grow toward the
+  relaxation scale.
+- **What is judged.** Every episode that begins before the horizon: whole if it ends before it,
+  and up to it otherwise. The number of episodes is not a criterion.
+- **Near the horizon.** Comparison stops at T_h − δt*(T_h).
+  - An opening that either side places within its own δt_H + e_t of the horizon is not compared,
+    and neither is anything after it.
+  - An event either side places after the stop is not compared, and neither is any threshold it
+    would re-arm.
+
+**The inputs.** The engine's recorded thresholds E_c, every one, the pending one included (§A1.4).
+
+**The comparison** (G6):
+- **Event times.**
+  - An opening is a clock crossing, so it takes §A1.1's per-vesicle band, δt_H + e_t.
+  - A state event (the refined peak, a reseal, a rupture, a σ_max lysis, a domain stop) is compared
+    in time since its episode's opening, within δt* = 10·(rtol·max(1 s, |t|) + e_t). Here e_t is the
+    reference's own event-time error from its rtol ladder.
+  - Absolute times after an opening inherit its δt_H.
+- **Within an episode,** quantities are compared at registered times τ after each side's own
+  opening: r, V, each count, ∫J_w, ∫Q, the leaked counts by channel and the heat by channel. Each
+  agrees within 10·(rtol·|y_ref| + atol_y) + e_y.
+  - atol_y = rtol × the quantity's scale: V_0 for V, r_min for r, the founder's count for a count,
+    and max(1, |q_open|) k_BT for a heat;
+  - e_y is the reference's own error.
+- **Between episodes,** at absolute times, the band adds |dy/dt|·(δt_H + δt*), with δt_H that of
+  the last opening.
+- **The refined extrema** (§A1.4) take the same bands.
+- **q_settle against its closed form** (F6): q_settle = 1 − ln(A_ref·n_s) − K·π²·r_0⁴/(2·A_ref·k_B·T),
+  at the recorded σ_open, r_0, A_ref and n_s. It holds within 64ε × the sum of its terms'
+  magnitudes. It follows from §5.3 with r_0 = r_c + δr.
+- **The books:**
+  - every run's closure holds to OL6 §2.2's tolerance;
+  - each channel's margin is ≥ −64ε·|term|;
+  - the volume and species identities hold to rounding.
+- **The re-armed draws.** FR-60's bands, at §A1.1's levels:
+  - for each counter c ≥ 1, the counts of u_c = exp(−E_c) below 0.1, 0.5 and 0.9, each
+    Bin(N_c, q);
+  - the count of runs with u_1 < u_0, which is Bin(N, ½).
+
+**The plants,** each in the engine only:
+- **Q1:** C = 0;
+- **Q2:** the leak-out off;
+- **Q3:** the pore's diffusion off;
+- **Q4:** the reseal located at its step's end, which must fail its event-time band;
+- **Q5:** a reused draw (u_1 = u_0), which must fail the u_1 < u_0 band;
+- **Q6:** δr × 10, which must fail the in-episode bands. Its departure, about τ_esc·ln 10 (§5.3),
+  lies far outside δt*, so it checks that the engine's start is the declared one.
+
+Which check catches each: Q1–Q3 the in-episode bands; Q6 those and the state events' δt*; Q4 the
+state events' δt*; Q5 the u_1 < u_0 band.
+
+**Each plant's power is shown before the honest comparison is evaluated:**
+- for a change of law (Q1–Q3, Q6), from the reference with the plant applied;
+- for a change of procedure (Q4, Q5), from the plant run's own records.
+
+A plant that cannot leave its band is replaced, before the honest comparison, by a stronger one of
+the same kind, and the replacement is recorded.
+
+**A2 fails** on any run that stops `stalled`, `step_limit` or `outside_domain`, or that is refused
+for a tie.
+
+### A1.3 The engine's settings for the acceptances (G7)
+
+- **`execution.representation`:**
+  - the integrator is `cells.solver.rosenbrock_rodas4_dense@1`, starting at rtol = 10⁻¹⁰, with
+    atol_count = 10⁷·rtol at every setting (10⁻³ at that rtol) and step_limit = 10⁷;
+  - the envelope's min_count is 98 (D368).
+  - **Numerical reasons:** rtol × R1's smallest founder count stays far above atol_count at every
+    setting, so the relative error governs. A run that reaches step_limit fails.
+- **The clock.** D309's bound, |U^H| ≤ 10⁻¹⁰ + 2 × 10⁻³·|ΔH| per accepted step, is unchanged. H
+  takes no part in step selection, so R1-swell, whose hazard rises fast near the opening, may break
+  it at rtol = 10⁻¹⁰.
+  - The builder probes this first.
+  - If the bound refuses, rtol is tightened as far as the engine's floor, 10⁻¹³. The setting used is
+    recorded.
+  - If 10⁻¹³ still refuses, or if an H error moves a count in the decade check, that is an engine
+    gap. It is reported, not worked around.
+  - **H stays out of step selection,** as OL6's S3 designed it. That keeps OL6's property that a pore
+    world takes exactly its pore-free twin's steps.
+  - The per-vesicle band is the engine's declared accuracy (D309), so version 1 needs no engine
+    change.
+  - **A named follow-up, not in version 1:** a tighter clock, by H in step selection or by a step
+    cap from the hazard's rise time. It would be a separate engine change, and it would give up the
+    twin property.
+- **The decade check.** Each acceptance's runs are repeated a decade from the setting used, with
+  atol_count scaled the same way.
+  - The repeat is at a tenth of the setting where that lies inside the engine's range [10⁻¹³, 10⁻³],
+    and at ten times it otherwise, if the clock bound admits that.
+  - A1's 19 counts must be identical.
+  - A2's quantities must stay within their bands at the setting used.
+  - A verdict that moves with the tolerance fails.
+  - If neither repeat is admitted, the record says so. The per-vesicle check (§A1.1) and A2's bands
+    against the reference then stand alone, since they bound the engine's error directly.
+- **Ties.** A refusal under `same_instant` (4 ulps) fails the acceptance. Among distinct thresholds a
+  tie at that width is negligible, so a tie means duplicated draws.
+- **The closure** holds to OL6 §2.2's tolerance in every run, and moieties to 10⁻¹².
+
+### A1.4 Records (G5, G20, G21, G22)
+
+**Landing 1,** in pore worlds under `permeating` only, so OL6's pore worlds keep their records:
+- **one entry per threshold drawn,** opened or not, in draw order. Each carries its key, counter, E,
+  the time drawn, and its fate with its time and its clock H:
+  - `opened` at the opening, which is the rupture;
+  - `lysed` at σ_max;
+  - `split` at a shear;
+  - `alive` at the run's end, whose E is the pending threshold.
+- The build's `statistics.pores.vesicles` is this record.
+- Each rupture's event keeps Phase A's and OL6's fields.
+
+**Landing 2,** in episode worlds:
+- **the same per-threshold entries,** one per counter c, with each fate's time, including every
+  pending threshold at the horizon (G22);
+- **each episode's record** adds V and every vesicle place's count at its opening and at its end
+  (G21), besides §10's fields;
+- **refined extrema** (G20): the peak radius and its time, the largest Re and the largest r/R.
+  - Each is located as the root of its time derivative on the dense output, by OL6 §3.2's crossing
+    method: bracketing at the 10 points, the Illinois method, and the re-step.
+  - Each is recorded, and none stops or restarts the integration.
+  - An extremum at an episode's start or end is recorded there.
+- **Rows** carry the full state: every count, V, r (null when closed), H and the counter.
+
+### A1.5 Inputs defined exactly (G10, G11; with G8, G9 and B1)
+
+**R1's declared integers and c_ext, exactly as the engine declares them** (G8, G9, B1, B3). Each
+is computed in binary64 in the order written, and the reference recomputes at the same integers:
+- **The lipids:** N_lipid = round(8·π·R_nom²/q), with R_nom = 10⁻⁵ m and q = 0.683 × 10⁻¹⁸ m².
+  Then A_ref = q·N_lipid/2.
+- **The volume:** V_0 = v_0·A_ref^(3/2)/(6·√π) in m³, with v_0 = 1, and V_0,L = 10³·V_0 in litres.
+- **The lumen:** each count is round(c × 10⁻³ × V_0,L × N_A), with c in mM: sucrose 200 and glucose 1.
+- **The scaffold.** A decoupled pool pair X ⇌ Y by `cells.reaction.stochastic_mass_action@1`, with
+  forward rate 1 s⁻¹ and μ° = 0 for both. X and Y are finite pool places of 1,000 molecules each, in
+  a pool of volume V_pool = 10⁻⁶ L.
+- **The lipid's pool place** is held at the trace, 10⁻⁶ mM, with μ° = 0.
+- **c_ext** (mM) is the sum, in the pool's place order, of its declared solutes' concentrations:
+  - the lipid's trace (10⁻⁶ mM);
+  - the sucrose bath (151 mM);
+  - the glucose trace (10⁻⁶ mM);
+  - then each of the pair's two places, at 1,000/(N_A·V_pool) × 10³ mM.
+
+  So c_ext equals the pool's declared solutes, which is §0.2c rule 6 at its limit.
+- **Why R1's physics is unchanged.** The pair touches no vesicle place, and it sits at equilibrium
+  (equal counts and equal μ°), so its net flux and its heat are zero at all times. It enters only
+  c_ext, where its share is below 10⁻¹³ (derived). Its counts exceed the envelope's 98. The lipid's
+  pool place enters only the release (§A1.7).
+
+**The derived inputs** are computed in binary64, in the order written, and the world file declares
+each value with its formula as provenance. §11.3's printed values are roundings, for reading only.
+- v_w = M_w/ρ_w, with M_w = 18.0153 × 10⁻³ kg/mol and ρ_w = 997.0476 kg/m³ (NIST Chemistry
+  WebBook, water at 298.15 K and 0.101325 MPa);
+- L_p = P_f·v_w/(R_gas·T), with P_f = 3.5 × 10⁻⁵ m/s and T = 298.15 K;
+- σ_β = πΓ²/(k_B·T);
+- ν_A = (2 s⁻¹)/[A_ref·σ_*^(1/2)·T^(−3/2)·exp(−E_A/(R_gas·T))·exp(−σ_β/σ_*)], with σ_* = 3.5 ×
+  10⁻³ N/m and A_ref the founder's.
+
+**Every other input** (K, Γ, E_A, η₂₉₈, C, h_m, D_s, η_s, the concentrations, r_min and the
+traces) is exactly its printed value.
+
+**ρ in Re** (G11) is the lumen liquid's density. For R1 that is 1024 kg/m³, derived by linear
+interpolation in mass fraction between Nain et al. 2013's densities at 298.15 K (1017.19 kg/m³ at
+w = 0.05 and 1037.45 kg/m³ at w = 0.10), at the lumen's sucrose mass fraction.
+
+**The acceptance's first check.** Before any comparison, it requires:
+- the recorded founder counts equal to these rules' integers;
+- v_0 and every derived input within 4 ulps of the rules' values.
+
+### A1.6 The reseal (F2), and R1-closure (G12)
+
+**The reseal.**
+- The guard r − r_min, with direction down, is armed by the pore's upward crossing of r_min. It is
+  armed at the start if r_0 ≥ r_min.
+- The reseal is the first strict downward crossing after arming. The upward crossing is not an
+  event.
+- r_0 < r_min whenever Γ/σ_open + δr < r_min (derived).
+- An episode whose pore turns back below r_0 before arming stops the run `outside_domain`. The
+  start's rule assumes the pore grows past r_min. At the start σ·r_0 − Γ = σ·δr > 0 (derived), so no
+  acceptance world is expected to reach this stop, and none may.
+
+**R1-closure is withdrawn.**
+- The closed forms' stages are asymptotic inside R1-episode. A world built for them would need a
+  declared initial pore, which no other consumer needs yet.
+- §11.2 item 6's slow- and fast-closure forms stay as development checks for the builder and the
+  reference, never acceptance criteria.
+- F6's exact closed form for q_settle is an A2 check instead.
+
+### A1.7 The release at a rupture or a σ_max lysis (G15)
+
+**One event booking:**
+- each of the vesicle's membrane and lumen molecules goes to its species' pool place (each has one:
+  Phase A's parse rule);
+- a held place takes them back, with reservoir work w_r = −Σ_s μ_held,s·m_s, where μ_held,s = μ°_s +
+  ln(c_s,out/c0) and m_s is the amount taken back;
+- a finite place adds them;
+- the vesicle's V and r are dropped, and its closure cost is released.
+
+**The heat** is q = −(F_cont(after) − F_cont(before)) + w_r.
+- F_cont(before) is at the vesicle's state at the event: the open state at r_term for a rupture
+  (its edge energy included), and the closed state for a σ_max lysis.
+- F_cont(after) holds no term of that vesicle: no F_lumen, F_el, edge or C_close.
+- A landing-1 rupture keeps OL6's two-part booking, whose ΔF_open cancels.
+
+**R1's lipid** declares its pool place held at the trace 10⁻⁹ M (10⁻⁶ mM), with μ° = 0. Numerical reason: it
+enters no rate and only the release's w_r, and the booking closes for any value.
+
+**What an acceptance reads of it:**
+- A1's runs end each vesicle with a release, and their books close by the engine's own check
+  (§A1.3).
+- A2 compares a release's time and booking if one occurs.
