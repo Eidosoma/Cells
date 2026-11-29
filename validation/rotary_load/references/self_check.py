@@ -1,0 +1,561 @@
+"""The references' self-check: CRITERIA.md 4's C0, as this author reads it, on the files in <out>, plus an
+independent recomputation of arms 3, 5 and 6 (a plain bisection, not the writer's Newton) and arm 4's identities on
+the published strings. It imports none of the writer's modules: every formula is written again here.
+
+  python self_check.py --out <dir>
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+from decimal import Decimal as D, getcontext, localcontext
+from fractions import Fraction
+
+getcontext().prec = 60
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPEC_INPUTS = os.path.join(HERE, "..", "spec", "inputs.json")
+TOP = ["kind", "arm", "inputs_sha256", "constants", "worlds", "cases", "register", "plants", "plants_reported",
+       "planted_series", "checks", "reported", "provenance"]
+LIT = {"N_A": "6.02214076e23", "k_B": "1.380649e-23", "e": "1.602176634e-19", "n_f": "602214076"}
+NA, KB, QE, NF = D(LIT["N_A"]), D(LIT["k_B"]), D(LIT["e"]), D(LIT["n_f"])
+U = D(2) ** -53
+ACC = {"theta", "drag_heat", "external_work", "population_work", "kinetic_heat", "forward", "reverse"}
+PROBLEMS = []
+
+
+def bad(msg):
+    PROBLEMS.append(msg)
+
+
+def no_dupes(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)):
+        bad("duplicate key in %s" % keys)
+    return dict(pairs)
+
+
+def PI():
+    with localcontext() as c:
+        c.prec = 80
+        # Machin
+        def at(x):
+            x = D(x); x2 = x * x; t = 1 / x; s = t; k = 1; sg = -1
+            while True:
+                t /= x2
+                d = t / (2 * k + 1)
+                if d < D(10) ** -75:
+                    return s
+                s += sg * d; sg = -sg; k += 1
+        return 4 * (4 * at(5) - at(239))
+
+
+PI_ = PI()
+
+
+def d(x):
+    return D(x)
+
+
+def segs_of(block):
+    times = sorted({Fraction(t) for t, _ in block["torque_pN_nm"]} | {Fraction(t) for t, _ in block["lock"]})
+    end = Fraction(block["end_s"])
+    out = []
+    for i, t0 in enumerate(times):
+        t1 = times[i + 1] if i + 1 < len(times) else end
+        tau = [v for t, v in block["torque_pN_nm"] if Fraction(t) <= t0][-1]
+        lk = [v for t, v in block["lock"] if Fraction(t) <= t0][-1]
+        out.append((t0, t1, tau, lk))
+    return out
+
+
+def seg_at(segs, t):
+    for k, (t0, t1, _, _) in enumerate(segs):
+        if t0 <= t and (t < t1 or (k == len(segs) - 1 and t <= t1)):
+            return k
+    raise ValueError(t)
+
+
+def gamma_of(rot):
+    v = d(rot["drag"]["value"])
+    return v if rot["drag"]["per"] == "rad_per_s" else v / (2 * PI_)
+
+
+# ----------------------------------------------------------------------------- SPEC.md 4's classes, again
+
+def expected_class(arm, block, y, t):
+    t = Fraction(t)
+    segs = segs_of(block)
+    gamma = gamma_of(block["rotor"])
+    if t == 0 and y in ACC:
+        return "E"
+    if y == "external_work":
+        nz = [Fraction(tt) for tt, v in block["torque_pN_nm"] if v != 0]
+        if not nz or t <= nz[0]:
+            return "E"
+    if y == "drag_heat" and gamma == 0:
+        return "E"
+    if y == "omega":
+        k = seg_at(segs, t)
+        _, _, tau, lk = segs[k]
+        if lk == 1 or (not block["rotor"]["turned"] and tau == 0):
+            return "E"
+    if arm == 4:
+        if t == 0:
+            return "R"
+        return "S"
+    return "R"
+
+
+# ----------------------------------------------------------------------------- a plain bisection root
+
+def bisect_root(bp, bm, w0, r, lam, digits=55):
+    jf = bp * (-lam * w0).exp() - bm * ((1 - lam) * w0).exp()
+    if r == 0 or jf == 0:
+        return jf
+    lo, hi = (D(0), jf) if jf > 0 else (jf, D(0))
+    width = abs(jf) * D(10) ** -digits
+    while hi - lo > width:
+        mid = (lo + hi) / 2
+        u = w0 + r * mid
+        f = mid - bp * (-lam * u).exp() + bm * ((1 - lam) * u).exp()
+        if f > 0:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+
+def held_params(block):
+    T = d(block["temperature_K"])
+    kBT = KB * T * D(10) ** 21
+    rot = block["rotor"]
+    p = {"kBT": kBT, "RT": kBT * D("1e-9") * NF, "Nr": d(rot["count"]), "gamma": gamma_of(rot),
+         "turned": rot["turned"]}
+    if rot["turned"]:
+        ion, pop = block["ion"], block["population"]
+        cP, cN = d(ion["start_mM"]["P"]), d(ion["start_mM"]["N"])
+        p.update({"x": (cN / cP).ln(), "lam": d(pop["load_share"]), "Theta": 2 * PI_ / d(pop["steps_per_turn"]),
+                  "kappa": d(pop["capacity_fmol_s"])})
+        p["bp"] = p["kappa"] * cP * NF / p["Nr"]
+        p["bm"] = p["kappa"] * cN * NF / p["Nr"]
+        p["r"] = p["Theta"] ** 2 * p["gamma"] / kBT
+    return p
+
+
+def held_rates(p, tau):
+    tau = d(tau)
+    Nr, g = p["Nr"], p["gamma"]
+    if not p["turned"]:
+        om = tau / g
+        return {"theta": om, "omega": om, "drag_heat": Nr * g * om * om * D("1e-9"),
+                "external_work": Nr * tau * om * D("1e-9")}, None
+    w0 = -p["Theta"] * tau / p["kBT"]
+    j = bisect_root(p["bp"], p["bm"], w0, p["r"], p["lam"])
+    w = w0 + p["r"] * j
+    jp = p["bp"] * (-p["lam"] * w).exp()
+    jm = p["bm"] * ((1 - p["lam"]) * w).exp()
+    om = p["Theta"] * j
+    X = p["x"] + w
+    rates = {"theta": om, "omega": om, "drag_heat": Nr * g * om * om * D("1e-9"),
+             "external_work": Nr * tau * om * D("1e-9"),
+             "population_work": Nr * p["kBT"] * j * w * D("1e-9"),
+             "kinetic_heat": -Nr * p["kBT"] * j * X * D("1e-9"),
+             "forward": Nr / NF * jp, "reverse": Nr / NF * jm}
+    return rates, {"j": j, "w0": w0, "w": w, "jp": jp, "jm": jm, "X": X}
+
+
+# ----------------------------------------------------------------------------- the file checks
+
+def check_file(path, inputs, inputs_sha, arm, registered):
+    raw = open(path, "rb").read()
+    doc = json.loads(raw, object_pairs_hook=no_dupes)
+    name = os.path.basename(path)
+    for k in TOP:
+        if k not in doc:
+            bad("%s: missing key %s" % (name, k))
+    if doc["inputs_sha256"] != inputs_sha:
+        bad("%s: inputs_sha256" % name)
+    if doc["constants"] != LIT:
+        bad("%s: constants" % name)
+    if doc["arm"] != arm:
+        bad("%s: arm" % name)
+    if raw != (json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode():
+        bad("%s: bytes are not the canonical form" % name)
+    worlds = inputs["worlds"]
+    warm = {}
+    for r in inputs["runs"]:
+        warm.setdefault(r["world"], r["arm"])
+    n_entries = 0
+    # ---- worlds: classes, zeros, scales, accuracies
+    for wn, wd in doc["worlds"].items():
+        block = worlds[wn]
+        a = warm[wn]
+        if wd["times_s"] != block["outputs_s"]:
+            bad("%s %s: times" % (name, wn))
+        for y, s in wd["series"].items():
+            for i, t in enumerate(wd["times_s"]):
+                n_entries += 1
+                cl = s["class"][i]
+                ex = expected_class(a, block, y, t)
+                if cl != ex:
+                    bad("%s %s %s t=%s: class %s, SPEC.md 4 gives %s" % (name, wn, y, t, cl, ex))
+                if cl == "E":
+                    if (s["value"][i], s["accuracy"][i], s["scale"][i]) != ("0", "0", "0"):
+                        bad("%s %s %s t=%s: an E entry not 0" % (name, wn, y, t))
+                    continue
+                sc = D(s["scale"][i])
+                acc = D(s["accuracy"][i])
+                if sc <= 0:
+                    bad("%s %s %s t=%s: a non-E entry of zero scale" % (name, wn, y, t))
+                lim = (D("1e-30") if a == 4 else D("1e-38")) * sc
+                if acc > lim:
+                    bad("%s %s %s t=%s: accuracy %s above its bound" % (name, wn, y, t, acc))
+        if a in (3, 5):
+            check_held_world(name, wn, block, wd, doc["cases"][wn])
+        if a == 4:
+            check_pool_world(name, wn, block, wd, doc["cases"][wn])
+    for gn, gd in doc["register"].items():
+        check_register(name, gn, worlds[gn], gd)
+    # ---- checks: presence by name, passes against residual and bound
+    want = set()
+    for wn in doc["worlds"]:
+        a = warm[wn]
+        tr = worlds[wn]["rotor"]["turned"]
+        if a == 3:
+            want |= {"%d %s" % (n, wn) for n in (1, 2, 3, 9, 10)}
+        if a == 4:
+            want |= {"%d %s" % (n, wn) for n in (4, 9, 10, 12)}
+        if a == 5:
+            want |= {"%d %s" % (n, wn) for n in ((1, 2, 3, 9, 10) if tr else (5, 10))}
+    for gn in doc["register"]:
+        want.add("6 %s" % gn)
+    for sw in registered["stall"]:
+        if sw in doc["worlds"]:
+            want.add("7 %s" % sw)
+    want |= {"8", "11"}
+    have = [c["name"] for c in doc["checks"]]
+    if len(have) != len(set(have)):
+        bad("%s: a check twice" % name)
+    if set(have) != want:
+        bad("%s: checks %s missing, %s extra" % (name, sorted(want - set(have)), sorted(set(have) - want)))
+    for c in doc["checks"]:
+        p = D(c["residual"]) <= D(c["bound"])
+        if p != c["passes"] or not p:
+            bad("%s: check %s does not pass (%s, %s)" % (name, c["name"], c["residual"], c["bound"]))
+    # ---- plants: places, margins
+    check_plants(name, doc, inputs, registered)
+    return n_entries, doc
+
+
+def check_held_world(name, wn, block, wd, cd):
+    p = held_params(block)
+    segs = segs_of(block)
+    if len(cd["segments"]) != len(segs):
+        bad("%s %s: segments" % (name, wn))
+    rates = []
+    for k, (t0, t1, tau, lk) in enumerate(segs):
+        rt, root = held_rates(p, tau)
+        rates.append(rt)
+        sg = cd["segments"][k]
+        if Fraction(sg["from_s"]) != t0 or Fraction(sg["to_s"]) != t1:
+            bad("%s %s: segment %d times" % (name, wn, k))
+        if p["turned"]:
+            j_pub = D(sg["j_star"])
+            if abs(j_pub - root["j"]) > abs(root["j"]) * D("1e-38") + D("1e-45") * (root["jp"] + root["jm"]):
+                bad("%s %s seg %d: j_star %s against bisection %s" % (name, wn, k, j_pub, root["j"]))
+            # rate_error by LAWS.md 9.2 from the file's own root quantities (C0's tolerance)
+            js, eb, jp, jm = D(sg["j_star"]), D(sg["e_bar"]), D(sg["j_plus"]), D(sg["j_minus"])
+            w0 = D(sg["w"]) - p["r"] * js
+            Th, Nr, r, lam, kBT = p["Theta"], p["Nr"], p["r"], p["lam"], p["kBT"]
+            E9 = D("1e-9")
+            forms = {
+                "theta": ((Th, Th), (0, 0), (0, 0)), "omega": ((Th, Th), (0, 0), (0, 0)),
+                "drag_heat": ((Nr * p["gamma"] * Th * Th * (2 * abs(js) + eb) * E9,
+                               Nr * p["gamma"] * Th * Th * (2 * abs(js) + eb) * E9), (0, 0), (0, 0)),
+                "external_work": ((Nr * abs(d(tau)) * Th * E9,) * 2, (0, 0), (0, 0)),
+                "population_work": ((Nr * kBT * (abs(w0 + 2 * r * js) + r * eb) * E9,
+                                     Nr * kBT * (abs(w0) + 2 * r * abs(js) + r * eb) * E9), (0, 0), (0, 0)),
+                "kinetic_heat": ((Nr * kBT * (abs(p["x"] + w0 + 2 * r * js) + r * eb) * E9,
+                                  Nr * kBT * (abs(p["x"]) + abs(w0) + 2 * r * abs(js) + r * eb) * E9), (0, 0),
+                                 (0, 0)),
+                "forward": ((Nr / NF * lam * r * jp * (1 + 2 * lam * r * eb),) * 2, (Nr / NF * jp,) * 2, (0, 0)),
+                "reverse": ((Nr / NF * (1 - lam) * r * jm * (1 + 2 * (1 - lam) * r * eb),) * 2, (0, 0),
+                            (Nr / NF * jm,) * 2)}
+            for y, (al, bpl, bmi) in forms.items():
+                re = sg["rate_error"][y]
+                for key, (val, mag) in (("alpha", al), ("beta_plus", bpl), ("beta_minus", bmi)):
+                    if abs(D(re[key]) - D(val)) > D("1e-30") * D(mag):
+                        bad("%s %s seg %d: rate_error %s %s" % (name, wn, k, y, key))
+            ebar = (D(2) ** -52) * abs(D(sg["j_free"])) * D(sg["f_prime"]) + U * (
+                4 * abs(js) + 2052 * jp + 2052 * jm)
+            if abs(ebar - eb) > eb * D("1e-35"):
+                bad("%s %s seg %d: e_bar" % (name, wn, k))
+    # values and scales from this check's own rates
+    for y, s in wd["series"].items():
+        for i, t in enumerate(wd["times_s"]):
+            if s["class"][i] == "E":
+                continue
+            tq = Fraction(t)
+            if y == "omega":
+                v = rates[seg_at(segs, tq)]["omega"]
+                sc = abs(v)
+            else:
+                v = D(0)
+                sc = D(0)
+                for (t0, t1, _, _), rt in zip(segs, rates):
+                    hi = min(t1, tq)
+                    if hi > t0:
+                        dt = D((hi - t0).numerator) / D((hi - t0).denominator)
+                        v += rt[y] * dt
+                        sc += abs(rt[y]) * dt
+            acc = D(s["accuracy"][i])
+            tol = acc + D("1e-44") * sc
+            if abs(D(s["value"][i]) - v) > tol:
+                bad("%s %s %s t=%s: value %s against %s" % (name, wn, y, t, s["value"][i], v))
+            if abs(D(s["scale"][i]) - sc) > tol + abs(sc) * D("1e-39"):
+                bad("%s %s %s t=%s: scale" % (name, wn, y, t))
+
+
+def check_pool_world(name, wn, block, wd, cd):
+    s = wd["series"]
+    ts = [Fraction(t) for t in wd["times_s"]]
+    ion = block["ion"]
+    with localcontext() as c:
+        c.prec = 120
+        VP, VN = d(ion["volumes_pL"]["P"]), d(ion["volumes_pL"]["N"])
+        nP0, nN0 = VP * d(ion["start_mM"]["P"]), VN * d(ion["start_mM"]["N"])
+    T = d(block["temperature_K"])
+    kBT = KB * T * D(10) ** 21
+    RT = kBT * D("1e-9") * NF
+    F = NA * QE
+    C = d(block["membrane"]["capacitance_pF"])
+    V0 = d(block["membrane"]["start_voltage_mV"])
+    z = d(ion["valence"])
+    pop = block["population"]
+    Nr = d(block["rotor"]["count"])
+    gamma = gamma_of(block["rotor"])
+    Th = 2 * PI_ / d(pop["steps_per_turn"])
+    r = Th * Th * gamma / kBT
+    lam, zeta, kappa = d(pop["load_share"]), d(pop["voltage_share"]), d(pop["capacity_fmol_s"])
+    segs = segs_of(block)
+
+    def val(y, i):
+        return D(0) if s[y]["class"][i] == "E" else D(s[y]["value"][i])
+
+    def acc(y, i):
+        return D(0) if s[y]["class"][i] == "E" else D(s[y]["accuracy"][i])
+
+    def root_terms(m, k):
+        _, _, tau, lk = segs[k]
+        nP, nN = nP0 - m, nN0 + m
+        cP, cN = nP / VP, nN / VN
+        V = V0 - z * F * m / C
+        psi = QE * D("1e-3") * V / (KB * T)
+        bp = kappa * cP * (zeta * z * psi).exp() * NF / Nr
+        bm = kappa * cN * (-(1 - zeta) * z * psi).exp() * NF / Nr
+        w0 = -Th * d(tau) / kBT
+        j = bisect_root(bp, bm, w0, r, lam, digits=50)
+        u = w0 + r * j
+        jp, jm = bp * (-lam * u).exp(), bm * ((1 - lam) * u).exp()
+        jf = bp * (-lam * w0).exp() - bm * ((1 - lam) * w0).exp()
+        fp = 1 + r * (lam * jp + (1 - lam) * jm)
+        return {"j_free_fprime": abs(jf) * fp, "j_star": abs(j), "j_plus": jp, "j_minus": jm, "w": abs(u)}
+    # the identities on the published strings, within their accuracies
+    for i, t in enumerate(ts):
+        nP, nN = val("n_P", i), val("n_N", i)
+        mat = abs(nP + nN - nP0 - nN0)
+        if mat > acc("n_P", i) + acc("n_N", i) + D("1e-45"):
+            bad("%s %s t=%s: material identity on the strings" % (name, wn, t))
+        th = val("theta", i)
+        turns = abs(th - Th * NF / Nr * (nN - nN0))
+        if turns > acc("theta", i) + Th * NF / Nr * acc("n_N", i) + D("1e-40") * (abs(th) + D("1e-30")):
+            bad("%s %s t=%s: turns on the strings" % (name, wn, t))
+        en = abs(val("population_work", i) + val("external_work", i) - val("drag_heat", i))
+        if en > acc("population_work", i) + acc("external_work", i) + acc("drag_heat", i) + D("1e-50"):
+            bad("%s %s t=%s: rotor energy on the strings" % (name, wn, t))
+        V = val("V_PN", i)
+        if abs(V - (V0 - z * F * (nN - nN0) / C)) > acc("V_PN", i) + z * F / C * acc("n_N", i) + D("1e-40"):
+            bad("%s %s t=%s: V_PN against the moved charge" % (name, wn, t))
+    # start, max, max_state, m_variation (C0)
+    st = cd["start"]
+    rt0 = root_terms(D(0), 0)
+    for key in ("j_free_fprime", "j_star", "j_plus", "j_minus"):
+        if abs(D(st[key]) - rt0[key]) > D("1e-30") * rt0[key]:
+            bad("%s %s: start %s" % (name, wn, key))
+    mx, ms = cd["max"], cd["max_state"]
+    idx = {t: i for i, t in enumerate(ts)}
+    mvar = D(0)
+    for k, (t0, t1, tau, lk) in enumerate(segs):
+        mvar += abs(val("n_P", idx[t1]) - val("n_P", idx[t0]))
+    if abs(D(mx["m_variation"]) - mvar) > D("1e-38") * mvar + 4 * max(acc("n_P", i) for i in range(len(ts))):
+        bad("%s %s: m_variation" % (name, wn))
+    for key in ("j_free_fprime", "j_star", "j_plus", "j_minus", "w"):
+        k = ms[key]["segment"]
+        m = D(ms[key]["m"])
+        t0, t1, tau, lk = segs[k]
+        if lk == 1:
+            bad("%s %s: max_state %s inside the lock" % (name, wn, key))
+        ma, mb = nP0 - val("n_P", idx[t0]), nP0 - val("n_P", idx[t1])
+        lo, hi = min(ma, mb), max(ma, mb)
+        tol_m = acc("n_P", idx[t0]) + acc("n_P", idx[t1])
+        if not (lo - tol_m <= m <= hi + tol_m):
+            bad("%s %s: max_state %s outside its segment's range" % (name, wn, key))
+        rv = root_terms(m, k)[key]
+        if abs(D(mx[key]) - rv) > D("1e-30") * rv:
+            bad("%s %s: max %s against its state" % (name, wn, key))
+    one40 = lambda x: abs(x) * D("1e-39")
+    for key in ("j_free_fprime", "j_star", "j_plus", "j_minus"):
+        if D(mx[key]) < D(st[key]) - one40(D(st[key])) * 2:
+            bad("%s %s: max %s below start" % (name, wn, key))
+    for i, t in enumerate(ts):
+        k = seg_at(segs, t)
+        _, _, tau, lk = segs[k]
+        if lk == 1:
+            continue
+        om = val("omega", i)
+        js = abs(om) / Th
+        ws = Th * abs(gamma * om - d(tau)) / kBT
+        if D(mx["j_star"]) < js - acc("omega", i) / Th - one40(js) * 2:
+            bad("%s %s: max j_star below an output" % (name, wn))
+        if D(mx["w"]) < ws - Th * gamma * acc("omega", i) / kBT - one40(ws) * 2:
+            bad("%s %s: max w below an output" % (name, wn))
+    # scales of arm 4 from the file's own values at the segments' ends
+    for y in s:
+        run = D(0)
+        for i, t in enumerate(ts):
+            if s[y]["class"][i] == "E":
+                continue
+            sc = D(s[y]["scale"][i])
+            if t == 0:
+                ex = abs(val(y, i))
+            elif y == "omega":
+                ex = abs(val(y, i))
+            elif y in ("n_P", "n_N"):
+                ex = max(abs(val(y, j)) for j in range(i + 1))
+            else:
+                ex = D(0)
+                for (t0, t1, _, _) in segs:
+                    if t0 >= t:
+                        break
+                    ex += abs(val(y, idx[min(t1, t)]) - val(y, idx[t0]))
+            if abs(sc - ex) > 8 * max(acc(y, j) for j in range(i + 1)) + D("1e-39") * ex:
+                bad("%s %s %s t=%s: scale" % (name, wn, y, t))
+
+
+def check_register(name, gn, block, gd):
+    reg = block["register"]
+    A, w, sg, lm, k0 = (d(reg[k]) for k in ("drive_kBT", "load_kBT", "drive_share", "load_share", "rate_per_s"))
+    T, M = d(block["end_s"]), d(reg["lanes"])
+    mup = k0 * (sg * A - lm * w).exp() * T
+    mum = k0 * (-(1 - sg) * A + (1 - lm) * w).exp() * T
+    ex = {"mu_plus": mup, "mu_minus": mum, "affinity": A - w,
+          "ratio_se": (1 / (M * mup) + 1 / (M * mum)).sqrt()}
+    for k, v in ex.items():
+        if abs(D(gd[k]) - v) > abs(v) * D("1e-38") + D("1e-50"):
+            bad("%s %s: register %s" % (name, gn, k))
+    for key, (m, v, m4) in {"forward": (mup, mup, mup + 3 * mup * mup), "reverse": (mum, mum, mum + 3 * mum * mum),
+                            "net": (mup - mum, mup + mum, (mup + mum) + 3 * (mup + mum) ** 2)}.items():
+        for k, val in (("mean", m), ("var", v), ("mu4", m4)):
+            if abs(D(gd[key][k]) - val) > abs(val) * D("1e-38"):
+                bad("%s %s: register %s %s" % (name, gn, key, k))
+
+
+EXPECTED_ROWS = {
+    "P1": ["population_work"], "P2": ["omega", "theta", "forward", "reverse", "external_work", "population_work",
+                                      "kinetic_heat"],
+    "P3": ["theta"], "P5": ["drag_heat"], "P7": ["n_P", "n_N", "V_PN", "turns"], "P8": ["theta"], "P9": ["theta"],
+    "P10": ["theta", "drag_heat"], "P11": ["material", "n_P"], "P12": ["turns", "theta"],
+    "P13": ["rotor_energy", "drag_heat"], "P14": ["n_N", "V_PN", "theta"], "P15": ["theta"], "P16": ["theta"],
+    "P17": ["theta"], "P18": ["supplied_drive_hi", "supplied_drive_lo", "supplied_load_lo", "supplied_load_hi"],
+    "P19": ["final"], "P20": ["reservoir_work", "heat"], "P21": ["ratio"]}
+
+
+def check_plants(name, doc, inputs, places):
+    rows = doc["plants"]
+    keys = ["plant", "check", "series", "class", "world", "step_s", "time_s", "honest", "planted", "distance",
+            "expected_tolerance", "margin", "no_margin", "expected_count", "planted_order"]
+    for r in rows:
+        for k in keys:
+            if k not in r:
+                bad("%s: plant row lacks %s" % (name, k))
+        if r["class"] == "E":
+            if r["expected_tolerance"] != "0" or r["margin"] is not None or r["no_margin"] is not True:
+                bad("%s: E row form %s" % (name, r["plant"]))
+            if D(r["distance"]) == 0 or r["expected_count"] is None or D(r["expected_count"]) < 1:
+                bad("%s: E row distance or count %s" % (name, r["plant"]))
+        else:
+            m = D(r["distance"]) / D(r["expected_tolerance"])
+            if abs(m - D(r["margin"])) > m * D("1e-38") or m < 10:
+                bad("%s: margin %s %s %s" % (name, r["plant"], r["series"], r["margin"]))
+            if r["class"] == "Z" and D(r["expected_tolerance"]) != 6:
+                bad("%s: Z row tolerance" % name)
+        if r["plant"] == "P14" and (r["planted_order"] is None or D(r["planted_order"]) > D("1.25")):
+            bad("%s: P14 order" % name)
+    # every place: engine plants by their runs, the others by their places
+    arm = doc["arm"]
+    warm = {}
+    for rr in inputs["runs"]:
+        warm.setdefault(rr["world"], rr["arm"])
+    want = []
+    for rr in inputs["runs"]:
+        if rr["role"] == "plant" and (arm == 0 or rr["arm"] == arm):
+            pid = rr["plant"]
+            series = EXPECTED_ROWS.get(pid)
+            if pid == "P4":
+                series = ["omega", "theta", "drag_heat", "population_work", "kinetic_heat", "forward", "reverse"]
+                if any(v != 0 for _, v in inputs["worlds"][rr["world"]]["torque_pN_nm"]):
+                    series.append("external_work")
+            if pid == "P6":
+                series = (["omega", "theta", "drag_heat", "population_work", "kinetic_heat", "forward", "reverse"]
+                          if inputs["worlds"][rr["world"]]["rotor"]["turned"] else
+                          ["omega", "theta", "drag_heat", "external_work"])
+            want += [(pid, rr["world"], y) for y in series]
+    rec = {"P10": [places["P10"][0]], "P11": [places["S_record"][0]], "P12": [places["S_record"][0]],
+           "P13": [places["S_record"][0]], "P15": [places["S_record"][0]], "P14": [places["P14"]],
+           "P16": [places["P14"]], "P17": [places["P17"][0]], "P18": [places["register_e"]],
+           "P19": [places["register_e"]], "P20": [places["register_e"]], "P21": places["P21"]}
+    for pid, wl in rec.items():
+        for wn in wl:
+            if arm == 0 or warm.get(wn) == arm:
+                want += [(pid, wn, y) for y in EXPECTED_ROWS[pid]]
+    have = [(r["plant"], r["world"], r["series"]) for r in rows]
+    if sorted(have) != sorted(want):
+        bad("%s: plant rows %s missing, %s extra" % (name, sorted(set(want) - set(have)),
+                                                    sorted(set(have) - set(want))))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    sys.path.insert(0, HERE)
+    from write_references import REGISTERED_PLACES, INVENTED_PLACES     # the places only
+    raw = open(SPEC_INPUTS, "rb").read()
+    inputs = json.loads(raw, object_pairs_hook=no_dupes)
+    sha = hashlib.sha256(raw).hexdigest()
+    rawi = open(os.path.join(a.out, "inputs_invented.json"), "rb").read()
+    inv = json.loads(rawi, object_pairs_hook=no_dupes)
+    shai = hashlib.sha256(rawi).hexdigest()
+    total = 0
+    files = [("reference_invented.json", inv, shai, 0, INVENTED_PLACES)] + [
+        ("reference_arm%d.json" % k, inputs, sha, k, REGISTERED_PLACES) for k in (3, 4, 5, 6)]
+    for fn, inp, s, arm, pl in files:
+        p = os.path.join(a.out, fn)
+        if not os.path.exists(p):
+            print("absent: %s" % fn)
+            continue
+        n, _ = check_file(p, inp, s, arm, pl)
+        total += n
+        print("%s: %d world entries read" % (fn, n))
+    if PROBLEMS:
+        print("SELF-CHECK FOUND %d PROBLEMS" % len(PROBLEMS))
+        for q in PROBLEMS[:200]:
+            print("  " + q)
+        sys.exit(1)
+    print("self-check passes")
+
+
+if __name__ == "__main__":
+    main()
