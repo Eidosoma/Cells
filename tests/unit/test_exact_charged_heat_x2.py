@@ -26,7 +26,9 @@ The claims:
 **Why tier 3:** X2's doubled window program on this world compiles slowly. It took 3 min 16 s under
 load (development run 10), more than tier 2's cap allows.
 
-**Its seconds:** MEASURE-ME.
+**Its seconds:** 139 s in its two calls (84.5 s for X2's run with the restart, 54.7 s for the
+default against the exact booking), on CPU 6 beside other jobs. An earlier, more loaded run took
+455 s for X2's alone. The lead's cold measurement replaces these figures.
 """
 
 import dataclasses
