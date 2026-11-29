@@ -146,11 +146,15 @@ With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w 
   `E`. Every `<ledger> ledger:` with a name in the note is followed by the rest. In each occurrence both numbers are
   finite and |residual| > tolerance > 0. **One occurrence names a ledger that the plant's row names,** by its role in
   the strings note (TABLE.md §6).
-- **M2, on every stop path:** | |residual| − |R_p(t_stop)| | ≤ tolerance + half a unit in the residual's last printed
-  digit + 32 (S_stop + 1) u s_R(t_stop) + τ_R(t_stop), with R_p the references' planted residual for the ledger that the
-  message names (LAWS.md §11, published at every step time of the plant's run), t_stop the refusal's `time_s`,
-  S_stop = t_stop/h, s_R LAWS.md §11's scale, and τ_R the truncation term. A t_stop that is not a step time of the run
-  leaves M2 unformed, and the plant unscorable.
+- **Several occurrences.** A stop's message holds an occurrence for each ledger failing on its row (TABLE.md §5). An
+  occurrence whose ledger the plant's row names by role is a **row occurrence**; the others are recorded and decide
+  nothing more. A message **names** a ledger where it holds `<ledger> ledger:` with that ledger's name, complete or not.
+  A stop whose message names no ledger of its plant's row is a stop by a check the row does not name (§6.3).
+- **M2, on every stop path,** holds on every row occurrence, each on its own: | |residual| − |R_p(t_stop)| | ≤
+  tolerance + half a unit in the residual's last printed digit + 32 (S_stop + 1) u s_R(t_stop) + τ_R(t_stop), with R_p
+  the references' planted residual for the occurrence's ledger (LAWS.md §11, published at every step time of the
+  plant's run), t_stop the refusal's `time_s`, S_stop = t_stop/h, s_R LAWS.md §11's scale, and τ_R the truncation
+  term. A t_stop that is not a step time of the run leaves M2 unformed, and the plant unscorable.
 - **τ_R** is zero where every rate is constant on each step (arms 3 and 5, where the engine's discrete residual equals
   the continuous one to rounding). In arm 4 (P7) it is three times the distance, at the stop row's time, between R_p and
   the same residual formed by LAWS.md §10's step-error model at the plant's step: the engine integrates R_p by steps, and
@@ -163,17 +167,25 @@ With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w 
 ### 3.7 D: a stopped honest run
 
 - **A stop** is a run refused with kind `check` (TABLE.md §5): the engine's own energy, material, charge or rotor ledger,
-  its dissipation check, a root whose residual is above its bound at a stage inside the declared domain (LAWS.md §9.4),
-  or X2's per-row cap or whole-run conditions, failed a completed row or the whole run; or a run whose refusal's
-  message meets M1's form (§3.6).
+  its dissipation check, or X2's per-row cap or whole-run conditions, failed a completed row or the whole run; or a run
+  whose refusal's message meets M1's form (§3.6).
 - **An honest run** (every role but `plant`: judged, support, retry) **that stops fails.** The check's residual above its
   tolerance is the evidence the comparison would have formed, and every entry formed from its rows before the stop is
   judged. A stopped support run fails the judged run that owns its entries (§8).
 - **A completed honest run whose own `checks`** hold a ledger with |residual| above its tolerance fails, as a stop would:
-  the engine's own evidence is the same.
+  the engine's own evidence is the same. Every row of a completed run has already passed its checks, so this rule can
+  catch only an exporter's fault (a pair formed or copied wrongly), not the engine's; it is kept for that.
 - **A refusal of the step at admission** (the engine's step terms, or X2's step group, refusing a registered step), or
-  a stage outside the declared domain, is kind `domain`: refused, not failed, and its arm at best inconclusive. The step
-  smoke (the protocol's §8) exists to prevent it.
+  of a stage by the root's guard (a non-finite root, or an exponential argument outside the declared domain, LAWS.md
+  §9.4), is kind `domain` (or `harness`, where the naming pass finds no name, TABLE.md §5): refused, not failed, and its
+  arm at best inconclusive. The step smoke (the protocol's §8) exists to find a refused step or stage before the
+  judge's tag.
+- **A root defect has no stop of its own,** since the engine reports a stage's validity only as yes or no. **One that
+  the guard catches is inconclusive: never a pass, and not a fail.** Its run is refused and its arm at best
+  inconclusive, and the run's kept rows are still judged (§4). **One that the guard admits** is seen only through the
+  judged entries (C3.1 and C5.1 at rounding, C4.1 at the scheme's order) and through the rotor's two ledgers at their
+  bounds, which carry the solve's share (LAWS.md §4); below those bounds it is not seen. A stop for a named stage
+  residual needs a core change to the engine, logged as a follow-up outside version 1.
 - A run refused with kind `domain`, `definition` or `harness` is refused, not failed (§4), but for §3.6's last rule.
 
 ## 4. Faults and refusals
@@ -256,7 +268,7 @@ in the strings note (TABLE.md §6).
 | P4 | No load in the reverse rate | engine, `P4 L2-h h=0.00390625` and `P4 T5c h=0.00390625` | C3.1 and C5.1 on `omega`, `theta`, `drag_heat`, `population_work`, `kinetic_heat`, `forward`, `reverse`, and at T5c `external_work` | FR-62 |
 | P5 | The drag heat booked from the mean speed since t = 0 | engine, `P5 T5f h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₅); if it completes, C5.1 on `drag_heat` | FR-61 |
 | P6 | A drag declared per Hz taken as per rad/s | engine, `P6 H h=0.0625` and `P6 T5f h=0.00390625` | at H, C3.1 on `omega`, `theta`, `drag_heat`, `population_work`, `kinetic_heat`, `forward`, `reverse`; at T5f, C5.1 on `omega`, `theta`, `drag_heat`, `external_work` | FR-61 |
-| P7 | The reverse step's ion not moved | engine, `P7 W4a h=0.0078125` | C4.1 on `n_P`, `n_N`, `V_PN`, and C4.2's turns; or a stop by the material ledger (R₇m), the charge ledger (R₇c) or the energy ledger (R₇e), with M1 and M2 | FR-62 |
+| P7 | The reverse step's ion not moved | engine, `P7 W4a h=0.0078125` | C4.1 on `n_P`, `n_N`, `V_PN`, and C4.2's turns; or a stop by the material ledger (R₇m; the strings note's `local`) or the energy ledger (R₇e), with M1 and M2. No charge ledger sees P7: it moves the ion at both ends alike | FR-62 |
 | P8 | The angle advanced per fmol of cycles, not per rotor | engine, `P8 L3-1 h=0.00390625` | a stop by `rotor_turns` with M1 and M2 (R₈); if it completes, C3.1 on `theta` | FR-61 |
 | P9 | The drag torque lagged one step | engine, `P9 L2-0 h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₉); if it completes, C3.1 on `theta` (its lag decays within a few steps, so the speed at the first output is already honest, and the angle keeps the offset) | FR-61 |
 | P10 | The rows read one output late | mapping, `L1-0 h=0.00390625` | C3.2 on `theta` and `drag_heat` | FR-62 |
@@ -290,7 +302,7 @@ in the strings note (TABLE.md §6).
   §10 plus e_round; Z by 6 (a planted |z| at least 60); E by the distance itself, which must be non-zero (the references
   state the expected number of differing lanes or rows, `expected_count`).
 - **An engine plant with a stop path** is sized on its judged path, the one formed if the run completes; a stop by a
-  named ledger shows its residual above its tolerance by M1 itself, and its size by M2. R₁, R₂, R₃, R₅, R₇m, R₇c, R₇e,
+  named ledger shows its residual above its tolerance by M1 itself, and its size by M2. R₁, R₂, R₃, R₅, R₇m, R₇e,
   R₈ and R₉ are reported, with no margin.
 - **P14** also has its planted order, computed at the registered steps, at most 1.25: below the window's low edge by a
   quarter.
@@ -303,18 +315,19 @@ in the strings note (TABLE.md §6).
   names). It is scored with that run's honest tolerance at the place, never with the planted series' own. A retry's step
   is no plant place.
 - **Caught,** at every place its row names: every series it names fails its named check at some entry; or, for an
-  engine plant with a stop path, the run is stopped by a ledger its row names, with M1 and M2.
-- **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped by
-  a named ledger whose M1 or M2 fails; a record or mapping plant with a named series passing at every entry; **a Z
-  plant whose |z| is at most 6** (strict: the margin rule sets its planted |z| at 60 or more, ten times the fail band's
-  edge). A plant not caught fails its request.
+  engine plant with a stop path, the run is stopped, its message meets M1, and M2 holds on every row occurrence (§3.6).
+- **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped with
+  a message that names a ledger of its row, where M1 fails or M2 fails on any row occurrence; a record or mapping plant
+  with a named series passing at every entry; **a Z plant whose |z| is at most 6** (strict: the margin rule sets its
+  planted |z| at 60 or more, ten times the fail band's edge). A plant not caught fails its request.
 - **A plant on a class-S check at one step** (P7, P11, P12 and P13, at `W4a h=0.0078125`) fails that check where
   max over the compared times of |y_p − y_ref| exceeds the honest τ of the same series at h₃: the retry's τ′ where that
   series' entry owed the retry, and the first triple's otherwise. No order is formed for it. **P14,** at three steps,
   fails where its error at h₃ exceeds the honest τ and its own order, formed by §3.3 from its three series, lies outside
   [1.5, 2.5].
 - **Unscorable:** a plant whose honest run is refused by any route, stopped or missing; an engine plant run that is
-  missing, refused for another reason, stopped by a check its row does not name, or has a departing echo, a null
+  missing, refused for another reason, stopped by a check its row does not name (its message names no ledger of the
+  row, §3.6), or has a departing echo, a null
   `host_patch`, an energy check, another material tolerance, or a non-finite named entry; one whose named entries are
   not formed. It is neither caught nor "not caught", and leaves its request at best inconclusive.
 - **A plant run with a provenance fault** is scored as it ran: a "not caught" stands, and a catch is unscorable.
@@ -365,8 +378,11 @@ The self-tests, each on a fabricated set of the registered forms:
   honest draws pass; each count shifted by seven of its standard errors fails its z_mean; lanes replaced by their means,
   with no spread, fail every z_spread; forward and reverse exchanged fail z_L.
 - **T11:** a stop's message with its digits removed; one naming a ledger the plant's row does not name; one with
-  |residual| at or below its tolerance: M1 fails each.
-- **T12:** a stop whose residual lies ten of its tolerances from R_p: M2 fails.
+  |residual| at or below its tolerance: M1 fails each, and scored, the first and third are not caught and the second is
+  unscorable.
+- **T12:** a stop whose residual lies ten of its tolerances from R_p: M2 fails; and a message with two row
+  occurrences, one within M2 and one ten tolerances from its R_p, beside an occurrence of a ledger the row does not
+  name: not caught.
 - **T13:** one fabricated entry for each row of §4's table, scored as the row says.
 - **T14:** a constants note above a ceiling, and one whose sha256 departs from the strings note's: refused, and the
   entries formed at the ceilings.
@@ -439,7 +455,8 @@ registered exporter, before the registration tag: the judge scores the builder's
 worlds against `reference_invented.json`, every class exercised, honest and planted (the engine plants with their
 patches), with the faults of §4 planted too. Its worlds include a stall, whose angle, speed and works rest on e_j alone,
 so that filed constants too small for the engine are found there. It must pass every honest entry, catch every plant,
-take every stop and refusal as expected, and flag every fault as §4 says.
+take every stop and refusal as expected, and flag every fault as §4 says. Its restart takes the registered path, a
+checkpoint written and loaded in a second process (TABLE.md §3).
 
 - **No final fail can rest on a rounding bound that the rehearsal has not met,** since LAWS.md §9's counts are derived
   without the engine's arithmetic. A bound that an honest invented run misses is a defect (of the exporter, the judge,
@@ -470,18 +487,19 @@ written before the code (D308).
   ```
 
   (the numbers shown are placeholders of the right type). `bracket_halvings` is L_br, an integer; `c_forward` and
-  `c_reverse` are c₊ and c₋; `argument_bound` is a_max, the declared domain's bound on the exponentials' arguments
-  (LAWS.md §9.4).
+  `c_reverse` are c₊ and c₋; `argument_bound` is a_max, the declared domain's bound on the absolute sum of each
+  exponential argument's parts (LAWS.md §9.4).
 - **The ceilings,** fixed here: L_br ≥ 52, 0 ≤ c₊ ≤ 1024 and 0 ≤ c₋ ≤ 1024. A value outside a ceiling changes the
   build, not this folder.
-- **Who and when.** The builder derives the values from its code: L_br from the iteration's update rule; and c± from
-  an operation count of each term's evaluation over the declared domain |argument| ≤ a_max, with the arguments' rounding
-  taken at a_max, plus the exponential's ulps as the kind's own accuracy check measures them, and a_max from the
-  engine's own refusal outside it. Never from a registered world, and never by a fit. **The filed value is the
-  derivation's,** never raised toward a ceiling: a filed value that departs from its derivation is reported by the plant
-  reviewer and re-filed. The lead relays the values, and the author files the note by a dated commit before the judge's
-  tag. The plant reviewer confirms each value against `src/` at the build's head, and the checker confirms that the
-  registered snapshot holds the same code.
+- **Who and when.** The builder derives the values from its code: L_br from the iteration's update rule; c± from the
+  exponential's ulps, as the kind's own accuracy check measures them, plus each argument's operation count times a_max
+  (the absolute sum of its parts is at most a_max inside the declared domain), plus one rounding for the per-rotor
+  conversion; and a_max as the build's own stage refusal declares it, small enough that c± stay within their ceilings.
+  Never from a registered world, and never by a fit. **The filed value is the derivation's,** never raised toward a
+  ceiling: a filed value that departs from its derivation is reported by the plant reviewer and re-filed. The lead
+  relays the values, and the author files the note by a dated commit before the judge's tag. The plant reviewer
+  confirms each value against `src/` at the build's head, and the checker confirms that the registered snapshot holds
+  the same code.
 - **Which note the judge reads:** the one that the strings note names, with its sha256 (`constants_note`,
   `constants_sha256`, TABLE.md §6).
 - **A note that is missing, holds a duplicate key, departs from the layout, has a value outside a ceiling, or whose
@@ -500,8 +518,9 @@ written before the code (D308).
 - **The cap's reason.** D224 requires a cap per registration, with no default. 2 × 10⁻³ is FR-8's, the cap of D414's
   confirmation and of D424's fallback. It is fixed here before any run and is read from no residual.
 - **The comparison:** `execution.energy_check.id` equals the strings note's `ids.x2` exactly, and its `cap` equals the
-  double of 2 × 10⁻³ bit for bit. Its other keys are recorded, and the checker confirms them against the defaults the
-  builder states.
+  double of 2 × 10⁻³ bit for bit. X2's block has exactly two keys, `check` and `integration_error_cap`, with no
+  defaults, which the exporter maps to `id` and `cap`. `other` must be an object, and the judge compares nothing in it:
+  {} or X2's module constants, as the exporter's README lists them, for the checker.
 - **Plant runs carry no energy check** (D417, reading 1). No plant here is aimed at X2, so each is caught by its named
   check. **Arm 6 carries none:** X2 runs on ARS(2,2,2) alone, and the register is exact events.
 - **The judge checks both sides** (D417, reading 3). `energy_check` is the one allowed difference between a plant run's

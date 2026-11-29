@@ -100,8 +100,9 @@ Each is a different agent, and its work goes through the lead.
   reads the other's code.
 - **The checker also confirms** that each run's `inputs` is what its `definition` says, that each plant's patch was on
   and is the reviewed one (by its sha256), that a refused or stopped run is the engine's own, the exporter's mapping of
-  refusal kinds, the restart's checkpoint from its record, and that the engine constants note matches the snapshot's
-  source.
+  refusal kinds, the restart's checkpoint from its record and its registered path (loaded in a second process, on its
+  twin's machine and snapshot, with one thread in each: `TABLE.md` §3), and that the engine constants note matches the
+  snapshot's source.
 
 ## 4. Power, before any run (D366)
 
@@ -245,8 +246,9 @@ folder, by a dated change, before the registration tag and never after a run.
   half its start value within any registered step. The author's desk check found the smallest ratio 0.986 on
   neighbouring arm 4 worlds.
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds that keep the groups a refusal depends on
-  (each registered step against its world's rates, and X2's step group) at every registered step, with X2 on at the
-  registered cap, so that a step that the engine or X2 refuses is found and changed by a dated commit before the tag. In
+  (each registered step against its world's rates, X2's step group, and each exponential argument's absolute sum of
+  parts against the declared bound, `LAWS.md` §9.4) at every registered step, with X2 on at the registered cap, so that
+  a step or a stage that the engine or X2 refuses is found and changed by a dated commit before the tag. In
   the exact-step worlds of arms 3 and 5 it also shows that the energy ledger's residual stays within X2's floor at every
   row, and in arm 4 that the material ledger stays within 10⁻¹¹ fmol.
 - **A registered step that the engine refuses in the registered run:** a refusal of kind `domain` leaves the run refused
@@ -264,10 +266,15 @@ code.
   them in a dated note (`spec/ENGINE-CONSTANTS-<date>.json`, with its derivation) before the judge's tag; the plant
   reviewer confirms them against `src/`, and the checker against the registered snapshot; the strings note names the note
   and its sha256.
-- **c± are derived over a declared domain** of the exponentials' arguments, whose bound the note states with the
-  engine's refusal outside it, since an argument's rounding grows with its size. The filed value is the derivation's,
-  never raised toward a ceiling. A stage inside the domain whose root's residual is above its bound is a stop, and an
-  honest run with it fails; a stage outside the domain is refused.
+- **c± are derived over a declared domain:** each exponential argument's parts, as the engine sums them, have an
+  absolute sum at most the note's `argument_bound`, since an argument's rounding grows with the absolute sum of its
+  parts, not with its value. The filed value is the derivation's, never raised toward a ceiling. The build refuses a
+  stage outside the domain (kind `domain`, named by the exporter's naming pass), and the step smoke looks for one.
+- **A root defect is inconclusive, not failed** (the lead's ruling of 29 November on B12). The engine reports a stage's
+  validity only as yes or no, so a stage whose root is non-finite, or whose arguments leave the domain, refuses its
+  step with kind `domain`: the run is refused and its arm at best inconclusive, never a pass. A root error that the guard admits is
+  seen only through the judged entries and the rotor's two ledgers at their bounds. A stop that names a stage's
+  residual needs a core change (named stage residuals in the step's refusal), logged as a follow-up outside version 1.
 - **A note missing or refused** leaves every entry formed at the ceilings, a fail standing, and arms 3 to 5 at best
   inconclusive.
 - **A change** before the registration tag is a new dated note, re-derived and disclosed, with the criteria and the judge
@@ -297,6 +304,9 @@ code.
 **What the registered comparison cannot show:**
 - the split of heat between the kinetic step and the drag, or the one-way counts under drag, beyond the model's terms;
 - that the engine's solve meets its own residual bound at a stage that no output shows;
+- **a root defect, as a fail:** one that the root's guard catches leaves its run refused and its arm inconclusive, not
+  failed, since the engine names no stage residual (§9); one that the guard admits, below the judged entries' and the
+  rotor ledgers' bounds, is not seen;
 - any difference below a stated tolerance or τ;
 - that a restart was a restart, and that a patch was the reviewed one: the checker's;
 - a coarse run that a retry drops, below `CRITERIA.md` §3.3's bound for it: its claim is dropped, not passed;
@@ -354,37 +364,40 @@ outside the ladder went to one step.
 11. **P9's step lag** stands (the lead, on the builder's reading that the stage's form has no kind-local form).
 12. **Arm 3's ten worlds outside the ladder** run at one step, 1/16 s (the lead).
 
-**Questions for the builder,** engine facts on which this round's strict readings rest. The lead relays them, and an
-answer that changes a class or a formula comes as a dated change before the references' tag:
-- **B1.** Is the drag heat booked as N_r γ ω² (exactly zero at γ = 0), or formed another way, for example as W_p + W_x?
-  The `Z` worlds' `drag_heat` is class E on the first reading, and becomes R on the second.
-- **B2.** Inside a lock, is every series held bit for bit, the membrane voltage among them (recomputed from unchanged
-  charges, or updated by the implicit stage)? C4.3's lock is class E on the first.
-- **B3.** Is the restart through the registered path (a checkpoint written at 2.0 s and loaded in a second process,
-  with X2 on) bit for bit against the uninterrupted run, X2's run-level sums included?
-- **B4.** The engine's names and units for the shared energy, material and charge ledgers, for the strings note's
-  `roles`; and each residual's form, cumulative from t = 0 and of which terms. R₂ and P7's R₇m, R₇c and R₇e (`LAWS.md`
-  §11) rest on the forms stated there.
-- **B5.** That `rotor_energy` compares W_p + W_x − D, and `rotor_turns` compares θ with Θ (n_f/N_r) times the turning
-  mode's booked net cycles, both cumulative (`LAWS.md` §4). Were `rotor_turns` to compare the angle with the ions moved,
-  P7 would stop there, by a ledger its row does not name.
-- **B6.** X2's configuration keys other than its cap, with their defaults, and its ID as `execution.energy_check.id`
-  gives it.
-- **B7.** Whether the exact-event family takes a material tolerance (arm 6 registers none, and echoes null).
-- **B8.** How a held ion's definition reads back (for the echo's levels and `volumes_pL: null`), and whether a per-Hz
-  drag is converted at parse (the echo converts it back).
-- **B9.** Whether the engine's readout of `omega` at a row is the speed at the row's state, with a schedule's new value
-  in force at its own time; where it is not, the exporter evaluates the engine's speed function there (`TABLE.md` §3).
-- **B10.** The declared domain of the exponentials' arguments for c± (the bound at an admitted stage, and the refusal
-  that enforces it).
-- **B11.** Whether the definition keeps booleans as booleans (`TABLE.md` §4).
-- **B12.** Whether every message of kind `check` names its ledger in M1's form, the dissipation check's and the root's
-  residual's included, so that a stop's message decides it (`CRITERIA.md` §3.6).
-- **B13.** Which residual and tolerance pair the engine exports for each ledger at a run's end, for `checks`, with X2 on
-  (the energy ledger's pair is then X2's form) and with it off; `CRITERIA.md` §3.7 fails a completed honest run whose
-  pair is out of bound.
-- **B14.** How a start voltage is realised: from which charges, and whether the voltage read back at t = 0 lies within
-  10⁻⁶ mV of the declared one, which `CRITERIA.md` §3.2 now judges.
+**The builder's questions B1 to B14,** engine facts on which the second round's strict readings rest, answered on
+29 November from the code (no registered world run), with the lead's five rulings, and folded in as part 3 of
+`spec/CHANGES-2026-11-29.md`:
+- **B1, the drag heat:** booked as N_r γ ω² from the declared drag, never as W_p + W_x, and exactly zero at γ = 0. The
+  `Z` worlds' `drag_heat` stays class E.
+- **B2, the lock:** every series but `omega`, the voltage among them, is held bit for bit, since the voltage is solved
+  from unchanged charges at every row and stage. C4.3's lock stays class E.
+- **B3, the restart with X2:** bit for bit in one process, X2's run-level record included. Across two processes it
+  rests on programs compiled again giving the same bits (one machine, one thread, one build), which the build shows by
+  a tier row and the rehearsal's restart shows again. The registered restart loads in a second process
+  (`TABLE.md` §3), and C4.3's restart stays bit for bit.
+- **B4, the shared ledgers:** their names, units and forms are the engine's, all cumulative from t = 0. P7's stop is
+  by `local` (the material role in the strings note) or by the energy ledger; no charge ledger sees it, since it moves
+  the ion at both ends alike, so the charge path is dropped (the lead's ruling).
+- **B5, the rotor's ledgers:** they compare what `LAWS.md` §4 says. A wrong root shows in both, so their bounds carry
+  the solve's share.
+- **B6, X2's block:** exactly `check` and `integration_error_cap`, with no defaults; the exporter writes them as `id`
+  and `cap`. X2's rule constants are module constants.
+- **B7:** the exact-event family takes no material tolerance; arm 6 echoes null.
+- **B8:** a held ion reads back as amount over volume; a per-Hz drag is kept as declared and converted once at parse.
+  P6's echo is bounded to its two forms (`TABLE.md` §4).
+- **B9:** `omega` at a row is the engine's readout at the row's state, a schedule's new value in force at its own time.
+- **B10, the argument domain:** no refusal bounds the exponentials' arguments today, so the build adds one, on the
+  absolute sum of each argument's parts (the lead's ruling; `LAWS.md` §9.4, `CRITERIA.md` §11).
+- **B11:** booleans are kept as booleans; the build gives the lock an integer-only parser (the lead's ruling).
+- **B12, a root's stop:** the engine has no such event, since a stage's validity is a yes or no. The root's guard stays a
+  `domain` refusal, and a root defect is inconclusive, not failed (the lead's ruling withdraws the second round's
+  `check` form; §9, §10). Ledger and dissipation stops are in M1's form; X2's stops carry it by the registration tag.
+- **B13, the end-of-run pairs:** an engine helper forms each ledger's pair from the engine's own functions, X2's pair
+  alone standing for the energy ledger under X2 (the lead's ruling). `CRITERIA.md` §3.7's rule on `checks` can catch only
+  an exporter's fault.
+- **B14, the start voltage:** realised from the nodes' charges through the impermeant counter-ion's amounts, and read
+  back far within 10⁻⁶ mV on an invented world. Arm 4's worlds name the outside node as the gauge
+  (`closure.gauge_reference`), without which the engine refuses them (`SPEC.md` §1).
 
 ## 13. Disclosures (29 November 2026)
 
@@ -451,8 +464,27 @@ None of the auditor's stand-in figures enters the spec or this document, which n
 round states (16 and 21 standard errors, and the Z statistics' reach near 0.013 to 0.019) are this author's own, from
 the registered inputs and LAWS.md §8.
 
-**Not read:** engine source, tests, run output, the builder's plan folder and branch, the design note's sections of
-faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, the auditor's folder, and `lean/`.
+**Read for the follow-up round of 29 November, as text, whole:** the builder's answers to B1 to B14
+(`/mnt/workspaces/Cells/fr61-62-protocol-20261129/BUILDER-ANSWERS-B1-B14.md`) and the lead's rulings on them
+(`LEAD-RULINGS-B1-B14.md` there), with the engine's module and function names that the answers cite; and, in this
+session's opening status, the subject lines of main's five latest commits, to 9708e408. The answers name the builder's
+probe script and its output in the builder's plan folder, which this author did not open. The figures seen there:
+- the probe's, on an invented world (one cell and one finite outside node, every permeability zero, no held bath):
+  after 20 host steps the whole state and the voltage bit for bit their start's; an invented 25 mV start across 0.3 pF
+  read back within about 5e-12 mV;
+- the engine's, from the code: the cycle kind's refusal of |x| above 80 per mode, and the rotary step's of |X| above 80;
+  the energy ledger's tolerance of 2e-8 pJ plus 2e-3 times the flows, for ARS(2,2,2); the dissipation check's tolerance
+  of 1e-12 pJ; X2's allowance 2.5 ε k M + Σ|a|/16 and its module constants (the fraction 1/16, the band [3.5, 4.6], the
+  counting factor 1000, the held cap max(8, ⌈0.02 × counted⌉) and the floor's 2.5); and c± within 1024;
+- the revisions the builder read: main 618efdb4 and 9708e408, liquid routing's branch `lr-lift` at 24625b39, and the
+  design note at faa0bb6b.
+
+None sets a number here: the spec names the domain's bound and X2's constants without their values, and the 10⁻⁶ mV
+tolerance and every other number stand as they were.
+
+**Not read:** engine source, tests, run output, the builder's plan folder and branch (its probe among them), the design
+note's sections of faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, the auditor's
+folder, and `lean/`.
 
 **The author's desk check,** on neighbouring inputs only (other concentrations, capacities, capacitances, torques and
 voltages than the registered ones), with this author's own decimal, NumPy and SciPy code and no engine, on 29 November,

@@ -46,7 +46,7 @@ torque (5) and the register (6). Arms 1 and 2 are not here.
 | `READOUTS.md` | Every compared series: its name, unit, definition, scale and class |
 | `CRITERIA.md` | Classes, tolerances, faults and refusals, plants and their power, the retry, verdicts, the rehearsal, the engine constants' dated route, X2 |
 | `TABLE.md` | The engine table's contract, for the builder's exporter and the judge's reader |
-| `CHANGES-2026-11-29.md` | Every change of 29 November since the first draft, 609af8ef: part 1, the lead's answers and the design note's §13 and §14; part 2, the dated round after the builder's answers and the spec auditor's findings |
+| `CHANGES-2026-11-29.md` | Every change of 29 November since the first draft, 609af8ef: part 1, the lead's answers and the design note's §13 and §14; part 2, the dated round after the builder's answers and the spec auditor's findings; part 3, the follow-up round on the builder's answers to B1 to B14 |
 | `ENGINE-CONSTANTS-<date>.json`, `.md` | The engine constants of the root's solve and their derivation, filed after the build and before the judge's tag (CRITERIA.md §11). Not present at the criteria tag |
 | `FORMAT-SAMPLE-SHA256SUMS-<date>`, `FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>` | The lead's notes of the format sample's sha256s, before the judge's tag and at the registration tag (TABLE.md §7) |
 

@@ -51,6 +51,10 @@ moved by 256 rotors of twelve steps per turn, κ = 8 × 10⁻⁶ fmol/s, with a 
 
 - **Both pools and the capacitor change** within the horizon: the small pool's level and the voltage are both part of
   the drive.
+- **The layout:** one cell and one finite outside node, a pool each, across the membrane, with no held bath. The
+  definition names the outside node as the gauge (`closure.gauge_reference`), without which the engine refuses a closed
+  world at parse. The start voltage is set through the impermeant counter-ion's amounts, a net charge of +C V₀ on
+  one pool and −C V₀ on the other. The gauge fixes the potentials' reference alone and is not echoed (TABLE.md §4).
 - **Steps** 1/32, 1/64 and 1/128 s (the retry 1/256); horizon 8 s; outputs every 1/32 s; compared at every output
   after t = 0 (`compare_s`), so that no registered row of arm 4 goes unjudged.
 
@@ -86,7 +90,8 @@ starting from the first level at t = 0.
 
 `inputs.json` lists every registered run: its name, arm, world, step, role, variant, plant, `expects`, `energy_check`
 and seed.
-- **Roles:** `judged` runs are compared; the `support` run is the restart; `plant` runs carry a declared change.
+- **Roles:** `judged` runs are compared; the `support` run is the restart, by its registered path (a checkpoint
+  loaded in a second process, TABLE.md §3); `plant` runs carry a declared change.
 - **`expects`** is null throughout: no registered run is meant to be refused or to stop.
 - **`energy_check`** is X2's cap on every honest run of arms 3 to 5, and null on plant runs and arm 6 (CRITERIA.md §12).
 - **The material tolerance** of every world of arms 3 to 5, `execution.material_tolerance_fmol` = 10⁻¹¹ fmol, is one
@@ -167,7 +172,7 @@ fixed separators, no timestamps):
    "time_s": 0.0625, "honest": "...", "planted": "...", "distance": "...", "expected_tolerance": "...",
    "margin": "...", "no_margin": false}],
  "plants_reported": [{"plant": "P1", "run": "P1 L2-0 h=0.00390625", "ledger": "rotor_energy",
-   "times_s": [0.00390625], "residual": ["..."], "scale": ["..."]}],
+   "times_s": [0.00390625], "residual": ["..."], "scale": ["..."], "truncation": ["0"]}],
  "planted_series": {"P4": {"L2-h|0.00390625": {"omega": {"times_s": [0.0625], "value": ["..."]}}}},
  "checks": [{"name": "...", "residual": "...", "bound": "...", "passes": true}],
  "reported": [],

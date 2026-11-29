@@ -94,8 +94,12 @@ w₀ = −Θ τ_x/k_BT, the load is w = w₀ + r j and j solves
   cycles: dθ/dt = Θ (n_f/N_r)(J⁺ − J⁻).
 - **The rotor's two ledgers,** as this registration reads them, each cumulative from t = 0: `rotor_energy`'s residual is
   W_p + W_x − D (pJ), and `rotor_turns`'s is θ − Θ (n_f/N_r) × the turning mode's booked net cycles (rad), the cycles in
-  fmol. Both are zero in exact arithmetic. The builder confirms that the engine's ledgers compare these (the protocol's
-  §12, builder questions), and §11's planted residuals rest on them.
+  fmol. Both are zero in exact arithmetic. The builder confirmed from the code that the engine's ledgers compare these
+  (the protocol's §12, B5), and §11's planted residuals rest on them.
+- **A root's residual shows in both.** At each stage the angle advances by the solved j, while the booked cycles and
+  W_p follow the population's flux at the solved load, so each ledger gains a term in proportion to the residual f(j)
+  of §3: `rotor_turns` at the rate Θ f(j), and `rotor_energy` at k_BT w f(j) per rotor. The engine's bounds on the two
+  ledgers therefore carry the solve's share besides rounding (the builder's reading of the build), as C4.2's turns do.
 
 ## 5. A held drive (arms 3 and 5)
 
@@ -238,11 +242,14 @@ which are at most the scale s_y.
 - **c₊, c₋:** bounds on the evaluation errors of f's forward and reverse terms from the stage's inputs (the
   exponentials' errors in ulps added to their arguments' rounding), in units of u times the term. Ceilings: c₊ ≤ 1024
   and c₋ ≤ 1024.
-- **Over a declared domain.** An argument's rounding grows with its magnitude, so c± are derived over a declared
-  domain of the exponentials' arguments, |argument| ≤ a_max, which the engine constants note states with its reason:
-  the engine's own refusal of a stage outside it (for example of |X| above 80, where that bounds the arguments). A stage
-  outside the declared domain is refused by name (kind `domain`). A stage inside it whose root's residual is above its
-  bound is a stop (kind `check`, CRITERIA.md §3.7).
+- **Over a declared domain.** An argument's rounding grows with the absolute sum of its parts, not with its value: a
+  small argument can be the difference of large parts. So c± are derived over a declared domain in which, for each of
+  f's two exponential terms, the absolute sum of its argument's parts, as the engine sums them and as the constants
+  note's derivation lists them, is at most a_max, the note's `argument_bound`. The engine refuses a stage outside it
+  through the stage's validity: kind `domain`, named by the exporter's naming pass (TABLE.md §5), since the engine's own
+  message is generic. a_max is small enough that c± stay within their ceilings.
+- **A root defect** inside the domain has no stop of its own: the engine reports a stage's validity only as yes or no.
+  CRITERIA.md §3.7 says what judges it.
 - **The filed value is the derivation's,** never raised above it toward a ceiling.
 - Their values come from the build, by the dated route of CRITERIA.md §11. The references use the ceilings.
 
@@ -268,7 +275,7 @@ with CRITERIA.md §3.3's est. The model's τ_expected = 3 est. No honest toleran
 | P4 | J⁻ = J⁺ e^x, with no load in the reverse rate. At a held neutral drive the root solves j = (b⁺ − b⁻) e^(−λ (w₀ + r j)); every readout follows §4 at the planted root, with X = x + w |
 | P5 | D is booked as N_r γ θ(t)²/t × 10⁻⁹ at the end of every step (t > 0). The `rotor_energy` residual is R₅(t) = D*(t) − N_r γ θ*(t)²/t × 10⁻⁹ |
 | P6 | A drag declared per Hz is taken as per rad/s: γ_p = the declared value. A free rotor's readouts are the honest ones divided by 2π; a turned rotor's follow the root at r_p = 2π r |
-| P7 | The population's ion rows move by J⁺ in place of J. The planted trajectory: dm/dt = J⁺ (fmol/s) at the state of m, while unlocked; θ, the books and the one-way records follow the root at that state; n_P, n_N and V_PN follow m by §6. Its residuals, each cumulative: the local material ledger's (the rows' change less the booked transfer) R₇m(t) = ∫ J⁻ dt along the planted trajectory, in fmol; the charge ledger's R₇c(t) = z F R₇m(t) × 10⁻¹⁵ C; the energy ledger's R₇e(t) = ∫ RT x J⁻ dt, in pJ |
+| P7 | The population's ion rows move by J⁺ in place of J. The planted trajectory: dm/dt = J⁺ (fmol/s) at the state of m, while unlocked; θ, the books and the one-way records follow the root at that state; n_P, n_N and V_PN follow m by §6. Its residuals, each cumulative: the material ledger's (the rows' change less the booked transfer: the engine's `local`, the material role, while its `outside` carries the same magnitude) R₇m(t) = ∫ J⁻ dt along the planted trajectory, in fmol; and the energy ledger's R₇e(t) = ∫ RT x J⁻ dt, in pJ. No charge ledger sees it, since it moves the ion at both ends alike |
 | P8 | The angle advances by Θ J (fmol/s), per fmol of cycles: θ_p = θ* N_r/n_f. The `rotor_turns` residual is R₈(t) = θ*(t)(N_r/n_f − 1) |
 | P9 | The drag torque of step n is γ times the speed at the end of step n − 1, and 0 in the first: j_n = j⁺(w₀ + r j_(n−1)) − j⁻(w₀ + r j_(n−1)), j_0 = 0, with no root. θ_p(t_n) = Θ h Σ over i ≤ n of j_i and ω_p(t_n) = Θ j_n. The `rotor_energy` residual is R₉(t_n) = N_r γ Θ² h Σ over i ≤ n of j_i (j_(i−1) − j_i) × 10⁻⁹ |
 
@@ -292,10 +299,9 @@ references compute; the references size every one):
 
 - **P7's register form is P18:** an exact count that misses every reverse step.
 - **P2, P4, P6 and P9** are formed by the references at their places' steps and outputs; P9 at every step time of its
-  run. R₁, R₂, R₃, R₅, R₇m, R₇c, R₇e, R₈ and R₉ are published at every step time of their runs (SPEC.md §6,
+  run. R₁, R₂, R₃, R₅, R₇m, R₇e, R₈ and R₉ are published at every step time of their runs (SPEC.md §6,
   `plants_reported`), each with its scale s_R.
 - **s_R(t),** a planted residual's scale, is the sum over the terms that its ledger sums, as the planted run books them,
   of each term's total variation from 0 to t: for `rotor_energy`, s_Wp + s_Wx + s_D; for `rotor_turns`, s_θ plus Θ
   (n_f/N_r) times the booked cycles' total variation; for the material ledger, the rows' and the transfer's; for the
-  charge ledger, z F × 10⁻¹⁵ times the material ledger's; for the energy ledger, the free energy drawn's and each
-  heat's and work's.
+  energy ledger, the free energy drawn's and each heat's and work's.

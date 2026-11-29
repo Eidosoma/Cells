@@ -50,14 +50,14 @@ Every entry holds all of these keys, whatever its arm, role or status.
 | `ids` | `{"model", "solver", "kinds", "laws", "operators"}`: the IDs the engine ran, strings for the first two and sorted lists of strings for the rest, in the new form. Compared exactly with the strings note's for the run |
 | `step_s`, `steps` | the registered step as a number, bit for bit, and the registered grid's step count (end_s/step_s), an integer; both null in arm 6 |
 | `seed` | arm 6: the integer seed the run used; null elsewhere |
-| `execution` | `{"energy_check": null or {"id": string, "cap": number, "other": object}, "material_tolerance_fmol": number or null}`, read back from the execution the engine ran. `other` holds every other key of X2's configuration as run, recorded (the checker confirms the defaults). Arm 6's `material_tolerance_fmol` is null. Exactly these keys at the top of `execution` and of `energy_check` |
+| `execution` | `{"energy_check": null or {"id": string, "cap": number, "other": object}, "material_tolerance_fmol": number or null}`, read back from the execution the engine ran. X2's block has exactly two keys, `check` and `integration_error_cap`, with no defaults, which the exporter writes as `id` and `cap`. `other` must be an object, and the judge compares nothing in it: {} or X2's module constants (its allowance's fraction, its band, its counting factor, its held cap and its floor), as the exporter's README lists them, for the checker. Arm 6's `material_tolerance_fmol` is null. Exactly these keys at the top of `execution` and of `energy_check` |
 | `t` | list of numbers: the rows' times, strictly increasing, the first 0 (the restart's: its restart time, or the first output after it). Arm 6: `[end_s]` |
 | `series` | object: READOUTS.md §1's names to lists, each as long as `t`. `{}` in arm 6 |
 | `lanes` | arm 6: READOUTS.md §2's names to lists of M integers or numbers, in lane order. `{}` elsewhere. A lane array of another length is a refused readout |
 | `inputs` | the echo: §4 |
 | `definition` | the engine's own declaration as run (recorded); for a run refused at parse, the declaration submitted |
-| `checks` | the engine's own ledgers and checks at the end: `{name: {"residual": number, "tolerance": number}}`, each the pair the engine's own check compared (under X2, the pair X2's form compared), with the strings note's ledger names. Read by CRITERIA.md §3.7 alone: a ledger with \|residual\| above its tolerance fails a completed honest run |
-| `restart` | null, or `{"time_s", "step_index", "through"}`: the checkpoint's time, that time over the step, and how it was saved and loaded |
+| `checks` | the engine's own ledgers and checks at the end: `{name: {"residual": number, "tolerance": number}}`, each the pair that a small engine helper forms from the engine's own functions on the final row (each ledger's balance and limit, and the kind's own ledger terms and bounds), with the strings note's ledger names. Under X2 the energy ledger's pair is X2's (its residual against its allowance), and the ordinary energy pair, computed but not enforced there, is not exported. Read by CRITERIA.md §3.7 alone, where it can catch only an exporter's fault |
+| `restart` | null, or `{"time_s", "step_index", "through"}`: the checkpoint's time, that time over the step, and how it was saved and loaded (a string, recorded for the checker: the registered path, below) |
 | `host_patch` | null, or `{"id", "change", "sha256"}` on a plant run: its plant ID, its declared change as `inputs.json`'s variant states it, and the sha256 of the patch's source file |
 | `refusal` | null, or `{"kind", "message", "time_s"}`: §5 |
 | `source` | `{"engine_revision", "checkout_dirty", "snapshot", "snapshot_patch_sha256", "python", "numpy", "scipy", "jax", "blas_threads", "machine"}`: strings, but `checkout_dirty` (boolean) and `blas_threads` (integer) |
@@ -71,11 +71,17 @@ Every entry holds all of these keys, whatever its arm, role or status.
 - **`t` holds t = 0 and every registered output** that the run's step divides (CRITERIA.md §1); extra rows are allowed
   and recorded. A refused run keeps the rows it has, and holds no row at or after the row that failed.
 - **`omega` at a row** is the speed solved at that row's saved state, with the torque and lock in force there
-  (READOUTS.md §1). A step may take its rates at its start and at an inner stage, so a stage's speed is not a row's.
-  Where the engine's own readout is a stage's speed, the exporter evaluates the engine's own speed function at the row's
-  saved state, and its README says how.
+  (READOUTS.md §1). A step may take its rates at its start and at an inner stage, so a stage's speed is not a row's. The
+  engine's readout is the row's: it evaluates its readouts at each observed row from that row's saved state, with each
+  schedule's value in force at the row's time (the builder's reading of the code), so the exporter reads it.
 - **The restart run** (`W4a h=0.015625 restart`): `restart.time_s` is its variant's time, and `restart.step_index` that
   time over its step; its `t` starts there. `restart` is null in every other run.
+- **The restart's registered path:** the checkpoint, X2's run-level record with it, is written to a file at the
+  restart's time and loaded from it in a second process, on its twin's machine and snapshot, with one thread in each
+  (`source`); `restart.through` says so, for the checker. In one process the engine restarts bit for bit (the
+  builder's reading of its test). Across two it rests on programs compiled again giving the same bits, which the
+  build's tier row and the rehearsal's restart show before the registration tag; a miss there is a defect to fix before
+  it. C4.3's restart stays bit for bit.
 - **Arm 6's entries:** `t` is `[end_s]`, `series` is `{}`, `step_s` and `steps` are null, and `lanes` holds every array
   of READOUTS.md §2.
 - **Signs and units** are READOUTS.md's and LAWS.md §0's: P to N is the forward sense, V_PN = φ_P − φ_N, energies in pJ
@@ -98,18 +104,27 @@ Every entry holds all of these keys, whatever its arm, role or status.
   - a world whose lock schedule holds only 0 may be declared with no lock schedule; its echo is then `[[0.0, 0]]`;
   - a free rotor's empty population axis is echoed as `"population": null`;
   - a held ion, whose two rows the population declares held, is echoed with `"held": true`, its held levels read back
-    as `start_mM`, and `"volumes_pL": null`, whatever volumes the definition gives the rows;
-  - a drag that the engine converts at parse is converted back for the echo, with the `per` its declaration states.
+    as `start_mM` (each the row's amount over its volume), and `"volumes_pL": null`, whatever volumes the definition
+    gives the rows;
+  - a per-Hz drag is kept in the declaration as declared and converted once, at parse, so the echo reads the declared
+    `{"value", "per"}` pair.
+- **Not echoed:** the definition's declarations that no block key names, recorded under `definition` alone: arm 4's
+  gauge (`closure.gauge_reference`, the outside node, SPEC.md §1), each node's charge anchor, and the impermeant
+  counter-ion's amounts. The gauge fixes the potentials' reference alone, and `V_PN` is a difference.
 - **Numbers** compare to 10⁻¹² relative, exact zeros exactly, and `start_voltage_mV` to 10⁻⁶ mV absolute: a start voltage
   is realised from the pools' charges, whose sum cancels by a large factor, and 10⁻⁶ mV is far below every tolerance on
-  `V_PN`. A JSON 4 equals 4.0.
-- **Types.** Booleans (`held`, `turned`) are JSON `true` and `false`; the lock's values and every count are integers. A
-  value of the wrong type with an equal value (1 for `true`, `true` for 1) is a provenance fault, not a departing echo
-  (CRITERIA.md §4): the physics is the registered one.
+  `V_PN`. For a real-valued key a JSON 4 equals 4.0; booleans, the lock's values and every count are compared with
+  their types too (below).
+- **Types.** Booleans (`held`, `turned`) are JSON `true` and `false`, the echo's projections of the held rows and of
+  the rotor's turning population. The lock's values and every count are integers: the build parses the lock with a
+  parser of its own that admits only the integers 0 and 1, refuses any other value, and writes them back as integers,
+  and the echo compares them as integers. A value of the wrong type with an equal value (1 for `true`, `true` for 1) is
+  a provenance fault, not a departing echo (CRITERIA.md §4): the physics is the registered one.
 - **A plant run's echo** differs from its world's block only at the keys its declared change touches: P3's
   `population.slip`, which holds `{"capacity_fmol_s": 5e-10}` (κ/20 at its place), and P6's `rotor.drag`, which holds
-  the declared value with `"per": "rad_per_s"` (the patch reads the per-Hz value as per rad/s). Every other plant's echo
-  is its world's block.
+  one of exactly two forms, each with the declared value: its world's own pair, with `"per": "Hz"` (a patch at the
+  conversion, the declaration written back as declared), or `"per": "rad_per_s"` (a patch that rewrites the
+  declaration). Either way the patch reads the per-Hz value as per rad/s. Every other plant's echo is its world's block.
 - **A run refused at parse** echoes its world's block as registered, with `step_s` added, key for key, and never the
   engine's raw definition; its `definition` is the declaration submitted, and the checker confirms the two agree.
 - **`step_s` is added** to the echo, equal bit for bit to the registered step (null in arm 6); `end_s` is a number.
@@ -121,21 +136,27 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
 
 | Kind | What produced it |
 | --- | --- |
-| `domain` | The engine refused, by name, a value outside a declared domain, at parse or at run time: a step its admission refuses (its step terms, or X2's step group), a load share or drag outside its range, a stage outside the declared domain of the root's arguments (LAWS.md §9.4) |
+| `domain` | The engine refused, by name, a value outside a declared domain, at parse or at run time: a step its admission refuses (its step terms, or X2's step group), a load share or drag outside its range, a stage its root guard refuses (a non-finite root, or an exponential argument whose parts' absolute sum exceeds the declared bound, LAWS.md §9.4) |
 | `definition` | A declaration the engine could not read or does not support, at parse |
-| `check` | The engine's own energy, material, charge or rotor ledger, its dissipation check, a stage inside the declared domain whose root's residual is above its bound, or X2's per-row cap or whole-run conditions, failed a completed row or the whole run |
+| `check` | The engine's own energy, material, charge or rotor ledger, its dissipation check, or X2's per-row cap or whole-run conditions, failed a completed row or the whole run |
 | `harness` | Anything the engine did not raise, or did not name: the exporter, the driver, memory, a crash, an unnamed numerical error |
 
 - **Naming at run time.** A run-time error is named by the engine's own refusal conditions, run on the refused step's
   start state. Every condition that applies is run, and the message records every name found, in the order run. The
-  kind is `domain` where any condition names the error. **An error that nothing names is `harness`,** recorded as
-  unnamed with the engine's message as raised: never `domain`, which needs a name, and never `check`, which needs a
-  check's residual.
+  kind is `domain` where any condition names the error. Among the conditions is the build's bound on the exponentials'
+  arguments (LAWS.md §9.4): the engine refuses such a stage through its validity, with a generic domain failure as its
+  message, so the naming pass alone names it. A stage that the root's guard refuses for a non-finite root is `domain`
+  where a condition names its cause at the step's start state, and `harness` otherwise; either is refused, not failed.
+  **An error that nothing names is `harness`,** recorded as unnamed with the engine's message as raised: never
+  `domain`, which needs a name, and never `check`, which needs a check's residual.
 - **A check's message** (kind `check`) holds, for the ledger that failed, the form
   `<ledger> ledger: residual <num> <unit>, tolerance <num> <unit>` (CRITERIA.md §3.6, M1), with the ledger's name and
   unit as the strings note gives them: `rotor_energy` in pJ, `rotor_turns` in rad, and the shared ledgers in theirs.
   This is the engine's own form, which liquid routing's build makes it before this build starts (the lead's ruling of
-  29 November); the rotor's two ledgers and the root's residual write it too.
+  29 November): a stop's message holds a clause for every ledger failing on its row, each in this form (with further
+  fields after it, which the form allows), and the rotor's two ledgers write it too. The dissipation check's clause names
+  `dissipation`, in pJ. **X2's stops carry the form too:** at the registration tag each holds the clause
+  `energy ledger: residual <num> pJ, tolerance <num> pJ`, with X2's |C| and its allowance.
 - **The judge reads the message, not only the kind:** a refusal of any kind whose message holds M1's form with
   |residual| > tolerance is a stop (CRITERIA.md §3.6). The exporter still sets the kind as this table says.
 - **`time_s`** is the time of the row that failed for kind `check` (a number), and null otherwise.
@@ -154,16 +175,17 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
            "register_model": "", "register_reaction": ""},
    "runs": {"<run name>": {"model": "", "solver": "", "kinds": [], "laws": [], "operators": []}},
    "ledgers": {"<ledger>": "<unit>"},
-   "roles": {"rotor_energy": "<ledger>", "rotor_turns": "<ledger>", "energy": "<ledger>", "material": "<ledger>",
-             "charge": "<ledger>"},
+   "roles": {"rotor_energy": "<ledger>", "rotor_turns": "<ledger>", "energy": "<ledger>", "material": "<ledger>"},
    "constants_note": "ENGINE-CONSTANTS-<yyyy-mm-dd>.json", "constants_sha256": "<64 hex>"}
   ```
 
   The lead writes it from the protocol's §2 and each world's declared composition, never from a table, and checks it by
   parse before its tag. `runs` holds every registered run, and a retry run's entry is its world's; a run whose model is
   @3 alone names it as `model`, and one under the composite with no operator has `operators` []. `roles` names, for each
-  ledger a plant's row names by its role, the engine's name for it, and `ledgers` gives every name's unit. `ids.x2` is
-  `execution.energy_check.id`'s registered value. A typo is corrected by a dated second note with its own tag, before
+  ledger a plant's row names by its role, the engine's name for it, and `ledgers` gives every name's unit. The material
+  role is the engine's `local`: a stop's head names the first failing ledger in the engine's order, `local` before
+  `outside`, and `outside`, which carries the same residual under P7, has an occurrence of its own, recorded
+  (CRITERIA.md §3.6). `ids.x2` is `execution.energy_check.id`'s registered value. A typo is corrected by a dated second note with its own tag, before
   any table is hashed, and never after. Its rehearsal counterpart, `registered_strings_rehearsal.json`, holds every
   invented run.
 - **The engine constants note** is CRITERIA.md §11's, in this folder.
@@ -180,8 +202,9 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
   outputs depend on, or by its schedule's structure. The groups are those of LAWS.md: among them A, r b⁺, w₀/A, Θ, N_r,
   b⁺ h, λ and ζ (§2, §3); the capacitor's z²F²/(C RT) against 1/n_N, and the relaxation's rate times h (§6); the
   levels' ratio and the number of switches (§7); and μ±, A − w and M (§8). A rescaled copy is the registered world. The
-  groups that a refusal depends on (h against a rate, and X2's step group) may keep their registered values, so that a
-  smoke finds a step the engine refuses.
+  groups that a refusal depends on (h against a rate, X2's step group, and each exponential argument's absolute sum of
+  parts against a_max, LAWS.md §9.4) may keep their registered values, so that a smoke finds a step or a stage the
+  engine refuses.
 - **The lead's notes of its sha256s** stand in this folder: `FORMAT-SAMPLE-SHA256SUMS-<yyyy-mm-dd>`, for the sample the
   judge parses before its tag, and `FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<yyyy-mm-dd>`, for the sample the lead
   regenerates at the registration tag. Each lists every file of its sample (tables, `SHA256SUMS`, records, README) in

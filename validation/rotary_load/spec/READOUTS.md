@@ -20,7 +20,8 @@ world of arms 3 to 5 has one rotor entity and at most one population, so the nam
 - **Recorded, never judged:** anything else a run carries, among them the engine's own ledger residuals in its series
   and the population's torque, and everything under `definition`. **`checks`** (the engine's own ledgers at the end) is
   read by one rule only: a completed honest run whose `checks` hold a ledger with |residual| above its tolerance fails
-  (CRITERIA.md §3.7).
+  (CRITERIA.md §3.7). Every row of a completed run has passed its checks, so the rule can catch only an exporter's
+  fault.
 - **A free rotor** carries `theta`, `omega`, `drag_heat` and `external_work`. Its other series, if present, are recorded.
 - **`omega` is judged at every output,** t = 0 and a schedule's times among them. At a schedule's time the new value is
   in force (LAWS.md §0), so the speed there is the root at the row's state with the new torque or lock: a schedule's
