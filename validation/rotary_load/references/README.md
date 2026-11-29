@@ -172,6 +172,10 @@ All at 310.15 K, with dyadic steps and times (multiples of 3/512 s) so that ever
 
 The near-tight cases are there: the stall `inv-S`; no torque in `inv-La-*` and `inv-H`; the lock and the restart in
 `inv-Fa`; the large pool of `inv-Fb` (5 fmol on N); `inv-Fa`'s start cancellation factor, F n_P0/(C |V₀|) ≈ 6.4 × 10⁴,
-above `W4a`'s ≈ 2.4 × 10⁴; the register at stall, `inv-Gb`; switches on outputs (n = 12, 40 and 100 in
-`inv-Tf`'s schedule); and `inv-Tf`'s zero-torque segment holding the horizon. `inv-Fa`'s torque (−70 pN·nm) pushes it
+above `W4a`'s ≈ 2.4 × 10⁴; the register at stall, `inv-Gb`; switches on outputs (n = 12, 40 and 104 in
+`inv-Tf`'s schedule); and `inv-Tf`'s zero-torque segment holding the horizon. A scan of every invented quantity
+against `inputs.json`, kind by kind (steps, horizons, schedule, lock and restart times, drags, torques, capacities,
+volumes, concentrations, C, V₀, T, counts, steps per turn, the register's values, seeds), finds none shared but 0
+(a schedule's start, the zero-drag rung, the zero torque level). The output times are points of the registered
+output grids, as any dyadic grid's must be. `inv-Fa`'s torque (−70 pN·nm) pushes it
 past stall at 1.5 s, so its flow reverses as `W4a`'s does.

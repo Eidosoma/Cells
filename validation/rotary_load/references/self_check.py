@@ -284,7 +284,93 @@ def check_file(path, inputs, inputs_sha, arm, registered):
             bad("%s: plants_reported %s %s lists differ in length" % (name, e["plant"], e["ledger"]))
     # ---- plants: places, margins
     check_plants(name, doc, inputs, registered)
+    check_reported_residuals(name, doc, inputs)
     return n_entries, doc
+
+
+def check_reported_residuals(name, doc, inputs):
+    """Each planted residual R_p recomputed apart (LAWS.md 11): at the outputs from the published series, and P3,
+    P9 at every step time from the inputs alone."""
+    E9 = D("1e-9")
+    for e in doc["plants_reported"]:
+        run = [r for r in inputs["runs"] if r["name"] == e["run"]][0]
+        wn, block = run["world"], inputs["worlds"][run["world"]]
+        h = Fraction(run["step"]["s"])
+        times = [Fraction(t) for t in e["times_s"]]
+        res = {t: D(v) for t, v in zip(times, e["residual"])}
+        wd = doc["worlds"].get(wn)
+        idx = {Fraction(t): i for i, t in enumerate(wd["times_s"])} if wd else {}
+
+        def ser(y, t):
+            s = wd["series"][y]
+            i = idx[t]
+            return (D(0), D(0)) if s["class"][i] == "E" else (D(s["value"][i]), D(s["accuracy"][i]))
+        p = held_params(block) if block["rotor"]["turned"] or e["plant"] == "P5" else None
+        worst = D(0)
+        for t in times:
+            r = res[t]
+            if t == 0:
+                if r != 0:
+                    bad("%s: %s %s at t = 0 not 0" % (name, e["plant"], e["ledger"]))
+                continue
+            if e["plant"] == "P1" and t in idx:
+                v, a = ser("drag_heat", t)
+                if abs(r + v) > a + abs(v) * D("1e-38"):
+                    bad("%s: P1 residual at %s" % (name, t))
+            if e["plant"] == "P8" and t in idx:
+                v, a = ser("theta", t)
+                f = p["Nr"] / NF - 1
+                if abs(r - v * f) > a * abs(f) + abs(v * f) * D("1e-38"):
+                    bad("%s: P8 residual at %s" % (name, t))
+            if e["plant"] == "P2":
+                ps = doc["planted_series"]["P2"]["%s|%r" % (wn, float(h))]["external_work"]
+                pi_ = {Fraction(x): j for j, x in enumerate(ps["times_s"])}
+                if t in pi_:
+                    v = D(ps["value"][pi_[t]])
+                    if abs(r - 2 * v) > abs(v) * D("1e-38"):
+                        bad("%s: P2 residual at %s" % (name, t))
+            if e["plant"] == "P3":
+                ion = block["ion"]
+                js = d(block["population"]["capacity_fmol_s"]) / 20 * d(ion["start_mM"]["P"]) * (1 - p["x"].exp()) \
+                    * NF / p["Nr"]
+                ex = p["Theta"] * js * D(t.numerator) / D(t.denominator)
+                if abs(r - ex) > abs(ex) * D("1e-38"):
+                    bad("%s: P3 residual at %s" % (name, t))
+            if e["plant"] == "P5" and t in idx:
+                Dv, Da = ser("drag_heat", t)
+                th, ta = ser("theta", t)
+                tt = D(t.numerator) / D(t.denominator)
+                sc = p["Nr"] * p["gamma"] * th * th / tt * E9
+                tol = Da + p["Nr"] * p["gamma"] * 2 * abs(th) * ta / tt * E9 + (abs(Dv) + abs(sc)) * D("1e-38")
+                if abs(r - (Dv - sc)) > tol:
+                    bad("%s: P5 residual at %s" % (name, t))
+        if e["plant"] == "P9":
+            # the lag recomputed from the inputs: j_n = j+(w0 + r j_(n-1)) - j-(w0 + r j_(n-1)), j_0 = 0
+            tau = d(block["torque_pN_nm"][0][1])
+            w0 = -p["Theta"] * tau / p["kBT"]
+            hd = D(h.numerator) / D(h.denominator)
+            jprev, acc = D(0), D(0)
+            for t in times[1:]:
+                u = w0 + p["r"] * jprev
+                jn = p["bp"] * (-p["lam"] * u).exp() - p["bm"] * ((1 - p["lam"]) * u).exp()
+                acc += jn * (jprev - jn)
+                jprev = jn
+                ex = p["Nr"] * p["gamma"] * p["Theta"] ** 2 * hd * acc * E9
+                if abs(res[t] - ex) > abs(ex) * D("1e-36") + D("1e-60"):
+                    bad("%s: P9 residual at %s" % (name, t))
+                    break
+        if e["plant"] == "P7" and e["ledger"] == "material":
+            ps = doc["planted_series"]["P7"]["%s|%r" % (wn, float(h))]["reverse"]
+            prev = D(0)
+            for x, v in zip(ps["times_s"], ps["value"]):
+                t = Fraction(x)
+                if t in res and abs(res[t] - D(v)) > abs(D(v)) * D("1e-38"):
+                    bad("%s: P7 material residual against the planted reverse record at %s" % (name, t))
+            for t in times:
+                if res[t] < prev:
+                    bad("%s: P7 material residual not monotone" % name)
+                    break
+                prev = res[t]
 
 
 def check_held_world(name, wn, block, wd, cd):

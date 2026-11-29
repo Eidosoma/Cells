@@ -70,8 +70,9 @@ def free_world(drag, per, torque, count=3):
             "temperature_K": T_K, "torque_pN_nm": torque}
 
 
-# arm 5's schedule: switches at n * 3/128 s (n below), from the first level at t = 0
-SWITCH_N = [0, 3, 12, 19, 40, 51, 77, 100, 113]
+# arm 5's schedule: switches at n * 3/128 s (n below), from the first level at t = 0; no switch time is a
+# registered schedule time (n = 104 rather than 100, whose 2.34375 s the registered arm 5 schedule holds)
+SWITCH_N = [0, 3, 12, 19, 40, 51, 77, 104, 113]
 
 
 def two_level(a, b):
