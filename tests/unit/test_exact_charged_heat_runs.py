@@ -11,8 +11,9 @@ The claims:
 - **Host and device windows.** Device windows restarted from the host run's checkpoint at the 8th
   step give the host run's later windows bit for bit: every array and the observations. Their
   diagnostics agree (tests/window_row_check_fixtures.py).
-- **The ledger.** The energy ledger closes to rounding on every row, which today's booking refuses
-  at its first row (test_heat_bookings_formula.py). The recorded excess stays 0.
+- **The ledger.** The energy ledger less the recorded excess lies within its rounding bound B_K
+  on every row (surface_pump_v3.exact_identity_bound), where today's booking refuses the energy
+  ledger at its first row (test_heat_bookings_formula.py). The recorded excess stays 0.
 
 X2 beside the booking is not run here. It holds a step whose recorded excess grows (the lead's
 ruling (a)), and its rows are in test_step_doubled_energy_windows.py. Its doubled window program
@@ -31,6 +32,7 @@ import numpy as np
 
 from cells.definitions.specs import parse_spec
 from cells.registry.models import get_model
+from tests.unit.test_heat_bookings_formula import _identity as identity
 from tests.window_row_check_fixtures import assert_agreement, assert_same_windows, windows
 from validation.empty_pool_transport import worlds as pool_worlds
 
@@ -54,7 +56,6 @@ def test_the_exact_charged_booking_runs_compiled_and_restarts_on_the_device_bitw
     later = host[CUT // WIDTH :]
     assert_same_windows(later, device)
     assert assert_agreement(spec, later, device) == len(device)
-    eps = np.finfo(float).eps
     rows = [
         type(w.final.state)(*(np.asarray(v)[k] for v in w.history))
         for w in host
@@ -62,13 +63,9 @@ def test_the_exact_charged_booking_runs_compiled_and_restarts_on_the_device_bitw
     ]
     assert len({float(t) for w in host for t in w.times}) == STEPS + 1
     p = model.initial_values(spec)[1]
-    for row in rows[1:]:  # The ledger to rounding at every row, in the compiled rollout too.
-        flows = sum(
-            float(np.abs(np.asarray(getattr(row, k))).sum())
-            for k in row._fields
-            if k.endswith(("_dissipated_energy_pJ", "_work_pJ"))
-        )
-        assert flows > 0 and abs(float(model.balances(row, p)["energy"])) <= 64 * eps * flows
+    for k, row in enumerate(rows[1:], 1):  # Within B_K at every row, in the compiled rollout too.
+        residual, bound = identity(model, spec, p, row, k)
+        assert residual <= bound
     final = host[-1].final
     assert not np.any(np.asarray(final.state.exact_heat_excess_pJ))
     assert "exact_heat_excess_pJ" in vars(host[-1].observations)

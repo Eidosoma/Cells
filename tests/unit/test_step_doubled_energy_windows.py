@@ -195,7 +195,7 @@ def test_a_stop_ends_in_the_energy_clause_after_todays_message():
     assert energy.decide(energy.initial_record(0.0)) == energy.summary(energy.initial_record(0.0))
 
 
-def test_a_step_whose_recorded_excess_grows_is_held_and_counts_toward_the_held_cap():
+def test_a_step_whose_recorded_excess_changes_is_held_and_counts_toward_the_held_cap():
     """FR-59's exact charged booking beside X2 (the lead's ruling (a), 29 November 2026), on the
     host's decision.
     - **The world.** The invented reversal world (validation/empty_pool_transport/worlds.py; the
@@ -208,7 +208,10 @@ def test_a_step_whose_recorded_excess_grows_is_held_and_counts_toward_the_held_c
       - with the hold patched out, the step at accepted step 29 is refused, its corrected residual
         four times its allowance: development run 7's case;
       - with six steps already held, the three more exceed the cap of 8, and the run is refused
-        at its end.
+        at its end;
+      - the mirror case: a half changes the excess while the full step books exactly. With the
+        doubled step's sixth value it is held and never counted; with that value patched out it is
+        refused at accepted step 27; and it counts toward the cap.
     One small compile of X2's row terms: 5.7 to 10.3 s on CPU 6 beside other jobs, the lead's cold
     measurement to replace."""
     from cells.execution import energy_check as energy
@@ -263,5 +266,22 @@ def test_a_step_whose_recorded_excess_grows_is_held_and_counts_toward_the_held_c
         energy.check_segment(spec, record, first, values, events, rtol=2e-3)
     crowded = dataclasses.replace(record, held_out_of_band=6)
     over, _ = energy.check_segment(spec, crowded, first, values, events, rtol=2e-3, excess=excess)
+    with pytest.raises(NumericalError, match="9 out-of-band steps are held, above the cap of 8"):
+        energy.decide(over)
+    # The mirror case (the lead's ruling of 29 November): at accepted step 27 the full step books
+    # exactly while a half changes the excess, planted as the halves' residual moving by 300 eps M
+    # (inside the count threshold, 1000 eps M), with the doubled step's sixth value marking it.
+    r, rh, f, m, ok = (np.array(v, copy=True) for v in values)
+    rh[0] += 300 * energy.EPS * m[0]
+    flags = np.zeros(5, dtype=bool)
+    flags[0] = True
+    mirrored = (r, rh, f, m, ok, flags)
+    held, _ = energy.check_segment(spec, record, first, mirrored, events, rtol=2e-3, excess=excess)
+    assert held.held_out_of_band == 4 and held.counted_q.size == 0  # Held, never counted.
+    unflagged = (r, rh, f, m, ok)  # The halves' flag patched out.
+    with pytest.raises(NumericalError, match="integration error at accepted step 27"):
+        energy.check_segment(spec, record, first, unflagged, events, rtol=2e-3, excess=excess)
+    crowded = dataclasses.replace(record, held_out_of_band=5)  # 5 + 3 + the mirror's 1 = 9.
+    over, _ = energy.check_segment(spec, crowded, first, mirrored, events, rtol=2e-3, excess=excess)
     with pytest.raises(NumericalError, match="9 out-of-band steps are held, above the cap of 8"):
         energy.decide(over)
