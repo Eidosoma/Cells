@@ -1130,6 +1130,7 @@ def t0s(tmp):
     refuse(ents["jt-Lz h=0.125"], "domain", "a value outside its domain", None)
     refuse(ents["jt-L1 h=0.125"], "check", "rotor_energy ledger: residual 1.000e-3 pJ, tolerance 1.000e-8 pJ", 0.25)
     refuse(ents["jt-H h=0.125"], "definition", "a declaration not supported", None)
+    ents["jt-H h=0.125"].update(t=[], series={})  # a refusal at parse has no rows (TABLE.md 5)
     refuse(ents["jt-Z h=0.125"], "harness", "a crash", None)
     rrun = fab.reg.retry_run("jt-W")
     root = write_set(run_dir(tmp, "t0s"), fab, ents, retry_entries={rrun.name: fab.entry(rrun)})
@@ -1146,6 +1147,22 @@ def t0s(tmp):
     root = write_set(run_dir(tmp, "t0s-bad"), fab, bad)
     rep = T.structure_scan(root)
     c.expect("a mistyped leaf and a missing key are found", len(rep["faults"]) >= 2, rep["faults"][:5])
+    # The contract's structure beyond the leaf types, each fault found with its key path.
+    bad = copy.deepcopy(ents)
+    bad["jt-H h=0.125"]["inputs"]["rotor"]["drag"]["per"] = "rpm"
+    bad["jt-H h=0.125"]["t"] = [0.0]
+    bad["jt-L1 h=0.125"]["refusal"]["message"] = "a ledger failed"
+    bad["jt-La h=0.125"]["inputs"]["ion"]["held"] = 1
+    bad["jt-La h=0.125"]["series"].pop("kinetic_heat")
+    bad["jt-La h=0.125"]["execution"]["energy_check"]["other"] = {"k": 1}
+    bad["jt-Ga"]["step_s"] = 0.5
+    root = write_set(run_dir(tmp, "t0s-contract"), fab, bad)
+    rep = T.structure_scan(root)
+    want = ["runs.jt-H h=0.125.inputs.rotor.drag.per", "runs.jt-H h=0.125.t:", "runs.jt-L1 h=0.125.refusal.message",
+            "runs.jt-La h=0.125.inputs.ion.held", "runs.jt-La h=0.125.series.kinetic_heat",
+            "runs.jt-La h=0.125.execution.energy_check.other", "runs.jt-Ga.step_s"]
+    for w in want:
+        c.expect("found with its key path: %s" % w, any(w in f for f in rep["faults"]), rep["faults"][:8])
     return c
 
 

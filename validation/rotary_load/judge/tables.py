@@ -756,7 +756,7 @@ def _check_execution(inst, e, reg, strings):
 def structure_scan(root, first="table", retry="table-retry"):
     """Parse a format sample in structure-only mode: keys, nesting and types, no number. Returns a report with
     the faults found and the entry kinds found."""
-    rep = {"faults": [], "kinds": set(), "tables": []}
+    rep = {"faults": [], "kinds": set(), "tables": [], "pairs": {}, "recorded": []}
     for folder in (first, retry):
         d = os.path.join(root, folder)
         if not os.path.isdir(d):
@@ -774,6 +774,12 @@ def structure_scan(root, first="table", retry="table-retry"):
             rep["faults"].append("%s/ has no SHA256SUMS" % folder)
         if folder == retry:
             rep["kinds"].add("the retry folder")
+        tables_here = sorted(fn for fn in os.listdir(d) if _TABLE_FILE.match(fn))
+        if sums is not None:
+            for nm in sorted(sums):
+                if nm not in tables_here:
+                    rep["faults"].append("%s/SHA256SUMS: names %s, which is not a table of the folder (SHA256SUMS "
+                                         "lists the tables alone, TABLE.md 1)" % (folder, nm))
         for fn in sorted(os.listdir(d)):
             if not _TABLE_FILE.match(fn):
                 continue
@@ -793,6 +799,7 @@ def structure_scan(root, first="table", retry="table-retry"):
             rep["tables"].append("%s/%s" % (folder, fn))
             _structure_table(rep, folder, fn, doc, d)
     rep["kinds"] = sorted(rep["kinds"])
+    rep["pairs"] = {"%s, %s" % k: sorted(v) for k, v in sorted(rep["pairs"].items(), key=lambda kv: str(kv[0]))}
     return rep
 
 
@@ -817,12 +824,15 @@ def _structure_table(rep, folder, fn, doc, d):
     if not isinstance(runs, dict):
         rep["faults"].append("%s: runs is not an object" % where)
         return
+    m = _TABLE_FILE.match(fn)
+    file_arm = int(m.group(1)) if m else None
     for name, e in runs.items():
         for code, detail in entry_type_faults(e, structure_only=True):
-            rep["faults"].append("%s: %s: %s" % (where, name, detail))
+            rep["faults"].append("%s: runs.%s: %s" % (where, name, detail))
         if not isinstance(e, dict):
             continue
         _structure_kinds(rep, where, name, e, d)
+        _structure_contract(rep, where, name, e, d, file_arm)
 
 
 def _structure_kinds(rep, where, name, e, d):
@@ -861,3 +871,209 @@ def _structure_kinds(rep, where, name, e, d):
     if isinstance(rec, str):
         if not os.path.exists(os.path.join(d, rec)):
             rep["faults"].append("%s: %s: record %s not found" % (where, name, rec))
+
+
+# The echo's structure (TABLE.md section 4): the world block's keys, as inputs.json's schema holds them, with
+# step_s added; booleans and the integer-typed keys by type. No number is read.
+_ECHO_ROTOR = {"end_s", "ion", "lock", "membrane", "population", "rotor", "temperature_K", "torque_pN_nm", "step_s"}
+_ECHO_REGISTER = {"end_s", "register", "temperature_K", "step_s"}
+_READOUT_NAMES = {"theta", "omega", "drag_heat", "external_work", "population_work", "kinetic_heat", "forward",
+                  "reverse", "n_P", "n_N", "V_PN"}
+_LANE_NAMES = {"start", "final", "forward", "reverse", "supplied_drive_hi", "supplied_drive_lo", "supplied_load_lo",
+               "supplied_load_hi", "reservoir_work", "heat"}
+_FLOOR = {"local", "outside", "total", "charge", "electrode", "global_charge", "energy", "reservoir_work",
+          "electrode_work", "metabolic_work", "rotor_energy", "rotor_turns", "dissipation"}
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _keys(out, path, v, want, nullable=False):
+    """v is an object holding exactly the keys `want` (or null where nullable). Returns True where it is an
+    object to descend into."""
+    if v is None and nullable:
+        return False
+    if not isinstance(v, dict):
+        out.append((path, "not an object%s" % (" or null" if nullable else "")))
+        return False
+    for k in sorted(set(want) - set(v)):
+        out.append(("%s.%s" % (path, k), "missing"))
+    for k in sorted(set(v) - set(want)):
+        out.append(("%s.%s" % (path, k), "a key the world's block does not hold"))
+    return True
+
+
+def _num(out, path, v):
+    if not is_number(v):
+        out.append((path, "not a number"))
+
+
+def _echo_structure(e):
+    out = []
+    p = "inputs"
+    if not isinstance(e, dict):
+        return [(p, "not an object")]
+    register = "register" in e
+    _keys(out, p, e, _ECHO_REGISTER if register else _ECHO_ROTOR)
+    _num(out, p + ".end_s", e.get("end_s"))
+    _num(out, p + ".temperature_K", e.get("temperature_K"))
+    st = e.get("step_s")
+    if register:
+        if st is not None:
+            out.append((p + ".step_s", "not null in arm 6"))
+        r = e.get("register")
+        if _keys(out, p + ".register", r, ("drive_kBT", "drive_share", "lanes", "load_kBT", "load_share",
+                                         "rate_per_s", "states")):
+            for k, v in r.items():
+                if k in ("lanes", "states"):
+                    if not _is_int(v):
+                        out.append((p + ".register." + k, "not an integer (an integer-typed key)"))
+                else:
+                    _num(out, p + ".register." + k, v)
+        return out
+    _num(out, p + ".step_s", st)
+    ion = e.get("ion")
+    if _keys(out, p + ".ion", ion, ("held", "start_mM", "valence", "volumes_pL"), nullable=True):
+        if not isinstance(ion.get("held"), bool):
+            out.append((p + ".ion.held", "not a boolean"))
+        if _keys(out, p + ".ion.start_mM", ion.get("start_mM"), ("N", "P")):
+            for k in ("N", "P"):
+                _num(out, p + ".ion.start_mM." + k, ion["start_mM"].get(k))
+        _num(out, p + ".ion.valence", ion.get("valence"))
+        if _keys(out, p + ".ion.volumes_pL", ion.get("volumes_pL"), ("N", "P"), nullable=True):
+            for k in ("N", "P"):
+                _num(out, p + ".ion.volumes_pL." + k, ion["volumes_pL"].get(k))
+    mem = e.get("membrane")
+    if _keys(out, p + ".membrane", mem, ("capacitance_pF", "start_voltage_mV"), nullable=True):
+        for k in ("capacitance_pF", "start_voltage_mV"):
+            _num(out, p + ".membrane." + k, mem.get(k))
+    pop = e.get("population")
+    if _keys(out, p + ".population", pop, ("capacity_fmol_s", "load_share", "slip", "steps_per_turn",
+                                         "voltage_share"), nullable=True):
+        for k in ("capacity_fmol_s", "load_share", "voltage_share"):
+            _num(out, p + ".population." + k, pop.get(k))
+        if not _is_int(pop.get("steps_per_turn")):
+            out.append((p + ".population.steps_per_turn", "not an integer (an integer-typed key)"))
+        if _keys(out, p + ".population.slip", pop.get("slip"), ("capacity_fmol_s",), nullable=True):
+            _num(out, p + ".population.slip.capacity_fmol_s", pop["slip"].get("capacity_fmol_s"))
+    rot = e.get("rotor")
+    if _keys(out, p + ".rotor", rot, ("count", "drag", "turned")):
+        if not _is_int(rot.get("count")):
+            out.append((p + ".rotor.count", "not an integer (an integer-typed key)"))
+        if not isinstance(rot.get("turned"), bool):
+            out.append((p + ".rotor.turned", "not a boolean"))
+        if _keys(out, p + ".rotor.drag", rot.get("drag"), ("per", "value")):
+            if rot["drag"].get("per") not in ("rad_per_s", "Hz"):
+                out.append((p + ".rotor.drag.per", "neither rad_per_s nor Hz"))
+            _num(out, p + ".rotor.drag.value", rot["drag"].get("value"))
+    for key, int_value in (("lock", True), ("torque_pN_nm", False)):
+        sch = e.get(key)
+        if not isinstance(sch, list):
+            out.append((p + "." + key, "not a list"))
+            continue
+        for i, item in enumerate(sch):
+            ip = "%s.%s[%d]" % (p, key, i)
+            if not (isinstance(item, list) and len(item) == 2):
+                out.append((ip, "not a [time_s, value] pair"))
+                continue
+            _num(out, ip + "[0]", item[0])
+            if int_value:
+                if not _is_int(item[1]):
+                    out.append((ip + "[1]", "a lock value not an integer (an integer-typed key)"))
+            else:
+                _num(out, ip + "[1]", item[1])
+    return out
+
+
+def _structure_contract(rep, where, name, e, d, file_arm):
+    """TABLE.md sections 1 to 5, beyond the leaf types: the echo, the series and lanes a run needs, the keys that
+    are null or present by arm and role, the refusal's time, X2's `other`, and each record's binding. Key paths
+    are reported; no number is read."""
+    F = rep["faults"]
+    at = lambda path, msg: F.append("%s: runs.%s.%s: %s" % (where, name, path, msg))
+    st = e.get("status")
+    ref = e.get("refusal") if isinstance(e.get("refusal"), dict) else None
+    rep["pairs"].setdefault((st, ref.get("kind") if ref else None), set()).add("%s %s" % (where, name))
+    for path, msg in _echo_structure(e.get("inputs")):
+        at(path, msg)
+    echo = e.get("inputs") if isinstance(e.get("inputs"), dict) else {}
+    register = file_arm == 6 or "register" in echo
+    ser = e.get("series") if isinstance(e.get("series"), dict) else {}
+    lanes = e.get("lanes") if isinstance(e.get("lanes"), dict) else {}
+    if register:
+        for k in ("step_s", "steps"):
+            if e.get(k) is not None:
+                at(k, "not null in arm 6")
+        if not _is_int(e.get("seed")):
+            at("seed", "not an integer in arm 6")
+        if ser:
+            at("series", "not {} in arm 6")
+        if st == "completed":
+            for k in sorted(_LANE_NAMES - set(lanes)):
+                at("lanes." + k, "missing (READOUTS.md 2)")
+    else:
+        if e.get("seed") is not None:
+            at("seed", "not null outside arm 6")
+        if lanes:
+            at("lanes", "not {} outside arm 6")
+        if not is_number(e.get("step_s")):
+            at("step_s", "not a number in arms 3 to 5")
+        if not _is_int(e.get("steps")):
+            at("steps", "not an integer in arms 3 to 5")
+        if st == "completed":
+            rot = echo.get("rotor") if isinstance(echo.get("rotor"), dict) else {}
+            ion = echo.get("ion") if isinstance(echo.get("ion"), dict) else None
+            need = {"theta", "omega", "drag_heat", "external_work"}
+            if rot.get("turned") is True:
+                need |= {"population_work", "kinetic_heat", "forward", "reverse"}
+            if file_arm == 4 or (ion is not None and ion.get("held") is False):
+                need |= {"n_P", "n_N", "V_PN"}
+            for k in sorted(need - set(ser)):
+                at("series." + k, "missing (a series the world needs, TABLE.md 3)")
+        extra = sorted(set(ser) - _READOUT_NAMES)
+        if extra:
+            rep["recorded"].append("%s: runs.%s.series: extra series %s (allowed, recorded)" % (where, name, extra))
+    if ref is not None:
+        if ref.get("kind") == "check":
+            if not is_number(ref.get("time_s")):
+                at("refusal.time_s", "not a number for kind check (TABLE.md 5)")
+            # A check's message holds M1's form for a ledger of TABLE.md 6's floor, in its unit (its form only).
+            from .messages import clauses
+            from .notes import FLOOR_LEDGERS
+            cl = clauses(ref.get("message"), {k: {v} for k, v in FLOOR_LEDGERS.items()})
+            if not any(c.complete for c in cl):
+                at("refusal.message", "no clause in M1's form for a ledger of the floor (TABLE.md 5)")
+        elif ref.get("time_s") is not None:
+            at("refusal.time_s", "not null for kind %s (TABLE.md 5)" % ref.get("kind"))
+        if ref.get("kind") == "definition":
+            # Kind definition is a refusal at parse: no rows (TABLE.md 5).
+            if e.get("t") != []:
+                at("t", "not [] for a refusal at parse (TABLE.md 5)")
+            if e.get("series") != {} or e.get("lanes") != {}:
+                at("series", "series or lanes not {} for a refusal at parse (TABLE.md 5)")
+    ex = e.get("execution") if isinstance(e.get("execution"), dict) else {}
+    ec = ex.get("energy_check")
+    if isinstance(ec, dict) and ec.get("other") != {}:
+        at("execution.energy_check.other", "not {} (TABLE.md 3)")
+    plant = e.get("plant")
+    hp = e.get("host_patch")
+    if (plant is None) != (hp is None):
+        at("host_patch", "present without a plant, or absent on a plant run")
+    if isinstance(hp, dict) and hp.get("id") != plant:
+        at("host_patch.id", "not the entry's plant")
+    chk = e.get("checks") if isinstance(e.get("checks"), dict) else {}
+    other = sorted(set(chk) - _FLOOR)
+    if other:
+        rep["recorded"].append("%s: runs.%s.checks: names beyond the thirteen %s (the note may name more)"
+                               % (where, name, other))
+    for k in sorted(set(e) - set(ENTRY_KEYS)):
+        rep["recorded"].append("%s: runs.%s.%s: an extra key (allowed, ignored)" % (where, name, k))
+    rec = e.get("record")
+    if isinstance(rec, str):
+        if rec != "records/%s.json" % name:
+            at("record", "not records/<run name>.json (TABLE.md 1)")
+        rp = os.path.join(d, rec)
+        if os.path.exists(rp):
+            if e.get("record_sha256") != jsonio.sha256_file(rp):
+                at("record_sha256", "not the sha256 of its record file (TABLE.md 1)")
