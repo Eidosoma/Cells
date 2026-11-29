@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95"
+  "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -18,7 +18,6 @@
   "3e39bcc55206832d8dbd75aae7079883bf6a21a1",
   "407ba164830d29954882c4040f8a6d422fa8f8f2",
   "4465b48dd36e095b4cd4fdf923a6c767b845b4ae",
-  "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95",
   "537787e35a423abd2a020ba82c3317798b38ee52",
   "555d87716178774abf9725129877cbe2b2b6d67d",
   "5ab4326abbbed07f025bc5e9d1f590f19fbafd50",
@@ -33,6 +32,7 @@
   "82452a0eacd192f912035fb8bca39f0bea49d589",
   "840488e0bfe29ee1e28e91e11cb105fe9e42a896",
   "90392025b4b102dcd18dab0e7c2de4b66191f1c8",
+  "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
   "95f30b5533366bd72fa6f047f989c2b9f61226a0",
   "a4b2db3d0c2f1114121f612579e4dfde2cb64bd5",
   "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
@@ -110,6 +110,22 @@
  ],
  "unplaced": [
   {
+   "card": "tumour-tissue",
+   "part": "exp.gap_junction",
+   "path": "docs/DECISIONS.md",
+   "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "tumour-tissue",
+   "part": "exp.gap_junction",
+   "path": "docs/DECISIONS.md",
+   "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
    "card": "assembly",
    "path": "visualizer/docs/ORIGIN_OF_LIFE.md",
    "where": "Its opening: the user's request of 16 November 2026; Decided; and Status",
@@ -126,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95",
+   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
    "missing": "place"
   },
   {
@@ -150,7 +166,7 @@
    "part": "exp.parity",
    "path": "PROGRESS.md",
    "where": "Plan table",
-   "revision": "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95",
+   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
    "missing": "place"
   },
   {

@@ -53,7 +53,7 @@ import zlib from "node:zlib";
 import { ROOT, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { aboutOf, licenceUrl, pageFacts, NEW_TAB, TEXT_ELEMENT, COVER_ELEMENT } from "../src/ui/about.js";
-import { landingOf, levelOf, verdictsOf, answerOf, standingWords } from "../src/replay/landing.js";
+import { landingOf, levelOf, verdictsOf, answerOf, standingWords, opensOf } from "../src/replay/landing.js";
 import { formatDate } from "../src/ui/dom.js";
 
 export const RELEASE_FORMAT = "cells.visualizer.release@1";
@@ -595,6 +595,11 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
   const root = sitePage(rewritten.text, id, words, { root: true, share });
   // The cards the release publishes, for its llms.txt; the contracts of its formats, by the files of schema/.
   const cards = beside.includes("cards.json") ? JSON.parse(await readFile(path.join(staged, "cards.json"), "utf8")) : null;
+  if (cards) {
+    const replays = sceneIn(content)?.replays;
+    const unavailable = cards.cards.filter((card) => card.replay?.opens && !opensOf(card, replays));
+    if (unavailable.length) fail(`replay cards have no opening view in this export: ${unavailable.map((card) => card.id).join(", ")}. Restore the saved runs and export the page again`);
+  }
   const schemas = (await readdir(path.join(ROOT, "schema")).catch(() => [])).filter((name) => /^[A-Za-z0-9_.-]+\.(md|json)$/.test(name)).sort();
   // No path of this machine in what the release says of itself.
   const machine = [ROOT, path.resolve(staged), path.resolve(site), os.homedir()].filter((text) => text.length > 1);

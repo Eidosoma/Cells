@@ -1,7 +1,7 @@
 // The Experiments landing's cards (schema/EXPERIMENT_CARDS.md): the file is what its tool writes from
 // tracked files; every card has a band, a kind and a standing or the stated reason for none; every count
 // names its file and every source its revision; the map and the cards say one thing of each part; the
-// gap-junction work keeps its D138 words and no word of agreement; "example" and "invented numbers"
+// gap-junction work keeps each replay's development standing and cites its separate comparisons; "example" and "invented numbers"
 // never stand on one card; and the gathering reads each layout of the record as it is (on fixtures: no
 // test reads the saved runs or the engine's repository).
 //
@@ -43,7 +43,7 @@ const MACHINE = /\/(mnt|home|tmp|root)\//;
 // The gap-junction work: never said to have been replicated, to reproduce, to agree or to match (the record's
 // own name for the work, "replication", stands only in a source's path and place).
 const AGREEMENT = /replicated|replicates|reproduc|agree|\bmatch(es|ed|ing)?\b/i;
-const D138 = "Development work, not judged (D138).";
+const TISSUE_STANDING = "Two numerical comparisons passed.";
 
 /** A map part as the map's overlay holds it: a component, or an operator by its scene id (op.<key>). */
 const partOf = (id) => (id.startsWith("op.") ? { id, ...map.operators.items[id.slice(3)] } : map.components.find((part) => part.id === id));
@@ -291,13 +291,19 @@ test("a card says judged or qualified only where a map part or a verdict says so
   }
 });
 
-test("the gap-junction work: the D138 words first, no standing of its own, its citation as the catalogue's, and no word of agreement", () => {
+test("the gap-junction card distinguishes development replays from the two recorded numerical comparisons", () => {
   const work = cards.cards.filter((card) => card.standing.part === "exp.gap_junction" || (card.replay?.experiments || []).some((id) => id.startsWith("gap-junction-")));
   assert.deepEqual(work.map((card) => card.id), ["tumour-tissue"]);
   for (const card of work) {
     assert.equal(card.standing.status, null);
-    assert.equal(card.standing.first, D138);
-    assert.ok(card.standing.says.startsWith(D138));
+    assert.equal(card.standing.first, TISSUE_STANDING);
+    assert.match(card.standing.says, /57 of 57 checks/);
+    assert.match(card.standing.says, /25 × 25 grid/);
+    assert.match(card.standing.says, /9 × 9 sheet shown here comes from earlier development runs/);
+    assert.match(card.standing.says, /full tissue study, including its 3D case, is still open/);
+    for (const decision of ["D325", "D388"]) {
+      assert.ok(card.standing.sources.some((source) => source.path === "docs/DECISIONS.md" && source.where.startsWith(decision)));
+    }
     for (const part of card.replay.parts) assert.match(part.status, /^Development work, not judged/);
     assert.deepEqual(agreementWords(card), []);
     assert.ok(catalogue.experiments[card.cite.from.catalogue].plain.includes(card.cite.says));

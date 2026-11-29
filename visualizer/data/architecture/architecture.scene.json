@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-11-29T11:44:29Z",
+  "generated_at": "2026-11-29T16:59:13Z",
   "revision": "93df6f05",
   "revision_date": "2026-11-29",
   "dirty": false,
@@ -29141,11 +29141,11 @@
   },
   {
    "id": "exp.gap_junction",
-   "label": "Gap-junction networks and tumour tissue (development)",
+   "label": "Gap-junction networks and tumour tissue",
    "kind": "component",
    "group": "experiments",
-   "as_of": "2026-11-20",
-   "plain": "Development work, not judged (D138). The record states none of this map's levels for it. Cells' own runs of the model of a public preprint made with BITSEY: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, doi:10.64898/2026.09.02.748840, version 1, 3 September 2026, CC-BY 4.0. It asks how strongly gap junctions must couple cells for healthy tissue to turn a tumour back to the healthy state. The user gave the work the highest priority on 17 November 2026 (D207), and its driver and its note are on main since that evening. Its linear model runs as written on the engine's own pieces, the reactions operator with the passive routes' neutral law on junction routes, unqualified, and its error against dense solves falls at second order; its exact Norton-equivalent network on the tissue model's own routes is its check. The preprint's tissue tables need engine features not built yet: a charged microRNA on junctions, a two-state junction gate and larger field solves (FR-15 to FR-17). On a line of 25 cells, the first six a tumour, the driver searched for the coupling at which the tumour returns to the healthy state; an engine check first stopped that search (FR-19), and after its fix the search ran again from main, followed by a ladder of ten couplings and a 9 by 9 sheet, an extension beyond the preprint's setup. On 18 November 2026 the user answered the note's questions (D219). Its next bundle, for a free seat: the correctly specified 25 by 25 threshold case, the preprint's Figure 5a through the windowed execution and record path, and BITSEY run unmodified, out of process, for pinned reference outputs, after its licence and revision are checked; the 2D search's registration states its geometry, success criterion, horizon, bracket, refinement rule and compute budget before it runs. Two judged comparisons were approved, each under a registered protocol with code-blind references: the linear model's numerical qualification, Figure 8 judged against independently derived physical balances, with the printed recursion's discrepancy kept as a finding; and the threshold comparison, whose verdict includes successful refinement and a convergence condition declared in advance, and in which only the 2D field is a true pre-registration, since the 1D line's value was already seen. For Table 3, its logged inputs and the interventions as actually executed govern the code's target, and the printed table is kept as a separate publication target, with the mapping discrepancies reported. FR-15 to FR-17 were scheduled with the owners whose files they touch, not yet started. The same evening the user put the core and the feature requests first (D222): the bundle's steps 2 to 5 and the references for the two judged comparisons wait for free seats and lanes. On 19 November 2026 charged species in the species operators, which the work's microRNA needs, were scheduled into the core pass as a general feature, starting with a diagnosis (FR-15's F2 part; D226, D228 item 4). By 20 November 2026 its first two steps had landed as general features: charged species in the reactions operator, where every reaction conserves charge, and a charged constant-field route law on the passive routes, on membranes first; hosting it on junctions waits for two answers from the tissue model's owner. Five quick worlds of this work form a set of crossrev, recorded from the engine's source before any core change, which every later core landing must regenerate bit for bit; that holds the engine to its own earlier programs, and compares nothing with the preprint. None of this is judged.",
+   "as_of": "2026-11-25",
+   "plain": "Two numerical comparisons passed. This model asks whether signals passed through tiny channels between adjacent cells can switch simulated tumour cells back to a healthy-like state. The linear benchmark passed 57 of 57 checks. A separate check found that the signal strength required for the switch was close to the value from an independent calculation on a line of 25 cells and a 25 × 25 grid. The 9 × 9 sheet shown here comes from earlier development runs. The registered work tested the model's calculations. The preprint's full tissue study, including its 3D case, is still open.",
    "facts": [
     [
      "Files",
@@ -29158,76 +29158,20 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "The gap-junction replication's first stage, on main (17 November 2026, evening; D207)"
-    },
-    {
-     "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-     "where": "Status: development work, not judged (D138)."
+     "path": "docs/DECISIONS.md",
+     "where": "D325: the gap-junction replication's GJ-L1 comparison passes"
     },
     {
      "path": "docs/DECISIONS.md",
-     "where": "D207: The gap-junction replication has the highest priority"
-    },
-    {
-     "path": "docs/CURRENT_PLAN.md",
-     "where": "Landed on main, 17 November"
-    },
-    {
-     "path": "docs/FEATURE_REQUESTS.md",
-     "where": "F1, narrower than first reported."
-    },
-    {
-     "path": "PROGRESS.md",
-     "where": "The gap-junction tissue threshold, rerun after FR-19's fix (17 November 2026, night)"
-    },
-    {
-     "path": "docs/DECISIONS.md",
-     "where": "D213: The tissue search reruns now; the core pass restarts through retire, then move 2"
+     "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field"
     },
     {
      "path": "PROGRESS.md",
      "where": "The gap-junction tissue line, dense records, and the sheet (17 November 2026, night)"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "The coupling ladder"
-    },
-    {
-     "path": "docs/DECISIONS.md",
-     "where": "D219: The gap-junction replication's next bundle and two judged comparisons"
-    },
-    {
      "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-     "where": "The user's answers (18 November 2026; D219)."
-    },
-    {
-     "path": "docs/DECISIONS.md",
-     "where": "D222: Core and FRs first"
-    },
-    {
-     "path": "PROGRESS.md",
-     "where": "crossrev's replication set, merged at 460d766d"
-    },
-    {
-     "path": "docs/CORE_SEAMS_DESIGN.md",
-     "where": "The replication set's baseline is fixed"
-    },
-    {
-     "path": "docs/DECISIONS.md",
-     "where": "D228: Gaps found by real use cases are prioritised as general engine features"
-    },
-    {
-     "path": "docs/FEATURE_REQUESTS.md",
-     "where": "F2's direction (the lead's rulings of 19 November 2026): S1 + P2."
-    },
-    {
-     "path": "PROGRESS.md",
-     "where": "FR-15 S1: charged species in `local_species_reactions@1` (19 November 2026; in place under"
-    },
-    {
-     "path": "PROGRESS.md",
-     "where": "fr15-p2-landed-2026-11-20"
+     "where": "Regulation: The switch, in plain words"
     }
    ],
    "weight": 6412

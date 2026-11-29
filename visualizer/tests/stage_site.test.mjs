@@ -273,6 +273,9 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     [{ page: PAGE(undefined, FONTS_LINK.replace("wght@400;500;600", "wght@400;700")) }, /asks for Inter at 700/],
     // A file the export does not publish.
     [{ beside: { ...BESIDE, "notes.txt": "not published" } }, /1 file\(s\) the export does not publish, for one notes\.txt/],
+    [{ beside: { ...BESIDE, "cards.json": JSON.stringify({ cards: [
+      { id: "tissue", kind: "replay", replay: { opens: { experiment: "missing-tissue" } } },
+    ] }) } }, /replay cards have no opening view in this export: tissue/],
     // Another three.js in node_modules than the page names.
     [{ version: "0.171.0" }, /names three\.js 0\.170\.0 and node_modules holds 0\.171\.0/],
     // A page without the About words, or with other words than the tracked file's: the site would say what its page does not.

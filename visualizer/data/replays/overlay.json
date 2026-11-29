@@ -58,6 +58,7 @@
     },
     "gap-junction-tissue-line": {
       "adapter": "standard-history",
+      "parts_together": true,
       "development": true,
       "part_of": "gap-junction-linear-network",
       "summary": "summary.json",
