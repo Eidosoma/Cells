@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-engine-laws",
+          "date": "2026-11-29",
+          "previous": "v59-anatomy",
+          "viewer_revision": "3b194d2e26ccbf2ba10b7b597a990f43c9946110",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-engine-laws",
+          "staging": "https://cells.eidosoma.ai/r/v60-engine-laws/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-engine-laws/release.json",
+          "note": "The Engine and Laws refresh adds Liquid routing and the Assembly mechanics declarations. Before promotion, 72 targeted tests and 22 browser checks each on desktop and phone passed. The production homepage, both deep links and the site metadata matched the approved release over HTTPS."
+        },
+        {
           "id": "v59-anatomy",
           "date": "2026-11-27",
           "previous": "v58",
