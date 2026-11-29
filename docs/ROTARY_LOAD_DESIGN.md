@@ -821,9 +821,10 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
 - `tests/unit/test_step_doubled_energy_windows.py`: one host row, X2's stop clause in M1's form, planted on the host's
   decision with no compile (under 0.1 s).
 - `tests/unit/test_rotary_load_runs.py` (tier 2): world A (23 s) and world B (49 s), each one window program and the
-  device's row checks; and the restart across two processes under X2 on world B's rotor and pool on @3 alone, about
-  380 s, nearly all of it X2's compile in each process. That row is the protocol's owed tier row (B3); its seconds put
-  it in tier 3 unless the lead rules otherwise.
+  device's row checks.
+- `tests/unit/test_rotary_load_restart.py` (tier 3, the lead's ruling of 29 November): the restart across two processes
+  under X2 on world B's rotor and pool on @3 alone, the protocol's owed tier row (B3), about 370 to 430 s, nearly all of
+  it X2's compile in each process.
 
 **The engine constants** (the protocol's CRITERIA §11), from the code alone: L_br = 52, c₊ = 906, c₋ = 966 and a_max =
 60, with the derivation that `laws/mechanics/overdamped_rotor.py`'s docstring states, for the author to file through the

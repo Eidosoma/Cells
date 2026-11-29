@@ -1,4 +1,4 @@
-"""FR-61 and FR-62's runs: the rotor axis compiled (docs/ROTARY_LOAD_DESIGN.md §14.7), tier 2.
+"""FR-61 and FR-62's runs: the rotor axis compiled (docs/ROTARY_LOAD_DESIGN.md §14.7, §15), tier 2.
 
 - **World A:** two free rotors on a population axis of length zero, one torque switching and one
   rotor locked at breakpoints, in one compile. The run is the closed form (ω = τ/γ on each step),
@@ -10,40 +10,29 @@
   keeping its one-way records. Every ledger closes on the host's checks and the device's, the
   records close to the booked cycles, refusal 4 admits the population's moves at the pool's node by
   its law's two step terms, and a restart at a breakpoint ends bit for bit.
-- **The restart across two processes,** under X2 (the rotary-load protocol's B3 and its TABLE.md
-  §3's registered path): world B's checkpoint at a breakpoint, X2's record with it, is written to a
-  snapshot and loaded in a second process, which runs to the end and writes its final checkpoint:
-  bit for bit the whole run's, X2's record included. It rests on programs compiled again giving the
-  same bits (one machine, one thread, one build).
 
-Its reason: the first rotor axis, and the first built-in kind's own ledgers, run compiled.
+The restart across two processes under X2 is tests/unit/test_rotary_load_restart.py's, in tier 3.
+
+Its reason: the first rotor axis, and the first built-in kind's own ledgers, run compiled. Its
+seconds: about 75 on a quieter CPU (world A 23 s, world B 49 s, each one window program and the
+device's row checks' compile), and 157 to 175 s measured beside other jobs.
 """
 
-import copy
-import json
-import os
-import subprocess
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from cells.definitions.energy_check_spec import CHECK_ID
 from cells.definitions.specs import parse_spec
 from cells.execution.ledger_pairs import end_pairs
-from cells.execution.runner import run
 from cells.execution.state import initialise
 from cells.kinds import transporter
-from cells.records.io import load_snapshot, write_snapshot
 from cells.registry.models import get_model
 from tests.unit import test_cycle_kind as tc
 from tests.window_row_check_fixtures import windows
 from validation.tissue import compartment_fixtures as cfx
 from validation.tissue import secreted_species_fixtures as fx
 
-ROOT = Path(__file__).resolve().parents[2]
 DT, END = 1e-3, 0.016
 BREAK = 0.008  # A breakpoint of both worlds' schedules: a step boundary and an observed row.
 OUTPUTS = [k * 0.004 for k in range(5)]
@@ -75,22 +64,6 @@ def world_b():
         dict(tc.torque("r0", (0.0, -0.5), (BREAK, -1.5)), lock=lock)
     ]
     return raw
-
-
-def world_c():
-    """World B's cell and pool on @3 alone, without the compartments' declaration: the form a
-    registered run takes, and the smaller program for X2's two compiles."""
-    raw = world_b()
-    m = raw["model"]
-    m["id"] = m.pop("inner_model")
-    m.pop("operators")
-    return raw
-
-
-def with_x2(raw):
-    out = copy.deepcopy(raw)
-    out["execution"]["energy_check"] = {"check": CHECK_ID, "integration_error_cap": 2e-3}
-    return out
 
 
 def same_state(a, b):
@@ -183,50 +156,3 @@ def test_a_turned_rotor_beside_a_compartments_pool_closes_every_ledger_and_resta
     at_break = next(w.final for w in whole if w.final.time == BREAK)
     restarted, _, end = device_run(spec, at_break)
     assert same_state(f, end.final.state)
-
-
-SECOND_PROCESS = """
-import sys
-from pathlib import Path
-
-from cells.execution.runner import run
-from cells.records.io import load_snapshot, write_snapshot
-
-root = Path(sys.argv[1])
-saved = load_snapshot(root / "breakpoint")
-result = run(saved.spec, saved.checkpoint)
-write_snapshot(root / "final", result.spec, result.final)
-print("done")
-"""
-
-
-def test_the_restart_across_two_processes_continues_bit_for_bit_with_its_x2_record(tmp_path):
-    """World C (world B's turned rotor and pool on @3 alone) under X2, the protocol's B3: the
-    registered path, the checkpoint at the breakpoint, X2's record with it, written to a snapshot
-    and loaded in a second process that compiles its programs again, ends bit for bit where the
-    whole run ends, X2's record included. (In one process a restart is world B's row above, and X2's
-    record across one is its own tests'.) The end-of-run pairs give X2's pair for the energy
-    ledger. One X2 compile in each process, both in the built-in registries, as the registered
-    path's: about 380 s, nearly all of it the two compiles."""
-    spec = parse_spec(with_x2(world_c()))
-    whole = run(spec)
-    checkpoint = whole.checkpoint_at(BREAK)
-    pairs = end_pairs(whole)
-    assert abs(pairs["energy"][0]) <= pairs["energy"][1]
-    write_snapshot(tmp_path / "breakpoint", spec, checkpoint)
-    env = dict(
-        os.environ,
-        PYTHONPATH=os.pathsep.join([str(ROOT / "src"), str(ROOT)]),
-        JAX_ENABLE_X64="1",
-        JAX_PLATFORMS="cpu",
-    )
-    done = subprocess.run(
-        [sys.executable, "-B", "-c", SECOND_PROCESS, str(tmp_path)],
-        env=env, capture_output=True, text=True, timeout=1200, check=False,
-    )  # fmt: skip
-    assert done.returncode == 0, done.stderr[-4000:]
-    saved = load_snapshot(tmp_path / "final")
-    assert saved.checkpoint.step_index == whole.final.step_index
-    assert same_state(whole.final.state, saved.checkpoint.state)
-    assert whole.final.energy_check.same(saved.checkpoint.energy_check)
-    json.dumps(saved.checkpoint.energy_check.to_dict())  # A finite record, as stored.

@@ -7360,6 +7360,14 @@
     }
    },
    {
+    "file": "tests/unit/test_rotary_load_runs.py",
+    "seconds": 75.04,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
     "file": "tests/unit/test_run_view.py",
     "seconds": 54.44,
     "exit_code": 0,
@@ -8083,6 +8091,14 @@
     "seconds": 90.1,
     "exit_code": null,
     "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart.py",
+    "seconds": 369.86,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
    },
    {
     "file": "tests/unit/test_scalar_tail_reuse.py",
