@@ -12,8 +12,8 @@ November 2026).
 The worlds, each built by the registered tooling as the driver builds it (driver.definition_of):
 - liquid-routing-v1's arms 1 to 6 (validation/liquid_routing/spec/inputs.json): one run per
   (world, heat, variant), at its coarsest registered step, since the step is a value of the layout
-  and the clock, not of a program's structure; a run whose role is an expected refusal is left out,
-  since its definition is refused by design;
+  and the clock, not of a program's structure; a run whose role is an expected refusal or stop, or
+  a plant, is left out (SKIPPED);
 - arm 7's router sides (takeover_pairs.json through takeover.router_side), the wash-form exchanges.
 Each is named by its run, with the characters a path refuses replaced. worlds.json lists them, with
 their arm, whether the router's layout holds a wash-form exchange, and every builder that failed.
@@ -29,6 +29,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Runs left out: an expected refusal is refused at parse and an expected stop stops its run, each by
+# design, and a plant's world is its honest one with the driver's code change, which pair_check
+# does not apply.
+SKIPPED = ("expected refusal", "expected stop", "plant")
 
 
 def _file_name(run):
@@ -43,7 +47,7 @@ def runs():
     inputs = json.loads((HERE / "spec" / "inputs.json").read_text())
     chosen = {}
     for job in jobs.world_jobs(inputs, judged=False):
-        if job.get("role") == "expected refusal":  # Its definition is refused by design.
+        if job.get("role") in SKIPPED:
             continue
         key = (job["world"], job["heat"], job["variant"])
         if key not in chosen or job["step_s"] > chosen[key]["step_s"]:
