@@ -25,7 +25,7 @@ reading 1 (`spec/READING-1-2026-11-29.md`, 7dc49559) by a fast-forward merge.
 | The references | `references/out/reference_invented_{A,C,D}.json` first, then `reference_{A,C,D}.json` | §2, then C0 (§6) |
 | The tables | `table/table_{A,C,D}.json` with `table/SHA256SUMS`; the retry's in `table-retry/` | §2, then C0 (§7) |
 | The engine constants | `spec/ENGINE-CONSTANTS-<date>.json`, the latest dated note | §15 |
-| The format sample and the lead's dated note of its hashes | open (Q8) | §16 |
+| The format sample and the lead's two notes of its hashes | `spec/FORMAT-SAMPLE-SHA256SUMS-<date>`, `spec/FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>` | §16 |
 
 - Nothing else is read.
 - **No sha256 is a literal in the judge's code** (AGENTS.md). Each hash is computed from bytes at run time,
@@ -473,8 +473,16 @@ never inconclusive.
 
 ## 16. The format sample (TABLE.md §6)
 
-- **The judge recomputes each sample file's sha256** against the lead's dated note. The note's name and schema
-  are open (Q8).
+- **The lead's two notes** (the lead's answer to Q8): `spec/FORMAT-SAMPLE-SHA256SUMS-<date>`, for the sample the
+  judge parses before its tag, and `spec/FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>`, for the sample regenerated
+  at the registration tag. Both are in `sha256sum`'s text form: 64 lowercase hexadecimal digits, two spaces, the
+  file's name.
+- **A note is refused, naming the fault,** where it is missing or not UTF-8, where a line is malformed, or where
+  a name appears twice (named).
+- **The judge recomputes each sample file's sha256** against the pre-tag note. A file missing from the note, a
+  listed file that is missing, or a departing hash is a fault, and a fault stops the tag.
+- **Every hash listed in either note is refused in judgement:** a registered table with one of those hashes is
+  refused.
 - **It reads every file with §7's code in a structure-only mode:** keys, nesting and types, with no number, no
   echo value and no registered list length.
   - Kept: the JSON types (reals where TABLE.md requires reals, integers at the integer keys), the entry
@@ -504,7 +512,7 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
 
 - Line numbers are those of the files at the criteria tag.
 - No reading is chosen for an open question.
-- Reading 1 has ruled Q7, Q9, Q14 and Q15. The other nineteen are open.
+- Reading 1 has ruled Q7, Q9, Q14 and Q15, and the lead has answered Q8 and Q22. The other seventeen are open.
 
 1. **Q1, the execution keys have no reader path.** CRITERIA.md:221–227 refuses a departing execution with "an
    execution key that differs from its family's honest runs", whose keys are "recorded in `definition`", and
@@ -534,10 +542,8 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
    logarithms (97). **Held:** the tolerance, carried as a parameter with no default.
 7. **Q7, C0 on the invented files.** Ruled by reading 1, item 3: `invented_inputs.json`'s family block, and
    the sha256 of its bytes (§6, item 3).
-8. **Q8, the sample notes.** TABLE.md:177–178 has the lead record each sample file's sha256 "in a dated note in
-   this folder", with no file name, `kind` or schema. The brief asks for the refusal rules for "both sample
-   notes". Which two notes are meant (the `table/` and `table-retry/` folders, or the lead's note and the
-   builder's README), and what are their names and schemas? **Held:** the note's reader.
+8. **Q8, the sample notes.** Answered by the lead (29 November), for the author to confirm in the text: the two
+   notes and their form are those of §16.
 9. **Q9, the scale of an export's net.** Ruled by reading 1, item 6: X = `int_E@<e>`, the net counter the
    entry's own name carries. `int_E@<e>` itself is a counter, scaled by max_t \|y\| (READOUTS.md:90).
 10. **Q10, the scope of the type rules.** TABLE.md:66–70 has JSON integers "outside `inputs`" only at `steps`,
@@ -589,10 +595,8 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
 21. **Q21, to confirm.** CRITERIA.md:484 says "Every plant margin is formed at the ceilings". The judge reads it
     as the sizing of §6.4. Plant scoring's τ_h (CRITERIA.md:389–392, 422–423) is then formed with the filed
     constants. **Held** until confirmed.
-22. **Q22, files outside the read list.** CRITERIA.md:12 and :81 name `agreement.judge_constant`, and the sheet's
-    §9.8 names `cohort.py`. Neither is on the judge's read list, and neither was opened. C1 is implemented
-    directly as bit for bit with the sign of zero, and route 2 from LAWS.md §9. Should the judge import
-    `judge_constant` instead? If so, it would be read first.
+22. **Q22, files outside the read list.** Answered by the lead (29 November): neither file is opened. C1 is bit
+    for bit with the sign of zero, and route 2 follows LAWS.md §9, both implemented here.
 23. **Q23, "a plant whose honest run is refused"** (CRITERIA.md:403). Is that the honest run's verdict being
     refused (§4.1, item 3), or any rung that the plant's scoring reads being refused or missing, even where the
     honest run also fails? **Held.**
