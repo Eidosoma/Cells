@@ -7,7 +7,6 @@ collector at 1 s, its first delivery.
 - **Exactly at the Q switch, 2 s**, through a written snapshot: the resumed first step leaves the
   switch under the new segment (D283's same_instant), from controls bound as the uninterrupted
   run's.
-- **Mid-flow, 3 s**: the propagator's segment held, the collector filling.
 Each resumed run is the uninterrupted run, bit for bit, on every field and row.
 
 The plants, each caught (the note's §3.6):
@@ -17,8 +16,10 @@ The plants, each caught (the note's §3.6):
 - a resumed binding whose propagator takes h in place of h/2, which the runner's checkpoint check
   refuses by the layout field's name (the checkpoint carries the bound propagator).
 
-Four compiles: the run and the three resumes; a plant reuses its cut's program, or is refused
-before one. Their reason (D224): no other file restarts across a flow, at a flow's switch or at a
+Three compiles: the run and the two resumes; a plant reuses its cut's program, or is refused
+before one. The mid-flow cut is dropped: at 87.6 s in the round's quiet measurement the file sat at
+the 90 s cap (the lead's ruling); the resume at the switch runs the flowing segment from its
+checkpoint. Their reason (D224): no other file restarts across a flow, at a flow's switch or at a
 portion into a collector.
 """
 
@@ -97,9 +98,6 @@ def test_a_routed_run_resumes_bit_for_bit_at_a_portion_and_at_a_flows_switch(tmp
     with pytest.raises(NumericalError) as refused:
         run(loaded.spec, emptied)
     assert message_head(str(refused.value)) == lr.LEDGER_MESSAGE + "routing_volume"
-    mid_flow = full.checkpoint_at(3.0)
-    assert float(mid_flow.state.routing_collector_volume_pL[0]) > 0.5  # The portion and the flow.
-    assert same(run(spec, mid_flow), full, mid_flow.step_index)
     honest = liquid_propagator.propagator
     monkeypatch.setattr(
         liquid_propagator,
