@@ -165,6 +165,24 @@ def variants(o, limit=64):
     return out
 
 
+def dup_keys(o, path=""):
+    """The repeated keys of a parsed document, each with its path ("a.b"), in document order."""
+    out = []
+    if isinstance(o, JObj):
+        for k in dict.keys(o):
+            p = "%s.%s" % (path, k) if path else k
+            if o.dups and k in o.dups:
+                out.append(p)
+                for v in o.dups[k]:
+                    out.extend(dup_keys(v, p))
+            else:
+                out.extend(dup_keys(dict.__getitem__(o, k), p))
+    elif isinstance(o, list):
+        for i, v in enumerate(o):
+            out.extend(dup_keys(v, "%s[%d]" % (path, i)))
+    return out
+
+
 def plain(o):
     """A parsed document without its JObj wrappers (first occurrence of a repeated key)."""
     return _materialize(o, {})

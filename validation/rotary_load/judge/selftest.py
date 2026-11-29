@@ -848,7 +848,7 @@ def t13(tmp):
 # ---------------------------------------------------------------- T14 to T18
 
 def t14(tmp):
-    c = Case("T14 the engine constants note: above a ceiling, and a departing sha256")
+    c = Case("T14 the engine constants note: above a ceiling, a departing sha256, and a duplicate key")
     fab, ents = base(tmp)
     root = write_set(run_dir(tmp, "t14"), fab, ents)
     spec = os.path.join(tmp, "spec-ceiling")
@@ -868,6 +868,25 @@ def t14(tmp):
     c.expect("a sha256 other than the strings note's: refused", not J.constants_result.valid and
              any("sha256" in r for r in J.constants_result.refusals), J.constants_result.refusals)
     c.expect("arms 3 to 5 at best inconclusive", all(J.arm_verdict(a)[0] == C.INCONC for a in (3, 4, 5)))
+    # Reading 4, item 5: a note with a duplicate key is refused by name, its sha256 the strings note's.
+    spec3 = os.path.join(tmp, "spec-dup")
+    os.makedirs(spec3, exist_ok=True)
+    raw = json.dumps(F.constants_note(), sort_keys=True).replace('"c_forward": 16.0', '"c_forward": 16.0, '
+                                                                 '"c_forward": 17.0', 1).encode()
+    assert raw.count(b'"c_forward"') == 2
+    with open(os.path.join(spec3, F.CONST_NAME), "wb") as fh:
+        fh.write(raw)
+    sd = copy.deepcopy(fab.strings_doc)
+    sd["constants_sha256"] = hashlib.sha256(raw).hexdigest()
+    sp3 = os.path.join(tmp, "strings-dup.json")
+    F.write_json(sp3, sd)
+    J = judge(fab, root, strings_path=sp3, spec=spec3)
+    c.expect("a duplicate key: refused by name", not J.constants_result.valid and
+             J.constants_result.refusals == ["a duplicate key: c_forward"], J.constants_result.refusals)
+    c.expect("the entries formed at the ceilings, arms 3 to 5 at best inconclusive",
+             J.consts.L_br == 52 and J.consts.c_plus == 1024 and J.consts.c_minus == 1024
+             and all(J.arm_verdict(a)[0] == C.INCONC for a in (3, 4, 5)) and J.arm_verdict(6)[0] == C.PASS,
+             [J.arm_verdict(a)[0] for a in (3, 4, 5, 6)])
     return c
 
 
@@ -1387,13 +1406,25 @@ def t0n(tmp):
         return d
 
     os.makedirs(tmp, exist_ok=True)
+    # The branch's own notes, whatever the lead has filed: each read whole, all their lines refused together.
     files, shas = notes.format_sample_notes(spec_reg)
-    c.expect("the branch's note is read, every line", files == [("FORMAT-SAMPLE-SHA256SUMS-2026-11-29", 21)]
-             and len(shas) == 21, files)
+    names = sorted(f for f in os.listdir(spec_reg) if f.startswith("FORMAT-SAMPLE-SHA256SUMS-"))
+    names += sorted(f for f in os.listdir(spec_reg) if f.startswith("FORMAT-SAMPLE-REGENERATED-SHA256SUMS-"))
+    want = {}
+    union = set()
+    for nm in names:
+        with open(os.path.join(spec_reg, nm), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        want[nm] = len(lines)
+        union |= {ln.split("  ", 1)[0] for ln in lines}
+    c.expect("the branch's notes are read, every line of each, all refused together",
+             [f for f, _ in files] == names and all(n == want[f] for f, n in files) and shas == union and
+             "FORMAT-SAMPLE-SHA256SUMS-2026-11-29" in names, files)
+    first_shas = {ln.split("  ", 1)[0] for ln in first_raw.decode("utf-8").splitlines()}
     files, shas2 = notes.format_sample_notes(spec_with(good2))
     c.expect("a second note of the same date is read beside the first, and both notes' lines are refused",
              [f for f, _ in files] == ["FORMAT-SAMPLE-SHA256SUMS-2026-11-29", "FORMAT-SAMPLE-SHA256SUMS-2026-11-29-2"]
-             and shas <= shas2 and len(shas2) == len(shas) + 2, files)
+             and first_shas <= shas2 and len(shas2) == len(first_shas) + 2, files)
     files, _ = notes.format_sample_notes(spec_with(good2, "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-30"))
     c.expect("the regenerated sample's note is read", "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-30" in
              [f for f, _ in files], files)

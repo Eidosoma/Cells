@@ -206,7 +206,8 @@ def read_constants_note(spec_dir, strings):
         out.refusals.append("does not parse: " + res.error)
         return out
     if res.has_dups:
-        out.refusals.append("a key repeated")
+        # Reading 4, item 5: a note with a duplicate key is refused, by name.
+        out.refusals.append("a duplicate key: %s" % ", ".join(sorted(set(jsonio.dup_keys(res.obj)))))
     doc = jsonio.plain(res.obj)
     if not isinstance(doc, dict) or set(doc) != set(CONST_KEYS):
         out.refusals.append("departs from the layout (keys)")
