@@ -15,8 +15,10 @@ file, from the sheet alone), never the acceptance's references, which are code-b
   only a planted r_term shows the release from the open state;
 - **the Reynolds stop** at a planted bound on the same compiled world;
 - **a shear refused** while the pore is open (`refused_open_pore`, the sheet's §8.6);
-- **the world's own check** of the episode (planted: §7.3's printed convective heat, without
-  amendment 2's c_ext − Σ c_out term, which R1's scaffolded bath makes nonzero);
+- **the world's own check** of the episode, which guards the ideal lumen's convective form
+  (planted: §7.3's printed convective heat, without amendment 2's c_ext − Σ c_out term, which R1's
+  scaffolded bath makes nonzero; and a test-only excess term that reads the lumen, since no term
+  of the family can read it beside the permeating lumen, so no world reaches a refusal of one);
 - **one Γ and one η_m**, the pore law's, for the barrier and the edge, the damping and the pore.
 The domain stops and two slots are test_assembly_lineages_v2_pore_episode_stops.py's.
 A new file (D224): it compiles a (d) world with an open pore, which no existing file builds; the
@@ -324,10 +326,15 @@ def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode):
     assert shear["outcome"] == "refused_open_pore" and t_open < shear["time_s"] < t_end
 
 
-def test_the_world_s_own_check_ties_the_convective_heat_to_f_cont(episode, monkeypatch):
-    """The general convective heat (amendment 2, §A2.3) is what F_cont releases; §7.3's printed
-    form, without c_ext − Σ c_out, is caught on R1's scaffolded bath (c_ext above the crossing
-    species' Σ c_out by the lipid's trace and the pair)."""
+@pytest.mark.parametrize("plant", ["the printed convective heat", "a lumen-reading excess term"])
+def test_the_world_s_own_check_ties_the_convective_heat_to_f_cont(episode, monkeypatch, plant):
+    """The general convective heat (amendment 2, §A2.3) is what F_cont releases, and it is the
+    ideal lumen's. Two plants the check must refuse: §7.3's printed form, without c_ext − Σ c_out,
+    caught on R1's scaffolded bath (c_ext above the crossing species' Σ c_out by the lipid's trace
+    and the pair); and an excess term that reads the lumen, ½·n_S·n_G/(n_S + n_G), test-only: no
+    term of the family can read the lumen beside the permeating lumen (regular mixing reads the
+    membrane; the osmotic lumen is refused under `permeating`; a lumen potential outside a shell),
+    so this check is what guards the ideal-lumen form, where version 1 refused no world."""
     _, spec, run = episode
     check = run.check["world"]["episode"]
     assert check["heat_identity"] <= rate_equations.EPISODE_RTOL
@@ -335,12 +342,22 @@ def test_the_world_s_own_check_ties_the_convective_heat_to_f_cont(episode, monke
     assert check["channel_margin"] >= 0.0
     problem = rate_equations.Problem(spec)
     rng = np.random.default_rng(rate_equations.CHECK_SEED)
-    printed = pore_episode.convection_heat
+    if plant == "the printed convective heat":
+        printed = pore_episode.convection_heat
 
-    def convection_heat(q, laplace_pa, inside, outside, bath, kT, xp):  # §7.3's printed form
-        return printed(q, laplace_pa, inside, outside, xp.sum(outside, axis=-1), kT, xp)
+        def convection_heat(q, laplace_pa, inside, outside, bath, kT, xp):  # §7.3's printed form
+            return printed(q, laplace_pa, inside, outside, xp.sum(outside, axis=-1), kT, xp)
 
-    monkeypatch.setattr(pore_episode, "convection_heat", convection_heat)
+        monkeypatch.setattr(pore_episode, "convection_heat", convection_heat)
+    else:
+        ideal = problem.free_energy
+        s_at, g_at = (int(i) for i in problem.lumen_places)
+
+        def free_energy(n, xp=None, terms=None):  # F_cont with a lumen-reading excess term
+            out = ideal(n) if terms is None else ideal(n, terms=terms)
+            return out + 0.5 * n[s_at] * n[g_at] / (n[s_at] + n[g_at])
+
+        monkeypatch.setattr(problem, "free_energy", free_energy)
     with pytest.raises(ConfigError, match="the channels' heats are not the flows' release"):
         rate_equations.episode_check(problem, rng)
 

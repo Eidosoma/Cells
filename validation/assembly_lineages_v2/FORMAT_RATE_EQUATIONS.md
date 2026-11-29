@@ -142,6 +142,13 @@ mechanics law, after the other two:
   line tension and membrane friction), every lumen place finite with its species' bath place held
   at c_out > 0, one D_s for each lumen species and none other, every value positive, and r_min
   below each founder's R/2. c_ext ≥ Σ_s c_s,out follows from §0.2c rule 6.
+- **No refusal reads the free-energy terms** (the lead's ruling of 29 November 2026). The
+  convective heat's form is the ideal lumen's, and no term of the family can read the lumen beside
+  the permeating lumen: regular mixing reads the membrane, the osmotic lumen's term is refused
+  under `permeating`, and a lumen potential is refused outside a prescribed shell. So a refusal of
+  excess terms, as first designed, would reach no world but would bar membrane mixing. The world's
+  own check (`episode`, below) guards the ideal form instead: a term that made the lumen nonideal
+  fails its heat identity, as a test-only planted lumen term shows.
 - **The state.** Each slot adds an episode block (`rate_equations.EPISODE`): r/r_min, the pore's
   radius over the reseal radius (0 while closed; controlled at absolute tolerance rtol, so r at
   rtol·r_min, amendment 2's scale), then the slot's quadratures, cumulative and out of step control:
