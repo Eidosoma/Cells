@@ -1236,3 +1236,43 @@ Nothing else in the sheet or its amendments changes. How the records map onto th
 the episode's end (§5.3).
 - The next threshold, E_k+1, is drawn only at the reseal, and H restarts from 0 then.
 - While the pore is open, H's band scale is max(1, E_k).
+
+## Amendment 4 (29 November 2026)
+
+**Why.** This band issue was found before any run.
+- §A1.1 compares one founder's H under §A1.2's band form, and §A2.2 gives H the scale max(1, E)
+  with atol_y = rtol × scale.
+- So in A1's swelling and in A2's swelling segments, H would be judged at an rtol band.
+- But rtol does not control H. §A1.1 tests the clock at D309's accuracy "and no tighter one", and
+  §A1.3 keeps H out of step selection.
+- An honest engine's H can therefore sit at D309's bound, far outside an rtol band. That is the
+  same class of failure as A-F1.
+
+**How it reads.** As before: requirements only, no value that a reference computes, the strict side.
+Nothing else changes.
+
+**1. H in a swelling is judged at D309's declared accuracy, not at rtol.** At every row where H is
+compared in a swelling, H agrees within
+
+    |H − H_ref| ≤ 2 × 10⁻³·H_ref + 10⁻¹⁰·N_acc + e_H
+
+- **Where:** A1's swelling, and A2's swelling-segment rows, including the event rows in a swelling
+  segment.
+- **Where the form comes from.** It is D309's per-step bound, |U^H| ≤ 10⁻¹⁰ + 2 × 10⁻³·|ΔH|,
+  summed over the accepted steps since the segment's start, where H starts from 0. Since H only
+  grows, the increments sum to H. It is the same numerator §A1.1's δt_H uses.
+- **N_acc** is the number of accepted steps since the segment's start, which is t = 0 or the
+  reseal. Where that count is not recorded, the run's total is used, an upper bound.
+- **e_H** is the reference's own error in H.
+- **This replaces H's rtol band.** §A2.1's after-end term |dH/dt|·δt*_end still adds to it after an
+  episode, and so does amendment 3's term |dH/dt|·(δt* + e_t) at an event row.
+
+**2. While a pore is open,** H stays frozen at E_k, as amendment 3 says. Only rows in a swelling
+change.
+
+**3. V, σ and every other quantity** keep their bands.
+
+**4. A1's swelling.**
+- The acceptance's spec fixes the compared founder, by its run and slot, before any run.
+- Every observation time before that founder's own recorded opening is compared. Its V and σ keep
+  §A2.2's bands, and its H takes rule 1's.
