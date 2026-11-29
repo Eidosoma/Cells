@@ -56,6 +56,7 @@ from cells.models.assembly_lineages_v2 import (
     potential_change,
     streams,
 )
+from cells.models.assembly_lineages_v2 import world as world_rules
 from cells.models.assembly_lineages_v2.interfaces import PopulationStructure
 from cells.modules import Citation
 from cells.registry import laws as law_registry
@@ -91,7 +92,8 @@ def parse_data(raw, world):
         counts = [0] * len(world.places)
         for name in vesicle:
             counts[world.place_index(name)] = bounded_integer(
-                entry[name], f"world: population founder {i} {name}", minimum=0
+                entry[name], f"world: population founder {i} {name}", minimum=0,
+                maximum=world_rules.founder_maximum(world.conventions),  # FR-39 Phase B
             )
         out.append(tuple(counts))
     declared = [{name: int(entry[name]) for name in vesicle} for entry in founders]

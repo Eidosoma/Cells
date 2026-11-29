@@ -106,8 +106,38 @@ place's count is refused (T2); with σ from F, σ_max ≤ σ_β/4 is required at
   The registered declaration's `qualified` says so, and each run that uses these paths records
   it (representation.qualification in run.json).
 
+**FR-39 Phase B, landing 1 (D430, D432): the permeating lumen and its area elasticity**
+(docs/VESICLE_PORES_PHASE_B_LAWS.md, tagged fr39-phase-b-laws-2026-11-28; under
+`lumen_volume: permeating`, with cells.assembly_mechanics.permeating_lumen@1 and
+cells.assembly_mechanics.area_elasticity@1, in this representation only).
+- **The state:** each slot's lumen volume V is a coordinate, carried as x = ρ0·V after [Q, W], then
+  ∫ρ0·J_w dt and the water channel's heat, both out of step selection like the supplies. Every
+  other world's layout, programs and records are unchanged (static dispatch).
+- **F_cont** adds each living vesicle's F_lumen(N_L, V) + F_el(α; A_ref), so μ reads V, and a
+  membrane molecule joining a stretched membrane relieves it. The water's flow and heat are the
+  water operator's flux law in its one home (numerics/osmotic_water), J_w = A_proj·L_p·1·drive with
+  drive = Δπ − 2σ/R = −k_BT ∂F_cont/∂V, and the heat J_w·drive/k_BT joins Q.
+- **The tension** is K max(0, α), α = A_proj/A_ref − 1: the pore law's tension with no hold, w = 0
+  at an opening (Phase A's rupture), and σ_max's lysis (cause `threshold`), whichever crosses first.
+- **The guards:** α = 0 (either way, a restart: σ's slope jumps), σ = σ_max (lysis), and the
+  domains α = α_max and Σ c_in = 0.25 M (each a stop, `outside_domain`, which these worlds add to
+  their lifecycle). A step result with V ≤ 0 is retried at h/4.
+- **The operators:** a lysis releases V to the bath with the molecules; a shear's admission reads
+  v = V/V_sph(A_ref), and its mean split gives each daughter V/k, the last the complement. A serial
+  transfer is refused (it would change the bath under a held c_ext), and so is a hold.
+- **The books:** the volume's, Σ V(t) + V released − Σ V(0) = ∫J_w dt, closes to rounding (a linear
+  invariant of the exact Jacobian), or the run is refused; the water's margin, J_w·drive ≥ 0, joins
+  the second law's. The world's own check reads the mechanics on both sides of α = 0.
+- **The pore clock's margin** (the lead's ruling of 29 November 2026): H stays out of step
+  selection, so a pore world keeps its twin's steps until its opening. Water sets long steps while
+  k_v e-folds within a fraction of a second near an opening, so R1's swelling needs rtol 1e-13,
+  the floor of RTOL_RANGE (1e-12 was refused by D309's bound in a development run). The floor
+  leaves no finer rtol: D309's bound guards it, and refuses, naming its cause, any world that
+  would need more margin; `largest_clock_error_fraction` records the margin used.
+
 **Slices:** S1 (OL1's laws), S2 (vesicles: geometry, the osmotic lumen, lysis, the shared pool,
-shear fission, serial transfer) and S3 (the pore clock and held tensions); FR-47 (the shell).
+shear fission, serial transfer) and S3 (the pore clock and held tensions); FR-47 (the shell); FR-39
+Phase B, landing 1 (the permeating lumen).
 """
 
 import functools
@@ -121,20 +151,24 @@ import numpy as np
 
 from cells.definitions.specs import ConfigError, SimulationSpec, bounded_integer, require_fields
 from cells.models.assembly_lineages_v2 import (
+    AREA_ELASTICITY,
     BILAYER_GEOMETRY,
     GATE_FACTOR,
     IDEAL_MIXING,
     MODE,
     MODEL_ID,
+    PERMEATING_LUMEN,
     POPULATION,
     PORE_NUCLEATION,
     PRESCRIBED_SHELL,
     RATE_EQUATIONS,
     SIZE_THRESHOLD_DIVISION,
+    area_elasticity,
     geometry,
     kernel,
     lumen,
     model,
+    permeating_lumen,
     pore_clock,
     pore_nucleation,
     streams,
@@ -152,6 +186,10 @@ from cells.registry import laws as law_registry
 TEST = "tests/unit/test_assembly_lineages_v2_rate_equations.py"
 METHODS = (rd.METHOD_ID,)
 STATUSES = ("complete", "lysed", "outside_envelope", "stalled", "step_limit", "slots_full")
+# FR-39 Phase B: a permeating world's own lifecycle adds the laws' domain stop, written in its run
+# record only (FR-47's precedent); the registered STATUSES stay as they are.
+PERMEATING = "permeating"  # conventions.PERMEATING
+PERMEATING_STATUSES = (*STATUSES, "outside_domain")
 READOUTS = (
     "the counts of every place, real, at the start, each observation time, each event and the end",
     "each held place's net supply",
@@ -452,6 +490,8 @@ def refusals(world, experiment, execution):
         )
     if world.hazard is not None or experiment.tension_holds:
         _pore_refusals(world, experiment.tension_holds)
+    if world.conventions.lumen_volume == PERMEATING:  # FR-39 Phase B
+        _permeating_refusals(experiment)
     if world.inner_sites:  # FR-46 (D323): binding from the lumen, until a qualification covers it
         raise ConfigError(
             f"{RATE_EQUATIONS}: inner-face site binding is refused in version 1 (FR-46): with a "
@@ -527,6 +567,19 @@ def refusals(world, experiment, execution):
                 )
 
 
+def _permeating_refusals(experiment):
+    """FR-39 Phase B's refusals by name beside the permeating lumen (the sheet's §8.6): a serial
+    transfer would change the bath under a held c_ext. (A hold is refused by tension_hold's
+    cross-checks, FR-60's schedule kind by its own name, and a shell's paths with the shell.)"""
+    for schedule in experiment.schedules:
+        if schedule.kind == "transfer":
+            raise ConfigError(
+                f"{RATE_EQUATIONS}: a serial transfer (schedule {schedule.index}) beside "
+                "lumen_volume permeating is refused in version 1: it would change the bath under "
+                "the permeating lumen's held c_ext (the sheet's §8.6; FR-39 Phase B)"
+            )
+
+
 def _founders(world):
     """[(label, whole-world counts)]: the founder, or each population founder with the pool's."""
     if world.population is None:
@@ -586,10 +639,12 @@ def _pore_refusals(world, holds):
                 "note's §2.3 and §6.7)"
             )
         return
-    if world.conventions.lumen_volume != "osmotic":
+    if world.conventions.lumen_volume not in ("osmotic", PERMEATING):
         raise ConfigError(
             f"{RATE_EQUATIONS}: {PORE_NUCLEATION} reads a tension: a held one (the experiment's "
-            "tension_holds) or the osmotic lumen's (sigma from F, under lumen_volume osmotic)"
+            "tension_holds), the osmotic lumen's (sigma from F, under lumen_volume osmotic) or the "
+            "elastic membrane's (sigma from F, under lumen_volume permeating with "
+            f"{AREA_ELASTICITY})"
         )
     _, gamma, _, _ = pore_nucleation.parameters(world)
     beta = pore_nucleation.sigma_beta(gamma, world.units.temperature_K)
@@ -802,6 +857,14 @@ class Problem:
         if self.pores:
             self.pore_parameters = pore_nucleation.parameters(world)
             self.temperature = world.units.temperature_K
+        # FR-39 Phase B: the permeating lumen's coordinate and its area elasticity. The exact
+        # layout's lysis arrays hold no σ_max here (lumen_volume is not osmotic), so it is read
+        # from the geometry's declaration.
+        self.permeating = self.bilayer and world.conventions.lumen_volume == PERMEATING
+        if self.permeating:
+            self.rho0, self.c_ratio, self.lp, _, self.v0 = permeating_lumen.constants(world)
+            self.modulus = area_elasticity.modulus(world)
+            self.sigma_max = float(world.geometry[1]["sigma_max_N_per_m"][0])
 
     # -- the terms and the forces
     def free_energy(self, n, xp=jnp, terms=None):
@@ -813,14 +876,67 @@ class Problem:
             total = total + self.terms[i].limit(n, self.tables, self.term_layouts[i], xp)
         return total
 
-    def potentials(self, n):
-        """μ = ∇F_cont by reverse differentiation (traceable)."""
+    def potentials(self, n, x=None):
+        """μ = ∇F_cont by reverse differentiation (traceable); with a permeating vesicle's volume
+        count `x` (FR-39 Phase B), of F_cont with its mechanics, at that volume."""
+        if x is not None:
+            return jax.grad(lambda m: self.total_energy(m, x))(n)
         return jax.grad(lambda m: self.free_energy(m))(n)
 
-    def excess_potentials(self, n):
+    def excess_potentials(self, n, x=None):
+        if x is not None:  # FR-39 Phase B: the mechanics read the counts too (N_L, and A_ref)
+            return jax.grad(
+                lambda m: self.free_energy(m, terms=range(1, len(self.terms)))
+                + self.mechanics_energy(m, x)
+            )(n)
         if len(self.terms) == 1:
             return jnp.zeros_like(n)
         return jax.grad(lambda m: self.free_energy(m, terms=range(1, len(self.terms))))(n)
+
+    # -- FR-39 Phase B: one vesicle's mechanics at counts n [..., P] and volume count x [...]
+    def vesicle_shape(self, n, x, xp=jnp):
+        """(A_ref, V, R, A_proj, α): A_ref = q·W(n)/2 (the physical area first, as the lumen's
+        tension forms it), V = x/ρ0, R and A_proj the sphere's of V, α = A_proj/A_ref − 1."""
+        area_ref = self.q * (n @ self.quanta) / 2.0
+        volume = x / self.rho0
+        radius, area_proj = area_elasticity.sphere(volume, xp)
+        return area_ref, volume, radius, area_proj, area_elasticity.dilation(area_proj, area_ref)
+
+    def mechanics_energy(self, n, x, xp=jnp):
+        """F_lumen + F_el (k_BT) of one living vesicle (traceable): the permeating lumen's and the
+        area elasticity's parts of F_cont, which read the volume."""
+        area_ref, _, _, _, alpha = self.vesicle_shape(n, x, xp)
+        return permeating_lumen.energy(n @ self.lumen_mask, x, self.c_ratio, xp) + (
+            area_elasticity.energy(alpha, area_ref, self.modulus, self.kT, xp)
+        )
+
+    def total_energy(self, n, x):
+        """F_cont of one vesicle's whole-world state with its mechanics (no closure cost)."""
+        return self.free_energy(n) + self.mechanics_energy(n, x)
+
+    def elastic_tension(self, n, x, xp=jnp):
+        """σ = K max(0, α) (N/m)."""
+        return area_elasticity.tension(self.vesicle_shape(n, x, xp)[4], self.modulus, xp)
+
+    def water(self, n, x, xp=jnp):
+        """(J_w in m³/s, its heat in k_BT/s, the drive in Pa) of one vesicle: the water operator's
+        flux law in its one home, at conductance A_proj·L_p, availability 1 and drive = ψ_bath −
+        ψ_lumen = Δπ − 2σ/R (permeating_lumen.py)."""
+        _, _, radius, area_proj, alpha = self.vesicle_shape(n, x, xp)
+        sigma = area_elasticity.tension(alpha, self.modulus, xp)
+        drive = permeating_lumen.drive(n @ self.lumen_mask, x, 2.0 * sigma / radius, self.rho0,
+                                       self.c_ratio, self.kT)  # fmt: skip
+        flow = permeating_lumen.flow(area_proj, drive, self.lp)
+        return flow, permeating_lumen.heat(flow, drive, self.kT), drive
+
+    def lumen_concentration_M(self, n, x):
+        """Σ_s c_s,in (mol/L), on the host."""
+        return permeating_lumen.concentration_M(np.asarray(n) @ self.lumen_mask, x, self.world)
+
+    def founder_volume(self, n):
+        """x₀ = ρ0·V₀ of a founder vesicle's whole-world counts n [P], V₀ = v₀·V_sph(A_ref)."""
+        area_ref = self.q * float(np.asarray(n, dtype=np.float64) @ self.quanta) / 2.0
+        return self.rho0 * permeating_lumen.founder_volume_m3(self.world, area_ref)
 
     def view(self, n, forward):
         """The laws' View at real counts n with the common state m = n (consumed 0), and, with a
@@ -851,10 +967,11 @@ class Problem:
             log_a = log_a + self.factor.limit(state, lay.factor, v, jnp)
         return jnp.where(np.asarray(lay.step_active), log_a, -jnp.inf)
 
-    def flux(self, n):
-        """(J [R], ΔF [R]) at n: the factored form (i); at E2's steps the difference form."""
+    def flux(self, n, x=None):
+        """(J [R], ΔF [R]) at n: the factored form (i); at E2's steps the difference form. With a
+        permeating vesicle's volume count `x` (FR-39 Phase B), μ is F_cont's with its mechanics."""
         lay = self.layout
-        mu = self.potentials(n)
+        mu = self.potentials(n, x)
         d_f = jnp.asarray(self.nu_finite) @ mu - np.asarray(lay.step_work)
         log_a = self.log_direction(n, True)
         active = np.asarray(lay.step_active)
@@ -896,11 +1013,12 @@ class Problem:
         margin = jnp.where(self.e2_step & level, 0.0, margin)
         return jnp.where(self.e2_step & empty, 1.0, margin)
 
-    def log_reverse(self, n):
+    def log_reverse(self, n, x=None):
         """ln (a⁻ / k_f) of each step from the products' law (ii): the law's limit on the reverse
-        view, k⁻ = k_f exp(Σ ν μ°), the same factor, and exp(ν·∇F_ex) for the excess terms."""
+        view, k⁻ = k_f exp(Σ ν μ°), the same factor, and exp(ν·∇F_ex) for the excess terms (with a
+        permeating vesicle's `x`, the mechanics' gradient among them)."""
         log_a = self.log_direction(n, False) + np.asarray(self.layout.log_ratio)
-        return log_a + jnp.asarray(self.nu_finite) @ self.excess_potentials(n)
+        return log_a + jnp.asarray(self.nu_finite) @ self.excess_potentials(n, x)
 
     # -- a vesicle's derived quantities, on the host (numpy), of whole-world states [..., P]
     def footprint(self, n):
@@ -924,18 +1042,22 @@ class Problem:
                                              np)))  # fmt: skip
 
     # -- the pore law (S3), at whole-world states of one vesicle [..., P]
-    def pore_tension(self, n, sigma_hold, xp=jnp):
-        """σ (N/m): the hold's (`sigma_hold`, 0 outside a hold) or, with no hold, the lumen's."""
+    def pore_tension(self, n, sigma_hold, xp=jnp, x=None):
+        """σ (N/m): the hold's (`sigma_hold`, 0 outside a hold) or, with no hold, the lumen's: the
+        osmotic lumen's, or under the permeating lumen the elastic membrane's at volume count x."""
         if self.held_tension:
             return xp.broadcast_to(sigma_hold, n.shape[:-1])
+        if self.permeating:  # FR-39 Phase B
+            return self.elastic_tension(n, x, xp)
         return lumen.tension(n @ self.lumen_mask, n @ self.quanta, self.kT, self.q, self.lumen_c,
                              xp)  # fmt: skip
 
-    def pore_rate(self, n, sigma_hold, xp=jnp):
-        """k_v (1/s) of one vesicle's whole-world state: the law at A = q·W(n)/2 and its σ."""
+    def pore_rate(self, n, sigma_hold, xp=jnp, x=None):
+        """k_v (1/s) of one vesicle's whole-world state: the law at A = q·W(n)/2 (A_ref under the
+        permeating lumen, the sheet's §5.1) and its σ."""
         log_nu, gamma, e_a, _ = self.pore_parameters
         area = self.q * (n @ self.quanta) / 2.0
-        return pore_nucleation.rate_at(area, self.pore_tension(n, sigma_hold, xp),
+        return pore_nucleation.rate_at(area, self.pore_tension(n, sigma_hold, xp, x),
                                        self.temperature, log_nu, gamma, e_a, xp)  # fmt: skip
 
 
@@ -1022,6 +1144,108 @@ def _check_program(problem, finite):
         f_up = jax.vmap(problem.free_energy)(n[None, :] + shift)
         f_down = jax.vmap(problem.free_energy)(n[None, :] - shift)
         return j, d_f, forward, reverse, mu, (f_up - f_down) / (2.0 * delta)
+
+    return jax.jit(jax.vmap(one))
+
+
+DRIVE_RTOL = 1e-9  # FR-39 Phase B: the drive against -k_BT ρ0 ∂F/∂x, on the pressures' scale
+STRAINS = (-0.04, -0.002, 0.002, 0.045)  # the draws' α: both sides of α = 0, away from the kink
+
+
+def mechanics_check(problem, rng, states=CHECK_STATES, low=1e3, high=1e5):
+    """FR-39 Phase B: a permeating world's own check, at drawn states (n, x): every finite place
+    uniform in [low, high], then the volume count x at a strain α uniform on [−0.04, −0.002] or
+    [0.002, 0.045], so the draws lie on both sides of α = 0 and the central differences do not
+    straddle it. Items (1) to (3) are the limit's check with the mechanics in F_cont: (1) the
+    factored flux equals the products' law; (2) μ = ∇_n F_cont(n, x), against central differences
+    at δ = 10⁻⁴ n; (3) −J_r ΔF_r ≥ 0. And (4) the drive, the closed form ψ_bath − ψ_lumen with σ =
+    K max(0, α), equals −k_BT ρ0 ∂F_cont/∂x by differentiation (to 1e-9 of the pressures' scale,
+    Π_lumen + Π_bath + 2σ/R) and by central differences at δ = 10⁻⁴ x (1e-6), which ties the
+    tension and the Laplace pressure to F_el; (5) the water's heat J_w·drive ≥ 0. Raises
+    ConfigError if one fails."""
+    places = len(problem.world.places)
+    finite = np.flatnonzero(problem.finite[:places])
+    active = np.asarray(problem.layout.step_active)
+    counts, volumes = [], []
+    for i in range(states):
+        n = np.zeros(problem.P)
+        n[finite] = rng.uniform(low, high, finite.size)
+        side = i % 2  # alternate: floppy, then stretched
+        alpha = rng.uniform(*STRAINS[2 * side : 2 * side + 2])
+        area_ref = problem.q * float(n @ problem.quanta) / 2.0
+        radius = math.sqrt(area_ref * (1.0 + alpha) / (4.0 * math.pi))
+        counts.append(n)
+        volumes.append(problem.rho0 * 4.0 / 3.0 * math.pi * radius**3)
+    out = _mechanics_program(problem, tuple(finite.tolist()))(
+        jnp.asarray(np.stack(counts)), jnp.asarray(np.asarray(volumes))
+    )
+    j, d_f, forward, reverse, mu, numeric, drive, auto, by_difference, scale, heat = (
+        np.asarray(a) for a in out
+    )
+    both = active[None, :] & np.isfinite(forward) & np.isfinite(reverse)
+    worst = {
+        "identity": float(np.abs(reverse[both] - forward[both] - d_f[both]).max(initial=0.0)),
+        "potential": float(np.max(np.abs(mu[:, finite] - numeric) / (1 + np.abs(mu[:, finite])),
+                                  initial=0.0)),  # fmt: skip
+        "dissipation_margin": float(np.min(-(j * d_f) / (np.abs(j * d_f) + 1e-300), initial=1.0)),
+        "drive": float(np.max(np.abs(drive - auto) / scale)),
+        "drive_difference": float(np.max(np.abs(drive - by_difference) / scale)),
+        "water_margin": float(np.min(heat / (np.abs(heat) + 1e-300))),
+        "states": states,
+        "strains": [float(v) for v in STRAINS],
+    }
+    failed = []
+    if worst["identity"] > IDENTITY_ATOL:
+        failed.append(f"the factored flux is not the products' law (largest gap "
+                      f"{worst['identity']:.3g} in ln units)")  # fmt: skip
+    if worst["potential"] > 1e-6:
+        failed.append(
+            f"mu is not F_cont's gradient (largest relative gap {worst['potential']:.3g})"
+        )
+    if worst["dissipation_margin"] < -64 * EPS:
+        failed.append("a step's -J dF is negative")
+    if worst["drive"] > DRIVE_RTOL or worst["drive_difference"] > 1e-6:
+        failed.append(
+            f"the water's drive is not -k_BT dF_cont/dV (largest gaps {worst['drive']:.3g} by "
+            f"differentiation, {worst['drive_difference']:.3g} by differences, of the pressures' "
+            "scale)"
+        )
+    if worst["water_margin"] < -64 * EPS:
+        failed.append("the water's heat J_w drive is negative")
+    if failed:
+        raise ConfigError(f"{RATE_EQUATIONS}: the permeating world's check fails: "
+                          f"{'; '.join(failed)}")  # fmt: skip
+    return worst
+
+
+def _mechanics_program(problem, finite):
+    """mechanics_check's arithmetic at a batch of states (n [S, P], x [S]), compiled once per call
+    (a planted law changes a problem in place, so nothing is cached)."""
+    places = np.asarray(finite, dtype=np.int64)
+
+    def one(n, x):
+        j, d_f = problem.flux(n, x)
+        forward = problem.log_direction(n, True)
+        reverse = problem.log_reverse(n, x)
+        mu = problem.potentials(n, x)
+        delta = 1e-4 * n[places]
+        shift = jnp.zeros((places.size, n.shape[0])).at[jnp.arange(places.size), places].set(delta)
+        f_up = jax.vmap(lambda m: problem.total_energy(m, x))(n[None, :] + shift)
+        f_down = jax.vmap(lambda m: problem.total_energy(m, x))(n[None, :] - shift)
+        flow, heat, drive = problem.water(n, x)
+        auto = -problem.kT * problem.rho0 * jax.grad(lambda z: problem.total_energy(n, z))(x)
+        dx = 1e-4 * x
+        by_difference = -problem.kT * problem.rho0 * (
+            problem.total_energy(n, x + dx) - problem.total_energy(n, x - dx)
+        ) / (2.0 * dx)
+        _, _, radius, _, alpha = problem.vesicle_shape(n, x)
+        lumen_pi, bath_pi = permeating_lumen.osmotic_pressures(
+            n @ problem.lumen_mask, x, problem.rho0, problem.c_ratio, problem.kT
+        )
+        sigma = area_elasticity.tension(alpha, problem.modulus, jnp)
+        scale = lumen_pi + bath_pi + 2.0 * sigma / radius
+        return (j, d_f, forward, reverse, mu, (f_up - f_down) / (2.0 * delta), drive, auto,
+                by_difference, scale, heat)  # fmt: skip
 
     return jax.jit(jax.vmap(one))
 
@@ -1202,6 +1426,24 @@ class Shape:
         self.safe = np.zeros(P)  # a dead slot's stand-in state (constant: no derivative)
         if founders:
             self.safe[: len(world.places)] = np.asarray(world.founder) + np.asarray(founders[0])
+        # FR-39 Phase B: each slot's volume count x = ρ0·V after [Q, W], then the water's two
+        # quadratures (∫ρ0·J_w dt and the water channel's heat); a dead slot's stand-in volume is
+        # the stand-in state's founder volume. No other world has these entries.
+        self.permeating = p.permeating
+        if self.permeating:
+            self.volume_at = self.size
+            self.water_at = self.size + self.K
+            self.size += self.K + 2
+            self.safe_x = p.founder_volume(self.safe if founders else self._founder_state())
+
+    def _founder_state(self):
+        n = np.zeros(self.problem.P)
+        n[: len(self.problem.world.places)] = np.asarray(self.problem.world.founder)
+        return n
+
+    def volumes(self, y):
+        """[K] each slot's volume count x = ρ0·V (FR-39 Phase B; 0 in an empty slot)."""
+        return y[self.volume_at : self.volume_at + self.K]
 
     def split(self, y):
         """(pool [P], slots [K, V], supplied [P], Q, W)."""
@@ -1228,6 +1470,8 @@ class Shape:
 
     def rhs(self, y, alive):
         p = self.problem
+        if self.permeating:  # FR-39 Phase B: a static branch; every other world as before
+            return self._rhs_permeating(y, alive)
         pool, slots, _, _, _ = self.split(y)
         work = np.asarray(p.layout.step_work)
         if not self.population:
@@ -1252,6 +1496,43 @@ class Shape:
         books = jnp.stack((heat, jnp.sum(total * work)))
         return jnp.concatenate((d_pool, d_slots, supplied, books))
 
+    def _rhs_permeating(self, y, alive):
+        """FR-39 Phase B's right-hand side: each living vesicle's flux with μ at its own volume,
+        dx/dt = ρ0·J_w, Q gaining the water's heat; then ∫ρ0·J_w and the water channel's heat."""
+        p = self.problem
+        pool, slots, _, _, _ = self.split(y)
+        x = self.volumes(y)
+        work = np.asarray(p.layout.step_work)
+        if not self.population:
+            j, d_f = p.flux(pool, x[0])
+            flow, water_heat, _ = p.water(pool, x[0])
+            dn = jnp.asarray(p.nu_finite).T @ j
+            supplied = -(jnp.asarray(p.nu_held).T @ j)
+            heat = -jnp.sum(j * d_f) + water_heat
+            dx = jnp.stack((p.rho0 * flow,))
+            water = jnp.stack((dx[0], water_heat))
+            return jnp.concatenate((dn, supplied, jnp.stack((heat, jnp.sum(j * work))), dx, water))
+        full = self.full(pool, slots)
+        safe = jnp.where(alive[:, None], full, jnp.asarray(self.safe)[None, :])
+        safe_x = jnp.where(alive, x, self.safe_x)
+        j, d_f = jax.vmap(p.flux)(safe, safe_x)
+        on = alive[:, None] & self.vesicle_step[None, :]
+        j, d_f = jnp.where(on, j, 0.0), jnp.where(on, d_f, 0.0)
+        flow, water_heat, _ = jax.vmap(p.water)(safe, safe_x)
+        flow, water_heat = jnp.where(alive, flow, 0.0), jnp.where(alive, water_heat, 0.0)
+        pool_only = jnp.where(jnp.asarray(self.pool_place), pool, 0.0)
+        j0, d0 = p.flux(pool_only)
+        j0, d0 = jnp.where(self.pool_step, j0, 0.0), jnp.where(self.pool_step, d0, 0.0)
+        total = j0 + jnp.sum(j, axis=0)
+        d_pool = jnp.asarray(self.nu_pool).T @ total
+        d_slots = (j @ jnp.asarray(self.nu_slot)).reshape(-1)
+        supplied = -(jnp.asarray(p.nu_held).T @ total)
+        heat = -(jnp.sum(j0 * d0) + jnp.sum(j * d_f)) + jnp.sum(water_heat)
+        books = jnp.stack((heat, jnp.sum(total * work)))
+        dx = p.rho0 * flow
+        water = jnp.stack((jnp.sum(dx), jnp.sum(water_heat)))
+        return jnp.concatenate((d_pool, d_slots, supplied, books, dx, water))
+
     def initial(self):
         """(y, alive): the founders."""
         p, world = self.problem, self.problem.world
@@ -1259,20 +1540,37 @@ class Shape:
         n[: len(world.places)] = np.asarray(world.founder, dtype=np.float64)
         n[p.held] = 0.0
         if not self.population:
-            return np.concatenate((n, np.zeros(p.P), np.zeros(2))), np.ones(1, dtype=bool)
+            y = np.concatenate((n, np.zeros(p.P), np.zeros(2)))
+            if self.permeating:  # FR-39 Phase B: the founder's V₀ = v₀ V_sph(A_ref), as x₀
+                y = np.concatenate((y, [p.founder_volume(n)], np.zeros(2)))
+            return y, np.ones(1, dtype=bool)
         founders = world.population["founders"]
         slots = np.zeros((self.K, self.V))
+        volumes = np.zeros(self.K)
         for i, vesicle in enumerate(founders):
             full = np.zeros(p.P)
             full[: len(world.places)] = vesicle
             slots[i] = full[self.places]
+            if self.permeating:
+                volumes[i] = p.founder_volume(n + full)
         alive = np.arange(self.K) < len(founders)
-        return np.concatenate((n, slots.reshape(-1), np.zeros(p.P), np.zeros(2))), alive
+        y = np.concatenate((n, slots.reshape(-1), np.zeros(p.P), np.zeros(2)))
+        if self.permeating:
+            y = np.concatenate((y, volumes, np.zeros(2)))
+        return y, alive
 
     def pore_rates(self, y, alive, sigma_hold):
         """[K] each slot's k_v (S3; 0 in an empty slot), traceable: what H's stages carry."""
         p = self.problem
         pool, slots = self.split(y)[:2]
+        if self.permeating:  # FR-39 Phase B: the elastic σ at each slot's own volume
+            x = self.volumes(y)
+            if not self.population:
+                return jnp.where(alive, p.pore_rate(pool[None, :], sigma_hold, x=x), 0.0)
+            full = jnp.where(alive[:, None], self.full(pool, slots),
+                             jnp.asarray(self.safe)[None, :])  # fmt: skip
+            safe_x = jnp.where(alive, x, self.safe_x)
+            return jnp.where(alive, p.pore_rate(full, sigma_hold, x=safe_x), 0.0)
         if not self.population:
             return jnp.where(alive, p.pore_rate(pool[None, :], sigma_hold), 0.0)
         full = jnp.where(alive[:, None], self.full(pool, slots), jnp.asarray(self.safe)[None, :])
@@ -1283,8 +1581,11 @@ class Shape:
         False leaves Q out (FR-47: a step from an E2 zero books its heat by closure)."""
         p = self.problem
         pool = (p.finite & self.pool_place).astype(np.float64)
-        return np.concatenate((pool, np.ones(self.blocks), np.zeros(p.P),
-                               np.asarray([1.0 if heat else 0.0, 1.0])))  # fmt: skip
+        out = np.concatenate((pool, np.ones(self.blocks), np.zeros(p.P),
+                              np.asarray([1.0 if heat else 0.0, 1.0])))  # fmt: skip
+        if self.permeating:  # FR-39 Phase B: each volume controlled, the two water books not
+            out = np.concatenate((out, np.ones(self.K), np.zeros(2)))
+        return out
 
     def e2_counts(self, y, alive):
         """FR-47: the E2 places' counts of the pool and of each living slot, on the host."""
@@ -1295,10 +1596,13 @@ class Shape:
         living = slots[np.asarray(alive, dtype=bool)][:, p.e2[self.places]]
         return np.concatenate((pool[p.e2 & self.pool_place], living.ravel()))
 
-    def free_energy(self, y, alive, f):
+    def free_energy(self, y, alive, f, mechanics=None):
         """F_cont of a world state, with the closure cost per living vesicle (host floats); `f` is
-        the compiled Problem.free_energy."""
+        the compiled Problem.free_energy, and `mechanics` the compiled Problem.mechanics_energy of
+        a permeating world (FR-39 Phase B), each living vesicle's at its own volume."""
         p = self.problem
+        if self.permeating:
+            return self._free_energy_permeating(y, alive, f, mechanics)
         if not self.population:
             pool = np.asarray(self.split(y)[0])
             return float(f(pool)) + (p.closure if p.bilayer and alive[0] else 0.0)
@@ -1307,6 +1611,23 @@ class Shape:
         base = float(f(pool_only))
         full = self.full(pool, slots, np)
         parts = [base] + [float(f(full[k])) - base + p.closure for k in np.flatnonzero(alive)]
+        return math.fsum(parts)
+
+    def _free_energy_permeating(self, y, alive, f, mechanics):
+        p = self.problem
+        y = np.asarray(y)
+        x = self.volumes(y)
+        pool, slots = self.split(y)[:2]
+        if not self.population:
+            if not alive[0]:
+                return float(f(pool))
+            return math.fsum((float(f(pool)), float(mechanics(pool, x[0])), p.closure))
+        pool_only = np.where(self.pool_place, pool, 0.0)
+        base = float(f(pool_only))
+        full = self.full(pool, slots, np)
+        parts = [base]
+        for k in np.flatnonzero(alive):
+            parts += [float(f(full[k])) - base, float(mechanics(full[k], x[k])), p.closure]
         return math.fsum(parts)
 
 
@@ -1329,6 +1650,10 @@ GUARDS = {  # name: (direction, the handler's kind)
     "lysis": ("up", "lysis"),
     "kink": ("either", "restart"),
     "pore": ("up", "rupture"),  # S3: H_v − E_v, the opening (then the rupture)
+    # FR-39 Phase B (permeating worlds only): the laws' domains, α − α_max and Σ c_in over 0.25 M
+    # less 1; each stops the run outside_domain. (Under the permeating lumen `kink` is α itself.)
+    "strain": ("up", "domain"),
+    "dilute": ("up", "domain"),
 }
 EVENTS = ("lysis", "rupture")  # the handlers that are events (FR-20's rule refuses their ties)
 THETAS = np.linspace(0.0, 1.0, 10)  # a step's ends and 8 interior points
@@ -1388,13 +1713,17 @@ class RateEquationsRun:
     check: dict
     events: list = field(default_factory=list)
     timings: dict = field(default_factory=dict)
+    volume: dict | None = None  # FR-39 Phase B: the volume book of a permeating world
 
     def check_books(self):
-        """Raise if the books or the moieties did not close (a fault, never repaired)."""
+        """Raise if the books, the moieties or a permeating world's volume book did not close (a
+        fault, never repaired)."""
         if not self.ledger["closes"]:
             raise ConfigError(f"{RATE_EQUATIONS}: the ledger did not close: {self.ledger}")
         if not self.moieties["closes"]:
             raise ConfigError(f"{RATE_EQUATIONS}: a moiety did not close: {self.moieties}")
+        if self.volume is not None and not self.volume["closes"]:
+            raise ConfigError(f"{RATE_EQUATIONS}: the volume book did not close: {self.volume}")
 
 
 _PROGRAMS = {}
@@ -1425,6 +1754,8 @@ def _program(spec):
             return rd.step(f, jax.jacfwd(f), y, h)
 
         def dissipation(y, alive):
+            if shape.permeating:  # FR-39 Phase B: every channel's margin, the water's among them
+                return min_margin_permeating(y, alive)
             pool, slots = shape.split(y)[:2]
             if not shape.population:
                 j, d_f = problem.flux(pool)
@@ -1443,8 +1774,30 @@ def _program(spec):
                     margin = problem.e2_margin(pool, j, margin)
             return jnp.min(jnp.where(on, margin, 1.0))
 
-        draw = vesicle_draw(problem) if problem.bilayer else None
-        own = limit_check(problem, np.random.default_rng(CHECK_SEED), draw=draw)
+        def min_margin_permeating(y, alive):
+            pool, slots = shape.split(y)[:2]
+            x = shape.volumes(y)
+            if not shape.population:
+                j, d_f = problem.flux(pool, x[0])
+                water = problem.water(pool, x[0])[1][None]
+                on, living = jnp.ones_like(j, dtype=bool), jnp.ones(1, dtype=bool)
+            else:
+                full = jnp.where(alive[:, None], shape.full(pool, slots),
+                                 jnp.asarray(shape.safe)[None, :])  # fmt: skip
+                safe_x = jnp.where(alive, x, shape.safe_x)
+                j, d_f = jax.vmap(problem.flux)(full, safe_x)
+                water = jax.vmap(problem.water)(full, safe_x)[1]
+                on, living = alive[:, None] & shape.vesicle_step[None, :], alive
+            product = jnp.where(on, -(j * d_f), 0.0)
+            margin = jnp.min(jnp.where(on, product / (jnp.abs(product) + 1e-300), 1.0))
+            water_margin = jnp.min(jnp.where(living, water / (jnp.abs(water) + 1e-300), 1.0))
+            return jnp.minimum(margin, water_margin)
+
+        if problem.permeating:  # FR-39 Phase B: the world's own check reads its mechanics
+            own = mechanics_check(problem, np.random.default_rng(CHECK_SEED))
+        else:
+            draw = vesicle_draw(problem) if problem.bilayer else None
+            own = limit_check(problem, np.random.default_rng(CHECK_SEED), draw=draw)
         if problem.shell:  # FR-47: the shell's extent against the exact kernel's, in shells only
             own = {**own, "parity": shell_parity(spec, np.random.default_rng(CHECK_SEED))}
         carry = None
@@ -1469,12 +1822,17 @@ def _program(spec):
             "carry": carry,
             "check": own,
         }
+        if problem.permeating:  # FR-39 Phase B: each vesicle's mechanics, for the books
+            _PROGRAMS[key]["mechanics_energy"] = jax.jit(problem.mechanics_energy)
         if problem.e2.any():  # FR-47: a step from an E2 zero keeps its heat out of the control
             opened = jnp.asarray(shape.weight(heat=False))
             _PROGRAMS[key]["norm_open"] = jax.jit(
                 lambda err, y0, y1: rd.error_norm(err, y0, y1, rtol, atol, opened)
             )
     return _PROGRAMS[key]
+
+
+LOG_TINY = math.log(np.finfo(np.float64).tiny)  # ln of float64's smallest normal number
 
 
 def _pore_check(spec, problem):
@@ -1492,15 +1850,25 @@ def _pore_check(spec, problem):
     for counts in founders:
         n = np.zeros(problem.P)
         n[: len(world.places)] = counts
-        tensions = sigmas or [float(problem.tension(n)), problem.sigma_max / 2, problem.sigma_max]
+        if problem.permeating:  # FR-39 Phase B: the elastic σ at the founder's V₀
+            founder = float(problem.elastic_tension(n, problem.founder_volume(n), np))
+        else:
+            founder = float(problem.tension(n)) if not sigmas else None
+        tensions = sigmas or [founder, problem.sigma_max / 2, problem.sigma_max]
         for sigma in tensions:
             if not sigma > 0:
                 continue
             area = problem.q * float(n @ problem.quanta) / 2.0
             host = pore_nucleation.log_rate(area, sigma, problem.temperature, log_nu, gamma, e_a)
-            traced = float(np.log(pore_nucleation.rate_at(
-                jnp.asarray(area), jnp.asarray(sigma), problem.temperature, log_nu, gamma, e_a,
-                jnp)))  # fmt: skip
+            rate = pore_nucleation.rate_at(jnp.asarray(area), jnp.asarray(sigma),
+                                           problem.temperature, log_nu, gamma, e_a,
+                                           jnp)  # fmt: skip
+            if problem.permeating and host < LOG_TINY:  # FR-39 Phase B: a founder at α ≈ 0,
+                # whose rounding-level σ gives a rate below float64's range: it underflows to 0
+                worst = worst if float(rate) == 0.0 else math.inf
+                points += 1
+                continue
+            traced = float(np.log(rate))
             worst, points = max(worst, abs(traced - host) / max(1.0, abs(host))), points + 1
     if worst > 1e-12:
         raise ConfigError(f"{RATE_EQUATIONS}: the pore law's traced rate is not its host form "
@@ -1550,6 +1918,8 @@ class _Run:
         self.clock_error = 0.0
         self.clock_fraction = 0.0  # the largest |U^H| / (H_ERROR + H_RELATIVE |dH|), D309
         self.carried = None  # the accepted step's carried clock (a crossing's dense H)
+        # FR-39 Phase B: the volume (count x = ρ0·V) released with lysed or removed vesicles.
+        self.volume_out = 0.0
         # FR-47's E2: whether the world has E2 places, its steps from a zero (heat by closure)
         # and its step results rejected below zero.
         self.e2 = bool(self.p.e2.any())
@@ -1571,7 +1941,8 @@ class _Run:
 
     # -- rows and books
     def row(self, kind):
-        extra = {"H": self.H.copy(), "hold": [self.booked["hold"][h.index] for h in self.holds]}
+        extra = {"H": self.H.copy(), "hold": [self.booked["hold"][h.index] for h in self.holds],
+                 "volume_out": self.volume_out}  # fmt: skip
         self.rows.append((kind, self.t, np.asarray(self.y, dtype=np.float64).copy(),
                           self.alive.copy(), self.keys.copy(), self._booked_total(),
                           self.moiety_out.copy(), extra))  # fmt: skip
@@ -1586,15 +1957,31 @@ class _Run:
     def world_f(self, y=None, alive=None):
         y = self.y if y is None else y
         alive = self.alive if alive is None else alive
-        return self.shape.free_energy(np.asarray(y), alive, self.prog["free_energy"])
+        return self.shape.free_energy(np.asarray(y), alive, self.prog["free_energy"],
+                                      self.prog.get("mechanics_energy"))  # fmt: skip
 
-    def vesicle_f(self, pool, vesicle):
+    def vesicle_f(self, pool, vesicle, x=None):
         """F_v: a vesicle's own F_cont with the pool, less the pool's alone, plus its closure cost
-        (whole-world vectors; the pool's places of `vesicle` are ignored)."""
+        (whole-world vectors; the pool's places of `vesicle` are ignored); with a permeating
+        vesicle's volume count `x` (FR-39 Phase B), its mechanics at that volume too."""
         f = self.prog["free_energy"]
         pool_only = np.where(self.p.vesicle, 0.0, pool)
         with_vesicle = pool_only + np.where(self.p.vesicle, vesicle, 0.0)
+        if x is not None:
+            mechanics = float(self.prog["mechanics_energy"](with_vesicle, x))
+            return math.fsum((float(f(with_vesicle)), -float(f(pool_only)), mechanics,
+                              self.p.closure))  # fmt: skip
         return float(f(with_vesicle)) - float(f(pool_only)) + self.p.closure
+
+    def slot_volume(self, slot, y=None):
+        """FR-39 Phase B: a slot's volume count x = ρ0·V, on the host."""
+        y = np.asarray(self.y if y is None else y)
+        return float(y[self.shape.volume_at + slot])
+
+    def slot_tension(self, slot, n):
+        """FR-39 Phase B: a living slot's elastic σ (N/m) at its counts n and own volume."""
+        return float(self.p.elastic_tension(np.asarray(n, dtype=np.float64),
+                                            self.slot_volume(slot), np))  # fmt: skip
 
     # -- guards
     def guards(self, states, clocks=None):
@@ -1633,6 +2020,15 @@ class _Run:
             if p.osmotic:
                 out["lysis"] = (p.tension(full) - p.sigma_max, slots_of)
                 out["kink"] = (p.kink(full), slots_of)
+            if p.permeating:  # FR-39 Phase B: at each living slot's own volume
+                xs = np.stack([shape.volumes(y) for y in states])[:, slots_of]  # [T, L]
+                alpha = p.vesicle_shape(full, xs, np)[4]
+                out["lysis"] = (area_elasticity.tension(alpha, p.modulus, np) - p.sigma_max,
+                                slots_of)  # fmt: skip
+                out["kink"] = (alpha, slots_of)
+                out["strain"] = (alpha - area_elasticity.ALPHA_MAX, slots_of)
+                bound = permeating_lumen.DILUTE_BOUND_M
+                out["dilute"] = (p.lumen_concentration_M(full, xs) / bound - 1.0, slots_of)
             if clocks is not None:
                 out["pore"] = (clocks[:, slots_of] - self.E[slots_of][None, :], slots_of)
         return out
@@ -1646,7 +2042,8 @@ class _Run:
         if name == "pore":
             return 10.0 * (H_ERROR + x.rtol * max(1.0, float(self.E[slot])))
         scale = {"envelope": x.min_count, "floor": getattr(p, "floor", 1.0),
-                 "lysis": getattr(p, "sigma_max", 1.0), "kink": 1.0}[name]  # fmt: skip
+                 "lysis": getattr(p, "sigma_max", 1.0), "kink": 1.0,
+                 "strain": area_elasticity.ALPHA_MAX, "dilute": 1.0}[name]  # fmt: skip
         absolute = x.atol_count if name in ("envelope", "floor") else 0.0
         return 10.0 * (absolute + x.rtol * scale)
 
@@ -1813,6 +2210,10 @@ class _Run:
                 self.status = "step_limit"
 
     def _below_half(self, y):
+        if self.p.permeating:  # FR-39 Phase B: V > 0 on every accepted step, or a retry at h/4
+            x = self.shape.volumes(np.asarray(y))
+            if np.any(np.where(self.alive, x, 1.0) <= 0.0) or not np.all(np.isfinite(x)):
+                return True
         for name, (g, _) in self.guards(np.asarray(y)[None, :]).items():
             if name == "envelope" and g.size and g.min() < -0.5 * self.x.min_count:
                 return True
@@ -1856,6 +2257,10 @@ class _Run:
         if stops and self.status is None:
             self.row("outside_envelope")
             self.status, self.stop_reason = "outside_envelope", stops[0].guard
+        domains = [c for c in tied if GUARDS[c.guard][1] == "domain"]  # FR-39 Phase B
+        if domains and self.status is None:
+            self.row("outside_domain")
+            self.status, self.stop_reason = "outside_domain", domains[0].guard
 
     # -- the operators
     def release(self, slot):
@@ -1890,6 +2295,9 @@ class _Run:
             block[slot] = 0.0
             y[p.P : p.P + shape.blocks] = block.reshape(-1)
         y[shape.supply_at : shape.supply_at + p.P] = supplied
+        if p.permeating:  # FR-39 Phase B: the lumen's water returns to the bath
+            self.volume_out += float(y[shape.volume_at + slot])
+            y[shape.volume_at + slot] = 0.0
         self.y = jnp.asarray(y)
         return returned, work
 
@@ -1899,10 +2307,13 @@ class _Run:
         and the opening's own heat and work are booked with it, so ΔF cancels in the event's
         total."""
         before = self.world_f()
-        sigma = None
+        sigma = volume = None
         for s, n in self.shape.assemblies(self.y, self.alive):
             if s == slot:
                 sigma = float(self.p.tension(n)) if self.p.osmotic else None
+                if self.p.permeating:  # FR-39 Phase B: the elastic σ, and the volume released
+                    sigma = self.slot_tension(slot, n)
+                    volume = self.slot_volume(slot) / self.p.rho0
         returned, w = self.release(slot)
         self.alive = self.alive.copy()
         self.alive[slot] = False
@@ -1921,6 +2332,8 @@ class _Run:
             record |= opening
         self.booked["reservoir"] += w
         record |= {"returned": returned, "release_heat_kT": q, "release_reservoir_work_kT": w}
+        if volume is not None:  # FR-39 Phase B: the lumen's water, back to the bath
+            record["volume_released_m3"] = volume
         self.events.append(record)
         self.keys[slot] = -1
         self.drop_clock(slot)
@@ -1940,9 +2353,10 @@ class _Run:
             sigma = hold.sigma
             work, heat, delta_f = pore_clock.opening(self.world, area, sigma)
         else:
-            sigma = float(p.tension(n))
+            sigma = self.slot_tension(slot, n) if p.permeating else float(p.tension(n))
             work, heat, delta_f = pore_clock.opening_from_f(self.world, area, sigma)
-        rate = float(p.pore_rate(jnp.asarray(n), self.sigma_hold))
+        x = jnp.asarray(self.slot_volume(slot)) if p.permeating else None  # FR-39 Phase B
+        rate = float(p.pore_rate(jnp.asarray(n), self.sigma_hold, x=x))
         self.lyse(slot, "pore", opening={
             "hold": None if hold is None else hold.index, "sigma_N_per_m": sigma, "area_m2": area,
             "rate_per_s": rate, "threshold_E": float(self.E[slot]), "counter": 0,
@@ -1995,7 +2409,10 @@ class _Run:
                 self.events.append(record | {"outcome": "refused_stress"})
                 continue
             footprint = float(p.footprint(n))
-            if not division.admitted_volume(p.volume_L(n), footprint, p.q, k):
+            # FR-39 Phase B: under the permeating lumen v reads the coordinate, V = x/ρ0
+            x = self.slot_volume(slot) if p.permeating else None
+            volume_L = x / p.rho0 * 1e3 if p.permeating else p.volume_L(n)
+            if not division.admitted_volume(volume_L, footprint, p.q, k):
                 self.events.append(record | {"outcome": "refused_volume"})
                 continue
             free = [int(s) for s in np.flatnonzero(~self.alive)] if shape.population else []
@@ -2008,6 +2425,9 @@ class _Run:
             share = vesicle / k
             daughters = [share.copy() for _ in range(k - 1)]
             daughters.append(vesicle - (k - 1) * share)  # the last takes the complement
+            volumes = [None] * k  # FR-39 Phase B: the mean split of V, the last the complement
+            if p.permeating:
+                volumes = [x / k] * (k - 1) + [x - (k - 1) * (x / k)]
             if any(float(d @ p.quanta) < p.floor for d in daughters):
                 self.events.append(record | {"outcome": "refused_floor"})
                 continue
@@ -2023,9 +2443,13 @@ class _Run:
                     followed = int(np.floor(float(streams.uniforms(key, 0, 1)[0]) * k))
                 next_key = self.next_key
             keys = [next_key + j for j in range(k)]
-            energies = [self.vesicle_f(pool, d) for d in daughters]
-            work = math.fsum(energies) - self.vesicle_f(pool, vesicle)
-            lysed = [bool(p.tension(pool + d) > p.sigma_max) for d in daughters]
+            energies = [self.vesicle_f(pool, d, v) for d, v in zip(daughters, volumes, strict=True)]
+            work = math.fsum(energies) - self.vesicle_f(pool, vesicle, x)
+            if p.permeating:  # FR-39 Phase B: each daughter's elastic σ at its own volume
+                lysed = [bool(float(p.elastic_tension(pool + d, v, np)) > p.sigma_max)
+                         for d, v in zip(daughters, volumes, strict=True)]  # fmt: skip
+            else:
+                lysed = [bool(p.tension(pool + d) > p.sigma_max) for d in daughters]
             sink = 0.0
             if not shape.population:
                 sink = math.fsum(e for j, e in enumerate(energies) if j != followed)
@@ -2034,6 +2458,9 @@ class _Run:
                         self.moiety_out += p.moieties @ d
                 y = np.asarray(self.y).copy()
                 y[: p.P] = pool + daughters[followed]
+                if p.permeating:  # the followed daughter's V; the others' leave with the sink
+                    y[shape.volume_at] = volumes[followed]
+                    self.volume_out += math.fsum(v for j, v in enumerate(volumes) if j != followed)
                 self.y = jnp.asarray(y)
                 self.keys[0] = keys[followed]
                 self.next_key += k
@@ -2048,6 +2475,8 @@ class _Run:
                 block = y[p.P : p.P + shape.blocks].reshape((shape.K, shape.V))
                 for j, home in enumerate(homes):
                     block[home] = daughters[j][shape.places]
+                    if p.permeating:  # FR-39 Phase B: each daughter's V in its slot
+                        y[shape.volume_at + home] = volumes[j]
                     self.alive[home], self.keys[home] = True, keys[j]
                     self.generation[home] = self.generation[slot] + 1
                     if j > 0:
@@ -2060,11 +2489,13 @@ class _Run:
                 self.y = jnp.asarray(y)
             self.booked["shear"][index] = self.booked["shear"].get(index, 0.0) + work
             self.booked["sink"] += sink
-            self.events.append(record | {"outcome": "split", "keys": keys, "followed": followed,
-                                         "homes": homes, "shear_work_kT": work, "sink_kT": sink,
-                                         "lysed_at_birth": lysed,
-                                         "daughters": [d[: len(world.places)].tolist()
-                                                       for d in daughters]})  # fmt: skip
+            split = {"outcome": "split", "keys": keys, "followed": followed, "homes": homes,
+                     "shear_work_kT": work, "sink_kT": sink, "lysed_at_birth": lysed,
+                     "daughters": [d[: len(world.places)].tolist() for d in daughters]}  # fmt: skip
+            if p.permeating:  # FR-39 Phase B: the parent's and the daughters' volumes (m³)
+                split |= {"parent_volume_m3": x / p.rho0,
+                          "daughter_volumes_m3": [v / p.rho0 for v in volumes]}  # fmt: skip
+            self.events.append(record | split)
             self.row("shear")
             living = homes if shape.population else [0]
             for j, home in enumerate(homes if shape.population else [0]):
@@ -2252,10 +2683,11 @@ def run(spec):
             state.row("observed")
     if state.status is None:
         state.status = "complete"
-    if state.status not in ("outside_envelope", "lysed", "slots_full"):
+    if state.status not in ("outside_envelope", "lysed", "slots_full", "outside_domain"):
         state.row("end")
     arrays = _arrays(state)
     ledger, moiety = _books(state)
+    volume = _volume_book(state) if state.p.permeating else None  # FR-39 Phase B
     finished = perf_counter()
     out = RateEquationsRun(
         spec=spec,
@@ -2285,6 +2717,7 @@ def run(spec):
         events=state.events,
         timings={"run_seconds": finished - started,
                  "setup_seconds": setup_done - started},
+        volume=volume,
     )  # fmt: skip
     out.check_books()  # a run whose books do not close is refused, as the exact runner's
     return out
@@ -2318,6 +2751,8 @@ def _arrays(state):
         out["pore_clock_H"] = np.stack([e["H"] for e in extras])
     if state.holds:  # the holds' work, cumulative, by hold (source:tension_hold/<index>)
         out["tension_hold_work_kT"] = np.asarray([e["hold"] for e in extras], dtype=np.float64)
+    if p.permeating:  # FR-39 Phase B: each slot's vesicle in SI, and the water's books
+        out |= _permeating_arrays(state, ys, np.stack(alive), extras)
     if shape.population:
         out["pool_counts"] = ys[:, :places]
         block = ys[:, p.P : p.P + shape.blocks].reshape((len(ys), shape.K, shape.V))
@@ -2329,10 +2764,65 @@ def _arrays(state):
     return out
 
 
+def _permeating_arrays(state, ys, alive, extras):
+    """FR-39 Phase B's rows (FORMAT_RATE_EQUATIONS.md): each slot's V, R, A_proj, α and σ (SI; 0 in
+    an empty slot), the water channel's heat, ∫J_w dt and the volume released, cumulative."""
+    p, shape = state.p, state.shape
+    x = ys[:, shape.volume_at : shape.volume_at + shape.K]  # [rows, K]
+    if shape.population:
+        block = ys[:, p.P : p.P + shape.blocks].reshape((len(ys), shape.K, shape.V))
+        full = np.zeros((len(ys), shape.K, p.P)) + ys[:, None, : p.P]
+        full[:, :, shape.places] += block
+    else:
+        full = ys[:, None, : p.P]
+    safe = np.where(alive, x, 1.0)
+    with np.errstate(divide="ignore", invalid="ignore"):  # an empty slot's, masked below
+        _, volume, radius, area_proj, alpha = p.vesicle_shape(full, safe, np)
+        sigma = area_elasticity.tension(alpha, p.modulus, np)
+
+    def living(values):
+        return np.where(alive, values, 0.0)
+
+    return {
+        "volume_m3": living(volume),
+        "radius_m": living(radius),
+        "projected_area_m2": living(area_proj),
+        "dilation": living(alpha),
+        "tension_N_per_m": living(sigma),
+        "water_heat_kT": ys[:, shape.water_at + 1],
+        "water_in_m3": ys[:, shape.water_at] / p.rho0,
+        "volume_released_m3": np.asarray([e["volume_out"] for e in extras]) / p.rho0,
+    }
+
+
+def _volume_book(state):
+    """FR-39 Phase B: Σ_living V(t) + V released − Σ V(0) = ∫J_w dt at every row, a linear invariant
+    that the exact Jacobian keeps to rounding: its largest gap relative to max(1, Σ V(0)) in the
+    volume count, against 1e-12, the moieties' tolerance."""
+    shape, p = state.shape, state.p
+    totals, flows = [], []
+    for _, _, y, alive, _, _, _, extra in state.rows:
+        x = np.asarray(shape.volumes(y))
+        totals.append(math.fsum(np.where(alive, x, 0.0)) + extra["volume_out"])
+        flows.append(float(y[shape.water_at]))
+    totals, flows = np.asarray(totals), np.asarray(flows)
+    gap = np.abs((totals - totals[0]) - flows) / max(1.0, abs(totals[0]))
+    return {
+        "identity": "sum of the living V(t) + V released - sum of V(0) = the integral of J_w",
+        "initial_m3": float(totals[0] / p.rho0),
+        "water_in_m3": float(flows[-1] / p.rho0),
+        "released_m3": float(state.rows[-1][7]["volume_out"] / p.rho0),
+        "largest_relative_gap": float(gap.max(initial=0.0)),
+        "tolerance": 1e-12,
+        "closes": bool(gap.max(initial=0.0) <= 1e-12),
+    }
+
+
 def _books(state):
     """The closure (§2.2) and the moieties (§2.4) at every row."""
     p, shape, x = state.p, state.shape, state.x
-    f = np.asarray([shape.free_energy(r[2], r[3], state.prog["free_energy"])
+    f = np.asarray([shape.free_energy(r[2], r[3], state.prog["free_energy"],
+                                      state.prog.get("mechanics_energy"))
                     for r in state.rows])  # fmt: skip
     ys = np.stack([r[2] for r in state.rows])
     booked = np.asarray([r[5] for r in state.rows], dtype=np.float64)
@@ -2372,8 +2862,12 @@ def _books(state):
 
 
 def components(spec):
-    """The registered IDs the definition uses: the world's, and this representation."""
+    """The registered IDs the definition uses: the world's (its mechanics among them, FR-39 Phase
+    B), and this representation."""
     out = model.components(spec)
+    mechanics = spec.model.world.mechanics
+    if mechanics is not None:
+        out = {**out, "laws": [*out["laws"], *(law_id for law_id, _ in mechanics)]}
     return {**out, "representation": RATE_EQUATIONS}
 
 
@@ -2388,10 +2882,22 @@ def simulation_spec(model_spec, experiment, execution):
 # ------------------------------------------------------------------ records
 
 RUN_FORMAT = "cells.rate_equations_run@1"
+PERMEATING_FORMULAS = {  # FR-39 Phase B: written into a run's record only where its world uses them
+    "permeating": "V a coordinate per vesicle, as x = rho0 V; F_cont adds F_lumen(N_L, V) + "
+    "F_el(alpha; A_ref); dV/dt = J_w = A_proj L_p (Delta pi - 2 sigma / R) (numerics/osmotic_water"
+    "'s flux law); Q gains J_w (Delta pi - 2 sigma / R) / k_BT; sigma = K max(0, alpha) is the "
+    "pore law's tension and sigma_max's; restarts at alpha = 0; stops outside_domain at alpha = "
+    "alpha_max or sum c_in = 0.25 M; the volume book sum V(t) + V released - sum V(0) = the "
+    "integral of J_w",
+}
 NO_LIMIT_HOOK = {  # the representation's rule for what declares no limit kernel (§1.4)
     BILAYER_GEOMETRY: {"rule": FORMULAS["geometry"]},
     PORE_NUCLEATION: PORE_LIMIT,
     PRESCRIBED_SHELL: {"rule": FR47_FORMULAS["shell"]},  # FR-47
+    # FR-39 Phase B: laws of this representation alone (no exact form to take a limit of)
+    PERMEATING_LUMEN: {"rule": "this representation's own law: no exact form (" +
+                       PERMEATING_FORMULAS["permeating"] + ")"},
+    AREA_ELASTICITY: {"rule": "this representation's own law: no exact form"},
 }
 
 
@@ -2427,7 +2933,40 @@ def formulas_of(spec):
     for path in fr47_paths(spec):
         if path in FR47_FORMULAS:
             out[path] = FR47_FORMULAS[path]
+    if spec.model.world.conventions.lumen_volume == PERMEATING:  # FR-39 Phase B, only there
+        out |= PERMEATING_FORMULAS
     return out
+
+
+def statuses_of(spec):
+    """The lifecycle a run's record states: STATUSES, and a permeating world's own, which adds
+    the laws' domain stop (FR-39 Phase B; FR-47's precedent: no other run's record moves)."""
+    if spec.model.world.conventions.lumen_volume == PERMEATING:
+        return list(PERMEATING_STATUSES)
+    return list(STATUSES)
+
+
+def mechanics_block(spec, run):
+    """run.json's `mechanics` (FR-39 Phase B): the declared laws and values, the derived constants,
+    the domains and the volume book."""
+    world = spec.model.world
+    rho, ratio, lp, kT, v0 = permeating_lumen.constants(world)
+    laws = {law_id: {name: {"value": value, "provenance": provenance}
+                     for name, (value, provenance) in data.items()}
+            for law_id, data in world.mechanics}  # fmt: skip
+    return {
+        "laws": laws,
+        "units": {**permeating_lumen.UNITS, "area_modulus_N_per_m": "N/m"},
+        "derived": {"rho0_per_m3": rho, "outside_over_standard": ratio, "kT_J": kT,
+                    "sigma_max_N_per_m": world.geometry[1]["sigma_max_N_per_m"][0],
+                    "founder_reduced_volume": v0},  # fmt: skip
+        "domain": {"alpha_max": area_elasticity.ALPHA_MAX,
+                   "dilute_bound_M": permeating_lumen.DILUTE_BOUND_M},  # fmt: skip
+        "volume": run.volume,
+        "reads": "rows.npz: volume_m3, radius_m, projected_area_m2, dilation and tension_N_per_m "
+        "per slot; water_heat_kT, water_in_m3 and volume_released_m3 cumulative; heat_kT and "
+        "continuous_heat_kT include the water's heat",
+    }
 
 
 def write_run(directory, run, *, provenance=None):
@@ -2461,7 +3000,7 @@ def write_run(directory, run, *, provenance=None):
         "representation": {
             **block,
             "formulas": formulas_of(spec),
-            "statuses": list(STATUSES),
+            "statuses": statuses_of(spec),
             "not_applicable": list(NOT_APPLICABLE),
             "statistics": run.statistics,
             **({"qualification": qualification} if qualification else {}),
@@ -2495,6 +3034,8 @@ def write_run(directory, run, *, provenance=None):
         )
     if spec.experiment.tension_holds:
         record["tension_hold"] = pore_clock.holds_block(spec)
+    if world.mechanics is not None:  # FR-39 Phase B: written only where declared
+        record["mechanics"] = mechanics_block(spec, run)
     text = json.dumps(record, indent=1, sort_keys=True, default=float)
     (out / "run.json").write_text(text + "\n")
     np.savez(out / "rows.npz", **{k: np.asarray(v) for k, v in run.rows.items()})

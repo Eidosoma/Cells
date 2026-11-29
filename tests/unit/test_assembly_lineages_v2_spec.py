@@ -1385,3 +1385,266 @@ def test_a_kind_a_stop_does_not_apply_is_refused_there_not_taken_for_a_shear(nam
     call, match = UNAPPLIED[name]
     with pytest.raises(ConfigError, match=match):
         call()
+
+
+# ------------------------------------------------------------------ FR-39 Phase B, landing 1
+
+
+def _permeating():
+    """R1's world (FR-39 Phase B; the permeating lumen's test file builds it from the sheet's
+    values) and a (d) definition of it."""
+    from tests.unit import test_assembly_lineages_v2_permeating_lumen as permeating
+
+    return permeating
+
+
+def test_a_permeating_world_parses_round_trips_and_names_its_mechanics():
+    """FR-39 Phase B: the mechanics block parses in its declared order, the definition is a fixed
+    point of parse and to_dict, the world id moves with a declared value (planted: K × 1.01), and
+    the lumen's counts pass the old founder bound (2^31 − 1) only under the permeating lumen."""
+    permeating = _permeating()
+    raw = permeating.representation(permeating.r1_world(pores=True), horizon=1.0, observations=())
+    spec = parse_spec(raw)
+    world = spec.model.world
+    assert [law_id for law_id, _ in world.mechanics] == [
+        "cells.assembly_mechanics.permeating_lumen@1", "cells.assembly_mechanics.area_elasticity@1"]
+    assert world.conventions.lumen_volume == "permeating" and world.volume("lumen") is None
+    again = parse_spec(v2_spec.to_dict(spec))
+    assert v2_spec.to_dict(again) == v2_spec.to_dict(spec)
+    assert v2_spec.world_id(again.model.world) == v2_spec.world_id(world)
+    planted = copy.deepcopy(raw)
+    planted["model"]["world"]["mechanics"][1]["area_modulus_N_per_m"]["value"] *= 1.01
+    assert v2_spec.world_id(parse_spec(planted).model.world) != v2_spec.world_id(world)
+    assert max(world.founder) > 2**31 - 1  # R1's 5e11 lumen sucrose molecules
+    components = __import__("cells.models.assembly_lineages_v2.rate_equations",
+                            fromlist=["components"]).components(spec)  # fmt: skip
+    assert components["laws"][-2:] == [law_id for law_id, _ in world.mechanics]
+
+
+def _founder_bound(w):
+    w["founder"]["S@lumen"] = 2**53 + 1
+
+
+def _osmotic_bound(w):
+    w["conventions"]["lumen_volume"] = "osmotic"
+    w.pop("mechanics")
+    w["free_energy"].append({"law": OSMOTIC_LUMEN,
+                             "outside_osmolarity_mM": {"value": 151.0, "provenance": "test"}})
+
+
+def _no_geometry(w):
+    w.pop("geometry")
+    w["conventions"].pop("exchange_encounter")
+
+
+def _shell(w):
+    w["geometry"] = {"law": PRESCRIBED_SHELL}
+    w["conventions"].pop("exchange_encounter")
+
+
+def _mechanics_under(lumen_volume):
+    def plant(w):  # on a 1 µm vesicle, whose counts the old founder bound admits
+        w.update(_permeating().r1_world(radius=1e-6))
+        w["conventions"]["lumen_volume"] = lumen_volume
+        if lumen_volume == "osmotic":
+            w["free_energy"].append({"law": OSMOTIC_LUMEN, "outside_osmolarity_mM": {
+                "value": 151.0, "provenance": "test"}})  # fmt: skip
+        else:
+            w["phases"]["lumen"]["volume_L"] = 1e-12
+            w["geometry"].pop("sigma_max_N_per_m")
+
+    return plant
+
+
+def _value(index, key, value):
+    def plant(w):
+        w["mechanics"][index][key]["value"] = value
+
+    return plant
+
+
+def _lumen_step(locus):
+    def plant(w):
+        if locus == "lumen":
+            w["steps"].append({"id": "dimerise", "phase": "lumen", "reactants": {"S": 2},
+                               "products": {"G": 1}, "law": MASS_ACTION,
+                               "forward_rate_per_s": 1.0})  # fmt: skip
+            w["species"][1]["moieties"] = {"s": 1}
+            w["species"][2]["moieties"] = {"s": 2}
+        else:
+            w["steps"].append({"id": "exit", "locus": "membrane", "reactants": {"S@lumen": 1},
+                               "products": {"S@membrane": 1}, "law": MASS_ACTION,
+                               "forward_rate_per_s": 1.0})  # fmt: skip
+            w["phases"]["membrane"]["species"].append("S")
+            w["species"][1]["standard_mu_RT"]["bilayer"] = 0.0
+            w["geometry"]["area_per_leaflet"]["S"] = {"quanta": 1, "provenance": "test"}
+            w["founder"]["S@membrane"] = 0
+
+    return plant
+
+
+def _homeless(w):
+    w["phases"]["pool"]["species"] = [s for s in w["phases"]["pool"]["species"] if s["id"] != "G"]
+
+
+def _thermal(w):
+    """Rows whose change admits R1's quantum by FR-56's 2% rule (26 quanta, beyond its limit of
+    25), at the first row's temperature: FR-56's parse passes, and the permeating lumen's refusal
+    is reached."""
+    q = w["geometry"]["area_quantum_m2"]
+    entry = w["geometry"]["area_per_leaflet"]["L"]
+    entry.update(sourced_m2=q, source="test", thermal_rows=[[298.15, q], [308.15, 27 * q]])
+
+
+MECHANICS_REFUSALS = {
+    "a count beyond 2^53": (_founder_bound, "world: founder S@lumen must be an integer in \\[0, "
+                            "9007199254740992\\]"),
+    "R1's counts under the osmotic lumen (the old bound stands)": (
+        _osmotic_bound, "must be an integer in \\[0, 2147483647\\]"),
+    "permeating without a geometry": (_no_geometry, "lumen_volume permeating takes the membrane's "
+                                      "reference area from a bilayer geometry"),
+    "permeating in a prescribed shell": (_shell, "a prescribed shell's lumen is declared, not "
+                                         "permeating"),
+    "permeating without its mechanics": (lambda w: w.pop("mechanics"), "under lumen_volume "
+                                         "permeating the world declares its mechanics"),
+    "mechanics under the osmotic lumen": (
+        _mechanics_under("osmotic"), "needs the lumen's volume as a coordinate.*under lumen_volume "
+        "osmotic"),
+    "mechanics under a declared lumen": (
+        _mechanics_under("declared"), "needs the lumen's volume as a coordinate.*under "
+        "lumen_volume declared"),
+    "the elastic law alone": (lambda w: w["mechanics"].pop(0), "world: mechanics lists "
+                              "cells.assembly_mechanics.permeating_lumen@1, then"),
+    "the laws in the other order": (lambda w: w["mechanics"].reverse(), "each once, in version 1"),
+    "a law twice": (lambda w: w["mechanics"].append(copy.deepcopy(w["mechanics"][1])),
+                    "lists a law twice"),
+    "a law of another interface": (lambda w: w["mechanics"][1].update(law=OSMOTIC_LUMEN),
+                                   "is not a cells.assembly_mechanics@1"),
+    "a missing value": (lambda w: w["mechanics"][0].pop("founder_reduced_volume"),
+                        "missing=\\['founder_reduced_volume'\\]"),
+    "an unknown key": (lambda w: w["mechanics"][1].update(kappa_kT=1.0),
+                       "unknown=\\['kappa_kT'\\]"),
+    "a modulus that is not positive": (_value(1, "area_modulus_N_per_m", 0.0),
+                                       "area_modulus_N_per_m must be finite and positive"),
+    "a bare permeability": (lambda w: w["mechanics"][0].update(
+        hydraulic_permeability_m_per_Pa_s=2.551e-13), "hydraulic_permeability_m_per_Pa_s is "
+        "\\{value, provenance\\}"),
+    "a reduced volume that is not positive": (_value(0, "founder_reduced_volume", -1.0),
+                                              "founder_reduced_volume must be finite and positive"),
+    "the osmotic lumen's term under the permeating one": (
+        lambda w: w["free_energy"].append({"law": OSMOTIC_LUMEN, "outside_osmolarity_mM": {
+            "value": 151.0, "provenance": "test"}}), "is declared only under lumen_volume osmotic"),
+    "a lumen that declares its volume": (
+        lambda w: w["phases"]["lumen"].update(volume_L=1e-12),
+        "under lumen_volume permeating the lumen's volume is a coordinate"),
+    "no sigma_max": (lambda w: w["geometry"].pop("sigma_max_N_per_m"), "under lumen_volume "
+                     "permeating the geometry declares sigma_max_N_per_m"),
+    "a founder beyond sigma_max": (_value(0, "founder_reduced_volume", 1.07),
+                                   "the founder's tension, .* is beyond sigma_max"),
+    "a founder beyond alpha_max": (lambda w: (_value(0, "founder_reduced_volume", 1.08)(w),
+                                              w["geometry"]["sigma_max_N_per_m"].update(value=1.0)),
+                                   "the founder's areal strain, .* is beyond alpha_max = 0.05"),
+    "a founder's lumen beyond 0.25 M": (_value(0, "founder_reduced_volume", 0.8),
+                                        "beyond the dilute lumen's 0.25 M"),
+    "an empty lumen": (lambda w: w["founder"].update({"S@lumen": 0, "G@lumen": 0}),
+                       "the founder's lumen holds solutes"),
+    "c_ext below the pool's solutes": (_value(0, "outside_osmolarity_mM", 150.0),
+                                       "is below its declared pool solutes' total"),
+    "two lumen reactants": (_lumen_step("lumen"), "has 2 lumen reactant molecules; under "
+                            "lumen_volume permeating"),
+    "a membrane-locus step with a lumen reactant": (
+        _lumen_step("membrane"), "membrane-locus step with a lumen reactant; under lumen_volume "
+        "permeating"),
+    "a lumen species with no pool place": (_homeless, "G has none"),
+    "thermal rows": (_thermal, "thermal_rows beside lumen_volume permeating are refused"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(MECHANICS_REFUSALS))
+def test_every_permeating_refusal_is_by_name(name):
+    """FR-39 Phase B (D327): each refusal by name at the world's parse, planted as a declaration
+    on R1's world. Host only."""
+    permeating = _permeating()
+    plant, match = MECHANICS_REFUSALS[name]
+    w = permeating.r1_world()
+    plant(w)
+    with pytest.raises(ConfigError, match=match):
+        parse_spec(permeating.representation(w, horizon=1.0, observations=()))
+
+
+def _with_hold(d):
+    d["model"]["world"] = _permeating().r1_world(pores=True)
+    d["experiment"]["tension_holds"] = [{"index": 0, "sigma_N_per_m": 3e-3, "start_s": 0.0,
+                                         "end_s": 1.0}]  # fmt: skip
+
+
+def _beyond_beta(d):
+    w = _permeating().r1_world(pores=True)
+    w["geometry"]["sigma_max_N_per_m"]["value"] = 0.04  # σ_β/4 = 0.0385 N/m at Γ = 14.2 pN
+    d["model"]["world"] = w
+
+
+def _transfer(d):
+    """A population of two 1 µm vesicles (a transfer needs one) with a serial transfer."""
+    permeating = _permeating()
+    w = permeating.r1_world(radius=1e-6)
+    vesicle = {name: w["founder"].pop(name) for name in ("L@membrane", "S@lumen", "G@lumen")}
+    w["founder"] |= {name: 0 for name in vesicle}
+    w["population"] = {"structure": SHARED_POOL, "slots": 2, "founders": [vesicle, vesicle]}
+    d["model"]["world"] = w
+    d["execution"]["mode"] = "population"
+    d["experiment"]["schedules"] = [{"index": 0, "kind": "transfer", "times_s": [0.5],
+                                     "K_keep": 1, "fresh_pool": [1000, 1000]}]  # fmt: skip
+
+
+def _exact(d):
+    d["execution"] = {"backend": "cpu", "precision": "float64", "mode": "single_lineage",
+                      "stream": {"seed": 1, "environment": 0, "lineage": 0, "branch": 0},
+                      "molecule_capacity": 1 << 20}  # fmt: skip
+
+
+RUN_REFUSALS = {
+    "exact events": (_exact, "run in cells.assembly_representation.rate_equations@1 only: the "
+                     "exact kernel has no volume coordinate"),
+    "a tension hold": (_with_hold, "a world with a hold refuses lumen_volume permeating"),
+    "a serial transfer": (_transfer, "a serial transfer \\(schedule 0\\) beside lumen_volume "
+                          "permeating is refused"),
+    "sigma_max beyond sigma_beta/4": (_beyond_beta, "beyond sigma_beta/4"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(RUN_REFUSALS))
+def test_every_permeating_definition_refusal_is_by_name(name):
+    """FR-39 Phase B (D327): what the definition beside the world is refused, each by name: exact
+    events (D287), a hold, a serial transfer (the sheet's §8.6) and σ_max beyond σ_β/4 with σ
+    from the elastic F. Host only."""
+    permeating = _permeating()
+    d = permeating.representation(permeating.r1_world(), horizon=1.0, observations=())
+    plant, match = RUN_REFUSALS[name]
+    plant(d)
+    with pytest.raises(ConfigError, match=match):
+        parse_spec(d)
+
+
+MOVED = {
+    "sigma_max under a declared lumen": (
+        lambda w: w["geometry"].update(sigma_max_N_per_m={"value": 1e-3, "provenance": "test"}),
+        "sigma_max_N_per_m is declared only under lumen_volume osmotic or permeating"),
+    "a division under a declared lumen": (
+        lambda w: w.update(division={"law": "cells.operator.shear_fission@1",
+                                     "continuation": "uniform"}),
+        "division needs a geometry and an osmotic or a permeating lumen"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(MOVED))
+def test_the_moved_refusals_name_the_permeating_lumen(name):
+    """FR-39 Phase B: the two refusals whose wording gains the permeating lumen, on a declared
+    lumen's bilayer world (the moved strings of the landing's D148 list)."""
+    from tests.unit.test_assembly_lineages_v2_rate_equations_pores import held_world
+
+    w = held_world()
+    w.pop("hazard")
+    plant, match = MOVED[name]
+    plant(w)
+    refused(w, match)
