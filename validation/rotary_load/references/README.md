@@ -4,9 +4,9 @@ The code-blind references of the registered comparison `rotary-load-v1` (FR-61 a
 `validation/rotary_load/spec/` alone, at the criteria tag `rotary-load-criteria-2026-11-29` (0d9cbbf2). Nothing else
 of the repository was read: no engine code, test, other validation folder, design note, decision text or build
 branch. The spec folder's README asks the references agent not to read the protocol, so it was not read, although
-the lead's brief allowed it. The one later text read is the spec folder's dated reading
-`READING-1-2026-11-29.md` (at 132d194f, by `git show`, at the lead's direction); the judge's notes that its item 10
-names were not read. Nothing was fetched from the web. No engine was run and no engine output was read.
+the lead's brief allowed it. The later texts read are the spec folder's dated readings `READING-1-2026-11-29.md`
+(at 132d194f) and `READING-2-2026-11-29.md` (at b5c602a9), each by `git show` at the lead's direction; the judge's
+notes that reading 1's item 10 names were not read. Nothing was fetched from the web. No engine was run and no engine output was read.
 
 **These files hold the values the engine is judged against. Keep them from anyone who builds or judges** until the
 protocol releases them. `out/inputs_invented.json` holds inputs only (no reference value); it is the builder's file
@@ -119,26 +119,25 @@ the largest |y_p − y_ref| over the compared times; Z rows hold the planted |z|
 and expected count. Engine plants are sized on their completing path; their residuals R_p go in `plants_reported` at
 every step time n·h of their run, n = 0 to N (reading 1, item 6; R_p(0) = 0).
 
-## Readings where the spec leaves a choice (each on the strict side, or stated for the lead)
+## Readings where the spec leaves a choice (reading 2 ruled items 2, 5, 6, 7, 9, 11 and 13 as below)
 
 1. **Check 3 at 10⁻⁴⁰ is run on the unrounded values.** Each published string carries up to 5 × 10⁻⁴⁰ of its own
    value in rounding, so on the strings the identities hold to their accuracies (recorded in `reported`, at most 1),
    not to 10⁻⁴⁰ of their scale.
-2. **R₇e's sign.** LAWS.md 11 gives R₇e = ∫ RT x J⁻ dt; with P2's convention (drawn, plus external work, less the
-   heats) the ledger's residual comes to −∫ RT x J⁻ dt. LAWS.md 11's expression is published as written. M2 compares
-   magnitudes, so no verdict depends on the sign.
+2. **R₇e's sign.** LAWS.md 11's formula reads R₇e = ∫ RT x J⁻ dt, while its words (free energy drawn, plus external
+   work, less the heats, R₂'s convention) give −∫ RT x J⁻ dt. Reading 2, item 5 rules the latter, which is published.
+   M2 compares magnitudes, so no verdict depends on the sign.
 3. **The booked transfer** of P7's material ledger is the net cycles, ∫ J dt, along the planted trajectory. P7's
-   row on C4.2's `turns` names an identity; its planted series hold, beside every series, `turns`, the planted run's
-   θ − Θ (n_f/N_r)(n_N − n_N(0)) at each output (reading 1, item 6: every named series).
+   planted series hold exactly `n_P`, `n_N` and `V_PN` (reading 2, item 10); its `turns` row is scored on the plant
+   run's own rows (C4.2).
 4. **s_R "as the planted run books them"** is the sum over the run's steps of each booked term's |increment| over the
    step (so P5's booked shortcut, which is not monotone, counts every step's change).
-5. **P15's count** is the outputs with t_lock < t ≤ t_unlock (C4.3's range): the creep has run for a whole lock at
-   t_unlock.
-6. **P16's count** takes the restart's rows from its own restart time (TABLE.md 3: its `t` starts there): each row
-   read against the twin's next output, the lock's equal pairs not counted.
-7. **P17's count** takes "inside each zero-torque residence" by SPEC.md 0's segments (t_k ≤ t < t_(k+1), the last
-   segment to the horizon), so a row at t_(k+1), which C5.2's equality range also reads, is not planted. With the
-   residence closed at t_(k+1) the count is one more in `T5f` (the row at 1.3125 s).
+5. **P15's count** is the outputs with t_lock < t ≤ t_unlock (C4.3's range; reading 2, item 1): the creep has run
+   for a whole lock at t_unlock.
+6. **P16's count** takes the restart's rows from its own restart time (TABLE.md 3: its `t` starts there; reading 2,
+   item 2): each row read against the twin's next output, the lock's equal pairs not counted.
+7. **P17's count** takes a residence's planted rows over C5.2's range, t_k ≤ t ≤ t_(k+1), its end row included
+   (reading 2, item 3): at `T5f` the row at 1.3125 s is planted.
 8. **P9's planted series** are at every step time t₀ … t_N (θ_p(t_n), ω_p(t_n) = Θ j_n), t₀ = 0 included with the
    law's j₀ = 0 (so ω_p(0) = 0, which no row of P9 names: its row is C3.1 on `theta`).
 9. **Arm 6's E rows** (P18, P19) are expectations per lane: `distance` is μ⁻ for each hold, and the probability that
@@ -150,11 +149,12 @@ every step time n·h of their run, n = 0 to N (reading 1, item 6; R_p(0) = 0).
 11. **`expected_count`** is a decimal string: an integer where it is exact, 40 digits where it is an expectation.
 12. **The invented file's record and mapping places** are the kinds' counterparts of CRITERIA.md 6.1's places
     (`write_references.py`, `INVENTED_PLACES`); each plant P1 to P21 has one place, P21 its cycle of three.
-13. **Structural zeros (reading 1, item 2).** A free rotor's `theta` and `drag_heat` inside a leading zero-torque
-    segment are E, and the writer refuses to publish any non-E entry whose value is exactly 0. No registered output
-    falls in such a segment. `inv-Tr`'s reversing levels are unequal (+1.75 and −1.3 pN·nm) so that no output's angle
-    cancels to an exact zero: with equal levels its angle at 0.46875 s would have been exactly 0 by its schedule,
-    a zero that a rounded engine sum need not reproduce.
+13. **Structural zeros (readings 1, item 2, and 2, item 4).** E covers the structure's identities: θ and every
+    accumulated series at t = 0, `external_work` while no non-zero torque has been in force, `drag_heat` at zero drag,
+    `omega` inside a lock or a free rotor's zero-torque segment, and a free rotor's `theta` and `drag_heat` inside a
+    leading zero-torque segment (no output of these worlds falls there but t = 0). A zero at particular values keeps
+    its class and scale. None occurs here: `inv-Tr`'s reversing levels are unequal (+1.75 and −1.3 pN·nm), where
+    equal levels would have put its angle on 0 at 0.46875 s.
 14. **The invented arm 4 anchors.** `inputs.json`'s schema has no key for the charge anchors or the counter-ion's
     amounts (TABLE.md 4: recorded under `definition`, not echoed), so `inputs_invented.json` states none; the builder
     declares them by SPEC.md 1's rule, ±C V₀, as for `W4a`.

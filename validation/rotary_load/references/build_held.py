@@ -77,8 +77,6 @@ def world_doc(w):
                 s = w.scale(y, t)
                 if s == 0:
                     raise ValueError("a non-E entry of zero scale: %s %s %s" % (w.name, y, t))
-                if v == 0:
-                    raise ValueError("an exact zero outside class E (reading 1, item 2): %s %s %s" % (w.name, y, t))
                 cl.append(k); va.append(s40(v)); ac.append(acc3(w.accuracy(y, t))); sc.append(s40(s))
         series[y] = {"class": cl, "value": va, "accuracy": ac, "scale": sc}
     return {"times_s": list(w.outputs_f), "series": series}
@@ -510,8 +508,7 @@ def plant_P17(w, h, step_s):
     for k, c in enumerate(w.cases):
         if c["tau"] != 0:
             continue
-        last = (k == len(w.cases) - 1)
-        inside = [t for t in outs if c["t0"] <= t and (t < c["t1"] or (last and t <= c["t1"]))]
+        inside = [t for t in outs if c["t0"] <= t <= c["t1"]]        # reading 2, item 3: its end row included
         if len(inside) >= 2:
             count += len(inside) - 1
             if first is None:

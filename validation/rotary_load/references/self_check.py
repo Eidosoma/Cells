@@ -215,8 +215,6 @@ def check_file(path, inputs, inputs_sha, arm, registered):
                     if (s["value"][i], s["accuracy"][i], s["scale"][i]) != ("0", "0", "0"):
                         bad("%s %s %s t=%s: an E entry not 0" % (name, wn, y, t))
                     continue
-                if D(s["value"][i]) == 0:
-                    bad("%s %s %s t=%s: an exact zero outside class E (reading 1, item 2)" % (name, wn, y, t))
                 sc = D(s["scale"][i])
                 acc = D(s["accuracy"][i])
                 if sc <= 0:
@@ -267,7 +265,8 @@ def check_file(path, inputs, inputs_sha, arm, registered):
             bad("%s: check 11's statistic is not the smallest margin" % name)
     # reading 1, item 6: planted_series keys <world>|<step>, each holding every series its plant's rows name
     for r in doc["plants"]:
-        if r["plant"] in ("P2", "P4", "P6", "P7", "P9", "P14"):
+        if r["plant"] in ("P2", "P4", "P6", "P7", "P9", "P14") and r["series"] not in ("turns", "material",
+                                                                                         "rotor_energy"):
             keys = [k for k in doc["planted_series"].get(r["plant"], {}) if k.split("|")[0] == r["world"]]
             if not keys or any(r["series"] not in doc["planted_series"][r["plant"]][k] for k in keys):
                 bad("%s: planted_series %s %s lacks %s" % (name, r["plant"], r["world"], r["series"]))
@@ -358,24 +357,17 @@ def check_reported_residuals(name, doc, inputs):
                 if abs(res[t] - ex) > abs(ex) * D("1e-36") + D("1e-60"):
                     bad("%s: P9 residual at %s" % (name, t))
                     break
-        if e["plant"] == "P7" and e["ledger"] == "material":
+        if e["plant"] == "P7":
             blk = doc["planted_series"]["P7"]["%s|%r" % (wn, float(h))]
-            ion = block["ion"]
-            nN0 = d(ion["volumes_pL"]["N"]) * d(ion["start_mM"]["N"])
-            Thnf = 2 * PI_ / d(block["population"]["steps_per_turn"]) * NF / d(block["rotor"]["count"])
-            for j, x in enumerate(blk["turns"]["times_s"]):
-                th_s, nN_s, tu_s = (D(blk[k]["value"][j]) for k in ("theta", "n_N", "turns"))
-                ex = th_s - Thnf * (nN_s - nN0)
-                # the strings' own resolution, one unit in the 40th digit of each, carried through the formula
-                tol = D("1e-39") * (abs(th_s) + Thnf * abs(nN_s) + abs(tu_s)) + D("1e-60")
-                if abs(tu_s - ex) > tol:
-                    bad("%s: P7's planted turns at %s" % (name, x))
-            ps = blk["reverse"]
+            if sorted(blk) != ["V_PN", "n_N", "n_P"]:
+                bad("%s: P7's planted series are not exactly n_P, n_N and V_PN (reading 2, item 10)" % name)
+            if e["ledger"] == "energy":
+                # reading 2, item 5: R7e = -int RT x J- dt; x < 0 while the drive is forward, so R7e > 0 early
+                first = [res[t] for t in times if t > 0][0]
+                if not first > 0:
+                    bad("%s: P7's R7e does not carry reading 2's sign" % name)
+        if e["plant"] == "P7" and e["ledger"] == "material":
             prev = D(0)
-            for x, v in zip(ps["times_s"], ps["value"]):
-                t = Fraction(x)
-                if t in res and abs(res[t] - D(v)) > abs(D(v)) * D("1e-38"):
-                    bad("%s: P7 material residual against the planted reverse record at %s" % (name, t))
             for t in times:
                 if res[t] < prev:
                     bad("%s: P7 material residual not monotone" % name)

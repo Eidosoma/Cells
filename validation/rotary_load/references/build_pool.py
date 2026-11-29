@@ -226,8 +226,6 @@ class PoolRef:
                 s = self.scale[y][t]
                 if s == 0:
                     raise ValueError("a non-E entry of zero scale: %s %s %s" % (self.w.name, y, t))
-                if v == 0:
-                    raise ValueError("an exact zero outside class E (reading 1, item 2): %s %s %s" % (self.w.name, y, t))
                 cl.append(k); va.append(s40(v)); ac.append(acc3(self.acc[y][t])); sc.append(s40(s))
             series[y] = {"class": cl, "value": va, "accuracy": ac, "scale": sc}
         return {"times_s": [float(t) for t in self.w.outputs], "series": series}
@@ -476,13 +474,10 @@ def plants_arm4(R, steps, restart, p7_run, log=print):
     for y in ("n_P", "n_N", "V_PN"):
         rows.append(S_row("P7", y, pv7, float(h3)))
     rows.append(R_row("P7", "turns", lambda t: pv7[t]["theta"] - Th_nf * (pv7[t]["n_N"] - w.nN0), h3, float(h3)))
+    # reading 2, item 10: exactly n_P, n_N and V_PN (P7's turns is scored on the plant run's own rows, C4.2)
     planted["P7"] = {"%s|%r" % (name, float(h3)): {
-        y: {"times_s": [float(t) for t in outs], "value": [s40(pv7[t][y]) for t in outs]} for y in SERIES_POOL}}
-    # its row names the identity `turns`; reading 1, item 6 asks every named series, so the planted run's turns
-    # residual, theta - Theta (n_f/N_r)(n_N - n_N(0)), is published beside the series it is formed from
-    planted["P7"]["%s|%r" % (name, float(h3))]["turns"] = {
-        "times_s": [float(t) for t in outs],
-        "value": [s40(pv7[t]["theta"] - Th_nf * (pv7[t]["n_N"] - w.nN0)) for t in outs]}
+        y: {"times_s": [float(t) for t in outs], "value": [s40(pv7[t][y]) for t in outs]}
+        for y in ("n_P", "n_N", "V_PN")}}
     # its residuals at every step time, with s_R and tau_R
     model = w.stepped(h3, "pair", mode="P7")
     iR7e = len(COMP)
@@ -505,9 +500,9 @@ def plants_arm4(R, steps, restart, p7_run, log=print):
         mat_res.append(s40(r7m))
         mat_sc.append(s40(tv_mat))
         mat_tr.append(s40(3 * abs(model[t][IDX["reverse"]] - r7m)))
-        en_res.append(s40(r7e))
+        en_res.append(s40(-r7e))                       # reading 2, item 5: R7e = -int RT x J- dt
         en_sc.append(s40(tv_en))
-        en_tr.append(s40(3 * abs(model[t][iR7e] - r7e)))
+        en_tr.append(s40(3 * abs(-model[t][iR7e] + r7e)))
         prev = Y
         F_prev = F_now
     ts_f = [float(t) for t in st_times]
