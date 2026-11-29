@@ -4035,3 +4035,21 @@ def test_a_turned_rotor_steps_and_closes_both_ledgers_under_each_admitted_option
     assert float(states[-1].rotor_angle_rad[0]) > 0.0
     assert diagnostics["max_rotor_energy_error_pJ"] <= 1e-22
     assert diagnostics["max_rotor_turns_error_rad"] <= 1e-12
+
+
+def test_turning_refusals_names_a_refused_stage_and_no_admitted_one(rotary_worlds):
+    """The rotary-load protocol's naming pass (its TABLE.md §5): at each edge of the argument bound, the rotor axis's
+    turning_refusals names "the argument bound" exactly where the stage is refused, and nothing where it is admitted;
+    a world without rotors gives []. Host only: under 0.5 s."""
+    _, edge_world, edges = rotary_worlds
+    spec, _, state, p, control = edge_world
+    with scoped():
+        for case, mM, volts, tau, admitted in edges:
+            s, _ = put(spec, state, p, mM)
+            c = control._replace(rotor_torque_pN_nm=np.array([tau]))
+            with np.errstate(all="ignore"):
+                names = transporter.turning_refusals(s, np.array(volts), c, p)
+            assert names == ([] if admitted else [(0, "the argument bound")]), (mM, volts, tau)
+        plain = parse_spec(exchange_world(exchanger(capacity=1e-6)))
+        _, s, q, c = start(plain)
+        assert transporter.turning_refusals(s, potentials_for(q), c, q) == []
