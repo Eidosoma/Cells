@@ -529,6 +529,10 @@ and schedule, so a schedule can no longer disagree with the events (operators/sp
 
 ## 13. Liquid exchanges (FR-44, D327)
 
+**Since D437** the wash is retired and `cells.operator.liquid_routing@1` takes its place: its
+wash-form exchange reports the wash's own report, and the owner reads it as below (§15 for the
+router's carried and collected liquid). This section keeps the wash's record.
+
 **What it admits:** the label owner beside the compartment wash (`scheduled_compartment_wash@1`),
 in either order.
 - **Before FR-44 each refused the other.** The owner refused an event that writes amounts without
@@ -618,11 +622,11 @@ twin row checks this on every row.
 **What it admits:** `cells.operator.site_occupancy@1` beside the label owner where no ligand of its
 populations is labelled, beside a subset of one of two qualified sets (`BY_SPECIES`'s sets), each
 qualified together by its own check:
-- **FR-44 step 3's:** the wash, D152's reactions, turnover and exchange
-  (`test_neutral_labels_sites.py`, D425);
+- **FR-44 step 3's:** the wash (since D437 the router beside its events, in the wash's place),
+  D152's reactions, turnover and exchange (`test_neutral_labels_sites.py`, D425);
 - **FR-49's C4:** `cells.operator.cell_owned_compartments@1`,
   `cells.operator.templated_polymerisation@1` with its routes in cells only, turnover and the wash
-  (fr49-compartment-compositions-v1, amendment 2). It is anchored on the compartments: it applies
+  (since D437 the router beside its events) (fr49-compartment-compositions-v1, amendment 2). It is anchored on the compartments: it applies
   only where they are declared, since C4 qualifies its laws in a compartment world. The lift lands
   with C4's passing verdict, judged on the wash.
 

@@ -260,6 +260,10 @@ Passes are as recorded; the failures stay on record beside any later pass.
     plant caught ([record](/mnt/workspaces/Cells/fr39-acceptance-a1-20261129/)); an independent acceptance, not a
     registered comparison.
 - **Failed or inconclusive, kept on record:**
+  - **`rotary-load-v1`, FR-61 and FR-62** (D439, D441): arm 3 fails on 13 C3.1 entries of the `reverse` series at
+    h = 1/256. Arms 4, 5 and 6 pass, and all 21 plants are caught, with the independent checker confirming
+    ([judge](/mnt/workspaces/Cells/rotary-load-registered-runs-20261129/judge/),
+    [checker](/mnt/workspaces/Cells/rotary-load-checker-20261129/)). A diagnosis follows; the fail stands.
   - FR-38's first comparison (D313): R1 failed, R2 inconclusive. The failures are definitional, with no engine or
     reference defect found (D316). A later pass would sit beside it, never in place of it.
   - OL6 Protocol D's first registration (D318): failed on D6's criterion M alone (10.47 against 6), an arithmetic

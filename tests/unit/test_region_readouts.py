@@ -279,19 +279,21 @@ def test_the_tracer_refuses_a_step_it_cannot_resolve(monkeypatch):
 def test_every_law_the_tools_do_not_read_is_refused():
     """Finding 4 (P2; host only, about 1 s). Fail closed: the tracer and the export refuse every
     operator law they neither read nor list as shown inert, and every declared kind.
-    - FR-27's well without its sites, washed at 1 s: both refuse the wash by name (it moves every
-      free species at its nodes, and declares no species, so a check for a species field missed it:
-      the tracer kept all 60 fmol of the label while the wash took 30);
+    - FR-27's well without its sites, washed at 1 s, on the router (the retired wash's world
+      re-declared through the takeover, D437): both refuse the router by name (it moves every free
+      species at its nodes, and declares no species, so a check for a species field missed the
+      wash: the tracer kept all 60 fmol of the label while the wash took 30);
     - a law in no list is refused, and so is a kind, and a charged species (its channel, pump and
       membrane fluxes are in-step laws neither tool reads);
     - every registered law is classified, and each one listed as shown inert writes no species
       amount, provides no amount view, replaces none at an event and closes no node."""
+    from validation.liquid_routing import takeover
     from validation.tissue import wash_schedule_fixtures as wash
 
-    raw = wash.with_wash(wash.well(sites=False, end=2.0), ["well"],
-                         [(1.0, "well", 0.5, {wash.TRACER: 60.0 / wash.V_WELL})])  # fmt: skip
+    washed = [(1.0, "well", 0.5, {wash.TRACER: 60.0 / wash.V_WELL})]
+    raw = takeover.router_side(wash.with_wash(wash.well(sites=False, end=2.0), ["well"], washed))
     spec = parse_spec(raw)
-    message = "cells.operator.scheduled_compartment_wash@1 collects and refills every free species at its nodes"
+    message = "cells.operator.liquid_routing@1 routes its nodes' liquid to records and between"
     with pytest.raises(ValueError, match=message):
         readouts.trace(spec, [0.0], [None], wash.TRACER, {"label": {"well": 1.0}})
     with pytest.raises(ValueError, match=message):

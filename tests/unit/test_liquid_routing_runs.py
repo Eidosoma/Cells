@@ -5,20 +5,19 @@ rule): tests/unit/test_liquid_routing.py's builders.
 - **A flow** (a chain of 3 and 1.5 pL wells at 0.6 pL/s into a collector): its rows against the
   chain's closed form within the derived bound, the collector's volume Q t, and every node's and the
   collector's heat never falling. The only compiled path through the router's split part.
-- **The takeover** (Q1): a wash of two nodes at one instant, one whole and one 3/7, and the same as
-  the router's portions, each run compiled: every state field both save, the nine mapped records
-  and @3's ledgers on every row, bit for bit. arm 7's registered pairs are not run here.
+- **The takeover** (Q1) was a wash of two nodes at one instant and the same as the router's
+  portions, compiled, bit for bit. With the wash retired (D437) it has no wash side: the
+  retirement's harness ran it bit for bit at its commits A and A2 (validation/liquid_routing/
+  retirement.py), and the router's wash-form runs are tests/unit/test_liquid_routing_wash_runs.py.
 
-Three compiles, about 55 s on one core. Their reason (D224): no other file runs the router's step
-through the runner (its twins, tests/unit/test_liquid_routing_twins.py, run no flow and no
-takeover).
+One compile, about 25 s on one core. Its reason (D224): no other file runs the router's split part
+through the runner (its twins, tests/unit/test_liquid_routing_twins.py, run no flow).
 """
 
 import numpy as np
 
 from cells.definitions.specs import parse_spec
 from cells.execution.runner import run
-from cells.registry.models import get_model
 from tests.unit import test_liquid_routing as t
 
 S = t.S
@@ -55,31 +54,3 @@ def test_a_flow_runs_compiled_against_the_chains_closed_form():
         axis=1,
     )
     assert np.all(np.diff(heats, axis=0) >= 0) and heats[-1].max() > 0
-
-
-def test_a_wash_redeclared_as_portions_is_the_wash_bit_for_bit_compiled():
-    wash_raw, router_raw = t.washed_pair()
-    for raw in (wash_raw, router_raw):
-        raw["experiment"]["observation_times"] = [0.0, 0.5, 1.0, 1.5, 2.0, 4.0, 6.0]
-    wash_spec, router_spec = parse_spec(wash_raw), parse_spec(router_raw)
-    wash, router = run(wash_spec), run(router_spec)
-    assert bits(wash.times) == bits(router.times)
-    shared = set(wash.history._fields) & set(router.history._fields)
-    assert len(shared) > 10
-    for name in sorted(shared):
-        assert bits(getattr(router.history, name)) == bits(getattr(wash.history, name)), name
-    for wash_name, router_name in t.MEANINGS.items():
-        assert bits(getattr(router.history, router_name)) == bits(getattr(wash.history, wash_name))
-    models = get_model(wash_spec.model), get_model(router_spec.model)
-    (_, wash_p), (_, router_p) = (
-        models[0].initial_values(wash_spec),
-        models[1].initial_values(router_spec),
-    )
-    for k in range(len(wash.times)):
-        rows = [type(r.history)(*(np.asarray(v)[k] for v in r.history)) for r in (wash, router)]
-        ledgers = models[0].balances(rows[0], wash_p), models[1].balances(rows[1], router_p)
-        for name in ledgers[0]:
-            if name == "wash_ions":
-                assert bits(ledgers[1]["routing_ions"]) == bits(ledgers[0][name])
-            else:
-                assert bits(ledgers[1][name]) == bits(ledgers[0][name]), (k, name)

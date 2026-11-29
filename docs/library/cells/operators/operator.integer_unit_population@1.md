@@ -141,9 +141,10 @@ $$J = \Big(\sum_k g_k n_k\Big)\left(\frac{n_\text{c}}{V_\text{c}} - \frac{n_\tex
     paired with the daughters' membrane-area shares from the same divisions, and none exists yet.
   - **Source:** the Lean lane's claim `lean/claims/fr43-integer-segregation.md` (at aae46bde),
     which takes every figure above from that paper.
-- **Refused beside a wash.** `cells.operator.scheduled_compartment_wash@1` reads no path of this operator's
-  transfers across a washed surface, so the wash refuses it (fail-closed, version 1). Lifting that
-  is its own qualified extension.
+- **Refused beside the liquid router.** `cells.operator.liquid_routing@1`, which took the retired
+  wash's place (D437), reads no path of this operator's transfers across a routed node's surface,
+  so the router refuses it (fail-closed, version 1), as the wash did. Lifting that is its own
+  qualified extension.
 - **Beside other writers of its rows** (FR-43 part 3). The operator is a transfer: it keeps the
   substance's total. Any declared writer may share a moved row, such as a reaction network, the gene
   unit, turnover, exchange or site occupancy, unless a writer claims the row alone, as the gene unit

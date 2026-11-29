@@ -28,7 +28,9 @@ fixtures' own steps and horizons, one per path the owner reads:
 - fr49_*: FR-49's registered labelled worlds at their registered steps (validation/fr49/worlds.py,
   worlds_bc.py and worlds_c4.py, from the registration's declared inputs): World L, C1 and C4's.
 A builder that fails, or whose world declares no label owner, is reported by name, never dropped
-silently.
+silently. Since the wash's retirement (D437) each washed world is its router form, re-declared
+through the takeover (validation/liquid_routing/retirement.py's routed): the wash's own form parses
+only at a revision before it.
 
 Usage (PYTHONPATH at a snapshot, JAX_ENABLE_X64=1, the CPUs the lead assigns):
   python -B -m validation.labels.d148_round defs DEFS   (DEFS/NAME/NAME.json and DEFS/worlds.json)
@@ -69,24 +71,26 @@ def _inner():
 def _fr44():
     from tests.unit import test_neutral_labels_events as events
     from tests.unit import test_neutral_labels_sites as sites
+    from validation.liquid_routing.retirement import routed
 
     return {
         "fr44_replaced": events.replaced_world,
-        "fr44_washed_made": lambda: events.washed_world(True, made=True),
-        "fr44_washed": lambda: events.washed_world(True, made=False),
+        "fr44_washed_made": lambda: routed(events.washed_world(True, made=True)),
+        "fr44_washed": lambda: routed(events.washed_world(True, made=False)),
         "fr44_chase_derived": lambda: events.chase("derived"),
-        "fr44_sites": lambda: sites.sited_world(True),
+        "fr44_sites": lambda: routed(sites.sited_world(True)),
     }
 
 
 def _fr49():
     from validation import id_table
     from validation.fr49 import worlds, worlds_bc, worlds_c4
+    from validation.liquid_routing.retirement import routed
 
     return {  # World L's tagged builder keeps the old IDs, translated at the parse (D371 Q7).
         "fr49_world_l": lambda: id_table.translate(worlds.world_l(labelled=True)),
-        "fr49_c1": worlds_bc.world_c1,
-        "fr49_c4": worlds_c4.world_c4,
+        "fr49_c1": lambda: routed(worlds_bc.world_c1()),
+        "fr49_c4": lambda: routed(worlds_c4.world_c4()),
     }
 
 

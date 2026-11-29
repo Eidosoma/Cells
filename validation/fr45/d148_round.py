@@ -24,6 +24,12 @@ Usage (PYTHONPATH at a snapshot, JAX_ENABLE_X64=1, the CPUs the lead assigns):
   python -B -m validation.fr45.d148_round shards DEFS K          (K lines of world names, balanced by steps)
   python -B -m validation.fr45.d148_round set-world ORIGIN       (ORIGIN/run-paths/fr45_set_paths.json)
   python -B -m validation.fr45.d148_round paths-agree SAVED OUT_JSON
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): its rounds' worlds
+wash, as FR-45's registered worlds do. Main refuses the wash at parse since the retirement, so run this module from a
+snapshot of main at 96e9e318, the retirement's parent revision, which holds the wash (scripts/gates/freeze_snapshot.py).
+Its tests on main re-declare its worlds on cells.operator.liquid_routing@1 through the takeover
+(validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the retirement's README).
 """
 
 import argparse
