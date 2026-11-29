@@ -433,10 +433,12 @@ general rule (item 2) applies as well. Recorded on 29 November 2026 at main b96c
      comparison with a measured incorporation is one-sided.
    - The state-resolved form, (c), would be a new law with sourced step rates: a separate request (D385).
    - Net-flow forms, closures and the gene unit's rows stay refused (§3, §8).
-   - **No row fuel now** (D430). The live Na/K pump takes its fuel from maintained reservoirs, not species rows. So a
-     label on its ATP needs row fuel for that pump, a candidate request that is not built now. In this build, (b)
-     reaches only populations whose carriers are moved species rows. Held fuel keeps today's refusal: its
-     maintenance's new material is not reported.
+   - **No row fuel now** (D430). D385 noted that the live Na/K pump takes its fuel from maintained reservoirs, not
+     species rows, so a label on its ATP needs row fuel for that pump, a candidate request. D385's order was FR-59,
+     row fuel, then FR-58 with (b). D430 builds no row fuel now.
+   - **S, not a ruling:** without row fuel, (b) can reach only populations whose carriers are moved species rows,
+     since held fuel keeps today's refusal (its maintenance's new material is not reported). The build's plan reports
+     what that leaves.
 3. **Q3, qualification: (a).** The frozen values (§10), the builder's rows and an independent acceptance.
    - **D430's general rule.** A claim that is an identity or a closed form needs no registered comparison, provided
      two things hold: an agent who is not the builder evaluates it as an independent acceptance, and a plant shows
