@@ -15104,3 +15104,52 @@ on the stricter reading.
     without margin at the day's load, and is to be re-measured on a quiet machine.
   - **The timed block's figures:** from about 14:04 UTC jobs outside Cells were pinned to the timed cores' siblings, so
     the block's figures from then on are void under its own rule.
+
+## D437: FR-58's plan step: its fresh price and the lead's rulings, and the wash's retirement begins
+
+2026-11-29, written at 15:35 UTC. These are the lead's rulings under D430's delegation, on the plan
+`/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md`. The design note of record landed at 2a06bac5 (tag
+`fr58-note-landed-2026-11-29`, docs only).
+
+- **The landings:**
+  - **L1:** groups carried through the reactions by K1.
+  - **L2a:** an addendum to the note, docs and a probe, giving (b)'s frozen values, its plants and its kernel. It comes
+    before any (b) code.
+  - **L2:** option (b) on the cycle kind.
+  - Each landing has an independent acceptance before it lands.
+- **L2 is built, not held for row fuel.** D385 ruled (b), and D430 approved its limited claim with no row fuel now.
+  - Without row fuel, (b) reaches no phosphoryl carrier in any world in the checkout. It does reach the unheld redox
+    rows (NADH and NAD, Q and QH2, cytochrome c), O2 and AMP of the one world that declares the one-end cycle laws.
+  - Until L2 lands, a carrier that a cycle mode changes at one end is refused by name.
+  - Holding L2 would save 2.5 to 3.5 agent-days now. That is the user's to choose.
+- **The rulings on the plan's ten questions (§8):**
+  1. The names are as proposed.
+  2. L1 and L2 are built in turn, and L2a whenever an agent is free.
+  3. L2's kernel is K4, the step's departures solved at their exact fixed point, if L2a's probe confirms that it keeps
+     totals exact, stays non-negative and is second order. K2 drifts label totals between unequal pools. Conserved
+     accounting decides between them, and K2's lower cost does not.
+  4. A group row's ID is `<group>/<carrier id>`, which can never be a species ID.
+  5. The compiled rows go in the existing neutral-arrival world. They move out only if a quiet re-measure passes 80 s.
+  6. The allow-list is as listed: nine partners are admitted, each with its check, and the rest are refused by name,
+     each a priced door.
+  7. X2 and the projective mode beside groups are refused by name in version 1.
+  8. There is one independent acceptance per landing, each before its landing.
+  9. **The order:** L1 after the wash's retirement lands. L2 after FR-59's landing 1, since both edit
+     `surface_pump_v3.py`.
+  10. **The two domain claims under D430's rule:** each is an inequality with a proof, so each is treated as a proved
+      bound. The acceptance checks the proof and runs the row, and a plant shows that the check can fail.
+- **The fresh price, accepted:**
+  - L1: 4.9 to 6.05 agent-days, against the note's 4 to 4.75. L2: 3.35 to 4.7, against 1.5 to 2.
+  - FR-58 in all: 8.25 to 10.75 agent-days and about 18.5 to 28.5 CPU-hours, against the note's 5.5 to 6.75 and no
+    CPU figure.
+  - **L1's gap:** an allow-list with a check per partner, the D327 probe, the partners added since the note's revision,
+    and the plants.
+  - **L2's gap:** the kinds' hook reports only a row crossing between nodes, so a carry from row to row needs its own
+    report. K1 does not apply inside the IMEX step, and (b) had no frozen values or plants.
+  - The price is reported to the user.
+- **The wash's retirement begins** (`docs/LIQUID_ROUTING_DESIGN.md` §3.1; protocol §3.3). Its three conditions are met:
+  arm 7's bitwise check passed (D435), FR-49's B and C1 runs have finished (D426), and FR-45's W2 and W7 have finished
+  (D416).
+  - `scheduled_compartment_wash@1` becomes a refusal at parse that names the router.
+  - Its tests are renamed with the operator, and the frozen checkpoints of washed worlds are renewed (D350).
+  - Tagged registrations and old tags keep their names.
