@@ -126,3 +126,31 @@ def test_a_step_doubled_checkpoint_binds_its_record_and_writes_it_only_with_the_
     written = write_snapshot(tmp_path / "off", off, initialise(off))
     assert sorted(p.name for p in written.iterdir()) == ["manifest.json", "state.npz"]
     assert "energy_check" not in json.loads((written / "manifest.json").read_text())
+
+
+def test_the_doubled_step_is_keyed_on_what_its_closures_read(runs):
+    """D305's fix, both ways, on the host (no compile): a definition that differs only in its end
+    time, observations and max_steps reuses the doubled step, and with it the compiled rollout, so
+    a run to another length no longer recompiles X2's rollout; other material floors, or another
+    solver, get their own step."""
+    from cells.execution import energy_check as energy
+    from cells.numerics.surface_imex import IMPLICIT_CONDUCTANCES_ID
+    from cells.registry.models import get_model
+
+    def step(data):
+        spec = parse_spec(data)
+        model = get_model(spec.model)
+        return energy.doubled_step(model, spec, model.initial_values(spec)[1])
+
+    first = step(runs.spec.to_dict())
+    longer = step_doubled_world(STEPS + 3)
+    longer["execution"]["max_steps"] += 7
+    assert step(longer) is first
+    floors = step_doubled_world()
+    floors["execution"]["material_balance_atol_fmol"] = dict.fromkeys(
+        floors["execution"]["material_balance_atol_fmol"], 5e-11
+    )
+    solver = step_doubled_world()
+    solver["execution"]["solver"] = IMPLICIT_CONDUCTANCES_ID
+    assert step(floors) is not first
+    assert step(solver) is not first
