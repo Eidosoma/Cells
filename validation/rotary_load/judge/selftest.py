@@ -783,6 +783,16 @@ def t13(tmp):
     J = go(fab, ents, tmp, "t13-missing", missing={3: [X]})
     c.expect("a run in missing: refused (missing)", J.run_verdict(X) == "missing" and J.arm_verdict(3)[0] == C.INCONC)
     fab, ents = base(tmp)
+    rname = "jt-W h=0.0625 restart"
+    e_r = ents[rname]
+    i0 = idx(e_r, 1.0)
+    e_r["t"] = e_r["t"][:i0] + e_r["t"][i0 + 1:]
+    e_r["series"] = {k: v[:i0] + v[i0 + 1:] for k, v in e_r["series"].items()}
+    J = go(fab, ents, tmp, "t13-restart-row")
+    rr = [e.outcome for e in J.entries if e.readout == "restart theta" and e.time == 1.0]
+    c.expect("the restart without its restart-time row: a refused readout (reading 2, item 2)",
+             rr == [C.REFUSED] and J.run_verdict("jt-W h=0.0625") == C.INCONC, (rr, J.run_verdict("jt-W h=0.0625")))
+    fab, ents = base(tmp)
     ents.pop(X)
     J = go(fab, ents, tmp, "t13-neither")
     c.expect("a run in neither list: missing", J.run_verdict(X) == "missing")
@@ -948,6 +958,21 @@ def t16(tmp):
         r = [x for x in d["plants"] if x["class"] == "E"][0]
         r.update(distance="0")
     c0("e_zero_distance", ezero, "plant_e_zero")
+    # Reading 2, item 9: expected_count is a decimal string of at least one (an expectation for a stochastic row).
+    def ec(v):
+        def m(d):
+            r = [x for x in d["plants"] if x["class"] == "E"][0]
+            r.update(expected_count=v)
+        return m
+    c0("expected_count_integer", ec(1), "plant_e_zero")
+    c0("expected_count_below_one", ec("0.5"), "plant_e_zero")
+    c0("expected_count_expectation", ec("2047.9"), accept=True)
+    # Reading 2, item 8: an accuracy at the floor 5e-39 of max(scale, |value|) is admitted where it lies above
+    # the bound times the scale (an arm 4 voltage that has barely moved), and nothing above both.
+    lim4 = REF.accuracy_limit(4, Decimal(1), Decimal("1e9"))
+    lim3 = REF.accuracy_limit(3, Decimal(1), Decimal(1))
+    c.expect("the accuracy limit takes the floor where it is higher", lim4 == Decimal("5e-30") and
+             lim3 == Decimal("1e-38"), (str(lim4), str(lim3)))
     def acc(d):
         s = S(d, "jt-La", "theta")
         s["accuracy"][2] = F.s40(D(s["scale"][2]) * Decimal("1e-30"))

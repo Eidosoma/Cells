@@ -89,8 +89,9 @@ def s40(d):
     return format(d, ".39e")
 
 
-def acc_of(scale):
-    a = D(scale) * Decimal("1.01e-39")
+def acc_of(scale, value=0):
+    """An accuracy at reading 2's floor, 5e-39 of max(scale, |value|), three digits rounded up."""
+    a = max(D(scale), abs(D(value))) * Decimal("5e-39")
     if a == 0:
         return "0"
     q = Decimal(10) ** (a.adjusted() - 2)
@@ -235,7 +236,7 @@ def _held_world_ref(w):
             cls.append(c)
             val.append(s40(v))
             sca.append(s40(sc))
-            acc.append("0" if c == "E" else acc_of(sc))
+            acc.append("0" if c == "E" else acc_of(sc, v))
         series[s] = {"class": cls, "value": val, "accuracy": acc, "scale": sca}
     case_segs = []
     for q, ts in zip(segs, w.torque_segments):
@@ -336,7 +337,7 @@ def _pool_world_ref(w):
             cls.append(c)
             val.append(s40(v))
             sca.append(s40(sc))
-            acc.append("0" if c == "E" else acc_of(sc))
+            acc.append("0" if c == "E" else acc_of(sc, v))
         series[s] = {"class": cls, "value": val, "accuracy": acc, "scale": sca}
     # start, max, max_state, m_variation
     lam = w.lam
@@ -420,7 +421,7 @@ def make_reference(reg, arm=0, places=PLACES):
                "distance": "1000", "expected_tolerance": "1", "margin": "1000", "no_margin": False,
                "expected_count": None, "planted_order": None}
         if cls == "E":
-            row.update(distance="1", expected_tolerance="0", margin=None, no_margin=True, expected_count=1)
+            row.update(distance="1", expected_tolerance="0", margin=None, no_margin=True, expected_count="1")
         if cls == "Z":
             row.update(distance="100", expected_tolerance="6", margin=s40(Decimal(100) / 6))
         if e["plant"] == "P14":

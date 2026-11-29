@@ -229,10 +229,10 @@ class World:
 
     def zero_rates(self, seg):
         """The accumulated series whose rate is zero by the world's structure on a segment (LAWS.md sections 1
-        and 4): every one while locked; a free rotor's theta, drag_heat and external_work at zero torque; a
-        turned rotor's drag_heat at zero drag, external_work at zero torque, population_work at zero torque and
-        zero drag (w = 0), and theta, drag_heat, population_work and kinetic_heat where the net flux is zero by
-        structure (a held drive of equal levels at zero torque, j_free = 0)."""
+        and 4), an identity of the structure for every value of the declared inputs (reading 2, item 4): every
+        one while locked; a free rotor's theta, drag_heat and external_work at zero torque; a turned rotor's
+        drag_heat at zero drag, external_work at zero torque, and population_work at zero torque and zero drag
+        (w = 0). A zero at particular values (equal held levels, a balanced schedule) is not structural."""
         if seg.lock == 1:
             return set(ACCUM)
         zero = set()
@@ -247,20 +247,14 @@ class World:
             zero.add("external_work")
             if self.drag_value == 0:
                 zero.add("population_work")
-            if self.held and self.cP0 == self.cN0:
-                zero |= {"theta", "drag_heat", "population_work", "kinetic_heat"}
         return zero
 
     def omega_zero(self, seg):
-        """The speed is zero by structure on a segment: locked, a free rotor at zero torque, or a turned rotor
-        whose net flux is zero by structure."""
+        """The speed is zero by structure on a segment: locked, or a free rotor at zero torque (reading 2,
+        item 4)."""
         if seg.lock == 1:
             return True
-        if D(seg.torque) != 0:
-            return False
-        if not self.turned:
-            return True
-        return bool(self.held) and self.cP0 == self.cN0
+        return (not self.turned) and D(seg.torque) == 0
 
     def entry_class(self, series, tf):
         """SPEC.md section 4 by structure, with reading 1's item 2 (READING-1-2026-11-29.md, 132d194f): a

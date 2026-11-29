@@ -339,9 +339,10 @@ def score_lock(view, run):
 
 
 def score_restart(rview, tview, rrun, owner, series_filter=None, shift=0):
-    """The restart against its twin: every series at every registered output after the restart's time, and at
-    that time if the restart holds that row, bit for bit. shift=1 reads the restart's rows against the
-    twin's next output (P16)."""
+    """The restart against its twin: every series at every registered output from the restart's time, bit for
+    bit. Reading 2, item 2: the restart run's t starts at its restart time where that time is an output (W4a's
+    2.0 s), so that row is registered and counts; a registered output missing on either side is a refused
+    readout. shift=1 reads the restart's rows against the twin's next output (P16)."""
     w = rrun.world
     out = []
     outs = [(tf, t) for tf, t in rrun.outputs() if tf >= rrun.restart_time]
@@ -350,8 +351,6 @@ def score_restart(rview, tview, rrun, owner, series_filter=None, shift=0):
         if series_filter is not None and s not in series_filter:
             continue
         for i, (tf, t) in enumerate(outs):
-            if tf == rrun.restart_time and not rview.match(_t(tf)).ok:
-                continue
             j = i + shift
             if j >= len(outs):
                 continue

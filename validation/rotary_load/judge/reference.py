@@ -34,6 +34,14 @@ COEFF_REL = Decimal("1e-30")  # CRITERIA.md section 4: 10**-30 of the magnitude 
 SCALE_REL = Decimal("1e-37")  # the case values' rounding, several 40-digit factors (one unit in the 40th)
 ACC_BOUND_ROOT = Decimal("1e-38")  # a closed form or a root (arms 3 and 5)
 ACC_BOUND_TRAJ = Decimal("1e-30")  # arm 4's trajectories and integrals
+ACC_FLOOR = Decimal("5e-39")  # reading 2, item 8: every accuracy's floor, of max(scale, |value|)
+
+
+def accuracy_limit(arm, scale, value):
+    """The largest accuracy C0 admits: CRITERIA.md section 4's bound times the scale, or reading 2's floor of
+    5e-39 of max(scale, |value|) where the floor lies above it (an arm 4 voltage that has barely moved)."""
+    bound = ACC_BOUND_TRAJ if arm == 4 else ACC_BOUND_ROOT
+    return max(bound * scale, ACC_FLOOR * max(scale, abs(value)))
 TIME_EPS = 1e-12
 CHECKS_GE = {"11", "12"}  # a margin at least 10, a ratio at least one half (SPEC.md section 8)
 
@@ -250,7 +258,6 @@ def _check_world(ref, doc, w):
         acc = [_dec(ref, x, "%s/%s/accuracy" % (w.name, s)) for x in lists["accuracy"]]
         sca = [_dec(ref, x, "%s/%s/scale" % (w.name, s)) for x in lists["scale"]]
         rw.series[s] = {"cls": cls, "value": val, "acc": acc, "scale": sca}
-        bound = ACC_BOUND_TRAJ if w.arm == 4 else ACC_BOUND_ROOT
         for i, (tf, _) in enumerate(w.outputs):
             c = cls[i]
             if c not in CLASSES:
@@ -267,7 +274,7 @@ def _check_world(ref, doc, w):
             else:
                 if sca[i] == 0:
                     ref.refuse("zero_scale", "%s %s t=%s: a non-E entry of zero scale" % (w.name, s, float(tf)))
-                if acc[i] < 0 or acc[i] > bound * sca[i]:
+                if acc[i] < 0 or acc[i] > accuracy_limit(w.arm, sca[i], val[i]):
                     ref.refuse("accuracy", "%s %s t=%s: accuracy above its bound" % (w.name, s, float(tf)))
     ref.worlds[w.name] = rw
     case = _need(doc["cases"], w.name, "cases")
@@ -612,8 +619,11 @@ def _check_plants(ref, doc, registry, arm, mode, places=None):
             ec = r["expected_count"]
             if dist == 0:
                 ref.refuse("plant_e_zero", "%s: an E row with a zero distance" % where)
-            if not (isinstance(ec, int) and not isinstance(ec, bool) and ec >= 1):
-                ref.refuse("plant_e_zero", "%s: an E row's expected_count is not at least one" % where)
+            # Reading 2, item 9: a decimal string (an expectation for a stochastic row, item 7); at least one.
+            from .dec import is_decimal_string
+            if not (is_decimal_string(ec) and Decimal(ec) >= 1):
+                ref.refuse("plant_e_zero", "%s: an E row's expected_count is not a decimal string of at least one"
+                           % where)
             if et != 0 or r["margin"] is not None or r["no_margin"] is not True:
                 ref.flag("%s: an E row holds expected_tolerance 0, margin null and no_margin true" % where)
             continue
