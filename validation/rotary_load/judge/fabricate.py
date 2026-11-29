@@ -32,10 +32,11 @@ CONST_NAME = "ENGINE-CONSTANTS-2026-11-29.json"
 # and a literal's fraction differ, as an invented file's may.
 GRIDS = {
     "dyadic": {"out3": "0.125", "h3": ("0.125", "0.03125"), "out5": "0.0625", "h5": ("0.015625", "0.00390625"),
-               "switch": ("0", "0.03125", "0.3125", "0.5", "0.75"), "out4": "0.125",
+               "switch": ("0", "0.03125", "0.3125", "0.5", "0.75"), "lead": ("0", "0.125", "0.5"), "out4": "0.125",
                "h4": ("0.125", "0.0625", "0.03125"), "retry4": "0.015625"},
     "decimal": {"out3": "0.1", "h3": ("0.1", "0.025"), "out5": "0.1", "h5": ("0.02", "0.005"),
-                "switch": ("0", "0.02", "0.3", "0.5", "0.74"), "out4": "0.1", "h4": ("0.1", "0.05", "0.025"),
+                "switch": ("0", "0.02", "0.3", "0.5", "0.74"), "lead": ("0", "0.2", "0.5"), "out4": "0.1",
+                "h4": ("0.1", "0.05", "0.025"),
                 "retry4": "0.0125"},
 }
 SWITCH = [float(x) for x in GRIDS["dyadic"]["switch"]]
@@ -132,6 +133,13 @@ def invented_inputs(grid_name="dyadic"):
                    "lock": [[0.0, 0]], "membrane": None, "outputs_s": grid(1.0, o5), "population": None,
                    "rotor": {"count": 1, "drag": {"per": per, "value": drag}, "turned": False},
                    "temperature_K": T_K, "torque_pN_nm": [[t, l] for t, l in zip(sw, levels)]}
+    # A free rotor whose leading zero-torque segment holds outputs after 0: theta, drag_heat and external_work
+    # are structural zeros there, class E by reading 1, item 2 (132d194f).
+    W["jt-Fz"] = {"end_s": 1.0, "execution": {"material_tolerance_fmol": 1e-11}, "ion": None,
+                  "lock": [[0.0, 0]], "membrane": None, "outputs_s": grid(1.0, o5), "population": None,
+                  "rotor": {"count": 1, "drag": {"per": "rad_per_s", "value": 2.0}, "turned": False},
+                  "temperature_K": T_K,
+                  "torque_pN_nm": [[float(t), l] for t, l in zip(g["lead"], [0.0, 5.0, 0.0])]}
     for name, VP, cP, VN, cN, V0, lam, zeta, torque, lock in (
             ("jt-W", 0.05, 25.0, 0.002, 0.5, 30.0, 0.5, 0.5, [[0.0, 0.0], [1.0, -12.0], [2.0, -40.0], [2.5, -12.0]],
              [[0.0, 0], [2.0, 1], [2.5, 0]]),
@@ -168,7 +176,7 @@ def invented_inputs(grid_name="dyadic"):
         for h in h4:
             run("%s h=%r" % (w, h), 4, w, h)
     run("jt-W h=%r restart" % h4[1], 4, "jt-W", h4[1], role="support", variant="restart at %r s" % RESTART_AT)
-    for w in ("jt-F", "jt-R", "jt-C"):
+    for w in ("jt-F", "jt-R", "jt-C", "jt-Fz"):
         for h in h5:
             run("%s h=%r" % (w, h), 5, w, h)
     for i, w in enumerate(("jt-Ga", "jt-Gb", "jt-Gc")):

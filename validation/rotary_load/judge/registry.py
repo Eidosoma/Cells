@@ -227,22 +227,56 @@ class World:
             return []
         return [s for s in self.torque_segments if D(s.torque) == 0]
 
+    def zero_rates(self, seg):
+        """The accumulated series whose rate is zero by the world's structure on a segment (LAWS.md sections 1
+        and 4): every one while locked; a free rotor's theta, drag_heat and external_work at zero torque; a
+        turned rotor's drag_heat at zero drag, external_work at zero torque, population_work at zero torque and
+        zero drag (w = 0), and theta, drag_heat, population_work and kinetic_heat where the net flux is zero by
+        structure (a held drive of equal levels at zero torque, j_free = 0)."""
+        if seg.lock == 1:
+            return set(ACCUM)
+        zero = set()
+        tau0 = D(seg.torque) == 0
+        if not self.turned:
+            if tau0:
+                zero |= {"theta", "drag_heat", "external_work"}
+            return zero
+        if self.drag_value == 0:
+            zero.add("drag_heat")
+        if tau0:
+            zero.add("external_work")
+            if self.drag_value == 0:
+                zero.add("population_work")
+            if self.held and self.cP0 == self.cN0:
+                zero |= {"theta", "drag_heat", "population_work", "kinetic_heat"}
+        return zero
+
+    def omega_zero(self, seg):
+        """The speed is zero by structure on a segment: locked, a free rotor at zero torque, or a turned rotor
+        whose net flux is zero by structure."""
+        if seg.lock == 1:
+            return True
+        if D(seg.torque) != 0:
+            return False
+        if not self.turned:
+            return True
+        return bool(self.held) and self.cP0 == self.cN0
+
     def entry_class(self, series, tf):
-        """SPEC.md section 4, by structure."""
+        """SPEC.md section 4 by structure, with reading 1's item 2 (READING-1-2026-11-29.md, 132d194f): a
+        structural zero is class E wherever it occurs. An accumulated series is E at t = 0, and at every t > 0
+        where its rate is zero by structure on every segment that starts before t (it has not moved from 0);
+        omega is E where the speed is zero by structure at t (a segment's first time is inside it, the last
+        segment holds the horizon). On every registered entry this gives SPEC section 4's enumeration (T0r)."""
         if self.is_register:
             raise ValueError("arm 6 carries no series classes")
-        if series in ACCUM and tf == 0:
-            return "E"
-        if series == "external_work":
-            t1 = self.first_nonzero_torque()
-            if t1 is None or tf <= t1:
+        if series in ACCUM:
+            if tf == 0:
                 return "E"
-        if series == "drag_heat" and self.drag_value == 0:
-            return "E"
-        if series == "omega":
-            if self.locked_at(tf):
+            if all(series in self.zero_rates(s) for s in self.segments if s.start < tf):
                 return "E"
-            if not self.turned and self.torque_at(tf) == 0:
+        elif series == "omega":
+            if self.omega_zero(self.segment_at(tf)):
                 return "E"
         if self.arm == 4:
             return "R" if tf == 0 else "S"

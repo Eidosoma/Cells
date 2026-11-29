@@ -285,6 +285,7 @@ def t2(tmp):
     set_series(ents["jt-La h=0.03125"], "external_work", 0.375, sub)
     set_series(ents["jt-W h=0.0625"], "external_work", 0.5, sub)
     set_series(ents["jt-F h=0.015625"], "drag_heat", 0.0, -sub)
+    set_series(ents["jt-Fz h=0.015625"], "theta", 0.0625, sub)
     J = go(fab, ents, tmp, "t2")
     c.expect("C3.2 fails theta at t = 0", has_fail_at(J, "jt-La h=0.125", "C3.2", "theta", 0.0))
     c.expect("C3.2 fails drag_heat in a world of zero drag", has_fail_at(J, "jt-Z h=0.125", "C3.2", "drag_heat", 0.25))
@@ -293,6 +294,14 @@ def t2(tmp):
     c.expect("C4.3 fails external_work before the first non-zero torque",
              has_fail_at(J, "jt-W h=0.0625", "C4.3", "external_work", 0.5))
     c.expect("C5.2 fails drag_heat at t = 0 (-2**-1074)", has_fail_at(J, "jt-F h=0.015625", "C5.2", "drag_heat", 0.0))
+    c.expect("C5.2 fails theta in a free rotor's leading zero-torque segment (reading 1, item 2)",
+             has_fail_at(J, "jt-Fz h=0.015625", "C5.2", "theta", 0.0625))
+    w = fab.reg.worlds["jt-Fz"]
+    cls = {s: [float(tf) for tf, _ in w.outputs if w.entry_class(s, tf) == "E"] for s in ("theta", "drag_heat",
+                                                                                       "external_work", "omega")}
+    c.expect("jt-Fz's structural zeros are class E", cls["theta"][:3] == [0.0, 0.0625, 0.125] and
+             cls["drag_heat"][:3] == [0.0, 0.0625, 0.125] and cls["external_work"][:3] == [0.0, 0.0625, 0.125]
+             and cls["omega"][:2] == [0.0, 0.0625] and 0.125 not in cls["omega"] and 1.0 in cls["omega"], cls)
     return c
 
 
@@ -1170,7 +1179,36 @@ def t0r(tmp):
                                                                     "W4a h=0.00390625 retry", "W4b h=0.00390625 retry"])
     eng = sorted((r.plant, r.world.name, float(r.h)) for r in reg.plant_runs())
     c.expect("the eleven engine plant runs", len(eng) == 11, eng)
+    # The class rule with reading 1's item 2 against SPEC section 4's own enumeration, on every registered entry.
+    n, diff = 0, []
+    for w in reg.worlds.values():
+        if w.is_register:
+            continue
+        for s in w.series:
+            for tf, _ in w.outputs:
+                n += 1
+                if w.entry_class(s, tf) != _spec4_class(w, s, tf):
+                    diff.append((w.name, s, float(tf)))
+    c.expect("every registered entry's class is SPEC section 4's (%d entries)" % n, n == 9278 and not diff, diff[:5])
     return c
+
+
+def _spec4_class(w, series, tf):
+    """SPEC.md section 4's enumeration, written out as the text gives it."""
+    if series in ("theta", "drag_heat", "external_work", "population_work", "kinetic_heat", "forward",
+                  "reverse") and tf == 0:
+        return "E"
+    if series == "external_work":
+        t1 = w.first_nonzero_torque()
+        if t1 is None or tf <= t1:
+            return "E"
+    if series == "drag_heat" and w.drag_value == 0:
+        return "E"
+    if series == "omega" and (w.locked_at(tf) or (not w.turned and w.torque_at(tf) == 0)):
+        return "E"
+    if w.arm == 4:
+        return "R" if tf == 0 else "S"
+    return "R"
 
 
 def t0a(tmp):
