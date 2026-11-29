@@ -59,6 +59,7 @@ from cells.assays import fluorescence
 from cells.assays import regional_amounts as regional
 from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.specs import parse_spec
+from cells.operators.contract import Operator
 from cells.registry.models import get_model
 from validation.compartment_transfer import example as base
 from validation.regions import example, readouts
@@ -1102,6 +1103,7 @@ def test_fr66_bright_amounts_refuse_what_no_region_holds(first_test, run, monkey
         SPLIT=False,
         EVENT=False,
         label_pools=lambda declaration: (("hold_0", "P", "cell_0"),),
+        label_collectors=Operator().label_collectors,  # The contract's idle default (FR-57).
     )
     monkeypatch.setattr(composite_spec, "entries", lambda s: (*entries(s), (pool, None, None)))
     held = "P is held off its nodes, in [\"tests.operator.planted_pool@1's hold_0\"]"
