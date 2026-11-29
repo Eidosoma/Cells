@@ -205,18 +205,28 @@ mechanics law, after the other two:
   threshold drawn, (key, counter) in draw order, with its fate (`opened`, `lysed` while pending,
   `split`, `alive` pending at the end, the horizon's included).
 - **The books.** The volume book adds ∫Q: Σ V(t) + V released + ∫Q − Σ V(0) = ∫J_w at every row;
-  the dissipation's margin adds each open pore's three channels. In an episode world the volume
-  book holds to rounding (the sheet's §9): each accepted step rounds each of its components once,
-  so its tolerance is the larger of 1e-12 and 2ε·N·S (`rate_equations.rounding_tolerance`: N the
-  accepted steps, S the components' largest total over the scale), since an episode's 5·10⁴ steps
-  at rtol 1e-13 pass a fixed 1e-12 within a few episodes (a development run of four reached
-  1.2e-12, some 3e-13 per episode, against 2ε·N·S = 1e-10). Every other permeating world keeps
-  1e-12 (static dispatch).
+  the dissipation's margin adds each open pore's three channels. In an episode world both linear
+  books hold to the sheet's amendment 5, §A5.1: at every row each book's relative residual is at
+  most max(1e-12, ε·(4N + 2n_c)·S) (`rate_equations.rounding_tolerance`), ε = 2⁻⁵², N the run's
+  accepted steps (`statistics.accepted`), S the book's components' largest total over its scale at
+  the rows, n_c the terms of its total as the records give them. Each accepted step adds the
+  method's six stage terms onto every component one at a time, each addition rounding by at most
+  half an ulp of its partial sum; an episode takes about 5·10⁴ steps at rtol 1e-13, whose rounding
+  passes a fixed 1e-12 within a few episodes (development runs: 3e-13 per episode in the volume,
+  1.6e-13 in the moieties; R1-episode reached 1.01e-12 in the moieties at 300 s). The volume book's
+  n_c is K + 3 (each slot's V, the volume released, ∫Q summed over the slots, ∫J_w) and its record
+  adds `magnitude` (S), `terms` and `accepted_steps`; the moieties' record adds `by_moiety`, each
+  moiety's `largest_relative_drift`, `magnitude`, `terms` (every place of the pool and of each
+  slot's vesicle, a single lineage's every place, each held place's supply and the sinks' loss) and
+  `tolerance`, with `tolerance` the smallest of them and `closes` each moiety's own. Every other
+  world keeps the fixed 1e-12 for both books (static dispatch), its records unchanged.
 - **The world's own check** adds `episode`: at drawn open states about the founder, the radius law
   against −k_BT ∂F_cont/∂r, and the three channels' heats against the pore's flows' release of
   F_cont (Σ_s (μ_s − μ_bath,s)·J_s + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt) by differentiation, each to
   1e-9 of its terms' scale, and each channel ≥ 0.
-- **Rows** in an episode world add `pore_radius_m` [K] (NaN while closed) and `pore_counter` [K],
+- **Rows** in an episode world add `pore_radius_m` [K] (NaN while closed), `pore_counter` [K], and
+  `accepted_steps` and `crossings`, the run's accepted steps and located crossings when the row is
+  written (amendment 5, §A5.6's n and n_x; a peak row's are those before its step),
   and, cumulative over the slots, `pore_out_m3`, `friction_heat_kT`, `convection_heat_kT`,
   `diffusion_heat_kT` (inside `heat_kT` and `continuous_heat_kT`), `leaked_convective` and
   `leaked_diffusive` [by lumen place]. `pore_clock_H` holds E_k while a slot's pore is open.

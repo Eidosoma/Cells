@@ -27,6 +27,7 @@ of 9 to 17 (29 November 2026; tier 2, the round's quiet measurement to come): th
 run at rtol 1e-8 (about 1.6·10³ steps) and three independent solves.
 """
 
+import copy
 import json
 import math
 
@@ -206,10 +207,16 @@ def at(pieces, t):
 # ------------------------------------------------------------------ R1's episode
 @pytest.fixture(scope="module")
 def episode():
+    """R1-episode's run, and its run state as the books saw it (for the books' plants)."""
     w = episode_world(division=True)
     d = definition(w, schedules=SHEAR)
     spec = parse_spec(d)
-    return w, spec, runner.run(spec)
+    states, book = [], rate_equations._volume_book
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(rate_equations, "_volume_book",
+                      lambda state: states.append(state) or book(state))  # fmt: skip
+        run = runner.run(spec)
+    return w, spec, run, states[0]
 
 
 def _opening(run, spec):
@@ -219,7 +226,7 @@ def _opening(run, spec):
 
 
 def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode, tmp_path):
-    w, spec, run = episode
+    w, spec, run, _ = episode
     assert run.status == "complete"
     opening = _opening(run, spec)
     (reseal,) = [e for e in run.events if e["kind"] == "reseal"]
@@ -351,7 +358,7 @@ def test_the_world_s_own_check_ties_the_convective_heat_to_f_cont(episode, monke
     term of the family can read the lumen beside the permeating lumen (regular mixing reads the
     membrane; the osmotic lumen is refused under `permeating`; a lumen potential outside a shell),
     so this check is what guards the ideal-lumen form, where version 1 refused no world."""
-    _, spec, run = episode
+    _, spec, run, _ = episode
     check = run.check["world"]["episode"]
     assert check["heat_identity"] <= rate_equations.EPISODE_RTOL
     assert check["radius_law"] <= rate_equations.EPISODE_RTOL
@@ -383,7 +390,7 @@ def test_a_planted_burst_releases_the_vesicle_from_its_open_state(episode, monke
     is shown at a planted terminal fraction, r_term = R/100, on the same compiled world: the
     burst's lysis (cause pore) books q = −(F_cont(after) − F_cont(open)) + w_r, its edge included,
     and every book closes."""
-    _, spec, _ = episode
+    _, spec, _, _ = episode
     monkeypatch.setattr(pore_episode, "TERMINAL_FRACTION", 0.01)
     run = runner.run(spec)
     assert run.status == "lysed"
@@ -403,11 +410,8 @@ def test_a_run_stops_at_the_reynolds_bound(episode, monkeypatch):
     """Re above Re_max stops the run `outside_domain` (the sheet's §7.5), the episode ending so:
     shown at a planted bound, Re_max = 10⁻², on the same compiled world (the declared ρ's own use
     is the main row's largest Re, against the solve's)."""
-    _, spec, _ = episode
+    _, spec, _, _ = episode
     monkeypatch.setattr(rate_equations._program(spec)["problem"], "re_max", 1e-2)
-    states, book = [], rate_equations._volume_book
-    monkeypatch.setattr(rate_equations, "_volume_book",
-                        lambda state: states.append(state) or book(state))  # fmt: skip
     run = runner.run(spec)
     assert run.status == "outside_domain" and run.statistics["stop_reason"] == "reynolds"
     (record,) = run.statistics["pores"]["episodes"]
@@ -415,20 +419,61 @@ def test_a_run_stops_at_the_reynolds_bound(episode, monkeypatch):
     assert record["end"]["time_s"] - record["opening"]["time_s"] < 1e-4
     assert run.ledger["closes"] and run.volume["closes"]
     assert str(run.rows["row_kind"][-1]) == "outside_domain"
-    # The episode world's volume book at its rounding tolerance can still fail (planted: a gap of
-    # 1e-9 of V(0) in the last row's released volume)
-    (state,) = states
-    kind, time, y, alive, keys, booked, out, extra = state.rows[-1]
-    x0 = float(state.shape.volumes(state.rows[0][2])[0])
-    state.rows[-1] = (kind, time, y, alive, keys, booked, out,
-                      extra | {"volume_out": extra["volume_out"] + 1e-9 * x0})  # fmt: skip
-    planted = book(state)
-    assert not planted["closes"] and planted["tolerance"] == run.volume["tolerance"]
+
+
+@pytest.mark.parametrize("book", ["volume", "moiety"])
+def test_an_episode_world_s_book_refuses_a_defect_of_twice_its_bound(episode, book):
+    """Amendment 5, §A5.1-§A5.2: in an episode world each linear book holds every row to
+    max(1e-12, ε(4N + 2n_c)·S), N the run's accepted steps, S its components' largest total over
+    its scale and n_c the terms of its total; a defect of twice that bound, sized from the honest
+    run's own N and S and injected once inside the episode (from its first observed row on, as a
+    defect in the state persists), is refused by the engine's own book at its own bound."""
+    _, _, run, state = episode
+    times = [r[1] for r in state.rows]
+    kinds = [r[0] for r in state.rows]
+    (opening,) = [e for e in run.events if e["kind"] == "opening"]
+    first = next(i for i, (k, t) in enumerate(zip(kinds, times, strict=True))
+                 if k == "observed" and t > opening["time_s"])  # fmt: skip
+    assert run.statistics["accepted"] == state.accepted
+    planted = copy.copy(state)
+    if book == "volume":
+        honest = run.volume
+        bound = rate_equations.rounding_tolerance(state, honest["magnitude"], honest["terms"])
+        assert honest["tolerance"] == bound and honest["largest_relative_gap"] <= bound
+        defect = 2.0 * bound * honest["initial_m3"] * state.p.rho0
+        planted.rows = [r if i < first else (*r[:7], r[7] | {"volume_out": r[7]["volume_out"]
+                                                             + defect})
+                        for i, r in enumerate(state.rows)]  # fmt: skip
+        refused = rate_equations._volume_book(planted)
+        assert not refused["closes"] and refused["largest_relative_gap"] > bound
+        assert refused["tolerance"] == pytest.approx(bound, rel=1e-6)
+    else:
+        honest = run.moieties
+        (entry,) = [m for m in honest["by_moiety"] if m["name"] == "s"]
+        bound = rate_equations.rounding_tolerance(state, entry["magnitude"], entry["terms"])
+        assert entry["tolerance"] == bound and entry["largest_relative_drift"] <= bound
+        assert honest["closes"] and honest["tolerance"] <= bound
+        s_at = [pl.name for pl in state.world.places].index("S@lumen")
+        total = float(state.p.moieties[list(state.p.moiety_names).index("s")]
+                      @ state.rows[0][2][: state.p.P])  # the s moiety's T(0): lumen and pool
+        defect = 2.0 * bound * max(1.0, abs(total))
+
+        def shifted(y):
+            y = y.copy()
+            y[s_at] += defect
+            return y
+
+        planted.rows = [r if i < first else (r[0], r[1], shifted(r[2]), *r[3:])
+                        for i, r in enumerate(state.rows)]  # fmt: skip
+        refused = rate_equations._books(planted)[1]
+        (bad,) = [m for m in refused["by_moiety"] if m["name"] == "s"]
+        assert not refused["closes"] and bad["largest_relative_drift"] > bad["tolerance"]
+        assert bad["tolerance"] == pytest.approx(bound, rel=1e-6)
 
 
 def test_the_episode_law_reads_the_pore_law_s_line_tension_and_friction(episode):
     """One Γ for the barrier and the edge, one η_m for the opening's damping and the open pore."""
-    _, spec, _ = episode
+    _, spec, _, _ = episode
     problem = rate_equations.Problem(spec)
     _, gamma, e_a, eta = pore_nucleation.parameters(spec.model.world)
     assert problem.gamma == gamma == r1.GAMMA

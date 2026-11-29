@@ -150,6 +150,9 @@ FORMAT_RATE_EQUATIONS.md).
   maximum, the largest Re and r/R refined on the dense output without a restart.
 - **The bookings,** exact local forms of q_settle and q_reseal at each event, checked by the
   closure at every row; the world's own check ties the channels' heats to F_cont's gradients.
+- **The linear books** (the moieties' and the volume's) hold to amendment 5's rounding bound,
+  max(1e-12, ε(4N + 2n_c)·S) (rounding_tolerance), where every other world keeps the fixed 1e-12;
+  each row records the run's accepted steps and located crossings.
 
 **Slices:** S1 (OL1's laws), S2 (vesicles: geometry, the osmotic lumen, lysis, the shared pool,
 shear fission, serial transfer) and S3 (the pore clock and held tensions); FR-47 (the shell); FR-39
@@ -2359,8 +2362,10 @@ class _Run:
         extra = {"H": (self.H if clock is None else clock).copy(),
                  "hold": [self.booked["hold"][h.index] for h in self.holds],
                  "volume_out": self.volume_out}  # fmt: skip
-        if self.p.episodes:  # landing 2: each slot's counter and whether its pore is open
-            extra |= {"counter": self.counter.copy(), "open": self.open.copy()}
+        if self.p.episodes:  # landing 2: each slot's counter and whether its pore is open, and the
+            # run's accepted steps and located crossings so far (amendment 5, §A5.6's n and n_x)
+            extra |= {"counter": self.counter.copy(), "open": self.open.copy(),
+                      "accepted": self.accepted, "crossings": self.located}  # fmt: skip
         self.rows.append((kind, self.t if time is None else time,
                           np.asarray(self.y if y is None else y, dtype=np.float64).copy(),
                           self.alive.copy(), self.keys.copy(), self._booked_total(),
@@ -3627,6 +3632,8 @@ def _episode_arrays(state, ys, extras):
     return {
         "pore_radius_m": np.where(opened, blocks[:, :, 0] * p.r_min, np.nan),
         "pore_counter": np.stack([e["counter"] for e in extras]),
+        "accepted_steps": np.asarray([e["accepted"] for e in extras], dtype=np.int64),
+        "crossings": np.asarray([e["crossings"] for e in extras], dtype=np.int64),
         "pore_out_m3": blocks[:, :, EPISODE.index("pore_out")].sum(axis=1) / p.rho0,
         "friction_heat_kT": blocks[:, :, EPISODE.index("friction_heat")].sum(axis=1),
         "convection_heat_kT": blocks[:, :, EPISODE.index("convection_heat")].sum(axis=1),
@@ -3636,14 +3643,16 @@ def _episode_arrays(state, ys, extras):
     }
 
 
-def rounding_tolerance(state, magnitude):
-    """A linear invariant's tolerance, relative to its scale: each accepted step rounds each of its
-    components once (half an ulp), so the invariant holds to Σ over the steps of ε/2 times its
-    components' magnitude; the larger of 1e-12 and 2ε·N·`magnitude`, N the accepted steps and
-    `magnitude` the components' largest total over the scale (FR-39 Phase B, landing 2: an episode
-    takes about 5·10⁴ steps at rtol 1e-13, whose rounding passes a fixed 1e-12 within a few
-    episodes; a short run keeps 1e-12)."""
-    return max(1e-12, 2.0 * EPS * state.accepted * magnitude)
+def rounding_tolerance(state, magnitude, terms):
+    """A linear book's tolerance in an episode world, relative to its scale (the laws sheet's
+    amendment 5, §A5.1): max(1e-12, ε·(4N + 2n_c)·S), ε = 2⁻⁵², N the run's accepted steps, S =
+    `magnitude` the book's components' largest total over its scale at the rows, n_c = `terms` the
+    number of terms in the book's total. Each accepted step adds the method's six terms onto every
+    component one at a time, each addition rounding by at most half an ulp of its partial sum: 3ε·S
+    a step, and 4 for a step's total above S by up to a third; forming each of the two totals from
+    the records adds (n_c + 1)·(ε/2)·S. The fixed 1e-12 is its floor, so a short run is judged as
+    before (an episode takes about 5·10⁴ steps at rtol 1e-13)."""
+    return max(1e-12, EPS * (4.0 * state.accepted + 2.0 * terms) * magnitude)
 
 
 def _volume_book(state):
@@ -3667,13 +3676,18 @@ def _volume_book(state):
     totals, flows = np.asarray(totals), np.asarray(flows)
     scale = max(1.0, abs(totals[0]))
     gap = np.abs((totals - totals[0]) - flows) / scale
-    tolerance = (rounding_tolerance(state, max(sizes, default=0.0) / scale) if p.episodes
-                 else 1e-12)  # fmt: skip
+    # amendment 5, §A5.1: n_c is the record's terms of the total at a row, each slot's V, the
+    # volume released, ∫Q summed over the slots and ∫J_w
+    tolerance = (rounding_tolerance(state, max(sizes, default=0.0) / scale, shape.K + 3)
+                 if p.episodes else 1e-12)  # fmt: skip
     identity = "sum of the living V(t) + V released - sum of V(0) = the integral of J_w"
     if p.episodes:  # landing 2: with what left through the pores, the integral of Q
         identity = ("sum of the living V(t) + V released + the integral of Q - sum of V(0) = the "
                     "integral of J_w")  # fmt: skip
+    extra = ({"magnitude": max(sizes, default=0.0) / scale, "terms": shape.K + 3,
+              "accepted_steps": int(state.accepted)} if p.episodes else {})  # fmt: skip
     return {
+        **extra,
         "identity": identity,
         "founder_volume_m3": [float(v) for v in shape.founder_m3],  # each founder's V₀, exactly
         "initial_m3": float(totals[0] / p.rho0),
@@ -3702,15 +3716,19 @@ def _books(state):
     tolerance = 100 * x.rtol * np.maximum(1.0, scale + events) + 64 * EPS * (
         np.abs(f) + abs(f[0]) + events
     )
-    totals = []
+    totals, sizes = [], []
+    weights = np.abs(p.moieties)
     for _, _, y, alive, _, _, out, _ in state.rows:
         pool, slots, supplied = shape.split(y)[:3]
         total = p.moieties @ pool - p.moieties @ supplied + out
+        size = weights @ np.abs(pool) + weights @ np.abs(supplied) + np.abs(out)
         if shape.population:
             full = np.zeros((shape.K, p.P))
             full[:, shape.places] = slots
             total = total + p.moieties @ full[alive].sum(axis=0)
+            size = size + weights @ np.abs(full[alive]).sum(axis=0)
         totals.append(total)
+        sizes.append(size)
     totals = np.asarray(totals)
     drift = np.abs(totals - totals[0]) / np.maximum(1.0, np.abs(totals[0]))
     ledger = {
@@ -3725,7 +3743,33 @@ def _books(state):
         "tolerance": 1e-12,
         "closes": bool(drift.max(initial=0.0) <= 1e-12),
     }
+    if p.episodes:  # FR-39 Phase B, landing 2 (amendment 5, §A5.1): each moiety to its rounding
+        moiety |= _episode_moieties(state, totals, drift, np.asarray(sizes))
     return ledger, moiety
+
+
+def _episode_moieties(state, totals, drift, sizes):
+    """Amendment 5, §A5.1's moiety book of an episode world: each moiety m held at every row to
+    rounding_tolerance, with S_m the largest of Σ|a_m,i n_i| + Σ|a_m,i supplied_i| + |out_m| over
+    the rows, over max(1, |T_m(0)|), and n_c the terms of its total as the records give them: every
+    place of the pool and of each slot's vesicle (a single lineage's every place), each held place's
+    supply and the sinks' loss. `tolerance` is then the smallest of the moieties' tolerances, and
+    `closes` each moiety's own."""
+    p, shape = state.p, state.shape
+    places = len(p.world.places)
+    terms = ((int(shape.pool_place[:places].sum()) + shape.K * shape.V) if shape.population
+             else places) + int(np.asarray(p.held[:places]).sum()) + 1  # fmt: skip
+    scale = np.maximum(1.0, np.abs(totals[0]))
+    by_moiety, closes = [], True
+    for m, name in enumerate(p.moiety_names):
+        magnitude = float(np.max(sizes[:, m]) / scale[m])
+        tolerance = rounding_tolerance(state, magnitude, terms)
+        worst = float(drift[:, m].max(initial=0.0))
+        closes = closes and worst <= tolerance
+        by_moiety.append({"name": name, "largest_relative_drift": worst, "magnitude": magnitude,
+                          "terms": terms, "tolerance": tolerance})  # fmt: skip
+    return {"tolerance": min(m["tolerance"] for m in by_moiety), "closes": bool(closes),
+            "accepted_steps": int(state.accepted), "by_moiety": by_moiety}  # fmt: skip
 
 
 def components(spec):
