@@ -15250,7 +15250,7 @@ around it get adviser in on it".
 
 ## D441: rotary-load-v1's independent checker confirms the registered fail
 
-2026-11-29, written at about 23:40 UTC. The checker wrote its own code from CRITERIA, LAWS and READOUTS. It hashed its
+2026-11-29, written at about 22:55 UTC. The checker wrote its own code from CRITERIA, LAWS and READOUTS. It hashed its
 results before it opened the judge's record (`/mnt/workspaces/Cells/rotary-load-checker-20261129/`, `checker_record.json`).
 - **All seven duties are confirmed:**
   1. **Provenance:** the snapshot equals the tag's tree, the tables equal the lead's hashes, and all 55 records are bound.
@@ -15275,7 +15275,7 @@ results before it opened the judge's record (`/mnt/workspaces/Cells/rotary-load-
 
 ## D442: rotary-load-v1's fail is diagnosed: a defect of the registered rounding bound, not of the engine's physics
 
-2026-11-29, written at about 23:30 UTC. The diagnosis is non-blind and labelled post-verdict, by an agent who is not the
+2026-11-29, written at about 23:05 UTC. The diagnosis is non-blind and labelled post-verdict, by an agent who is not the
 comparison's author, judge or checker. It changes no verdict: the fail of D439 and D441 stands
 (`/mnt/workspaces/Cells/rotary-load-diagnosis-20261129/DIAGNOSIS-POST-VERDICT.md`).
 - **The cause:** LAWS.md §9.3's rounding count leaves out a path the engine's `reverse` record takes.
