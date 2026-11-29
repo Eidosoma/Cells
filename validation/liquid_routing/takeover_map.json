@@ -1,0 +1,1228 @@
+{
+ "kind": "liquid-routing takeover map, version 2",
+ "pairs": {
+  "draw mixed": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/0",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/0",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  },
+  "draw port": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/0",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/0",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  },
+  "draw unmixed": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/0",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/0",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  },
+  "labelled twins False": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/1",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/1",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  },
+  "labelled twins True": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/1",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/1",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "label_removals": {
+     "index": null,
+     "router": "label_outside_removed_fmol",
+     "wash": "label_outside_removed_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  },
+  "review well": {
+   "both_differ": {},
+   "definition_paths": {
+    "router": [
+     "/model/operators/1",
+     "/experiment/liquid_routing_inlets",
+     "/experiment/liquid_routing_flows",
+     "/experiment/liquid_routing_events"
+    ],
+    "wash": [
+     "/model/operators/1",
+     "/experiment/compartment_wash_events"
+    ]
+   },
+   "records": {
+    "cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "routing_supplied_free_energy_pJ",
+     "wash": "wash_buffer_free_energy_pJ"
+    },
+    "cumulative_heat": {
+     "index": null,
+     "router": "routing_mixing_heat_pJ",
+     "wash": "wash_mixing_heat_pJ"
+    },
+    "cumulative_sample": {
+     "index": null,
+     "router": "routing_removed_fmol",
+     "wash": "wash_collected_fmol"
+    },
+    "cumulative_sample_free_energy": {
+     "index": null,
+     "router": "routing_removed_free_energy_pJ",
+     "wash": "wash_sample_free_energy_pJ"
+    },
+    "cumulative_supply": {
+     "index": null,
+     "router": "routing_supplied_fmol",
+     "wash": "wash_supplied_fmol"
+    },
+    "ion_ledger_error": {
+     "index": null,
+     "router": "ledger:routing_ions",
+     "wash": "ledger:wash_ions"
+    },
+    "ion_ledger_error_max": {
+     "index": null,
+     "router": "diagnostic:max_routing_ions_error_fmol",
+     "wash": "diagnostic:max_wash_ions_error_fmol"
+    },
+    "latest_heat": {
+     "index": null,
+     "router": "routing_last_mixing_heat_pJ",
+     "wash": "wash_last_mixing_heat_pJ"
+    },
+    "latest_sample": {
+     "index": null,
+     "router": "routing_last_removed_fmol",
+     "wash": "wash_last_sample_fmol"
+    },
+    "latest_supply": {
+     "index": null,
+     "router": "routing_last_supplied_fmol",
+     "wash": "wash_last_supply_fmol"
+    },
+    "observed_cumulative_buffer_free_energy": {
+     "index": null,
+     "router": "observed_routing_supplied_free_energy_pJ",
+     "wash": "observed_wash_buffer_free_energy_pJ"
+    },
+    "observed_cumulative_heat": {
+     "index": null,
+     "router": "observed_routing_mixing_heat_pJ",
+     "wash": "observed_wash_mixing_heat_pJ"
+    },
+    "observed_cumulative_sample": {
+     "index": null,
+     "router": "observed_routing_removed_fmol",
+     "wash": "observed_wash_collected_fmol"
+    },
+    "observed_cumulative_sample_free_energy": {
+     "index": null,
+     "router": "observed_routing_removed_free_energy_pJ",
+     "wash": "observed_wash_sample_free_energy_pJ"
+    },
+    "observed_cumulative_supply": {
+     "index": null,
+     "router": "observed_routing_supplied_fmol",
+     "wash": "observed_wash_supplied_fmol"
+    },
+    "observed_latest_heat": {
+     "index": null,
+     "router": "observed_routing_last_mixing_heat_pJ",
+     "wash": "observed_wash_last_mixing_heat_pJ"
+    },
+    "observed_latest_sample": {
+     "index": null,
+     "router": "observed_routing_last_removed_fmol",
+     "wash": "observed_wash_last_sample_fmol"
+    },
+    "observed_latest_supply": {
+     "index": null,
+     "router": "observed_routing_last_supplied_fmol",
+     "wash": "observed_wash_last_supply_fmol"
+    },
+    "observed_magnitude": {
+     "index": null,
+     "router": "observed_routing_energy_magnitude_pJ",
+     "wash": "observed_wash_energy_magnitude_pJ"
+    }
+   },
+   "router_only": {
+    "diagnostic:max_routing_material_error_fmol": "the largest error of the router's own material ledger over the run",
+    "diagnostic:max_routing_volume_error_pL": "the largest error of the router's own volume ledger over the run",
+    "ledger:routing_material": "the router's own material ledger of its books, records and inlets (A5), which the wash has no counterpart of",
+    "ledger:routing_volume": "the router's own volume ledger of its records and inlets (A5)",
+    "observed_routing_carried_in_fmol": "the observer's copy of routing_carried_in_fmol: node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "observed_routing_carried_out_fmol": "the observer's copy of routing_carried_out_fmol: node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "observed_routing_collector_delivered_free_energy_pJ": "the observer's copy of routing_collector_delivered_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_energy_magnitude_pJ": "the observer's copy of routing_collector_energy_magnitude_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_fmol": "the observer's copy of routing_collector_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_free_energy_pJ": "the observer's copy of routing_collector_free_energy_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_arriving_pJ": "the observer's copy of routing_collector_last_arriving_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_fmol": "the observer's copy of routing_collector_last_fmol: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_loss_pJ": "the observer's copy of routing_collector_last_loss_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_resident_pJ": "the observer's copy of routing_collector_last_resident_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_last_volume_pL": "the observer's copy of routing_collector_last_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_mixing_heat_pJ": "the observer's copy of routing_collector_mixing_heat_pJ: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_collector_volume_pL": "the observer's copy of routing_collector_volume_pL: a collector's record; a re-declared wash has no collector (zero-size)",
+    "observed_routing_events_applied": "the observer's copy of routing_events_applied: the count of the router's events applied (int64), one counter for its event list",
+    "observed_routing_inlet_free_energy_pJ": "the observer's copy of routing_inlet_free_energy_pJ: F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "observed_routing_inlet_supplied_fmol": "the observer's copy of routing_inlet_supplied_fmol: the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "observed_routing_inlet_volume_pL": "the observer's copy of routing_inlet_volume_pL: the volume each inlet supplied; the wash records no volume",
+    "observed_routing_sink_fmol": "the observer's copy of routing_sink_fmol: the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "observed_routing_sink_free_energy_pJ": "the observer's copy of routing_sink_free_energy_pJ: F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "observed_routing_sink_volume_pL": "the observer's copy of routing_sink_volume_pL: the volume each sink took; the wash records no volume",
+    "routing_carried_in_fmol": "node-to-node liquid into each node, which a re-declared wash never moves (zero)",
+    "routing_carried_out_fmol": "node-to-node liquid out of each node, which a re-declared wash never moves (zero)",
+    "routing_chi_far": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_poly": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_row": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_chi_z": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_collector_delivered_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_energy_magnitude_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_free_energy_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_arriving_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_fmol": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_loss_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_resident_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_last_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_mixing_heat_pJ": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_collector_volume_pL": "a collector's record; a re-declared wash has no collector (zero-size)",
+    "routing_energy_magnitude_pJ": "the magnitudes of the router's energy bookings at each node, a rounding scale; the wash's, its same expression, stands in wash_only with V5's one true mark",
+    "routing_event_general": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_kept_pL": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_touch": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_fraction": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_inlet": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_event_wash_sink": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_events_applied": "the count of the router's events applied (int64), one counter for its event list",
+    "routing_half_step_s": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_inlet_free_energy_pJ": "F of what each inlet supplied, per inlet; the wash's per node is cumulative_buffer_free_energy",
+    "routing_inlet_supplied_fmol": "the router's totals per inlet; the wash's buffer supply per node is cumulative_supply",
+    "routing_inlet_volume_pL": "the volume each inlet supplied; the wash records no volume",
+    "routing_ion": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_node_slot": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_pairs": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_flowing": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_inlets": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_segment_nodes": "the router's layout (its plan of routed nodes, segments, events and Q7's check), which the wash has none of",
+    "routing_sink_fmol": "the router's totals per sink; the wash keeps its samples per node, which cumulative_sample maps",
+    "routing_sink_free_energy_pJ": "F of what each sink took, per sink; the wash's per node is cumulative_sample_free_energy",
+    "routing_sink_volume_pL": "the volume each sink took; the wash records no volume"
+   },
+   "wash_only": {
+    "observed_wash_applied": {
+     "reason": "the observer's copy of the wash's event count",
+     "record": false
+    },
+    "wash_applied": {
+     "reason": "the count of the events applied at each node (int64), the wash's own event counter; the router counts its one event list, routing_events_applied",
+     "record": false
+    },
+    "wash_energy_magnitude_pJ": {
+     "reason": "the magnitudes of the wash's energy bookings at each node: a rounding scale of its ledger terms, not physics (V5's disclosed exception); the router's, routing_energy_magnitude_pJ, holds the same expression and stands in router_only",
+     "record": true
+    },
+    "wash_ion": {
+     "reason": "the wash's layout: the charged species, whose buffer is the node's own composition",
+     "record": false
+    },
+    "wash_node": {
+     "reason": "the wash's layout: the outside nodes it washes",
+     "record": false
+    }
+   }
+  }
+ }
+}

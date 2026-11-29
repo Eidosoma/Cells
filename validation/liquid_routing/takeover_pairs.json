@@ -1,0 +1,2053 @@
+{
+ "draw mixed": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 1,
+   "channel_capacity": 0,
+   "dt": 0.001,
+   "edge_capacity": 0,
+   "extracellular_capacity": 3,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "S": 1e-20
+   },
+   "max_steps": 10,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 3,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 0.5,
+     "node": "A",
+     "time": 0.001
+    },
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 0.5,
+     "node": "B",
+     "time": 0.001
+    }
+   ],
+   "end_time": 0.002,
+   "junction_controls": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_probe_cell",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_A",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_B",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.001,
+    0.002
+   ],
+   "pump_controls": []
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "probe_cell",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "A",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 5.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "B",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 5.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_probe_cell",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_A",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "A",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_B",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "B",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "A",
+      "B"
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "draw port": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 1,
+   "channel_capacity": 0,
+   "dt": 0.001,
+   "edge_capacity": 0,
+   "extracellular_capacity": 3,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "S": 1e-20
+   },
+   "max_steps": 10,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 3,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 0.75,
+     "node": "A",
+     "time": 0.001
+    },
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 0.25,
+     "node": "B",
+     "time": 0.001
+    }
+   ],
+   "end_time": 0.002,
+   "junction_controls": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_probe_cell",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_A",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_B",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.001,
+    0.002
+   ],
+   "pump_controls": []
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "probe_cell",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "A",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 8.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "B",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 2.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_probe_cell",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_A",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "A",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_B",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "B",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "A",
+      "B"
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "draw unmixed": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 1,
+   "channel_capacity": 0,
+   "dt": 0.001,
+   "edge_capacity": 0,
+   "extracellular_capacity": 3,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "S": 1e-20
+   },
+   "max_steps": 10,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 3,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 1.0,
+     "node": "A",
+     "time": 0.001
+    }
+   ],
+   "end_time": 0.002,
+   "junction_controls": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_probe_cell",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_A",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_B",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.001,
+    0.002
+   ],
+   "pump_controls": []
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "probe_cell",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "A",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 8.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "B",
+     "initial_amount_fmol": {
+      "Cl": 15000.0,
+      "K": 500.0,
+      "Na": 14500.0,
+      "S": 2.0000000001
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 100.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_probe_cell",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_A",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "A",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_B",
+     "inside": "probe_cell",
+     "law": "cells.route.constant_field@1",
+     "outside": "B",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "A",
+      "B"
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "inv-two-node wash": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 1,
+   "channel_capacity": 0,
+   "dt": 0.001,
+   "edge_capacity": 0,
+   "extracellular_capacity": 3,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "S": 1e-20
+   },
+   "max_steps": 16,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 3,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "S": 0.0002
+     },
+     "fraction": 0.6,
+     "node": "P",
+     "time": 0.003
+    },
+    {
+     "buffer_mM": {
+      "S": 0.0002
+     },
+     "fraction": 1.0,
+     "node": "Q",
+     "time": 0.004
+    },
+    {
+     "buffer_mM": {
+      "S": 0.0002
+     },
+     "fraction": 0.25,
+     "node": "P",
+     "time": 0.006
+    },
+    {
+     "buffer_mM": {
+      "S": 0.0002
+     },
+     "fraction": 0.125,
+     "node": "Q",
+     "time": 0.006
+    }
+   ],
+   "end_time": 0.008,
+   "junction_controls": [],
+   "label_arrivals": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_probe",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_P",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "port_Q",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.001,
+    0.002,
+    0.003,
+    0.004,
+    0.005,
+    0.006,
+    0.007,
+    0.008
+   ],
+   "pump_controls": []
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "probe",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "P",
+     "initial_amount_fmol": {
+      "Cl": 6000.0,
+      "K": 200.0,
+      "Na": 5800.0,
+      "S": 12.0
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 40.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "Q",
+     "initial_amount_fmol": {
+      "Cl": 3750.0,
+      "K": 125.0,
+      "Na": 3625.0,
+      "S": 1.25
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 25.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_probe",
+     "inside": "probe",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_P",
+     "inside": "probe",
+     "law": "cells.route.constant_field@1",
+     "outside": "P",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "port_Q",
+     "inside": "probe",
+     "law": "cells.route.constant_field@1",
+     "outside": "Q",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "P",
+      "Q"
+     ]
+    },
+    {
+     "law": "cells.operator.neutral_arrival_labels@1",
+     "species": [
+      {
+       "id": "S",
+       "initial": [
+        {
+         "node": "P",
+         "shares": {
+          "base": 0.4,
+          "cohort": 0.6
+         }
+        }
+       ],
+       "labels": [
+        "base",
+        "cohort"
+       ]
+      }
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "labelled twins False": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 2,
+   "channel_capacity": 0,
+   "dt": 0.01,
+   "edge_capacity": 0,
+   "extracellular_capacity": 2,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "Q": 1e-20,
+    "S": 1e-20
+   },
+   "max_steps": 20,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 4,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.5,
+     "node": "well",
+     "time": 0.02
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.04
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.06
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.08
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 1.0,
+     "node": "well",
+     "time": 0.1
+    }
+   ],
+   "end_time": 0.12,
+   "junction_controls": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_specimen",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_wall_surface",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "specimen_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.01,
+    0.02,
+    0.03,
+    0.04,
+    0.05,
+    0.06,
+    0.07,
+    0.08,
+    0.09,
+    0.1,
+    0.11,
+    0.12
+   ],
+   "pump_controls": [],
+   "reaction_controls": [
+    {
+     "reaction_id": "make_q",
+     "schedule": [
+      {
+       "multiplier": 1.0,
+       "time": 0.0
+      }
+     ],
+     "site": null
+    }
+   ]
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "specimen",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    },
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "wall_surface",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "well",
+     "initial_amount_fmol": {
+      "Cl": 150000000.0,
+      "K": 5000000.0,
+      "Na": 145000000.0,
+      "Q": 10.0,
+      "S": 60.0
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 1000000.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_specimen",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_wall_surface",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "specimen_face",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "wall_face",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "law": "cells.operator.local_species_reactions@1",
+     "reactions": [
+      {
+       "factors": [],
+       "id": "make_q",
+       "law": "mass_action",
+       "products": {
+        "Q": 1
+       },
+       "rate_constant": 0.0001,
+       "reactants": {},
+       "sites": {
+        "outside": [
+         "well"
+        ]
+       }
+      }
+     ],
+     "species": [
+      {
+       "catalogue": null,
+       "evidence": null,
+       "id": "Q",
+       "moieties": {
+        "Y": 1
+       },
+       "standard_mu_RT": 0.0
+      }
+     ],
+     "standard_concentration_mM": 1.0
+    },
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "well"
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    },
+    {
+     "id": "Q",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "labelled twins True": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 2,
+   "channel_capacity": 0,
+   "dt": 0.01,
+   "edge_capacity": 0,
+   "extracellular_capacity": 2,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "Q": 1e-20,
+    "S": 1e-20
+   },
+   "max_steps": 20,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 4,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.5,
+     "node": "well",
+     "time": 0.02
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.04
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.06
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 0.42857142857142855,
+     "node": "well",
+     "time": 0.08
+    },
+    {
+     "buffer_mM": {
+      "Q": 1e-05,
+      "S": 1e-05
+     },
+     "fraction": 1.0,
+     "node": "well",
+     "time": 0.1
+    }
+   ],
+   "end_time": 0.12,
+   "junction_controls": [],
+   "label_arrivals": [
+    {
+     "schedule": [
+      {
+       "label": "cohort",
+       "time": 0.0
+      }
+     ],
+     "species": "S"
+    },
+    {
+     "schedule": [
+      {
+       "label": "cohort",
+       "time": 0.0
+      }
+     ],
+     "species": "Q"
+    }
+   ],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_specimen",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_wall_surface",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "specimen_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.01,
+    0.02,
+    0.03,
+    0.04,
+    0.05,
+    0.06,
+    0.07,
+    0.08,
+    0.09,
+    0.1,
+    0.11,
+    0.12
+   ],
+   "pump_controls": [],
+   "reaction_controls": [
+    {
+     "reaction_id": "make_q",
+     "schedule": [
+      {
+       "multiplier": 1.0,
+       "time": 0.0
+      }
+     ],
+     "site": null
+    }
+   ]
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "specimen",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    },
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "wall_surface",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "Q": 1e-12,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "well",
+     "initial_amount_fmol": {
+      "Cl": 150000000.0,
+      "K": 5000000.0,
+      "Na": 145000000.0,
+      "Q": 10.0,
+      "S": 60.0
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 1000000.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_specimen",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_wall_surface",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "specimen_face",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "wall_face",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "Q": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "law": "cells.operator.local_species_reactions@1",
+     "reactions": [
+      {
+       "factors": [],
+       "id": "make_q",
+       "law": "mass_action",
+       "products": {
+        "Q": 1
+       },
+       "rate_constant": 0.0001,
+       "reactants": {},
+       "sites": {
+        "outside": [
+         "well"
+        ]
+       }
+      }
+     ],
+     "species": [
+      {
+       "catalogue": null,
+       "evidence": null,
+       "id": "Q",
+       "moieties": {
+        "Y": 1
+       },
+       "standard_mu_RT": 0.0
+      }
+     ],
+     "standard_concentration_mM": 1.0
+    },
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "well"
+     ]
+    },
+    {
+     "law": "cells.operator.neutral_arrival_labels@1",
+     "species": [
+      {
+       "id": "S",
+       "initial": [
+        {
+         "node": "well",
+         "shares": {
+          "base": 0.6666666666666666,
+          "cohort": 0.3333333333333333
+         }
+        },
+        {
+         "node": "specimen",
+         "shares": {
+          "base": 0.25,
+          "cohort": 0.75
+         }
+        }
+       ],
+       "labels": [
+        "base",
+        "cohort"
+       ]
+      },
+      {
+       "id": "Cl",
+       "initial": [
+        {
+         "node": "well",
+         "shares": {
+          "base": 0.5,
+          "cohort": 0.5
+         }
+        }
+       ],
+       "labels": [
+        "base",
+        "cohort"
+       ]
+      },
+      {
+       "id": "Q",
+       "initial": [],
+       "labels": [
+        "base",
+        "cohort"
+       ]
+      }
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    },
+    {
+     "id": "Q",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ },
+ "review well": {
+  "execution": {
+   "backend": "cpu",
+   "capacity": 2,
+   "channel_capacity": 0,
+   "dt": 0.01,
+   "edge_capacity": 0,
+   "extracellular_capacity": 2,
+   "face_capacity": 1,
+   "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+   "jit": true,
+   "material_balance_atol_fmol": {
+    "Cl": 1e-10,
+    "K": 1e-10,
+    "Na": 1e-10,
+    "S": 1e-20
+   },
+   "max_steps": 13,
+   "max_trace_bytes": 2147483648,
+   "membrane_capacity": 4,
+   "precision": "float64",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1"
+  },
+  "experiment": {
+   "calcium_pump_controls": [],
+   "channel_controls": [],
+   "compartment_wash_events": [
+    {
+     "buffer_mM": {
+      "S": 1e-12
+     },
+     "fraction": 0.5,
+     "node": "well",
+     "time": 0.02
+    }
+   ],
+   "end_time": 0.05,
+   "junction_controls": [],
+   "membrane_controls": [
+    {
+     "membrane_id": "wall_specimen",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_wall_surface",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "specimen_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "membrane_id": "wall_face",
+     "schedule": [
+      {
+       "availability": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ],
+   "observation_times": [
+    0.0,
+    0.02,
+    0.05
+   ],
+   "pump_controls": [],
+   "site_controls": [
+    {
+     "population": "specimen_sites",
+     "route": "binding",
+     "schedule": [
+      {
+       "multiplier": 1.0,
+       "time": 0.0
+      }
+     ]
+    },
+    {
+     "population": "wall_sites",
+     "route": "binding",
+     "schedule": [
+      {
+       "multiplier": 1.0,
+       "time": 0.0
+      }
+     ]
+    }
+   ]
+  },
+  "model": {
+   "cells": [
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "specimen",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    },
+    {
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "wall_surface",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "volume_pL": 1.0
+    }
+   ],
+   "channels": [],
+   "closure": {
+    "gauge_reference": null,
+    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+   },
+   "extracellular": [
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "bath",
+     "initial_amount_fmol": {
+      "Cl": 150.0,
+      "K": 5.0,
+      "Na": 145.0,
+      "S": 1e-12
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": true,
+     "volume_pL": 1.0
+    },
+    {
+     "boundary_potential_V": 0.0,
+     "fixed_charge_equivalent_fmol": -0.0,
+     "id": "well",
+     "initial_amount_fmol": {
+      "Cl": 150000000.0,
+      "K": 5000000.0,
+      "Na": 145000000.0,
+      "S": 60.0
+     },
+     "initial_charge_C": 0.0,
+     "reservoir": false,
+     "volume_pL": 1000000.0
+    }
+   ],
+   "faces": [],
+   "id": "cells.model.resolved_pump_composite@1",
+   "inner_model": "cells.model.resolved_pump_tissue@3",
+   "junctions": [],
+   "membranes": [
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_specimen",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-10,
+     "calcium_pump": null,
+     "capacitance_F": 1e-12,
+     "id": "wall_wall_surface",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "bath",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "specimen_face",
+     "inside": "specimen",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    },
+    {
+     "area_m2": 1e-11,
+     "calcium_pump": null,
+     "capacitance_F": 1e-13,
+     "id": "wall_face",
+     "inside": "wall_surface",
+     "law": "cells.route.constant_field@1",
+     "outside": "well",
+     "permeability_m_per_s": {
+      "Cl": 0.0,
+      "K": 0.0,
+      "Na": 0.0,
+      "S": 0.0
+     },
+     "pump": null
+    }
+   ],
+   "operators": [
+    {
+     "law": "cells.operator.site_occupancy@1",
+     "populations": [
+      {
+       "accessible_fraction": 1.0,
+       "association_rate_per_mM_per_s": 1000.0,
+       "catalogue": null,
+       "copies": 36132844560.0,
+       "dissociation_rate_per_s": 0.06,
+       "functional_unit": "specimen_site",
+       "id": "specimen_sites",
+       "initial_occupancy": 0.5,
+       "internalisation": null,
+       "ligand": "S",
+       "owner": {
+        "face": "outside",
+        "patch": "specimen_face"
+       },
+       "sites_per_copy": 1
+      },
+      {
+       "accessible_fraction": 1.0,
+       "association_rate_per_mM_per_s": 10000.0,
+       "catalogue": null,
+       "copies": 12044281520.0,
+       "dissociation_rate_per_s": 0.6,
+       "functional_unit": "wall_site",
+       "id": "wall_sites",
+       "initial_occupancy": 0.5,
+       "internalisation": null,
+       "ligand": "S",
+       "owner": {
+        "face": "outside",
+        "patch": "wall_face"
+       },
+       "sites_per_copy": 1
+      }
+     ],
+     "species": [
+      {
+       "catalogue": null,
+       "evidence": null,
+       "id": "S",
+       "trace_mM": 1e-12
+      }
+     ]
+    },
+    {
+     "ions": "same_as_compartment",
+     "law": "cells.operator.scheduled_compartment_wash@1",
+     "nodes": [
+      "well"
+     ]
+    }
+   ],
+   "species": [
+    {
+     "id": "Na",
+     "valence": 1
+    },
+    {
+     "id": "K",
+     "valence": 1
+    },
+    {
+     "id": "Cl",
+     "valence": -1
+    },
+    {
+     "id": "S",
+     "valence": 0
+    }
+   ],
+   "temperature_K": 310.0
+  },
+  "schema_version": 1
+ }
+}
