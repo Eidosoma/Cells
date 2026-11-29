@@ -1,51 +1,50 @@
-"""The open questions of RULES.md section 18, and the lead's rulings on them.
+"""The judge's questions of RULES.md section 18, and where each is ruled.
 
-A question whose value is None is held: no reading is chosen for it, and every result that depends on it is
-reported as held, never as passed or failed. A ruling arrives as a dated lead's note; it is entered here with
-the note's name, and the code path it unblocks is then implemented.
+Every question is ruled: reading 1 (READING-1-2026-11-29.md) ruled Q7, Q9, Q14 and Q15; the lead ruled Q8 and
+Q22 on 29 November; amendment 1 (AMENDMENT-1-2026-11-29.md, tagged fr38-v3-criteria-amendment-1-2026-11-29) ruled
+Q1 to Q26. A question whose state is None would be held: its results reported as held, never as passed or failed.
+None is held now.
 """
 
-# Question -> (state, where the ruling stands). A state of None is held.
+AMENDMENT_1 = "AMENDMENT-1-2026-11-29.md"
+
+# Question -> (ruling, where it stands)
 RULINGS = {
-    "Q1": (None, "execution keys: no reader path in definition"),
-    "Q2": (None, "the shape of checks for E1's subset and E2's equality"),
-    "Q3": (None, "step_s in the echo: inputs.step_s or inputs.grid.step_s"),
-    "Q4": (None, "Pa1's labels.schedules shape"),
-    "Q5": (None, "Pd4's C4 catch, and either or both checks"),
-    "Q6": (None, "the tolerance of C0's scale check"),
+    "Q1": ("the EXECUTION-KEYS note, compared leaf for leaf", "amendment 1, item 1"),
+    "Q2": ("E1: a recursive subset, lists compared whole; E2: equality", "amendment 1, item 2"),
+    "Q3": ("inputs.grid.step_s", "amendment 1, item 13"),
+    "Q4": ("labels.schedules = {source: the change's schedule list}", "amendment 1, item 13"),
+    "Q5": ("a C4 catch at honest-passing outputs; either check catches; N01 per check", "amendment 1, item 3"),
+    "Q6": ("within 1e-12 relative of the formed scale; a zero scale exactly 0.0", "amendment 1, item 4"),
     "Q7": ("invented_inputs.json", "reading 1, item 3"),
-    "Q8": ("FORMAT-SAMPLE notes", "the lead's answer of 29 November"),
+    "Q8": ("two FORMAT-SAMPLE notes; their hashes' union refused; a faulty or missing note stops",
+           "the lead's ruling of 29 November; amendment 1, item 5"),
     "Q9": ("int_E@<e>", "reading 1, item 6"),
-    "Q10": (None, "the type rules' scope, and extra keys in the echo"),
-    "Q11": (None, "energy_check: C0 refusal or departing execution"),
-    "Q12": (None, "a C2 fail where C3 only reports, its order outside the window"),
-    "Q13": (None, "constant entries in C2's compared times, for plant catches"),
-    "Q14": ("two series, empty lists, own checks", "reading 1, item 1"),
-    "Q15": ("route2/<cohort>@<place>, survival_ratio/<cohort>, grid_error", "reading 1, item 2"),
-    "Q16": (None, "C4 on a restart's part 2"),
-    "Q17": (None, "a refused rung's partial rows"),
-    "Q18": (None, "int_D_row at t = 0 under rule 10"),
-    "Q19": (None, "D rate0's non-R_s readouts in (d)'s sub-controls"),
-    "Q20": ("as written, to confirm", "h at the retry; E3's S_h; one-way counters' generations' p"),
-    "Q21": ("as written, to confirm", "plant scoring's tau_h with the filed constants"),
-    "Q22": ("direct", "the lead's answer of 29 November"),
-    "Q23": (None, "a plant whose honest run is refused"),
-    "Q24": ("as written, to confirm", "S for C4 on a restart's parts"),
-    "Q25": ("as written, to confirm", "the energy readouts: gaps and orders, no tolerance without a declared p"),
-    "Q26": ("as written, to confirm", "a name listed twice in SHA256SUMS: that table missing from the list"),
+    "Q10": ("the type rule covers the contract's own keys; extra keys in inputs refuse", "amendment 1, item 6"),
+    "Q11": ("a departing execution: refused, its numbers read, a fail standing", "amendment 1, item 13"),
+    "Q12": ("a failing C2 where C3 only reports fails the run", "amendment 1, item 7"),
+    "Q13": ("C2's compared times are the stepped entries; plant distances over stepped entries",
+            "amendment 1, item 8"),
+    "Q14": ("two series, empty lists, its own checks", "reading 1, item 1"),
+    "Q15": ("route2/<cohort>@<place>, survival_ratio/<cohort>, grid_error", "reading 1, item 2; amendment 1, item 8"),
+    "Q16": ("the restart's t = 0 terms and g0's n_f(t_e) from part 1's rows", "amendment 1, item 13"),
+    "Q17": ("a refused run has no rows and forms no entry", "amendment 1, item 9"),
+    "Q18": (True, "amendment 1, item 10: int_D_row is constant at t = 0"),
+    "Q19": ("a row naming no run covers D and D rate0 alike", "amendment 1, item 13"),
+    "Q20": ("confirmed as implemented", "amendment 1, item 13"),
+    "Q21": ("confirmed as implemented", "amendment 1, item 13"),
+    "Q22": ("direct", "the lead's ruling of 29 November; amendment 1, item 13"),
+    "Q23": ("unscorable where the honest verdict is refused, or every named entry reads a refused rung",
+            "amendment 1, item 13"),
+    "Q24": ("S = horizon / h at both parts", "amendment 1, item 11"),
+    "Q25": ("every judged p named; reported: complexes and transit 3, heats 2, G's 3", "amendment 1, item 12"),
+    "Q26": ("that table missing from the list, refused for its hash, entries judged", "amendment 1, item 14"),
 }
 
+# Questions implemented as written and awaiting confirmation: none, since amendment 1 confirmed them.
+TO_CONFIRM = {}
 
-# Questions the judge implements as the text is written, awaiting the lead's confirmation. Results that rest
-# on them are reported with a "to confirm" note and are not held.
-TO_CONFIRM = {
-    "Q20": "h = 0.25 s at the retry; E3's rho_R with S_h at every rung; a one-way counter's generations take "
-           "the note's p",
-    "Q21": "plant scoring's tau_h formed with the filed constants",
-    "Q24": "S for C4 on a restart's parts: part 1 its own span over h, part 2 the horizon over h",
-    "Q25": "energy readouts reported with gaps and orders, without a tolerance, since no p is declared",
-    "Q26": "a name listed twice in SHA256SUMS leaves its table missing from the list",
-}
+SCALE_TOLERANCE = 1e-12   # amendment 1, item 4
 
 
 def ruling(question):

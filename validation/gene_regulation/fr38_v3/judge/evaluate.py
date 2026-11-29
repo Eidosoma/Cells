@@ -111,14 +111,11 @@ def scale_engine(fam, run, s, entry_h):
         return float(np.max(np.abs(engine_values(entry_h, s.name))))
     if rule[0] == "max_abs_of":
         return float(np.max(np.abs(engine_values(entry_h, rule[1]))))
-    if rule[0] == "heat":
-        tot = 0.0
-        heats = [n for n, x in fam.published(run).items() if x.kind == "heat"]
-        acc = np.zeros(len(entry_h.t))
-        for n in heats:
-            acc = acc + np.abs(entry_h.series[n])
-        tot = float(np.max(acc))
-        return tot
+    if rule[0] in ("heat", "G"):
+        from reference import scale_formula
+        vals = {n: engine_values(entry_h, n) for n in fam.published(run) if n in entry_h.series or
+                n.startswith("int_E@")}
+        return scale_formula(fam, run, s.name, s, vals)
     return float(np.max(np.abs(engine_values(entry_h, s.name))))
 
 
@@ -134,8 +131,23 @@ def formable(entry):
     return entry is not None and not entry.c0_refused
 
 
+def completed(entry):
+    """Present, not refused by C0, and completed: an engine-refused rung has no rows (amendment 1, item 9)."""
+    return formable(entry) and entry.status == "completed"
+
+
+class _Rows:
+    """Rows to run the identities on: a restart's part 1 before the checkpoint, then its part 2."""
+
+    def __init__(self, t, series):
+        self.t, self.series = t, series
+
+
 def rung_state(res, entries, keys, honest=True):
-    """Record each rung's refusal and engine stop; return the keys whose numbers are read."""
+    """Record each rung's refusal and engine stop; return the keys whose numbers are read: every rung present
+    and not refused by C0 that completed. An engine-refused rung has no rows (amendment 1, item 9), so it forms
+    nothing; an honest run that an engine check stops fails by its record. A departing execution is refused
+    with its numbers read (amendment 1, items 1 and 13)."""
     read = []
     for k in keys:
         e = entries.get(k)
@@ -145,12 +157,10 @@ def rung_state(res, entries, keys, honest=True):
         if e.c0_refused:
             res.refusals.append((k, "C0: " + "; ".join(e.faults[:5])))
             continue
-        read.append(k)
         if e.hash_refused:
             res.refusals.append((k, "the table is refused for its SHA256SUMS"))
-        if e.departing:
-            res.refusals.append((k, "energy_check departs (C0 refusal or departing execution: Q11)"))
-            res.hold("Q11", f"{k}: whether its numbers are read")
+        for what in e.departing:
+            res.refusals.append((k, f"a departing execution: {what}"))
         for question, what in e.held:
             res.hold(question, f"{k}: {what}")
         for fl in e.flags:
@@ -161,11 +171,13 @@ def rung_state(res, entries, keys, honest=True):
                 res.fail("stop", f"rung {k}", f"stopped by an engine check: {e.raw['refusal'].get('message')}")
             else:
                 res.refusals.append((k, f"refused by the engine ({kind})"))
+            continue
+        read.append(k)
     return read
 
 
 # ---------------------------------------------------------------------- a judged run
-def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, judged_entries=None):
+def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=True, judged_entries=None):
     """Every entry of a judged run (A, C, D or D rate0). `judged_entries`: D's entries, for D rate0's E4."""
     res = RunResult(fam.name, run, keys)
     refrun = fam.reference_run(run)
@@ -173,10 +185,7 @@ def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, j
     read = rung_state(res, entries, keys)
     h = keys[-1]
     S_h = fam.horizon / float(h)
-    if keys != FIRST_KEYS:
-        res.confirm.add("Q20")
-    complete = [k for k in keys if k in read and entries[k].status == "completed"]
-    partial = [k for k in read if entries[k].status != "completed"]
+    complete = [k for k in keys if k in read]
 
     # C1, at every rung whose numbers are read
     for k in read:
@@ -190,15 +199,9 @@ def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, j
             except KeyError:
                 continue
             mask = fam.constant_mask(s, class_run(fam, refrun, s), q18)[:n_t]
-            if any(m is None for m in mask):
-                res.hold("Q18", f"{name} at t = 0: its class", readout=None)
             bad = cr.c1(vals, mask)
             if bad:
-                what = f"{k}: {name} at {[e.t[i] for i in bad[:5]]} s is not +0.0"
-                if k in partial:
-                    res.hold("Q17", f"C1 on a refused rung's rows: {what}", readout=name)
-                else:
-                    res.fail("C1", name, what)
+                res.fail("C1", name, f"{k}: {name} at {[e.t[i] for i in bad[:5]]} s is not +0.0")
 
     # C2 and C3, where the three rungs completed
     if len(complete) == 3:
@@ -209,24 +212,13 @@ def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, j
                 res.fail("C0", name, "the reference has no such series")
                 continue
             mask = fam.constant_mask(s, class_run(fam, refrun, s), q18)
-            idx = [i for i, m in enumerate(mask) if m is False]
+            idx = [i for i, m in enumerate(mask) if m is False]   # the stepped entries (amendment 1, item 8)
             if not idx:
                 continue
-            if any(m is None for m in mask):
-                res.hold("Q18", f"{name}: whether t = 0 is compared")
             y4, y2, y1 = (engine_values(x, name)[idx] for x in (e4, e2, e1))
             yref = rs["value"][idx]
             eref = max(float(rs["accuracy"][i]) for i in idx)
-            p = p_of(s, consts)
-            if p is None:
-                # An energy readout: reported with its gaps; no order is declared for it, so no tolerance.
-                d1, d2 = float(np.max(np.abs(y2 - y1))), float(np.max(np.abs(y4 - y2)))
-                res.readouts[name] = {"outcome": "pass", "status": "reported", "d1": d1, "d2": d2,
-                                      "q": math.log2(d2 / d1) if d1 > 0.0 and d2 > 0.0 else None,
-                                      "max_diff": float(np.max(np.abs(y1 - yref))), "e_ref": eref,
-                                      "note": "no p is declared for an energy readout: no tolerance (Q25)"}
-                res.confirm.add("Q25")
-                continue
+            p = p_of(s, consts)   # every readout's p, amendment 1, item 12
             out = cr.c2_readout(y4, y2, y1, yref, eref, p, kappa_of(s, consts), S_h,
                                 scale_engine(fam, run, s, e1))
             out["status"] = s.status
@@ -245,14 +237,14 @@ def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, j
     for k in read:
         e = entries[k]
         steps = fam.horizon / float(k)
-        _c4(res, fam, run, e, k, steps, consts, labelled=fam.runs[run]["labelled"], partial=k in partial)
+        _c4(res, fam, run, e, k, steps, consts, labelled=fam.runs[run]["labelled"])
 
     # E4: D rate0 against D
     if run == ZERO_RATE_RUN and judged_entries is not None:
         series = fam.table_series(main_judged(fam), labelled=True)
         for k in keys:
             a, b = entries.get(k), judged_entries.get(k)
-            if not (formable(a) and formable(b)):
+            if not (completed(a) and completed(b)):
                 continue
             _equal_series(res, "E4", k, a, b, series, lambda i: True)
             _flag_other_keys(res, "E4", k, a, b, compare_checks=False)
@@ -276,11 +268,8 @@ def _c2_verdict(res, name, out, c3_kind):
         else:
             res.fail("C2", name, f"max |y_h - y_ref| {out['max_diff']!r} > tau {out['tau']!r}")
         return
-    # C3 only reported (the four stage sums, route 2): Q12 where the order is resolved outside the window
-    if out["resolved"] and not out["in_window"]:
-        res.hold("Q12", f"{name}: C2 fails with its reported order {out['q']!r} outside the window", readout=name)
-    else:
-        res.fail("C2", name, f"max |y_h - y_ref| {out['max_diff']!r} > tau {out['tau']!r}")
+    # C3 only reported (the four stage sums, route 2): a failing C2 fails the run (amendment 1, item 7)
+    res.fail("C2", name, f"max |y_h - y_ref| {out['max_diff']!r} > tau {out['tau']!r} (its order reported)")
 
 
 def _survival(res, fam, run, refrun, entries, keys, ref, consts, S_h):
@@ -401,26 +390,26 @@ def _route2(res, fam, run, refrun, entries, keys, ref, consts, S_h):
             _c2_verdict(res, name, out, "reported")
 
 
-def _c4(res, fam, run, e, k, steps, consts, labelled, partial=False, part=None):
+def _c4(res, fam, run, e, k, steps, consts, labelled, keep_from=None):
+    """C4 on one rung's rows. `keep_from` judges only the outputs from that time (a restart's part 2, whose
+    identities run over part 1's rows and its own, amendment 1, items 11 and 13)."""
     try:
         results = identities.identities(fam, run, e.series, e.t, steps, consts, labelled=labelled)
     except KeyError as exc:
         res.fail("C4", f"rung {k}", f"an identity reads a series the entry lacks: {exc.args[0]}")
         return
+    if keep_from is not None:
+        for r in results:
+            r.rows = [row for row in r.rows if e.t[row[0]] >= keep_from]
+            r.reported = [row for row in r.reported if e.t[row[0]] >= keep_from]
     res.c4[k] = results
     for r in results:
-        if r.held:
-            res.hold("Q16", f"{k}: {r.name}")
-            continue
-        if not r.counts:
+        if r.held or not r.counts:
             continue
         if not r.ok:
             bad = [row for row in r.rows if not row[3]]
-            what = f"{k}: {r.name} at {e.t[bad[0][0]]} s, residual {bad[0][1]!r} > bound {bad[0][2]!r}"
-            if partial:
-                res.hold("Q17", f"C4 on a refused rung's rows: {what}", readout=r.name)
-            else:
-                res.fail("C4", r.name, what)
+            res.fail("C4", r.name, f"{k}: {r.name} at {e.t[bad[0][0]]} s, residual {bad[0][1]!r} > bound "
+                                   f"{bad[0][2]!r}")
 
 
 def _equal_series(res, label, k, a, b, series, keep, tol=None):
@@ -465,7 +454,7 @@ def _flag_other_keys(res, label, k, a, b, compare_checks):
 
 
 # ---------------------------------------------------------------------- support runs
-def evaluate_support(fam, run, entries, judged_entries, ref, consts, keys=FIRST_KEYS, q18=None):
+def evaluate_support(fam, run, entries, judged_entries, ref, consts, keys=FIRST_KEYS, q18=True):
     """A support run: its E equality with its judged run, its C4 identities and its C1 entries."""
     role = fam.runs[run]["role"]
     res = RunResult(fam.name, run, keys if role != "restart" else PARTS)
@@ -473,8 +462,6 @@ def evaluate_support(fam, run, entries, judged_entries, ref, consts, keys=FIRST_
     labelled = fam.runs[run]["labelled"]
     rkeys = PARTS if role == "restart" else keys
     read = rung_state(res, entries, rkeys)
-    if keys != FIRST_KEYS:
-        res.confirm.add("Q20")
     series = fam.table_series(run, labelled=labelled)
     h = keys[-1]
     # C1
@@ -491,35 +478,44 @@ def evaluate_support(fam, run, entries, judged_entries, ref, consts, keys=FIRST_
             mask = fam.constant_mask(s, class_run(fam, refrun, s), q18)[off:off + len(e.t)]
             bad = cr.c1(vals, mask)
             if bad:
-                what = f"{k}: {name} at {[e.t[i] for i in bad[:5]]} s is not +0.0"
-                if e.status != "completed":
-                    res.hold("Q17", what, readout=name)
-                else:
-                    res.fail("C1", name, what)
-    # C4
-    for k in read:
-        e = entries[k]
-        if role == "restart":
-            span = fam.block["restart"]["checkpoint_s"] if k == "part 1" else fam.horizon
-            steps = span / float(h)
-        else:
-            steps = fam.horizon / float(k)
-        _c4(res, fam, run, e, k, steps, consts, labelled, partial=e.status != "completed")
+                res.fail("C1", name, f"{k}: {name} at {[e.t[i] for i in bad[:5]]} s is not +0.0")
+    # C4. A restart is one run in two parts: S is its horizon over h at both, and part 2's identities read
+    # their t = 0 terms and g0's n_f(t_e) from part 1's rows (amendment 1, items 11 and 13)
+    if role == "restart":
+        steps = fam.horizon / float(h)
+        cp = fam.block["restart"]["checkpoint_s"]
+        if "part 1" in read:
+            _c4(res, fam, run, entries["part 1"], "part 1", steps, consts, labelled)
+        if "part 2" in read:
+            if "part 1" in read:
+                p1, p2 = entries["part 1"], entries["part 2"]
+                n1 = len([t for t in p1.t if t < cp])
+                comb = _Rows([t for t in p1.t if t < cp] + list(p2.t),
+                             {n: np.concatenate([p1.series[n][:n1], p2.series[n]]) for n in p2.series
+                              if n in p1.series})
+                _c4(res, fam, run, comb, "part 2", steps, consts, labelled, keep_from=cp)
+            else:
+                res.flags.append("part 2's C4 reads part 1's rows, which are missing or refused: not formed")
+    else:
+        for k in read:
+            _c4(res, fam, run, entries[k], k, fam.horizon / float(k), consts, labelled)
     # The equality
     phys = fam.physical(series)
     if role == "twin":
         for k in keys:
             a, b = entries.get(k), judged_entries.get(k)
-            if formable(a) and formable(b):
+            if completed(a) and completed(b):
                 _equal_series(res, "E1", k, a, b, phys, lambda t: True)
-                res.hold("Q2", f"E1 {k}: the twin's checks as a bit-equal subset of its run's")
+                dep = cr.checks_subset(a.raw.get("checks"), b.raw.get("checks"))
+                if dep:
+                    res.fail("E1", "checks", f"{k}: the twin's checks are not a bit-equal subset of its run's "
+                                             f"at {dep[:3]}")
                 _flag_other_keys(res, "E1", k, a, b, compare_checks=True)
     elif role == "reordered":
         S_h = fam.horizon / float(h)
-        res.confirm.add("Q20")
         for k in keys:
             a, b = entries.get(k), judged_entries.get(k)
-            if not (formable(a) and formable(b)):
+            if not (completed(a) and completed(b)):
                 continue
             _equal_series(res, "E3", k, a, b, phys, lambda t: True)
             labs = {n: s for n, s in series.items() if s.kind in ("label", "removed", "removed_H")}
@@ -537,9 +533,12 @@ def evaluate_support(fam, run, entries, judged_entries, ref, consts, keys=FIRST_
         cp = fam.block["restart"]["checkpoint_s"]
         for part, keep in (("part 1", lambda t: t <= cp), ("part 2", lambda t: t >= cp)):
             a = entries.get(part)
-            if formable(a) and formable(b):
+            if completed(a) and completed(b):
                 _equal_series(res, "E2", part, a, b, series, keep)
                 _flag_other_keys(res, "E2", part, a, b, compare_checks=True)
-        if formable(entries.get("part 2")) and formable(b):
-            res.hold("Q2", "E2: part 2's checks against A's at h")
+        p2 = entries.get("part 2")
+        if completed(p2) and completed(b):
+            dep = cr.checks_equal(p2.raw.get("checks"), b.raw.get("checks"))
+            if dep:
+                res.fail("E2", "checks", f"part 2's checks at the end depart from A's at h at {dep[:3]}")
     return res

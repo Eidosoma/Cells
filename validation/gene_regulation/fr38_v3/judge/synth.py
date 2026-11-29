@@ -9,6 +9,7 @@ perturbs in one place. No value here is an engine's or a reference's.
 import copy
 import hashlib
 import json
+import math
 
 import numpy as np
 
@@ -82,9 +83,10 @@ def stepped_value(name, i):
     return 1.0
 
 
-def synth_reference(fam, inputs_bytes, value=stepped_value, q18_class="constant"):
+def synth_reference(fam, inputs_bytes, value=stepped_value):
     """A reference file for family `fam` that C0 accepts (apart from held items)."""
     runs = {}
+    all_vals = {}
     for run in reference_runs(fam):
         series = {}
         pub = fam.published(run)
@@ -92,17 +94,22 @@ def synth_reference(fam, inputs_bytes, value=stepped_value, q18_class="constant"
             pub = {n: s for n, s in pub.items() if s.attrs.get("route") in fam.zero_rate}
         vals = {}
         for name, s in pub.items():
-            mask = fam.constant_mask(s, run, None)
+            mask = fam.constant_mask(s, run)
             cl, v, a = [], [], []
             for i, m in enumerate(mask):
-                const = (m is True) or (m is None and q18_class == "constant")
+                const = m is True
                 cl.append("constant" if const else "stepped")
                 v.append(0.0 if const else value(name, i))
                 a.append(None if const else 0.0)
             series[name] = {"class": cl, "value": v, "accuracy": a, "status": s.status}
             vals[name] = np.asarray(v)
+        all_vals[run] = vals
+        formed = vals
+        if run == "D rate0" and fam.zero_rate:
+            main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != run][0]
+            formed = dict(all_vals[main], **vals)
         for name, s in pub.items():
-            series[name]["scale"] = 0.0 if run == "D rate0" else scale_formula(fam, run, name, s, vals)
+            series[name]["scale"] = scale_formula(fam, run, name, s, formed)
         surv, r2 = [], []
         if not (run == "D rate0" and fam.zero_rate):
             for c in fam.cohorts:
@@ -144,14 +151,35 @@ def synth_reference(fam, inputs_bytes, value=stepped_value, q18_class="constant"
         checks["largest_y"] = {r: -2.0 for r in fam.routes(run)}
         runs[run] = {"series": series, "survival": surv, "route2": r2, "checks": checks}
     plants = []
+    from reference import _every_output, _has_stepped
     for p in plantdefs.SIZED:
         if plantdefs.PLANTS[p]["family"] != fam.name:
             continue
+        refrun = fam.reference_run(plantdefs.PLANTS[p]["must"])
+        every = _every_output(fam, p)
         for q in plantdefs.sized_quantities(fam, p):
-            e = {"plant": p, "run": plantdefs.PLANTS[p]["must"], "quantity": q, "time_s": fam.times[-1],
-                 "honest": 0.0, "planted": 1.0, "relative_distance": 1.0, "scale": 1.0}
             if q.startswith("route2/"):
-                e["grid_error"] = 0.0
+                cohort, place = q[len("route2/"):].rsplit("@", 1)
+                main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != "D rate0"][0]
+                scale = next(x["scale"] for x in runs[main]["route2"] if x["cohort"] == cohort)
+            elif q.startswith("survival_ratio/"):
+                scale = 1.0
+            else:
+                run_q = refrun if q in runs.get(refrun, {}).get("series", {}) else \
+                    [n for n, v in fam.runs.items() if v["role"] == "judged" and n != "D rate0"][0]
+                scale = runs[run_q]["series"][q]["scale"]
+            over = "every output" if q in every else (
+                "stepped entries" if _has_stepped(fam, p, q) else "no stepped entry")
+            if over == "no stepped entry":
+                e = {"time_s": None, "honest": None, "planted": None,
+                     "relative_distance": None if scale == 0.0 else 0.0}
+            else:
+                e = {"time_s": fam.times[-1], "honest": 0.0, "planted": 1.0,
+                     "relative_distance": None if scale == 0.0 else 1.0 / scale}
+            e.update({"plant": p, "run": plantdefs.PLANTS[p]["must"], "quantity": q, "scale": scale,
+                      "distance_over": over})
+            if q.startswith("route2/"):
+                e["grid_error"] = None if over == "no stepped entry" else 0.0
             plants.append(e)
     return {"kind": "cells.fr38_v3.reference@1", "family": fam.name, "inputs": copy.deepcopy(fam.block),
             "inputs_sha256": hashlib.sha256(inputs_bytes).hexdigest(),
@@ -178,7 +206,7 @@ def synth_entry(fam, run, key, retry=False, value=1.0):
     labelled = r["labelled"]
     series = {}
     for name, s in fam.table_series(run, labelled=labelled).items():
-        mask = fam.constant_mask(s, class_run(fam, refrun, s), None)
+        mask = fam.constant_mask(s, class_run(fam, refrun, s))
         off = fam.index_of[grid[0]]
         vals = []
         for i in range(len(grid)):
@@ -192,11 +220,7 @@ def synth_entry(fam, run, key, retry=False, value=1.0):
             sfx = f"/{g}" if g else ""
             series[f"int_E_fwd@{e}{sfx}"] = list(series[f"int_E_fwd@{e}{sfx}"])
             series[name] = [a - b for a, b in zip(series[f"int_E_fwd@{e}{sfx}"], series[f"int_E_bwd@{e}{sfx}"])]
-    echo, held = expected_echo(fam, run, key if key in PARTS else None)
-    echo["step_s"] = step
-    if held:
-        ch = r["change"]
-        echo["labels"]["schedules"] = {ch["source_entry"]["source"]: copy.deepcopy(ch["schedule"])}
+    echo, _ = expected_echo(fam, run, key if key in PARTS else None, step)
     kind = r.get("plant_kind")
     src = dict(SOURCE)
     src["snapshot_patch_sha256"] = hashlib.sha256(b"").hexdigest()
@@ -206,7 +230,8 @@ def synth_entry(fam, run, key, retry=False, value=1.0):
             "steps": int(round(fam.horizon / step)), "t": list(grid), "series": series,
             "events": [{"kind": "replacement", "time_s": e["time_s"], "slot": e["slot"], "template": e["template"],
                         "generation": e["generation"]} for e in fam.block["replacements"]],
-            "inputs": echo, "definition": {}, "energy_check": ec, "checks": {"x": 1.0},
+            "inputs": echo, "definition": {}, "execution": copy.deepcopy(execution_keys(fam)),
+            "energy_check": ec, "checks": {"x": 1.0},
             "restart": ({"time_s": fam.block["restart"]["checkpoint_s"],
                          "step_index": int(round(fam.block["restart"]["checkpoint_s"] / step)),
                          "through": "snapshot files"} if key == "part 2" else None),
@@ -314,6 +339,7 @@ def mirror_reference(fam, inputs_bytes, values):
     series (name -> array). Survival and route 2 are the judge's own forms on those series."""
     from criteria import route2_form, survival_counts
     doc = synth_reference(fam, inputs_bytes)
+    owns = {}
     for run, entry in doc["runs"].items():
         vals = values[run]
         own = {}
@@ -322,8 +348,13 @@ def mirror_reference(fam, inputs_bytes, values):
             s["value"] = [0.0 if c == "constant" else float(v[i]) for i, c in enumerate(s["class"])]
             own[name] = np.asarray(s["value"])
         pub = fam.published(run)
+        owns[run] = own
+        formed = own
+        if run == "D rate0" and fam.zero_rate:
+            main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != run][0]
+            formed = dict(owns[main], **own)
         for name, s in entry["series"].items():
-            s["scale"] = 0.0 if run == "D rate0" else scale_formula(fam, run, name, pub[name], own)
+            s["scale"] = scale_formula(fam, run, name, pub[name], formed)
         for e in entry["survival"] + entry["route2"]:
             c = next(x for x in fam.cohorts if x["name"] == e["cohort"])
             if "place" in e:
@@ -351,6 +382,22 @@ def mirror_reference(fam, inputs_bytes, values):
             if e["class"] == "stepped":
                 e["value"] = float(forms[e["cohort"]][e["ts_s"]][e["place"]])
     return doc
+
+
+def execution_keys(fam):
+    """Invented execution keys of E1's form (amendment 1, item 1), less dt and energy_check."""
+    S = math.ceil(fam.horizon / 0.25)
+    return {"capacity": 64, "extracellular_capacity": 8, "membrane_capacity": 8, "edge_capacity": 8,
+            "face_capacity": 8, "channel_capacity": 8, "max_steps": S + 8, "max_trace_bytes": 2 ** 40,
+            "jit": True, "backend": "invented", "precision": "float64", "solver": "invented",
+            "field_solver": "invented", "material_balance_atol_fmol": {"R": 1e-18, "N": 1e-15}}
+
+
+def execution_note(fams, W=1000):
+    """An invented EXECUTION-KEYS note for families `fams` (name -> Family)."""
+    return {"kind": "cells.fr38_v3.execution_keys@1", "date": "2026-11-29", "filed_by": "selftest",
+            "engine_revision": "0" * 40,
+            "families": {f: {"execution": execution_keys(x), "W": W} for f, x in fams.items()}}
 
 
 def synth_table(fam, runs=None, retry=False):

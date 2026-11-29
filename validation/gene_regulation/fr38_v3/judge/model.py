@@ -45,11 +45,12 @@ KINDS = {
     "label": (2, "L", "judged", "judged"),
     "removed": (2, "L", "judged", "judged"),
     "removed_H": (2, "L", "judged", "judged"),
+    # Reported readouts carry the orders amendment 1, item 12 gives them (their C2 and C3 are reported only)
     "complex": (3, "A", "reported", None),
     "transit": (3, "A", "reported", None),
-    "heat": (None, None, "reported", None),
-    "G": (None, None, "reported", None),
-    "G_event": (None, None, "reported", None),
+    "heat": (2, "A", "reported", None),
+    "G": (3, "A", "reported", None),
+    "G_event": (3, "A", "reported", None),
 }
 
 # LAWS.md section 6's cumulative counters, by kind, for SPEC.md section 8's rule 10
@@ -424,16 +425,16 @@ class Family:
                 return True
         return False
 
-    def constant_mask(self, s, run=None, q18=None):
+    def constant_mask(self, s, run=None, q18=True):
         key = ("mask", s.name, run if self.has_zero_rate_safe(run) else (None if run is None else "plain"), q18)
         if key not in self._memo:
             self._memo[key] = self._constant_mask(s, run, q18)
         return list(self._memo[key])
 
-    def _constant_mask(self, s, run=None, q18=None):
-        """The class of each output of series `s` in a run, by SPEC.md section 8: True where constant, False
-        where stepped, and None where the class rests on a held question (`int_D_row` at t = 0, Q18, while
-        `q18` is None). `run` is the reference run whose classes apply (RULES.md section 5)."""
+    def _constant_mask(self, s, run=None, q18=True):
+        """The class of each output of series `s` in a run, by SPEC.md section 8 as amendment 1, item 10 amends
+        rule 10 (`int_D_row` is constant at t = 0): True where constant, False where stepped. `run` is the
+        reference run whose classes apply (RULES.md section 5). `q18` stays a parameter for the self-tests."""
         a = s.attrs
         T = self.times
         k = s.kind
@@ -461,7 +462,7 @@ class Family:
                       if r["row"] == a["row"] and r["place"] == a["place"] and r["k"] > 0.0]
             if not in_use:
                 return [True for _ in T]                                        # rule 12: a row with none
-            mask[0] = None if q18 is None else bool(q18)                        # rule 10? (Q18)
+            mask[0] = bool(q18)                                                 # rule 10, as amended
             return mask
         if k in LAWS6_COUNTER_KINDS or k in ("heat", "G", "complex", "transit"):
             mask[0] = True                                                      # rule 10

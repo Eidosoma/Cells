@@ -53,6 +53,79 @@ def latest_note(spec_dir):
     return os.path.join(spec_dir, names[-1][1]) if names else None
 
 
+EXEC_KIND = "cells.fr38_v3.execution_keys@1"
+EXEC_NAME = re.compile(r"^EXECUTION-KEYS-(\d{4}-\d{2}-\d{2})\.json$")
+EXEC_TOP = ("kind", "date", "filed_by", "engine_revision", "families")
+
+
+class ExecutionKeys:
+    """The dated note of each family's execution keys and working size W (amendment 1, item 1)."""
+
+    def __init__(self):
+        self.path = None
+        self.faults = []
+        self.flags = []
+        self.families = {}
+
+    @property
+    def refused(self):
+        return bool(self.faults)
+
+    def keys_for(self, family):
+        return None if self.refused else self.families[family]["execution"]
+
+
+def read_execution_keys(spec_dir, families):
+    """`families` maps each family to (horizon_s, n_out). A note missing, malformed or of another kind leaves no
+    comparison, and FR-38 v3 at best inconclusive. The checker's two confirmations, max_steps covering the
+    retry (ceil(horizon / 0.25 s) + 8) and max_trace_bytes covering R06's estimate at 0.25 s from W, are
+    recorded as flags, never as a fault."""
+    out = ExecutionKeys()
+    path = None
+    if spec_dir and os.path.isdir(spec_dir):
+        names = sorted((m.group(1), n) for n in os.listdir(spec_dir) if (m := EXEC_NAME.match(n)))
+        path = os.path.join(spec_dir, names[-1][1]) if names else None
+    out.path = path
+    if path is None:
+        out.faults.append("the EXECUTION-KEYS note is missing")
+        return out
+    try:
+        data, _ = load_path(path)
+    except StrictJSONError as exc:
+        out.faults.append(f"the EXECUTION-KEYS note is malformed: {exc.fault}")
+        return out
+    if not isinstance(data, dict) or any(k not in data for k in EXEC_TOP):
+        out.faults.append(f"the EXECUTION-KEYS note is malformed: it lacks one of {list(EXEC_TOP)}")
+        return out
+    if data["kind"] != EXEC_KIND:
+        out.faults.append(f"the EXECUTION-KEYS note's kind {data['kind']!r} is not {EXEC_KIND}")
+        return out
+    fams = data["families"]
+    if not isinstance(fams, dict):
+        out.faults.append("the EXECUTION-KEYS note is malformed: families is not an object")
+        return out
+    for f in families:
+        e = fams.get(f)
+        if not isinstance(e, dict) or not isinstance(e.get("execution"), dict) or type(e.get("W")) is not int:
+            out.faults.append(f"the EXECUTION-KEYS note is malformed: family {f} lacks an execution object "
+                              f"and an integer W")
+    if out.faults:
+        return out
+    out.families = fams
+    for f, (horizon, n_out) in families.items():
+        ex, W = fams[f]["execution"], fams[f]["W"]
+        S = math.ceil(horizon / 0.25)
+        want_steps = S + 8
+        if ex.get("max_steps") != want_steps:
+            out.flags.append(f"{f}: max_steps {ex.get('max_steps')!r} is not ceil(horizon / 0.25 s) + 8 = "
+                             f"{want_steps}")
+        est = 8 * (W * (S + 1 + n_out) + 4 * (S + 1)) + 80 * (S + 1)
+        mtb = ex.get("max_trace_bytes")
+        if not (type(mtb) is int and mtb >= est):
+            out.flags.append(f"{f}: max_trace_bytes {mtb!r} does not cover R06's estimate {est} at 0.25 s")
+    return out
+
+
 def read_constants(spec_dir=None, path=None, families=("A", "C", "D")):
     out = Constants()
     if path is None:

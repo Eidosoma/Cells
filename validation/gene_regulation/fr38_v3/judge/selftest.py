@@ -152,12 +152,23 @@ def test_c0(w):
     s["class"][0], s["accuracy"][0] = "stepped", 0.0
     check(1, "a class against SPEC.md section 8 is refused, named",
           faults_have(w.read_ref(d, "A").faults, "SPEC.md section 8 makes it constant"))
+    base_scale = doc["runs"]["A"]["series"]["n_R@cell_0"]["scale"]
+    for rel, want in ((1e-11, "refused"), (1e-13, "passes")):
+        d = copy.deepcopy(doc)
+        d["runs"]["A"]["series"]["n_R@cell_0"]["scale"] = base_scale * (1.0 + rel)
+        rr = w.read_ref(d, "A")
+        bad = faults_have(rr.faults, "n_R@cell_0: scale")
+        check(1, f"a scale off by {rel:g} relative is {want} (amendment 1, item 4)",
+              bad if want == "refused" else not bad, rr.faults[:2])
+    d = copy.deepcopy(w.ref_doc("D"))
+    d["runs"]["D rate0"]["series"]["int_D@deg_R_s"]["scale"] = 1e-30
+    check(1, "a zero scale stated as anything but 0.0 is refused (amendment 1, item 4)",
+          faults_have(w.read_ref(d, "D").faults, "must be 0.0"))
     d = copy.deepcopy(doc)
-    d["runs"]["A"]["series"]["n_R@cell_0"]["scale"] = 2.0
-    rr = w.read_ref(d, "A")
-    check(1, "a stated scale departing from READOUTS.md section 4's formula is found, and held for its tolerance",
-          any(x[1] == "n_R@cell_0" for x in rr.scale_departures) and any("Q6" in h for h in rr.held),
-          held="Q6")
+    s_ = d["runs"]["A"]["series"]["int_D_row@R@cell_0"]
+    s_["class"][0], s_["accuracy"][0] = "stepped", 0.0
+    check(1, "a reference that classes int_D_row as stepped at t = 0 is refused (amendment 1, item 10)",
+          faults_have(w.read_ref(d, "A").faults, "int_D_row@R@cell_0 at 0.0 s"))
     d = copy.deepcopy(doc)
     d["runs"]["A"]["series"]["n_R@cell_0"]["accuracy"][5] = 2e-11 * d["runs"]["A"]["series"]["n_R@cell_0"]["scale"]
     check(1, "an accuracy above 1e-11 of its scale is refused, named",
@@ -276,8 +287,20 @@ def test_c1_c2_c3(w):
         out = {"c2_pass": False, "max_diff": 2.0, "tau": 1.0}
         out.update(cr.c3(1e-6, 1e-6 * 2 ** 3.6, p, e_round))
         _c2_verdict(res, name, out, "reported")
-        check(4, f"C3: {name} failing C2 with its order outside the window is held", res.final() == "held",
-              held="Q12")
+        check(4, f"C3: a failing C2 entry of {name} with an order of 3.6 fails the run (amendment 1, item 7)",
+              res.outcome() == "fail")
+    res = RunResult("X", "X", ())
+    out = {"c2_pass": False, "entries": [{"ts": 600.0, "tau": 1.0, "diff": 2.0, "g": 0.0, "pass": False}]}
+    out.update(cr.c3(1e-6, 1e-6 * 2 ** 3.6, p, e_round))
+    _c2_verdict(res, "route2/tx/g0/win/durable@cell_0", out, "reported")
+    check(4, "C3: a failing route-2 entry fails the run, its order reported (amendment 1, item 7)",
+          res.outcome() == "fail")
+    from model import make_series
+    check(4, "the reported orders: a heat at p = 2, G_minus_G0 and G's event terms at 3, the stage complexes "
+             "and transit at 3 (amendment 1, item 12)",
+          make_series("H_tx@tx", "heat").p == 2 and make_series("G_minus_G0", "G").p == 3
+          and make_series("G_out", "G_event").p == 3 and make_series("C@tx/1", "complex").p == 3
+          and make_series("W@tx", "transit").p == 3)
 
 
 # ---------------------------------------------------------------------- 5. the retry
@@ -494,11 +517,29 @@ def test_equalities(w):
     _equal_series(res, "E1", "0.5", tw, a, A.physical(A.table_series("A unlabelled", labelled=False)), lambda t: True)
     check(9, "E1: one unit in the last place in a named physical series fails (an unpublished row included)",
           res.outcome() == "fail" and res.fails[0][1] == "n_K@bath_0")
-    first = {(r, k): _entry_obj(w, "A", r, k) for r in ("A", "A unlabelled") for k in ("2.0", "1.0", "0.5")}
-    sres = evaluate_support(A, "A unlabelled", {k: first[("A unlabelled", k)] for k in ("2.0", "1.0", "0.5")},
-                            {k: first[("A", k)] for k in ("2.0", "1.0", "0.5")}, None, w.consts["A"])
-    check(9, "E1: the twin's checks against its run's are held (Q2)", any(q == "Q2" for q, _ in sres.held),
-          held="Q2")
+    keys = ("2.0", "1.0", "0.5")
+
+    def e1_with(run_checks, twin_checks):
+        runs_ = {}
+        for r_, ch in (("A", run_checks), ("A unlabelled", twin_checks)):
+            for k_ in keys:
+                raw_ = w.entry("A", r_, k_)
+                raw_["checks"] = copy.deepcopy(ch)
+                runs_[(r_, k_)] = _entry_obj(w, "A", r_, k_, raw_)
+        return evaluate_support(A, "A unlabelled", {k_: runs_[("A unlabelled", k_)] for k_ in keys},
+                                {k_: runs_[("A", k_)] for k_ in keys}, None, w.consts["A"])
+    full = {"x2": {"cap": 0.002, "rows": [1.0, 2.0]}, "labels": {"share_sum": 1.0}, "n": 3}
+    twin = {"x2": {"cap": 0.002, "rows": [1.0, 2.0]}, "n": 3}
+    e1 = [x for x in e1_with(full, twin).fails if x[0] == "E1"]
+    check(9, "E1: a twin whose checks lack a path its run holds passes (amendment 1, item 2)", not e1, e1[:2])
+    off = copy.deepcopy(twin)
+    off["x2"]["rows"][1] = float(np.nextafter(2.0, 3.0))
+    e1 = [x for x in e1_with(full, off).fails if x[0] == "E1" and x[1] == "checks"]
+    check(9, "E1: a list element one unit off at a shared path fails (amendment 1, item 2)", bool(e1))
+    off = copy.deepcopy(twin)
+    off["n"] = 3.0
+    e1 = [x for x in e1_with(full, off).fails if x[0] == "E1" and x[1] == "checks"]
+    check(9, "E1: a leaf of another JSON type at a shared path fails", bool(e1))
     ar = _entry_obj(w, "A", "A reordered", "0.5")
     raw = w.entry("A", "A reordered", "0.5")
     raw["checks"] = {"x": 2.0}
@@ -545,8 +586,14 @@ def test_equalities(w):
     check(9, "E4: one unit in the last place in a label fails", res.outcome() == "fail")
     restart = {k: _entry_obj(w, "A", "A restart", k) for k in ("part 1", "part 2")}
     sres = evaluate_support(A, "A restart", restart, {"0.5": a}, None, w.consts["A"])
-    check(9, "E2: equal series pass; part 2's checks against A's are held (Q2)",
-          not [x for x in sres.fails if x[0] == "E2"] and any(q == "Q2" for q, _ in sres.held), held="Q2")
+    check(9, "E2: equal series and equal checks pass", not [x for x in sres.fails if x[0] == "E2"],
+          [x for x in sres.fails if x[0] == "E2"][:2])
+    raw = w.entry("A", "A restart", "part 2")
+    raw["checks"] = dict(raw["checks"], extra=0.0)
+    r2 = dict(restart, **{"part 2": _entry_obj(w, "A", "A restart", "part 2", raw)})
+    sres = evaluate_support(A, "A restart", r2, {"0.5": a}, None, w.consts["A"])
+    check(9, "E2: a resumed run whose checks hold a path that A's lack fails (amendment 1, item 2)",
+          any(x[0] == "E2" and x[1] == "checks" for x in sres.fails))
     raw = w.entry("A", "A restart", "part 2")
     raw["series"]["label_R@space_0/pool0"][2] = float(np.nextafter(raw["series"]["label_R@space_0/pool0"][2], 2.0))
     restart["part 2"] = _entry_obj(w, "A", "A restart", "part 2", raw)
@@ -574,7 +621,13 @@ def rest_entries(w, f, run, world, mut=None, keys=("2.0", "1.0", "0.5")):
 
 def rest_reference(w, f, world, extra=None):
     from reference import reference_runs
-    values = {r: (extra or {}).get(r, world) for r in reference_runs(w.fam[f])}
+    fam = w.fam[f]
+    values = {}
+    for r in reference_runs(fam):
+        v = dict((extra or {}).get(r, world))
+        for name in fam.table_series(r, labelled=True):
+            v.setdefault(name, np.zeros(fam.n_out))   # a run's own series at rest, such as D rate0's idle route
+        values[r] = v
     doc = synth.mirror_reference(w.fam[f], w.inv_bytes, values)
     return w.read_ref(doc, f)
 
@@ -590,8 +643,11 @@ def test_refusals(w):
     ref = rest_reference(w, "C", world)
     check(10, "the fixture's mirror reference passes C0", not ref.faults, ref.faults[:3])
     res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world), ref, k)
-    check(10, "a run whose every entry holds passes (its verdict held only by open questions)",
-          res.outcome() == "pass", res.summary()["fails"][:3])
+    check(10, "a run whose every entry holds passes, its verdict final", res.outcome() == "pass" and
+          res.final() == "pass", res.summary()["fails"][:3])
+    h, g = res.readouts.get("H_tx@tx", {}), res.readouts.get("G_minus_G0", {})
+    check(4, "a heat's reported tolerance and order are formed at p = 2, G_minus_G0's at 3 (amendment 1, item 12)",
+          h.get("p") == 2 and "tau" in h and "q" in h and g.get("p") == 3 and "tau" in g, (h.get("p"), g.get("p")))
     twin = synth.rest_world(C, "C unlabelled")
     sres = evaluate_support(C, "C unlabelled", rest_entries(w, "C", "C unlabelled", twin),
                             rest_entries(w, "C", "C", world), ref, k)
@@ -630,19 +686,69 @@ def test_refusals(w):
             if key == "1.0":
                 raw["status"] = "refused"
                 raw["refusal"] = {"kind": kind, "message": "invented", "time_s": 60.0}
-                raw["t"] = raw["t"][:3]
-                raw["series"] = {n: v[:3] for n, v in raw["series"].items()}
-        res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, stop), ref, k)
-        label = ("refusals: an honest run stopped by an engine check fails" if kind == "check" else
-                 f"refusals: a {kind} refusal refuses the run")
-        check(10, label, res.outcome() == want, res.summary()["refusals"])
+                raw["t"], raw["series"] = [], {}
+        ents = rest_entries(w, "C", "C", world, stop)
+        res = evaluate_judged(C, "C", ents, ref, k)
+        label = ("refusals: an honest run stopped by an engine check fails by its record" if kind == "check" else
+                 f"refusals: a {kind} refusal, its entry with no rows, forms nothing and refuses the run")
+        check(10, label, res.outcome() == want and not ents["1.0"].faults, res.summary()["refusals"])
 
-    def departing(key, raw):
-        if key == "0.5":
-            raw["energy_check"] = None
-    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, departing), ref, k)
-    check(10, "refusals: a departing execution is refused, and whether its numbers are read is held (Q11)",
-          res.outcome() == "refused" and any(q == "Q11" for q, _ in res.held), held="Q11")
+    def rows_kept(key, raw):
+        if key == "1.0":
+            raw["status"] = "refused"
+            raw["refusal"] = {"kind": "domain", "message": "invented", "time_s": 60.0}
+            raw["t"] = raw["t"][:3]
+            raw["series"] = {n: v[:3] for n, v in raw["series"].items()}
+    ents = rest_entries(w, "C", "C", world, rows_kept)
+    check(10, "refusals: a refused entry holding rows departs from the contract, a C0 fault (amendment 1, item 9)",
+          faults_have(ents["1.0"].faults, "a refused entry with rows"))
+
+    for label, mut in (("an energy_check departing", lambda raw: raw.__setitem__("energy_check", None)),
+                       ("one execution leaf departing",
+                        lambda raw: raw["execution"].__setitem__("max_steps", raw["execution"]["max_steps"] + 1))):
+        def dep(key, raw, mut=mut):
+            if key == "0.5":
+                mut(raw)
+
+        def dep_fail(key, raw, mut=mut):
+            dep(key, raw)
+            if key == "0.5":
+                raw["series"]["int_Q@tx"][0] = 1e-30
+        ex = synth.execution_keys(C)
+        e1 = {key: check_entry(C, "C", key, synth.entry_with(C, "C", key, world) if key != "0.5" else
+                               (lambda r_: (dep(key, r_), r_)[1])(synth.entry_with(C, "C", key, world)),
+                               exec_keys=ex) for key in ("2.0", "1.0", "0.5")}
+        e2 = {key: check_entry(C, "C", key, (lambda r_: (dep_fail(key, r_), r_)[1])(
+            synth.entry_with(C, "C", key, world)), exec_keys=ex) for key in ("2.0", "1.0", "0.5")}
+        r1, r2 = evaluate_judged(C, "C", e1, ref, k), evaluate_judged(C, "C", e2, ref, k)
+        check(10, f"refusals: an honest run with {label} is refused, its readouts judged (amendment 1, items 1, 13)",
+              r1.outcome() == "refused" and any("departing" in c for _, c in r1.refusals), r1.summary()["refusals"])
+        check(10, f"refusals: {label}, a fail among its readouts stands", r2.outcome() == "fail" and
+              any(x[0] == "C1" for x in r2.fails))
+    check(10, "refusals: a refused support run leaves its control inconclusive",
+          J.verdict_of(["pass", "refused"], ["caught"]) == "inconclusive")
+    # The EXECUTION-KEYS note (amendment 1, item 1)
+    d = os.path.join(w.tmp, "exec_notes")
+    os.makedirs(d, exist_ok=True)
+    fams = {f: (w.fam[f].horizon, w.fam[f].n_out) for f in "ACD"}
+    note = synth.execution_note(w.fam)
+    with open(os.path.join(d, "EXECUTION-KEYS-2026-11-29.json"), "w") as h_:
+        json.dump(note, h_)
+    nt = notes.read_execution_keys(d, fams)
+    check(10, "the EXECUTION-KEYS note reads, each family's keys and W", not nt.refused and
+          nt.keys_for("C") == synth.execution_keys(C), nt.faults)
+    bad_note = dict(note, kind="cells.other@1")
+    cases = (("a missing note", None), ("a malformed note", '{"kind": "cells.fr38_v3.execution_keys@1", "kind": 1}'),
+             ("a note of another kind", json.dumps(bad_note)))
+    for label, text in cases:
+        dd = os.path.join(w.tmp, f"exec_{label.replace(' ', '_')}")
+        os.makedirs(dd, exist_ok=True)
+        if text is not None:
+            with open(os.path.join(dd, "EXECUTION-KEYS-2026-11-29.json"), "w") as h_:
+                h_.write(text)
+        nt = notes.read_execution_keys(dd, fams)
+        check(10, f"refusals: {label} leaves no comparison and FR-38 v3 at best inconclusive (amendment 1, item 1)",
+              nt.refused and J.aggregate(["pass", "pass", "pass"], cap=nt.refused) == "inconclusive", nt.faults)
     check(10, "refusals: a refused support run leaves its control inconclusive",
           J.verdict_of(["pass", "refused"], ["caught"]) == "inconclusive")
     ents = rest_entries(w, "C", "C", world)
@@ -687,6 +793,25 @@ def test_c4_events(w):
             out[factor] = dict((row[0], row[3]) for row in r.rows)[i]
         check(8, f"C4: {name}, {what}, at twice its bound fails, at half passes",
               out[2.0] is False and out[0.5] is True, (b, out))
+    # The restart's parts (amendment 1, items 11 and 13): S is the horizon over h at both, and part 2's
+    # identities read their t = 0 terms and g0's n_f(t_e) from part 1's rows
+    a_h = check_entry(A, "A", "0.5", synth.entry_with(A, "A", "0.5", world))
+    parts = {p_: check_entry(A, "A restart", p_, synth.entry_with(A, "A restart", p_, world)) for p_ in J.PARTS}
+    res = evaluate_support(A, "A restart", parts, {"0.5": a_h}, None, k)
+    cp = A.block["restart"]["checkpoint_s"]
+    p1 = {r.name: r for r in res.c4.get("part 1", [])}
+    p2 = {r.name: r for r in res.c4.get("part 2", [])}
+    ref_all = {r.name: r for r in identities.identities(A, "A", world, t, steps, k, labelled=True)}
+    i_cp = A.index_of[cp]
+    ok = bool(p1) and bool(p2)
+    for name in ("hold rel_a", "per_producer tx_a/g0", "moieties phosphorus", "fate_row R@cell_0"):
+        last1 = [row for row in p1[name].rows if row[0] == len(parts["part 1"].t) - 1]
+        first2 = [row for row in p2[name].rows if row[0] == i_cp]
+        want = [row for row in ref_all[name].rows if row[0] == i_cp][0]
+        ok = ok and last1 and first2 and last1[0][2] == want[2] and first2[0][2] == want[2] and \
+            last1[0][3] and first2[0][3]
+    check(8, "C4 on the restart: at part 1's last output and part 2's first, S the horizon over h at both, part 2 "
+             "reading part 1's t = 0 rows", ok and res.outcome() == "pass", res.summary()["fails"][:3])
 
 
 def test_retry_read(w):
@@ -846,19 +971,15 @@ def test_plants(w):
     _swap(first, w, f, "Pa1", "0.5", raw)
     _drop_held(first)
     pr = plants.score("Pa1", A, first, n01, k, results)
-    q13 = [w_ for q, w_ in pr.held if q == "Q13"]
-    check(14, "plants: a plant whose every named readout is honest-inconclusive at h is unscorable (N01) on the "
-              "stepped entries; held, since Q13's other reading counts the constant entries as honest-passing",
-          pr.outcome == "held" and q13 and "stepped entries only: unscorable" in q13[0], pr.summary(), held="Q13")
+    check(14, "plants: a plant whose every named readout is honest-inconclusive at h is unscorable (N01)",
+          pr.outcome == "unscorable" and "N01" in (pr.cause or ""), pr.summary())
     small = copy.deepcopy(n01)
     for key in list(small.plants):
         if key[0] == "Pa1":
             small.plants[key] = dict(small.plants[key], planted=1e-30, honest=0.0)
     pr = plants.score("Pa1", A, first, small, k, results)
-    q13 = [w_ for q, w_ in pr.held if q == "Q13"]
     check(15, "plants: no honest-passing entry and an honest tau_h above the planted distance is unscorable "
-              "(N01 governs FR-47's rule) on the stepped entries; held under Q13",
-          pr.outcome == "held" and q13 and "stepped entries only: unscorable" in q13[0], pr.summary(), held="Q13")
+              "(N01 governs FR-47's rule)", pr.outcome == "unscorable", pr.summary())
     one = copy.deepcopy(n01)
     s = one.runs["A"]["series"][lab]
     s["value"] = s["value"].copy()
@@ -873,6 +994,72 @@ def test_plants(w):
               "honest-inconclusive entries", pr.outcome == "not caught" and pr.honest_passing == 1, pr.summary())
     check(15, "plants: a must-catch plant not caught fails its control",
           J.verdict_of(["pass"] * 4, ["caught", "caught", "not caught", "caught", "caught"]) == "fail")
+    # Amendment 1, item 8: catches at stepped entries only, and the plant entries' layout
+    const_lab = "label_R@cell_0/cell_0-g0-tx_a-w2"
+    raw7 = w.entry(f, "Pa1", "0.5")
+    raw7["series"][const_lab][i] = 5.0
+    _swap(first, w, f, "Pa1", "0.5", raw7)
+    _drop_held(first)
+    pr = plants.score("Pa1", A, first, ref, k, results)
+    check(11, "plants: a C2-named plant that departs only at constant entries is not caught (amendment 1, item 8)",
+          pr.outcome == "not caught", pr.summary())
+    from reference import planted_distance
+    e_nse = ref.plants.get(("Pa1", const_lab))
+    check(11, "plants: a no-stepped-entry quantity has no planted distance, and so catches nothing",
+          e_nse is not None and e_nse["distance_over"] == "no stepped entry" and
+          planted_distance(ref, "Pa1", const_lab) is None, e_nse)
+    doc = w.ref_doc("D")
+    pe = next(x for x in doc["plants"] if x["plant"] == "Pd1" and x["quantity"] == "int_D@deg_R_s")
+    ok0 = pe["scale"] == 0.0 and pe["relative_distance"] is None and not w.read_ref(doc, "D").faults
+    pe["scale"] = 1.0
+    bad = faults_have(w.read_ref(doc, "D").faults, "null relative_distance")
+    check(11, "plants: a null relative_distance is accepted with a stated scale of 0.0, and refused with any other",
+          ok0 and bad, pe)
+    # Amendment 1, item 1: a plant whose execution departs is unscorable
+    raw8 = w.entry(f, "Pa1", "0.5")
+    raw8["execution"]["max_trace_bytes"] += 1
+    first.entries[("Pa1", "0.5")] = check_entry(A, "Pa1", "0.5", raw8, exec_keys=synth.execution_keys(A))
+    pr = plants.score("Pa1", A, first, ref, k, results)
+    check(10, "plants: a plant whose execution departs is unscorable (amendment 1, item 1)",
+          pr.outcome == "unscorable" and "beyond its change" in (pr.cause or ""), pr.summary())
+    test_pd4(w)
+
+
+def test_pd4(w):
+    """Amendment 1, item 3: Pd4's C4 catch, either check catching, and N01 per check."""
+    D = w.fam["D"]
+    k = w.consts["D"]
+    world = synth.rest_world(D, "D", share=0.25)
+    T = np.asarray(D.times)
+    ka, kb = 2.0 ** -40, 3.0 * 2.0 ** -40
+    world["int_D@deg_R_a"] = ka * T
+    world["int_D@deg_R_b"] = kb * T
+    world["int_D_row@R@cell_0"] = world["int_D@deg_R_a"] + world["int_D@deg_R_b"]
+    first = TableFolder("x")
+    for key in ("2.0", "1.0", "0.5"):
+        first.entries[("D", key)] = check_entry(D, "D", key, synth.entry_with(D, "D", key, world))
+    ref = rest_reference(w, "D", world)
+    results = {"D": evaluate_judged(D, "D", {key: first.entries[("D", key)] for key in ("2.0", "1.0", "0.5")},
+                                    ref, k)}
+    small = copy.deepcopy(ref)
+    small.plants[("Pd4", pd.PD4_SERIES)] = dict(small.plants[("Pd4", pd.PD4_SERIES)], planted=1e-300, honest=0.0)
+    pr = plants.score("Pd4", D, first, small, k, results)
+    check(11, "plants: a Pd4 that C4 alone catches is caught (either check catches, amendment 1, item 3)",
+          pr.outcome == "caught" and all(c[0].startswith("C4") for c in pr.catches), pr.summary())
+    inc = copy.deepcopy(small)
+    sr = inc.runs["D"]["series"][pd.PD4_SERIES]
+    sr["value"] = np.where(np.asarray([c == "stepped" for c in sr["class"]]), 1.0, sr["value"])
+    pr = plants.score("Pd4", D, first, inc, k, results)
+    check(11, "plants: a Pd4 whose C2 entries are all honest-inconclusive is scored on C4 (N01 per check)",
+          pr.outcome == "caught" and pr.honest_passing > 0, pr.summary())
+    bad = {kk: v.copy() for kk, v in world.items()}
+    bad["int_D_row@R@cell_0"] = bad["int_D@deg_R_a"].copy()   # the honest identity fails at every output t > 0
+    f2 = TableFolder("x")
+    for key in ("2.0", "1.0", "0.5"):
+        f2.entries[("D", key)] = check_entry(D, "D", key, synth.entry_with(D, "D", key, bad))
+    pr = plants.score("Pd4", D, f2, small, k, results)
+    check(11, "plants: a C4 departure at an output where the honest identity fails does not catch",
+          not any(c[0].startswith("C4") for c in pr.catches) and pr.outcome != "caught", pr.summary())
 
 
 # ---------------------------------------------------------------------- 12. verdicts
@@ -945,8 +1132,13 @@ def test_round2(w):
         ent = w.c0(f, run, key, w.entry(f, run, key))
         check(13, f"the designed echo of {run} {key} passes", not ent.faults, ent.faults[:3])
     ent = w.c0("A", "Pa1", "0.5", w.entry("A", "Pa1", "0.5"))
-    check(13, "Pa1's designed echo passes, its labels.schedules held (Q4)",
-          not ent.faults and any(q == "Q4" for q, _ in ent.held), held="Q4")
+    check(13, "Pa1's designed echo passes, labels.schedules holding its schedule list (amendment 1, item 13)",
+          not ent.faults and not ent.held, ent.faults[:2])
+    x = w.entry("A", "Pa1", "0.5")
+    sched = x["inputs"]["labels"]["schedules"]
+    x["inputs"]["labels"]["schedules"] = {k_: {"species": "R", "source": k_, "schedule": v} for k_, v in sched.items()}
+    check(13, "Pa1's labels.schedules in another shape is refused",
+          faults_have(w.c0("A", "Pa1", "0.5", x).faults, "schedules"))
     x = w.entry("A", "A", "0.5")
     x["inputs"]["labels"] = None
     x["inputs"].pop("windows")
@@ -959,7 +1151,38 @@ def test_round2(w):
     x["inputs"]["degradations"]["deg_R_s"] = copy.deepcopy(w.entry("D", "D rate0", "0.5")["inputs"]["degradations"]
                                                            ["deg_R_s"])
     ent = w.c0("D", "D", "0.5", x)
-    check(13, "D with D rate0's route: an extra key, held (Q10)", any(q == "Q10" for q, _ in ent.held), held="Q10")
+    check(13, "D with D rate0's route is refused: a key outside the echo (amendment 1, item 6)",
+          faults_have(ent.faults, "deg_R_s: a key outside the echo"))
+    x = w.entry("C", "C", "0.5")
+    x["inputs"]["extra"] = 1.0
+    check(13, "an extra key in inputs is refused (amendment 1, item 6)",
+          faults_have(w.c0("C", "C", "0.5", x).faults, "inputs/extra"))
+    x = w.entry("C", "C", "0.5")
+    x["inputs"]["step_s"] = x["inputs"]["grid"]["step_s"]
+    check(13, "step_s at the top of inputs is refused: it stands at inputs.grid.step_s (amendment 1, item 13)",
+          faults_have(w.c0("C", "C", "0.5", x).faults, "inputs/step_s"))
+    x = w.entry("A", "A", "0.5")
+    check(13, "an integer events[].generation passes (amendment 1, item 6)",
+          type(x["events"][0]["generation"]) is int and not w.c0("A", "A", "0.5", x).faults)
+    x["events"][0]["generation"] = 1.0
+    check(13, "a real events[].generation is a fault", faults_have(w.c0("A", "A", "0.5", x).faults, "generation"))
+    x = w.entry("C", "C", "0.5")
+    x["definition"] = {"stages": 8, "missing": None}
+    x["execution"]["capacity"] = 64
+    x["checks"] = {"steps": 2160, "cap": None}
+    x["energy_check"]["other"] = {"rows": 3, "note": None}
+    check(13, "integers and nulls inside the recorded objects pass (amendment 1, item 6)",
+          not w.c0("C", "C", "0.5", x).faults, w.c0("C", "C", "0.5", x).faults[:2])
+    x = w.entry("C", "C", "0.5")
+    x["energy_check"]["cap"] = 0
+    check(13, "an integer energy_check.cap is a fault", faults_have(w.c0("C", "C", "0.5", x).faults, "cap"))
+    t2 = synth.synth_table(C)
+    raw2 = synth.dumps(t2)
+    hsh = hashlib.sha256(raw2).hexdigest()
+    _, fo = w.folder({"C": raw2}, sums=f"{hsh}  table_C.json\n{hsh}  table_C.json\n")
+    check(13, "a SHA256SUMS naming a table twice refuses that table, its entries still judged (amendment 1, "
+              "item 14)", "C" in fo.hash_refused and fo.entries and all(e.hash_refused and not e.faults
+                                                                       for e in fo.entries.values()))
     x = w.entry("A", "A", "0.5")
     x["inputs"]["grid"]["horizon_s"] = A.block["restart"]["checkpoint_s"]
     check(13, "the restart's part 1 horizon in A is refused", faults_have(w.c0("A", "A", "0.5", x).faults,
@@ -1070,9 +1293,32 @@ def test_sample_notes(w):
         except NoteStop as exc:
             ok = want in str(exc) and "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-12-01" in str(exc)
         rec = J.judge(spec, os.path.join(w.tmp, "no-refs"), os.path.join(w.tmp, "no-tables"))
-        check(0, f"sample notes: {label} stops the judgement before any table is read, naming the file and line",
+        check(1, f"sample notes: {label} stops the judgement before any table is read, naming the file and line",
               ok and rec.get("verdict") == "stopped" and want in rec.get("stopped", ""), rec)
         os.remove(bad)
+    # A table carrying a hash of the regenerated note is refused (amendment 1, item 5)
+    t = synth.synth_table(w.fam["C"])
+    raw = synth.dumps(t)
+    hreg = hashlib.sha256(raw).hexdigest()
+    with open(os.path.join(spec, "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-12-02"), "w") as h:
+        h.write(f"{hreg}  table/table_C.json\n")
+    _, fo = w.folder({"C": raw}, refused_hashes=sample_hashes(spec))
+    check(1, "sample notes: a table whose sha256 is in the regenerated note is refused",
+          hreg in sample_hashes(spec) and faults_have(list(fo.file_faults.values()), "format sample"))
+    # A missing note stops the judgement (amendment 1, item 5)
+    lonely = os.path.join(w.tmp, "spec_no_notes")
+    os.makedirs(lonely, exist_ok=True)
+    with open(os.path.join(lonely, "inputs.json"), "wb") as h:
+        h.write(w.reg_bytes)
+    rec = J.judge(lonely, os.path.join(w.tmp, "no-refs"), os.path.join(w.tmp, "no-tables"))
+    check(1, "sample notes: a missing note stops the judgement, naming the note",
+          rec.get("verdict") == "stopped" and "FORMAT-SAMPLE-SHA256SUMS-<date> is missing" in rec.get("stopped", ""),
+          rec)
+    with open(os.path.join(lonely, "FORMAT-SAMPLE-SHA256SUMS-2026-11-29"), "w") as h:
+        h.write(f"{'d' * 64}  README.md\n")
+    rec = J.judge(lonely, os.path.join(w.tmp, "no-refs"), os.path.join(w.tmp, "no-tables"))
+    check(1, "sample notes: at the registered judgement a missing regenerated note stops it, naming the note",
+          rec.get("verdict") == "stopped" and "REGENERATED" in rec.get("stopped", ""), rec)
     # The sample check: every file of the sample listed by its path under the sample's root
     sample = os.path.join(w.tmp, "sample")
     for folder, retry in (("table", False), ("table-retry", True)):

@@ -63,6 +63,29 @@ def json_differences(a, b, path=""):
     return [] if a == b else [path or "<top>"]
 
 
+def checks_subset(twin, run, path=""):
+    """Amendment 1, item 2: E1's "bit-equal subset". Every path of the twin's `checks`, through object keys
+    recursively, is a path of its run's; at each the same JSON type, every leaf bit equal; a list is a leaf,
+    compared whole, element by element, with the same length; the run may hold paths the twin lacks. Returns
+    the departing paths."""
+    if isinstance(twin, dict):
+        if not isinstance(run, dict):
+            return [path or "<top>"]
+        out = []
+        for k in twin:
+            if k not in run:
+                out.append(f"{path}/{k}")
+            else:
+                out += checks_subset(twin[k], run[k], f"{path}/{k}")
+        return out
+    return [] if json_bit_equal(twin, run) else [path or "<top>"]
+
+
+def checks_equal(a, b):
+    """E2: the same paths both ways, bit equal at every leaf (amendment 1, item 2)."""
+    return json_differences(a, b)
+
+
 # ---------------------------------------------------------------------- C1
 def c1(values, mask):
     """C1 at the constant entries of one series at one rung: the indices whose value is not +0.0 bit for bit."""

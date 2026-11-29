@@ -12,6 +12,7 @@ import numpy as np
 import plantdefs
 from criteria import bits
 from model import Family
+from rulings import SCALE_TOLERANCE
 from strictjson import StrictJSONError, is_number, is_real, load_bytes
 
 REF_KIND = "cells.fr38_v3.reference@1"
@@ -20,7 +21,9 @@ TOP_KEYS = ["kind", "family", "inputs", "inputs_sha256", "units", "times_s", "ru
 METHOD_KEYS = ["primary", "second", "tolerances", "safety_factor", "largest_difference_between_methods", "run_time_s"]
 PROVENANCE_KEYS = ["revision", "dirty_paths", "writer_version", "python", "numpy", "scipy", "mpmath",
                    "sha256_of_this_file_excluded"]
-PLANT_KEYS = ["plant", "run", "quantity", "time_s", "honest", "planted", "relative_distance", "scale"]
+PLANT_KEYS = ["plant", "run", "quantity", "time_s", "honest", "planted", "relative_distance", "scale",
+              "distance_over"]
+DISTANCE_OVER = ("stepped entries", "every output", "no stepped entry")   # amendment 1, item 8
 ACCURACY_FACTOR = 1e-11
 
 # SPEC.md sections 9 and 11: the checks each family reports, by name
@@ -96,7 +99,7 @@ def _first_difference(a, b, path=""):
     return None if _value_equal(a, b) else (path or "<top>")
 
 
-def read_reference(path, family_name, inputs, inputs_bytes, q18=None, scale_tolerance=None):
+def read_reference(path, family_name, inputs, inputs_bytes, q18=True, scale_tolerance=SCALE_TOLERANCE):
     """Parse a reference file and run C0 on it.
 
     inputs, inputs_bytes: the inputs file in use (inputs.json, or invented_inputs.json for an invented file),
@@ -320,7 +323,10 @@ def scale_formula(fam, run, name, s, values):
 def _check_scale(ref, fam, run, name, s, parsed, scale_tolerance):
     own = {n: x["value"] for n, x in parsed["series"].items()}
     if run == "D rate0" and fam.zero_rate:
-        return  # its two series are constant at every output
+        # D rate0 is physically D: a heat's scale sums over the run's heat classes, D's among them
+        main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != run]
+        if main and main[0] in ref.runs:
+            own = dict({n: x["value"] for n, x in ref.runs[main[0]]["series"].items()}, **own)
     try:
         want = scale_formula(fam, run, name, s, own)
     except KeyError as exc:
@@ -329,20 +335,23 @@ def _check_scale(ref, fam, run, name, s, parsed, scale_tolerance):
     got = parsed["series"][name]["scale"]
     if not is_real(got):
         return
-    if got != want:
-        _scale_departure(ref, f"{run}: {name}", name, run, got, want, scale_tolerance)
+    _scale_departure(ref, f"{run}: {name}", name, run, got, want, scale_tolerance)
 
 
-def _scale_departure(ref, where, name, run, got, want, scale_tolerance):
-    """A stated scale that departs from READOUTS.md section 4's formula: held while Q6 is open, then refused
-    beyond the ruled tolerance."""
-    dep = abs(got - want) / abs(want) if want else math.inf
-    ref.scale_departures.append((run, name, got, want, dep))
-    if scale_tolerance is None:
-        ref.held.append(f"{where}: scale {got!r} departs from the formula's {want!r} by {dep:.3e} relative "
-                        f"(the tolerance is Q6)")
-    elif dep > scale_tolerance:
-        ref.fault(f"{where}: scale {got!r} departs from the formula's {want!r} by {dep:.3e} relative")
+def _scale_departure(ref, where, name, run, got, want, scale_tolerance=SCALE_TOLERANCE):
+    """Amendment 1, item 4: a stated scale within 1e-12 relative of READOUTS.md section 4's formula, formed
+    from the published doubles; where the formed scale is zero, the stated one exactly +0.0."""
+    if want == 0.0:
+        if not (is_real(got) and bits(got) == 0):
+            ref.scale_departures.append((run, name, got, want, math.inf))
+            ref.fault(f"{where}: scale {got!r}, where the formed scale is zero and the stated one must be 0.0")
+        return
+    dep = abs(got - want) / abs(want)
+    if dep != 0.0:
+        ref.scale_departures.append((run, name, got, want, dep))
+    if dep > scale_tolerance:
+        ref.fault(f"{where}: scale {got!r} departs from the formula's {want!r} by {dep:.3e} relative "
+                  f"(above 1e-12)")
 
 
 def _entry_value(ref, where, e, constant):
@@ -408,7 +417,7 @@ def _read_survival(ref, fam, run, entries, parsed, scale_tolerance=None):
                             ref.fault(f"{where}: {label} accuracy above 1e-11 of its scale")
                 # The count's scale: max over outputs of its row's amount summed over its places
                 want = _survival_scale(fam, c, parsed)
-                if want is not None and e["scale"] != want:
+                if want is not None:
                     _scale_departure(ref, where, f"survival {c['name']}", run, e["scale"], want, scale_tolerance)
             parsed["survival"][(c["name"], ts)] = {"alive_t2": a2, "alive_ts": as_, "ratio": ratio,
                                                    "scale": e["scale"], "t2_constant": k2, "ts_constant": ks}
@@ -465,9 +474,39 @@ def _read_route2(ref, fam, run, entries, parsed, scale_tolerance=None):
                 if x and x.get("class") == "stepped" and is_real(x.get("accuracy")):
                     if x["accuracy"] > ACCURACY_FACTOR * e["scale"]:
                         ref.fault(f"{where}: accuracy above 1e-11 of its scale")
-                if want_scale is not None and e["scale"] != want_scale:
+                if want_scale is not None:
                     _scale_departure(ref, where, f"route2 {c['name']}", run, e["scale"], want_scale, scale_tolerance)
                 parsed["route2"][(c["name"], ts, q)] = {"entry": x, "scale": e["scale"], "constant": const}
+
+
+def _has_stepped(fam, plant, quantity, q18=True):
+    """Whether a plant's quantity has a stepped entry in the honest model (SPEC.md section 8)."""
+    run = fam.reference_run(plantdefs.PLANTS[plant]["must"])
+    if quantity.startswith("route2/"):
+        cohort, place = quantity[len("route2/"):].rsplit("@", 1)
+        c = next(x for x in fam.cohorts if x["name"] == cohort)
+        main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != "D rate0"][0]
+        return any(not fam.cohort_constant(c, ts, main) for ts in c["ts_s"])
+    if quantity.startswith("survival_ratio/"):
+        c = next(x for x in fam.cohorts if x["name"] == quantity[len("survival_ratio/"):])
+        main = [n for n, v in fam.runs.items() if v["role"] == "judged" and n != "D rate0"][0]
+        if fam.cohort_constant(c, c["t2_s"], main):
+            return False
+        return any(not fam.cohort_constant(c, ts, main) for ts in c["ts_s"])
+    pub = fam.published(run)
+    s = pub.get(quantity)
+    if s is None:
+        return None
+    from evaluate import class_run
+    return any(m is False for m in fam.constant_mask(s, class_run(fam, run, s), q18))
+
+
+def _every_output(fam, plant):
+    """Amendment 1, item 8: the quantities whose distance is taken over every output: Pd1's C1 quantities and
+    Pa2's E3 labels."""
+    if plant in ("Pd1", "Pa2"):
+        return set(plantdefs.named_readouts(fam, plant, plantdefs.PLANTS[plant]["must"]))
+    return set()
 
 
 def _read_plants(ref, fam, plants):
@@ -478,15 +517,53 @@ def _read_plants(ref, fam, plants):
         if not isinstance(e, dict) or any(k not in e for k in PLANT_KEYS):
             ref.fault(f"a plant entry lacks one of {PLANT_KEYS}")
             continue
-        if not all(is_real(e[k]) for k in ("time_s", "honest", "planted", "relative_distance", "scale")):
-            ref.fault(f"plant {e['plant']} {e['quantity']}: a number that is not a real")
-            continue
-        if str(e["quantity"]).startswith("route2/") and not is_real(e.get("grid_error")):
-            ref.fault(f"plant {e['plant']} {e['quantity']}: no real grid_error (reading 1, item 2)")
+        where = f"plant {e['plant']} {e['quantity']}"
         key = (e["plant"], e["quantity"])
         if key in ref.plants:
             ref.fault(f"plant entry {key} appears twice")
         ref.plants[key] = e
+        over = e["distance_over"]
+        if over not in DISTANCE_OVER:
+            ref.fault(f"{where}: distance_over {over!r} is not one of {list(DISTANCE_OVER)}")
+            continue
+        if not is_real(e["scale"]) or e["scale"] < 0.0:
+            ref.fault(f"{where}: scale is not a real >= 0")
+            continue
+        zero_scale = bits(e["scale"]) == 0
+        route2 = str(e["quantity"]).startswith("route2/")
+        if over == "no stepped entry":
+            if any(e[k] is not None for k in ("time_s", "honest", "planted")):
+                ref.fault(f"{where}: a no-stepped-entry quantity with a non-null time_s, honest or planted")
+            rd = e["relative_distance"]
+            if not ((is_real(rd) and bits(rd) == 0) or (rd is None and zero_scale)):
+                ref.fault(f"{where}: a no-stepped-entry quantity whose relative_distance is not 0.0")
+            if route2 and e.get("grid_error") is not None:
+                ref.fault(f"{where}: a no-stepped-entry route-2 quantity with a non-null grid_error")
+        else:
+            if not all(is_real(e[k]) for k in ("time_s", "honest", "planted")):
+                ref.fault(f"{where}: time_s, honest and planted are not reals")
+            rd = e["relative_distance"]
+            if rd is None:
+                if not zero_scale:
+                    ref.fault(f"{where}: a null relative_distance with a scale other than 0.0 (amendment 1, "
+                              f"item 8)")
+            elif not is_real(rd):
+                ref.fault(f"{where}: relative_distance is not a real")
+            if route2 and not is_real(e.get("grid_error")):
+                ref.fault(f"{where}: no real grid_error (reading 1, item 2)")
+        # distance_over against the classes
+        if e["plant"] in plantdefs.PLANTS and plantdefs.PLANTS[e["plant"]]["family"] == fam.name:
+            every = _every_output(fam, e["plant"])
+            stepped = _has_stepped(fam, e["plant"], e["quantity"])
+            if e["quantity"] in every:
+                if over != "every output":
+                    ref.fault(f"{where}: distance_over {over!r}, not every output (amendment 1, item 8)")
+            elif over == "every output" and e["plant"] not in ("Pd1", "Pa2"):
+                ref.fault(f"{where}: distance_over every output, where its distance is over stepped entries")
+            elif stepped is not None and over != "every output":
+                want = "stepped entries" if stepped else "no stepped entry"
+                if over != want:
+                    ref.fault(f"{where}: distance_over {over!r}, but SPEC.md section 8 gives it {want}")
     for plant in plantdefs.SIZED:
         if plantdefs.PLANTS[plant]["family"] != fam.name:
             continue
@@ -496,8 +573,10 @@ def _read_plants(ref, fam, plants):
 
 
 def planted_distance(ref, plant, quantity):
-    """|planted - honest| of a (plant, quantity) entry, or None where the file has none."""
+    """|planted - honest| of a (plant, quantity) entry, over its stepped entries for a C2-named quantity
+    (amendment 1, item 8); None where the file has none, or where the quantity has no stepped entry, which
+    sizes nothing and catches nothing."""
     e = ref.plants.get((plant, quantity))
-    if e is None:
+    if e is None or e.get("distance_over") == "no stepped entry" or e.get("planted") is None:
         return None
     return abs(e["planted"] - e["honest"])

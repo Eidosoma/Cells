@@ -24,9 +24,9 @@ from evaluate import (FIRST_KEYS, PARTS, RETRY_KEYS, evaluate_judged, evaluate_s
                       main_judged)
 from model import ZERO_RATE_RUN, Family  # noqa: E402
 from reference import read_reference  # noqa: E402
-from rulings import RULINGS, TO_CONFIRM, ruling  # noqa: E402
+from rulings import RULINGS  # noqa: E402
 from strictjson import load_path  # noqa: E402
-from table import NoteStop, pre_tag_note, read_table_folder, sample_hashes  # noqa: E402
+from table import NoteStop, pre_tag_note, read_table_folder, sample_hashes, sample_notes  # noqa: E402
 
 FAMILIES = ("A", "C", "D")
 CONTROLS = {"a": "A", "c": "C", "d": "D"}
@@ -51,7 +51,7 @@ def c0_references(spec_dir, refs_dir):
             report["files"][name] = {"refused": True, "faults": [f"{os.path.basename(inp_path)} is missing"]}
             continue
         inputs, raw = load_inputs(inp_path)
-        ref = read_reference(path, fam, inputs, raw, q18=ruling("Q18"), scale_tolerance=ruling("Q6"))
+        ref = read_reference(path, fam, inputs, raw)
         report["files"][name] = {"refused": ref.refused, "faults": ref.faults[:500], "n_faults": len(ref.faults),
                                  "held": sorted(set(ref.held))[:200], "n_held": len(ref.held),
                                  "scale_departures": len(ref.scale_departures),
@@ -119,7 +119,7 @@ def evaluate_family(fam, folder, ref, consts, keys=FIRST_KEYS, only=None):
     results = {}
     main = main_judged(fam)
     judged = [n for n, r in fam.runs.items() if r["role"] == "judged"]
-    q18 = ruling("Q18")
+    q18 = True   # amendment 1, item 10
     for run in [main] + [n for n in judged if n != main]:
         if only is not None and run not in only:
             continue
@@ -176,9 +176,7 @@ def subcontrol_of(fam, run, readout):
     if (readout in (f"n_{two_row}@{cell}", hold, f"label_{two_row}@{cell}/{r_cohort['label']}")
             or readout.startswith(f"survival/{r_cohort['name']}")):
         sets.add("constant stock")
-    uncertain = False
-    if run == ZERO_RATE_RUN and sets and "zero loss" not in sets:
-        uncertain = True  # Q19: D rate0's non-R_s readouts
+    uncertain = False   # Q19 ruled (amendment 1, item 13): the lists cover D and D rate0 alike
     if not sets:
         sets = {"zero loss", "two loss routes", "constant stock"}
     return sets, uncertain
@@ -254,18 +252,34 @@ def control_verdict(fam, ctrl, runs, plant_outcomes, capped=False):
 
 
 def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
+    """The judgement of a table folder (or, with `invented`, the rehearsal against the invented references).
+    The sample notes are read first: a faulty one stops the judgement before any table is read, and so does a
+    missing one (amendment 1, item 5): the pre-tag note always, and the regenerated note at the registered
+    judgement, since the lead files it at the registration tag, after the rehearsal."""
     try:
-        refused_hashes = sample_hashes(spec_dir)   # read before any table (the lead's ruling on Q8)
+        refused_hashes = sample_hashes(spec_dir)   # read before any table
+        found = sample_notes(spec_dir)
     except NoteStop as exc:
         return {"verdict": "stopped", "stopped": f"the judgement stops before any table is read: {exc}"}
+    needed = [("FORMAT-SAMPLE-SHA256SUMS-<date>", False)] + ([] if invented else
+                                                               [("FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>", True)])
+    for name, regenerated in needed:
+        if not any(x[1] == regenerated for x in found):
+            return {"verdict": "stopped", "stopped": f"the judgement stops before any table is read: the note "
+                                                     f"{name} is missing from the spec folder"}
     inp_path = os.path.join(refs_dir, "invented_inputs.json") if invented else os.path.join(spec_dir, "inputs.json")
     inputs, raw = load_inputs(inp_path)
     consts_note = notes.read_constants(spec_dir)
+    fams0 = {f: Family(f, inputs) for f in FAMILIES}
+    exec_note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams0.items()})
+    exec_keys = None if exec_note.refused else {f: exec_note.keys_for(f) for f in FAMILIES}
     record = {"inputs": os.path.basename(inp_path), "constants": {"note": consts_note.path,
                                                                  "faults": consts_note.faults},
-              "families": {}, "plants": {}, "controls": {}, "open_questions": {
-                  q: v[1] for q, v in RULINGS.items() if v[0] is None}, "to_confirm": TO_CONFIRM}
-    first = read_table_folder(tables_dir, inputs, refused_hashes=refused_hashes)
+              "execution_keys": {"note": exec_note.path, "faults": exec_note.faults, "flags": exec_note.flags},
+              "families": {}, "plants": {}, "controls": {},
+              "rulings": {q: f"{v[0]} ({v[1]})" for q, v in RULINGS.items()},
+              "open_questions": {q: v[1] for q, v in RULINGS.items() if v[0] is None}}
+    first = read_table_folder(tables_dir, inputs, refused_hashes=refused_hashes, exec_keys=exec_keys)
     record["table"] = {"notes": first.notes, "file_faults": first.file_faults, "missing": sorted(first.missing),
                        "ignored": first.ignored, "unregistered": first.unregistered}
     all_results, plant_results = {}, {}
@@ -273,8 +287,7 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
         fam = Family(f, inputs)
         consts = consts_note.for_family(f, len(fam.labels))
         ref_name = f"reference_invented_{f}.json" if invented else f"reference_{f}.json"
-        ref = read_reference(os.path.join(refs_dir, ref_name), f, inputs, raw, q18=ruling("Q18"),
-                             scale_tolerance=ruling("Q6"))
+        ref = read_reference(os.path.join(refs_dir, ref_name), f, inputs, raw)
         fam_rec = {"reference": {"refused": ref.refused, "faults": ref.faults[:50], "n_held": len(ref.held)},
                    "constants": {k: v for k, v in consts.items()}}
         if ref.refused:
@@ -287,7 +300,7 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
         if redo and retry_dir:
             expect = {f: sorted({x for n in redo for x in support_of(fam, n)})}
             retry = read_table_folder(retry_dir, inputs, families=(f,), retry=True, expected_runs=expect,
-                                      refused_hashes=refused_hashes)
+                                      refused_hashes=refused_hashes, exec_keys=exec_keys)
             rres = evaluate_family(fam, retry, ref, consts, keys=RETRY_KEYS, only=set(expect[f]))
             for n, rr in rres.items():
                 results[n] = merge_retry(results[n], rr)
@@ -302,7 +315,7 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
         for p, d in plantdefs.PLANTS.items():
             if d["family"] != f:
                 continue
-            pr = plant_scoring.score(p, fam, first, ref, consts, first_results, q18=ruling("Q18"))
+            pr = plant_scoring.score(p, fam, first, ref, consts, first_results)
             plant_results[p] = pr
             record["plants"][p] = pr.summary()
         record["families"][f] = fam_rec
@@ -314,7 +327,10 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
         fam = Family(f, inputs)
         po = {p: plant_results[p].outcome for p, d in plantdefs.PLANTS.items() if d["family"] == f}
         record["controls"][ctrl] = control_verdict(fam, ctrl, all_results[f], po, f in first.capped_families)
-    record["verdict"] = aggregate([record["controls"][c]["verdict"] for c in CONTROLS], consts_note.refused)
+    # A missing or refused constants note, or no usable EXECUTION-KEYS note, leaves FR-38 v3 at best
+    # inconclusive (CRITERIA.md section 7; amendment 1, item 1)
+    record["verdict"] = aggregate([record["controls"][c]["verdict"] for c in CONTROLS],
+                                  consts_note.refused or exec_note.refused)
     return record
 
 

@@ -20,7 +20,8 @@ from strictjson import StrictJSONError, is_int, is_number, is_real, load_bytes
 TABLE_KIND = "cells.fr38_v3.engine_table@1"
 UNITS = {"amount": "fmol", "energy": "pJ", "time": "s", "volume": "pL"}
 ENTRY_KEYS = ["status", "run", "role", "step_s", "steps", "t", "series", "events", "inputs", "definition",
-              "energy_check", "checks", "restart", "host_patch", "refusal", "source", "record", "record_sha256"]
+              "execution", "energy_check", "checks", "restart", "host_patch", "refusal", "source", "record",
+              "record_sha256"]  # execution: amendment 1, item 1
 SOURCE_KEYS = {"engine_revision": str, "checkout_dirty": bool, "snapshot": str, "snapshot_patch_sha256": str,
                "python": str, "numpy": str, "scipy": str, "jax": str, "blas_threads": int, "machine": str}
 REFUSAL_KINDS = ("domain", "definition", "check", "harness")
@@ -85,9 +86,9 @@ def echo_block(fam, run):
     return e
 
 
-def expected_echo(fam, run, part=None):
-    """TABLE.md section 3.1's echo for a run (and part). Returns (echo, held): `held` lists the paths whose
-    comparison waits on an open question."""
+def expected_echo(fam, run, part=None, step=None):
+    """TABLE.md section 3.1's echo for a run (and part), with `step_s` at `inputs.grid.step_s` and Pa1's
+    `labels.schedules` as {source: the change's schedule list} (amendment 1, item 13). Returns (echo, [])."""
     r = fam.runs[run]
     held = []
     honest = run
@@ -100,6 +101,8 @@ def expected_echo(fam, run, part=None):
         del e["windows"]
     if hr["role"] == "restart" and part == "part 1":
         e["grid"]["horizon_s"] = fam.block["restart"]["checkpoint_s"]
+    if step is not None:
+        e["grid"]["step_s"] = step
     if r["role"] == "plant" and r["plant_kind"] == "world data":
         ch = r["change"]
         done = False
@@ -111,7 +114,7 @@ def expected_echo(fam, run, part=None):
         if "declared" in ch and "producers" in ch:
             e["labels"]["declared"] = copy.deepcopy(ch["declared"])
             e["labels"]["producers"] = copy.deepcopy(ch["producers"])
-            held.append(("labels", "schedules"))  # Q4: the shape of <its schedule>
+            e["labels"]["schedules"] = {ch["source_entry"]["source"]: copy.deepcopy(ch["schedule"])}
             done = True
         if not done:
             raise ValueError(f"{run}: a world-data change the judge cannot read")
@@ -134,7 +137,8 @@ def compare_echo(expected, actual, structure_only=False):
                     walk(x[k], y[k], path + (k,))
             for k in y:
                 if k not in x:
-                    held.append(("Q10", f"inputs/{'/'.join(path + (k,))}: a key outside the echo"))
+                    faults.append(f"inputs/{'/'.join(path + (k,))}: a key outside the echo (with exactly "
+                                  f"these keys, amendment 1, item 6)")
             return
         if isinstance(x, list):
             if not isinstance(y, list):
@@ -283,7 +287,8 @@ class Entry:
         self.t = None
         self.series = {}
         self.hash_refused = False
-        self.departing = False   # an honest run's energy_check departs (its branch is Q11)
+        self.departing = []      # an honest run's departing execution: energy_check or execution (amendment 1)
+        self.plant_departs = []  # a plant's execution departing: a definition beyond its change (unscorable)
 
     @property
     def c0_refused(self):
@@ -314,8 +319,44 @@ def entry_grid(fam, run, key, retry=False):
     return list(fam.times), float(key)
 
 
-def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=None):
-    """C0 on one entry (RULES.md section 7.2). Returns an Entry."""
+def compare_execution(filed, actual):
+    """Amendment 1, item 1: an entry's `execution` against its family's filed keys, leaf for leaf: integers,
+    strings and booleans exactly, other numbers bit for bit, every key both ways. Returns the departing paths."""
+    out = []
+
+    def walk(x, y, path):
+        if isinstance(x, dict):
+            if not isinstance(y, dict):
+                out.append(path or "<top>")
+                return
+            for k in sorted(set(x) | set(y)):
+                if k not in x or k not in y:
+                    out.append(f"{path}/{k}")
+                else:
+                    walk(x[k], y[k], f"{path}/{k}")
+            return
+        if isinstance(x, list):
+            if not isinstance(y, list) or len(x) != len(y):
+                out.append(path or "<top>")
+                return
+            for i, (a, b) in enumerate(zip(x, y)):
+                walk(a, b, f"{path}[{i}]")
+            return
+        if type(x) is not type(y):
+            out.append(path or "<top>")
+        elif isinstance(x, float):
+            if bits(x) != bits(y):
+                out.append(path or "<top>")
+        elif x != y:
+            out.append(path or "<top>")
+
+    walk(filed, actual, "")
+    return out
+
+
+def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=None, exec_keys=None):
+    """C0 on one entry (RULES.md section 7.2). `exec_keys` is the family's filed execution keys (amendment 1,
+    item 1), or None where no note is filed. Returns an Entry."""
     ent = Entry(fam.name, run, key, raw)
     f = ent.faults
     if not isinstance(raw, dict):
@@ -362,8 +403,8 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 f.append("refusal message is not a string")
             if ref["time_s"] is not None and not is_real(ref["time_s"]):
                 f.append("refusal time_s is not a JSON real or null")
-            if ref["time_s"] is None and (raw["t"] != [] or raw["series"] != {}):
-                f.append("a refusal at parse with rows")
+        if raw["t"] != [] or raw["series"] != {}:
+            f.append("a refused entry with rows: a refused run has none (amendment 1, item 9)")
     # t
     t = raw["t"]
     if not isinstance(t, list) or not all(is_real(x) for x in t):
@@ -372,8 +413,6 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
         if status == "completed":
             if len(t) != len(grid) or any(bits(a) != bits(b) for a, b in zip(t, grid)):
                 f.append("t is not the run's output grid (a missing or moved output)")
-        elif len(t) > len(grid) or any(bits(a) != bits(b) for a, b in zip(t, grid)):
-            f.append("a refused entry's t is not a prefix of the run's grid")
     ent.t = t if isinstance(t, list) else []
     # series
     series = raw["series"]
@@ -428,10 +467,8 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 f.append("an event without {kind, time_s, slot, template, generation}")
             elif not is_real(x["time_s"]):
                 f.append("an event's time_s is not a JSON real")
-            elif not is_number(x["generation"]) or type(x["generation"]) is bool:
-                f.append("an event's generation is not a number")
             elif not is_int(x["generation"]):
-                ent.held.append(("Q10", "events[].generation is a JSON real: whether the rule covers it"))
+                f.append("an event's generation is not a JSON integer (amendment 1, item 6)")
         if not structure_only and r is not None:
             want = fam.block["replacements"]
             if len(ev) != len(want):
@@ -458,9 +495,9 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
             ent.flags.append("a plant run with an energy check")
         elif want is not None:
             if ec is None or ec["id"] != want["id"] or not is_real(ec["cap"]) or bits(ec["cap"]) != bits(want["cap"]):
-                ent.held.append(("Q11", "energy_check departs on an honest run: a C0 refusal or a "
-                                        "departing execution"))
-                ent.departing = True
+                ent.departing.append("energy_check departs from CRITERIA.md section 1's")
+    if isinstance(ec, dict) and "cap" in ec and not is_real(ec["cap"]):
+        f.append("energy_check cap is not a JSON real")
     # restart
     rs = raw["restart"]
     part2 = key == "part 2"
@@ -494,28 +531,28 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
     if not isinstance(inp, dict):
         f.append("inputs is not an object")
     elif r is not None and not structure_only:
-        exp, held_paths = expected_echo(fam, run, key if key in PARTS else None)
-        inp2 = copy.deepcopy(inp)
-        found = []
-        if "step_s" in inp2:
-            found.append(("inputs/step_s", inp2.pop("step_s")))
-        if isinstance(inp2.get("grid"), dict) and "step_s" in inp2["grid"]:
-            found.append(("inputs/grid/step_s", inp2["grid"].pop("step_s")))
-        ent.held.append(("Q3", f"step_s in the echo found at {[p for p, _ in found] or 'neither place'}"))
-        for p, v in found:
-            if not is_number(v) or (not structure_only and step is not None and v != step):
-                f.append(f"{p} {v!r} is not the run's step")
-        for path in held_paths:
-            node_e, node_a = exp, inp2
-            for k in path[:-1]:
-                node_e = node_e.get(k, {}) if isinstance(node_e, dict) else {}
-                node_a = node_a.get(k, {}) if isinstance(node_a, dict) else {}
-            if isinstance(node_a, dict):
-                node_a.pop(path[-1], None)
-            ent.held.append(("Q4", f"inputs/{'/'.join(path)}: its shape"))
-        faults, held = compare_echo(exp, inp2, structure_only)
+        exp, _ = expected_echo(fam, run, key if key in PARTS else None, step)
+        faults, _ = compare_echo(exp, inp, structure_only)
         f += faults
-        ent.held += held
+    # execution (amendment 1, item 1): an object, null only at a refusal at parse; the type rule stays outside it
+    ex = raw["execution"]
+    at_parse = status == "refused" and isinstance(ref, dict) and ref.get("time_s") is None
+    if at_parse:
+        if ex is not None:
+            f.append("execution is not null at a refusal at parse")
+    elif not isinstance(ex, dict):
+        f.append("execution is not an object")
+    elif r is not None and not structure_only:
+        if exec_keys is None:
+            ent.flags.append("no EXECUTION-KEYS note: execution is not compared")
+        else:
+            dep = compare_execution(exec_keys, ex)
+            if dep:
+                what = f"execution departs from the family's filed keys at {dep[:5]}"
+                if r["role"] == "plant":
+                    ent.plant_departs.append(what)
+                else:
+                    ent.departing.append(what)
     return ent
 
 
@@ -536,9 +573,10 @@ class TableFolder:
 
 
 def read_table_folder(folder, inputs, families=("A", "C", "D"), retry=False, expected_runs=None,
-                      refused_hashes=(), structure_only=False):
+                      refused_hashes=(), structure_only=False, exec_keys=None):
     """Read a table folder and run C0 on every entry. `expected_runs` (retry only) maps a family to the runs
-    the retry re-makes; `refused_hashes` are the format sample's hashes, refused in judgement."""
+    the retry re-makes; `refused_hashes` are the format sample's hashes, refused in judgement; `exec_keys`
+    maps a family to its filed execution keys (amendment 1, item 1), None where no note is filed."""
     out = TableFolder(folder, retry)
     sums, notes = read_sums(folder) if not structure_only else ({}, [])
     out.notes += notes
@@ -609,7 +647,8 @@ def read_table_folder(folder, inputs, families=("A", "C", "D"), retry=False, exp
                         ent = Entry(name, run, key, raw_entry)
                         ent.faults.append(f"key {key!r} is not one of the run's registered keys")
                     else:
-                        ent = check_entry(fam, run, key, raw_entry, retry=retry)
+                        ent = check_entry(fam, run, key, raw_entry, retry=retry,
+                                          exec_keys=(exec_keys or {}).get(name))
                 ent.hash_refused = hash_refused
                 out.entries[(run, key)] = ent
         listed = set()

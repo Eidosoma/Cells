@@ -90,7 +90,7 @@ def identities(fam, run, series, t, steps, consts, labelled=True, published=None
 
     def held(name):
         r = Result(name)
-        r.held = "Q16: the entry has no row at t = 0"
+        r.held = "the rows hold no t = 0: not formed"
         out.append(r)
 
     # The hold, per release
