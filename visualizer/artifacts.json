@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-tumour-paper",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-replay",
+          "viewer_revision": "5357a13001e81b501b371a8d8005261905c405b3",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-paper",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-paper/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-paper/release.json",
+          "note": "The tumour experiment card and replay show the full title of the bioRxiv preprint with its DOI link. All 47 targeted tests passed. Desktop and phone browser checks verified that the citation is visible and clickable and that the card opens the replay."
+        },
+        {
           "id": "v60-tumour-replay",
           "date": "2026-11-29",
           "previous": "v60-engine-laws",
