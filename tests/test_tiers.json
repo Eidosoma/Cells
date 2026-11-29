@@ -433,7 +433,8 @@
   "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json",
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
-  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json"
+  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json",
+  "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3707,6 +3708,13 @@
    "root": "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60-tree",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T16:45:14+00:00"
+  },
+  {
+   "git_revision": "fa540b73f33ec69f01e2f309cd4d27d9d365248b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T17:45:37+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6242,14 +6250,6 @@
     "counts": {
      "passed": 2
     }
-   },
-   {
-    "file": "tests/unit/test_xenopus_xc0_references.py",
-    "seconds": 6.03,
-    "exit_code": 0,
-    "counts": {
-     "passed": 5
-    }
    }
   ],
   "2": [
@@ -7857,6 +7857,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_xenopus_xc0_references.py",
+    "seconds": 26.08,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
     }
    }
   ],
