@@ -14,6 +14,7 @@ default to the repository's: the spec folder, references/out/, and the strings n
 import argparse
 import json
 import os
+import re
 import sys
 
 from . import jsonio
@@ -63,6 +64,25 @@ def load_references(refs_dir, inputs, inv_inputs, rehearsal):
     return reg, refs, order, inv is None or not inv.ok
 
 
+_NAME_PATTERNS = (
+    re.compile(r"^(\S+) (\S+) t="), re.compile(r"cases\[([^\]]+)\]"), re.compile(r"worlds\[([^\]]+)\]"),
+    re.compile(r"register\[([^\]]+)\]"), re.compile(r"plant row (P\d+) (\S+) (\S+)"),
+    re.compile(r"lacks the plant row (P\d+) (\S+)"), re.compile(r"plants_reported (?:lacks )?(P\d+)"),
+    re.compile(r"planted_series (?:lacks )?(P\d+) ([^|\s]+)"), re.compile(r"check (\d+(?: [A-Za-z][\w-]*)?)"),
+    re.compile(r"constant (\w+)"), re.compile(r"lacks (?:top-level )?(\w+)$"),
+)
+
+
+def _names(detail):
+    """The names a refusal's detail carries (worlds, series, plants, checks, keys), never a number of a value."""
+    out = []
+    for pat in _NAME_PATTERNS:
+        m = pat.search(detail)
+        if m:
+            out.extend(g.rstrip(":") for g in m.groups() if g)
+    return out
+
+
 def cmd_c0(args):
     spec, refs_dir, inputs, inv_inputs, _ = _paths(args)
     _, _, order, _ = load_references(refs_dir, inputs, inv_inputs, args.rehearsal)
@@ -74,9 +94,19 @@ def cmd_c0(args):
             if args.detail:
                 for code, det in ref.refusals:
                     print("    %s: %s" % (code, det))
+            elif args.codes:
+                # Names and rules only, never a value: each refusal code, its count and the names it touches.
+                by = {}
+                for code, det in ref.refusals:
+                    by.setdefault(code, set()).update(_names(det))
+                for code in sorted(by):
+                    n = sum(1 for c, _ in ref.refusals if c == code)
+                    print("    %s: %d%s" % (code, n, (" (" + ", ".join(sorted(by[code])) + ")") if by[code] else ""))
         if args.detail:
             for f in ref.flags:
                 print("    flag: %s" % f)
+        elif args.codes and ref.flags:
+            print("    flags: %d" % len(ref.flags))
     return rc
 
 
@@ -158,6 +188,7 @@ def main(argv=None):
         q.add_argument("--rehearsal", action="store_true")
         if name == "c0":
             q.add_argument("--detail", action="store_true")
+            q.add_argument("--codes", action="store_true", help="each refusal's rule and names, no value")
         else:
             q.add_argument("--tables", required=True)
             q.add_argument("--out", required=True)
