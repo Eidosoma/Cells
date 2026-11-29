@@ -1,9 +1,10 @@
-"""D327's probe for FR-39 Phase B, landing 1: what newly parses, and what each such combination's
-check is (host only: parses, nothing is run).
+"""D327's probe for FR-39 Phase B, landings 1 and 2: what newly parses, and what each such
+combination's check is (host only: parses, nothing is run).
 
 It enumerates the representation (exact events, cells.assembly_representation.rate_equations@1)
 × the lumen token (`declared`, `osmotic`, `permeating`) × the mechanics declared (none, the
-permeating lumen with its area elasticity, either alone) × the pieces beside them (PLAN §7): the
+permeating lumen with its area elasticity, either alone, and landing 2's three, the pore's episode
+after them) × the pieces beside them (PLAN §7): the
 pore law and a hold, a population, a shear, a serial transfer, a size division, FR-47's washes
 and its shell (where E2 lives), FR-56's thermal rows, FR-60's schedule kind and the event-level
 readouts, alone and in the pairs that the landing's rows cover. Each definition is parsed by the
@@ -34,8 +35,9 @@ Q, R0 = 0.683e-18, 1e-7
 U = "fr39 D327 probe"
 PERMEATING_LUMEN = "cells.assembly_mechanics.permeating_lumen@1"
 AREA_ELASTICITY = "cells.assembly_mechanics.area_elasticity@1"
+PORE_EPISODE = "cells.assembly_mechanics.pore_episode@1"  # landing 2
 LUMENS = ("declared", "osmotic", "permeating")
-MECHANICS = ("none", "both", "elasticity alone", "lumen alone")
+MECHANICS = ("none", "both", "elasticity alone", "lumen alone", "with the episode")
 REPRESENTATIONS = ("exact", "rate_equations")
 SINGLE = ("none", "hazard", "hold", "population", "shear", "transfer", "size division",
           "replacement", "withdrawal", "shell", "thermal rows", "potential change", "trace",
@@ -69,6 +71,20 @@ CHECKS = {
     "membrane step": COMPOSED,
     "regular mixing": COMPOSED,
     "rate factor": COMPOSED,
+}
+# Landing 2's checks for each combination expected to newly parse with the episode law: (d) ×
+# permeating × the three mechanics laws, with these pieces (it needs the pore law).
+EPISODE = ("pore_episode: R1's episode against the independent solve from the engine's "
+           "recorded opening (r, V and counts at the engine's rows, the reseal, the peak, the "
+           "largest Re and r/R, the books by channel, F6's closed form and q_reseal's definition; "
+           "planted C, dr and rho), a planted burst, a planted Re bound, the turn-back world, and "
+           "the world's own check (planted: the printed convective heat)")  # fmt: skip
+EPISODE_CHECKS = {
+    "hazard": EPISODE,
+    "hazard + population": "pore_episode: two slots, each opening at its own draw, each its own "
+    "episode, every book closed",
+    "hazard + shear": "pore_episode: R1's episode with a shear while its pore is open, refused "
+    "(refused_open_pore)",
 }
 
 
@@ -122,8 +138,14 @@ def mechanics(w, which):
              "hydraulic_permeability_m_per_Pa_s": {"value": 2.551e-13, "provenance": U},
              "founder_reduced_volume": {"value": 1.0, "provenance": U}}  # fmt: skip
     elastic = {"law": AREA_ELASTICITY, "area_modulus_N_per_m": {"value": 0.14, "provenance": U}}
+    episode = {"law": PORE_EPISODE, **{name: {"value": value, "provenance": U} for name, value in (
+        ("aqueous_friction_C", 8.085), ("solvent_viscosity_Pa_s", 1.069e-3),
+        ("membrane_thickness_m", 3e-9), ("reseal_radius_m", 5e-9),
+        ("liquid_density_kg_per_m3", 1024.0), ("reynolds_max", 1.0))},
+        "diffusivity_m2_per_s": {"S": {"value": 5.04e-10, "provenance": U}}}  # fmt: skip
     laws = {"none": [], "both": [lumen, elastic], "elasticity alone": [elastic],
-            "lumen alone": [lumen]}[which]  # fmt: skip
+            "lumen alone": [lumen],
+            "with the episode": [lumen, elastic, episode]}[which]  # fmt: skip
     if laws:
         w["mechanics"] = laws
 
@@ -291,8 +313,9 @@ def compare(base_path, head_path, out):
         b, h = base[name], head[name]
         if h["parsed"] and not b["parsed"]:
             representation, lumen, which, pieces = (s.strip() for s in name.split("|"))
-            check = CHECKS.get(pieces) if (representation, lumen, which) == (
-                "rate_equations", "permeating", "both") else None  # fmt: skip
+            table = {"both": CHECKS, "with the episode": EPISODE_CHECKS}.get(which, {})
+            check = table.get(pieces) if (representation, lumen) == (
+                "rate_equations", "permeating") else None  # fmt: skip
             newly.append({"combination": name, "check": check})
             if check is None:
                 unchecked.append(name)

@@ -121,6 +121,97 @@ bilayer geometry declares `lumen_volume: permeating` and its `mechanics`, a list
   rtol: D309's bound is what guards it, and a world that would need more margin is refused by it,
   naming its cause (`largest_clock_error_fraction` records the margin used).
 
+## The pore's episode (FR-39 Phase B, landing 2)
+
+docs/VESICLE_PORES_PHASE_B_LAWS.md §5.3 and §6-§10 with its amendments 1-3 (tags
+`fr39-phase-b-laws-amendment-{1,2,3}-2026-11-29`). A permeating pore world may add a third
+mechanics law, after the other two:
+
+```json
+{"law": "cells.assembly_mechanics.pore_episode@1",
+ "aqueous_friction_C": {"value": 8.085, "provenance": "..."},
+ "solvent_viscosity_Pa_s": {"value": 1.069e-3, "provenance": "..."},
+ "membrane_thickness_m": {"value": 3e-9, "provenance": "..."},
+ "reseal_radius_m": {"value": 5e-9, "provenance": "..."},
+ "liquid_density_kg_per_m3": {"value": 1024.0, "provenance": "..."},
+ "reynolds_max": {"value": 1.0, "provenance": "..."},
+ "diffusivity_m2_per_s": {"S": {"value": 5.04e-10, "provenance": "..."}, "...": "..."}}
+```
+
+- **What it needs** (refused by name otherwise): the pore law (its Γ and η_m(T) are the episode's
+  line tension and membrane friction), every lumen place finite with its species' bath place held
+  at c_out > 0, one D_s for each lumen species and none other, every value positive, and r_min
+  below each founder's R/2. c_ext ≥ Σ_s c_s,out follows from §0.2c rule 6.
+- **The state.** Each slot adds an episode block (`rate_equations.EPISODE`): r/r_min, the pore's
+  radius over the reseal radius (0 while closed; controlled at absolute tolerance rtol, so r at
+  rtol·r_min, amendment 2's scale), then the slot's quadratures, cumulative and out of step control:
+  ρ0·∫Q, ρ0·∫J_w, the heat of the water, the friction, the convection and the diffusion, and each
+  lumen place's leaked count by convection, then by diffusion. Whether a slot's pore is open is a
+  flag of the compiled step, as `alive` is.
+- **While a pore is open:** A_proj = 4πR² − πr², with α, σ, the water and the potentials read there;
+  F_cont adds the edge 2πrΓ/k_BT; (2η_m + Cη_s·r)·dr/dt = σr − Γ; dV/dt = J_w − Q, Q =
+  r³·(2σ/R)/(3η_s); each lumen species leaves by Q·c_in and G_D(r)·D_s·(c_in − c_out) to its held
+  bath place, with that place's reservoir work, −μ_bath per molecule; the friction's, convection's
+  (amendment 2's general form, its c_ext − Σ c_out term included) and diffusion's heats join Q.
+  H is frozen at E_k exactly, and the step control's error estimate of an open pore's clock is not
+  read.
+- **The crossings,** besides landing 1's: `opening` (H − E_k of a closed vesicle, upward), the event
+  that starts the episode in place of the rupture; `reseal` (r/r_min − 1, downward, searched only
+  after the pore has been above r_min: armed by the upward crossing, or at the start if r_0 ≥
+  r_min); `turnback` (r/r_0 − 1, downward, before arming: `outside_domain`); `terminal` (r/(R/2) −
+  1, upward: the burst); `reynolds` (Re/Re_max − 1, upward: `outside_domain`). Openings and reseals
+  restart the integration with a fresh first step. Ties among the events (opening, reseal, burst,
+  σ_max, rupture) and an event at a stop are refused.
+- **The extrema** (G20): the radius's maximum (σr/Γ − 1, the sign of dr/dt), the largest Re and the
+  largest r/R (their time derivatives along the flow, `slopes`), each located as the root from + to
+  − on the dense output by the crossing method (the 10 samples, the Illinois method, one re-step
+  for the state there); none stops or restarts the integration. An extremum at an episode's start
+  or end is recorded there.
+- **The bookings,** each at its own event: at the opening q_open = −ΔF_open = ln(A_ref·n_s) −
+  σ_β/σ_open and q_settle = −(F_cont(r_0) − [F_cont(closed) + ΔF_open]), in its exact local form
+  πσ(r_0 − r_c)²/k_BT − ln(A_ref·n_s) − Kπ²r_0⁴/(2A_ref·k_BT) (F_cont is about 4 × 10¹¹ k_BT in
+  R1, so a difference of it would round far above F6's 64 ε band); at the reseal q_reseal =
+  −(F_cont(closed) − F_cont(r)) at the engine's own located r, its elastic part in the local form
+  ½Kπr²(α_closed + α_r)/k_BT; a burst or a σ_max lysis releases the vesicle from its state, open
+  or closed. The closure checks every booking against F_cont at every row.
+- **A σ_max lysis while a pore is open** releases the vesicle from its open state, its edge
+  included: the builder's reading, accepted by the lead (29 November 2026), of a case the sheet's
+  §A1.7 does not cover ("the closed state for a σ_max lysis" is the case where the pore is closed).
+- **The draws.** At each reseal the counter c ← c + 1, E_c+1 = −ln u(7, key, c + 1) and H ← 0.
+- **Event rows** (amendment 3): `opening` (the state after the start, its bookings in), `peak` (the
+  re-stepped state at the radius's maximum), `reseal`, and the episode's other end (`lysis` for a
+  burst or a σ_max lysis, `outside_domain`), each at its own time.
+- **The records.** `statistics.pores.episodes` holds one entry per episode: its `slot`, `key`,
+  `counter` and `threshold_E`; `opening` (`time_s`, `clock_H` at the located crossing,
+  `sigma_N_per_m`, `rate_per_s`, `area_m2` (A_ref), `log_site_density_per_m2` (ln n_s),
+  `critical_radius_m`, `start_radius_m`, `opening_heat_kT`, `settle_heat_kT`, `delta_F_kT`,
+  `volume_m3` and `counts`, every place's at full precision); `peak_radius_m` and `peak_time_s`,
+  `largest_reynolds` and `largest_r_over_R` with their times, and `extrema` (each located one);
+  `end` (`time_s`, `fate` of `resealed`, `ruptured`, `threshold`, `outside_domain`, `open at
+  horizon` or the run's own stop, `radius_m`, `volume_m3`, `counts`); `duration_s`,
+  `water_in_m3` and `pore_out_m3` over the episode; `leaked`, by lumen place, `convective`,
+  `diffusive`, `count_change` and `other` (the change less both channels: any other law's part,
+  0 to rounding in R1); `heat_kT` by channel (water, friction, convection, diffusion); and
+  `reseal_heat_kT`. The events list adds each `opening` (as its record's) and each `reseal`
+  (`radius_m`, `reseal_heat_kT`, `next_threshold_E`, `volume_m3`, `counts`); a lysis adds its
+  `counter` and whether its pore was `open`. `statistics.pores.vesicles` holds one entry per
+  threshold drawn, (key, counter) in draw order, with its fate (`opened`, `lysed` while pending,
+  `split`, `alive` pending at the end, the horizon's included).
+- **The books.** The volume book adds ∫Q: Σ V(t) + V released + ∫Q − Σ V(0) = ∫J_w at every row;
+  the dissipation's margin adds each open pore's three channels.
+- **The world's own check** adds `episode`: at drawn open states about the founder, the radius law
+  against −k_BT ∂F_cont/∂r, and the three channels' heats against the pore's flows' release of
+  F_cont (Σ_s (μ_s − μ_bath,s)·J_s + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt) by differentiation, each to
+  1e-9 of its terms' scale, and each channel ≥ 0.
+- **Rows** in an episode world add `pore_radius_m` [K] (NaN while closed) and `pore_counter` [K],
+  and, cumulative over the slots, `pore_out_m3`, `friction_heat_kT`, `convection_heat_kT`,
+  `diffusion_heat_kT` (inside `heat_kT` and `continuous_heat_kT`), `leaked_convective` and
+  `leaked_diffusive` [by lumen place]. `pore_clock_H` holds E_k while a slot's pore is open.
+- **A shear on a vesicle whose pore is open** is refused, outcome `refused_open_pore`.
+- **The cost.** At rtol 1e-13, where R1's pore clock needs the representation's floor before an
+  opening (landing 1's margin, above), an episode takes about 5·10⁴ steps (the escape near r_c,
+  the growth, the closure and its fast end, each resolved at that rtol); at 1e-8 about 1.6·10³.
+
 ## run.json (`cells.rate_equations_run@1`)
 
 | Key | Contents |

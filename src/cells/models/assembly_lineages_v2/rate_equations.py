@@ -135,9 +135,25 @@ cells.assembly_mechanics.area_elasticity@1, in this representation only).
   leaves no finer rtol: D309's bound guards it, and refuses, naming its cause, any world that
   would need more margin; `largest_clock_error_fraction` records the margin used.
 
+**FR-39 Phase B, landing 2: the pore's episode** (cells.assembly_mechanics.pore_episode@1, the
+sheet's §5.3 and §6-§10 with amendments 1-3; validation/assembly_lineages_v2/
+FORMAT_RATE_EQUATIONS.md).
+- **The state:** each slot's episode block (EPISODE): r/r_min, controlled at rtol, and its books;
+  whether a pore is open is a flag of the compiled step, as `alive` is. Every other world's
+  programs are unchanged (static dispatch).
+- **The flow while open:** A_proj less πr², the edge in F_cont, the radius law, the leak of volume
+  and of each lumen species to its held bath (with its reservoir work), and the three channels'
+  heats in Q; H frozen at E_k exactly.
+- **The events:** the opening (H = E_k, in place of the rupture), the reseal (armed by the upward
+  crossing of r_min), the turn-back before arming and Re > Re_max (`outside_domain`), the burst at
+  R/2 (the release from the open state), each at its own located crossing and row; the radius's
+  maximum, the largest Re and r/R refined on the dense output without a restart.
+- **The bookings,** exact local forms of q_settle and q_reseal at each event, checked by the
+  closure at every row; the world's own check ties the channels' heats to F_cont's gradients.
+
 **Slices:** S1 (OL1's laws), S2 (vesicles: geometry, the osmotic lumen, lysis, the shared pool,
 shear fission, serial transfer) and S3 (the pore clock and held tensions); FR-47 (the shell); FR-39
-Phase B, landing 1 (the permeating lumen).
+Phase B, landing 1 (the permeating lumen) and landing 2 (the pore's episode).
 """
 
 import functools
@@ -170,6 +186,7 @@ from cells.models.assembly_lineages_v2 import (
     model,
     permeating_lumen,
     pore_clock,
+    pore_episode,
     pore_nucleation,
     streams,
     tension_hold,
@@ -865,6 +882,34 @@ class Problem:
             self.rho0, self.c_ratio, self.lp, _, self.v0 = permeating_lumen.constants(world)
             self.modulus = area_elasticity.modulus(world)
             self.sigma_max = float(world.geometry[1]["sigma_max_N_per_m"][0])
+        # FR-39 Phase B, landing 2: the pore's episode (pore_episode.py). Its line tension and
+        # membrane friction are the pore law's; each lumen place leaks to its species' held bath
+        # place, at that place's concentration (molecules per m³; mM is mol/m³) and potential.
+        self.episodes = self.permeating and pore_episode.declared(world) is not None
+        if self.episodes:
+            data = pore_episode.declared(world)
+            _, self.gamma, e_a, eta_298 = self.pore_parameters
+            self.eta_m = pore_nucleation.eta_m(self.temperature, e_a, eta_298)
+            self.drag_c = data["aqueous_friction_C"][0]
+            self.eta_s = data["solvent_viscosity_Pa_s"][0]
+            self.h_m = data["membrane_thickness_m"][0]
+            self.r_min = data["reseal_radius_m"][0]
+            self.liquid_rho = data["liquid_density_kg_per_m3"][0]
+            self.re_max = data["reynolds_max"][0]
+            baths = {pl.species: i for i, pl in enumerate(world.places)
+                     if pl.phase == world_rules.POOL}  # fmt: skip
+            lumen_places = [i for i, pl in enumerate(world.places)
+                            if pl.phase == world_rules.LUMEN and vesicle[i]]  # fmt: skip
+            self.lumen_places = np.asarray(lumen_places, dtype=np.int64)
+            self.lumen_bath = np.asarray([baths[world.places[i].species] for i in lumen_places],
+                                         dtype=np.int64)  # fmt: skip
+            table = data[pore_episode.DIFFUSIVITY]
+            self.diffusivity = np.asarray([table[world.places[i].species][0]
+                                           for i in lumen_places])  # fmt: skip
+            self.bath_conc = np.asarray([world.places[j].held_mM * pore_episode.AVOGADRO
+                                         for j in self.lumen_bath])  # fmt: skip
+            self.bath_mu = np.asarray(self.held_mu, dtype=np.float64)[self.lumen_bath]
+            self.bath_total = self.rho0 * self.c_ratio  # N_A c_ext, molecules per m³
 
     # -- the terms and the forces
     def free_energy(self, n, xp=jnp, terms=None):
@@ -876,53 +921,61 @@ class Problem:
             total = total + self.terms[i].limit(n, self.tables, self.term_layouts[i], xp)
         return total
 
-    def potentials(self, n, x=None):
+    def potentials(self, n, x=None, r=None):
         """μ = ∇F_cont by reverse differentiation (traceable); with a permeating vesicle's volume
-        count `x` (FR-39 Phase B), of F_cont with its mechanics, at that volume."""
+        count `x` (FR-39 Phase B), of F_cont with its mechanics, at that volume (and, in an episode
+        world, its pore's radius r in m, 0 when closed)."""
         if x is not None:
-            return jax.grad(lambda m: self.total_energy(m, x))(n)
+            return jax.grad(lambda m: self.total_energy(m, x, r))(n)
         return jax.grad(lambda m: self.free_energy(m))(n)
 
-    def excess_potentials(self, n, x=None):
+    def excess_potentials(self, n, x=None, r=None):
         if x is not None:  # FR-39 Phase B: the mechanics read the counts too (N_L, and A_ref)
             return jax.grad(
                 lambda m: self.free_energy(m, terms=range(1, len(self.terms)))
-                + self.mechanics_energy(m, x)
+                + self.mechanics_energy(m, x, r=r)
             )(n)
         if len(self.terms) == 1:
             return jnp.zeros_like(n)
         return jax.grad(lambda m: self.free_energy(m, terms=range(1, len(self.terms))))(n)
 
     # -- FR-39 Phase B: one vesicle's mechanics at counts n [..., P] and volume count x [...]
-    def vesicle_shape(self, n, x, xp=jnp):
+    def vesicle_shape(self, n, x, xp=jnp, r=None):
         """(A_ref, V, R, A_proj, α): A_ref = q·W(n)/2 (the physical area first, as the lumen's
-        tension forms it), V = x/ρ0, R and A_proj the sphere's of V, α = A_proj/A_ref − 1."""
+        tension forms it), V = x/ρ0, R and A_proj the sphere's of V, α = A_proj/A_ref − 1; with a
+        pore of radius r (m; FR-39 Phase B, landing 2), A_proj = 4πR² − πr²."""
         area_ref = self.q * (n @ self.quanta) / 2.0
         volume = x / self.rho0
         radius, area_proj = area_elasticity.sphere(volume, xp)
+        if r is not None:
+            area_proj = area_proj - math.pi * r * r
         return area_ref, volume, radius, area_proj, area_elasticity.dilation(area_proj, area_ref)
 
-    def mechanics_energy(self, n, x, xp=jnp):
+    def mechanics_energy(self, n, x, xp=jnp, r=None):
         """F_lumen + F_el (k_BT) of one living vesicle (traceable): the permeating lumen's and the
-        area elasticity's parts of F_cont, which read the volume."""
-        area_ref, _, _, _, alpha = self.vesicle_shape(n, x, xp)
-        return permeating_lumen.energy(n @ self.lumen_mask, x, self.c_ratio, xp) + (
+        area elasticity's parts of F_cont, which read the volume; with a pore's radius r (landing
+        2), its edge 2πrΓ/k_BT too (0 at r = 0, a closed vesicle)."""
+        area_ref, _, _, _, alpha = self.vesicle_shape(n, x, xp, r)
+        out = permeating_lumen.energy(n @ self.lumen_mask, x, self.c_ratio, xp) + (
             area_elasticity.energy(alpha, area_ref, self.modulus, self.kT, xp)
         )
+        if r is not None:
+            out = out + pore_episode.edge_energy(r, self.gamma, self.kT)
+        return out
 
-    def total_energy(self, n, x):
+    def total_energy(self, n, x, r=None):
         """F_cont of one vesicle's whole-world state with its mechanics (no closure cost)."""
-        return self.free_energy(n) + self.mechanics_energy(n, x)
+        return self.free_energy(n) + self.mechanics_energy(n, x, r=r)
 
-    def elastic_tension(self, n, x, xp=jnp):
+    def elastic_tension(self, n, x, xp=jnp, r=None):
         """σ = K max(0, α) (N/m)."""
-        return area_elasticity.tension(self.vesicle_shape(n, x, xp)[4], self.modulus, xp)
+        return area_elasticity.tension(self.vesicle_shape(n, x, xp, r)[4], self.modulus, xp)
 
-    def water(self, n, x, xp=jnp):
+    def water(self, n, x, xp=jnp, r=None):
         """(J_w in m³/s, its heat in k_BT/s, the drive in Pa) of one vesicle: the water operator's
         flux law in its one home, at conductance A_proj·L_p, availability 1 and drive = ψ_bath −
-        ψ_lumen = Δπ − 2σ/R (permeating_lumen.py)."""
-        _, _, radius, area_proj, alpha = self.vesicle_shape(n, x, xp)
+        ψ_lumen = Δπ − 2σ/R (permeating_lumen.py); A_proj less an open pore's πr²."""
+        _, _, radius, area_proj, alpha = self.vesicle_shape(n, x, xp, r)
         sigma = area_elasticity.tension(alpha, self.modulus, xp)
         drive = permeating_lumen.drive(n @ self.lumen_mask, x, 2.0 * sigma / radius, self.rho0,
                                        self.c_ratio, self.kT)  # fmt: skip
@@ -971,11 +1024,12 @@ class Problem:
             log_a = log_a + self.factor.limit(state, lay.factor, v, jnp)
         return jnp.where(np.asarray(lay.step_active), log_a, -jnp.inf)
 
-    def flux(self, n, x=None):
+    def flux(self, n, x=None, r=None):
         """(J [R], ΔF [R]) at n: the factored form (i); at E2's steps the difference form. With a
-        permeating vesicle's volume count `x` (FR-39 Phase B), μ is F_cont's with its mechanics."""
+        permeating vesicle's volume count `x` (FR-39 Phase B), μ is F_cont's with its mechanics
+        (and an episode world's pore radius r)."""
         lay = self.layout
-        mu = self.potentials(n, x)
+        mu = self.potentials(n, x, r)
         d_f = jnp.asarray(self.nu_finite) @ mu - np.asarray(lay.step_work)
         log_a = self.log_direction(n, True)
         active = np.asarray(lay.step_active)
@@ -1017,12 +1071,54 @@ class Problem:
         margin = jnp.where(self.e2_step & level, 0.0, margin)
         return jnp.where(self.e2_step & empty, 1.0, margin)
 
-    def log_reverse(self, n, x=None):
+    def log_reverse(self, n, x=None, r=None):
         """ln (a⁻ / k_f) of each step from the products' law (ii): the law's limit on the reverse
         view, k⁻ = k_f exp(Σ ν μ°), the same factor, and exp(ν·∇F_ex) for the excess terms (with a
         permeating vesicle's `x`, the mechanics' gradient among them)."""
         log_a = self.log_direction(n, False) + np.asarray(self.layout.log_ratio)
-        return log_a + jnp.asarray(self.nu_finite) @ self.excess_potentials(n, x)
+        return log_a + jnp.asarray(self.nu_finite) @ self.excess_potentials(n, x, r)
+
+    # -- FR-39 Phase B, landing 2: one open vesicle's pore (pore_episode.py), traceable
+    def pore_margins(self, n, x, r):
+        """[3] the friction's, the convection's and the diffusion's heat over its terms'
+        magnitudes at one open vesicle: each ≥ −64 eps where the second law holds (§7.3)."""
+        _, q, _, diffusive, heats, _ = self.pore_terms(n, x, r)
+        inside = n[self.lumen_places] / (x / self.rho0)
+        outside = jnp.asarray(self.bath_conc)
+        mixing = pore_episode.mixing(inside, outside, jnp)
+        convection = jnp.abs(q) * (jnp.sum(jnp.abs(mixing)) + self.bath_total
+                                   + jnp.sum(outside)) + jnp.abs(heats[1])  # fmt: skip
+        diffusion = jnp.sum(jnp.abs(diffusive * jnp.log(inside / outside)))
+        return jnp.stack((heats[0] / (jnp.abs(heats[0]) + 1e-300),
+                          heats[1] / (convection + 1e-300), heats[2] / (diffusion + 1e-300)))
+
+    def pore_terms(self, n, x, r, xp=jnp):
+        """At whole-world counts n [..., P], volume counts x [...] and pore radii r [...] > 0 (m):
+        (dr/dt, Q in m³/s, the leak [..., S] by convection and by diffusion in molecules/s out of
+        the lumen, the friction's, convection's and diffusion's heats in k_BT/s, Re). The
+        concentrations are in molecules per m³: each lumen place's n/V, its bath's held c_out, and
+        the bath's c_ext."""
+        r, x = xp.asarray(r), xp.asarray(x)
+        _, volume, radius, _, alpha = self.vesicle_shape(n, x, xp, r)
+        sigma = area_elasticity.tension(alpha, self.modulus, xp)
+        laplace = 2.0 * sigma / radius
+        rate = pore_episode.radius_rate(sigma, r, self.gamma, self.eta_m, self.drag_c, self.eta_s)
+        q = pore_episode.leak_flow(r, laplace, self.eta_s)
+        inside = n[..., self.lumen_places] / volume[..., None]
+        outside = xp.asarray(self.bath_conc)
+        convective = q[..., None] * inside
+        diffusive = pore_episode.diffusion_flux(r[..., None], self.h_m,
+                                                xp.asarray(self.diffusivity), inside,
+                                                outside)  # fmt: skip
+        heats = (
+            pore_episode.friction_heat(sigma, r, self.gamma, self.eta_m, self.drag_c, self.eta_s,
+                                       self.kT),  # fmt: skip
+            pore_episode.convection_heat(q, laplace, inside, outside, self.bath_total, self.kT,
+                                         xp),  # fmt: skip
+            pore_episode.diffusion_heat(diffusive, inside, outside, xp),
+        )
+        return rate, q, convective, diffusive, heats, pore_episode.reynolds(
+            q, r, self.liquid_rho, self.eta_s)
 
     # -- a vesicle's derived quantities, on the host (numpy), of whole-world states [..., P]
     def footprint(self, n):
@@ -1254,6 +1350,87 @@ def _mechanics_program(problem, finite):
     return jax.jit(jax.vmap(one))
 
 
+EPISODE_RTOL = 1e-9  # the episode check's identities, of their terms' scale (FR-39 Phase B)
+
+
+def episode_check(problem, rng, states=CHECK_STATES):
+    """FR-39 Phase B, landing 2: an episode world's own check at drawn open states (n, x, r) about
+    its first founder: each finite place at the founder's count times exp(u), u uniform on
+    [−0.2, 0.2], x at a closed strain uniform on [0.002, 0.045], and r log-uniform on [r_min, R/5].
+    (1) The radius law is the gradient form, 2π(2η_m + Cη_s·r)·dr/dt = −k_BT ∂F_cont/∂r, by
+    differentiation; (2) the three channels' heats are what the pore's flows release of F_cont
+    against the baths' reservoir work, friction + convection + diffusion = Σ_s (μ_s − μ_bath,s)·J_s
+    + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt with J_s each lumen place's leak and every gradient by
+    differentiation: this ties amendment 2's general convective form, its c_ext − Σ c_out term
+    among them, to F_cont; each to EPISODE_RTOL of its terms' scale; (3) each channel's heat ≥ 0,
+    to 64 eps of its terms. Raises ConfigError if one fails."""
+    world = problem.world
+    places = len(world.places)
+    finite = np.flatnonzero(problem.finite[:places])
+    base = np.zeros(problem.P)
+    base[:places] = np.asarray(world.founder, dtype=np.float64)
+    if world.population is not None:
+        base[:places] += np.asarray(world.population["founders"][0], dtype=np.float64)
+    counts, volumes, radii = [], [], []
+    for _ in range(states):
+        n = base.copy()
+        n[finite] = base[finite] * np.exp(rng.uniform(-0.2, 0.2, finite.size))
+        alpha = rng.uniform(0.002, 0.045)
+        area_ref = problem.q * float(n @ problem.quanta) / 2.0
+        radius = math.sqrt(area_ref * (1.0 + alpha) / (4.0 * math.pi))
+        counts.append(n)
+        volumes.append(problem.rho0 * 4.0 / 3.0 * math.pi * radius**3)
+        radii.append(problem.r_min * (radius / 5.0 / problem.r_min) ** rng.uniform(0.0, 1.0))
+    out = _episode_program(problem)(jnp.asarray(np.stack(counts)), jnp.asarray(volumes),
+                                    jnp.asarray(radii))  # fmt: skip
+    friction_gap, released, heats, scale, margins = (np.asarray(a) for a in out)
+    worst = {
+        "radius_law": float(np.max(friction_gap)),
+        "heat_identity": float(np.max(np.abs(heats - released) / scale)),
+        "channel_margin": float(np.min(margins)),
+        "states": states,
+    }
+    failed = []
+    if worst["radius_law"] > EPISODE_RTOL:
+        failed.append(f"the radius law is not the gradient form (largest relative gap "
+                      f"{worst['radius_law']:.3g})")  # fmt: skip
+    if worst["heat_identity"] > EPISODE_RTOL:
+        failed.append(f"the channels' heats are not the flows' release of F_cont (largest "
+                      f"relative gap {worst['heat_identity']:.3g})")  # fmt: skip
+    if worst["channel_margin"] < -64 * EPS:
+        failed.append("a pore channel's heat is negative")
+    if failed:
+        raise ConfigError(f"{RATE_EQUATIONS}: the episode world's check fails: "
+                          f"{'; '.join(failed)}")  # fmt: skip
+    return worst
+
+
+def _episode_program(problem):
+    """episode_check's arithmetic at a batch of states (n [S, P], x [S], r [S]), compiled once
+    per call (a planted law changes a problem in place, so nothing is cached)."""
+
+    def one(n, x, r):
+        rate, q, convective, diffusive, heats, _ = problem.pore_terms(n, x, r)
+        leak = convective + diffusive
+        mu = problem.potentials(n, x, r)[problem.lumen_places]
+        f_x = jax.grad(lambda z: problem.total_energy(n, z, r))(x)
+        f_r = jax.grad(lambda z: problem.total_energy(n, x, z))(r)
+        drag = 2.0 * math.pi * pore_episode.friction(r, problem.eta_m, problem.drag_c,
+                                                     problem.eta_s)  # fmt: skip
+        friction_gap = jnp.abs(drag * rate + problem.kT * f_r) / (
+            jnp.abs(drag * rate) + jnp.abs(problem.kT * f_r))
+        terms = jnp.concatenate(((mu - problem.bath_mu) * leak,
+                                 jnp.stack((problem.rho0 * q * f_x, -f_r * rate))))
+        released = jnp.sum(terms)
+        total = heats[0] + heats[1] + heats[2]
+        scale = jnp.sum(jnp.abs(terms)) + jnp.abs(heats[0]) + jnp.abs(heats[1]) + jnp.abs(
+            heats[2])
+        margins = problem.pore_margins(n, x, r)
+        return friction_gap, released, total, scale, jnp.min(margins)
+
+    return jax.jit(jax.vmap(one))
+
+
 def _e2_program(problem):
     """E2's two directions at a batch of states [S, P] (FR-47), compiled once per call, as the
     check's own program is."""
@@ -1439,6 +1616,19 @@ class Shape:
             self.water_at = self.size + self.K
             self.size += self.K + 2
             self.safe_x = p.founder_volume(self.safe if founders else self._founder_state())
+        # FR-39 Phase B, landing 2: each slot's episode block after the water's books (EPISODE
+        # names its columns): r/r_min, the pore's radius over the reseal radius (0 while closed;
+        # controlled at rtol, so r at rtol·r_min), then the slot's quadratures, cumulative: ρ0·∫Q,
+        # ρ0·∫J_w, the heat of the water, the friction, the convection and the diffusion, and each
+        # lumen place's leaked count by convection, then by diffusion.
+        self.episodes = p.episodes
+        if self.episodes:
+            self.S = int(p.lumen_places.size)
+            self.episode_width = len(EPISODE) + 2 * self.S
+            self.episode_at = self.size
+            self.size += self.K * self.episode_width
+            self.lumen_in_block = (np.searchsorted(self.places, p.lumen_places)
+                                   if self.population else None)  # fmt: skip
 
     def _founder_state(self):
         n = np.zeros(self.problem.P)
@@ -1448,6 +1638,24 @@ class Shape:
     def volumes(self, y):
         """[K] each slot's volume count x = ρ0·V (FR-39 Phase B; 0 in an empty slot)."""
         return y[self.volume_at : self.volume_at + self.K]
+
+    def episode_block(self, y):
+        """[K, width] each slot's episode block (landing 2; EPISODE names its first columns)."""
+        width = self.episode_width
+        return y[self.episode_at : self.episode_at + self.K * width].reshape((self.K, width))
+
+    def radii(self, y):
+        """[K] each slot's pore radius r (m), 0 while closed (landing 2)."""
+        return self.episode_block(y)[:, 0] * self.problem.r_min
+
+    def atol_vector(self, atol, rtol):
+        """[size] the step control's absolute tolerances: atol (the counts') on every component
+        and, in an episode world, rtol on each slot's r/r_min, so r's is rtol·r_min: A2's scale for
+        r (the sheet's amendment 2, §A2.2)."""
+        out = np.full(self.size, float(atol))
+        if self.episodes:
+            out[self.episode_at + np.arange(self.K) * self.episode_width] = rtol
+        return out
 
     def split(self, y):
         """(pool [P], slots [K, V], supplied [P], Q, W)."""
@@ -1472,8 +1680,10 @@ class Shape:
         full = self.full(pool, slots, np)
         return [(int(k), full[k]) for k in np.flatnonzero(alive)]
 
-    def rhs(self, y, alive):
+    def rhs(self, y, alive, open_=None):
         p = self.problem
+        if self.episodes:  # FR-39 Phase B, landing 2: `open_` [K], each slot's pore open
+            return self._rhs_episode(y, alive, open_)
         if self.permeating:  # FR-39 Phase B: a static branch; every other world as before
             return self._rhs_permeating(y, alive)
         pool, slots, _, _, _ = self.split(y)
@@ -1537,6 +1747,72 @@ class Shape:
         water = jnp.stack((jnp.sum(dx), jnp.sum(water_heat)))
         return jnp.concatenate((d_pool, d_slots, supplied, books, dx, water))
 
+    def _rhs_episode(self, y, alive, open_):
+        """FR-39 Phase B, landing 2's right-hand side: the permeating lumen's at each vesicle's
+        open geometry (A_proj less πr²), with each open pore (pore_episode.py): dr/dt, the leak of
+        volume (dx/dt = ρ0(J_w − Q)) and of each lumen species to its held bath place, with that
+        place's reservoir work −μ_bath per molecule taken; the three channels' heats in Q; and
+        each slot's episode books. A closed slot's pore is read at r_min and masked to zero."""
+        p = self.problem
+        pool, slots, _, _, _ = self.split(y)
+        x = self.volumes(y)
+        on = alive & open_
+        r = jnp.where(on, self.radii(y), 0.0)
+        probe = jnp.where(on, r, p.r_min)
+        work = np.asarray(p.layout.step_work)
+        lumen, bath = jnp.asarray(p.lumen_places), jnp.asarray(p.lumen_bath)
+        if not self.population:
+            j, d_f = p.flux(pool, x[0], r[0])
+            flow, water_heat, _ = p.water(pool, x[0], r=r[0])
+            rate, q, convective, diffusive, heats, _ = p.pore_terms(pool, x[0], probe[0])
+            o = on[0]
+            rate, q = jnp.where(o, rate, 0.0), jnp.where(o, q, 0.0)
+            convective, diffusive = jnp.where(o, convective, 0.0), jnp.where(o, diffusive, 0.0)
+            friction, convection, diffusion = (jnp.where(o, h, 0.0) for h in heats)
+            leak = convective + diffusive
+            dn = (jnp.asarray(p.nu_finite).T @ j).at[lumen].add(-leak)
+            supplied = (-(jnp.asarray(p.nu_held).T @ j)).at[bath].add(-leak)
+            heat = -jnp.sum(j * d_f) + water_heat + friction + convection + diffusion
+            books = jnp.stack((heat, jnp.sum(j * work) - jnp.sum(jnp.asarray(p.bath_mu) * leak)))
+            dx = jnp.stack((p.rho0 * (flow - q),))
+            water = jnp.stack((p.rho0 * flow, water_heat))
+            episode = jnp.concatenate((jnp.stack((rate / p.r_min, p.rho0 * q, p.rho0 * flow,
+                                                  water_heat, friction, convection,
+                                                  diffusion)), convective, diffusive))  # fmt: skip
+            return jnp.concatenate((dn, supplied, books, dx, water, episode))
+        full = self.full(pool, slots)
+        safe = jnp.where(alive[:, None], full, jnp.asarray(self.safe)[None, :])
+        safe_x = jnp.where(alive, x, self.safe_x)
+        j, d_f = jax.vmap(p.flux)(safe, safe_x, r)
+        step_on = alive[:, None] & self.vesicle_step[None, :]
+        j, d_f = jnp.where(step_on, j, 0.0), jnp.where(step_on, d_f, 0.0)
+        flow, water_heat, _ = jax.vmap(lambda n, v, z: p.water(n, v, r=z))(safe, safe_x, r)
+        flow, water_heat = jnp.where(alive, flow, 0.0), jnp.where(alive, water_heat, 0.0)
+        rate, q, convective, diffusive, heats, _ = jax.vmap(p.pore_terms)(safe, safe_x, probe)
+        rate, q = jnp.where(on, rate, 0.0), jnp.where(on, q, 0.0)
+        convective = jnp.where(on[:, None], convective, 0.0)
+        diffusive = jnp.where(on[:, None], diffusive, 0.0)
+        friction, convection, diffusion = (jnp.where(on, h, 0.0) for h in heats)
+        leak = convective + diffusive  # [K, S]
+        pool_only = jnp.where(jnp.asarray(self.pool_place), pool, 0.0)
+        j0, d0 = p.flux(pool_only)
+        j0, d0 = jnp.where(self.pool_step, j0, 0.0), jnp.where(self.pool_step, d0, 0.0)
+        total = j0 + jnp.sum(j, axis=0)
+        d_pool = jnp.asarray(self.nu_pool).T @ total
+        d_slots = (j @ jnp.asarray(self.nu_slot)).at[:, jnp.asarray(self.lumen_in_block)].add(-leak)
+        supplied = (-(jnp.asarray(p.nu_held).T @ total)).at[bath].add(-jnp.sum(leak, axis=0))
+        heat = -(jnp.sum(j0 * d0) + jnp.sum(j * d_f)) + jnp.sum(water_heat) + jnp.sum(
+            friction + convection + diffusion)
+        books = jnp.stack((heat, jnp.sum(total * work)
+                           - jnp.sum(jnp.asarray(p.bath_mu)[None, :] * leak)))  # fmt: skip
+        dx = p.rho0 * (flow - q)
+        water = jnp.stack((jnp.sum(p.rho0 * flow), jnp.sum(water_heat)))
+        episode = jnp.concatenate((jnp.stack((rate / p.r_min, p.rho0 * q, p.rho0 * flow,
+                                              water_heat, friction, convection, diffusion),
+                                             axis=1), convective, diffusive), axis=1)  # fmt: skip
+        return jnp.concatenate((d_pool, d_slots.reshape(-1), supplied, books, dx, water,
+                                episode.reshape(-1)))  # fmt: skip
+
     def initial(self):
         """(y, alive): the founders."""
         p, world = self.problem, self.problem.world
@@ -1548,6 +1824,8 @@ class Shape:
             if self.permeating:  # FR-39 Phase B: the founder's V₀ = v₀ V_sph(A_ref), as x₀
                 self.founder_m3 = [p.founder_volume_m3(n)]  # V₀ itself, A2's scale for V
                 y = np.concatenate((y, [p.founder_volume(n)], np.zeros(2)))
+            if self.episodes:  # landing 2: every pore closed, every book at 0
+                y = np.concatenate((y, np.zeros(self.K * self.episode_width)))
             return y, np.ones(1, dtype=bool)
         founders = world.population["founders"]
         slots = np.zeros((self.K, self.V))
@@ -1564,6 +1842,8 @@ class Shape:
         y = np.concatenate((n, slots.reshape(-1), np.zeros(p.P), np.zeros(2)))
         if self.permeating:
             y = np.concatenate((y, volumes, np.zeros(2)))
+        if self.episodes:  # landing 2: every pore closed, every book at 0
+            y = np.concatenate((y, np.zeros(self.K * self.episode_width)))
         return y, alive
 
     def pore_rates(self, y, alive, sigma_hold):
@@ -1592,6 +1872,10 @@ class Shape:
                               np.asarray([1.0 if heat else 0.0, 1.0])))  # fmt: skip
         if self.permeating:  # FR-39 Phase B: each volume controlled, the two water books not
             out = np.concatenate((out, np.ones(self.K), np.zeros(2)))
+        if self.episodes:  # landing 2: each slot's radius controlled, its episode books not
+            row = np.zeros(self.episode_width)
+            row[0] = 1.0
+            out = np.concatenate((out, np.tile(row, self.K)))
         return out
 
     def e2_counts(self, y, alive):
@@ -1625,16 +1909,22 @@ class Shape:
         y = np.asarray(y)
         x = self.volumes(y)
         pool, slots = self.split(y)[:2]
+        # landing 2: each slot's pore radius (0 while closed) reaches its mechanics, edge included
+        r = self.radii(y) if self.episodes else None
+
+        def mech(n, k):
+            return mechanics(n, x[k]) if r is None else mechanics(n, x[k], r[k])
+
         if not self.population:
             if not alive[0]:
                 return float(f(pool))
-            return math.fsum((float(f(pool)), float(mechanics(pool, x[0])), p.closure))
+            return math.fsum((float(f(pool)), float(mech(pool, 0)), p.closure))
         pool_only = np.where(self.pool_place, pool, 0.0)
         base = float(f(pool_only))
         full = self.full(pool, slots, np)
         parts = [base]
         for k in np.flatnonzero(alive):
-            parts += [float(f(full[k])) - base, float(mechanics(full[k], x[k])), p.closure]
+            parts += [float(f(full[k])) - base, float(mech(full[k], k)), p.closure]
         return math.fsum(parts)
 
 
@@ -1651,6 +1941,11 @@ class Crossing:
     time: float
 
 
+# FR-39 Phase B, landing 2: the first columns of each slot's episode block (Shape), then each lumen
+# place's leaked count by convection and by diffusion
+EPISODE = ("radius", "pore_out", "water_in", "water_heat", "friction_heat", "convection_heat",
+           "diffusion_heat")  # fmt: skip
+
 GUARDS = {  # name: (direction, the handler's kind)
     "envelope": ("down", "stop"),
     "floor": ("down", "stop"),
@@ -1661,8 +1956,26 @@ GUARDS = {  # name: (direction, the handler's kind)
     # less 1; each stops the run outside_domain. (Under the permeating lumen `kink` is α itself.)
     "strain": ("up", "domain"),
     "dilute": ("up", "domain"),
+    # FR-39 Phase B, landing 2 (episode worlds only): a closed vesicle's clock H − E_k opens its
+    # pore (in place of the rupture); an open pore's r/r_min − 1 reseals once armed, r/r_0 − 1
+    # before arming stops the run, r/(R/2) − 1 bursts it, Re/Re_max − 1 stops the run; and the
+    # extrema, located on the dense output without a restart: the radius's maximum (σr/Γ − 1, the
+    # sign of dr/dt), the largest Re and the largest r/R (their time derivatives, `slopes`).
+    "opening": ("up", "opening"),
+    "reseal": ("down", "reseal"),
+    "turnback": ("down", "domain"),
+    "terminal": ("up", "burst"),
+    "reynolds": ("up", "domain"),
+    "peak": ("down", "extremum"),
+    "peak_reynolds": ("down", "extremum"),
+    "peak_aspect": ("down", "extremum"),
 }
 EVENTS = ("lysis", "rupture")  # the handlers that are events (FR-20's rule refuses their ties)
+EPISODE_EVENTS = ("opening", "reseal", "burst")  # landing 2's, tie-refused with EVENTS
+EXTREMA = {"peak": None, "peak_reynolds": 0, "peak_aspect": 1}  # the slopes' column, if any
+EXTREMUM_RECORDS = {"peak": ("peak_radius_m", "peak_time_s"),  # an episode's record: (value, time)
+                    "peak_reynolds": ("largest_reynolds", "largest_reynolds_time_s"),
+                    "peak_aspect": ("largest_r_over_R", "largest_r_over_R_time_s")}  # fmt: skip
 THETAS = np.linspace(0.0, 1.0, 10)  # a step's ends and 8 interior points
 RESTEPS = 4
 
@@ -1760,6 +2073,16 @@ def _program(spec):
 
             return rd.step(f, jax.jacfwd(f), y, h)
 
+        if shape.episodes:  # FR-39 Phase B, landing 2: each slot's pore open or closed, a flag
+
+            def one_step(y, h, alive, open_):  # noqa: F811
+                def f(z):
+                    return shape.rhs(z, alive, open_)
+
+                return rd.step(f, jax.jacfwd(f), y, h)
+
+            atol = jnp.asarray(shape.atol_vector(atol, rtol))  # r/r_min's at rtol
+
         def dissipation(y, alive):
             if shape.permeating:  # FR-39 Phase B: every channel's margin, the water's among them
                 return min_margin_permeating(y, alive)
@@ -1800,8 +2123,35 @@ def _program(spec):
             water_margin = jnp.min(jnp.where(living, water / (jnp.abs(water) + 1e-300), 1.0))
             return jnp.minimum(margin, water_margin)
 
+        def dissipation_episode(y, alive, open_):
+            """Landing 2: the permeating world's margins at each open vesicle's geometry, and each
+            open pore's three channels'."""
+            pool, slots = shape.split(y)[:2]
+            x = shape.volumes(y)
+            on = alive & open_
+            r = jnp.where(on, shape.radii(y), 0.0)
+            probe = jnp.where(on, r, problem.r_min)
+            if not shape.population:
+                full, safe_x, living = pool[None, :], x, jnp.ones(1, dtype=bool)
+                step_on = jnp.ones((1, problem.R), dtype=bool)
+            else:
+                full = jnp.where(alive[:, None], shape.full(pool, slots),
+                                 jnp.asarray(shape.safe)[None, :])  # fmt: skip
+                safe_x = jnp.where(alive, x, shape.safe_x)
+                step_on, living = alive[:, None] & shape.vesicle_step[None, :], alive
+            j, d_f = jax.vmap(problem.flux)(full, safe_x, r)
+            product = jnp.where(step_on, -(j * d_f), 0.0)
+            margin = jnp.min(jnp.where(step_on, product / (jnp.abs(product) + 1e-300), 1.0))
+            water = jax.vmap(lambda n, v, z: problem.water(n, v, r=z)[1])(full, safe_x, r)
+            water_margin = jnp.min(jnp.where(living, water / (jnp.abs(water) + 1e-300), 1.0))
+            pore = jnp.min(jax.vmap(problem.pore_margins)(full, safe_x, probe), axis=1)
+            pore_margin = jnp.min(jnp.where(on, pore, 1.0))
+            return jnp.minimum(jnp.minimum(margin, water_margin), pore_margin)
+
         if problem.permeating:  # FR-39 Phase B: the world's own check reads its mechanics
             own = mechanics_check(problem, np.random.default_rng(CHECK_SEED))
+            if problem.episodes:  # landing 2: and its pore's episode
+                own = {**own, "episode": episode_check(problem, np.random.default_rng(CHECK_SEED))}
         else:
             draw = vesicle_draw(problem) if problem.bilayer else None
             own = limit_check(problem, np.random.default_rng(CHECK_SEED), draw=draw)
@@ -1825,12 +2175,37 @@ def _program(spec):
             "norm": jax.jit(lambda err, y0, y1: rd.error_norm(err, y0, y1, rtol, atol, weight)),
             "dense": jax.jit(jax.vmap(rd.dense, in_axes=(None, None, 0))),
             "free_energy": jax.jit(problem.free_energy),
-            "dissipation": jax.jit(dissipation),
+            "dissipation": jax.jit(dissipation_episode if shape.episodes else dissipation),
             "carry": carry,
             "check": own,
         }
         if problem.permeating:  # FR-39 Phase B: each vesicle's mechanics, for the books
             _PROGRAMS[key]["mechanics_energy"] = jax.jit(problem.mechanics_energy)
+        if problem.episodes:  # landing 2: with its pore's radius (0 closed), and the extrema
+
+            def slopes(y, alive, open_):
+                """[K, 2] each slot's dRe/dt and d(r/R)/dt along the flow, by a forward
+                derivative of Re and r/R in the direction of the right-hand side."""
+
+                def views(z):
+                    pool, slots = shape.split(z)[:2]
+                    x = shape.volumes(z)
+                    r = jnp.where(open_, shape.radii(z), problem.r_min)
+                    if shape.population:
+                        full = jnp.where(alive[:, None], shape.full(pool, slots),
+                                         jnp.asarray(shape.safe)[None, :])  # fmt: skip
+                        x = jnp.where(alive, x, shape.safe_x)
+                    else:
+                        full = pool[None, :]
+                    radius = jax.vmap(lambda n, v: problem.vesicle_shape(n, v)[2])(full, x)
+                    re = jax.vmap(problem.pore_terms)(full, x, r)[5]
+                    return jnp.stack((re, r / radius), axis=1)
+
+                return jax.jvp(views, (y,), (shape.rhs(y, alive, open_),))[1]
+
+            _PROGRAMS[key]["mechanics_energy"] = jax.jit(
+                lambda n, x, r: problem.mechanics_energy(n, x, r=r))
+            _PROGRAMS[key]["slopes"] = jax.jit(jax.vmap(slopes, in_axes=(0, None, None)))
         if problem.e2.any():  # FR-47: a step from an E2 zero keeps its heat out of the control
             opened = jnp.asarray(shape.weight(heat=False))
             _PROGRAMS[key]["norm_open"] = jax.jit(
@@ -1931,26 +2306,62 @@ class _Run:
         # and its step results rejected below zero.
         self.e2 = bool(self.p.e2.any())
         self.zero_starts = self.below_rejected = 0
+        # FR-39 Phase B, landing 2: each slot's pore (open, armed for its reseal, its start radius
+        # r_0) and counter c; the episodes' records in order, each slot's open one (or −1) with
+        # its episode books at the opening; the step control's absolute tolerances.
+        K = self.shape.K
+        self.open = np.zeros(K, dtype=bool)
+        self.armed = np.zeros(K, dtype=bool)
+        self.r_start = np.zeros(K)
+        self.counter = np.zeros(K, dtype=np.int64)
+        self.episodes, self.episode_of, self.episode_books = [], np.full(K, -1), {}
+        self.atol = (self.shape.atol_vector(x.atol_count, x.rtol) if self.p.episodes
+                     else x.atol_count)  # fmt: skip
+        self.arming = {}  # landing 2: θ of each unarmed pore's first sample above r_min, a step's
+        self.last_extremum, self._ended = {}, {}  # each extremum's last time; each slot's ended
+        self._flags = None  # flags()'s device copy, by the open pores' bytes
+        self.samples = None  # the accepted step's guard samples (states, clocks, values)
         if self.p.pores:
             for slot in np.flatnonzero(self.alive):
                 self.draw_threshold(int(slot))
 
-    def draw_threshold(self, slot):
-        """A vesicle's pore threshold E = −ln u (domain 7, its key, counter 0) when the run first
-        holds it (a founder at the start, a daughter at its birth), with H = 0 then (§3.5)."""
+    def draw_threshold(self, slot, counter=0):
+        """A vesicle's pore threshold E = −ln u (domain 7, its key, the counter) when the run first
+        holds it (a founder at the start, a daughter at its birth: counter 0) or, in an episode
+        world, at each reseal (counter c + 1), with H = 0 then (§3.5; the sheet's §5.3)."""
         key = int(self.keys[slot])
-        u, energy = pore_clock.threshold(self.base_key, key, 0)
+        u, energy = pore_clock.threshold(self.base_key, key, counter)
         self.H[slot], self.E[slot] = 0.0, energy
-        self.draws.append((key, 0, u, energy, self.t))
+        self.counter[slot] = counter
+        self.draws.append((key, counter, u, energy, self.t))
+
+    def flags(self):
+        """The compiled step's traced flags beyond `alive`: an episode world's open pores (kept on
+        the device until they change)."""
+        if not self.p.episodes:
+            return ()
+        key = self.open.tobytes()
+        if self._flags is None or self._flags[0] != key:
+            self._flags = (key, (jnp.asarray(self.open),))
+        return self._flags[1]
+
+    def running(self):
+        """[K] the slots whose clock runs: living, and in an episode world closed (H is frozen at
+        E_k while a pore is open; amendment 3)."""
+        return self.alive & ~self.open
 
     def drop_clock(self, slot):
         self.H[slot], self.E[slot] = 0.0, np.inf
 
     # -- rows and books
-    def row(self, kind):
-        extra = {"H": self.H.copy(), "hold": [self.booked["hold"][h.index] for h in self.holds],
+    def row(self, kind, *, time=None, y=None, clock=None):
+        extra = {"H": (self.H if clock is None else clock).copy(),
+                 "hold": [self.booked["hold"][h.index] for h in self.holds],
                  "volume_out": self.volume_out}  # fmt: skip
-        self.rows.append((kind, self.t, np.asarray(self.y, dtype=np.float64).copy(),
+        if self.p.episodes:  # landing 2: each slot's counter and whether its pore is open
+            extra |= {"counter": self.counter.copy(), "open": self.open.copy()}
+        self.rows.append((kind, self.t if time is None else time,
+                          np.asarray(self.y if y is None else y, dtype=np.float64).copy(),
                           self.alive.copy(), self.keys.copy(), self._booked_total(),
                           self.moiety_out.copy(), extra))  # fmt: skip
 
@@ -1974,8 +2385,9 @@ class _Run:
         f = self.prog["free_energy"]
         pool_only = np.where(self.p.vesicle, 0.0, pool)
         with_vesicle = pool_only + np.where(self.p.vesicle, vesicle, 0.0)
-        if x is not None:
-            mechanics = float(self.prog["mechanics_energy"](with_vesicle, x))
+        if x is not None:  # (a closed vesicle: an episode world's mechanics read r = 0)
+            closed = (0.0,) if self.p.episodes else ()
+            mechanics = float(self.prog["mechanics_energy"](with_vesicle, x, *closed))
             return math.fsum((float(f(with_vesicle)), -float(f(pool_only)), mechanics,
                               self.p.closure))  # fmt: skip
         return float(f(with_vesicle)) - float(f(pool_only)) + self.p.closure
@@ -1986,14 +2398,22 @@ class _Run:
         return float(y[self.shape.volume_at + slot])
 
     def slot_tension(self, slot, n):
-        """FR-39 Phase B: a living slot's elastic σ (N/m) at its counts n and own volume."""
+        """FR-39 Phase B: a living slot's elastic σ (N/m) at its counts n and own volume (and, in
+        an episode world, its pore's radius, 0 closed)."""
         return float(self.p.elastic_tension(np.asarray(n, dtype=np.float64),
-                                            self.slot_volume(slot), np))  # fmt: skip
+                                            self.slot_volume(slot), np,
+                                            self.slot_radius(slot)))  # fmt: skip
+
+    def slot_radius(self, slot, y=None):
+        """Landing 2: a slot's pore radius r (m), 0 closed; None outside an episode world."""
+        if not self.p.episodes:
+            return None
+        return float(self.shape.radii(np.asarray(self.y if y is None else y))[slot])
 
     # -- guards
-    def guards(self, states, clocks=None):
+    def guards(self, states, clocks=None, envelope_only=False):
         """{name: [T, C] values} of every guard at whole-world states [T, ...] of y; `clocks` [T, K]
-        holds the pore clocks H at the same points (S3)."""
+        holds the pore clocks H at the same points (S3); `envelope_only`, the envelope's alone."""
         T = states.shape[0]
         shape, p = self.shape, self.p
         out = {}
@@ -2021,6 +2441,8 @@ class _Run:
         else:
             out["envelope"] = (env.min(axis=2) if full.shape[1] else np.full((T, 0), np.inf),
                                [0] if full.shape[1] else [])  # fmt: skip
+        if envelope_only:
+            return out
         if p.bilayer and full.shape[1]:
             slots_of = living.tolist() if shape.population else [0]
             out["floor"] = (full @ p.quanta - p.floor, slots_of)
@@ -2029,16 +2451,44 @@ class _Run:
                 out["kink"] = (p.kink(full), slots_of)
             if p.permeating:  # FR-39 Phase B: at each living slot's own volume
                 xs = np.stack([shape.volumes(y) for y in states])[:, slots_of]  # [T, L]
-                alpha = p.vesicle_shape(full, xs, np)[4]
-                out["lysis"] = (area_elasticity.tension(alpha, p.modulus, np) - p.sigma_max,
-                                slots_of)  # fmt: skip
+                # landing 2: and its own pore's radius (0 closed), A_proj less πr²
+                rs = (np.stack([shape.radii(y) for y in states])[:, slots_of] if p.episodes
+                      else None)  # fmt: skip
+                _, _, radius, _, alpha = p.vesicle_shape(full, xs, np, rs)
+                sigma = area_elasticity.tension(alpha, p.modulus, np)
+                out["lysis"] = (sigma - p.sigma_max, slots_of)
                 out["kink"] = (alpha, slots_of)
                 out["strain"] = (alpha - area_elasticity.ALPHA_MAX, slots_of)
                 bound = permeating_lumen.DILUTE_BOUND_M
                 out["dilute"] = (p.lumen_concentration_M(full, xs) / bound - 1.0, slots_of)
+                if p.episodes:
+                    out |= self._episode_guards(full, xs, rs, radius, sigma, slots_of)
             if clocks is not None:
-                out["pore"] = (clocks[:, slots_of] - self.E[slots_of][None, :], slots_of)
+                gap = clocks[:, slots_of] - self.E[slots_of][None, :]
+                if p.episodes:  # landing 2: a closed vesicle's clock opens its pore
+                    out["opening"] = (np.where(self.open[slots_of][None, :], -1.0, gap), slots_of)
+                else:
+                    out["pore"] = (gap, slots_of)
         return out
+
+    def _episode_guards(self, full, xs, rs, radius, sigma, slots_of):
+        """Landing 2's guards of the open pores at [T, L] states (each closed slot's held where it
+        cannot cross): the reseal once armed, the turn-back before, the burst, the Reynolds bound
+        and the radius's maximum (EXTREMA's other two read `slopes`, in extrema())."""
+        p = self.p
+        opened = self.open[slots_of][None, :]
+        unarmed = opened & ~self.armed[slots_of][None, :]
+        probe = np.where(opened, rs, p.r_min)
+        re = p.pore_terms(full, xs, probe, np)[5]
+        start = np.where(self.r_start[slots_of] > 0, self.r_start[slots_of], 1.0)[None, :]
+        return {
+            "reseal": (np.where(opened, rs / p.r_min - 1.0, 1.0), slots_of),
+            "turnback": (np.where(unarmed, rs / start - 1.0, 1.0), slots_of),
+            "terminal": (np.where(opened, rs / (pore_episode.TERMINAL_FRACTION * radius) - 1.0,
+                                  -1.0), slots_of),  # fmt: skip
+            "reynolds": (np.where(opened, re / p.re_max - 1.0, -1.0), slots_of),
+            "peak": (np.where(opened, sigma * probe / p.gamma - 1.0, 1.0), slots_of),
+        }
 
     def tolerance(self, name, slot=0):
         """A guard's tolerance at the re-stepped state (§3.2 step 4): ten times the step control's
@@ -2046,11 +2496,12 @@ class _Run:
         lysis, 1 for the kink's logarithm; for the pore clock its threshold E, with the clock's
         own bound H_ERROR as its absolute part)."""
         p, x = self.p, self.x
-        if name == "pore":
+        if name in ("pore", "opening"):
             return 10.0 * (H_ERROR + x.rtol * max(1.0, float(self.E[slot])))
         scale = {"envelope": x.min_count, "floor": getattr(p, "floor", 1.0),
                  "lysis": getattr(p, "sigma_max", 1.0), "kink": 1.0,
-                 "strain": area_elasticity.ALPHA_MAX, "dilute": 1.0}[name]  # fmt: skip
+                 "strain": area_elasticity.ALPHA_MAX, "dilute": 1.0, "reseal": 1.0,
+                 "turnback": 1.0, "terminal": 1.0, "reynolds": 1.0}[name]  # fmt: skip
         absolute = x.atol_count if name in ("envelope", "floor") else 0.0
         return 10.0 * (absolute + x.rtol * scale)
 
@@ -2068,8 +2519,9 @@ class _Run:
         increment of that vesicle's clock, is refused, never silently inaccurate."""
         if carried is None:
             return
-        error = np.abs(np.where(self.alive, carried["error"], 0.0))
-        increment = np.abs(np.where(self.alive, carried["increment"], 0.0))
+        running = self.running()  # landing 2: an open pore's H is frozen, its estimate unread
+        error = np.abs(np.where(running, carried["error"], 0.0))
+        increment = np.abs(np.where(running, carried["increment"], 0.0))
         bound = H_ERROR + H_RELATIVE * increment
         self.clock_error = max(self.clock_error, float(np.max(error, initial=0.0)))
         self.clock_fraction = max(self.clock_fraction, float(np.max(error / bound, initial=0.0)))
@@ -2082,7 +2534,7 @@ class _Run:
                 "refused, never silently inaccurate (the note's §3.5); smaller tolerances (rtol "
                 "and atol_count together) are the remedy"
             )
-        self.H = np.where(self.alive, self.H + carried["increment"], self.H)
+        self.H = np.where(running, self.H + carried["increment"], self.H)
 
     def crossing(self, y, result, hh, landing, stop):
         """The earliest crossing within an accepted step, or None (§3.2 steps 1 and 2)."""
@@ -2091,15 +2543,20 @@ class _Run:
         carried = self.carried
         clocks = None
         if carried is not None:
-            clocks = _dense_clock(self.H, carried, THETAS)
-            clocks[0], clocks[-1] = self.H, self.H + carried["increment"]
+            clocks = self._frozen(_dense_clock(self.H, carried, THETAS))
+            clocks[0], clocks[-1] = self.H, self._frozen(self.H + carried["increment"])
         values = self.guards(states, clocks)
+        self.samples = (states, clocks, values)
+        windows = self._arming(values)  # landing 2: the reseal after arming, the turn-back before
         found = []
         for name, (g, slots) in values.items():
             direction = GUARDS[name][0]
+            if GUARDS[name][1] == "extremum":
+                continue  # located in extrema(), never a stop
             for c, slot in enumerate(slots):
                 col = g[:, c]
-                for i in range(len(THETAS) - 1):
+                low, high = windows.get((name, slot), (0, len(THETAS) - 1))
+                for i in range(low, high):
                     a, b = col[i], col[i + 1]
                     if i == 0 and (name, slot) in self.just:
                         continue  # the crossing just handled at this time
@@ -2113,7 +2570,8 @@ class _Run:
 
             def at(theta, name=name, c=c):
                 state = np.asarray(self.prog["dense"](y, result, jnp.asarray([theta])))
-                clock = None if carried is None else _dense_clock(self.H, carried, [theta])
+                clock = None if carried is None else self._frozen(
+                    _dense_clock(self.H, carried, [theta]))
                 return float(self.guards(state, clock)[name][0][0, c])
 
             ga, gb = values[name][0][i, c], values[name][0][i + 1, c]
@@ -2122,20 +2580,59 @@ class _Run:
         located.sort(key=lambda c: (c.time, c.guard, c.slot))
         first = located[0]
         tied = [c for c in located if same_instant(c.time, first.time)]
-        events = [c for c in tied if GUARDS[c.guard][1] in EVENTS]
+        events = [c for c in tied if GUARDS[c.guard][1] in EVENTS + EPISODE_EVENTS]
+        episode = any(GUARDS[c.guard][1] in EPISODE_EVENTS for c in events)
         if len(events) > 1:
+            if episode:  # landing 2: an opening, a reseal or a burst among them (the sheet's §8.5)
+                raise ConfigError(
+                    f"{RATE_EQUATIONS}: two events at one instant ({events[0].guard} of slot "
+                    f"{events[0].slot} and {events[1].guard} of slot {events[1].slot}, t = "
+                    f"{first.time!r} s): ties are refused (FR-20's rule; the sheet's §8.5)"
+                )
             raise ConfigError(
                 f"{RATE_EQUATIONS}: two lyses at one instant (slots {events[0].slot} and "
                 f"{events[1].slot}, t = {first.time!r} s): relations have no order between "
                 "same-time events (FR-20's rule)"
             )
         if events and landing and same_instant(first.time, stop):
+            if episode:
+                raise ConfigError(
+                    f"{RATE_EQUATIONS}: the {events[0].guard} of slot {events[0].slot} falls at "
+                    f"the stop t = {stop!r} s: a crossing at a stop is refused (the sheet's §8.5)"
+                )
             raise ConfigError(
                 f"{RATE_EQUATIONS}: a lysis of slot {events[0].slot} falls at the stop "
                 f"t = {stop!r} s: relations have no order between same-time events"
             )
         self.tied = tied[1:]  # crossings at the same instant, handled with the first
         return first
+
+    def _frozen(self, clocks):
+        """Clock values [..., K] with each open pore's H held at its own (landing 2)."""
+        if not self.p.episodes or not self.open.any():
+            return clocks
+        return np.where(self.open, self.H, clocks)
+
+    def _arming(self, values):
+        """Landing 2: {(guard, slot): (first, last) sample interval} for each unarmed open pore,
+        from its first sample above r_min (its arming; recorded in self.arming as θ): the reseal is
+        searched only after it, and the turn-back only before it (amendment 1, §A1.6)."""
+        self.arming = {}
+        if "reseal" not in values:
+            return {}
+        g, slots = values["reseal"]
+        out = {}
+        for c, slot in enumerate(slots):
+            if not self.open[slot] or self.armed[slot]:
+                continue
+            above = np.flatnonzero(g[:, c] > 0.0)
+            if above.size:
+                self.arming[slot] = float(THETAS[above[0]])
+                out[("reseal", slot)] = (int(above[0]), len(THETAS) - 1)
+                out[("turnback", slot)] = (0, int(above[0]))
+            else:
+                out[("reseal", slot)] = (0, 0)
+        return out
 
     def restep(self, y, hh, crossing):
         """The step re-taken from its start to the root (§3.2 steps 3 and 4): (state, θ, the pore
@@ -2145,9 +2642,10 @@ class _Run:
         tolerance = self.tolerance(name, slot)
         theta, previous = crossing.theta, None
         for _ in range(RESTEPS + 1):
-            again = self.prog["step"](y, theta * hh, jnp.asarray(self.alive))
+            again = self.prog["step"](y, theta * hh, jnp.asarray(self.alive), *self.flags())
             carried = self.carry(y, theta * hh, again)
-            clocks = None if carried is None else (self.H + carried["increment"])[None, :]
+            clocks = None if carried is None else self._frozen(
+                self.H + carried["increment"])[None, :]
             values = self.guards(np.asarray(again.y)[None, :], clocks)[name]
             g = float(values[0][0, values[1].index(slot)])
             if abs(g) <= tolerance and bool(again.finite):
@@ -2167,14 +2665,16 @@ class _Run:
         while self.t < stop and self.status is None:
             opened = self.e2 and self.at_zero(self.y)  # FR-47: a step from an E2 zero
             if self.h is None:
-                self.h = rd.initial_step(lambda z: self.shape.rhs(z, jnp.asarray(self.alive)),
-                                         self.y, x.rtol, x.atol_count,
+                flags = self.flags()
+                self.h = rd.initial_step(lambda z, flags=flags: self.shape.rhs(
+                                             z, jnp.asarray(self.alive), *flags),
+                                         self.y, x.rtol, self.atol,
                                          self.shape.weight(heat=not opened),
                                          stop - self.t)  # fmt: skip
             landing = self.t + self.h >= stop
             hh = stop - self.t if landing else self.h
             alive = jnp.asarray(self.alive)
-            result = prog["step"](self.y, hh, alive)
+            result = prog["step"](self.y, hh, alive, *self.flags())
             err = float(prog["norm_open" if opened else "norm"](result.error, self.y, result.y))
             ok = bool(result.finite) and err <= 1.0
             if ok and self._below_half(result.y):
@@ -2199,6 +2699,8 @@ class _Run:
                     self.status = "stalled"
                     break
                 y, theta, carried = located
+                self.extrema(self.y, result, hh, theta)  # landing 2: rows before the event's
+                self.arm(theta)
                 self.y = self.closed_heat(self.y, y) if opened else y
                 self.advance_clock(carried)
                 self.t = self.t + theta * hh
@@ -2206,13 +2708,16 @@ class _Run:
                 self.located += 1
                 self.handle(crossing)
                 continue
+            self.extrema(self.y, result, hh, 1.0)  # landing 2: an open pore's, none a stop
+            self.arm(1.0)
             self.advance_clock(self.carried)
             self.t = stop if landing else self.t + hh
             self.y = self.closed_heat(self.y, result.y) if opened else result.y
             self.just = set()
             self.accepted += 1
             self.dissipation = min(self.dissipation,
-                                   float(prog["dissipation"](self.y, alive)))  # fmt: skip
+                                   float(prog["dissipation"](self.y, alive,
+                                                             *self.flags())))  # fmt: skip
             if self.accepted >= x.step_limit:
                 self.status = "step_limit"
 
@@ -2221,7 +2726,7 @@ class _Run:
             x = self.shape.volumes(np.asarray(y))
             if np.any(np.where(self.alive, x, 1.0) <= 0.0) or not np.all(np.isfinite(x)):
                 return True
-        for name, (g, _) in self.guards(np.asarray(y)[None, :]).items():
+        for name, (g, _) in self.guards(np.asarray(y)[None, :], envelope_only=True).items():
             if name == "envelope" and g.size and g.min() < -0.5 * self.x.min_count:
                 return True
         return False
@@ -2260,12 +2765,19 @@ class _Run:
                 self.lyse(c.slot, "threshold")
             elif GUARDS[c.guard][1] == "rupture":
                 self.rupture(c.slot)
+            elif GUARDS[c.guard][1] == "opening":  # FR-39 Phase B, landing 2
+                self.open_pore(c.slot)
+            elif GUARDS[c.guard][1] == "reseal":
+                self.reseal(c.slot)
+            elif GUARDS[c.guard][1] == "burst":
+                self.lyse(c.slot, "pore")
         stops = [c for c in tied if GUARDS[c.guard][1] == "stop"]
         if stops and self.status is None:
             self.row("outside_envelope")
             self.status, self.stop_reason = "outside_envelope", stops[0].guard
         domains = [c for c in tied if GUARDS[c.guard][1] == "domain"]  # FR-39 Phase B
         if domains and self.status is None:
+            self.close_episodes("outside_domain")  # landing 2: every open pore's episode ends
             self.row("outside_domain")
             self.status, self.stop_reason = "outside_domain", domains[0].guard
 
@@ -2305,6 +2817,9 @@ class _Run:
         if p.permeating:  # FR-39 Phase B: the lumen's water returns to the bath
             self.volume_out += float(y[shape.volume_at + slot])
             y[shape.volume_at + slot] = 0.0
+        if p.episodes:  # landing 2: its pore with it (its slot's episode books stay, cumulative)
+            y[shape.episode_at + slot * shape.episode_width] = 0.0
+            self.open[slot] = self.armed[slot] = False
         self.y = jnp.asarray(y)
         return returned, work
 
@@ -2312,7 +2827,12 @@ class _Run:
         """§3.3: the release, booked as one row, q = −(F_cont(after) − F_cont(before)) + w_r; after
         a pore's opening (`opening`, S3) the release is from the open state, F(open) = F(n) + ΔF,
         and the opening's own heat and work are booked with it, so ΔF cancels in the event's
-        total."""
+        total. In an episode world (landing 2) a vesicle whose pore is open is released from its
+        open state, its edge included: a burst at R/2 (cause `pore`) or a σ_max lysis (the
+        builder's reading, FORMAT_PORES.md), its episode ending first."""
+        was_open = bool(self.p.episodes and self.open[slot])
+        if was_open:
+            self.end_episode(slot, "ruptured" if cause == "pore" else "threshold")
         before = self.world_f()
         sigma = volume = counts = None
         for s, n in self.shape.assemblies(self.y, self.alive):
@@ -2335,6 +2855,8 @@ class _Run:
                                                                              None)}  # fmt: skip
             if self.p.permeating and self.p.pores:  # FR-39 Phase B: the vesicle's E and its H
                 record |= {"threshold_E": float(self.E[slot]), "clock_H": float(self.H[slot])}
+            if self.p.episodes:  # landing 2: its counter, and whether its pore was open
+                record |= {"counter": int(self.counter[slot]), "open": was_open}
         else:
             q = -(self.world_f() - (before + opening["delta_F_kT"])) + w
             self.booked["heat"] += opening["opening_heat_kT"] + q
@@ -2374,6 +2896,215 @@ class _Run:
             "rate_per_s": rate, "threshold_E": float(self.E[slot]), "counter": 0,
             "clock_H": float(self.H[slot]), "work_kT": work, "opening_heat_kT": heat,
             "delta_F_kT": delta_f})  # fmt: skip
+
+    # -- FR-39 Phase B, landing 2: the pore's episode (pore_episode.py)
+    def _pore_view(self, slot, y=None):
+        """A slot's vesicle at state y (the current one by default): its whole-world counts n, x,
+        r (0 closed), and V, R, A_ref, α, σ and Re (0 closed), host floats."""
+        p, y = self.p, np.asarray(self.y if y is None else y)
+        (n,) = [n for s, n in self.shape.assemblies(y, self.alive) if s == slot]
+        x, r = self.slot_volume(slot, y), self.slot_radius(slot, y)
+        area_ref, volume, radius, _, alpha = p.vesicle_shape(np.asarray(n), x, np, r)
+        sigma = float(area_elasticity.tension(alpha, p.modulus, np))
+        re = float(p.pore_terms(np.asarray(n), x, r, np)[5]) if r > 0 else 0.0
+        return {"n": np.asarray(n, dtype=np.float64), "x": x, "r": r, "volume": float(volume),
+                "radius": float(radius), "area_ref": float(area_ref), "alpha": float(alpha),
+                "sigma": sigma, "re": re}  # fmt: skip
+
+    def _state_record(self, view):
+        return {"volume_m3": view["volume"],
+                "counts": view["n"][: len(self.world.places)].tolist()}  # fmt: skip
+
+    def open_pore(self, slot):
+        """The opening at H = E_k (the sheet's §5.3, amendment 1's G13): σ_open the closed state's;
+        r_0 = r_c + δr; q_open = −ΔF_open (w = 0, the pore law's pair) and q_settle, each booked at
+        this event in its exact local form (pore_episode.settle_heat); H frozen at E_k exactly
+        (amendment 3); the episode's record begun; the integration restarted."""
+        p = self.p
+        view = self._pore_view(slot)
+        sigma, area_ref = view["sigma"], view["area_ref"]
+        log_nu, gamma, e_a, eta = p.pore_parameters
+        _, q_open, delta_f = pore_clock.opening_from_f(self.world, area_ref, sigma)
+        log_density = pore_nucleation.log_site_density(log_nu, gamma, e_a, eta)
+        log_sites = math.log(area_ref) + log_density
+        r_c, _, r0 = pore_episode.start(sigma, p.gamma, p.kT)
+        q_settle = pore_episode.settle_heat(sigma, p.gamma, r0, r_c, view["alpha"], area_ref,
+                                            log_sites, p.modulus, p.kT)  # fmt: skip
+        rate = float(p.pore_rate(jnp.asarray(view["n"]), self.sigma_hold, x=jnp.asarray(view["x"])))
+        energy, located = float(self.E[slot]), float(self.H[slot])
+        y = np.asarray(self.y, dtype=np.float64).copy()
+        y[self.shape.episode_at + slot * self.shape.episode_width] = r0 / p.r_min
+        self.y = jnp.asarray(y)
+        self.open[slot], self.armed[slot], self.r_start[slot] = True, r0 >= p.r_min, r0
+        self.H[slot] = energy
+        self.booked["heat"] += q_open + q_settle
+        record = {"kind": "opening", "time_s": self.t, "slot": int(slot),
+                  "key": int(self.keys[slot]), "counter": int(self.counter[slot]),
+                  "threshold_E": energy, "clock_H": located, "sigma_N_per_m": sigma,
+                  "rate_per_s": rate, "area_m2": area_ref, "log_site_density_per_m2": log_density,
+                  "critical_radius_m": r_c, "start_radius_m": r0, "opening_heat_kT": q_open,
+                  "settle_heat_kT": q_settle, "delta_F_kT": delta_f,
+                  **self._state_record(view)}  # fmt: skip
+        self.events.append(record)
+        start = self._pore_view(slot)
+        self.episode_books[slot] = self.shape.episode_block(np.asarray(self.y))[slot].copy()
+        self.episode_of[slot] = len(self.episodes)
+        self.episodes.append({
+            "slot": int(slot), "key": record["key"], "counter": record["counter"],
+            "threshold_E": energy,
+            "opening": {k: record[k] for k in ("time_s", "clock_H", "sigma_N_per_m", "rate_per_s",
+                                               "area_m2", "log_site_density_per_m2",
+                                               "critical_radius_m", "start_radius_m",
+                                               "opening_heat_kT", "settle_heat_kT", "delta_F_kT",
+                                               "volume_m3", "counts")},
+            "peak_radius_m": r0, "peak_time_s": self.t,
+            "largest_reynolds": start["re"], "largest_reynolds_time_s": self.t,
+            "largest_r_over_R": r0 / start["radius"], "largest_r_over_R_time_s": self.t,
+            "extrema": [], "reseal_heat_kT": None,
+        })  # fmt: skip
+        self.h = None  # a restart: the coordinates changed (the sheet's §8.5)
+        self.row("opening")
+
+    def reseal(self, slot):
+        """The reseal at the located downward crossing of r_min after arming (§8.1, amendment 1
+        §A1.6): q_reseal = −(F_cont(closed) − F_cont(r)) at the engine's own r, booked in its exact
+        local form (pore_episode.reseal_heat); the pore removed, the counts and V kept; the counter
+        c ← c + 1 and E_c+1 drawn, H ← 0; the episode's record ended; the integration restarted."""
+        p = self.p
+        view = self._pore_view(slot)
+        q_reseal = pore_episode.reseal_heat(view["r"], p.gamma, view["alpha"], view["area_ref"],
+                                            p.modulus, p.kT)  # fmt: skip
+        self.end_episode(slot, "resealed")
+        self.episodes[self._ended[slot]]["reseal_heat_kT"] = q_reseal
+        y = np.asarray(self.y, dtype=np.float64).copy()
+        y[self.shape.episode_at + slot * self.shape.episode_width] = 0.0
+        self.y = jnp.asarray(y)
+        self.open[slot] = self.armed[slot] = False
+        self.booked["heat"] += q_reseal
+        counter = int(self.counter[slot])
+        self.draw_threshold(slot, counter + 1)
+        self.events.append({"kind": "reseal", "time_s": self.t, "slot": int(slot),
+                            "key": int(self.keys[slot]), "counter": counter,
+                            "radius_m": view["r"], "reseal_heat_kT": q_reseal,
+                            "next_threshold_E": float(self.E[slot]),
+                            **self._state_record(view)})  # fmt: skip
+        self.h = None  # a restart: the coordinates changed (the sheet's §8.5)
+        self.row("reseal")
+
+    def end_episode(self, slot, fate):
+        """An open pore's episode ends with `fate` (pore_episode.FATES, or the run's own stop):
+        its end's time, state and radius, its duration, its books over the episode (∫J_w, ∫Q, the
+        heat by channel, each lumen place's leak by channel and its count's change, and any other
+        law's part of that change) and its extrema, the end's own values among them (§10, G21)."""
+        p, shape = self.p, self.shape
+        index = int(self.episode_of[slot])
+        entry = self.episodes[index]
+        view = self._pore_view(slot)
+        self._record_extremum(entry, "peak", view["r"], self.t)
+        self._record_extremum(entry, "peak_reynolds", view["re"], self.t)
+        self._record_extremum(entry, "peak_aspect", view["r"] / view["radius"], self.t)
+        delta = shape.episode_block(np.asarray(self.y))[slot] - self.episode_books[slot]
+        S, width = shape.S, len(EPISODE)
+        names = [self.world.places[i].name for i in p.lumen_places]
+        before = np.asarray(entry["opening"]["counts"], dtype=np.float64)
+        after = view["n"][: len(self.world.places)]
+        leaked = {}
+        for i, name in enumerate(names):
+            place = int(p.lumen_places[i])
+            change = float(after[place] - before[place])
+            convective, diffusive = float(delta[width + i]), float(delta[width + S + i])
+            leaked[name] = {"convective": convective, "diffusive": diffusive,
+                            "count_change": change,
+                            "other": change + convective + diffusive}  # fmt: skip
+        entry |= {
+            "end": {"time_s": self.t, "fate": fate, "radius_m": view["r"],
+                    **self._state_record(view)},
+            "duration_s": self.t - entry["opening"]["time_s"],
+            "water_in_m3": float(delta[EPISODE.index("water_in")]) / p.rho0,
+            "pore_out_m3": float(delta[EPISODE.index("pore_out")]) / p.rho0,
+            "leaked": leaked,
+            "heat_kT": {"water": float(delta[EPISODE.index("water_heat")]),
+                        "friction": float(delta[EPISODE.index("friction_heat")]),
+                        "convection": float(delta[EPISODE.index("convection_heat")]),
+                        "diffusion": float(delta[EPISODE.index("diffusion_heat")])},
+        }  # fmt: skip
+        self._ended[slot] = index
+        self.episode_of[slot] = -1
+
+    def close_episodes(self, fate):
+        """Every open pore's episode ends with `fate` (a domain stop, or the run's end)."""
+        if not self.p.episodes:
+            return
+        for slot in np.flatnonzero(self.open & self.alive):
+            if self.episode_of[slot] >= 0:
+                self.end_episode(int(slot), fate)
+
+    def _record_extremum(self, entry, name, value, time):
+        key, at = EXTREMUM_RECORDS[name]
+        if value > entry[key]:
+            entry[key], entry[at] = value, time
+
+    def arm(self, theta_end):
+        """Landing 2: an unarmed pore whose sample above r_min lies within [0, θ_end] is armed."""
+        for slot, theta in self.arming.items():
+            if theta <= theta_end and self.open[slot]:
+                self.armed[slot] = True
+        self.arming = {}
+
+    def extrema(self, y, result, hh, theta_end):
+        """Landing 2: each open pore's refined extrema within [0, θ_end] of the accepted step
+        (amendment 1, §A1.4, G20): the roots from + to − of the radius's σr/Γ − 1 (the sign of
+        dr/dt) and of Re's and r/R's time derivatives (`slopes`), by the crossing method on the
+        dense output (the samples' brackets, the Illinois method, then one re-step for the state
+        there). Each is recorded in its episode, and the radius's maximum is its own row (an event
+        row, amendment 3). None stops or restarts the integration."""
+        if not self.p.episodes or self.samples is None or not (self.open & self.alive).any():
+            return
+        states, _, values = self.samples
+        alive, flags = jnp.asarray(self.alive), self.flags()
+        slopes = np.asarray(self.prog["slopes"](jnp.asarray(states), alive, *flags))
+        found = []
+        for name, column in EXTREMA.items():
+            for slot in (int(k) for k in np.flatnonzero(self.open & self.alive)):
+                if column is None:
+                    g, slots = values["peak"]
+                    col = g[:, slots.index(slot)]
+                else:
+                    col = slopes[:, slot, column]
+
+                def at(theta, name=name, slot=slot, column=column):
+                    state = np.asarray(self.prog["dense"](y, result, jnp.asarray([theta])))
+                    if column is None:
+                        g, slots = self.guards(state)["peak"]
+                        return float(g[0, slots.index(slot)])
+                    rates = self.prog["slopes"](jnp.asarray(state), alive, *flags)
+                    return float(np.asarray(rates)[0, slot, column])
+
+                for i in range(len(THETAS) - 1):
+                    if THETAS[i] >= theta_end:
+                        break
+                    a, b = col[i], col[i + 1]
+                    if not _crosses("down", a, b):
+                        continue
+                    theta = THETAS[i + 1] if b == 0 else _locate(at, THETAS[i], THETAS[i + 1], a, b)
+                    time = self.t + float(theta) * hh
+                    last = self.last_extremum.get((name, slot))
+                    if theta <= theta_end and not (last is not None and same_instant(last, time)):
+                        found.append((float(theta), name, slot))
+                    break
+        for theta, name, slot in sorted(found):
+            again = np.asarray(self.prog["step"](y, theta * hh, alive, *flags).y)
+            time = self.t + theta * hh
+            self.last_extremum[(name, slot)] = time
+            view = self._pore_view(slot, again)
+            value = {"peak": view["r"], "peak_reynolds": view["re"],
+                     "peak_aspect": view["r"] / view["radius"]}[name]  # fmt: skip
+            entry = self.episodes[int(self.episode_of[slot])]
+            entry["extrema"].append({"kind": name, "time_s": time, "value": value})
+            self._record_extremum(entry, name, value, time)
+            if name == "peak":  # the refined peak's own row, its state the re-step's
+                clock = self._frozen(_dense_clock(self.H, self.carried, [theta])[0])
+                self.row("peak", time=time, y=again, clock=clock)
 
     def hold_in_force(self):
         """The hold whose interval [start_s, end_s) holds the segment in progress, or None."""
@@ -2415,11 +3146,15 @@ class _Run:
         for slot, n in self.shape.assemblies(self.y, self.alive):
             parent = int(self.keys[slot])
             parent_clock = (float(self.H[slot]), float(self.E[slot]))  # before a daughter draws
+            parent_counter = int(self.counter[slot])
             record = {"kind": "fission", "time_s": time, "schedule": index, "k": k,
                       "slot": slot, "parent": parent,
                       "parent_counts": n[: len(world.places)].tolist()}  # fmt: skip
             if critical is not None and not stress >= critical[0]:
                 self.events.append(record | {"outcome": "refused_stress"})
+                continue
+            if p.episodes and self.open[slot]:  # landing 2: no shear while a pore is open (§8.6)
+                self.events.append(record | {"outcome": "refused_open_pore"})
                 continue
             footprint = float(p.footprint(n))
             # FR-39 Phase B: under the permeating lumen v reads the coordinate, V = x/ρ0
@@ -2511,6 +3246,8 @@ class _Run:
                 if p.pores:  # and the parent's clock, which ends here
                     split |= {"parent_threshold_E": parent_clock[1],
                               "parent_clock_H": parent_clock[0]}  # fmt: skip
+                if p.episodes:  # landing 2: its counter, so its threshold's fate is `split`
+                    split["parent_counter"] = parent_counter
             self.events.append(record | split)
             self.row("shear")
             living = homes if shape.population else [0]
@@ -2699,6 +3436,9 @@ def run(spec):
             state.row("observed")
     if state.status is None:
         state.status = "complete"
+    # FR-39 Phase B, landing 2: a pore still open at the run's end (§10's `open at horizon`, or
+    # the run's own stop) ends its episode there
+    state.close_episodes("open at horizon" if state.status == "complete" else state.status)
     if state.status not in ("outside_envelope", "lysed", "slots_full", "outside_domain"):
         state.row("end")
     arrays = _arrays(state)
@@ -2719,7 +3459,10 @@ def run(spec):
                                   "largest_clock_error_fraction": state.clock_fraction,
                                   "clock_error_bound": H_ERROR,
                                   "clock_error_relative": H_RELATIVE,
-                                  **({"vesicles": _vesicles(state)} if state.p.permeating
+                                  **({"vesicles": (_thresholds(state) if state.p.episodes
+                                                   else _vesicles(state))}
+                                     if state.p.permeating else {}),
+                                  **({"episodes": state.episodes} if state.p.episodes
                                      else {})}} if state.p.pores else {}),
                     **({"e2": {"places": [pl.name for pl, on in zip(
                         state.world.places, state.p.e2, strict=False) if on],
@@ -2771,6 +3514,8 @@ def _arrays(state):
         out["tension_hold_work_kT"] = np.asarray([e["hold"] for e in extras], dtype=np.float64)
     if p.permeating:  # FR-39 Phase B: each slot's vesicle in SI, and the water's books
         out |= _permeating_arrays(state, ys, np.stack(alive), extras)
+    if p.episodes:  # landing 2: each slot's pore and counter, and the episodes' books
+        out |= _episode_arrays(state, ys, extras)
     if shape.population:
         out["pool_counts"] = ys[:, :places]
         block = ys[:, p.P : p.P + shape.blocks].reshape((len(ys), shape.K, shape.V))
@@ -2779,6 +3524,33 @@ def _arrays(state):
         out["slot_counts"] = slots[:, :, :places]
     else:
         out["counts"] = ys[:, :places]
+    return out
+
+
+def _thresholds(state):
+    """Landing 2 (amendment 1, §A1.4): one entry per threshold drawn, (key, counter) in draw
+    order, with its fate: `opened` at its opening, `lysed` at a σ_max lysis while it was pending
+    (the pore closed), `split` at a shear, or `alive` pending at the run's end, each with its time
+    and its clock H then (G22: every pending threshold, at the horizon too)."""
+    fates = {}
+    for e in state.events:
+        if e["kind"] == "opening":
+            fates[(e["key"], e["counter"])] = ("opened", e["time_s"], e["clock_H"])
+        elif e["kind"] == "lysis" and not e.get("open", True):
+            fates[(e["key"], e["counter"])] = ("lysed", e["time_s"], e.get("clock_H"))
+        elif e["kind"] == "fission" and e.get("outcome") == "split":
+            fates[(e["parent"], e["parent_counter"])] = ("split", e["time_s"],
+                                                         e.get("parent_clock_H"))  # fmt: skip
+    living = {int(k): int(s) for s, k in enumerate(state.keys) if state.alive[s]}
+    out = []
+    for key, counter, _, energy, drawn in state.draws:
+        fate, time, clock = fates.get((key, counter), ("alive", state.t, None))
+        if fate == "alive":
+            slot = living.get(key)
+            pending = slot is not None and int(state.counter[slot]) == counter
+            clock = float(state.H[slot]) if pending else None
+        out.append({"key": int(key), "counter": int(counter), "threshold_E": energy,
+                    "drawn_s": drawn, "fate": fate, "time_s": time, "clock_H": clock})  # fmt: skip
     return out
 
 
@@ -2817,8 +3589,12 @@ def _permeating_arrays(state, ys, alive, extras):
     else:
         full = ys[:, None, : p.P]
     safe = np.where(alive, x, 1.0)
+    radii = None  # landing 2: each slot's pore radius (0 closed) in its projected area
+    if p.episodes:
+        width = shape.episode_width
+        radii = ys[:, shape.episode_at : shape.episode_at + shape.K * width:width] * p.r_min
     with np.errstate(divide="ignore", invalid="ignore"):  # an empty slot's, masked below
-        _, volume, radius, area_proj, alpha = p.vesicle_shape(full, safe, np)
+        _, volume, radius, area_proj, alpha = p.vesicle_shape(full, safe, np, radii)
         sigma = area_elasticity.tension(alpha, p.modulus, np)
 
     def living(values):
@@ -2836,6 +3612,29 @@ def _permeating_arrays(state, ys, alive, extras):
     }
 
 
+def _episode_arrays(state, ys, extras):
+    """Landing 2's rows (FORMAT_RATE_EQUATIONS.md): each slot's pore radius r (NaN while closed)
+    and counter, and the episodes' books, cumulative and summed over the slots: ∫Q dt (m³), the
+    friction's, convection's and diffusion's heats (inside heat_kT and continuous_heat_kT), and
+    each lumen place's leaked count by convection and by diffusion."""
+    p, shape = state.p, state.shape
+    width, S = shape.episode_width, shape.S
+    blocks = ys[:, shape.episode_at : shape.episode_at + shape.K * width].reshape(
+        (len(ys), shape.K, width))
+    opened = np.stack([e["open"] for e in extras])
+    base = len(EPISODE)
+    return {
+        "pore_radius_m": np.where(opened, blocks[:, :, 0] * p.r_min, np.nan),
+        "pore_counter": np.stack([e["counter"] for e in extras]),
+        "pore_out_m3": blocks[:, :, EPISODE.index("pore_out")].sum(axis=1) / p.rho0,
+        "friction_heat_kT": blocks[:, :, EPISODE.index("friction_heat")].sum(axis=1),
+        "convection_heat_kT": blocks[:, :, EPISODE.index("convection_heat")].sum(axis=1),
+        "diffusion_heat_kT": blocks[:, :, EPISODE.index("diffusion_heat")].sum(axis=1),
+        "leaked_convective": blocks[:, :, base : base + S].sum(axis=1),
+        "leaked_diffusive": blocks[:, :, base + S : base + 2 * S].sum(axis=1),
+    }
+
+
 def _volume_book(state):
     """FR-39 Phase B: Σ_living V(t) + V released − Σ V(0) = ∫J_w dt at every row, a linear invariant
     that the exact Jacobian keeps to rounding: its largest gap relative to max(1, Σ V(0)) in the
@@ -2844,12 +3643,20 @@ def _volume_book(state):
     totals, flows = [], []
     for _, _, y, alive, _, _, _, extra in state.rows:
         x = np.asarray(shape.volumes(y))
-        totals.append(math.fsum(np.where(alive, x, 0.0)) + extra["volume_out"])
+        if p.episodes:  # landing 2: with each slot's ρ0·∫Q, what left through its pores
+            out = [float(v) for v in shape.episode_block(np.asarray(y))[:, 1]]
+            totals.append(math.fsum([*np.where(alive, x, 0.0), extra["volume_out"], *out]))
+        else:
+            totals.append(math.fsum(np.where(alive, x, 0.0)) + extra["volume_out"])
         flows.append(float(y[shape.water_at]))
     totals, flows = np.asarray(totals), np.asarray(flows)
     gap = np.abs((totals - totals[0]) - flows) / max(1.0, abs(totals[0]))
+    identity = "sum of the living V(t) + V released - sum of V(0) = the integral of J_w"
+    if p.episodes:  # landing 2: with what left through the pores, the integral of Q
+        identity = ("sum of the living V(t) + V released + the integral of Q - sum of V(0) = the "
+                    "integral of J_w")  # fmt: skip
     return {
-        "identity": "sum of the living V(t) + V released - sum of V(0) = the integral of J_w",
+        "identity": identity,
         "founder_volume_m3": [float(v) for v in shape.founder_m3],  # each founder's V₀, exactly
         "initial_m3": float(totals[0] / p.rho0),
         "water_in_m3": float(flows[-1] / p.rho0),
@@ -2977,6 +3784,8 @@ def formulas_of(spec):
             out[path] = FR47_FORMULAS[path]
     if spec.model.world.conventions.lumen_volume == PERMEATING:  # FR-39 Phase B, only there
         out |= PERMEATING_FORMULAS
+    if pore_episode.declared(spec.model.world) is not None:  # landing 2, only there
+        out |= {f"pore_episode.{name}": text for name, text in pore_episode.FORMULAS.items()}
     return out
 
 
@@ -2993,10 +3802,10 @@ def mechanics_block(spec, run):
     the domains and the volume book."""
     world = spec.model.world
     rho, ratio, lp, kT, v0 = permeating_lumen.constants(world)
-    laws = {law_id: {name: {"value": value, "provenance": provenance}
-                     for name, (value, provenance) in data.items()}
+    registry = law_registry.active()
+    laws = {law_id: registry.lookup(law_id).data_to_dict(data)
             for law_id, data in world.mechanics}  # fmt: skip
-    return {
+    out = {
         "laws": laws,
         "units": {**permeating_lumen.UNITS, "area_modulus_N_per_m": "N/m"},
         "derived": {"rho0_per_m3": rho, "outside_over_standard": ratio, "kT_J": kT,
@@ -3009,6 +3818,21 @@ def mechanics_block(spec, run):
         "per slot; water_heat_kT, water_in_m3 and volume_released_m3 cumulative; heat_kT and "
         "continuous_heat_kT include the water's heat",
     }
+    if pore_episode.declared(world) is not None:  # landing 2: the episode's constants and rows
+        _, gamma, e_a, eta = pore_nucleation.parameters(world)
+        out["units"] |= pore_episode.UNITS
+        out["derived"] |= {"line_tension_N": gamma,
+                           "membrane_viscosity_Pa_s_m": pore_nucleation.eta_m(
+                               world.units.temperature_K, e_a, eta)}  # fmt: skip
+        out["domain"] |= {"reynolds_max": pore_episode.declared(world)["reynolds_max"][0],
+                          "burst_radius_over_R": pore_episode.TERMINAL_FRACTION}  # fmt: skip
+        out["reads"] += (
+            "; an episode world's rows add pore_radius_m (NaN closed) and pore_counter per slot, "
+            "and pore_out_m3, friction_heat_kT, convection_heat_kT, diffusion_heat_kT, "
+            "leaked_convective and leaked_diffusive (by lumen place) cumulative; statistics."
+            "pores.episodes holds each episode"
+        )
+    return out
 
 
 def write_run(directory, run, *, provenance=None):

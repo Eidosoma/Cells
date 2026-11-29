@@ -74,6 +74,9 @@ RATE_EQUATIONS = "cells.assembly_representation.rate_equations@1"
 # neither runs as before.
 PERMEATING_LUMEN = "cells.assembly_mechanics.permeating_lumen@1"
 AREA_ELASTICITY = "cells.assembly_mechanics.area_elasticity@1"
+# FR-39 Phase B, landing 2 (the sheet's §5.3 and §6–§10, with its amendments 1–3): the pore's
+# episode, a third mechanics law; an opening then grows a pore that leaks and reseals, or bursts.
+PORE_EPISODE = "cells.assembly_mechanics.pore_episode@1"
 
 # The family's interfaces, declared in its row of the static model table (registry/model_table.py).
 # @1's three stay @1's: a transfer is now a step (not cells.exchange_law@1's single-molecule
