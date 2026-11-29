@@ -679,7 +679,10 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
         )
     final = replace(final, energy_check=record)
     if float(times[-1]) >= float(spec.experiment.end_time):
-        energy.decide(record)  # The whole-run conditions, at the run's end.
+        # The whole-run conditions, at the run's end; a stop's clause at the last row (M1's form).
+        energy.decide(
+            record, pair=lambda: energy.end_pair(model, spec, final), step=final.step_index
+        )
     return final, {**diagnostics, **extra}
 
 

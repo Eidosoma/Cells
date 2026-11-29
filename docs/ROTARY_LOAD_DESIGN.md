@@ -5,6 +5,9 @@
 - **Read again at main 618efdb4 on 29 November, for the build's plan, and ruled by the lead** (§14), on branch
   `fr61-62-build`. Where §13 and §14 differ from §1 to §12, they hold.
 - **No engine code is written** until the registered protocol's judge has committed its rules (D308; §14.3).
+- **Built on 29 November 2026,** after the protocol's criteria tag `rotary-load-criteria-2026-11-29` (0d9cbbf2) and the
+  judge's first commit of its rules (D308), on branch `fr61-62-build` with main 93df6f05 merged (§15). Where §15 differs
+  from §13 and §14, it holds. Integration grants no acceptance (D143).
 
 Integration grants no acceptance (D143). **S** marks this note's own derivation, reading or estimate. Paths and IDs
 in §1 to §12 are those before the rename (D345, D346); §9 gives the ones it would mint, and §14 today's.
@@ -753,3 +756,99 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
 - `probe_x2_kind_ledgers`: X2 beside the producer's ledger, on @3 and under the composite, honest and planted, at 55 to
   60 s each, compile included.
 - `probe_zero_populations`: the hooks and @3's step on a population axis of length zero.
+
+## 15. As built (29 November 2026)
+
+**Dated lines** (the lead's rulings and the builder's corrections since §14):
+- **29 November, the lead:** arms 1 and 2's independent acceptance runs take no X2.
+- **29 November, a correction:** a turning population may hold its ion's rows. With both held (a held row is neutral
+  in version 1, so the ion is), the drive and the root are constant, so a run's rates are a closed form; arms 3 and 5
+  rely on it. The held rows' maintenance books −RT J x as the kind's work, the population's heat is −RT J X
+  and the rotor's work RT J w, so the energy ledger closes (`tests/unit/test_cycle_kind.py`'s held-drive row).
+- **29 November, B5:** `rotor_turns`' bound carries the solve's share too, as `rotor_energy`'s does: a wrong root shows
+  in both.
+
+**What was built,** each part named in §14.5 unless stated:
+- `laws/mechanics/overdamped_rotor.py`: the drag's conversion, k_BT, the one-way rates at a load, the solve (52 exact
+  halvings of t in [0, 1] on the bracket [0, end], end = sign(j_free) min(|j_free|, |x + w₀|/r), then four clamped
+  Newton steps; r = 0 takes j_free), the stage check of the root, the argument bound and the solve's share.
+- `laws/cycles/forms.py`: `Rotation`, the form's `rotation` field, its errors and `rotation_values`.
+- `laws/cycles/ion_rotary_step.py`: `cells.cycle.ion_rotary_step@1`, cited (Seifert 2012, §9.4.2 and §9.4.5, read in
+  arXiv 1205.4176v1), with its stage and material terms; its home in `registry/model_table.py`.
+- `kinds/transporter.py`: the rotor axis (its module docstring's section): the dict form's parse and write-back, the
+  layout and state, the `rotor_controls` schedules with the lock's integer-only parser (B11), the control domain, the
+  `RotorEntry` wrapper, the turning modes solved inside the population axis's one evaluation, the bookings, readouts,
+  view set and partition roles, the two ledgers, their bounds and `book`, and the refusals.
+- `models/pump_composite.py`: `ROTOR_ADMITTED` and `rotor_errors`, the allow-list (§14.3).
+- `execution/energy_check.py` and `execution/runner.py` (new beside §14.5's list, owed by the protocol's B12): X2's
+  stops end in the clause `energy ledger: residual <|C|> pJ, tolerance <allowance> pJ` after today's message; the
+  whole-run conditions take the last row's pair (`end_pair`), which the runner passes in one call.
+- `execution/ledger_pairs.py` (new, owed by B13): `end_pairs(result)`, each ledger's (residual, tolerance) at a run's
+  last row from the engine's own balances and limits, the kinds' own ledgers among them, at each ledger's worst
+  element; under X2 the energy ledger's pair is X2's, and the ordinary one is not given.
+- `execution/batch.py` and `definitions/projective_spec.py` (new beside §14.5's list, by the D327 probe): the batch and
+  vector paths and the projective mode refuse a declared rotor by name.
+- `tests/species_sum_entity_sums.json`: two entries, reviewed once (the argument parts' sums over a law's rows and a
+  monomial form's slots, law-internal axes).
+
+**Where the build differs from §13 and §14:**
+1. **The rotor axis declares presence,** `rotor_present` [W], anded with its patch's activity: the core requires a kind
+   that declares presence (the population axis does) to declare it on each of its entity axes
+   (`kind_registry.presence_fields`), and Q2's contract holds (an absent rotor is held, and reads and books zero). So
+   §14.4's "the closers also stop at the rotor axis's missing presence" no longer holds: the allow-list refuses them by
+   name, as every operator but the compartments'.
+2. **The argument bound** (B10, B15) sums, for J⁺: |ln k| and |ln a|, the rate's |log k| and each order times
+   (|ln c| + |ln c°|), ζ|q| times ψ's parts, and λ times the load's (|w₀| + r|j|); for J⁻, also x's parts (|μ°/RT|,
+   Σ|ν||ln c|, |q| times ψ's parts) and the load's. ψ's parts are (F/RT)(|φ_N| + |φ_P|), or (F/RT)|V| for a clamped
+   voltage. **Its value is 60** (a_max), from the derivation of c± (`laws/mechanics/overdamped_rotor.py`'s
+   docstring): the longest chain of roundings to an argument is 15 for ln J⁺ and 16 for ln J⁻ (a per-Hz drag's r j
+   part), so c₊ = 15 a_max + 6 = 906 and c₋ = 16 a_max + 6 = 966, within the ceiling of 1024; the registered worlds'
+   sums are at most about 43 (world `P`, from its inputs). Since |x|, |w| and |X| are parts of ln J⁻'s sum, the bound
+   holds each within 60, so the two-sided |x| ≤ 80 and |X| ≤ 80 of §14 are implied, and the build keeps no separate
+   check of them; `LOAD_BOUND` is a_max. k_BT is formed as k_B T × 10²¹ (two roundings, SI's exact k_B), which keeps
+   the chain short.
+3. **The probe** (`transporter.probe`) reports the loaded heat −RT J X and the loaded X (`modes.loaded_x`). The readout
+   `cycle_free_energy_J_mol` stays the chemical RT x.
+4. **The inventory rows** that list every law or hook gain the rotary step (the law registry's tables, the compartments'
+   step terms) and the transporter's ledgers hook (none without rotors).
+
+**Tests** (D224; seconds measured on one CPU each, in a 6G scope, beside other jobs):
+- `tests/unit/test_cycle_forms.py`: one row, the rotation's contract and plants (0.03 s).
+- `tests/unit/test_cycle_kind.py` (host only, about 16 s more): the judged law test with six plants (seven rows, about
+  5 s), 21 refusal rows (about 2 s), the free rotor, the held drive with its stall, availability and lock, the current
+  and proton readouts, and the labels, trapezoid and allow-list row (about 4 s); the D327 probe's seven admitted
+  options, a host row each (about 5 s); and a row each in the closure and the proton-buffer refusals.
+- `tests/unit/test_step_doubled_energy_windows.py`: one host row, X2's stop clause in M1's form, planted on the host's
+  decision with no compile (under 0.1 s).
+- `tests/unit/test_rotary_load_runs.py` (tier 2): world A (23 s) and world B (49 s), each one window program and the
+  device's row checks.
+- `tests/unit/test_rotary_load_restart.py` (tier 3, the lead's ruling of 29 November): the restart across two processes
+  under X2 on world B's rotor and pool on @3 alone, the protocol's owed tier row (B3), about 370 to 430 s, nearly all of
+  it X2's compile in each process.
+
+**The engine constants** (the protocol's CRITERIA §11), from the code alone: L_br = 52, c₊ = 906, c₋ = 966 and a_max =
+60, with the derivation that `laws/mechanics/overdamped_rotor.py`'s docstring states, for the author to file through the
+lead (`/mnt/workspaces/Cells/fr61-62-build-20261128/constants/`).
+
+**The D327 probe** (`validation/rotary_load/d327_probe.py`, host only, on frozen snapshots of the head and its base;
+the outcomes in `/mnt/workspaces/Cells/fr61-62-build-20261128/d327/`):
+- **Admitted, each with its check:** X2 (the protocol's honest runs; parsed, bound and stepped on the host here); IMEX
+  Euler and the implicit-conductances tableau; the floor and sparse field solvers; FR-51's block, FR-64's shift and
+  @3's own one-way records beside a rotor (a host row each, `test_cycle_kind.py`); the device's row checks (worlds A
+  and B).
+- **Refused by name:** RK4 (today's refusal of every kind, and of one-way records); the first field solver (today's
+  RK4-only rule); the projective mode (a new refusal by name beside a rotor; the composite's is today's model rule);
+  the batch and vector paths (a new refusal by name of a world that declares a rotor); every composite operator but
+  the compartments' (the allow-list).
+- At the base tree every rotor world is refused at its parse (the rotor declaration is unknown there), so each
+  admission above is new.
+
+**The D148 round** (`validation/rotary_load/d148_round.py`'s thirteen rotorless worlds, through
+`validation/fr43_part3/pair_check.py` on frozen snapshots of the base 64d2b11d and the head 18d9e767; the record in
+`/mnt/workspaces/Cells/fr61-62-build-20261128/d148/`): version 1's neutral law and proton pump; the population axis's
+exchange, pump, NKCC and salt, the trapezoid booking on two of them; the exchange with one-way records, with the current
+readout, with an availability schedule, under the composite with no operator and under X2; and FR-42's labels beside
+the kinds. **Every traced program is identical, its full text and after dead-code elimination, with its constants;
+every binding; and every state field at every step, bit for bit.** At 4c079239 the eliminated programs were already
+identical, and their full text held one unread zeros array, which 18d9e767 no longer forms without rotors.
+

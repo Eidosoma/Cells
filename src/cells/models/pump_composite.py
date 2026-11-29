@@ -258,6 +258,29 @@ def one_way_record_errors(pairs, spec):
     ]
 
 
+# FR-61 and FR-62 beside the composite's operators (D327; the lead's ruling of 29 November 2026,
+# docs/ROTARY_LOAD_DESIGN.md §14.3): an allow-list. cells.operator.cell_owned_compartments@1 is
+# admitted beside a rotor, with tests/unit/test_rotary_load_runs.py's world B as its check; every
+# other operator is refused by name beside one until a world qualifies the pair.
+ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
+
+
+def rotor_errors(pairs, spec):
+    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
+    (the transporter kind's rotor axis); [] without rotors."""
+    rotors = [
+        r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
+    ]  # fmt: skip
+    if not rotors:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        for op, _ in pairs
+        if op.LAW_ID not in ROTOR_ADMITTED
+    ]
+
+
 def block_slot_errors(pairs, spec):
     """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
     blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
@@ -2179,6 +2202,9 @@ class Composition:
         recorded = one_way_record_errors(pairs, spec)  # FR-50 phase 2 beside FR-52 (D327).
         if recorded:
             raise ConfigError("Invalid operator composition: " + "; ".join(recorded))
+        turned = rotor_errors(pairs, spec)  # FR-61 and FR-62's allow-list (D327).
+        if turned:
+            raise ConfigError("Invalid operator composition: " + "; ".join(turned))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.

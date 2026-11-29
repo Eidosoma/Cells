@@ -153,6 +153,13 @@ def parse(data, spec):
         raise ConfigError("execution.projective requires method " + METHOD_ID)
     if model_id(spec) not in SUPPORTED_MODELS:
         raise ConfigError("execution.projective supports " + ", ".join(SUPPORTED_MODELS))
+    rotors = [r.id for _, d in getattr(spec.model, "kinds", ()) for r in getattr(d, "rotors", ())]
+    if rotors:  # FR-61, FR-62 (D327): a jump would extrapolate each rotor's angle and works.
+        raise ConfigError(
+            f"execution.projective refuses the cycle kind's rotors ({', '.join(rotors)}) in version "
+            "1: a jump would extrapolate each rotor's angle, works and the running scales its two "
+            "ledgers' bounds read, which are no step rule's (FR-61, FR-62; fails closed)"
+        )
     end = spec.experiment.end_time
     if type(data["windows"]) is not list:
         raise ConfigError("projective windows must be a list")

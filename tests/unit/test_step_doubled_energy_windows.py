@@ -154,3 +154,42 @@ def test_the_doubled_step_is_keyed_on_what_its_closures_read(runs):
     solver["execution"]["solver"] = IMPLICIT_CONDUCTANCES_ID
     assert step(floors) is not first
     assert step(solver) is not first
+
+
+M1_ENERGY = (  # The rotary-load protocol's M1 form of the energy ledger's clause (its TABLE.md §5).
+    r"(?<![A-Za-z0-9_])energy ledger: residual (?P<r>[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?) pJ, "
+    r"tolerance (?P<t>[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?) pJ"
+)
+
+
+def test_a_stop_ends_in_the_energy_clause_after_todays_message():
+    """FR-61 and FR-62's owed item (the rotary-load protocol's B12): X2's per-row stop and its
+    whole-run conditions each keep today's message as the head, then the clause `energy ledger:
+    residual <|C|> pJ, tolerance <allowance> pJ` and the accepted step (cells.execution.errors).
+    Planted on the host's decision, no compile: a held step far above today's bound at its row,
+    and a median step ratio outside the band. Under 0.1 s."""
+    import re
+
+    from cells.execution import energy_check as energy
+    from cells.execution.errors import NumericalError, message_head
+
+    spec = SimpleNamespace(energy_check=SimpleNamespace(integration_error_cap=2e-3))
+    record = energy.initial_record(0.0)
+    values = (np.array([5.0]), np.array([1.0]), np.array([1e-12]), np.array([1.0]), np.array([1.0]))
+    with pytest.raises(NumericalError) as raised:
+        energy.check_segment(spec, record, 0, values, np.array([False]), rtol=0.0)
+    message = str(raised.value)
+    assert message_head(message).startswith(energy.MESSAGE + "a held step's change exceeds")
+    clause = re.search(M1_ENERGY, message)
+    assert clause and message.endswith("accepted step 1"), message
+    allowance = energy.floor(1.0, 1.0)  # The held step adds no |a|: the floor alone.
+    assert float(clause["r"]) == 0.0 and float(clause["t"]) == allowance
+    counted = energy.EnergyCheckRecord(0.5, 0.0, 0.0, 0.0, np.array([9.0, 9.0, 9.0]), 0)
+    with pytest.raises(NumericalError) as raised:
+        energy.decide(counted, pair=lambda: (-2e-9, 1e-12), step=40)
+    message = str(raised.value)
+    assert message_head(message).startswith(energy.MESSAGE + "the order condition")
+    clause = re.search(M1_ENERGY, message)
+    assert (float(clause["r"]), float(clause["t"])) == (2e-9, 1e-12), message
+    assert message.endswith("accepted step 40")
+    assert energy.decide(energy.initial_record(0.0)) == energy.summary(energy.initial_record(0.0))

@@ -429,7 +429,8 @@
   "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json",
   "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/fr39-land1-20261129/measure/measured.json",
-  "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json"
+  "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json",
+  "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3674,6 +3675,14 @@
    "root": "/mnt/workspaces/Cells/lr-lift-land-20261129/wt",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T07:40:34+00:00"
+  },
+  {
+   "git_revision": "7947bb0bae3f5882c5c79904875ed872c13a2715",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/out-10/snap-m1",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T13:25:04+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4065,14 +4074,6 @@
     }
    },
    {
-    "file": "tests/unit/test_cell_owned_compartments.py",
-    "seconds": 12.0,
-    "exit_code": 0,
-    "counts": {
-     "passed": 244
-    }
-   },
-   {
     "file": "tests/unit/test_cell_owned_compartments_identity.py",
     "seconds": 13.15,
     "exit_code": 0,
@@ -4331,10 +4332,10 @@
    },
    {
     "file": "tests/unit/test_cycle_forms.py",
-    "seconds": 1.57,
+    "seconds": 1.67,
     "exit_code": 0,
     "counts": {
-     "passed": 21
+     "passed": 22
     }
    },
    {
@@ -5051,7 +5052,7 @@
    },
    {
     "file": "tests/unit/test_kind_contract_hooks.py",
-    "seconds": 1.92,
+    "seconds": 4.47,
     "exit_code": 0,
     "counts": {
      "passed": 15
@@ -6528,6 +6529,14 @@
     }
    },
    {
+    "file": "tests/unit/test_cell_owned_compartments.py",
+    "seconds": 25.03,
+    "exit_code": 0,
+    "counts": {
+     "passed": 244
+    }
+   },
+   {
     "file": "tests/unit/test_cell_owned_compartments_batch.py",
     "seconds": 40.86,
     "exit_code": 0,
@@ -6633,10 +6642,10 @@
    },
    {
     "file": "tests/unit/test_cycle_kind.py",
-    "seconds": 53.84,
+    "seconds": 70.44,
     "exit_code": 0,
     "counts": {
-     "passed": 168
+     "passed": 207
     }
    },
    {
@@ -6985,7 +6994,7 @@
    },
    {
     "file": "tests/unit/test_law_registry.py",
-    "seconds": 21.59,
+    "seconds": 23.97,
     "exit_code": 0,
     "counts": {
      "passed": 29
@@ -7360,6 +7369,14 @@
     }
    },
    {
+    "file": "tests/unit/test_rotary_load_runs.py",
+    "seconds": 134.3,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
     "file": "tests/unit/test_run_view.py",
     "seconds": 54.44,
     "exit_code": 0,
@@ -7641,10 +7658,10 @@
    },
    {
     "file": "tests/unit/test_step_doubled_energy_windows.py",
-    "seconds": 47.9,
+    "seconds": 92.54,
     "exit_code": 0,
     "counts": {
-     "passed": 3
+     "passed": 5
     }
    },
    {
@@ -8083,6 +8100,14 @@
     "seconds": 90.1,
     "exit_code": null,
     "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart.py",
+    "seconds": 369.86,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
    },
    {
     "file": "tests/unit/test_scalar_tail_reuse.py",
