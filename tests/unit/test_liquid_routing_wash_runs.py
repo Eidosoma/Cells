@@ -1,11 +1,16 @@
-"""cells.operator.scheduled_compartment_wash@1 (FR-27, D246) compiled, through the runner: one world, about 35 s.
+"""cells.operator.liquid_routing@1's wash-form exchange compiled, through the runner: the rows of
+the retired cells.operator.scheduled_compartment_wash@1 (FR-27, D246), renamed with the operator
+(D437; docs/LIQUID_ROUTING_DESIGN.md §8.4), each world the wash's as declared re-declared through
+the takeover (validation/liquid_routing/takeover.py, router_side), so each row reads the router's
+own bits. One world, about 35 s.
 
-Its reason: the only path through the compiled event map, the control arrays at its event time and
-the runner's host checks on every accepted row (the domain with each event's heat, every ledger with
-the wash's terms). The review's well (60 fmol free, 30 on the specimen's sites, 10 on the wall's)
-is half washed with buffer at the tracer's trace at t_e. The row at t_e is the state before the
-wash; from the next row on, the sample holds 30, the ions are unchanged bit for bit, and the four
-amounts (free, both sites' bound, the sample less the supply) sum to 100 fmol on every row.
+Its reason: the only path through the compiled wash-form event map, the control arrays at its event
+time and the runner's host checks on every accepted row (the domain with each event's heat, every
+ledger with the router's terms). The review's well (60 fmol free, 30 on the specimen's sites, 10 on
+the wall's) is half washed with buffer at the tracer's trace at t_e. The row at t_e is the state
+before the wash; from the next row on, the sample holds 30, the ions are unchanged bit for bit, and
+the four amounts (free, both sites' bound, the sample less the supply) sum to 100 fmol on every
+row.
 
 Which time each stock is read at (the Lean lane's request):
 - **At the wash event, t_e = 0.02 s.** The history's row at t_e is the state the wash acts on, so
@@ -26,14 +31,20 @@ import pytest
 from cells.definitions.specs import parse_spec
 from cells.execution.runner import run
 from cells.registry.models import get_model
-from tests.unit.test_wash_schedule import close, reference
+from tests.unit.test_liquid_routing_wash_form import close, reference
+from validation.liquid_routing import takeover
 from validation.tissue import wash_schedule_fixtures as wfx
 
 DT, T_E, END = 0.01, 0.02, 0.05
 
 
+def routed(raw, nodes, events):
+    """The wash's world as declared, re-declared on the router (takeover.router_side)."""
+    return takeover.router_side(wfx.with_wash(raw, nodes, events))
+
+
 def test_the_tracer_wash_runs_in_one_set_of_books():
-    raw = wfx.with_wash(
+    raw = routed(
         wfx.well(dt=DT, end=END, observation_times=[0.0, T_E, END]),
         ["well"],
         [(T_E, "well", 0.5, {wfx.TRACER: wfx.TRACE_mM})],
@@ -49,9 +60,9 @@ def test_the_tracer_wash_runs_in_one_set_of_books():
     increment = np.asarray(h.extracellular_amount_increment)
     free = np.asarray(p.extracellular_amount_reference)[s, w] + increment[:, s, w]
     bound = np.asarray(p.site_bound_anchor_fmol) + np.asarray(h.site_bound_increment_fmol)
-    collected = np.asarray(h.wash_collected_fmol)[:, :, w]
-    supplied = np.asarray(h.wash_supplied_fmol)[:, :, w]
-    assert free[k] == 60.0 and not collected[k].any()  # The row at t_e: before the wash.
+    collected = np.asarray(h.routing_removed_fmol)[:, :, w]
+    supplied = np.asarray(h.routing_supplied_fmol)[:, :, w]
+    assert free[k] == 60.0 and not collected[k].any()  # The row at t_e: before the event.
     assert collected[k + 1, s] == 30.0 and collected[-1, s] == 30.0
     assert supplied[-1, s] == 0.5 * wfx.V_WELL * wfx.TRACE_mM
     total = free + bound.sum(axis=1) + collected[:, s] - supplied[:, s]
@@ -61,10 +72,10 @@ def test_the_tracer_wash_runs_in_one_set_of_books():
             assert collected[-1, i].tobytes() == supplied[-1, i].tobytes()
             assert not np.any(increment[:, i, w])
     heat, _, _ = reference(free[k], wfx.V_WELL, 0.5, wfx.TRACE_mM, spec.model.temperature_K)
-    last = np.asarray(h.wash_last_mixing_heat_pJ)[:, w]
-    assert close(float(np.asarray(h.wash_mixing_heat_pJ)[-1, w]), heat, 64)
-    assert last[-1] == np.asarray(h.wash_mixing_heat_pJ)[-1, w] and heat > Decimal(0)
-    assert np.asarray(h.wash_applied)[-1, w] == 1
+    last = np.asarray(h.routing_last_mixing_heat_pJ)[:, w]
+    assert close(float(np.asarray(h.routing_mixing_heat_pJ)[-1, w]), heat, 64)
+    assert last[-1] == np.asarray(h.routing_mixing_heat_pJ)[-1, w] and heat > Decimal(0)
+    assert np.asarray(h.routing_events_applied)[-1, 0] == 1
 
 
 def test_a_nodes_own_wall_runs_as_the_stand_in_did():
@@ -82,7 +93,7 @@ def test_a_nodes_own_wall_runs_as_the_stand_in_did():
     numbers are unaffected needs the runner."""
     histories = {}
     for wall in ("node", "stand-in"):
-        raw = wfx.with_wash(
+        raw = routed(
             wfx.well(wall=wall, end=0.1),
             ["well"],
             [(0.05, "well", 0.5, {wfx.TRACER: wfx.TRACE_mM})],
@@ -110,7 +121,7 @@ def test_a_nodes_own_wall_runs_as_the_stand_in_did():
         1
     )
     sample = (
-        np.asarray(hn.wash_collected_fmol)[:, s, w] - np.asarray(hn.wash_supplied_fmol)[:, s, w]
+        np.asarray(hn.routing_removed_fmol)[:, s, w] - np.asarray(hn.routing_supplied_fmol)[:, s, w]
     )
     assert np.max(np.abs(free_n + bound + sample - 100.0)) <= 1e-12
 
@@ -120,12 +131,15 @@ def test_an_unchanged_ion_is_collected_and_supplied_alike_at_any_fraction(fracti
     """D266, a user's finding: the review's well without sites (1 uL), washed three times by 3/7 or
     1/2 of its liquid, compiled through the runner, whose host checks run on every accepted row at
     their tolerances. Before the fix, at 3/7 chloride's records ended one ulp (2^-25 fmol) apart and
-    the outside ledger refused the run; at 1/2 they were equal. Now both runs complete, every ion's
-    amount never moves, its collected and supplied records are equal bit for bit at every row, and
-    both are the events' f n (eight eps). The two share one compiled program: about 22 s."""
+    the outside ledger refused the run; at 1/2 they were equal. On the router the same 3/7 world was
+    refused so until its removed record went behind a barrier (the retirement's A2, D437: XLA had
+    contracted f n into the sum in one of the record's two computed copies). Now both runs
+    complete, every ion's amount never moves, its removed and supplied records are equal bit for
+    bit at every row, and both are the events' f n (eight eps). The two share one compiled program:
+    about 22 s."""
     f = float(Fraction(fraction))
     times = (0.02, 0.04, 0.06)
-    raw = wfx.with_wash(
+    raw = routed(
         wfx.well(sites=False, volume=1e6, dt=0.01, end=0.08),
         ["well"],
         [(t, "well", f, {wfx.TRACER: wfx.TRACE_mM}) for t in times],
@@ -138,10 +152,10 @@ def test_an_unchanged_ion_is_collected_and_supplied_alike_at_any_fraction(fracti
     ions = np.flatnonzero(spec.model.valence)
     amounts = np.asarray(h.extracellular_amount_increment)[:, ions, w]
     assert not np.any(amounts)  # Every ion's amount never moves.
-    collected = np.asarray(h.wash_collected_fmol)[:, ions, w]
-    supplied = np.asarray(h.wash_supplied_fmol)[:, ions, w]
+    collected = np.asarray(h.routing_removed_fmol)[:, ions, w]
+    supplied = np.asarray(h.routing_supplied_fmol)[:, ions, w]
     assert collected.tobytes() == supplied.tobytes()  # Equal bit for bit at every row.
-    count = np.asarray(h.wash_applied)[:, w]
+    count = np.asarray(h.routing_events_applied)[:, 0]
     assert count[-1] == len(times)
     expected = count[:, None] * f * np.asarray(p.extracellular_amount_reference)[ions, w]
     np.testing.assert_allclose(collected, expected, rtol=8 * np.finfo(float).eps, atol=0)

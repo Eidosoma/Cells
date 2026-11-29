@@ -19,10 +19,6 @@ The operator (cells/operators/liquid_routing.py), on invented worlds, parsed and
 - each refusal at the definition is raised by its name, read whole from the message; an admitted
   world round-trips; a clock step other than dt, an option attached after the definition (X2) and a
   batch, of one world too and on either batch path, are refused by name;
-- a wash re-declared as portions books the wash's bits: its event against
-  wash_schedule.apply_events on one pre-event state, every mapped record (ion rows included), the
-  ion ledger's error, the increments, @3's ledger terms and magnitudes, at a whole exchange and a
-  3/7 one at one instant;
 - a flow's half-steps follow the chain's closed form, its collector grows by Q t, and its heat is
   the free energy lost; flow off is the start state bit for bit; a uniform stream loses nothing;
 - a collector takes its first portion as it is (loss +0.0) and pools the next by the fill form, the
@@ -300,10 +296,8 @@ from cells.definitions import pump_composite_spec as cs  # noqa: E402
 from cells.definitions.specs import ConfigError, parse_spec  # noqa: E402
 from cells.operators import OPERATORS  # noqa: E402
 from cells.operators import liquid_routing as lr  # noqa: E402
-from cells.operators import wash_schedule as ws  # noqa: E402
 from cells.registry.models import get_model  # noqa: E402
 from validation.tissue import secreted_species_fixtures as fx  # noqa: E402
-from validation.tissue import wash_schedule_fixtures as wfx  # noqa: E402
 
 S = fx.SPECIES
 ROUTER = OPERATORS[lr.LAW_ID]
@@ -466,7 +460,6 @@ REFUSALS = {
     lr.EVENTS_ONLY: lambda: fx.with_turnover(
         flow_chain(), [("cleared", "A", "clearance")], [("cleared", None, [(0.0, 1e-3)])]
     ),
-    lr.WASH: lambda: wfx.with_wash(routed(base()), ["A"], [(1.0, "A", 0.5, {S: 1e-9})]),
     lr.OPTION: lambda: edited(routed(base()), lambda r: r["execution"].update(field_solver=SPARSE)),
     lr.SCHEDULE: lambda: routed(
         base(),
@@ -535,108 +528,6 @@ def bound_world(raw, t):
     controls = cs.control_values(spec, [t])
     control = model.CONTROL_TYPE(*(v[0] for v in controls))
     return spec, model, state, control, p
-
-
-TAKEOVER_T = 1.0
-WASHES = (("A", 1.0, {S: 2e-9}), ("B", 3 / 7, {S: 5e-4}))  # Two nodes at one instant, one whole.
-
-
-def washed_pair():
-    """An invented wash of two nodes at one instant, and the same as the router's portions."""
-    world = base()
-    wash = wfx.with_wash(world, ["A", "B"], [(TAKEOVER_T, n, f, b) for n, f, b in WASHES])
-    router = routed(
-        world,
-        inlets=("wa", "wb"),
-        sinks=("drain",),
-        collectors=(),
-        links=(("A", "drain"), ("B", "drain"), ("wa", "A"), ("wb", "B")),
-        inlet_mM={("wa", S): WASHES[0][2][S], ("wb", S): WASHES[1][2][S]},
-        events=[
-            (
-                TAKEOVER_T,
-                [
-                    ("A", "drain", {"fraction": 1.0}),
-                    ("wa", "A", {"fraction": 1.0}),
-                    ("B", "drain", {"fraction": 3 / 7}),
-                    ("wb", "B", {"fraction": 3 / 7}),
-                ],
-            )
-        ],
-    )
-    return wash, router
-
-
-MEANINGS = {  # The takeover map's eight required meanings (A-FORMS, A3).
-    "wash_last_sample_fmol": "routing_last_removed_fmol",
-    "wash_last_supply_fmol": "routing_last_supplied_fmol",
-    "wash_last_mixing_heat_pJ": "routing_last_mixing_heat_pJ",
-    "wash_collected_fmol": "routing_removed_fmol",
-    "wash_supplied_fmol": "routing_supplied_fmol",
-    "wash_mixing_heat_pJ": "routing_mixing_heat_pJ",
-    "wash_sample_free_energy_pJ": "routing_removed_free_energy_pJ",
-    "wash_buffer_free_energy_pJ": "routing_supplied_free_energy_pJ",
-    "wash_energy_magnitude_pJ": "routing_energy_magnitude_pJ",
-}
-
-
-def test_a_wash_redeclared_as_portions_books_the_washs_bits_in_numpy():
-    """The router's wash-form exchange against wash_schedule.apply_events on one invented pre-event
-    state, bit for bit: every mapped record (ion rows included), the increments, @3's ledger terms
-    and magnitudes, at a whole exchange and a 3/7 one at one instant."""
-    wash_raw, router_raw = washed_pair()
-    _, wash_model, wash_state, wash_control, wash_p = bound_world(wash_raw, TAKEOVER_T)
-    _, router_model, router_state, router_control, router_p = bound_world(router_raw, TAKEOVER_T)
-    rng = np.random.default_rng(11)
-    increment = rng.uniform(-0.2, 0.2, wash_state.extracellular_amount_increment.shape)
-    increment *= np.abs(np.asarray(wash_p.extracellular_amount_reference))
-    wash_state = wash_state._replace(extracellular_amount_increment=increment)
-    router_state = router_state._replace(extracellular_amount_increment=increment)
-    wash_op, router_op = OPERATORS[ws.LAW_ID], ROUTER
-    wash_new, wash_ok = wash_op.event(wash_state, wash_control, wash_p, xp=np)
-    router_new, router_ok = router_op.event(router_state, router_control, router_p, xp=np)
-    assert bool(wash_ok) and bool(router_ok)
-    bits = lambda v: np.asarray(v).tobytes()  # noqa: E731
-    assert bits(router_new.extracellular_amount_increment) == bits(
-        wash_new.extracellular_amount_increment
-    )
-    assert bits(wash_new.extracellular_amount_increment) != bits(increment)  # It acted.
-    for wash_name, router_name in MEANINGS.items():
-        assert bits(getattr(router_new, router_name)) == bits(getattr(wash_new, wash_name)), (
-            router_name
-        )
-    s, o = increment.shape
-
-    def terms(op, row, p):
-        result = dict(outside=np.zeros((s, o)), total=np.zeros(s), energy=0.0)
-        result, _ = op.ledger_terms(result, row, p, xp=np)
-        magnitudes = op.magnitude_terms(
-            [None, np.zeros((s, o)), np.zeros(s)] + [None] * 7, row, p, xp=np
-        )
-        return [
-            result["outside"],
-            result["total"],
-            result["energy"],
-            magnitudes[1],
-            magnitudes[2],
-            magnitudes[6],
-        ]
-
-    for a, b in zip(
-        terms(router_op, router_new, router_p), terms(wash_op, wash_new, wash_p), strict=True
-    ):
-        assert bits(a) == bits(b)
-    ledgers = router_op.own_ledgers(router_new, router_p, xp=np)
-    assert bits(ledgers["routing_ions"]) == bits(np.zeros((s, o)))  # One expression (D266).
-    # The ninth meaning (amendment 7, item 14): the ion ledger's error, the wash's own expression.
-    assert bits(ledgers["routing_ions"]) == bits(
-        wash_op.own_ledgers(wash_new, wash_p, xp=np)["wash_ions"]
-    )
-    assert bits(router_op.own_magnitudes(router_new, router_p, xp=np)[2]) == bits(
-        wash_op.own_magnitudes(wash_new, wash_p, xp=np)[0]
-    )
-    assert abs(float(ledgers["routing_volume"])) <= 4 * EPS * 3.0
-    assert np.max(np.abs(ledgers["routing_material"])) <= 8 * EPS * 10.0
 
 
 # ------------------------------------------------------------------ flows and portions, in NumPy
@@ -1112,11 +1003,13 @@ def test_the_router_admits_its_partners_only_and_each_with_its_check():
     Its partners: the reactions beside events (a wash-form exchange at their node; at a flow's node
     the router's sole rows refuse them, REFUSALS); private sites beside events at their node, the
     router's event leaving the site fields bit for bit, and beside a flow at a node no link touches
-    (F7's form); an inlet below a ligand's trace refused by name. The label owner's check is the
-    label path's rows (below, and test_liquid_routing_labels.py). Every other law is refused by
-    name (REFUSALS' turnover). The
-    event's rows: the partner's own fields bit for bit, and the reactions' product Q exchanged at A
-    as any neutral species (half kept, half the inlet's level)."""
+    (F7's form); an inlet below a ligand's trace refused by the site operator's own trace rule,
+    which reads the router's inlets (the wash's buffers' rule, taken over, D437). The label owner's
+    check is the label path's rows (below, and test_liquid_routing_labels.py). The laws the wash
+    composed with are admitted beside events only (REFUSALS' turnover beside a flow), and every
+    other law is refused by name (REFUSALS' current injection). The event's rows: the partner's own
+    fields bit for bit, and the reactions' product Q exchanged at A as any neutral species (half
+    kept, half the inlet's level)."""
     for raw, prefix in (
         (routed(with_reaction(base()), **DRAIN_EVENT), "reaction_"),
         (routed(with_sites(base()), **DRAIN_EVENT), "site_"),
@@ -1145,9 +1038,9 @@ def test_the_router_admits_its_partners_only_and_each_with_its_check():
             routed(with_sites(base()), flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6})
         )
     assert lr.refusal_name(str(refused.value)) == lr.FLOW_WRITER  # Binding at a flow's node.
-    with pytest.raises(ConfigError) as refused:
+    with pytest.raises(ConfigError, match="cells.operator.site_occupancy@1: ligand S is declared "
+                       "at 1e-15 mM at inlet I from 0 s, below its declared trace"):  # fmt: skip
         parse_spec(routed(with_sites(base()), **DRAIN_EVENT, inlet_mM={("I", S): 1e-15}))
-    assert lr.refusal_name(str(refused.value)) == lr.INLET  # Below the ligand's trace.
 
 
 # ------------------------------------------------------------------ FR-57: the label path

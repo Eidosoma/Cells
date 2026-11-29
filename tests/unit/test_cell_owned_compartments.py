@@ -1462,13 +1462,13 @@ def test_the_admitted_list_fails_closed(monkeypatch):
 
 def test_fr49_the_site_pairing_and_the_wash_narrowing_are_listed():
     """FR-49's site pairing and wash narrowing (D327; validation/fr49/REGISTRATION.md, Part H):
-    the list names cells.operator.site_occupancy@1 and cells.operator.scheduled_compartment_wash@1,
-    each with its own check (the facing rule,
-    test_site_occupancy.py::test_fr49_sites_beside_a_compartment; the compartment-node refusal,
-    test_wash_schedule.py); cells.operator.site_occupant_replacement@1 stays off it (ruling 7).
-    compartment_nodes, which both checks read, maps each declared compartment's node to its
-    compartment, and is empty without the declaration. Host only."""
-    assert {comp.SITES_LAW, comp.WASH_LAW} <= set(ADMITTED_AT_IMPORT)
+    the list names cells.operator.site_occupancy@1 and cells.operator.liquid_routing@1 (the wash's
+    narrowing, the router's since the wash's retirement, D437), each with its own check (the facing
+    rule, test_site_occupancy.py::test_fr49_sites_beside_a_compartment; the compartment-node
+    refusal, test_liquid_routing_wash_form.py); cells.operator.site_occupant_replacement@1 stays
+    off it (ruling 7). compartment_nodes, which both checks read, maps each declared compartment's
+    node to its compartment, and is empty without the declaration. Host only."""
+    assert {comp.SITES_LAW, comp.ROUTER_LAW} <= set(ADMITTED_AT_IMPORT)
     assert "cells.operator.site_occupant_replacement@1" not in ADMITTED_AT_IMPORT
     found = comp.compartment_nodes(parse_spec(w()))
     assert {node: (c.id, c.owner) for node, c in found.items()} == {cfx.NODE: ("lys_0", cfx.OWNER)}

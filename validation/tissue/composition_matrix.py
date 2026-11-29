@@ -93,7 +93,6 @@ REACTIONS, COUPLING = (
 )
 COUPLING_2 = "cells.operator.species_regulated_availability@2"  # @1 plus operator targets (B1′).
 BATH = "cells.operator.scheduled_bath_composition@1"
-WASH = "cells.operator.scheduled_compartment_wash@1"
 COMPARTMENTS = "cells.operator.cell_owned_compartments@1"
 SITES = "cells.operator.site_occupancy@1"
 OCCUPANT = "cells.operator.site_occupant_replacement@1"  # FR-26's W.
@@ -608,38 +607,9 @@ def _tags():
         "closure closes only faces at its onset nodes (closures): the slots are disjoint",
         (OPS + "compartments.py::parse_declaration", OPS + "membrane_insertion_v2.py::closures"),
     )
-    # FR-27's compartment wash (wash_schedule.py, D246) reads its nodes' volumes, anchors and
-    # outside mask as declared (wash_schedule.CONFLICTS_VIEW): fixed reads at its event, scoped to
-    # its nodes, so the bath schedule's dose at held baths is admitted beside it (door S).
-    tags[("reads", WASH, WATER, "extracellular_volume")] = (
-        REAL,
-        "The wash exchanges a fraction of its node's declared volume (wash_terms); water changes "
-        "finite nodes' volumes",
-        (),
-    )
-    for lumen in (LUMEN_1, LUMEN_2):
-        tags[("reads", WASH, lumen, "extracellular_volume")] = (
-            REAL,
-            "The wash reads its node's declared volume; a lumen changes its node's volume (not "
-            "shown nominal)",
-            (),
-        )
-    for name in ("extracellular_amount_reference", "outside_active"):
-        tags[("reads", WASH, INSERTION_1, name)] = (
-            REAL,
-            "Insertion@1 opens onset nodes and changes their anchors; a washed node may be one "
-            "(not shown nominal)",
-            (),
-        )
-        tags[("reads-closed", WASH, INSERTION_2, name)] = (
-            REAL,
-            "Insertion@2 closes onset nodes and pads their anchors until their onset; a washed "
-            "node may be one (not shown nominal)",
-            (),
-        )
-    # Liquid routing (liquid_routing.py, FR-54 and FR-57) declares the wash's fixed reads of its
-    # nodes (CONFLICTS_VIEW, scoped to its nodes at its event), and its split part reads the same
-    # declared values.
+    # Liquid routing (liquid_routing.py, FR-54 and FR-57) declares the retired wash's fixed reads
+    # of its nodes (CONFLICTS_VIEW, scoped to its nodes at its event; the wash's own tags left with
+    # it, D437), and its split part reads the same declared values.
     tags[("reads", ROUTER, WATER, "extracellular_volume")] = (
         REAL,
         "The router moves liquid by its nodes' declared volumes (route's portions and the flow's "
@@ -1640,7 +1610,8 @@ RULES = (
         "FR-43 part 3's cells.operator.integer_unit_population@1) and stands behind the "
         "declarations' refusals of the rest. Expression and the labels have been on it since "
         "FR-49's first pieces, and site occupancy and the wash since its site pairing and wash "
-        "narrowing (D327), each with its own check",
+        "narrowing (D327), each with its own check; the router took the wash's place beside its "
+        "events (D437), its compartment-node refusal the wash's narrowing",
         marks=_off_list(True),
         behind=_off_list(False),
     ),
@@ -1673,26 +1644,9 @@ RULES = (
         "is on neither admitted list, so the compartments' fail-closed message is the one given. "
         "Since FR-49's site pairing that is FR-43 part 3's "
         "cells.operator.integer_unit_population@1 alone: beside trafficking, site occupancy and "
-        "the wash now meet trafficking's own list (the case 'site occupancy beside it' asserts its "
-        "message), whose reasons are this rule's second wall",
+        "the router (the wash's place, D437) now meet trafficking's own list (the case 'site "
+        "occupancy beside it' asserts its message), whose reasons are this rule's second wall",
         marks=_COMPARTMENTS_FIRST,
-    ),
-    dict(
-        rule="no declared path moves a washed node's neutral species across its surface: the "
-        "patch's own permeability, a kind's route, an exchange route through a facing patch, "
-        "a site population's internalisation from the node, or the gene unit's export into the "
-        "node or outside degradation there (fail closed)",
-        laws=(WASH, EXCHANGE, SITES, "cells.operator.templated_polymerisation@1"),
-        level="data",
-        check=OPS + "wash_schedule.py::surface_crossings",
-        test=TESTS + "test_wash_schedule.py::test_each_refusal_fires_with_its_reason",
-        tag=REAL,
-        why="The step's booking of a concentration step at the node is unmeasured, and the "
-        "wash's books do not see the exchange (D263 finding 2, a second review: a registered "
-        "route's crossing was admitted where the patch's own was refused). An operator law not "
-        "shown local is refused until it is classified. The gene unit's export and outside "
-        "degradation, which amendment T added after its classification as writing cells only, "
-        "are each refused by name (D327, the fail-open fix)",
     ),
     dict(
         rule="membrane state beside a compartment only together with its admitted writers, "
@@ -1763,23 +1717,24 @@ RULES = (
         "and FR-2's door)",
     ),
     dict(
-        rule=f"beside a compartment, {WASH} washes no compartment's node",
-        laws=(COMPARTMENTS, WASH),
+        rule=f"beside a compartment, {ROUTER} routes no compartment's node",
+        laws=(COMPARTMENTS, ROUTER),
         level="data",
-        check=OPS + "wash_schedule.py::refuse_compartment_nodes",
-        test=TESTS + "test_wash_schedule.py::test_each_refusal_fires_with_its_reason",
+        check=OPS + "liquid_routing.py::refuse_compartment_nodes",
+        test=TESTS + "test_liquid_routing_wash_form.py::test_each_refusal_fires_with_its_reason",
         tag=REAL,
-        why="FR-49's wash narrowing (D327; ruling 5; validation/fr49/REGISTRATION.md, Part H): a "
-        "cell-owned compartment lies behind its owner's membrane, out of the liquid's reach, so "
-        "its node among the wash's nodes is refused, before the surface rule, whether or not an "
-        "event names it; a wash of another finite node is admitted, with World B and C1 its "
-        "registered checks",
+        why="FR-49's wash narrowing (D327; ruling 5; validation/fr49/REGISTRATION.md, Part H), "
+        "the router's since the wash's retirement (D437): a cell-owned compartment lies behind its "
+        "owner's membrane, out of the liquid's reach, so its node among the routed nodes is "
+        "refused, before the surface rule, whether or not an event names it; an exchange of "
+        "another finite node is admitted beside events only, with World B and C1 its registered "
+        "checks (run on the wash, their router forms bit for bit in the takeover's harness)",
     ),
     dict(
-        rule=f"beside a compartment, {SITES} and {WASH} refuse the inner model's later options: "
+        rule=f"beside a compartment, {SITES} and {ROUTER} refuse the inner model's later options: "
         "cells.model.resolved_pump_tissue@3's own one-way records, a block, a voltage shift, the "
         "sparse field solver and X2",
-        laws=(COMPARTMENTS, SITES, WASH),
+        laws=(COMPARTMENTS, SITES, ROUTER),
         level="data",
         check=OPS + "compartments.py::refuse_later_options",
         test=TESTS + "test_site_occupancy.py::"
@@ -1910,8 +1865,9 @@ RULES = (
         why="The shares follow only one-way moves that a reporter states (operators/contract.py), "
         "so a part that changes amounts without them is refused, naming the FR-42 stage that "
         "lifts it; templated polymerisation joins the reporters with the gene regulation lane's "
-        "side, and the compartment wash reports each liquid exchange (FR-44). It marks the pairs "
-        "the declarations admit and stands behind their refusals of the rest",
+        "side, and the liquid router reports each liquid exchange (FR-44 and FR-57; the wash did "
+        "until its retirement, D437). It marks the pairs the declarations admit and stands behind "
+        "their refusals of the rest",
         marks=tuple(pair for pair in _LABEL_PAIRS if not errors(sequence(*pair))),
         behind=tuple(pair for pair in _LABEL_PAIRS if errors(sequence(*pair))),
     ),
@@ -1945,14 +1901,15 @@ RULES = (
     dict(
         rule=f"beside {LABELS}, {SITES} is admitted by species: it writes no labelled species, "
         "binds at outside nodes only and internalises nothing, and composes beside both only with "
-        "a subset of one qualified set, FR-44 step 3's (the wash, D152's reactions, turnover and "
-        "exchange) or FR-49's C4 (the compartments, expression with its routes in cells only, "
-        "turnover and the wash, where the compartments are declared), and with none of the inner "
-        "model's later options",
+        "a subset of one qualified set, FR-44 step 3's (the router beside its events, the wash's "
+        "place since D437, D152's reactions, turnover and exchange) or FR-49's C4 (the "
+        "compartments, expression with its routes in cells only, turnover and the router beside "
+        "its events, where the compartments are declared), and with none of the inner model's "
+        "later options",
         laws=(
             LABELS,
             SITES,
-            WASH,
+            ROUTER,
             REACTIONS,
             TURNOVER,
             EXCHANGE,
@@ -1976,12 +1933,12 @@ RULES = (
         "at binding",
     ),
     dict(
-        rule=f"beside site_sets, {SITES} admits only the design note's §15 partners: the wash, @2, "
-        "the bath schedule, replacement@1, turnover, exchange and D152's reactions (FR-45), and "
-        "the compartments (FR-49)",
+        rule=f"beside site_sets, {SITES} admits only the design note's §15 partners: the router "
+        "beside its events (the wash's place since D437), @2, the bath schedule, replacement@1, "
+        "turnover, exchange and D152's reactions (FR-45), and the compartments (FR-49)",
         laws=(
             SITES,
-            WASH,
+            ROUTER,
             COUPLING_2,
             BATH,
             REPLACEMENT_1,
@@ -1995,7 +1952,8 @@ RULES = (
         test=TESTS + "test_site_occupancy.py::test_fr45_the_partners_beside_sets_parse",
         tag=REAL,
         why="D327: each combination is enabled with its check (the lead's ruling 2 of 27 November "
-        "2026). The wash's books and event map and the run paths are in "
+        "2026). The router's wash-form books and event map (the wash's, D437) and the run paths "
+        "are in "
         "test_site_competition_runs.py, the batch paths in test_site_competition_batch_runs.py "
         "(run_batch_windowed in the D148 round); turnover, exchange, the reactions and a face at a set's "
         "node writing its ligands, and the bath schedule's and replacement@1's passivity, in "
@@ -2083,13 +2041,16 @@ RULES = (
         "degradation there; a face only in the lift's form (FR-54, item 3)",
         laws=(ROUTER, SITES),
         level="data",
-        check=OPS + "wash_schedule.py::surface_crossings",
+        check=OPS + "liquid_routing.py::surface_crossings",
         test=TESTS
         + "test_liquid_routing.py::test_each_refusal_at_the_definition_is_raised_by_name",
         tag=REAL,
-        why="The wash's surface rule, read with the router's own law skipped: the router's books "
-        "do not see such a crossing. A face at an exchanged node is admitted in the lift's form, "
-        "one neutral species and no other row, under the exact heat or where kh and chi allow",
+        why="The wash's surface rule, moved into the router with its classification (D437) and "
+        "read with the router's own law skipped: the router's books do not see such a crossing "
+        "(D263 finding 2: a registered route's crossing was admitted where the patch's own was "
+        "refused; D327: the gene unit's export and outside degradation each refused by name). A "
+        "face at an exchanged node is admitted in the lift's form, one neutral species and no "
+        "other row, under the exact heat or where kh and chi allow",
     ),
     dict(
         rule="at a flow's nodes the router's rows have no other writer: the reactions and a site "

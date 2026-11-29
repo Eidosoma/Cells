@@ -73,9 +73,10 @@ Refused at the definition, each with its reason (§1.4, §1.5):
      compartment, and one owned by the compartment's node (rulings 2 and 3), and refuses
      internalisation from a compartment; FR-45's shared sets compose with this declaration (the
      site operator's partners);
-   - cells.operator.scheduled_compartment_wash@1 (FR-49's wash narrowing, after FR-44), whose own
-     check refuses a compartment's node among the nodes it washes (ruling 5: a compartment lies
-     behind its owner's membrane, out of the liquid's reach), so it washes other finite nodes only.
+   - cells.operator.liquid_routing@1 (FR-49's wash narrowing, after FR-44, taken over from the
+     retired wash, D437), beside its events only, whose own check refuses a compartment's node
+     among the nodes it routes (ruling 5: a compartment lies behind its owner's membrane, out of
+     the liquid's reach), so it routes other finite nodes only.
    The two read the compartments' nodes through compartment_nodes. Beside either, the inner
    model's later options (cells.model.resolved_pump_tissue@3's own one-way records, a block, a
    voltage shift, the sparse field solver and X2) are refused by name until a world qualifies
@@ -162,14 +163,15 @@ PRODUCER_LAW = "cells.operator.population_unit_turnover@1"
 # compartment's node (templated_polymerisation.check_compartments), and the labels, refused here
 # beside membrane state (refuse_labels_beside_membrane_state). Then the site pairing and the wash
 # narrowing, each with its own check: the facing rule (site_occupancy.check_compartments) and the
-# compartment-node refusal (wash_schedule.check_definition).
+# compartment-node refusal (liquid_routing.refuse_compartment_nodes, the router's since the wash's
+# retirement, D437).
 EXPRESSION_LAW = "cells.operator.templated_polymerisation@1"
 LABELS_LAW = "cells.operator.neutral_arrival_labels@1"
 SITES_LAW = "cells.operator.site_occupancy@1"
-WASH_LAW = "cells.operator.scheduled_compartment_wash@1"
+ROUTER_LAW = "cells.operator.liquid_routing@1"
 # FR-49 (D424): the refusal's name, which its message begins with after the law ID.
 OPTION_BESIDE = (
-    "an inner-model option not admitted beside site occupancy or the wash at a compartment"
+    "an inner-model option not admitted beside site occupancy or the router at a compartment"
 )
 # §4's admitted list (fails closed). @3 itself is the composite's inner model. Membrane state is
 # admitted only together with one of its admitted writers (check_definition).
@@ -189,12 +191,11 @@ ADMITTED = (
     EXPRESSION_LAW,
     LABELS_LAW,
     SITES_LAW,
-    WASH_LAW,
-    # The wash's retirement (D437; the plan's §3.3): the router in the wash's place, beside its
-    # events only, its own check refusing a compartment's node among its nodes
-    # (liquid_routing.refuse_compartment_nodes, the wash's narrowing taken over), with FR-49's B,
-    # C1 and C2 re-declared on the router, bit for bit against the wash, as its check.
-    "cells.operator.liquid_routing@1",
+    # The router in the wash's place (D437; the plan's §3.3), beside its events only, its own
+    # check refusing a compartment's node among its nodes (liquid_routing.refuse_compartment_nodes,
+    # the wash's narrowing taken over), with FR-49's B, C1 and C2 re-declared on the router, bit
+    # for bit against the wash, as its check.
+    ROUTER_LAW,
 )
 # Membrane state's fields that its writers write (membrane_state.ACCEPTS_WRITES): the wall's door
 # admits a writer of any of them only if it is one of the admitted writers (check_definition).
@@ -599,15 +600,16 @@ def declaration_to_dict(declaration):
 
 def refuse_later_options(spec, entries):
     """7. FR-49 (D327, D424; its D327 probe, validation/fr49/d327_probe.py): beside a compartment,
-    cells.operator.site_occupancy@1 and cells.operator.scheduled_compartment_wash@1 are qualified
-    without the inner model's later options (World B, C1 and C2 declare none), so each option is
-    refused by name beside either until a world qualifies the pair:
+    cells.operator.site_occupancy@1 and cells.operator.liquid_routing@1 (the wash's, until the
+    router took its place, D437) are qualified without the inner model's later options (World B,
+    C1 and C2 declare none), so each option is refused by name beside either until a world
+    qualifies the pair:
     cells.model.resolved_pump_tissue@3's own one-way records (FR-50), a blocked channel population
     (FR-51), a declared voltage shift (FR-64), the sparse field solver (FR-17), and X2, which
     attaches after the definition's checks and so is refused at binding
     (CellOwnedCompartments.initial_values). A compartment world with neither law is not read."""
     laws = [op.LAW_ID for op, _, _ in entries]
-    beside = [law for law in (SITES_LAW, WASH_LAW) if law in laws]
+    beside = [law for law in (SITES_LAW, ROUTER_LAW) if law in laws]
     if not beside:
         return
     from cells.operators.site_occupancy import later_options
@@ -623,7 +625,7 @@ def refuse_later_options(spec, entries):
 def compartment_nodes(spec):
     """{node: Compartment} of the composition's declared compartments, empty without the
     declaration: what an operator of the admitted list reads to keep a compartment's node out of
-    what it does there (FR-49: the site operator's facing rule and the wash's compartment-node
+    what it does there (FR-49: the site operator's facing rule and the router's compartment-node
     refusal; the identity's storage, so a later storage changes this one place)."""
     out = {}
     for op, declaration, _ in composite_spec.entries(spec):
@@ -682,7 +684,7 @@ def refuse_labels_beside_membrane_state(entries):
 def check_definition(spec, declaration):
     """7. The admitted list, which fails closed, replacement@1's owners, the labels without
     membrane state (FR-49), membrane state only with its admitted writers, and the inner model's
-    later options refused beside site occupancy or the wash (FR-49, D424); then 5. (version 1.2),
+    later options refused beside site occupancy or the router (FR-49, D424); then 5. (version 1.2),
     which reads the admitted operators' routes."""
     owners = {c.owner for c in declaration.compartments}
     entries = composite_spec.entries(spec)

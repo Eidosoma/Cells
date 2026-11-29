@@ -5,15 +5,18 @@ The world is FR-44's twin world (tests/unit/test_neutral_labels_events.py) with 
 two site populations kept on the well, so S, their ligand, is not labelled. Cl and Q are labelled,
 Cl half and half at the well, and Q from its base, every arrival joining its cohort from t = 0.
 Beside the sites and the label owner, each of the four partners acts on a labelled row:
-- the wash (cells.operator.scheduled_compartment_wash@1), at the sites' node, on FR-44's
-  schedule: by half at 0.02 s, by 3/7 three times (D266's condition: inexact products
-  accumulated), and whole at 0.1 s, each for a buffer with S and Q at 1e-5 mM;
+- the wash at the sites' node, on FR-44's schedule: by half at 0.02 s, by 3/7 three times (D266's
+  condition: inexact products accumulated), and whole at 0.1 s, each for a buffer with S and Q at
+  1e-5 mM. Since the retired cells.operator.scheduled_compartment_wash@1's takeover (D437) it runs
+  on cells.operator.liquid_routing@1: sited_world builds the wash's world as declared, and the row
+  runs it re-declared through the takeover (validation/liquid_routing/takeover.py, router_side),
+  each wash a portion event;
 - D152's reactions (cells.operator.local_species_reactions@1), making Q at the well;
 - turnover (cells.operator.scheduled_species_turnover@1), making Q in the specimen;
 - exchange (cells.operator.scheduled_species_exchange@1), importing Q into the specimen from well_2.
   well_2 is a second, unwashed well joined to the specimen by a copy of its patch. A route through
-  a patch that faces the washed well is the wash's D263 refusal, and one that faces the held bath is
-  exchange's own.
+  a patch that faces the washed well is the router's surface refusal (the wash's D263 one), and one
+  that faces the held bath is exchange's own.
 It is an invented world: no registration names it.
 
 Its reason (D224): the compiled program with the label owner beside a split part that writes
@@ -24,7 +27,7 @@ own twins took 70 s; measured cold on the timed lane at landing.
 
 On the compiled runs' own histories, every 10 ms step:
 - every physical field, observation and diagnostic of the labelled run is its unlabelled twin's,
-  bit for bit, the sites' fields and the wash's records included (same_physics);
+  bit for bit, the sites' fields and the router's records included (same_physics);
 - at each wash, Q's material by label at the well is (1 - f) of its base plus the buffer, and
   (1 - f) of its cohort plus that step's production, within FR-44's bound. Cl's amount there is
   kept bit for bit while its shares become (1 - f) s + f at the base, and after the whole wash
@@ -55,6 +58,7 @@ from tests.unit.test_neutral_labels_events import (
     Q,
     Q_mM,
 )
+from validation.liquid_routing import takeover
 from validation.tissue import secreted_species_fixtures as fx
 from validation.tissue import species_reactions_fixtures as rfx
 from validation.tissue import wash_schedule_fixtures as wfx
@@ -67,7 +71,7 @@ EPS = math.ulp(1.0)
 
 def second_well(raw):
     """raw with well_2, a copy of the well and its contents, joined to the specimen by
-    specimen_face_2, a copy of its patch (test_wash_schedule.py's _second_well form)."""
+    specimen_face_2, a copy of its patch (test_liquid_routing_wash_form.py's _second_well form)."""
     out = copy.deepcopy(raw)
     m, e, x = out["model"], out["experiment"], out["execution"]
     node = copy.deepcopy(next(n for n in m["extracellular"] if n["id"] == "well"))
@@ -137,8 +141,8 @@ def sited_world(labelled=True):
 def test_sites_beside_labels_and_four_partners_keep_the_physics_and_follow_each_label():
     """FR-44 step 3 (D327, D424; module docstring), on the compiled runs' own histories, one row
     per step. The row at a wash's time holds the state the wash acts on."""
-    spec = parse_spec(sited_world())
-    labelled, plain = run(spec), run(parse_spec(sited_world(labelled=False)))
+    spec = parse_spec(takeover.router_side(sited_world()))
+    labelled, plain = run(spec), run(parse_spec(takeover.router_side(sited_world(labelled=False))))
     same_physics(labelled, plain)
     _, p = get_model(spec.model).initial_values(spec)
     h = labelled.history
@@ -156,8 +160,8 @@ def test_sites_beside_labels_and_four_partners_keep_the_physics_and_follow_each_
     q_anchor = float(p.extracellular_amount_reference[q, w])
     nq = q_anchor + np.asarray(h.extracellular_amount_increment)[:, q, w]
     q_shares = np.asarray(h.label_outside_share)[:, jq, :, w]
-    q_sample = np.asarray(h.wash_last_sample_fmol)[:, q, w]
-    q_supply = np.asarray(h.wash_last_supply_fmol)[:, q, w]
+    q_sample = np.asarray(h.routing_last_removed_fmol)[:, q, w]
+    q_supply = np.asarray(h.routing_last_supplied_fmol)[:, q, w]
     cl_shares = np.asarray(h.label_outside_share)[:, jcl, :, w]
     for t, f in WASHES:
         k = round(t / WASH_DT)

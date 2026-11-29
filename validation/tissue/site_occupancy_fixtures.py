@@ -269,21 +269,32 @@ CHASE_THETA = 0.4  # Q1's start, at its own equilibrium with Q2 at its trace.
 CHASE_mM = 1.5e-4
 
 
-def chase_world(chase_mM=CHASE_mM):
+def chase_world(chase_mM=CHASE_mM, *, wash=True):
     """FR-45's compiled world (tests/unit/test_site_competition_runs.py and
     test_site_competition_batch_runs.py; invented values): ecs_0's own sites, a set of 18 fmol shared
     by Q1, bound at its own equilibrium with Q2 at its trace, and Q2. At 0.36 s, 0.4 of the liquid
     is washed for a buffer holding Q2 at chase_mM and Q1 at its trace; Q2 then binds and displaces
-    Q1 to the free-site root of the post-wash totals."""
+    Q1 to the free-site root of the post-wash totals. The wash is cells.operator.liquid_routing@1's
+    portion event since the retired wash's takeover (D437): its world as declared, re-declared
+    through the takeover (validation/liquid_routing/takeover.py, router_side). With wash False the
+    chase is declared instead, and no router, for the batch paths, which the router refuses in
+    version 1 (the lead's ruling of 29 November 2026): Q2 in ecs_0 from t = 0 at the level the wash
+    leaves, CHASE_FRACTION chase_mM + (1 - CHASE_FRACTION) its trace (Q1 kept at its own level)."""
     from cells.operators.site_occupancy import SITES_PER_FMOL
+    from validation.liquid_routing import takeover
     from validation.tissue import wash_schedule_fixtures as wfx
 
     (k1, d1), (k2, d2) = CHASE_RATES["bait"], CHASE_RATES["chase"]
     pops = [member("bait", ligand="Q1", k_on=k1, k_off=d1, theta0=CHASE_THETA),
             member("chase", ligand="Q2", k_on=k2, k_off=d2)]  # fmt: skip
+    node_mM = {"Q1": (d1 / k1) * CHASE_THETA / (1 - CHASE_THETA)}
+    if not wash:
+        node_mM["Q2"] = CHASE_FRACTION * chase_mM + (1 - CHASE_FRACTION) * SET_TRACE_mM
     raw = set_world(pops, [site_set(node="ecs_0", copies=CHASE_SITES_fmol * SITES_PER_FMOL / 0.5)],
-                    node_mM={"Q1": (d1 / k1) * CHASE_THETA / (1 - CHASE_THETA)},
-                    volume=CHASE_VOLUME_pL, dt=CHASE_DT, end=CHASE_END_S,
+                    node_mM=node_mM, volume=CHASE_VOLUME_pL, dt=CHASE_DT, end=CHASE_END_S,
                     observation_times=[0.0, CHASE_WASH_S, CHASE_END_S])  # fmt: skip
+    if not wash:
+        return raw
     buffer = {wfx.TRACER: 3e-12, "Q1": SET_TRACE_mM, "Q2": chase_mM}
-    return wfx.with_wash(raw, ["ecs_0"], [(CHASE_WASH_S, "ecs_0", CHASE_FRACTION, buffer)])
+    events = [(CHASE_WASH_S, "ecs_0", CHASE_FRACTION, buffer)]
+    return takeover.router_side(wfx.with_wash(raw, ["ecs_0"], events))

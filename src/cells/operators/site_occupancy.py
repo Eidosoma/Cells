@@ -47,8 +47,8 @@ check refuses the providers and closers of what it reads as declared (CONFLICTS_
 anchors and volumes are read only at the outside nodes its populations face (door S's scoped fixed
 reads, FR-23, D244), so a change made at other nodes, such as the bath schedule's dose at a held
 bath, is admitted beside it. The stationary analysis refuses the composite by its own ID check.
-A compartment wash's buffers are held to the trace rule as a scheduled bath composition is
-(FR-27, D246).
+The liquid router's inlets are held to the trace rule as a scheduled bath composition is (FR-27,
+D246; the wash's buffers were, until the router took its place, D437).
 
 Beside cells.operator.cell_owned_compartments@1 (FR-49's site pairing, D327;
 validation/fr49/REGISTRATION.md, Part H; the closed-compartment design's §4 door), on a
@@ -94,7 +94,7 @@ FACES, SIDES = ("outside", "inside"), ("first", "second")
 SURFACE = "surface"  # A node owner's fixed facing (FR-28): its own sites face only the node.
 COMPARTMENTS_LAW = "cells.operator.cell_owned_compartments@1"
 BATH_LAW = "cells.operator.scheduled_bath_composition@1"
-WASH_LAW = "cells.operator.scheduled_compartment_wash@1"
+ROUTER_LAW = "cells.operator.liquid_routing@1"
 CELL, OUTSIDE = 0, 1  # A facing node's kind.
 
 STATE_AXES = {
@@ -218,13 +218,11 @@ TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
 EXCHANGE_LAW = "cells.operator.scheduled_species_exchange@1"
 REACTIONS_LAW = "cells.operator.local_species_reactions@1"
 COUPLING_V2_LAW = "cells.operator.species_regulated_availability@2"
-# The wash's retirement (D437; the plan's §3.3): the router in the wash's place, beside its events
-# only (liquid_routing.check_events_only refuses a flow beside site sets by name), with FR-45's W2
-# and W7 re-declared on the router, wash against router at one revision, bit for bit, as its check
+# The router in the wash's place (D437; the plan's §3.3), beside its events only
+# (liquid_routing.check_events_only refuses a flow beside site sets by name), with FR-45's W2 and
+# W7 re-declared on the router, wash against router at one revision, bit for bit, as its check
 # (validation/liquid_routing/retirement.py).
-ROUTER_LAW = "cells.operator.liquid_routing@1"
 SET_PARTNERS = (
-    WASH_LAW,
     ROUTER_LAW,
     COUPLING_V2_LAW,
     BATH_LAW,
@@ -953,12 +951,12 @@ def check_template_traces(spec, declaration):
 
 
 def check_schedule_traces(spec, declaration):
-    """§4.3's trace rule on scheduled compositions: the bath schedule's (FR-23, D244) and the
-    compartment wash's buffers (FR-27, D246). A dose or a wash may not set a ligand below its
-    declared trace, as a declared node or a replacement template may not. Each is read from its
-    operator's own parsed program on the host: the bath schedule's held series per bath (the
-    declared content first) and the wash's events, each with a buffer for every neutral species,
-    the ligands among them."""
+    """§4.3's trace rule on scheduled compositions: the bath schedule's (FR-23, D244) and the liquid
+    router's inlets (FR-27, D246, the wash's buffers until the router took its place, D437). A dose
+    or an inlet may not hold a ligand below its declared trace, as a declared node or a replacement
+    template may not. Each is read from its operator's own parsed program on the host: the bath
+    schedule's held series per bath (the declared content first) and each inlet's piecewise
+    constant series per neutral species, the ligands among them."""
     ids = list(spec.model.species_ids)
     volumes = {c.id: c.volume_pL for c in spec.model.extracellular}
     extra = []
@@ -971,12 +969,10 @@ def check_schedule_traces(spec, declaration):
                         extra.append(
                             (f"scheduled bath {bath} from {time:g} s", ligand.identity.id, mM)
                         )
-        elif op.LAW_ID == WASH_LAW:
-            for event in schedule.events:
-                buffer = dict(event.buffer_mM)
-                where = f"the buffer of the wash of {event.node} at {event.time:g} s"
-                for ligand in declaration.species:
-                    extra.append((where, ligand.identity.id, buffer[ligand.identity.id]))
+        elif op.LAW_ID == ROUTER_LAW:
+            for inlet, species, changes in schedule.inlets:
+                for time, mM in changes:
+                    extra.append((f"inlet {inlet} from {time:g} s", species, mM))
     if extra:
         check_traces(spec.model, declaration.species, declaration.populations, extra)
 
@@ -1052,7 +1048,7 @@ def later_options(spec):
     step-doubled energy check (X2), which is
     present only once execution.energy_check is attached, after the definition's checks. Read by
     each refusal of them beside a composition not yet qualified with them (D327): the site sets'
-    here, and the compartments' beside site occupancy or the wash (FR-49, D424)."""
+    here, and the compartments' beside site occupancy or the router (FR-49, D424)."""
     from cells.numerics.surface_field import SPARSE_SOLVER_ID
 
     m = spec.model

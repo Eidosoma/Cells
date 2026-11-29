@@ -60,6 +60,7 @@ from cells.records.io import load_snapshot, write_snapshot
 from cells.registry import kind_registry
 from cells.registry.models import get_model
 from tests.unit.test_neutral_arrival_labels import with_labels
+from validation.liquid_routing import takeover
 from validation.tissue import compartment_fixtures as cf
 from validation.tissue import pump_water_fixtures as water_fixtures
 from validation.tissue import secreted_species_fixtures as fx
@@ -476,8 +477,11 @@ def test_the_kind_s_place_beside_operators_is_admitted_or_refused_by_name():
         [cf.compartment(node="node_0", patch="contact_0")],
     )
     tracer = condition("tracer", [reading(fx.SPECIES, "hill_activation", 1e-3, 2.0)], "well")
-    washed = wfx.with_wash(
-        wfx.well(sites=False), ("well",), ((1.0, "well", 0.5, {wfx.TRACER: wfx.TRACE_mM}),)
+    # The retired wash's world re-declared on the router through the takeover (D437).
+    washed = takeover.router_side(
+        wfx.with_wash(
+            wfx.well(sites=False), ("well",), ((1.0, "well", 0.5, {wfx.TRACER: wfx.TRACE_mM}),)
+        )
     )
     washed["model"]["species_conditions"] = [tracer]
     for world in (
@@ -488,7 +492,7 @@ def test_the_kind_s_place_beside_operators_is_admitted_or_refused_by_name():
     ):
         assert species.KIND_ID in dict(parse_spec(world).model.kinds)
     # Planted, each a hook that makes it more than a source: a compartment refuses one with a bound
-    # rate, the wash one that moves its neutral row, and labels one with rates.
+    # rate, the router (the wash's place) one that moves its neutral row, and labels one with rates.
     moves = dict(moved_rows=lambda d: ((fx.SPECIES, "well"), (fx.SPECIES, "specimen")))
 
     def still(state, potentials, control, p, *, xp):  # Rates that move nothing.

@@ -33,6 +33,18 @@ from pathlib import Path
 
 import numpy as np
 
+WASH = "cells.operator.scheduled_compartment_wash@1"
+
+
+def routed(raw):
+    """A washed definition re-declared on the router through the takeover (takeover.router_side),
+    and any other as it is: how the tests on main read the pinned builders' worlds (FR-45's and
+    FR-49's, which emit the wash's block as registered; D437)."""
+    from validation.liquid_routing import takeover
+
+    laws = [block.get("law") for block in raw["model"]["operators"]]
+    return takeover.router_side(raw) if WASH in laws else raw
+
 
 def bits(value):
     a = np.asarray(value)

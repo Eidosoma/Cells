@@ -25,11 +25,11 @@ declared doubles (the volume rule).
 **A portion event** acts at the start of the step that leaves its time (a saved row at that time is
 the state before it). Every portion is drawn from the state just before the event and delivered at
 once. A node whose only portions are one to a sink and one from an inlet at the same declared
-fraction is a **wash-form exchange**: it is computed by the kernel of
-cells.operator.scheduled_compartment_wash@1 (wash_schedule.wash_terms) in that operator's order,
-so a wash re-declared as portions books the wash's bits (the note's §3.1; arm 7 checks it). Every
-other portion goes through the general kernel (route), with each node's kept volume the exact
-remainder of its declared portions.
+fraction is a **wash-form exchange**: it is computed by wash_terms, the kernel of the retired
+cells.operator.scheduled_compartment_wash@1 (D437), in that operator's order, so a wash re-declared
+as portions books the wash's bits (the note's §3.1; arm 7 and the retirement's takeover harness,
+validation/liquid_routing/retirement.py, checked it). Every other portion goes through the general
+kernel (route), with each node's kept volume the exact remainder of its declared portions.
 
 **A flow** runs by its network's exact step (numerics/liquid_propagator.py): each half-step applies
 P(h/2) of the segment in force, P computed once per segment on the host at binding and held in the
@@ -38,7 +38,8 @@ used at both of its ends (D266), the source's kept part is the remainder, and P'
 never applied. A segment with every rate 0 returns its start state bit for bit.
 
 **The books.** Ions are never moved (same_as_compartment): a wash-form exchange records an ion's
-removed and supplied as one expression, as the wash does; nothing else records ion rows. @3's
+removed and supplied as one value, behind a barrier so that it is computed once (D266); nothing
+else records ion rows. @3's
 outside and total ledgers gain each node's removed + carried out - supplied - carried in (D150's
 sign). @3's energy ledger gains, over the nodes, H - (F_supplied - F_removed), the wash's form, and
 over the collectors H_c + F_c - F_delivered, with F_c the stored F(n, V) of the collector's liquid:
@@ -52,11 +53,15 @@ records against its inlets) and routing_ions (each ion's removed against its sup
 "cells.operator.liquid_routing@1: <name>: "): at parse, a throughput above 1 (Q11), an unbalanced
 node, and the declaration's and schedules' forms; at the definition, a flow at a faced node, a face
 at an exchanged node outside the lift's form, the default heat's exchange with kh above KH_MAX, a
-path across a routed node's surface, unequal ions or a charged mover across a node-to-node link, an
-inlet below a site ligand's trace, a writer beside a flow, the wash at a routed node, an operator
-not on PARTNERS (the label owner, private site populations and the reactions), and options not
-admitted; at binding, X2, the projective mode and fine windows; before the run, a clock step
-other than dt. At run time a step is refused (fails closed) and refusal_condition names why: an
+path across a routed node's surface (surface_crossings, with the retired wash's classification,
+SHOWN_LOCAL and REFUSED), unequal ions or a charged mover across a node-to-node link, a writer
+beside a flow, a compartment's node among the routed nodes (FR-49's narrowing, taken over), an
+operator on neither PARTNERS (the label owner, private site populations and the reactions) nor
+EVENT_PARTNERS (the laws the wash composed with, beside events only), one of those, site sets or
+the label owner beside a writer admitted by species beside a flow (EVENTS_ONLY), and options not
+admitted (an inlet below a site ligand's trace is the site operator's refusal, its §4.3 rule
+reading the inlets); at binding, X2, the projective mode and fine windows; before the run, a clock
+step other than dt. At run time a step is refused (fails closed) and refusal_condition names why: an
 exchange at a faced node under the default heat whose state after the event has chi above CHI_MAX
 (Q7), an amount out of its domain, a heat below its floor, a stale event count, ions differing
 across a node-to-node link, or a step other than the bound one.
@@ -102,12 +107,10 @@ from cells.numerics import ideal_mixing
 from cells.numerics import liquid_propagator as propagators
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
 from cells.numerics.species_sums import entity_sum, species_sum
-from cells.operators import wash_schedule as wash
 from cells.operators.contract import EXCHANGED, LiquidExchange, Operator, Read
 from cells.operators.species_turnover import scatter_add
 
 LAW_ID = "cells.operator.liquid_routing@1"
-WASH_LAW = wash.LAW_ID
 LABELS_LAW = "cells.operator.neutral_arrival_labels@1"
 # The operators version 1 admits beside the router (D327, the lead's ruling of 28 November 2026;
 # FR-44's partner rule in D424 is the precedent): what the registered comparison and the wash's
@@ -115,8 +118,8 @@ LABELS_LAW = "cells.operator.neutral_arrival_labels@1"
 # what it moves, and the exact map follows it), private site populations (sites at a node no link
 # touches beside a flow; binding at an event's node, its bound arrays untouched; site sets are the
 # site operator's own refusal), and the reactions beside events (FR-44's twins make a species at a
-# washed node; at a flow's nodes the rows are the router's alone). Every other law is refused by
-# name, the compartments and the wash included (each refuses the router too).
+# washed node; at a flow's nodes the rows are the router's alone). The laws the wash composed with
+# are admitted beside events only (EVENT_PARTNERS), and every other law is refused by name.
 PARTNERS = (
     "cells.operator.neutral_arrival_labels@1",
     "cells.operator.site_occupancy@1",
@@ -136,6 +139,76 @@ EVENT_PARTNERS = (
     "cells.operator.scheduled_cell_replacement@1",
     "cells.operator.scheduled_bath_composition@1",
 )
+# A routed node's surface (D263 finding 2), the retired wash's classification taken over with
+# its kernel (D437; surface_crossings).
+EXCHANGE, SITES = "cells.operator.scheduled_species_exchange@1", "cells.operator.site_occupancy@1"
+POLYMERISATION = "cells.operator.templated_polymerisation@1"
+# The operator laws whose routes surface_crossings reads, route by route, rather than classing
+# the law whole (SHOWN_LOCAL, REFUSED).
+READ = (EXCHANGE, SITES, POLYMERISATION)
+# The inner movers on a membrane patch, by the core's join (species_registry.NODE_KINDS): their
+# entities are patch IDs. Faces' are face IDs and junctions' junction IDs (between cells); a
+# kind's movers name the nodes they move between.
+PATCH_MOVERS = ("membrane", "channel", "pump")
+# Operator laws shown to move no species across a node's surface (D263 finding 2), each with why;
+# READ's routes are read (surface_crossings), and every other law is refused.
+SHOWN_LOCAL = {
+    "cells.operator.scheduled_species_turnover@1": (
+        "makes and clears species at its own cells and nodes"
+    ),
+    "cells.operator.local_species_reactions@1": "converts species at its own sites",
+    "cells.operator.scheduled_bath_composition@1": "sets held baths' compositions",
+    "cells.operator.membrane_entity_state@1": (
+        "provides channel abundances, membrane areas and capacitances"
+    ),
+    "cells.operator.species_regulated_availability@1": (
+        "scales other laws' availabilities; its state is its own"
+    ),
+    "cells.operator.species_regulated_availability@2": (
+        "scales other laws' availabilities and rates"
+    ),
+    "cells.operator.cell_owned_compartments@1": "declares which cell owns each compartment",
+    "cells.operator.scheduled_cell_replacement@1": "swaps a replaced cell's own pools",
+    "cells.operator.scheduled_cell_replacement@2": "swaps a replaced cell's own pools",
+    "cells.operator.site_occupant_replacement@1": "resets site pools at replacement events",
+    "cells.operator.electrode_current_injection@1": (
+        "moves charged carriers between an electrode and a cell"
+    ),
+    "cells.operator.isopotential_partition@1": (
+        "splits a dividing cell's contents between its daughters"
+    ),
+    "cells.operator.cytoplasmic_bridge_closure@1": (
+        "sets a bridge junction's availability, between two cells"
+    ),
+    "cells.operator.population_unit_turnover@1": "consumes precursors into units in cells",
+    "cells.operator.ideal_osmosis_linear_compliance_water@1": "changes volumes, never amounts",
+    "cells.operator.k_anion_symport_mass_action@1": (
+        "moves its charged potassium and anion in-step (read below)"
+    ),
+    # cells.operator.templated_polymerisation@1 left this list for READ (D327, the fail-open fix):
+    # it was entered here as writing only amount_increment (gene regulation's option A, G4), and
+    # amendment T then gave it exports into finite nodes and outside degradations there.
+    # FR-44 (D327): the label owner moves no amount and follows each portion by the router's report.
+    "cells.operator.neutral_arrival_labels@1": (
+        "moves no amount; it follows each portion by the router's report"
+    ),
+    LAW_ID: "is this law",
+}
+REFUSED = {
+    "cells.operator.scheduled_membrane_trafficking@1": (
+        "moves membrane, and the charges on it, between nodes"
+    ),
+    "cells.operator.scheduled_membrane_insertion@1": (
+        "opens onset nodes with their declared contents"
+    ),
+    "cells.operator.scheduled_membrane_insertion@2": "opens and retires nodes and patches",
+    "cells.operator.restricted_cleft_lumen@1": "fills a lumen node with bath fluid as it grows",
+    "cells.operator.restricted_cleft_lumen@2": "fills a lumen node with bath fluid as it grows",
+    "cells.operator.integer_unit_population@1": (
+        "moves species across its sites' patches, between cells and outside nodes, by transfers "
+        "the router does not read"
+    ),
+}
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"
 EVENTS_KEY = "liquid_routing_events"
@@ -186,7 +259,6 @@ SURFACE = "a path across a routed node's surface"
 FACE_FORM = "a face at an exchanged node outside the lift's form"
 LABELLED_FACED_FLOW = "labels beside a flow at a faced node"  # The lift's (lr-lift; D327).
 FLOW_WRITER = "a writer beside a flow"
-WASH = "the wash beside the router"
 OPTION = "an option not admitted beside the router"
 PARTNER = "an operator not admitted beside the router"
 EVENTS_ONLY = "an operator admitted beside the router's events only"
@@ -207,7 +279,6 @@ REFUSALS = (
     FACE_FORM,
     LABELLED_FACED_FLOW,
     FLOW_WRITER,
-    WASH,
     OPTION,
     PARTNER,
     EVENTS_ONLY,
@@ -535,7 +606,7 @@ def _balance(node, inflow, outflow, where):
 
 def parse_program(raw, base, declaration):
     dt, end = base.execution.dt, base.experiment.end_time
-    neutral = wash.neutral_species(base.model)
+    neutral = neutral_species(base.model)
     kind = holder_kinds(declaration)
     volumes = {c.id: c.volume_pL for c in base.model.extracellular}
     links = {(link.source, link.destination) for link in declaration.links}
@@ -863,7 +934,7 @@ def charged_movers(spec, nodes):
             continue
         for mover, law, entities in entries:
             for entity in entities:
-                if mover in wash.PATCH_MOVERS and entity in patches:
+                if mover in PATCH_MOVERS and entity in patches:
                     if patches[entity].outside in nodes:
                         found.append((species, patches[entity].outside, f"{mover} {entity}"))
                 elif mover == "face" and entity in faces:
@@ -918,29 +989,6 @@ def check_ions(spec, declaration):
         )
 
 
-def check_inlet_traces(spec, program):
-    """Every inlet holds each site ligand at or above its declared trace (the site operator's §4.3
-    rule, which reads only the wash's and the bath schedule's programs)."""
-    from cells.definitions import pump_composite_spec as composite_spec
-    from cells.operators import site_occupancy
-
-    for op, other, _ in composite_spec.entries(spec):
-        if op.LAW_ID != site_occupancy.LAW_ID:
-            continue
-        for ligand in other.species:
-            for inlet, species, changes in program.inlets:
-                if species != ligand.identity.id:
-                    continue
-                for time, value in changes:
-                    if value < ligand.trace_mM * (1.0 - site_occupancy.TRACE_RTOL):
-                        raise refusal(
-                            INLET,
-                            f"inlet {inlet} holds ligand {species} at {value:g} mM from "
-                            f"{time:g} s, "
-                            f"below its declared trace {ligand.trace_mM:g} mM",
-                        )
-
-
 def check_options(spec):
     """The inner model's later options, refused by name beside the router until a world qualifies
     each pair (D327; the definition's: X2, the projective mode and fine windows are attached
@@ -969,21 +1017,100 @@ def refuse_attached(spec):
             )
 
 
+def neutral_species(model):
+    return [s for s, z in zip(model.species_ids, model.valence, strict=True) if z == 0]
+
+
+def surface_crossings(spec, declaration, *, own=None):
+    """[(species, node, path)] each declared path that may move a neutral species across a washed
+    node's surface (the module docstring's refusals; fail closed): an inner mover whose entity is
+    a patch facing the node, a face touching it, or the node itself, or which names no node or
+    patch it is known to sit on; an exchange route through a patch facing it; a site population
+    internalising from it; the gene unit's export into it and its outside degradation there
+    (D327), whatever the row's charge; an operator's in-step process moving the species at an
+    outside node; and an operator law neither read nor shown local. own: the caller's own law,
+    which the operators' loop skips (the router passes its own)."""
+    from cells.definitions import pump_composite_spec as composite_spec
+    from cells.registry import species_registry
+
+    m = spec.model
+    washed = set(declaration.nodes)
+    neutral = {s for s, z in zip(m.species_ids, m.valence, strict=True) if z == 0}
+    patches = {p.id: p for p in m.membranes}
+    faces = {f.id: f for f in m.faces}
+    nodes = {c.id for c in m.cells} | {c.id for c in m.extracellular}
+    found = []
+    _, movers = species_registry.inner_movers(spec)
+    for species, entries in movers.items():
+        if species not in neutral:
+            continue
+        for kind, law, entities in entries:
+            for entity in entities:
+                if kind in PATCH_MOVERS and entity in patches:
+                    if patches[entity].outside in washed:
+                        found.append((species, patches[entity].outside, f"patch {entity}"))
+                elif kind == "face" and entity in faces:
+                    touched = {faces[entity].sender, faces[entity].receiver} & washed
+                    found += [(species, n, f"face {entity}") for n in sorted(touched)]
+                elif kind == "junction":
+                    continue  # Between two cells: no outside node's surface.
+                elif entity in nodes:
+                    if entity in washed:
+                        found.append((species, entity, f"{kind} ({law})"))
+                else:
+                    found.append((species, "?", f"{kind} ({law}) at {entity}, unclassified"))
+    for op, other, _ in composite_spec.entries(spec):
+        law = op.LAW_ID
+        if law == own:
+            continue
+        if law == EXCHANGE:
+            for r in other.routes:
+                if r.outside in washed and r.species in neutral:
+                    found.append((r.species, r.outside, f"{EXCHANGE}'s route {r.id}"))
+        elif law == SITES:
+            for population in other.populations:
+                patch = patches.get(population.owner_id)
+                facing = patch.outside if patch is not None else None
+                if (
+                    population.internalisation_rate is not None
+                    and population.owner_kind == "patch"
+                    and population.facing == "outside"
+                    and facing in washed
+                ):
+                    found.append(
+                        (population.ligand, facing, f"{SITES}'s internalisation {population.id}")
+                    )
+        elif law == POLYMERISATION:
+            # Amendment T (D327, the fail-open fix): an export carries its row from its patch's
+            # cell into the patch's finite outside node, and an outside degradation writes a row
+            # an export carries there. Its other routes stay at its cells.
+            for export in other.exports:
+                if export.node in washed:
+                    found.append((export.row, export.node, f"{law}'s export {export.id}"))
+            for loss in other.outside_degradations:
+                if loss.node in washed:
+                    path = f"{law}'s outside degradation {loss.id}"
+                    found.append((loss.polymer, loss.node, path))
+        elif law not in SHOWN_LOCAL:
+            why = REFUSED.get(law, "is not classified (neither read nor shown local)")
+            found.append(("any species", "any node", f"{law}, which {why}"))
+        if op.PROCESS:
+            for species, kind in op.moves_in_step(spec, other):
+                if species in neutral and kind == "outside":
+                    found.append((species, "an outside node", f"{law}'s in-step process"))
+    return found
+
+
 def check_definition(spec, declaration, program):
-    """The definition's refusals (module docstring), in order: options, the wash, faces and the
-    surface, ions across node-to-node links, inlet traces, and the writers beside a flow."""
+    """The definition's refusals (module docstring), in order: options, partners, a compartment's
+    node, what is admitted beside events only beside a flow, faces and the surface, ions across
+    node-to-node links, and the writers beside a flow. An inlet's site ligands are held to their
+    traces by the site operator's own rule (site_occupancy.check_schedule_traces)."""
     from cells.definitions import pump_composite_spec as composite_spec
     from cells.registry import species_registry
 
     check_options(spec)
     entries = composite_spec.entries(spec)
-    routed = set(declaration.nodes)
-    for op, other, _ in entries:
-        if op.LAW_ID == WASH_LAW and routed & set(other.nodes):
-            node = sorted(routed & set(other.nodes))[0]
-            raise refusal(
-                WASH, f"node {node} is both routed and washed; the router takes the wash's place"
-            )
     admitted_laws = (*PARTNERS, *EVENT_PARTNERS)
     for op, _, _ in entries:
         if op.LAW_ID != LAW_ID and op.LAW_ID not in admitted_laws:
@@ -997,9 +1124,7 @@ def check_definition(spec, declaration, program):
         check_events_only(spec, entries)
     admitted = check_faces(spec, declaration, program)
     found = [
-        path
-        for path in wash.surface_crossings(spec, declaration, own=LAW_ID)
-        if path not in admitted
+        path for path in surface_crossings(spec, declaration, own=LAW_ID) if path not in admitted
     ]
     if found:
         species, node, path = found[0]
@@ -1010,7 +1135,6 @@ def check_definition(spec, declaration, program):
             "its surface by no declared path in version 1 but the lift's face (fail closed)" + also,
         )
     check_ions(spec, declaration)
-    check_inlet_traces(spec, program)
     if program.flows:
         species_registry.check_row_writers(spec, f"{LAW_ID}: {FLOW_WRITER}")
 
@@ -1064,7 +1188,7 @@ def check_events_only(spec, entries):
 
 def written_rows(spec, declaration, program):
     """FR-43 part 3: every neutral species at every node a flow touches."""
-    neutral = wash.neutral_species(spec.model)
+    neutral = neutral_species(spec.model)
     nodes = flow_nodes(declaration, program)
     return tuple((s, node) for node in declaration.nodes if node in nodes for s in neutral)
 
@@ -1265,6 +1389,30 @@ def barrier(values, *, xp):
     """jax.lax.optimization_barrier on the device, the identity on the host: the router's parts
     are fused apart from their neighbours, so a world's other programs keep their bits."""
     return jax.lax.optimization_barrier(values) if xp is jnp else values
+
+
+def wash_terms(n, volume, fraction, buffer_mM, ion, temperature, *, xp):
+    """One wash of liquid holding n ([species, node], fmol) in `volume` ([1, node], pL), at
+    `fraction` ([1, node]), with buffer concentrations `buffer_mM` ([species, node]); an ion's
+    (`ion`, [species, 1]) buffer is the node's own concentration. Returns (sample, supply, change,
+    F_sample, F_buffer, H_mix), each [species, node]; the free energies and H_mix are zero for
+    ions."""
+    f = fraction
+    c = n / volume
+    neutral = ~ion
+    c_n = xp.where(neutral, c, 1.0)
+    cb = xp.where(neutral, buffer_mM, 1.0)
+    sample = f * n
+    supply = xp.where(neutral, f * volume * cb, sample)
+    change = xp.where(neutral, supply - sample, 0.0)
+    rt = 1e-3 * R * temperature
+    f_sample = xp.where(neutral, rt * sample * (xp.log(c_n) - 1.0), 0.0)
+    f_buffer = xp.where(neutral, rt * f * volume * cb * (xp.log(cb) - 1.0), 0.0)
+    mixed = (1.0 - f) * c_n + f * cb
+    kept = ideal_mixing.phi(f * (c_n - cb) / mixed, c_n / mixed, xp=xp)
+    added = ideal_mixing.phi((1.0 - f) * (cb - c_n) / mixed, cb / mixed, xp=xp)
+    heat = xp.where(neutral, rt * volume * mixed * ((1.0 - f) * kept + f * added), 0.0)
+    return sample, supply, change, f_sample, f_buffer, heat
 
 
 def event_heat(heat, *, xp):
@@ -1505,7 +1653,8 @@ def quiet_report(p, rows, *, xp):
 def event_report(state, new, control, p, rows, *, xp):
     """The label owner's report of the event due at the step start (FR-57): at its wash-form
     exchanges the wash's own report, this step's level records at the nodes exchanged (bit for bit
-    the wash's, wash_schedule.apply_events), and at its general portions label_report's."""
+    the retired wash's, as its apply_events reported them; D437), and at its general portions
+    label_report's."""
     applied = state.routing_events_applied[0]
     due = control.routing_events_due[0] == applied + 1
     index = xp.clip(applied, 0, p.routing_event_touch.shape[0] - 1)
@@ -1595,13 +1744,14 @@ def chi_values(state, p, *, xp):
 
 def _wash_form(start, new, control, p, due, index, *, xp):
     """The wash-form exchanges of the event being applied, by the wash's kernel in apply_events'
-    order and expressions (wash_schedule.apply_events), its records under the router's names."""
+    order and expressions (as the retired wash's apply_events had them; D437), its records under
+    the router's names."""
     node = p.routing_event_wash[index] & due
     on = node[None, :]
     n = _amounts(start, p)
     volume = xp.where(node, p.extracellular_volume, 1.0)[None, :]
     buffer = xp.take(control.routing_inlet_mM, p.routing_event_wash_inlet[index], axis=1)
-    sample, supply, change, f_sample, f_buffer, heat = wash.wash_terms(
+    sample, supply, change, f_sample, f_buffer, heat = wash_terms(
         xp.where(on, n, 1.0),
         volume,
         xp.where(node, p.routing_event_wash_fraction[index], 1.0)[None, :],
@@ -2429,7 +2579,7 @@ class LiquidRouting(Operator):
             + entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)
             - entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)
         )
-        # The wash's own expression (wash_schedule's own_ledgers): exactly zero, since an ion's
+        # The retired wash's own expression (its own ledger; D437): exactly zero, since an ion's
         # supplied record is its removed record (D266), and the same array at a wash-form exchange.
         ion = p.routing_ion[:, None]
         ions = xp.where(ion, row.routing_removed_fmol - row.routing_supplied_fmol, 0.0)

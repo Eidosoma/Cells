@@ -18,6 +18,10 @@ and 3).
   the reader check on invented samples made here.
 Seconds and reason (D224): about 11 s on one core (41 rows; amendment 3's eight added about 4 s), no
 compile; the judge is the registered instrument of C4.
+
+The judge and the driver are pinned with the retired wash (D437): C4's registered runs and judgement
+run from a snapshot of main at 96e9e318, the retirement's parent revision. Here the judge reads C4's
+world as it reads it there (C4_WORLD), since the head refuses the wash's world at parse.
 """
 
 import copy
@@ -32,6 +36,101 @@ import pytest
 from validation.fr49 import driver_c4, judge_bc, judge_c4, judge_l
 
 CASES = json.loads(judge_bc.SPEC.read_text())
+# C4's world as the pinned judge reads it where the wash is (judge_c4.world at main 96e9e318, the
+# retirement's parent revision; D437): its indices, its entity slots and C4-1's names, which hold
+# the wash's own state fields. The head refuses the wash at parse, so the judge reads its records
+# against this record here.
+C4_WORLD = dict(
+    owner=0,
+    node=1,
+    well=2,
+    g=8,
+    s=7,
+    species=9,
+    slots={
+        "poly_chain": None,
+        "poly_pool": None,
+        "poly_release": None,
+        "poly_degradation": None,
+        "cell_slot": [0],
+        "extracellular_slot": [1],
+        "membrane_slot": [0, 1],
+        "passive_route": [0],
+        "face_slot": [],
+        "site_population": None,
+        "site_set": None,
+    },
+    names=(
+        "O.amount_increment",
+        "C.extracellular_amount_increment",
+        "P.membrane_transferred",
+        "C.reservoir_supplied",
+        "P.membrane_dissipated_energy_pJ",
+        "C.electrode_charge_transferred_C",
+        "C.reservoir_work_pJ",
+        "C.electrode_work_pJ",
+        "P.pump_cycles",
+        "P.pump_dissipated_energy_pJ",
+        "P.metabolic_work_pJ",
+        "P.calcium_pump_cycles",
+        "P.calcium_pump_dissipated_energy_pJ",
+        "P.calcium_metabolic_work_pJ",
+        "P.passive_transferred",
+        "P.passive_dissipated_energy_pJ",
+        "O.poly_free_machines_fmol",
+        "O.poly_complexes_fmol",
+        "O.poly_initiated_fmol",
+        "O.poly_stage_exits_fmol",
+        "O.poly_released_fmol",
+        "O.poly_degraded_fmol",
+        "O.poly_produced_fmol",
+        "O.poly_consumed_fmol",
+        "O.poly_dissipated_energy_pJ",
+        "O.poly_chain_heat_pJ",
+        "O.poly_degradation_heat_pJ",
+        "O.poly_standard_energy_pJ",
+        "O.poly_energy_magnitude_pJ",
+        "O.poly_hold_fmol",
+        "O.poly_hold_released_fmol",
+        "O.poly_release_heat_pJ",
+        "O.turnover_produced_fmol",
+        "O.turnover_cleared_fmol",
+        "C.turnover_outside_cleared_fmol",
+        "O.turnover_work_pJ",
+        "C.turnover_outside_work_pJ",
+        "O.turnover_energy_magnitude_pJ",
+        "C.turnover_outside_energy_magnitude_pJ",
+        "C.wash_collected_fmol",
+        "C.wash_supplied_fmol",
+        "C.wash_sample_free_energy_pJ",
+        "C.wash_buffer_free_energy_pJ",
+        "C.wash_mixing_heat_pJ",
+        "C.wash_last_mixing_heat_pJ",
+        "C.wash_last_sample_fmol",
+        "C.wash_last_supply_fmol",
+        "C.wash_energy_magnitude_pJ",
+        "C.wash_applied",
+        "P.site_free_increment_fmol",
+        "P.site_bound_increment_fmol",
+        "P.site_bound_net_fmol",
+        "P.site_internalised_fmol",
+        "O.site_dissipated_energy_pJ",
+        "C.site_outside_dissipated_energy_pJ",
+        "P.site_work_pJ",
+        "P.site_energy_magnitude_pJ",
+    ),
+)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _world_where_the_wash_is():
+    """C4's world record as the pinned judge reads it at the parent revision (C4_WORLD): the judge
+    and its driver are pinned with the wash (D437, the lead's ruling 3)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(judge_c4, "world", lambda: C4_WORLD)
+        yield
+
+
 ROWS = 7201
 T = np.arange(ROWS, dtype=float) * 0.5
 B_STAR = 9.7e-5  # Invented: the judge's own arithmetic is tested.
