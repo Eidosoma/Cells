@@ -14,8 +14,9 @@ The claims:
 - **The ledger.** The energy ledger closes to rounding on every row, which today's booking refuses
   at its first row (test_heat_bookings_formula.py). The recorded excess stays 0.
 
-X2 beside the booking is not run here. Its doubled window program compiled in 329 s under load, and
-how X2 treats a step with a recorded excess is the lead's to rule (the build's report).
+X2 beside the booking is not run here. It holds a step whose recorded excess grows (the lead's
+ruling (a)), and its rows are in test_step_doubled_energy_windows.py. Its doubled window program
+compiled in 329 s under load on this world, too slow for this tier.
 
 **Why a new file:** it is the only compiled path through the exact charged booking and its recorded
 excess (the build plan's §6). test_heat_bookings_probe.py, at 67 s, cannot take it under the 90 s
