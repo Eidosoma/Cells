@@ -3,6 +3,8 @@
 **Status: a design, written 25 November 2026 at main 0767867f on branch `fr58-design`. Nothing is built.**
 - **Answered on 25 and 28 November 2026** (D385, D430), and recorded on 29 November at main b96cab59, on the same
   branch (§15). Where §15 differs from §1 to §14, it holds.
+- **Addendum, 29 November 2026** (D437, landing L2a), at main 96e9e318 on branch `fr58-l2a`: option (b)'s kernel K4,
+  its frozen values and its plants, before any (b) code (§16). Where §16 differs from §1 to §15 for (b), it holds.
 
 Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
 are those before the rename (D345, D346); §15 gives today's where they differ.
@@ -460,3 +462,270 @@ general rule (item 2) applies as well. Recorded on 29 November 2026 at main b96c
    §13's order is met. The build follows liquid routing (D430) and starts on the lead's word after the plan.
 9. **D385's reading of §2.** §2's row on the gene unit says what a row given twice would do there. It is not a fault
    today, since a species listed twice is refused at parse (D385). §8's item 6 refuses it for the rows FR-58 adds.
+
+## 16. L2a: Q2 (b)'s kernel, frozen values and plants (29 November 2026, D437)
+
+**Status: an addendum, docs only, written at main 96e9e318 on branch `fr58-l2a`, before any (b) code** (D437, the
+plan's §2). Where §16 differs from §1 to §15 for option (b), it holds. **S** marks this section's own derivation.
+
+**The probe** is in `/mnt/workspaces/Cells/fr58-plan-20261129/l2a/`, kept as the note's probes A to F were:
+- `reference_b.py`: the frozen values, in 60-digit decimals. Standard library only; it reads no engine code.
+- `k4.py` and `probe_k4.py`: K4, K2 and the plants in NumPy, on an emulated engine step. They call the engine's own
+  `label_shares` and `one_way_split` at 96e9e318, read only.
+- Each `.out` is its script's printout, and `probe_k4.json` is the probe's record.
+- It ran on CPU 15, shared, in a 4G scope. Nothing was compiled, and no world was parsed or stepped.
+
+### 16.1 Where (b)'s update runs, and why K1 does not
+
+- **A cycle mode runs inside @3's IMEX step.** Over a step, the step gives each mode's forward and backward cycles,
+  F and B ≥ 0. They are the trapezoid of J₊ and J₋ at the step's two ends, closed to the booked net
+  (`one_way_split`). The step also gives each row's amounts at its start and its end.
+- **There are no stages to read.** K1 (§6.2) is the reactions' SSPRK(3,3) stages, so it does not apply here.
+- **The sites and edges.** A group row at a node is a *site*. Over the step, every one-way move is an *edge*
+  A_e ≥ 0 from a site to a site:
+  - a crossing moves one row's copies between two nodes;
+  - a conversion moves copies between two rows, at one node, or across a mode's two ends (complex III's QH2 at N and
+    cytochrome c at P).
+  - A sink's edge leaves the graph. A source's copies arrive from outside it, at their label.
+- **Today's site kernel is K2** (`advance_transfers` on sites, as `advance_pools` runs it). Its label totals drift at
+  second order between unequal pools (§6.5, and §16.3 below).
+
+### 16.2 The kernel, K4 (S)
+
+**Per step, on the sites of the group rows that (b) reaches:**
+1. u_i from the engine's own N0_i, N1_i and arrivals I_i (`survival_exponent`, as `advance` takes it). N are copies.
+2. B[j][i] = (1 − φ(u_j)) A(i→j)/O_i, with O_i the site's one-way losses, its sinks included.
+3. a_il = X_il (1 − e^−u_i) + F_il (1 − φ(u_i)), with X = N0 s the start's copies by label and F the copies that
+   arrive from outside the graph.
+4. D = (I − B)⁻¹ a: the departures by label, by Gaussian elimination without pivoting. One factorization serves
+   every label.
+5. in_jl = Σ_{e: i→j} A_e D_il / O_i.
+6. x_jl = X_jl e^−u_j + (in_jl + F_jl) φ(u_j), and s' = x / Σ_l x where anything arrived. Elsewhere s' = s, bit for
+   bit (`advance`'s guard).
+
+**Each label's total is exact.**
+- In exact arithmetic, Σ_j x_jl = Σ_j X_jl + F_l − (the sinks' share of D_l), since every departure is either routed
+  to a site or taken by a sink.
+- **In floating point,** the defect is the sum of the solve's residuals, Σ_j [(I − B) D − a]_j, plus each site's own
+  roundings. It is not the solve's forward error, so the matrix's conditioning does not enter.
+  - Elimination on a column-diagonally dominant M-matrix has residuals at rounding of |I − B| D.
+- **The stated bound,** per step and label:
+  |defect| ≤ (2S + 16) ε Σ_i (N0_i + I_i + O_i) + Σ_i |N1_i − (N0_i + I_i − O_i)|,
+  with S the sites in the solve, ε = 2⁻⁵², I_i the site's arrivals (those from outside the graph included) and O_i
+  its losses (its sinks included). The second term is the engine's closure, which is at rounding where every mover
+  of the rows reports.
+
+**It is non-negative in any step.**
+- a ≥ 0, and B ≥ 0 with column sums at most max_j (1 − φ(u_j)) < 1. So I − B is a column-diagonally dominant
+  M-matrix, and (I − B)⁻¹ = Σ Bᵏ ≥ 0.
+- **The computed D is ≥ 0 too.** In elimination without pivoting, every operation adds terms of one sign: the
+  multipliers are ≤ 0, the off-diagonals stay ≤ 0, and the right-hand sides stay ≥ 0. Partial pivoting would take
+  the same pivots, since each diagonal dominates its column.
+- Each x is then a sum of non-negative terms.
+
+**The partition holds.** By the closure, Σ_l D_il = O_i. So the arrivals by label sum to the engine's own I_i, and
+Σ_l x_il = N1_i (the survival exponent's equation).
+
+**It is second order, not exact.**
+- Locally, K4 matches the exact solution through h². That is derived by series for two pools (S). Its error is
+  third order per step, so second order over a run.
+- It is not exact even at constant rates, since a donor's share changes within the step. The build's plan
+  (`/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md`, §3.2.3) said "exact for constant per-molecule rates", which is
+  wrong. This section corrects it.
+- Its error falls by 4.00 per halving at steady state (§16.3), which is the inner step's own order.
+
+**What K4 does not change:**
+- It runs only on the group rows that a cycle mode converts, and it takes their crossings in the same solve. Species
+  rows keep today's update bit for bit, and so do group rows that only cross.
+- It is static, so no existing world's label numbers move (D148's criterion 2).
+- A held site keeps its shares, as today: what leaves it carries its base, and what enters it leaves the books.
+
+### 16.3 The probe: K4 confirmed, with K2 beside it
+
+**Part A: the four steady cases of §16.5.**
+- The emulated engine holds their amounts exactly steady in binary. Values are at t = 1 s, with dt from 1/16 to
+  1/256 s.
+- Float64 K4 matches its own 60-digit values, the scheme's closed form, to at most 2.9e-14 relative.
+
+| Case | \|K4 − analytic\| at 1/64 | K4's ratios per halving | K4's total change | K2's total change at 1/64 |
+| --- | --- | --- | --- | --- |
+| (i) 1:3 exchange | 6.195e-6 | 4.002, 4.001, 4.000, 4.000 | at most 3.1e-14 | +2.64e-5 |
+| (ii) Driven cycle, source and sink | 8.491e-6 | 4.001, 4.000, 4.000, 4.000 | −1.775e-2 to the sink, accounted at rounding | −1.770e-2 |
+| (iii) Cross-node map and crossing | 5.368e-6 | 4.002, 4.000, 4.000, 4.000 | at most 8.4e-15 | +1.00e-5 |
+| (iv) Copies | 8.104e-6 | 4.004, 4.001, 4.000, 4.000 | at most 1.2e-14 | −3.87e-5 |
+
+- Each step's total defect is at most 0.052 of the stated bound.
+- Every value stays positive.
+- K2's error against the analytic value is 1.0 to 3.3 times K4's.
+
+**Part B: three time-varying cases on the emulated engine.**
+- The amounts take Heun's second-order step. The one-way amounts are the trapezoid at the step's two ends, closed to
+  the booked net by the engine's own `close_one_way`.
+- The reference is DOP853 at rtol 1e-13. Its own spread against rtol 1e-12 is at most 4.5e-14.
+- Values are at t = 1 s, with dt from 1/8 to 1/256 s.
+
+| Case | K4's observed order, halving by halving | \|K4 − ref\| at 1/64 | \|K2 − ref\| at 1/64 | K4's total − ref | K2's total − ref at 1/64 |
+| --- | --- | --- | --- | --- | --- |
+| B1: a net conversion with a crossing, unequal pools | 2.13, 2.07, 2.04, 2.02, 2.01 | 6.00e-5 | 9.28e-5 | at most 6.7e-15 | −9.59e-5 |
+| B2: a driven cycle off its steady state, with a source and a sink | 2.17, 2.08, 2.04, 2.02, 2.01 | 4.96e-5 | 8.81e-5 | −2.06e-6 (see below) | −1.13e-4 |
+| B3: two copies off equilibrium | 2.58, 2.25, 2.12, 2.06, 2.03 | 1.45e-5 | 4.35e-5 | at most 4.7e-15 | −7.20e-5 |
+
+B2's K4 total differs from the reference by the label its sink takes, which is computed at second order. Its accounted
+defect is at rounding: 0.039 of the bound.
+
+**Parts C and E: random site graphs, one step each.** Each graph has three labels, and its closure is exact by
+construction.
+
+| | C: from traces, 2,423 graphs tested of 4,000 drawn | E: stiff, 1,879 tested of 2,000 |
+| --- | --- | --- |
+| The graphs | 2 to 8 sites, 1e-12 to 10 fmol, half with a trace beside large pools. Each donor loses up to 50 times its amount over the step | The same sites, as nearly balanced pairs exchanging 10 to 1,000 times the smaller pool over the step |
+| Largest u | 1,779 | 2,956 |
+| K4: any share or departure below 0 | none | none |
+| K4: worst defect over the bound | 0.073 | 0.070 |
+| K4: worst \|Σ shares − 1\| | 2.2e-16 (the allowance is 2.8e-14) | 2.2e-16 |
+| K4's matrix: worst cond₁; worst relative residual | 7.3; 3.2e-16 | 1,603; 2.9e-16 |
+| K2: any share below 0 | none | none |
+| K2: worst one-step drift of a label's total, over the graph's copies | 0.021 at u ≤ 1; 0.20 at 1 < u ≤ 10; 0.36 above | 0.80 |
+| The explicit carry (plant P7): graphs with a negative amount | 291, down to −0.35 | 1,864, down to −2,339 |
+
+- The skipped graphs drew no pair, or a row that would not stay positive.
+- The defect does not grow with the conditioning, which reaches 1,603. §16.2 derives this: the defect is the
+  residuals' sum, not the forward error.
+
+**The verdict on D437's three conditions: K4 is confirmed.**
+1. **Exact totals.** Each label's total is exact to rounding within the stated bound. The worst defect is 0.073 of it,
+   with no trend in u or the conditioning.
+2. **Non-negative.** No share or departure fell below 0, in any case or graph.
+3. **Second order.** The observed order is 2.01 to 2.03 at the finest halvings, and 4.000 per halving at steady state.
+
+**K2 beside it drifts:** 2.6e-5 on (i) at 1/64 s, and up to 0.80 of a stiff graph's copies in one step.
+
+### 16.4 The declaration for (b)
+
+- **The statement.** `"cycles": "complete"` on a group says that the group moves only in complete cycles. It is
+  required wherever a cycle mode changes one of the group's carriers at one end. It is recorded in the summary and
+  with the run. Undeclared, such a carrier keeps today's refusal by name, with "a separate kinetic basis" added.
+- **The map per (population, mode):**
+  - R_i is the copies a forward cycle consumes from carrier i, and P_j the copies it makes on carrier j. Each is the
+    mode's count at that row's end times the carrier's copies.
+  - ΣR = ΣP, or the mode is refused.
+  - The table is unique by rule where one side has a single carrier, and declaring it is then refused ("resolved by
+    rule; omit it"). Otherwise a `conversions` entry, `{population, mode, pairs: [[from, to, count], ...]}`, gives it.
+  - Each carrier's site is its row at the end (N or P) that the mode names, so a map may cross the population's two
+    nodes.
+- **A carrier that a crossing moves** keeps today's crossing transfer, at its sites at both ends.
+- **Refused by name:**
+  - no statement;
+  - a net-flow form (no J₊ and J₋);
+  - a held row (held fuel: there is no row fuel now);
+  - a turning population's row (FR-61/62);
+  - a closure's row;
+  - unequal crossing counts of a species' own row (today's);
+  - version 1's layout, which runs held fuel only.
+
+### 16.5 The frozen values (`reference_b.py`, 60 digits; 20 shown)
+
+- **The setting.** Copies are in fmol, at constant amounts (a steady state), with the label all on the first site at
+  t = 0. Values are at t = 1 s. *Analytic* is expm(Gt) X(0). *K4* is the scheme's closed form, M^S X(0), with S
+  steps of dt.
+- **Every case also runs at dt 1/16, 1/32 and 1/256 s** in `reference_b.out`. K4's error falls by 4.000 per halving
+  in each.
+
+**(i) Equilibrium exchange, pools 1:3.** PX 1 and QX 3 fmol, 1.5 fmol/s each way. The closed form is QX =
+(3/4)(1 − e⁻²).
+
+| | PX | QX | \|K4 − analytic\| |
+| --- | --- | --- | --- |
+| Analytic | 0.35150146242745951892 | 0.64849853757254048108 | |
+| K4, dt = 1/64 s | 0.35149526694841646365 | 0.64850473305158353635 | 6.195e-6 |
+| K4, dt = 1/128 s | 0.35149991361796673516 | 0.64850008638203326484 | 1.549e-6 |
+
+**(ii) A driven cycle, with a source and a sink holding every amount.**
+- Pools: A 1, B 2 and C 4 fmol.
+- The rates: A→B, B→C and C→A at J₊ 1.25, 1.25 and 0.75, and J₋ 0.25 each. That gives nets of 1, 1 and 0.5 fmol/s.
+- The source brings 0.5 fmol/s of base copies into A, and the sink takes 0.5 fmol/s from C.
+
+| | A | B | C | Total |
+| --- | --- | --- | --- | --- |
+| Analytic | 0.26369881738196803713 | 0.43988874213089706485 | 0.27866112765119743956 | 0.98224868716406254154 |
+| K4, 1/64 | 0.26369648277439122661 | 0.43989723342021020317 | 0.27865537773030820678 | |
+| K4, 1/128 | 0.26369823373807504951 | 0.43989086491922404698 | 0.27865969020364447722 | |
+
+|K4 − analytic| is 8.491e-6 at 1/64 and 2.123e-6 at 1/128.
+
+**(iii) A cross-node map and a crossing.**
+- Pools: R@N 1, S@P 2 and S@N 1 fmol.
+- The conversion R@N ⇌ S@P runs at 1 fmol/s each way (complex III's carriers sit at the two ends). The crossing
+  S@P ⇌ S@N runs at 0.5 fmol/s each way.
+
+| | R@N | S@P | S@N |
+| --- | --- | --- | --- |
+| Analytic | 0.47354728503433814869 | 0.46404087694468101169 | 0.06241183802098083962 |
+| K4, 1/64 | 0.47354361202339398910 | 0.46404624514225395896 | 0.06241014283435205194 |
+| K4, 1/128 | 0.47354636681155216419 | 0.46404221895349806425 | 0.06241141423494977156 |
+
+|K4 − analytic| is 5.368e-6 and 1.342e-6.
+
+**(iv) Copies.** PP ⇌ 2 P.
+- PP is 1 fmol at 2 copies a molecule (2 fmol of copies). P is 1 fmol at 1 copy.
+- 1 fmol/s of cycles each way moves 2 fmol/s of copies each way.
+- All of PP's copies are labelled: 2 fmol.
+
+| | PP | P |
+| --- | --- | --- |
+| Analytic | 1.36652471224524262865 | 0.63347528775475737135 |
+| K4, 1/64 | 1.36651660825470968743 | 0.63348339174529031257 |
+| K4, 1/128 | 1.36652268636508860133 | 0.63347731363491139867 |
+
+|K4 − analytic| is 8.104e-6 and 2.026e-6.
+
+**What the builder's compiled world must hold.** It is a planted flux-force law with one-end chemistry on unheld
+neutral rows, set so that its amounts and one-way rates are those of (i) to (iv) at the steady state. Its inner-step
+dt is 1/64 s, with 1/128 s for the order window.
+
+### 16.6 The plants, each with the check that catches it
+
+Each numerical plant ran in the probe at dt = 1/64 s over 64 steps, against K4's frozen values (Part D). The honest
+K4 departs from them by at most 8.8e-15 relative.
+
+| Plant | Case | The check that catches it | In the probe |
+| --- | --- | --- | --- |
+| P1. A net-rate reader | (i) | (i)'s values against K4's frozen ones, at 1e-12 relative | QX 0: relative departure 1.0 |
+| P2. J₊ and J₋ both halved: **the absolute one-way-rate plant** | (i) | The same. The net, the closure and the total all pass | QX 0.47409 for 0.64850: 0.27 |
+| P3. J₋ dropped | (i) | The same | The label stays on PX: 1.0 |
+| P4. J₊ and J₋ swapped (for a one-pair mode, the map transposed) | (ii) | (ii)'s values. **It is blind at (i),** where J₊ = J₋, which is why (ii) is judged | 0.64 |
+| P6. K2 in place of K4 | (i) | (i)'s total against the stated bound, and its values | Total +2.6e-5 at 1/64; values 2.1e-5 |
+| P7. The explicit donor-start carry | Random graphs from traces | The domain row: no share or departure below 0 | Negative in 291 of 4,000 graphs, down to −0.35 |
+| P8. Copies read as 1 | (iv) | (iv)'s values | 0.58 |
+| P9. The cross-node destination read at the donor's node | (iii) | (iii)'s values | 0.74 |
+| P13. Arrivals at the receiver's shares, not the donor's departures | (ii) | (ii)'s values | 1.0 |
+| P10. Held fuel admitted | A refusal row | The fixture parses where it must be refused | Engine level |
+| P11. The statement missing, and admitted | A refusal row | The same | Engine level |
+| P12. A net-flow form, a turning population, a closure's row or unequal crossing counts admitted | A refusal row each | The same | Engine level |
+| P14. Group rows reset at a resume | The restart row | Shares not those saved | Engine level |
+| P15. One ulp written into a carrier's amount | The twin | `same_physics` fails | Engine level |
+
+The builder writes each plant as a row (§4 of the plan). The acceptance may add one where a check has none, and a
+check that no plant can fail is a rejection (D432).
+
+### 16.7 Readouts and their classes, for (b)
+
+| Readout | Class |
+| --- | --- |
+| Every physical field, observation and diagnostic, with and without (b)'s groups. Species rows' shares. A site where nothing arrives. Zero and base-only shares | Bitwise |
+| Each label's total, step by step, against §16.2's bound (summed over the steps), and the partition | Rounding: the stated bound. The build re-derives its constant from its own operation count, and no bound is set below the engine's share domain (D436, `SHARE_ULPS` = 128) |
+| K4's values at steady state against §16.5's frozen K4 columns | Rounding: 1e-12 relative at 64 or 128 steps. The probe's float64 K4 held 2.9e-14 at 256 steps |
+| The analytic curve at steady state | Its order window, 3.6 to 4.4 per halving from 1/64 to 1/128 s (the probe: 4.000), and its size as §16.5 gives it. Both follow from the row above |
+| The domain | A proved bound (D437, Q10): no share or departure below 0, each in [0, 1], and each row's shares summing to 1 within `SHARE_ULPS` |
+| The time-varying cases (B1 to B3) | Development evidence only: the observed order against the acceptance's own integration. Not frozen, since no closed form exists |
+
+### 16.8 What is not claimed for (b)
+
+- **A lower bound.** The label follows complete cycles only. Wherever partial steps of a cycle exchange the group, the
+  label is a lower bound, and any comparison with a measured incorporation is one-sided (D385).
+- **The map's chemistry.** The engine checks counts, never chemistry. Which atoms move is the definition's statement,
+  and so is complete cycling.
+- **No phosphoryl carrier is reachable now.** Without row fuel, no world in the checkout holds an unheld fuel row: the
+  one world with the one-end laws holds ATP, ADP and Pi in its closure. Its reachable rows are redox carriers, O2 and
+  AMP (D437).
+- **No isotope effect,** and expected amounts only, as §12 states for K1.
