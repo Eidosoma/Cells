@@ -793,12 +793,28 @@ its level in either tail.
   any run.
 
 **The plants** (G4), each in the engine only, through a scoped registry or a planted layout:
-- **P1:** ν_A × 1.5;
-- **P2:** K × 1.2;
-- **P3:** the threshold taken as 1 − u in place of −ln u.
+- **P1:** ν_A × 1.5. Caught by the counts and by the per-vesicle check: it moves every opening far
+  beyond δt_H.
+- **P2:** K × 1.2. Caught by the counts and by the per-vesicle check: σ(t), and so every opening,
+  moves.
+- **P3:** the threshold taken as 1 − u in place of −ln u. Caught by the counts only. The per-vesicle
+  check reads the engine's own recorded E, so a wrong transform from u to E is invisible to it.
 
-**The per-vesicle check.** Each vesicle's recorded opening time is compared with the reference's
-t*(E) for its recorded E (§A1.4), within δt* (§A1.2).
+**The counts do not depend on the clock.** A D309-sized error in H moves an opening probability by
+at most 2 × 10⁻³·max(H·e^(−H)) = 7.4 × 10⁻⁴ (derived), far less than a band's half-width at
+N = 1,536. So the counts are A1's statistical test.
+
+**The per-vesicle check tests the engine's declared clock accuracy, D309's, and no tighter one**
+(rtol does not control H). Each vesicle's recorded opening time t_open is compared with the
+reference's t_ref(E) for its recorded threshold E (§A1.4):
+
+    |t_open − t_ref(E)| ≤ δt_H + e_t,   δt_H = (2 × 10⁻³·E + 10⁻¹⁰·N_acc)/k_ref
+
+- **The numerator** is D309's per-step bound on H, |U^H| ≤ 10⁻¹⁰ + 2 × 10⁻³·|ΔH|, summed over the
+  accepted steps to the opening, where H = E. N_acc is the number of those steps. Where the
+  per-opening count is not recorded, the run's total is used, an upper bound.
+- **k_ref** is dH/dt = k_v at t_ref(E), from the reference.
+- **e_t** is the reference's own event-time error.
 
 **The swelling.** One founder's V, σ and H at the observation times are compared with the reference
 under §A1.2's band form.
@@ -816,21 +832,29 @@ run.
   relaxation scale.
 - **What is judged.** Every episode that begins before the horizon: whole if it ends before it,
   and up to it otherwise. The number of episodes is not a criterion.
-- **Near the horizon.** Comparison stops at T_h − δt*(T_h). An event that either side places after
-  that time is not compared, and neither is any threshold it would re-arm.
+- **Near the horizon.** Comparison stops at T_h − δt*(T_h).
+  - An opening that either side places within its own δt_H + e_t of the horizon is not compared,
+    and neither is anything after it.
+  - An event either side places after the stop is not compared, and neither is any threshold it
+    would re-arm.
 
 **The inputs.** The engine's recorded thresholds E_c, every one, the pending one included (§A1.4).
 
 **The comparison** (G6):
-- **Event times** (opening, refined peak, end) agree within δt* = 10·(rtol·max(1 s, |t|) + e_t),
-  where e_t is the reference's own event-time error from its rtol ladder.
+- **Event times.**
+  - An opening is a clock crossing, so it takes §A1.1's per-vesicle band, δt_H + e_t.
+  - A state event (the refined peak, a reseal, a rupture, a σ_max lysis, a domain stop) is compared
+    in time since its episode's opening, within δt* = 10·(rtol·max(1 s, |t|) + e_t). Here e_t is the
+    reference's own event-time error from its rtol ladder.
+  - Absolute times after an opening inherit its δt_H.
 - **Within an episode,** quantities are compared at registered times τ after each side's own
   opening: r, V, each count, ∫J_w, ∫Q, the leaked counts by channel and the heat by channel. Each
   agrees within 10·(rtol·|y_ref| + atol_y) + e_y.
   - atol_y = rtol × the quantity's scale: V_0 for V, r_min for r, the founder's count for a count,
     and max(1, |q_open|) k_BT for a heat;
   - e_y is the reference's own error.
-- **Between episodes,** at absolute times, the band adds |dy/dt|·δt*.
+- **Between episodes,** at absolute times, the band adds |dy/dt|·(δt_H + δt*), with δt_H that of
+  the last opening.
 - **The refined extrema** (§A1.4) take the same bands.
 - **q_settle against its closed form** (F6): q_settle = 1 − ln(A_ref·n_s) − K·π²·r_0⁴/(2·A_ref·k_B·T),
   at the recorded σ_open, r_0, A_ref and n_s. It holds within 64ε × the sum of its terms'
@@ -850,8 +874,11 @@ run.
 - **Q3:** the pore's diffusion off;
 - **Q4:** the reseal located at its step's end, which must fail its event-time band;
 - **Q5:** a reused draw (u_1 = u_0), which must fail the u_1 < u_0 band;
-- **Q6:** δr × 10, which must fail the event-time band. Its departure, about τ_esc·ln 10 (§5.3),
+- **Q6:** δr × 10, which must fail the in-episode bands. Its departure, about τ_esc·ln 10 (§5.3),
   lies far outside δt*, so it checks that the engine's start is the declared one.
+
+Which check catches each: Q1–Q3 the in-episode bands; Q6 those and the state events' δt*; Q4 the
+state events' δt*; Q5 the u_1 < u_0 band.
 
 **Each plant's power is shown before the honest comparison is evaluated:**
 - for a change of law (Q1–Q3, Q6), from the reference with the plant applied;
@@ -877,8 +904,15 @@ for a tie.
   - The builder probes this first.
   - If the bound refuses, rtol is tightened as far as the engine's floor, 10⁻¹³. The setting used is
     recorded.
-  - If 10⁻¹³ still refuses, or if H's error moves a count or a per-vesicle opening time beyond its
-    band, that is an engine gap. It is reported, not worked around, and A1 is not loosened.
+  - If 10⁻¹³ still refuses, or if an H error moves a count in the decade check, that is an engine
+    gap. It is reported, not worked around.
+  - **H stays out of step selection,** as OL6's S3 designed it. That keeps OL6's property that a pore
+    world takes exactly its pore-free twin's steps.
+  - The per-vesicle band is the engine's declared accuracy (D309), so version 1 needs no engine
+    change.
+  - **A named follow-up, not in version 1:** a tighter clock, by H in step selection or by a step
+    cap from the hazard's rise time. It would be a separate engine change, and it would give up the
+    twin property.
 - **The decade check.** Each acceptance's runs are repeated a decade from the setting used, with
   atol_count scaled the same way.
   - The repeat is at a tenth of the setting where that lies inside the engine's range [10⁻¹³, 10⁻³],
