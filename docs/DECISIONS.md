@@ -15153,3 +15153,42 @@ on the stricter reading.
   - `scheduled_compartment_wash@1` becomes a refusal at parse that names the router.
   - Its tests are renamed with the operator, and the frozen checkpoints of washed worlds are renewed (D350).
   - Tagged registrations and old tags keep their names.
+
+## D438: the Xenopus bioelectric cancer lane restarts at XC1 as the highest priority, with the user's decision on its options
+
+2026-11-29, written at about 18:10 UTC. The user, on the lane idle since XC0's pass (D359): "lets get it back with highest
+priority", and "get adviser also in on the restart of XC". On the plan step's report: "Lets go as you see fit and I accept
+the options you and adviser agree on".
+- **The plan step** (`/mnt/workspaces/Cells/xenopus-xc1-plan-20261129/`; D226's order: the evidence ledger, then a
+  parse-only probe of the carrier) found, for Chernet and Levin 2013's matched three KRAS arms:
+  - fold changes in incidence, Table 2's 1.32 (P = 0.01) for Kir4.1 and 1.02 (P = 0.4) with the SLC5A8 block, the
+    1.3-fold figure confirmed;
+  - no sample sizes, intervals or voltages for those arms. KRAS's depolarisation is "data not shown".
+  - Counting each published number's role, the free parameters (at least 6) exceed the scored numbers that bear on
+    transport (2) in every counting. **So on the KRAS arms XC1 cannot fail as a replication.** Its result there is worded
+    "tested physics plus conditional projections" (D226), and the user accepts that wording.
+- **The scored part is the paper's Xrel3 and GlyR family:** five membrane voltages (n = 5 each), kept separate from the
+  KRAS arms, as the lane's review requires. The plan's engine probe covered the carrier and the inward rectifier, not
+  that family's chloride side, so a parse-only probe of the chloride side comes next.
+- **The options, as the lead and the adviser agree them:**
+  - **now:** option 0, the repair of XC0's builder, whose IDs predate the rename of 25 November (validation only);
+  - **then** the chloride-side probe;
+  - **then** option B: the carrier's and the inward rectifier's physics, qualified against independent oocyte
+    electrophysiology by a code-blind references agent, in one-cell, two-cell and mosaic worlds, with a fitted response
+    layer on the validation side whose KRAS incidences are projections only. It stops at D226's decision point.
+  - Option C, HDAC and incidence inside the engine, waits for the data question. Writing to the 2013 authors for the
+    supplement's table, the raw counts and any KRAS voltages is the user's own choice.
+- **Butyrate inside the cell** starts at a small non-zero value, as XC0 did, which keeps FR-59's empty-pool work off the
+  path.
+- **The carrier's stoichiometry** has no butyrate-specific source. Lactate's 2:1 comes from two laboratories' abstracts, an
+  indication only, so the sodium count stays a declared parameter, shown at 2, 3 and 4 (the single-study rule).
+- **The engine gaps found are general features, each its own landing with its acceptance:**
+  - a material term for the charged trace rows a carrier moves;
+  - the parameter on every edge of the diagram form (the gap queued at D310 and D329);
+  - the carrier's anion leak;
+  - sourced kinetics.
+  HDAC binding with charged ligands, and any incidence model, are new engine work for option C.
+- **The roles:** the plan agent read both the scored numbers and the engine, so it is neither XC1's builder nor its
+  references agent. A fresh references agent works from the physics alone (D226), and the builder never receives the
+  withheld numbers. The lane's agents run on Sonnet (D226).
+- **Capacity:** XC1 takes the next free agent slot and gate lane. FR-38 v3's work yields first.
