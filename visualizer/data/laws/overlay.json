@@ -1,6 +1,6 @@
 {
   "format": "cells.visualizer.laws_overlay@2",
-  "as_of": "2026-11-26",
+  "as_of": "2026-11-29",
   "note": "The viewer's own layer of the Laws library (schema/LAWS_LIBRARY.md). What a piece is, which model holds it and where it is declared come from the engine's declarations (data/engine/declarations.json) alone. This file holds only how the wall shelves the declared pieces (by interface, an operator by its parts of the step, and a model family's own laws and operators each on a shelf of their own, since they are not the inner model's laws nor the composite's operators), the models' short names on the picture and the Engine view's boxes for them, and the laws that design notes name and the declarations do not list. Every word here is the viewer's.",
   "shelves": [
     { "id": "laws", "label": "Laws of the inner model", "band": 0 },
@@ -16,7 +16,7 @@
     { "id": "route", "label": "Route laws", "short": "Route", "shelf": "laws", "match": { "piece": "law", "interface": "cells.route_law@1" } },
     { "id": "junction", "label": "Junction laws", "short": "Junction", "shelf": "laws", "match": { "piece": "law", "interface": "cells.junction_law@1" } },
     { "id": "binding", "label": "Binding laws", "short": "Binding", "shelf": "laws", "match": { "piece": "law", "interface": "cells.binding_law@1" } },
-    {"id": "assembly", "label": "Assembly geometry & events", "short": "Assembly", "shelf": "family-laws", "description": "Vesicle geometry, rupture hazards, representations and structural observables.", "match": {"piece": "law", "interfaces": ["cells.assembly_geometry@1", "cells.assembly_hazard@1", "cells.assembly_observable@1", "cells.assembly_representation@1", "cells.population_structure@1"]}},
+    {"id": "assembly", "label": "Assembly geometry & events", "short": "Assembly", "shelf": "family-laws", "description": "Vesicle geometry, membrane elasticity, lumen volume, rupture hazards and structural observables.", "match": {"piece": "law", "interfaces": ["cells.assembly_geometry@1", "cells.assembly_mechanics@1", "cells.assembly_hazard@1", "cells.assembly_observable@1", "cells.assembly_representation@1", "cells.population_structure@1"]}},
     {"id": "reaction", "label": "Reactions & free energy", "short": "Reaction & energy", "shelf": "family-laws", "description": "Reactions, exchange and contributions to free energy.", "match": {"piece": "law", "interfaces": ["cells.reaction_law@1", "cells.free_energy_term@1", "cells.exchange_law@1"]}},
     {"id": "regulation", "label": "Regulation & rate factors", "short": "Regulation", "shelf": "family-laws", "description": "Laws that modify a rate, block a channel or scale a transfer.", "match": {"piece": "law", "interfaces": ["cells.rate_factor_law@1", "cells.rate_factor_law@2", "cells.transfer_factor_law@1", "cells.channel_block_law@1"]}},
     { "id": "law", "label": "Laws of a model family", "short": "Family laws", "shelf": "family-laws", "match": { "piece": "law" } },
@@ -38,7 +38,13 @@
     "cells.model.resolved_pump_composite@1": { "short": "composite", "boxes": ["models.composite"] },
     "cells.model.resolved_pump_water@1": { "short": "water@1", "boxes": ["models.water"] },
     "cells.model.resolved_pump_water@2": { "short": "water@2", "boxes": ["models.water"] },
-    "cells.model.resolved_pump_replacement@1": { "short": "replacement@1", "boxes": ["models.replacement"] }
+    "cells.model.resolved_pump_replacement@1": { "short": "replacement@1", "boxes": ["models.replacement"] },
+    "cells.model.assembly_lineages@2": { "short": "Assembly @2", "boxes": ["models.assembly_lineages_v2"] }
+  },
+  "documented_reads": {
+    "cells.assembly_mechanics.permeating_lumen@1": {
+      "cells.assembly_mechanics.area_elasticity@1": "the membrane's projected area and tension (area elasticity)"
+    }
   },
   "designed": [
     { "id": "junction_ungated@1", "family": "design-junction", "kind": "junction law", "named_in": [{ "path": "docs/EXCITABLE_TISSUE_DESIGN.md", "section": "3.3 The laws (new IDs, mechanism names, cited)", "line": 335 }] },

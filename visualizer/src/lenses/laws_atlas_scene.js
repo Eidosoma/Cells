@@ -149,6 +149,7 @@ export function atlasColours(p) {
     provides: dark ? "#85d1ac" : "#377556",
     owns: dark ? "#9caab8" : "#53667a",
     conflicts: dark ? "#ffa4ab" : "#aa4755",
+    scoped_conflict: dark ? "#ffca82" : "#97611d",
   };
 }
 
@@ -312,8 +313,8 @@ export function drawWiring(d, state, c) {
         colour,
         width: 0.036,
         rise: layer === "pieces" ? 0.68 + 0.18 * i : 0.09,
-        dashed: ["writes", "inner", "kind", "conflicts"].includes(e.verb),
-        arrow: !["ledgers", "conflicts"].includes(e.verb),
+        dashed: ["writes", "inner", "kind", "conflicts", "scoped_conflict"].includes(e.verb),
+        arrow: !["ledgers", "conflicts", "scoped_conflict"].includes(e.verb),
       });
       d.anchor(e.id, pt, e.label, layer === "pieces" ? 810 : 710, "atlas-node");
     });

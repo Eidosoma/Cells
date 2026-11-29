@@ -106,7 +106,7 @@ export class LawsAtlasLens {
     const rows = this.traceRows || [];
     const take = (e) =>
       this.relation === "all" ||
-      (this.relation === "main" && !["owns", "conflicts"].includes(e.verb)) ||
+      (this.relation === "main" && !["owns", "conflicts", "scoped_conflict"].includes(e.verb)) ||
       (this.relation === "models" && e.layer === "models") ||
       e.verb === this.relation;
     return Object.fromEntries(["models", "pieces", "fields"].map((layer) => [layer, rows.filter((e) => e.layer === layer && take(e))]));

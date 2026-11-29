@@ -14,8 +14,9 @@ cells.declarations@3), written by the engine at the checkout's own revision from
   * the laws and kinds the engine registers, each on the part that holds its file;
   * the active models; the older families' model identifiers, listed by ID only, are not drawn.
 Read from the source beside it, because the manifest does not hold them apart: an operator's
-RK4, ACCEPTS_WRITES, VIEW_FIELDS (the head of its `provides`) and CONTROL_FACTORS (the tail of
-its `controls`); and each model module's MODEL_ID, only to place a declared model on its part
+RK4, ACCEPTS_WRITES, VIEW_FIELDS (the head of its `provides`), CONTROL_FACTORS (the tail of
+its `controls`) and VIEW_CHANGES (slot scope); and each model module's MODEL_ID, to place a
+declared model on its part
 (the manifest names the module that declares a model's structure, not the one that runs it).
 
 What comes from the overlay (data/architecture/overlay.json), each with a source:
@@ -337,7 +338,7 @@ class Build:
         if source == target:
             return
         key = (source, target, kind)
-        if kind == "conflicts":
+        if kind in ("conflicts", "scoped_conflict"):
             key = (*sorted((source, target)), kind)
         relation = self.relations.get(key)
         if relation is None:
@@ -352,13 +353,13 @@ class Build:
     def operators(self):
         config = self.overlay["operators"]
         found = {}
-        # The composite's operators, as the engine declares them (its manifest's `pieces`). Four things the
+        # The composite's operators, as the engine declares them (its manifest's `pieces`). Fields the
         # manifest does not hold apart are read from the operator's own class, found by the manifest's module and
         # class name: RK4 (whether it runs under an RK4 inner step), ACCEPTS_WRITES (the increments it accepts
         # from other operators), which of its `provides` are view fields rather than readout columns
         # (VIEW_FIELDS, the head of `provides`), and which of its `controls` are availabilities it multiplies
-        # rather than its own control fields (CONTROL_FACTORS, the tail of `controls`). Each is checked against the
-        # manifest where the manifest holds it.
+        # rather than its own control fields (CONTROL_FACTORS, the tail of `controls`), and VIEW_CHANGES for
+        # the scope of provided fields. Each is checked against the manifest where it holds it.
         for piece in self.declarations["pieces"]:
             if piece.get("piece") != "operator":
                 continue
@@ -369,6 +370,7 @@ class Build:
             law, fields = piece["declared_id"], piece.get("fields") or {}
             class_name, path = fields.get("class_name"), piece.get("module_path")
             reads = piece.get("reads") or []
+            read_counts = Counter(read["name"] for read in reads)
             values = {
                 "LAW_ID": law,
                 "STEP_ID": fields.get("step_method"),
@@ -379,6 +381,10 @@ class Build:
                 "ENTITY_WRITES": dict(piece.get("writes") or {}),
                 "VIEW_READS": [read["name"] for read in reads if read.get("mode") == "current"],
                 "CONFLICTS_VIEW": [read["name"] for read in reads if read.get("mode") in ("fixed", "reference")],
+                "SCOPED_FIXED_READS": {
+                    read["name"] for read in reads
+                    if read.get("mode") == "fixed" and read.get("scoped") and read_counts[read["name"]] == 1
+                },
                 "CLOSES": list(fields.get("closes") or []),
                 "RETIRES": fields.get("retires"),
                 "HEAT_FIELDS": list((piece.get("energy") or {}).get("heat") or []),
@@ -393,7 +399,9 @@ class Build:
                 self.warnings.append(f"operator {law}: the manifest names no class the map can read ({piece.get('module')}, {class_name})")
                 own, unresolved = {}, []
             else:
-                own, unresolved = self.evaluator.class_attributes(source, class_name, {"LAW_ID", "RK4", "ACCEPTS_WRITES", "VIEW_FIELDS", "CONTROL_FACTORS"})
+                own, unresolved = self.evaluator.class_attributes(
+                    source, class_name, {"LAW_ID", "RK4", "ACCEPTS_WRITES", "VIEW_FIELDS", "CONTROL_FACTORS", "VIEW_CHANGES"}
+                )
             if unresolved:
                 self.warnings.append(f"operator {law}: unresolved in {class_name}: {sorted(unresolved)}")
             own = plain(own)
@@ -403,6 +411,10 @@ class Build:
             if provides[: len(view)] != view:
                 self.warnings.append(f"operator {law}: its view fields in the source are not the first of the manifest's provides")
             values["VIEW_FIELDS"] = view
+            values["SCOPED_PROVIDES"] = {
+                field for field, change in (own.get("VIEW_CHANGES") or {}).items()
+                if field in view and change.get("scoped") is True
+            }
             controls, factors = list(piece.get("controls") or []), list(own.get("CONTROL_FACTORS") or [])
             if factors and controls[-len(factors):] != factors:
                 self.warnings.append(f"operator {law}: the availabilities it multiplies in the source are not the last of the manifest's controls")
@@ -479,6 +491,7 @@ class Build:
             for field in values.get("ACCEPTS_WRITES") or {}:
                 acceptors[field] = record["id"]
         by_law = {law: record["id"] for law, record in found.items()}
+        scoped_provides = {record["id"]: record["values"]["SCOPED_PROVIDES"] for record in found.values()}
         for law, record in found.items():
             identifier, values = record["id"], record["values"]
             entity = self.entities[identifier]
@@ -513,14 +526,19 @@ class Build:
                     if provider != identifier:
                         self.link(identifier, provider, "reads", field)
             for field in values.get("CONFLICTS_VIEW") or []:
-                for other in providers.get(field, []) + closers.get(field, []):
+                for other in providers.get(field, []):
+                    if other != identifier:
+                        scoped = field in values["SCOPED_FIXED_READS"] and field in scoped_provides[other]
+                        self.link(identifier, other, "scoped_conflict" if scoped else "conflicts", field)
+                for other in closers.get(field, []):
                     if other != identifier:
                         self.link(identifier, other, "conflicts", field)
             # Each view field has exactly one provider: the composite refuses a second one.
             for field in values.get("VIEW_FIELDS") or []:
                 for other in providers.get(field, []):
                     if other != identifier:
-                        self.link(identifier, other, "conflicts", f"both provide {field}")
+                        scoped = field in scoped_provides[identifier] and field in scoped_provides[other]
+                        self.link(identifier, other, "scoped_conflict" if scoped else "conflicts", f"both provide {field}")
             for label, key in (("Provides", "VIEW_FIELDS"), ("Reads as declared", "CONFLICTS_VIEW")):
                 if values.get(key):
                     entity["facts"].append([label, join_names(values[key])])

@@ -2,16 +2,16 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 4fd3d042",
+  "read": "Read from the engine's declarations at main 93df6f05",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95",
-   "short": "4fd3d042",
+   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+   "short": "93df6f05",
    "dirty": false,
    "origin": "git checkout"
   },
-  "overlay_as_of": "2026-11-26",
+  "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path"
  },
  "shelves": [
@@ -83,7 +83,7 @@
    "label": "Assembly geometry & events",
    "short": "Assembly",
    "shelf": "family-laws",
-   "description": "Vesicle geometry, rupture hazards, representations and structural observables."
+   "description": "Vesicle geometry, membrane elasticity, lumen volume, rupture hazards and structural observables."
   },
   {
    "id": "reaction",
@@ -976,7 +976,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -1008,18 +1008,18 @@
     "kernels": {
      "data_to_dict": {
       "function": "cells.models.assembly_lineages_v2.geometry.data_to_dict",
-      "line": 186,
+      "line": 418,
       "module_path": "src/cells/models/assembly_lineages_v2/geometry.py"
      },
      "parse_data": {
       "function": "cells.models.assembly_lineages_v2.geometry.parse_data",
-      "line": 92,
+      "line": 293,
       "module_path": "src/cells/models/assembly_lineages_v2/geometry.py"
      }
     },
     "laws": null,
     "ledgers": null,
-    "line": 273,
+    "line": 540,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -1061,7 +1061,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -1141,7 +1141,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -1244,6 +1244,238 @@
    }
   },
   {
+   "id": "cells.assembly_mechanics.area_elasticity@1",
+   "family": "assembly",
+   "where": "declared",
+   "box": {
+    "id": "models.assembly_lineages_v2",
+    "label": "Assembly lineages @2"
+   },
+   "declared": {
+    "changes": null,
+    "controls": null,
+    "declared_host": "cells.model.assembly_lineages@2",
+    "declared_id": "cells.assembly_mechanics.area_elasticity@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.assembly_lineages@2",
+    "fields": {
+     "data": [
+      "area_modulus_N_per_m"
+     ],
+     "energy_role": "passive",
+     "energy_source": null,
+     "formulas": {
+      "F_el": "1/2 K A_ref max(0, alpha)^2 / k_BT (k_BT)",
+      "areas": "A_ref = q W / 2 (the geometry's quanta, at zero tension); A_proj = 4 pi R^2 - pi r^2, R = (3 V / (4 pi))^(1/3), r = 0 while closed",
+      "dilation": "alpha = A_proj / A_ref - 1",
+      "domain": "0 <= alpha <= alpha_max = 0.05: a founder beyond it is refused, a run reaching it stops outside_domain",
+      "laplace": "dF_el/dV k_BT = sigma dA_proj/dV = 2 sigma / R",
+      "tension": "sigma = K max(0, alpha): 0 while floppy (alpha <= 0), no compressive tension; the crossing alpha = 0 restarts the integration"
+     },
+     "reads": [
+      "the reference area A_ref = q W / 2",
+      "the projected area A_proj from the volume"
+     ],
+     "role": "elasticity"
+    },
+    "host": "cells.model.assembly_lineages@2",
+    "id": "cells.assembly_mechanics.area_elasticity@1",
+    "interface": "cells.assembly_mechanics@1",
+    "kernels": {
+     "data_to_dict": {
+      "function": "cells.models.assembly_lineages_v2.area_elasticity.data_to_dict",
+      "line": 73,
+      "module_path": "src/cells/models/assembly_lineages_v2/area_elasticity.py"
+     },
+     "energy": {
+      "function": "cells.models.assembly_lineages_v2.area_elasticity.energy",
+      "line": 103,
+      "module_path": "src/cells/models/assembly_lineages_v2/area_elasticity.py"
+     },
+     "parse_data": {
+      "function": "cells.models.assembly_lineages_v2.area_elasticity.parse_data",
+      "line": 52,
+      "module_path": "src/cells/models/assembly_lineages_v2/area_elasticity.py"
+     }
+    },
+    "laws": null,
+    "ledgers": null,
+    "line": 122,
+    "models": [
+     "cells.model.assembly_lineages@2"
+    ],
+    "module": "cells.models.assembly_lineages_v2.area_elasticity",
+    "module_path": "src/cells/models/assembly_lineages_v2/area_elasticity.py",
+    "name": "area_elasticity",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "one-sided: sigma = 0 at alpha <= 0, where a floppy vesicle's shape is not represented (the landed lumen law's floppy branch)",
+       "version 1 has no undulation regime: the two-regime form waits for Rawicz et al. 2000 in full (the sheet's §3.6)",
+       "the projected area is the sphere's of the lumen's volume: the vesicle is a sphere when tense"
+      ],
+      "licence": "no numbers taken: the modulus is the world's, with its provenance; alpha_max = 0.05 is twice egg PC's measured lytic strain of 2-3% area increase (Kwok and Evans 1981, the abstract)",
+      "place": "a Hooke-like area-stretch law, E_s = kappa (A - A_0)^2 / (2 A_0) and sigma = kappa (A - A_0) / A_0, one-sided at zero strain; the modulus measured by micropipette",
+      "source": "docs/VESICLE_PORES_PHASE_B_LAWS.md §2.1 and §3, tagged fr39-phase-b-laws-2026-11-28 (D430, D432); Idiart and Levin (2004), Phys Rev E 69:061922, Eqs. 8 and 9; Ryham, Berezovik and Cohen (2011), Biophys J 101:2929 (the DAV model's tension); Kwok and Evans (1981), Biophys J 35:637, the text before Fig. 7",
+      "works": [
+       {
+        "authors": [
+         "M. A. Idiart",
+         "Y. Levin"
+        ],
+        "doi": null,
+        "title": "Rupture of a liposomal vesicle",
+        "url": "https://ar5iv.labs.arxiv.org/html/cond-mat/0404557",
+        "year": 2004
+       },
+       {
+        "authors": [
+         "R. Kwok",
+         "E. Evans"
+        ],
+        "doi": "10.1016/S0006-3495(81)84817-5",
+        "title": "Thermoelasticity of large lecithin bilayer vesicles",
+        "url": null,
+        "year": 1981
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": null,
+    "requires": null,
+    "signs": {},
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py::test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released",
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
+   "id": "cells.assembly_mechanics.permeating_lumen@1",
+   "family": "assembly",
+   "where": "declared",
+   "box": {
+    "id": "models.assembly_lineages_v2",
+    "label": "Assembly lineages @2"
+   },
+   "declared": {
+    "changes": null,
+    "controls": null,
+    "declared_host": "cells.model.assembly_lineages@2",
+    "declared_id": "cells.assembly_mechanics.permeating_lumen@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.assembly_lineages@2",
+    "fields": {
+     "data": [
+      "outside_osmolarity_mM",
+      "hydraulic_permeability_m_per_Pa_s",
+      "founder_reduced_volume"
+     ],
+     "energy_role": "passive",
+     "energy_source": null,
+     "formulas": {
+      "F_lumen": "-N_L ln(N_A c0 V_L) + N_A c_ext V_L = -N_L ln x + (c_ext / c0) x (k_BT), with the ideal term's lumen part at X = 1",
+      "coordinate": "V, the lumen's volume, a coordinate; integrated as x = rho0 V, rho0 = N_A c0 (molecules per m^3)",
+      "domain": "sum_s c_s,in <= 0.25 M (a founder beyond it refused, a run reaching it stops outside_domain); V > 0 on every accepted step",
+      "founder": "V_0 = v_0 V_sph(A_ref), V_sph(A) = A^(3/2) / (6 sqrt(pi))",
+      "heat": "J_w drive / k_BT >= 0 per second (numerics/osmotic_water.hydraulic_heat, scale 1/k_BT); the volume from the held bath, recorded as the integral of J_w",
+      "osmotic": "-k_BT dF_lumen/dV = Delta pi = k_BT (N_L / V - N_A c_ext) (van 't Hoff)",
+      "water": "dV/dt = J_w = conductance x availability x drive (numerics/osmotic_water.hydraulic_flow), conductance = A_proj L_p, availability = 1, drive = psi_bath - psi_lumen = Delta pi - 2 sigma / R = -k_BT dF_cont/dV, psi = P - Pi"
+     },
+     "reads": [
+      "the lumen's counts N_L",
+      "its volume V, a coordinate",
+      "the membrane's projected area and tension (area elasticity)"
+     ],
+     "role": "lumen"
+    },
+    "host": "cells.model.assembly_lineages@2",
+    "id": "cells.assembly_mechanics.permeating_lumen@1",
+    "interface": "cells.assembly_mechanics@1",
+    "kernels": {
+     "data_to_dict": {
+      "function": "cells.models.assembly_lineages_v2.permeating_lumen.data_to_dict",
+      "line": 98,
+      "module_path": "src/cells/models/assembly_lineages_v2/permeating_lumen.py"
+     },
+     "energy": {
+      "function": "cells.models.assembly_lineages_v2.permeating_lumen.energy",
+      "line": 132,
+      "module_path": "src/cells/models/assembly_lineages_v2/permeating_lumen.py"
+     },
+     "parse_data": {
+      "function": "cells.models.assembly_lineages_v2.permeating_lumen.parse_data",
+      "line": 77,
+      "module_path": "src/cells/models/assembly_lineages_v2/permeating_lumen.py"
+     }
+    },
+    "laws": null,
+    "ledgers": null,
+    "line": 194,
+    "models": [
+     "cells.model.assembly_lineages@2"
+    ],
+    "module": "cells.models.assembly_lineages_v2.permeating_lumen",
+    "module_path": "src/cells/models/assembly_lineages_v2/permeating_lumen.py",
+    "name": "permeating_lumen",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the bath is held: its osmolarity and pressure are fixed",
+       "L_p has no temperature law, as the water operator's has none",
+       "a dilute lumen (sum c_in <= 0.25 M), its osmotic pressure ideal"
+      ],
+      "licence": "no numbers taken: c_ext, L_p and v_0 are the world's, each with its provenance",
+      "place": "water through a membrane at area x L_p x the water potential's difference, psi = P - Pi, with van 't Hoff's osmotic pressure and Laplace's pressure 2 sigma / R inside, against a held bath",
+      "source": "docs/VESICLE_PORES_PHASE_B_LAWS.md §2 and §4, tagged fr39-phase-b-laws-2026-11-28 (D430, D432); the water operator cells.operator.ideal_osmosis_linear_compliance_water@1's flux law (docs/PUMP_WATER_MODEL.md), shared in numerics/osmotic_water.py; the osmotic lumen's closed form (cells.free_energy.osmotic_lumen@1); Idiart and Levin (2004), Phys Rev E 69:061922, Eqs. 1, 2 and 4; Mathai et al. (2008), J Gen Physiol 131:69, Eq. 2",
+      "works": [
+       {
+        "authors": [
+         "M. A. Idiart",
+         "Y. Levin"
+        ],
+        "doi": null,
+        "title": "Rupture of a liposomal vesicle",
+        "url": "https://ar5iv.labs.arxiv.org/html/cond-mat/0404557",
+        "year": 2004
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": null,
+    "requires": null,
+    "signs": {},
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py::test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released",
+    "units": {},
+    "version": 1,
+    "writes": null
+   },
+   "documented_reads": [
+    {
+     "name": "cells.assembly_mechanics.area_elasticity@1",
+     "note": "the membrane's projected area and tension (area elasticity)"
+    }
+   ]
+  },
+  {
    "id": "cells.assembly_observable.root_component_has_cycle@1",
    "family": "assembly",
    "where": "declared",
@@ -1320,7 +1552,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -1380,7 +1612,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 234,
+    "line": 272,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -2736,33 +2968,33 @@
     "kernels": {
      "dissociation": {
       "function": "cells.laws.channels.open_channel_block.dissociation",
-      "line": 87,
+      "line": 83,
       "module_path": "src/cells/laws/channels/open_channel_block.py"
      },
      "domain_valid": {
       "function": "cells.laws.channels.open_channel_block.domain_valid",
-      "line": 119,
+      "line": 115,
       "module_path": "src/cells/laws/channels/open_channel_block.py"
      },
      "fractions": {
       "function": "cells.laws.channels.open_channel_block.fractions",
-      "line": 92,
+      "line": 88,
       "module_path": "src/cells/laws/channels/open_channel_block.py"
      },
      "slope": {
       "function": "cells.laws.channels.open_channel_block.slope",
-      "line": 108,
+      "line": 104,
       "module_path": "src/cells/laws/channels/open_channel_block.py"
      },
      "unblocked_fraction": {
       "function": "cells.laws.channels.open_channel_block.unblocked_fraction",
-      "line": 98,
+      "line": 94,
       "module_path": "src/cells/laws/channels/open_channel_block.py"
      }
     },
     "laws": null,
     "ledgers": null,
-    "line": 198,
+    "line": 194,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -7909,7 +8141,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -8330,7 +8562,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -8358,18 +8590,18 @@
     "kernels": {
      "data_to_dict": {
       "function": "cells.models.assembly_lineages_v2.population.data_to_dict",
-      "line": 100,
+      "line": 103,
       "module_path": "src/cells/models/assembly_lineages_v2/population.py"
      },
      "parse_data": {
       "function": "cells.models.assembly_lineages_v2.population.parse_data",
-      "line": 67,
+      "line": 69,
       "module_path": "src/cells/models/assembly_lineages_v2/population.py"
      }
     },
     "laws": null,
     "ledgers": null,
-    "line": 127,
+    "line": 130,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -8750,7 +8982,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -8989,7 +9221,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -9074,7 +9306,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -9162,7 +9394,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -10018,7 +10250,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 694,
+    "line": 752,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -11049,6 +11281,302 @@
    }
   },
   {
+   "id": "cells.operator.liquid_routing@1",
+   "family": "event-split",
+   "where": "declared",
+   "box": null,
+   "declared": {
+    "changes": null,
+    "controls": [
+     "routing_events_due",
+     "routing_segment",
+     "routing_inlet_mM"
+    ],
+    "declared_host": "cells.model.resolved_pump_composite@1",
+    "declared_id": "cells.operator.liquid_routing@1",
+    "doc": null,
+    "energy": {
+     "heat": [],
+     "work": []
+    },
+    "family": "cells.model.resolved_pump_composite@1",
+    "fields": {
+     "class_name": "LiquidRouting",
+     "closes": [],
+     "declaration_only": false,
+     "experiment_keys": [
+      "liquid_routing_inlets",
+      "liquid_routing_flows",
+      "liquid_routing_events"
+     ],
+     "parts": [
+      "event",
+      "split"
+     ],
+     "record_kinds": {
+      "routing_carried_in_fmol": "cumulative",
+      "routing_carried_out_fmol": "cumulative",
+      "routing_collector_delivered_free_energy_pJ": "cumulative",
+      "routing_collector_energy_magnitude_pJ": "cumulative",
+      "routing_collector_fmol": "level",
+      "routing_collector_free_energy_pJ": "level",
+      "routing_collector_last_arriving_pJ": "level",
+      "routing_collector_last_fmol": "level",
+      "routing_collector_last_loss_pJ": "level",
+      "routing_collector_last_resident_pJ": "level",
+      "routing_collector_last_volume_pL": "level",
+      "routing_collector_mixing_heat_pJ": "cumulative",
+      "routing_collector_volume_pL": "level",
+      "routing_energy_magnitude_pJ": "cumulative",
+      "routing_events_applied": "cumulative",
+      "routing_inlet_free_energy_pJ": "cumulative",
+      "routing_inlet_supplied_fmol": "cumulative",
+      "routing_inlet_volume_pL": "cumulative",
+      "routing_last_mixing_heat_pJ": "level",
+      "routing_last_removed_fmol": "level",
+      "routing_last_supplied_fmol": "level",
+      "routing_mixing_heat_pJ": "cumulative",
+      "routing_removed_fmol": "cumulative",
+      "routing_removed_free_energy_pJ": "cumulative",
+      "routing_sink_fmol": "cumulative",
+      "routing_sink_free_energy_pJ": "cumulative",
+      "routing_sink_volume_pL": "cumulative",
+      "routing_supplied_fmol": "cumulative",
+      "routing_supplied_free_energy_pJ": "cumulative"
+     },
+     "record_layers": {},
+     "retires": false,
+     "step_method": "exact_flow_propagator_half_steps@1"
+    },
+    "host": "cells.model.resolved_pump_composite@1",
+    "id": "cells.operator.liquid_routing@1",
+    "interface": "cells.operator@1",
+    "kernels": null,
+    "laws": null,
+    "ledgers": [
+     "routing_material",
+     "routing_volume",
+     "routing_ions"
+    ],
+    "line": 1953,
+    "models": [
+     "cells.model.resolved_pump_composite@1"
+    ],
+    "module": "cells.operators.liquid_routing",
+    "module_path": "src/cells/operators/liquid_routing.py",
+    "name": "liquid_routing",
+    "namespace": "cells",
+    "owns": {
+     "routing_carried_in_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_carried_out_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_collector_delivered_free_energy_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_energy_magnitude_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_fmol": [
+      "species",
+      "routing_collector"
+     ],
+     "routing_collector_free_energy_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_last_arriving_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_last_fmol": [
+      "species",
+      "routing_collector"
+     ],
+     "routing_collector_last_loss_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_last_resident_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_last_volume_pL": [
+      "routing_collector"
+     ],
+     "routing_collector_mixing_heat_pJ": [
+      "routing_collector"
+     ],
+     "routing_collector_volume_pL": [
+      "routing_collector"
+     ],
+     "routing_energy_magnitude_pJ": [
+      "extracellular_slot"
+     ],
+     "routing_events_applied": [
+      "routing_schedule"
+     ],
+     "routing_inlet_free_energy_pJ": [
+      "routing_inlet"
+     ],
+     "routing_inlet_supplied_fmol": [
+      "species",
+      "routing_inlet"
+     ],
+     "routing_inlet_volume_pL": [
+      "routing_inlet"
+     ],
+     "routing_last_mixing_heat_pJ": [
+      "extracellular_slot"
+     ],
+     "routing_last_removed_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_last_supplied_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_mixing_heat_pJ": [
+      "extracellular_slot"
+     ],
+     "routing_removed_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_removed_free_energy_pJ": [
+      "extracellular_slot"
+     ],
+     "routing_sink_fmol": [
+      "species",
+      "routing_sink"
+     ],
+     "routing_sink_free_energy_pJ": [
+      "routing_sink"
+     ],
+     "routing_sink_volume_pL": [
+      "routing_sink"
+     ],
+     "routing_supplied_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "routing_supplied_free_energy_pJ": [
+      "extracellular_slot"
+     ]
+    },
+    "piece": "operator",
+    "provenance": null,
+    "provides": [],
+    "reads": [
+     {
+      "mode": "fixed",
+      "name": "extracellular_volume",
+      "scoped": true,
+      "stage": "event"
+     },
+     {
+      "mode": "fixed",
+      "name": "extracellular_amount_reference",
+      "scoped": true,
+      "stage": "event"
+     },
+     {
+      "mode": "fixed",
+      "name": "outside_active",
+      "scoped": true,
+      "stage": "event"
+     }
+    ],
+    "requires": {
+     "kinds": [],
+     "laws": []
+    },
+    "signs": {
+     "routing_carried_in_fmol": {
+      "from": "exterior",
+      "says": "liquid from another routed node that the node received",
+      "to": "node"
+     },
+     "routing_carried_out_fmol": {
+      "from": "node",
+      "says": "liquid of the node's that reached another routed node",
+      "to": "exterior"
+     },
+     "routing_inlet_supplied_fmol": {
+      "from": "inlet",
+      "says": "what the inlet supplied to the routed nodes and collectors",
+      "to": "holders"
+     },
+     "routing_removed_fmol": {
+      "from": "node",
+      "says": "liquid of the node's that reached a record (a sink or a collector), out of the world, counted at the node it left first",
+      "to": "exterior"
+     },
+     "routing_sink_fmol": {
+      "from": "holders",
+      "says": "the portions the sink took from the routed nodes",
+      "to": "record"
+     },
+     "routing_supplied_fmol": {
+      "from": "exterior",
+      "says": "inlet liquid that the node received, into the world",
+      "to": "node"
+     }
+    },
+    "status": null,
+    "status_source": null,
+    "test": null,
+    "units": {
+     "extracellular_amount_increment": null,
+     "extracellular_amount_reference": "fmol",
+     "extracellular_volume": "pL",
+     "outside_active": "1",
+     "routing_carried_in_fmol": "fmol",
+     "routing_carried_out_fmol": "fmol",
+     "routing_collector_delivered_free_energy_pJ": "pJ",
+     "routing_collector_energy_magnitude_pJ": "pJ",
+     "routing_collector_fmol": "fmol",
+     "routing_collector_free_energy_pJ": "pJ",
+     "routing_collector_last_arriving_pJ": "pJ",
+     "routing_collector_last_fmol": "fmol",
+     "routing_collector_last_loss_pJ": "pJ",
+     "routing_collector_last_resident_pJ": "pJ",
+     "routing_collector_last_volume_pL": "pL",
+     "routing_collector_mixing_heat_pJ": "pJ",
+     "routing_collector_volume_pL": "pL",
+     "routing_energy_magnitude_pJ": "pJ",
+     "routing_events_applied": "1",
+     "routing_events_due": null,
+     "routing_inlet_free_energy_pJ": "pJ",
+     "routing_inlet_mM": "mM",
+     "routing_inlet_supplied_fmol": "fmol",
+     "routing_inlet_volume_pL": "pL",
+     "routing_last_mixing_heat_pJ": "pJ",
+     "routing_last_removed_fmol": "fmol",
+     "routing_last_supplied_fmol": "fmol",
+     "routing_mixing_heat_pJ": "pJ",
+     "routing_removed_fmol": "fmol",
+     "routing_removed_free_energy_pJ": "pJ",
+     "routing_segment": null,
+     "routing_sink_fmol": "fmol",
+     "routing_sink_free_energy_pJ": "pJ",
+     "routing_sink_volume_pL": "pL",
+     "routing_supplied_fmol": "fmol",
+     "routing_supplied_free_energy_pJ": "pJ"
+    },
+    "version": 1,
+    "writes": {
+     "extracellular_amount_increment": [
+      "routing_removed_fmol",
+      "routing_supplied_fmol",
+      "routing_carried_out_fmol",
+      "routing_carried_in_fmol"
+     ]
+    }
+   }
+  },
+  {
    "id": "cells.operator.local_species_reactions@1",
    "family": "split",
    "where": "declared",
@@ -11380,6 +11908,7 @@
      "parts": [],
      "record_kinds": {
       "label_closure_relative": "level",
+      "label_collected_fmol": "cumulative",
       "label_outside_removed_fmol": "cumulative",
       "label_outside_share": "level",
       "label_pool_removed_fmol": "cumulative",
@@ -11397,7 +11926,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 1015,
+    "line": 1372,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -11408,6 +11937,11 @@
     "owns": {
      "label_closure_relative": [
       "label_species"
+     ],
+     "label_collected_fmol": [
+      "label_collected_species",
+      "label_slot",
+      "label_collector"
      ],
      "label_outside_removed_fmol": [
       "label_outside_removed_species",
@@ -11455,6 +11989,7 @@
     "units": {
      "label_arrival": null,
      "label_closure_relative": "1",
+     "label_collected_fmol": "fmol",
      "label_outside_removed_fmol": "fmol",
      "label_outside_share": "1",
      "label_pool_removed_fmol": "fmol",
@@ -11473,7 +12008,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -11507,7 +12042,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 149,
+    "line": 154,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -11548,7 +12083,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -11582,7 +12117,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 223,
+    "line": 229,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -11774,6 +12309,84 @@
       "unit_removed_units"
      ]
     }
+   }
+  },
+  {
+   "id": "cells.operator.potential_change@1",
+   "family": "operator",
+   "where": "declared",
+   "box": {
+    "id": "models.assembly_lineages_v2",
+    "label": "Assembly lineages @2"
+   },
+   "declared": {
+    "changes": null,
+    "controls": null,
+    "declared_host": "cells.model.assembly_lineages@2",
+    "declared_id": "cells.operator.potential_change@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.assembly_lineages@2",
+    "fields": {
+     "contract": {
+      "arrays": "the segment's arrays from model.place_arrays with the set in force; the cached rates recomputed from them",
+      "booking": "W = sum_p n_p (u'_p - u_p), the schedule's work, paid by source:potential_change/<index>; no heat at the change",
+      "declaration": "experiment.schedules: {index, kind: potential_change, times_s, external_kT}, one absolute set {place: u} per time; one schedule of the kind",
+      "draw": "none: the draw that crosses the time is discarded and counted, as at every stop",
+      "keep": "every count, key, slot and reservoir supply",
+      "scope": "version 1: exact events; no geometry or a prescribed shell; no hazard, hold, division or serial transfer beside it; refused by the rate equations",
+      "trigger": "each declared time, which no other stop shares; after every event at or before it, before any later one"
+     },
+     "energy_role": "work: W = sum_p n_p (u'_p - u_p), paid by source:potential_change/<index>",
+     "reads": "the counts at the set's places",
+     "rules": {
+      "keep": [
+       "every count, key, slot and reservoir supply"
+      ]
+     },
+     "stream": "none: no draw, and the crossing draw is discarded and counted",
+     "writes": "the segment's standard potentials (every copy, by the one builder)"
+    },
+    "host": "cells.model.assembly_lineages@2",
+    "id": "cells.operator.potential_change@1",
+    "interface": "cells.assembly_operator@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 250,
+    "models": [
+     "cells.model.assembly_lineages@2"
+    ],
+    "module": "cells.models.assembly_lineages_v2.potential_change",
+    "module_path": "src/cells/models/assembly_lineages_v2/potential_change.py",
+    "name": "potential_change",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "operator",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "a staircase of changes only: a ramp, a rate or feedback has no key",
+       "the controller's own dissipation and source are not modelled"
+      ],
+      "licence": "no numbers taken",
+      "place": "an outside controller changes a state's energy at a declared time while every molecule stays in place; its work is the new state free energy less the old",
+      "source": "docs/STATE_ENERGY_WORK_DESIGN.md (FR-60, form 2; answered by the user in D430); the vertex model's control work (cells.model.apical_vertex_mechanics@1) for the same booking of mechanical parameters",
+      "works": []
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": null,
+    "requires": null,
+    "signs": {},
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_assembly_lineages_v2_ledger.py::test_a_potential_change_books_its_work_at_the_held_counts",
+    "units": {},
+    "version": 1,
+    "writes": null
    }
   },
   {
@@ -12600,7 +13213,7 @@
     "ledgers": [
      "wash_ions"
     ],
-    "line": 602,
+    "line": 641,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13566,7 +14179,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -13601,7 +14214,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 118,
+    "line": 124,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -13642,7 +14255,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -13687,7 +14300,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 346,
+    "line": 381,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -13771,7 +14384,7 @@
      "site_bound_entity",
      "site_moiety_entity"
     ],
-    "line": 2069,
+    "line": 2124,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13937,7 +14550,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 2728,
+    "line": 2783,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14007,7 +14620,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -14565,7 +15178,7 @@
      "poly_machines",
      "poly_residues"
     ],
-    "line": 2928,
+    "line": 2930,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14845,7 +15458,7 @@
    "where": "declared",
    "box": {
     "id": "models.assembly_lineages_v2",
-    "label": "Assemblies with phases and reactions (OL1)"
+    "label": "Assembly lineages @2"
    },
    "declared": {
     "changes": null,
@@ -14882,7 +15495,7 @@
     "kernels": {},
     "laws": null,
     "ledgers": null,
-    "line": 162,
+    "line": 172,
     "models": [
      "cells.model.assembly_lineages@2"
     ],
@@ -15458,6 +16071,13 @@
       "slot": null
      },
      {
+      "declared_id": "cells.operator.liquid_routing@1",
+      "id": "cells.operator.liquid_routing@1",
+      "piece": "operator",
+      "role": "operator",
+      "slot": null
+     },
+     {
       "declared_id": "cells.operator.local_species_reactions@1",
       "id": "cells.operator.local_species_reactions@1",
       "piece": "operator",
@@ -15781,8 +16401,13 @@
   },
   {
    "id": "cells.model.assembly_lineages@2",
-   "short": null,
-   "boxes": [],
+   "short": "Assembly @2",
+   "boxes": [
+    {
+     "id": "models.assembly_lineages_v2",
+     "label": "Assembly lineages @2"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.assembly_lineages@2",
     "doc": null,
@@ -15808,6 +16433,20 @@
      {
       "declared_id": "cells.assembly_hazard.pore_nucleation@1",
       "id": "cells.assembly_hazard.pore_nucleation@1",
+      "piece": "law",
+      "role": "law",
+      "slot": null
+     },
+     {
+      "declared_id": "cells.assembly_mechanics.area_elasticity@1",
+      "id": "cells.assembly_mechanics.area_elasticity@1",
+      "piece": "law",
+      "role": "law",
+      "slot": null
+     },
+     {
+      "declared_id": "cells.assembly_mechanics.permeating_lumen@1",
+      "id": "cells.assembly_mechanics.permeating_lumen@1",
       "piece": "law",
       "role": "law",
       "slot": null
@@ -15899,6 +16538,13 @@
      {
       "declared_id": "cells.operator.pool_withdrawal@1",
       "id": "cells.operator.pool_withdrawal@1",
+      "piece": "operator",
+      "role": "operator",
+      "slot": null
+     },
+     {
+      "declared_id": "cells.operator.potential_change@1",
+      "id": "cells.operator.potential_change@1",
       "piece": "operator",
       "role": "operator",
       "slot": null
@@ -16051,6 +16697,10 @@
    "key": "energy"
   },
   {
+   "interface": "cells.assembly_mechanics@1",
+   "key": "energy"
+  },
+  {
    "interface": "cells.assembly_observable@1",
    "key": "energy"
   },
@@ -16145,7 +16795,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95",
+  "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -16763,17 +17413,18 @@
   }
  },
  "counts": {
-  "pieces": 104,
+  "pieces": 108,
   "by_piece": {
    "kind": 6,
-   "law": 63,
-   "operator": 35
+   "law": 65,
+   "operator": 37
   },
   "by_interface": {
    "cells.assembly_geometry@1": 2,
    "cells.assembly_hazard@1": 1,
+   "cells.assembly_mechanics@1": 2,
    "cells.assembly_observable@1": 1,
-   "cells.assembly_operator@1": 6,
+   "cells.assembly_operator@1": 7,
    "cells.assembly_representation@1": 1,
    "cells.binding_law@1": 1,
    "cells.channel_block_law@1": 1,
@@ -16784,7 +17435,7 @@
    "cells.junction_law@1": 2,
    "cells.kind@1": 6,
    "cells.lineage_operator@1": 2,
-   "cells.operator@1": 27,
+   "cells.operator@1": 28,
    "cells.population_structure@1": 1,
    "cells.rate_factor_law@1": 3,
    "cells.rate_factor_law@2": 2,
@@ -16798,16 +17449,16 @@
    "route": 8,
    "junction": 2,
    "binding": 1,
-   "assembly": 6,
+   "assembly": 8,
    "reaction": 8,
    "regulation": 7,
    "kind": 6,
    "split": 12,
-   "event-split": 7,
+   "event-split": 8,
    "event": 4,
    "process": 1,
    "no-part": 3,
-   "operator": 8,
+   "operator": 9,
    "design-channel": 8,
    "design-cycle": 2,
    "design-junction": 1,
@@ -16821,6 +17472,6 @@
    "family": 9
   },
   "designed": 13,
-  "not_extracted": 25
+  "not_extracted": 26
  }
 }

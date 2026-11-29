@@ -3049,13 +3049,17 @@
         "src/cells/models/surface_pump.py",
         "src/cells/models/surface_pump_v2.py",
         "src/cells/models/surface_pump_v3.py",
-        "src/cells/models/surface_pump_checks.py"
+        "src/cells/models/surface_pump_checks.py",
+        "src/cells/laws/channels/voltage_shift.py"
       ],
       "plain": "The tissue model behind the BETSE comparisons: pumps, channels, junctions and the space between cells. It passes parity on CPU and on the GPU. Its version @3 was rebuilt in place on 16 November 2026 as the modular inner model, under its own name; before the rework landed, every registered small protocol run again on it passed, and so did its ten parity cases on the L4. A finding of the test audit reached it: one refusal had been missing since a change of 9 November in shared field code (D187). The core's fixes closed it on 16 November 2026, with no registered world affected. On 18 November 2026 its version @3 gained the core pass's host table and seam D's switch for its classes of mover; at each landing tiers 1 and 2 showed no changed outcome, G1 passed on all 113 saved worlds and crossrev's sets were identical, and nothing was judged again. On 19 November 2026 its version @3 gained seam D's heat bookings, a channel table read from the law registry, with the five Kv1 laws and a chloride leak, chloride admitted at −1 in its table of valences, and the third external review's fix of its trace estimate; each merge's message records its gates, and nothing was judged again. On 20 November 2026 the fourth external review's fix made its version @3's batch signature carry each kind's axis sizes; nothing was judged again.",
       "sources": [
         {
           "path": "PROGRESS.md",
           "where": "Plan table, steps 3 to 5"
+        },
+        {
+          "path": "docs/FR64_VOLTAGE_SHIFT_DESIGN.md"
         },
         {
           "path": "PROGRESS.md",
@@ -3583,16 +3587,20 @@
     },
     {
       "id": "models.assembly_lineages_v2",
-      "label": "Assemblies with phases and reactions (OL1)",
+      "label": "Assembly lineages @2",
       "layer": "models",
       "status": "landed",
-      "as_of": "2026-11-18",
+      "as_of": "2026-11-29",
       "match": [
         "src/cells/models/assembly_lineages_v2/**",
         "validation/assembly_lineages_v2/**"
       ],
-      "plain": "Landed for development, not judged (18 November 2026). The family the origin-of-life engine's first laws run on, cells.assembly_lineages@2: the second major of the assembly-lineage family. An assembly's molecules stand in places, the pool, the membrane and a lumen, and a step moves up to three molecules on each side between them; every step is reversible, under one free energy of the counts, in seconds, litres and a declared temperature. Each convention a world needs is a named token it must declare, with no default. Its ledgers book heat and work and close at every saved row to rounding, and a run repeated under the same stream identity is bitwise equal. The engine's declarations list it among the active models. The first major is frozen: version 2 edits none of its modules, reuses its folds, keys and streams, and leaves every one of its worlds bitwise unchanged. It keeps a package of its own for now (D215). It merged on 18 November 2026 with OL5's references and with a driver that runs the engine on their registered inputs. Before the verdict the lead ruled two of OL5's readings on the physics, before the builder was asked what its kernel did; under one of them the kernel had zeroed every step with an empty end state, which froze pool steps at such probe states, and it was fixed with a planted test. The references' harness first failed one row on a record rule, the ladder's stream identities repeating across rungs, though the row's physics passed; the driver was fixed with a planted test, the references were not amended, and both verdicts are kept. On the regenerated probe set the references passed 6 of 6 rows, and four planted errors applied to the engine's own records were all caught. Its landing gate held: all 113 saved worlds, tiers 1 and 2 with no changed outcome, GARD's first version bitwise unchanged, and the feature-request lane's bitwise set. Its scope: the stochastic family with general stoichiometry over places, regular mixing, catalysis on the common state and exact ledgers. Geometry, an osmotic lumen and division come in OL2 and OL3. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with its tests in tiers 1 and 2 of the engine's test tiers.",
+      "plain": "The origin-of-life model family declares reversible reactions across pool, membrane and lumen, with heat and work ledgers. It also declares bilayer geometry, division, rupture and population dynamics. FR-39's first Phase B landing adds area elasticity and a permeating lumen. Its independent A1 check accepted swelling and terminal rupture at pore opening in the specified test. The second landing for transient pores and resealing is pending acceptance. FR-56 adds lipid area from measured temperature tables to the existing bilayer geometry. FR-60 adds a schedule that changes standard potentials and books the work.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D434: liquid routing is registered and FR-54 passes its judged run; FR-39's landing 1 is accepted and landed; FR-66, FR-56, FR-60 and the X2 cache fix land"
+        },
         {
           "path": "PROGRESS.md",
           "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
@@ -6746,11 +6754,27 @@
         "label": "Scheduled compartment wash",
         "status": "landed",
         "as_of": "2026-11-22",
-        "plain": "A scheduled event draws a fraction of a finite compartment’s liquid and replaces it with buffer. The operator records what was collected and supplied. Bound material stays in place.",
+        "plain": "A scheduled event draws a fraction of a finite compartment’s liquid and replaces it with buffer. The operator records what was collected and supplied. Bound material stays in place. It remains registered while the liquid-routing takeover moves toward the retirement landing.",
         "sources": [
           {
             "path": "docs/FEATURE_REQUESTS.md",
             "where": "FR-27 — A timed partial wash of a finite compartment"
+          }
+        ]
+      },
+      "cells.operator.liquid_routing@1": {
+        "label": "Liquid routing",
+        "status": "qualified",
+        "as_of": "2026-11-29",
+        "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash.",
+        "files": ["src/cells/numerics/liquid_propagator.py"],
+        "sources": [
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D435: liquid routing's registered comparison passes: FR-54 and FR-57, confirmed by the independent checker"
+          },
+          {
+            "path": "docs/LIQUID_ROUTING_PROTOCOL.md"
           }
         ]
       },
@@ -8945,6 +8969,13 @@
       "directed": false,
       "origin": "code",
       "description": "The composite refuses this pair: one operator reads a value as declared while the other changes it, or both provide the same value."
+    },
+    {
+      "id": "scoped_conflict",
+      "label": "can conflict on shared slots with",
+      "directed": false,
+      "origin": "code",
+      "description": "Both declarations are scoped. Composition checks whether their configured slots overlap."
     },
     {
       "id": "wraps",

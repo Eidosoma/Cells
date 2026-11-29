@@ -53,6 +53,11 @@ class ClassRef:
         self.node = node
 
 
+def operator_view_change(contribution="replace", stage="event", scoped=False):
+    """Read the fields of the engine's Change declaration without calling its code."""
+    return dict(contribution=contribution, stage=stage, scoped=scoped)
+
+
 SAFE_CALLS = {
     "tuple": tuple,
     "list": list,
@@ -470,7 +475,9 @@ class Evaluator:
             except Exception as error:
                 raise Unresolved(str(error)) from error
         function = self._eval(node.func, module, local, depth)
-        if function not in SAFE_CALLS.values():
+        if isinstance(function, ClassRef) and (function.module.dotted, function.node.name) == ("cells.operators.contract", "Change"):
+            function = operator_view_change
+        elif function not in SAFE_CALLS.values():
             raise Unresolved("call")
         try:
             result = function(*arguments, **keywords)

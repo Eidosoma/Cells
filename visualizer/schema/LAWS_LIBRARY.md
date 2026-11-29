@@ -14,6 +14,10 @@ Select a piece and choose a relationship to draw its recorded neighbours. Follow
 
 Compare models opens a matrix with one row per piece in the two models. It distinguishes direct declarations and membership through an inner model or host kind. Filter to shared or exclusive pieces, or select a row to trace its connections. The address preserves the model pair, family, traced piece and mapped Scope or Engine entrance. A shared flight includes its selected relationship in `lawRelation` and up to its most recent 40 links in `lawTrail`. The viewer checks each link against the loaded declarations before restoring it. The earlier model-and-family bridge layout is available at `?lens=laws&lawLayout=atlas` and the shelf layout at `?lens=laws&lawLayout=shelves`.
 
+The permeating lumen's declaration names its read of projected membrane area and tension in prose. Its viewer overlay records the target ID for area elasticity and the exact read text. The extractor checks both IDs and the quoted read in the same manifest before emitting a `documented_reads` link. The original declaration is preserved under `declared`.
+
+When the engine scopes both a fixed read and a provider's change, the Engine map and Laws trace label it as a shared-slot conflict. The world definition determines whether their slots overlap. Whole-field conflicts have their own label.
+
 Scope entrances use an explicit `shown_as` edge from an inventory unit to the selected capability, followed by an exact declared law named by that unit. The atlas identifies the contributing unit in the piece inspector. The inventory mapping describes a catalogue relationship.
 
 The original shelf and rack drawing is available with `?lens=laws&lawLayout=shelves`. Its rack slots, free codes and other marks are described below.

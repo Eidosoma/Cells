@@ -146,6 +146,7 @@ function wiring(view) {
     provides: "Provides",
     owns: "Owned state",
     conflicts: "Incompatible operators",
+    scoped_conflict: "Check shared slots",
   };
   const pages = Math.max(1, ...Object.values(groups).map((g) => Math.ceil(g.length / NEIGHBOURS_PER_LAYER)));
   const neighbours = view.traceLayers();

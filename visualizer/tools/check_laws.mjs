@@ -293,6 +293,21 @@ try {
     check("leaving the atlas releases its sky and controls",await evaluate(`!${root}.querySelector(".laws-space,.star-overlay") && !${V}.stage.scene.children.includes(${V}.lenses.get("laws").light.root)`));
     await open("lens=engine&select=op.site_occupant_replacement@1");
     check("a v58 Engine operator link opens the canonical operator", (await state()).selected==="op.cells.operator.site_occupant_replacement@1");
+    const router = "cells.operator.liquid_routing@1";
+    await open("lens=engine&select=op." + router);
+    const door = `[...${root}.querySelectorAll(".panel-door button")].find(button => button.textContent.includes(${JSON.stringify(router)}))`;
+    check("the Liquid routing Engine card shows its verdict and opens Laws", (await state()).selected === "op." + router
+      && (await state()).panel.includes("independent checker confirmed") && await evaluate(`Boolean(${door})`));
+    await evaluate(`${door}?.click()`);
+    await until(`${L}.trace === ${JSON.stringify(router)}`);
+    await choose("relation", "scoped_conflict");
+    check("the router can trace the shared-slot check with bath composition", await evaluate(`${L}.visibleEdges().some(edge =>
+      edge.id === "laws:cells.operator.scheduled_bath_composition@1" && edge.note.includes("check overlap"))`));
+    const lumen = "cells.assembly_mechanics.permeating_lumen@1";
+    const elasticity = "laws:cells.assembly_mechanics.area_elasticity@1";
+    await open(new URLSearchParams({ lens: "laws", select: "laws:" + lumen, lawRelation: "reads", still: "1" }).toString());
+    check("the permeating lumen links to area elasticity from its declaration", await evaluate(`${L}.relation === "reads"
+      && ${L}.visibleEdges().some(edge => edge.id === ${JSON.stringify(elasticity)} && edge.note.includes("projected area and tension"))`));
   } else if (ATLAS) {
     await open("lens=laws&still=1");
     const root = V + ".shadowRoot";

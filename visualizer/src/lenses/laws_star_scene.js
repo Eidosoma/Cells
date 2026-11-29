@@ -30,11 +30,11 @@ const tones = { laws: "#76dff1", "family-laws": "#b3a1fc", kinds: "#8dbcf7", ope
 export const linkTone = {
   hosts: "#cfa3ff", hostedBy: "#cfa3ff", readBy: "#83c4ff", requires: "#62eee4", requiredBy: "#62eee4", reads: "#83c4ff", writes: "#ffc189",
   direct: "#a3ddec", inner: "#bdabff", kind: "#cba5f6", ledgers: "#c9a8ef",
-  provides: "#91eab6", owns: "#a8c5df", conflicts: "#ff9ca9",
+  provides: "#91eab6", owns: "#a8c5df", conflicts: "#ff9ca9", scoped_conflict: "#ffca82",
 };
 export const starVerb = { requires: "Requires", reads: "Reads", writes: "Writes", provides: "Provides",
   hosts: "Hosts", hostedBy: "Hosted by", readBy: "Read by", owns: "Owns", ledgers: "Lists ledger", requiredBy: "Required by", conflicts: "Cannot combine with",
-  direct: "Declared by", inner: "Via inner model", kind: "Via host kind" };
+  scoped_conflict: "Can conflict on shared slots with", direct: "Declared by", inner: "Via inner model", kind: "Via host kind" };
 
 // An ID, rather than its row number, locates a piece. Inserting an alphabetically earlier
 // declaration in a later catalogue must not move every star that follows it.
@@ -203,7 +203,7 @@ export function drawStars(d, view) {
     const here = view.terminal ? view.path.at(-1).curve.v2 : origin;
     const focus = new THREE.Box3().setFromCenterAndSize(here, v(3.4,2.6,3.1));
     for (const step of view.path) {
-      drawRoute(d, light, step.curve, "#e8b97a", null, true, step.edge.verb === "conflicts");
+      drawRoute(d, light, step.curve, "#e8b97a", null, true, ["conflicts", "scoped_conflict"].includes(step.edge.verb));
       d.mark("pin", step.curve.v0, .145, "#e9c693", pageId(step.from), null, true);
       light.star(step.curve.v0, "#eac38b", .9);
     }
@@ -215,7 +215,7 @@ export function drawStars(d, view) {
       const curve = starConnection(view.map, subject.id, e, i, visible.length), end = curve.v2;
       const colour = linkTone[e.verb] || "#b3dce8";
       if (e.id) view.links.set(e.id, {edge:e, curve});
-      drawRoute(d, light, curve, colour, e.id, false, e.verb === "conflicts");
+      drawRoute(d, light, curve, colour, e.id, false, ["conflicts", "scoped_conflict"].includes(e.verb));
       d.mark(e.layer === "fields" ? "dock" : "pin", end, e.layer === "fields" ? [.15,.19,.15] : .14, colour, e.id, null, true);
       light.star(end, colour, 1.0);
       d.anchor(e.id, end, e.label, 930, "star-target", e.layer === "fields" && i % 2 ? 26 : 7);

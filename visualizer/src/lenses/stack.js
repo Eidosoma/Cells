@@ -10,11 +10,11 @@ import { paintedTexture } from "../core/painted.js";
 const NODE = { w: 3.7, d: 2.4, gapX: 0.85, gapZ: 0.95 };
 const PLATE_PAD = 1.5;
 const LEVEL = 8.6;
-const SEMANTIC_KINDS = new Set(["requires", "writes", "provides", "reads", "conflicts", "wraps", "runs", "compared_with", "runs_on", "extends", "delivers", "operator_of"]);
+const SEMANTIC_KINDS = new Set(["requires", "writes", "provides", "reads", "conflicts", "scoped_conflict", "wraps", "runs", "compared_with", "runs_on", "extends", "delivers", "operator_of"]);
 const KIND_TOKEN = {
   requires: "kindRequires", reads: "kindRequires", uses: "kindRequires", operator_of: "kindRequires", wraps: "kindRequires", runs_on: "kindRequires",
   writes: "kindWrites", provides: "kindWrites",
-  conflicts: "kindConflicts",
+  conflicts: "kindConflicts", scoped_conflict: "kindExtends",
   runs: "kindRuns", compared_with: "kindRuns",
   extends: "kindExtends", delivers: "kindExtends",
 };

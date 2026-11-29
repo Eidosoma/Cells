@@ -137,10 +137,20 @@ def build(manifest, overlay, architecture, viewer_ids):
     if viewer_ids["revision"] != manifest["revision"]:
         raise Refused("the identifier moves and declarations are from different revisions")
     boxes = Boxes(architecture)
-    declared = {piece["id"] for piece in manifest["pieces"]} | {model["id"] for model in manifest["models"]}
+    by_id = {piece["id"]: piece for piece in manifest["pieces"]}
+    declared = set(by_id) | {model["id"] for model in manifest["models"]}
+    documented_reads = overlay.get("documented_reads", {})
+    for reader, reads in documented_reads.items():
+        recorded = (by_id.get(reader, {}).get("fields") or {}).get("reads")
+        for target, text in reads.items():
+            if target == reader or target not in by_id or not isinstance(recorded, list) or text not in recorded:
+                raise Refused(f"{reader}: the documented read of {target} is missing from its declaration")
     pieces = []
     for piece in manifest["pieces"]:
-        pieces.append({"id": piece["declared_id"], "family": family_of(piece, overlay["families"]), "where": "declared", "box": boxes.of(piece.get("module_path")), "declared": piece})
+        entry = {"id": piece["declared_id"], "family": family_of(piece, overlay["families"]), "where": "declared", "box": boxes.of(piece.get("module_path")), "declared": piece}
+        if reads := documented_reads.get(piece["id"]):
+            entry["documented_reads"] = [{"name": by_id[target]["declared_id"], "note": text} for target, text in reads.items()]
+        pieces.append(entry)
     for item in overlay["designed"]:
         if not ID.match(item["id"]):
             raise Refused(f"a design note's piece has no ID: {item['id']!r}")

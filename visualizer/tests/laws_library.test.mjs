@@ -582,6 +582,19 @@ test("tracing follows the declaration, and a field links to another operator onl
   assert.equal(different.describe(id).opens.length, 1);
   assert.equal(graph.describe(fieldKey(p.id, "writes", "unlisted")), null);
   assert.deepEqual(graph.neighbours(library.pieces.find((p) => !p.declared)), []);
+  const lumen = library.piece("cells.assembly_mechanics.permeating_lumen@1");
+  const elasticity = library.piece("cells.assembly_mechanics.area_elasticity@1");
+  assert.equal(lumen.family, "assembly");
+  assert.equal(elasticity.family, "assembly");
+  assert.ok(graph.neighbours(lumen).some((e) => e.verb === "reads" && e.id === "laws:" + elasticity.id && lumen.declared.fields.reads.includes(e.note)));
+  assert.ok(graph.neighbours(elasticity).some((e) => e.verb === "readBy" && e.id === "laws:" + lumen.id));
+  const router = library.piece("cells.operator.liquid_routing@1");
+  const routing = graph.neighbours(router);
+  const bath = "laws:cells.operator.scheduled_bath_composition@1";
+  assert.ok(routing.some((e) => e.id === bath && e.verb === "scoped_conflict" && e.note.includes("check overlap")));
+  assert.ok(!routing.some((e) => e.id === bath && e.verb === "conflicts"));
+  assert.ok(routing.some((e) => e.id === "laws:cells.operator.scheduled_membrane_insertion@2" && e.verb === "conflicts"));
+  assert.ok(!different.neighbours(router).some((e) => e.verb === "scoped_conflict"));
 });
 
 test("the two atlas layouts keep their landmarks and draw budget as the catalogue grows to a thousand entries", () => {

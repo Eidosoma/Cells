@@ -18,7 +18,9 @@ export const relationLabel = {
   provides: "provides",
   owns: "owns",
   conflicts: "cannot combine with",
+  scoped_conflict: "can conflict on shared slots with",
 };
+const conflictVerbs = new Set(["conflicts", "scoped_conflict"]);
 export const familyKey = (id) => pageId("family/" + encodeURIComponent(id));
 export const bridgeKey = (model, family) => pageId("bridge/" + encodeURIComponent(model) + "/" + encodeURIComponent(family));
 export const fieldKey = (piece, verb, field) => pageId(["field", piece, verb, field].map(encodeURIComponent).join("/"));
@@ -54,7 +56,7 @@ export class LawConnections {
     // Only use the Engine map's explicit operator edges when it describes this same revision.
     if (scene?.meta?.revision && library.manifest.revision.startsWith(scene.meta.revision)) {
       for (const edge of scene.relations || []) {
-        if (!["reads", "writes", "conflicts"].includes(edge.kind) || !edge.from.startsWith("op.") || !edge.to.startsWith("op.")) continue;
+        if (!(edge.kind === "reads" || edge.kind === "writes" || conflictVerbs.has(edge.kind)) || !edge.from.startsWith("op.") || !edge.to.startsWith("op.")) continue;
         const a = library.piece(edge.from.slice(3)),
           b = library.piece(edge.to.slice(3));
         if (a?.declared?.piece !== "operator" || b?.declared?.piece !== "operator") continue;
@@ -82,7 +84,7 @@ export class LawConnections {
         this.bundles.get(id).entries.push({ piece, ...entry });
         this.members.get(entry.frame).add(piece.id);
       }
-      for (const read of piece.declared?.reads || []) {
+      for (const read of readsOf(piece)) {
         const target = library.byKey.get(read.name);
         if (!target?.declared) continue;
         if (!this.readers.has(target.id)) this.readers.set(target.id, new Set());
@@ -132,10 +134,10 @@ export class LawConnections {
     const field = (verb, name, note) =>
       out.push({ id: fieldKey(piece.id, verb, name), label: name.replace(/_/g, " "), name, note, verb, layer: "fields" });
     const reads = new Map();
-    for (const read of d?.reads || []) {
+    for (const read of readsOf(piece)) {
       if (!read.name) continue;
       if (!reads.has(read.name)) reads.set(read.name, new Set());
-      reads.get(read.name).add([read.mode, read.stage, read.scoped ? "scoped" : ""].filter(Boolean).join(" · "));
+      reads.get(read.name).add(read.note || [read.mode, read.stage, read.scoped ? "scoped" : ""].filter(Boolean).join(" · "));
     }
     for (const [name, notes] of reads) {
       const note = [...notes].filter(Boolean).join(", ");
@@ -149,16 +151,14 @@ export class LawConnections {
     for (const name of new Set(d?.ledgers || [])) field("ledgers", name, "");
     for (const name of d?.provides || []) field("provides", name, "");
     for (const [name, axes] of Object.entries(d?.owns || {})) field("owns", name, Array.isArray(axes) ? axes.join(", ") : "");
-    const incompatible = new Set();
     for (const edge of this.operatorLinks.get(piece.id) || []) {
-      if (edge.kind !== "conflicts" || incompatible.has(edge.peer.id)) continue;
-      incompatible.add(edge.peer.id);
+      if (!conflictVerbs.has(edge.kind)) continue;
       out.push({
         id: pageId(edge.peer.id),
         label: displayName(edge.peer.id),
-        verb: "conflicts",
+        verb: edge.kind,
         layer: "pieces",
-        note: edge.fields.join(", "),
+        note: edge.kind === "scoped_conflict" ? edge.fields.join(", ") + " · check overlap in the world definition" : edge.fields.join(", "),
       });
     }
     return out;
@@ -214,7 +214,7 @@ export class LawConnections {
         const edges = this.operatorLinks.get(piece.id) || [];
         const groups = new Map();
         for (const edge of edges) {
-          if (edge.kind === "conflicts" || !edge.fields.includes(field)) continue;
+          if (conflictVerbs.has(edge.kind) || !edge.fields.includes(field)) continue;
           if (verb !== "owns" && verb !== "provides" && (edge.incoming || edge.kind !== verb)) continue;
           const title = edge.incoming
             ? edge.kind === "writes"
@@ -241,6 +241,9 @@ export class LawConnections {
     }
     return null;
   }
+}
+function readsOf(piece) {
+  return [...(piece.declared?.reads || []), ...(piece.documented_reads || [])];
 }
 export function pieceList(title, pieces) {
   return {
