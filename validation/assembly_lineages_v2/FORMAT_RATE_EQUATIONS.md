@@ -230,7 +230,11 @@ mechanics law, after the other two:
   (amendment 5, §A5.6's n and n_x, as differences between rows): the run's accepted steps and
   located crossings when the row is written, an event row's including its own crossing step; a
   peak row's state is its own re-step from its step's start and its time t + θh, as a crossing's,
-  so its counts are one more each than the run's before that step,
+  so its counts are one more each than the run's before that step. So `crossings` is not
+  cumulative across a peak row: a later row reads one lower unless a crossing lies between, since
+  a later state and time carry none of the peak's re-step (`accepted_steps` never falls); and
+  `moiety_out` [by moiety, in `moieties.names`' order], each moiety's net loss to the sinks
+  (§A5.1's out_m),
   and, cumulative over the slots, `pore_out_m3`, `friction_heat_kT`, `convection_heat_kT`,
   `diffusion_heat_kT` (inside `heat_kT` and `continuous_heat_kT`), `leaked_convective` and
   `leaked_diffusive` [by lumen place]. `pore_clock_H` holds E_k while a slot's pore is open.

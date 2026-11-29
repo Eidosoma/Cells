@@ -3627,7 +3627,8 @@ def _episode_arrays(state, ys, extras):
     """Landing 2's rows (FORMAT_RATE_EQUATIONS.md): each slot's pore radius r (NaN while closed)
     and counter, and the episodes' books, cumulative and summed over the slots: ∫Q dt (m³), the
     friction's, convection's and diffusion's heats (inside heat_kT and continuous_heat_kT), and
-    each lumen place's leaked count by convection and by diffusion."""
+    each lumen place's leaked count by convection and by diffusion; with amendment 5's terms, the
+    steps and crossings each row carries and each moiety's net loss to the sinks."""
     p, shape = state.p, state.shape
     width, S = shape.episode_width, shape.S
     blocks = ys[:, shape.episode_at : shape.episode_at + shape.K * width].reshape(
@@ -3639,6 +3640,7 @@ def _episode_arrays(state, ys, extras):
         "pore_counter": np.stack([e["counter"] for e in extras]),
         "accepted_steps": np.asarray([e["accepted"] for e in extras], dtype=np.int64),
         "crossings": np.asarray([e["crossings"] for e in extras], dtype=np.int64),
+        "moiety_out": np.stack([r[6] for r in state.rows]),  # out_m, by `moieties.names`
         "pore_out_m3": blocks[:, :, EPISODE.index("pore_out")].sum(axis=1) / p.rho0,
         "friction_heat_kT": blocks[:, :, EPISODE.index("friction_heat")].sum(axis=1),
         "convection_heat_kT": blocks[:, :, EPISODE.index("convection_heat")].sum(axis=1),
