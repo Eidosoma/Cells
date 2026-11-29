@@ -15192,3 +15192,28 @@ the options you and adviser agree on".
   references agent. A fresh references agent works from the physics alone (D226), and the builder never receives the
   withheld numbers. The lane's agents run on Sonnet (D226).
 - **Capacity:** XC1 takes the next free agent slot and gate lane. FR-38 v3's work yields first.
+
+## D439: rotary-load-v1's registered judgement: FR-61 and FR-62 fail on arm 3's line; arms 4, 5 and 6 pass
+
+2026-11-29, written at about 22:30 UTC. The judge's first pass on the registered tables. It owes no retry, so it is the
+whole judgement. The independent checker confirms it next.
+- **The registration:** `rotary-load-registered-2026-11-29` (3aae7f44), with the strings note `rotary-load-strings-2026-11-29`
+  (a141b6ed).
+- **The runs:** all 55, from the tag's clean frozen snapshot. The lead recorded the four tables' sha256 values before any
+  judge read them. The judge ran from a clean extraction of its tag (009c3b9c), and C0 passed on every reference file.
+- **Arm 3 fails.** 13 C3.1 entries of the `reverse` series (the population's reverse one-way record) exceed their tolerance,
+  by 1.13 to 1.82 times, all at the finest step h = 1/256, in worlds L1-0 and L1-1.
+  - The same worlds pass at h = 1/16, L1-h passes at both steps, and every other series passes.
+  - The judge's separate recomputation of those 13 tolerances, from CRITERIA §1 and LAWS §9 without its own code, agrees
+    to six printed digits.
+- **Arms 4, 5 and 6 pass, and all 21 plants are caught** by their named paths.
+- **The verdicts:** FR-61 and FR-62 each fail on line 3, the loop with a chemical source at a held drive (protocol §6).
+  - **The fail is final** for this registration, and the fail stands on record beside any later pass.
+  - **No bound is corrected after a registered run** (CRITERIA §10). The rehearsal met this bound, with `reverse` at
+    0.50 of it, so CRITERIA §10's rule that no final fail rests on an unmet rounding bound does not apply.
+- **Next:**
+  - the independent checker (protocol §5 step 13);
+  - a diagnosis, non-blind and labelled post-verdict, by an agent who is not the author, the judge or the checker:
+    whether the cause is the engine's arithmetic for the reverse record, the bound's rounding count, the reference or the
+    scale. It changes no verdict.
+  - Any new run is a new registration, the user's decision.
