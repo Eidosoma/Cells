@@ -15011,3 +15011,36 @@ adviser's.
   - The ω-start ruling was replaced by a stricter one: the anchors are declared as ±C·V₀, so the start voltage is exact
     by construction.
   - Part 4 is under the auditor's check before the criteria tag.
+
+## D435: liquid routing's registered comparison passes: FR-54 and FR-57, confirmed by the independent checker
+
+2026-11-29, written at 08:50 UTC.
+
+- **`liquid-routing-v1` passes for both requests.**
+  - **FR-54** passes on all three lines in phase 1: the first step (arm 1), the exchange (arm 2) and the stopped-run
+    report. All of its plants are caught.
+  - **FR-57** passes on all three lines: flow alone (arms 3 to 5) and the takeover (arm 7) in phase 1, and flow beside
+    diffusion (arm 6) in phase 2. Every plant is caught.
+  - No retry was owed in either phase.
+  - **Phase 1** ran 129 runs from the registration tag's clean snapshot (004c008d). **Phase 2** ran 5 runs from the lift's
+    gated landing (9017859a, tag `liquid-routing-phase2-registered-2026-11-29`), with its strings note the next commit.
+  - The tagged judge (cd5e5b51) was unchanged throughout. C0 ran before each table was opened, and the lead's hashes of
+    each table predate the judge's reading.
+- **Phase 2's departure from the protocol's letter, and its remedy.** Phase 2's `src` differs from phase 1's by the lift
+  and by FR-39's landing 1, which landed between the two phases. A trace of arm 6's runs found three executed files that
+  differ from the rehearsed lift branch, none in arm 6's physics: the energy check, the mechanics interfaces and the ID
+  checks. By protocol §5 step 13, arm 6's rehearsal was repeated at the landing before its tag, and it passed with no
+  miss. The rehearsal's strings note took the landing's revision as `lift_revision` in a dated copy.
+- **The independent checker** (protocol §5 step 14) confirms all six of its duties:
+  - provenance of all 134 runs, with snapshots equal to their tags' trees and tables equal to the lead's hashes;
+  - the exporter's refusal kinds, against the engine's own refusals;
+  - the strings notes against every run;
+  - the judge's scoring, re-run from its own archive and byte-identical in both phases;
+  - the three recorded flags on `F7 h=1.0`, as CRITERIA §3.1's expected difference from its no-router twin;
+  - the first-run rule: no registered world was stepped before its tag, and the rehearsals used invented worlds only.
+
+  It names three departures of letter, none touching a verdict: phase 2's wider `src` difference (above); the second
+  format-sample note's name, which is not amendment 7 item 9's form; and a cosmetic log line. The record is in
+  `/mnt/workspaces/Cells/lr-checker-20261129/`.
+- **Next:** the wash's retirement landing (protocol §3.3), once FR-49's B and C1 have run; and the collector's opening as
+  a node, later.
