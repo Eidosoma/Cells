@@ -37,7 +37,8 @@ def _bits(x):
 @pytest.fixture(scope="module")
 def world():
     """(spec, the observations, readouts, (R's row, the cell's column)) of the chase world's four
-    rows: row 0 the initial state, rows 1 and 2 hand-set, row 3 the initial state again."""
+    rows: row 0 the initial state, rows 1 and 2 hand-set, row 3 the initial state again but for
+    replacement@1's records, which rows 2 and 3 carry."""
     spec = parse_spec(copy.deepcopy(chase.chase_world(labelled=True)))
     model = get_model(spec.model)
     state, p = model.initial_values(spec)
@@ -54,6 +55,9 @@ def world():
     rows[2]["poly_rep_applied"][0] = 1  # As if one event had applied: g0 departed, g1 born.
     rows[2]["poly_rep_chain_birth_fmol"][0, 0] = 2.0
     rows[2]["poly_rep_chain_departed_fmol"][0, 0] = 2.5
+    for k in (2, 3):  # replacement@1's cumulative records, from the event between rows 1 and 2.
+        rows[k]["replacement_removed_fmol"][r, c] = 3.0e-9
+        rows[k]["replacement_supplied_fmol"][r, c] = 1.0e-9
     m = 0  # R, the owner's first labelled species.
     shares = rows[1]["label_share"]
     shares[m, :, c] = 0.0
@@ -121,6 +125,25 @@ def test_free_energy_zero_at_an_unchanged_state(world):
     g = out["G_minus_G0"]
     assert _bits(g[[0, 3]]) == _bits([0.0, 0.0])  # Row 3 is row 0's state: exactly zero.
     assert g[1] != 0.0
+
+
+def test_a_resumed_run_reads_its_t0_row(world):
+    """G_minus_G0, G_out and G_in of a run resumed after its event (rows 2 and 3, origin the run's
+    t = 0 row) are the uninterrupted run's, bit for bit (E2)."""
+    from dataclasses import fields
+
+    spec, obs, out, _ = world
+
+    def rows(*k):
+        cut = {f.name: np.asarray(getattr(obs, f.name))[list(k)] for f in fields(obs)}
+        return SimpleNamespace(observations=type(obs)(**cut))
+
+    resumed = readout.readouts(spec, rows(2, 3), origin=readout.readouts(spec, rows(0)))
+    for name in ("G_minus_G0", "G_out", "G_in"):
+        assert _bits(resumed[name]) == _bits(out[name][2:])
+    assert out["G_out"][2] != 0.0  # The event's departing rows are in it.
+    origin = readout.origin_row(spec)  # The definition's own t = 0 row is row 0.
+    assert all(_bits(origin[k]) == _bits(out[k][:1]) for k in origin)
 
 
 @pytest.mark.parametrize(

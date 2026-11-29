@@ -127,9 +127,12 @@ def _generations(name, x, birth, departed, g):
     return out
 
 
-def readouts(spec, result, *, loss_order=None):
+def readouts(spec, result, *, loss_order=None, origin=None):
     """{name: float64 array over the outputs} of one run (module docstring). loss_order: the route
-    IDs in the order int_D_row sums them (the declaration's by default)."""
+    IDs in the order int_D_row sums them (the declaration's by default). origin: for a run resumed
+    from a checkpoint, whose first output is later than t = 0, the run's t = 0 row as these series
+    (origin_row): G_minus_G0's G(0) and the event records' start are read from it, so that a
+    resumed part's G series are an uninterrupted run's, bit for bit."""
     o = result.observations
     model = spec.model
     (op, block), owner = declarations(spec)
@@ -333,8 +336,21 @@ def readouts(spec, result, *, loss_order=None):
                         ]
 
     # Free energy.
-    out |= free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced)
+    out |= free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced, origin)
     return out
+
+
+def origin_row(spec):
+    """The run's t = 0 row as readouts' series: the definition's initial state, observed by the
+    model's own observe_history as a run observes its first accepted row (host side)."""
+    from types import SimpleNamespace
+
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    history = type(state)(*(np.asarray(v)[None] for v in state))
+    times = np.zeros(1)
+    observations = model.observe_history(times, history, p, times, spec)
+    return readouts(spec, SimpleNamespace(observations=observations))
 
 
 def model_fields(o):
@@ -343,8 +359,8 @@ def model_fields(o):
     return [f.name for f in fields(o)]
 
 
-def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced):
-    """G_minus_G0, and across events G_out and G_in (module docstring)."""
+def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced, origin=None):
+    """G_minus_G0, and across events G_out and G_in (module docstring). origin: readouts'."""
     mu = dict(zip([s.id for s in block.species], block.mu_RT, strict=True))
     shift = float(np.log(block.c0_mM / sheet_c0()))
     residue_mu = {c.id: (mu[c.product] - shift) / c.residues for c in block.chains}
@@ -359,35 +375,40 @@ def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced
         for c in block.chains
     }
     n = len(a["amount"])
-    totals = []
-    for t in range(n):
+
+    def g_at(series, t):
         g = 0
         for where, rows in written.items():
-            amounts = {row: float(out[f"n_{row}@{where}"][t]) for row in rows}
+            amounts = {row: float(series[f"n_{row}@{where}"][t]) for row in rows}
             transit, res = {}, {}
             for chain in transit_of.get(where, ()):
                 transit[chain.id], res[chain.id] = (
-                    float(out[f"W@{chain.id}"][t]),
+                    float(series[f"W@{chain.id}"][t]),
                     residue_mu[chain.id],
                 )
                 for r in held_of[chain.id]:
                     key = f"{chain.id}#{r.id}"
-                    transit[key] = chain.residues * float(out[f"H@{r.id}"][t])
+                    transit[key] = chain.residues * float(series[f"H@{r.id}"][t])
                     res[key] = residue_mu[chain.id]
             g += free_energy(amounts, transit, mu, res, volume[where], block.c0_mM)
-        totals.append(g)
-    series = {"G_minus_G0": np.array([float(g - totals[0]) for g in totals])}
+        return g
+
+    g0 = g_at(out if origin is None else origin, 0)  # G(0): the first output, or the run's t = 0.
+    series = {"G_minus_G0": np.array([float(g_at(out, t) - g0) for t in range(n)])}
     if replaced:
         g_out, g_in = np.zeros(n), np.zeros(n)
         listed = [s.id for s in block.species]
         for cell in dict.fromkeys(replaced):
             rem = [chain.id for chain in transit_of[cell] if f"G_rem@{chain.id}" in out]
             run_out = run_in = 0
-            for t in range(1, n):
+            # Each output against the row before it: the first output is t = 0 itself, unless
+            # the run resumed, whose first output is read against the run's t = 0 (origin).
+            for t in range(0 if origin is not None else 1, n):
+                before, b = (origin, 0) if t == 0 else (out, t - 1)
                 for record, total in (("removed", "out"), ("supplied", "in")):
                     step = {
                         row: float(out[f"replaced_{record}_{row}@{cell}"][t])
-                        - float(out[f"replaced_{record}_{row}@{cell}"][t - 1])
+                        - float(before[f"replaced_{record}_{row}@{cell}"][b])
                         for row in listed
                     }
                     step = {row: x for row, x in step.items() if x != 0.0}
