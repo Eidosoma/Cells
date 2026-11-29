@@ -599,7 +599,7 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
         if run_["plant_kind"] == "in-process patch":  # After the parse, before the first compile.
             from validation.gene_regulation.fr38_v3 import plants
 
-            record["host_patch"] = plants.apply(name, part, spec)
+            record["host_patch"] = plants.apply(name, part, spec, run_["change"]["change"])
         record["definition"] = _definition(spec)
         record["events"] = events_of(spec)
         record["energy_check"] = energy_declaration(spec)

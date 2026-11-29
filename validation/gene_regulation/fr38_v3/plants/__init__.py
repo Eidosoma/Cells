@@ -6,40 +6,71 @@ else. apply(name, part, spec) installs it after the plant's definition is parsed
 entry's `host_patch` {id, target, change}. The non-builder reviewer checks each against src/ before
 the registration tag.
 
-| Plant | Target (its module attribute) | The wrapper |
-| --- | --- | --- |
-| Pa2 | species_labels.source_controls | pairs each producer's derived schedule with the chains in declaration order, by position, not by chain ID |
-| Pa3 | species_labels.advance_event | at a replacement, records each departing row's whole pre-event amount at cell_0-g1-tx_a; the hold's record is left at its base |
-| Pa4 | templated_polymerisation.poly_event | leaves each counter's birth value at the founder's (the departed totals as the event records them) |
-| Pa5 | cells.records.io.load_snapshot (part 2) | resets the loaded state's replacements applied per slot and every birth value to their values before any event |
-| Pc1 | templated_polymerisation._export_moves | reports one net transfer from the cell to the node at the cell's shares, in place of the two one-way parts |
-| Pc2 | templated_polymerisation._export_moves | the backward part leaves the node by its shares and enters the cell at the species' label in force, the node's shares dropped |
-| Pc4 | templated_polymerisation.one_way_moves | the outside degradation's re-synthesis enters at cell_0-g0-tx-win, not at the species' label in force |
-| Pd5 | templated_polymerisation.fluxes | deg_R_b's net flux and backward part at deg_R_a's affinity, its stoichiometry (R to M2) kept |
+Each plant, its target (a module attribute) and its wrapper:
+- Pa2, species_labels.source_controls: each producer's derived schedule paired with the chains in
+  declaration order, by position, not by chain ID.
+- Pa3, species_labels.advance_event: at a replacement, each departing row's whole pre-event amount
+  recorded at cell_0-g1-tx_a; the hold's record left at its base.
+- Pa4, templated_polymerisation.poly_event: each counter's birth value left at the founder's, the
+  departed totals as the event records them.
+- Pa5, cells.records.io.load_snapshot (part 2): the loaded state's replacements applied per slot
+  and every birth value reset to their values before any event.
+- Pc1, templated_polymerisation._export_moves: one net transfer from the cell to the node at the
+  cell's shares, in place of the two one-way parts.
+- Pc2, templated_polymerisation._export_moves: the backward part leaves the node by its shares and
+  enters the cell at the species' label in force, the node's shares dropped.
+- Pc4, templated_polymerisation.one_way_moves: the outside degradation's re-synthesis entering at
+  cell_0-g0-tx-win, not at the species' label in force.
+- Pd5, templated_polymerisation.fluxes: deg_R_b's net flux and backward part at deg_R_a's
+  affinity, its stoichiometry (R to M2) kept.
 """
 
 import dataclasses
 
 import numpy as np
 
-CHANGES = {
-    "Pa2": ("cells.operators.species_labels.source_controls",
-            "each producer's derived schedule is paired with the chains in declaration order, not by chain ID"),
-    "Pa3": ("cells.operators.species_labels.advance_event",
-            "each departing row's whole pre-event amount is recorded at cell_0-g1-tx_a"),
-    "Pa4": ("cells.operators.templated_polymerisation.poly_event",
-            "each counter's birth value is left at the founder's, so the newcomer's own counters read cumulative from t = 0"),
-    "Pa5": ("cells.records.io.load_snapshot",
-            "the replacements applied per slot and the counters' birth values are reset to their values before any event"),
-    "Pc1": ("cells.operators.templated_polymerisation._export_moves",
-            "one net transfer J_E from the cell to the node at the cell's shares, in place of the two one-way parts"),
-    "Pc2": ("cells.operators.templated_polymerisation._export_moves",
-            "the backward part enters the cell at the species' label in force (resyn), its node shares dropped"),
-    "Pc4": ("cells.operators.templated_polymerisation.one_way_moves",
-            "the outside degradation's re-synthesis enters at cell_0-g0-tx-win, not at the species' label in force"),
-    "Pd5": ("cells.operators.templated_polymerisation.fluxes",
-            "deg_R_b's backward part k_b n e^(y_a), at deg_R_a's affinity; its net move still returns M2"),
-}  # fmt: skip
+TP, SL = "cells.operators.templated_polymerisation", "cells.operators.species_labels"
+CHANGES = {  # Each plant's registered target and change, as inputs.json's runs state them.
+    "Pa2": (
+        f"{SL}.source_controls",
+        "each producer's derived schedule is paired with the chains in declaration order, "
+        "not by chain ID",
+    ),
+    "Pa3": (
+        f"{SL}.advance_event",
+        "each departing row's whole pre-event amount is recorded at cell_0-g1-tx_a",
+    ),
+    "Pa4": (
+        f"{TP}.poly_event",
+        "each counter's birth value is left at the founder's, so the newcomer's own counters "
+        "read cumulative from t = 0",
+    ),
+    "Pa5": (
+        "cells.records.io.load_snapshot",
+        "the replacements applied per slot and the counters' birth values are reset to their "
+        "values before any event",
+    ),
+    "Pc1": (
+        f"{TP}._export_moves",
+        "one net transfer J_E from the cell to the node at the cell's shares, in place of the "
+        "two one-way parts",
+    ),
+    "Pc2": (
+        f"{TP}._export_moves",
+        "the backward part enters the cell at the species' label in force (resyn), its node "
+        "shares dropped",
+    ),
+    "Pc4": (
+        f"{TP}.one_way_moves",
+        "the outside degradation's re-synthesis enters at cell_0-g0-tx-win, not at the "
+        "species' label in force",
+    ),
+    "Pd5": (
+        f"{TP}.fluxes",
+        "deg_R_b's backward part k_b n e^(y_a), at deg_R_a's affinity; its net move still "
+        "returns M2",
+    ),
+}
 BIRTHS = (
     "poly_rep_chain_birth_fmol",
     "poly_rep_release_birth_fmol",
@@ -49,14 +80,16 @@ BIRTHS = (
 )
 
 
-def apply(name, part, spec):
-    """Install plant `name`'s patch (part: a restart's part, or None) and return its host_patch."""
+def apply(name, part, spec, registered):
+    """Install plant `name`'s patch (part: a restart's part, or None) and return its host_patch:
+    the function it replaces, and `registered`, its change in the registered words (the run's
+    `change.change` in the inputs file)."""
     if name not in CHANGES:
         raise ValueError(f"no in-process patch is registered for {name!r}")
-    target, change = CHANGES[name]
+    target, _ = CHANGES[name]
     if name != "Pa5" or part == "part 2":  # Pa5's part 1 runs unpatched, its negative control.
         globals()[f"_{name.lower()}"](spec)
-    return dict(id=name, target=target, change=change)
+    return dict(id=name, target=target, change=registered)
 
 
 def _labels(spec):
@@ -232,8 +265,10 @@ def _pd5(spec):
         n_o=None,
         volume_o=None,
     ):
-        routes, info = original(n, free, complexes, controls, p, volume, xp=xp, hold=hold, one_way=one_way,
-                                n_o=n_o, volume_o=volume_o)  # fmt: skip
+        routes, info = original(
+            n, free, complexes, controls, p, volume, xp=xp, hold=hold, one_way=one_way, n_o=n_o,
+            volume_o=volume_o,
+        )  # fmt: skip
         deg_rate = controls[1]
         mu = p.poly_mu_RT[:, None] + xp.log(
             n / volume[None, :] / p.poly_c0_mM
