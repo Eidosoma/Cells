@@ -1402,6 +1402,11 @@ A refusal by D309's clock bound in A2's honest set fails A2. It is reported as a
 - **A frozen channel had no time term.** At a reseal a pore channel's rate falls to 0. So §A2.1's
   after-end term gave its heat no time allowance on the swelling rows that follow, although the heat
   it holds depends on when the pore closed. §A5.7 takes the open side's rate.
+- **An ordinary row inside an episode had no phase term.** Close to a reseal, r moves fast enough
+  that the trajectory's own phase error, the small time shift that its controlled error amounts
+  to, moves r far beyond the row band. λ covers only the clock's rounding lag. So an honest run
+  could fail by chance wherever a row falls close to a reseal. §A5.7 gives these rows amendment 3's
+  time term.
 
 **Scope.** A2's bands, and A1's that share them: amendment 4's founder swelling and §A1.1's
 per-vesicle opening band. The binomial bands of the draws count events, and take no rounding term.
@@ -1410,8 +1415,9 @@ per-vesicle opening band. The binomial bands of the draws count events, and take
 
 - **e_t** is the reference's own error in a compared event's time, for each event.
 - **e_y** is its own error in a judged quantity, for each quantity and each channel separately (each
-  heat channel, each leaked count by channel). It is the largest over the segment's compared rows.
-  Amendment 4's e_H is H's e_y.
+  heat channel, each leaked count by channel). It is measured at each record's own compared rows,
+  the engine's row times. Where a reference cannot supply it at a row, its tabled figure for that
+  quantity and channel serves instead. Amendment 4's e_H is H's e_y.
 - **Where they are measured:** within the conditioned segment (§A2.1), from the segment's start at
   the engine's recorded state; in A1, from t = 0. Never as drift over many cycles, which is not an
   error the conditioned comparison carries.
@@ -1519,7 +1525,7 @@ channel), judged at a row as its value or as its change since the segment's star
 **Where λ enters.** A label is compared with a time on the reference's own clock in two places:
 - an event's time since its opening or its segment's start, and an opening's time;
 - a row at a label, where the engine's state sits within λ of the label, on either side. So its
-  band takes |ẏ_ref|·λ.
+  band takes |ẏ_ref|·λ, or, inside an episode, §A5.7's larger time term, which contains λ.
 
 An event row and an event's booking are compared at the events themselves, the engine's at its own
 and the reference's at its own. So λ does not enter them.
@@ -1534,6 +1540,21 @@ does not change stands as amendments 2 to 4 have it.
       |y − y_ref| ≤ 10·(rtol·|y_ref| + atol_y) + e_y + ρ_y + |ẏ_ref|·λ
 
   - ρ_y is ρ_c, or ρ_g for a quantity formed from the state, and atol_y is §A2.2's.
+- **An ordinary row inside an episode,** from its opening to its end, takes |ẏ_ref|·(δt_eng + e_t)
+  in place of |ẏ_ref|·λ (§A5.4). This is amendment 3's event-row term, now on ordinary rows:
+
+      δt_eng = 10·rtol·max(1 s, |τ|) + λ
+
+  - **δt_eng** is the engine's own time allowance for the row. |τ| is the time since the
+    episode's opening, as for its events (§A2.2).
+  - **e_t** is the larger e_t of the episode's two events that bracket the row: the opening, whose
+    e_t is 0 by the conditioning, the refined peak, or the end. A row past the reference's end
+    takes the end's.
+  - **ẏ_ref** is the reference's rate at the row. Where one of the reference's events lies within
+    δt_eng + e_t of the row, it is the largest of that rate and the reference's two one-sided
+    rates at the event, as the one-sided rule takes them.
+  - **A row that falls between the two sides' times of an episode's end** does not compare r, since
+    one side's pore is closed there. Every other quantity is compared, under this rule.
 - **After an episode's end,** §A2.1's term |ẏ|·δt*_end is added. Here |ẏ| is the largest of the
   reference's rate at the row and its two one-sided rates at its end. So a pore's integral that the
   reseal freezes (a heat or a leak channel, or ∫Q) keeps the rate it had while the pore was open.
