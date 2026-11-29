@@ -1,0 +1,214 @@
+# The worlds, and what the references compute
+
+Read `README.md`'s rules first. `inputs.json` governs the numbers: if this file and it differ, stop and ask.
+
+## 0. Units, names and times
+
+- **Units** are LAWS.md §0's. Every declared real is a decimal literal, and both sides use its nearest double: read each
+  as the exact value of that double.
+- **Names.** Sides `P` and `N`; in arms 3 to 5 one rotor entity and at most one population per world.
+- **Every schedule time, restart time and output time is a multiple of the coarsest step of its world's runs,** the
+  retry's included. A row at a schedule's time is the state at that time, and the new value is in force from it.
+
+## 1. The worlds
+
+Each world is a single embedding of LAWS.md's equations. **Anything else in the engine's world is inert:** other
+species are impermeant and keep constant amounts (in arm 4, set so that each pool's charge realises the declared start
+voltage), no other route moves the ion, and nothing else turns the rotor. The engine side confirms that, and the
+references never see it.
+
+**Arm 3, the loop at a held drive.** Nineteen worlds share a held neutral ion, c_P = 50 mM and c_N = 0.25 mM
+(A = ln 200), three steps per turn, and κ = 10⁻⁸ fmol/s for one rotor, so that κ c_P n_f is about 3 × 10² per s.
+`held` means that both levels are constant in time, so x is constant: the engine holds them (a held bath or held rows,
+as it permits, recorded in the definition). Where a hold keeps a stored amount, the builder keeps it at most 2 fmol, so
+that its rounding stays below the registered material tolerance.
+
+| Worlds | Drag | Torque | λ | Rotors | Why |
+| --- | --- | --- | --- | --- | --- |
+| `L1-0`, `L1-h`, `L1-1` | 2⁻¹⁴ pN·nm·s/rad | none | 0, ½, 1 | 1 | r b⁺ near 0.02: the drag takes a small share of the drive |
+| `L2-0`, `L2-h`, `L2-1` | 2⁻⁷ | none | 0, ½, 1 | 1 | r b⁺ near 2.5: a large share |
+| `L3-0`, `L3-h`, `L3-1` | 2⁻⁴ | none | 0, ½, 1 | 1 | r b⁺ near 20: most of the drive |
+| `T-0`, `T-h`, `T-1` | 2⁻⁷ | −5 pN·nm | 0, ½, 1 | 1000, κ = 10⁻⁵ | an opposing torque in the loop, about half the stall torque; a count other than one, at the same per-rotor rates |
+| `Z-0`, `Z-h`, `Z-1` | 0 | −5 | 0, ½, 1 | 1 | the declared-torque limit: a closed form at every λ |
+| `S` | 2⁻⁷ | the stall torque | ½ | 1 | no turning, and J⁺ = J⁻ ≠ 0: a stall is not a lock |
+| `P` | 2⁻⁷ | −15 | ½ | 1 | past stall: the load drives the ions back, and the rotor turns backward |
+| `R` | 2⁻⁷ | none | ½ | 1 | the levels swapped (c_P = 0.25, c_N = 50): a reversed drive |
+| `H` | 0.05 pN·nm per Hz | none | ½ | 1 | the per-Hz convention, in the loop |
+
+- **The stall torque** is −10.413517506741934 pN·nm, the double nearest −ln(200) k_BT/Θ with T's double, so that
+  |X*| is at rounding and j* is near zero.
+- **Steps** 1/16 and 1/256 s; horizon 1 s; outputs every 1/16 s. Every rate is constant, so every step is exact to
+  rounding (class R at both steps).
+
+**Arm 4, finite pools with the capacitor.** An ion of valence +1 between two finite pools across a membrane of 0.2 pF,
+moved by 256 rotors of twelve steps per turn, κ = 8 × 10⁻⁶ fmol/s, with a drag of 2⁻³ pN·nm·s/rad.
+
+| World | Pools | V₀ | λ, ζ | Torque | Lock | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| `W4a` | P: 0.1 pL at 20 mM; N: 0.001 pL at 0.2 mM | +40 mV | ½, ½ | 0, then −28 pN·nm from 2 s | from 4 s to 5 s | it relaxes forward, the torque then pushes it past stall so that the flow reverses, and the lock holds it. The restart is at the torque's breakpoint |
+| `W4b` | P: 0.001 pL at 0.2 mM; N: 0.1 pL at 20 mM | −40 mV | 0, 1 | none | none | it relaxes the other way, with the other shares: both signs of the drive, and both ends of each share, where the voltage moves |
+
+- **Both pools and the capacitor change** within the horizon: the small pool's level and the voltage are both part of
+  the drive.
+- **Steps** 1/32, 1/64 and 1/128 s (the retry 1/256); horizon 8 s; outputs every 1/32 s; compared every 1/4 s
+  (`compare_s`).
+
+**Arm 5, a two-level torque.** The torque switches between two levels at 18 times, the same in the three worlds,
+starting from the first level at t = 0.
+
+| World | Rotor | Drag | Levels | Why |
+| --- | --- | --- | --- | --- |
+| `T5f` | free | 40 pN·nm per Hz | 0 and 6 pN·nm | drag × ω² over residences shorter and longer than an output interval, so that a mean-speed shortcut misses; zero-torque residences |
+| `T5r` | free | 4 pN·nm·s/rad | +3 and −3 | a reversing torque: the displacement reverses and the heat still grows |
+| `T5c` | turned, at arm 3's held drive, λ = ½ | 2⁻⁷ | −2 and −7 | a chemical rotor whose root changes at every switch, both levels short of stall |
+
+- **The switching times** are `inputs.json`'s. Their rule, for provenance: n counts 64ths of a second from 0; repeat
+  n ← n + max(1, ⌈64 x⌉), with x the next draw of Python's `random.Random(20261129).expovariate(4.0)`, while n < 256;
+  each n/64 s is a switch. They are exponential residences of mean 1/4 s, as a register's dwell times are at a constant
+  rate, moved up to the grid.
+- **Steps** 1/64 and 1/256 s; horizon 4 s; outputs every 1/16 s.
+
+**Arm 6, the register.** Three worlds at A = 4 k_BT, σ = λ = ½, k₀ = 10 per s and M = 2048 lanes.
+
+| World | w | A − w | Horizon | Why |
+| --- | --- | --- | --- | --- |
+| `G6a` | 2 k_BT | +2 | 27 s | forward |
+| `G6b` | 4 | 0 | 10 s | stall: both one-way counts at zero mean current |
+| `G6c` | 6 | −2 | 27 s | reversed |
+
+- The smaller one-way count's mean is near 100 in each world, so a load error of 0.05 k_BT stands about fifteen
+  standard errors out in the ratio, and P21 far beyond.
+- **Seeds** are the runs' (`inputs.json`'s `runs[].seed`), and the retry's are `inputs.json`'s `retry.arm6_seeds`.
+
+## 2. The runs
+
+`inputs.json` lists every registered run: its name, arm, world, step, role, variant, plant, `expects`, `energy_check`
+and seed.
+- **Roles:** `judged` runs are compared; the `support` run is the restart; `plant` runs carry a declared change.
+- **`expects`** is null throughout: no registered run is meant to be refused or to stop.
+- **`energy_check`** is X2's cap on every honest run of arms 3 to 5, and null on plant runs and arm 6 (CRITERIA.md §12).
+- **Retry runs** are registered by CRITERIA.md §7 when owed: `<world> h=0.00390625 retry` in arm 4, `<world> retry` in
+  arm 6.
+- A run's outputs are its world's `outputs_s` that its step divides, and t = 0.
+
+## 3. What to compute
+
+1. **Arms 3 and 5,** for every turned world and torque segment: the root j* (by both methods at γ = 0, λ = 0 and λ = 1),
+   j_free, j⁺*, j⁻*, f′*, ω*, w*, X*, ē_j; for a free rotor, ω on each segment. Then every series at every output, its
+   scale s_y(t) (LAWS.md §9.3), and for each series the coefficients of its rate-error bound (§6).
+2. **Arm 4:** m(t) by two methods of different kinds (LAWS.md §6); every series at every output, with its scale
+   (READOUTS.md §4); the maxima over the trajectory of |j_free| f′*, |j*|, j⁺*, j⁻* and |w*|; and m's total variation
+   over the run.
+3. **Arm 6:** μ⁺ and μ⁻, A − w, each count's mean, variance and fourth central moment (LAWS.md §8), and the ratio's
+   standard error.
+4. **The plants:** §5.
+
+**Accuracy.** A closed form or root is correct to 40 significant digits, and its `accuracy` is at most 10⁻³⁸ of its
+scale. Arm 4's trajectories and integrals are correct to 10⁻³⁰ of their scales, by two methods that agree to it. Every
+value carries `accuracy`, its absolute bound, to three digits, rounded up.
+
+## 4. The classes, from the model's structure
+
+Every (world, series, time) entry carries a class, fixed before any engine run:
+- **E** (zero, of either sign): at t = 0, `theta` and every accumulated series, in arms 3 to 5; `external_work` at
+  every output of a world whose torque schedule holds only 0.0 (the `L` worlds, `R`, `H`, `W4b`).
+- **N** (published, not judged): `omega` at t = 0 and at a time of the world's torque or lock schedule; arm 4's entries
+  at outputs that are not compare times; `n_P`, `n_N` and `V_PN` at t = 0.
+- **R:** every other entry of arms 3 and 5. **S:** every other entry of arm 4, at its compare times.
+- **Arm 6's** classes are by key (§6): the lanes' counts and holds E, the books R, the statistics Z.
+
+The own-row criteria (arm 4's identities, the lock, the restart, arm 5's zero-torque segments) compare a run with
+itself and need no reference value. No ruling assigns a class, and none changes after a run.
+
+## 5. The plants and their sizes
+
+For each plant of CRITERIA.md §6.1, at each of its places, at its named check's best entry: the honest reference, the
+planted value, the distance, the expected honest tolerance at the ceilings (CRITERIA.md §6.2), and their ratio, the
+margin.
+- **E plants** state the expected number of entries that differ, which must be at least one; P21 its planted |z|.
+- **P14** also states its planted order at the registered steps.
+- **The engine plants with a stop path** (P1, P3, P5, P8, P9) also have their planted residual R_p (LAWS.md §11) at every
+  step time of their run, in `plants_reported`.
+- The planted series of P2, P4, P6, P7 and P9 at their runs' outputs, and P14's at W4a's three steps, go in
+  `planted_series`.
+
+## 6. The file
+
+One JSON file per arm, `reference_arm3.json` to `reference_arm6.json`, its bytes fixed by its values (sorted keys,
+fixed separators, no timestamps):
+
+```json
+{"kind": "rotary-load reference, version 1", "arm": 3, "inputs_sha256": "...",
+ "constants": {"N_A": "6.02214076e23", "k_B": "1.380649e-23", "e": "1.602176634e-19", "n_f": "602214076"},
+ "worlds": {"L2-h": {"times_s": [0.0, 0.0625],
+   "series": {"theta": {"class": ["E", "R"], "value": ["0", "..."], "accuracy": ["0", "..."], "scale": ["0", "..."]}}}},
+ "cases": {"L2-h": {"segments": [{"from_s": 0.0, "to_s": 1.0, "j_star": "...", "j_free": "...", "j_plus": "...",
+   "j_minus": "...", "f_prime": "...", "e_bar": "...", "omega": "...", "w": "...", "X": "...",
+   "rate_error": {"theta": {"alpha": "...", "beta_plus": "0", "beta_minus": "0"}}}], "max": null}},
+ "register": {},
+ "plants": [{"plant": "P4", "check": "C3.1", "series": "omega", "class": "R", "world": "L2-h", "step_s": 0.00390625,
+   "time_s": 0.0625, "honest": "...", "planted": "...", "distance": "...", "expected_tolerance": "...",
+   "margin": "...", "no_margin": false}],
+ "plants_reported": [{"plant": "P1", "run": "P1 L2-0 h=0.00390625", "ledger": "rotor_energy",
+   "times_s": [0.00390625], "residual": ["..."], "scale": ["..."]}],
+ "planted_series": {"P4": {"L2-h|0.00390625": {"omega": {"times_s": [0.0625], "value": ["..."]}}}},
+ "checks": [{"name": "...", "residual": "...", "bound": "...", "passes": true}],
+ "reported": [],
+ "provenance": {"revision": "...", "sha256_of_this_file_excluded": true}}
+```
+
+- Every number shown is a placeholder of the right type, not a value. **Values are decimal strings** of 40 significant
+  digits; times and steps are JSON numbers, the registered doubles.
+- **Every file holds every top-level key,** empty where it has none. `inputs_sha256` is the sha256 of `inputs.json` as
+  read (`reference_invented.json`'s is `inputs_invented.json`'s).
+- **`worlds`:** class, value, accuracy and scale are parallel lists. An E entry's value, accuracy and scale are `"0"`.
+- **`cases`:** for each turned world of arms 3 and 5, one segment for each torque segment, with the root's quantities
+  and, for each series y, the coefficients of E_y = α e_j + (β⁺ c₊ + β⁻ c₋) u (LAWS.md §9.2, with ē_j in α where the
+  table puts it). A free rotor's segments hold `omega` and nulls for the root's keys. **Arm 4's** `cases` hold `max`:
+  `{"j_free_fprime", "j_star", "j_plus", "j_minus", "w", "m_variation"}`, the maxima over the trajectory of
+  |j_free| f′*, |j*|, j⁺*, j⁻* and |w*|, and the total variation of m over the run; and `segments` null.
+- **`register`** (arm 6): `{"<world>": {"mu_plus", "mu_minus", "affinity", "forward": {"mean", "var", "mu4"},
+  "reverse": {...}, "net": {...}, "ratio_se"}}`, each a decimal string.
+- **`plants`:** one row for each place that CRITERIA.md §6.1 names, by plant, world and step, at its best entry, and one
+  row for each series a row names. An E row holds `"expected_tolerance": "0"`, `"margin": null`, `"no_margin": true` and
+  a non-zero `distance`. A Z row holds the planted |z| in `distance` and 6 in `expected_tolerance`.
+- **`checks`** are §8's, every one passing; **`reported`** holds values that a check asks for and no check reads.
+- The judge requires the registered keys, ignores keys it does not know, and treats a missing one as a fault.
+
+## 7. The invented files
+
+`reference_invented.json` (with `"arm": 0`) and **`inputs_invented.json`** (in `inputs.json`'s schema): a small world of
+each kind, with your own drags, torques, rates, pools, schedules, times and seeds, none of this folder's, and each
+differing from every registered world by TABLE.md §7's rule. Every world and run name takes the prefix `inv-`.
+- **Kinds:** a held-drive turned rotor with drag at each λ; a zero-drag rung; a stall; a past stall; a per-Hz rung; a
+  finite-pool world with a torque, a lock and a restart; a second finite-pool world with the other shares and drive; a
+  free rotor with a zero level, a free rotor with a reversing torque, and a turned rotor, each on a two-level schedule;
+  a register world at each sign of A − w and at zero.
+- **Every class is exercised** (E of both forms, R, S, N, Z, D, M), and **every plant P1 to P21 has one place**, with its
+  row, its planted series and, for the stop paths, its R_p.
+- **Near-tight cases,** where a bound has little slack: the stall's `theta`; a world with no torque, for
+  `external_work`; the lock; arm 4's identities with a large pool, as `W4b` has; the register at stall.
+- The builder runs exactly these worlds through the registered exporter for the rehearsal (CRITERIA.md §10).
+
+## 8. The checks to pass before the tag
+
+Every one is computed in decimal, and its residual and bound are recorded in `checks`. All must pass:
+1. **Two methods for the root.** At γ = 0, λ = 0 and λ = 1 the closed form and the bracketed root agree to 10⁻⁴⁵
+   relative; at λ = ½, |f(j*)| ≤ 10⁻⁵⁰ (|j*| + j⁺* + j⁻*), and j* lies between 0 and j_free.
+2. **Detailed balance.** j⁺*/j⁻* = e^(−X*) to 10⁻⁴⁵ relative at every root.
+3. **The identities** of LAWS.md §4 on every published series of arms 3 and 5: W_p + W_x = D, and
+   −RT J x t + W_x = Q_k + D, to 10⁻⁴⁰ of their scale.
+4. **Arm 4's two methods** agree to 10⁻³⁰ of each series' scale at every output; F(0) − F(t) + W_x(t) = Q_k(t) + D(t)
+   and θ = Θ (n_f/N_r) m to 10⁻³⁰ of their scales; m stays inside (−n_N0, n_P0); and each segment moves monotonically
+   toward its equilibrium.
+5. **Arm 5:** the free rotors' θ and D equal LAWS.md §7's sums, and the mean-speed shortcut is at most D at every
+   output.
+6. **The register:** κ⁺/κ⁻ = e^(A − w), and each moment equals its cumulant form.
+7. **The stall:** |X*| ≤ 10⁻¹⁴ in `S`.
+8. **Schedules:** every published time is on its world's grid (SPEC.md §0), checked in exact arithmetic.
+9. **LAWS.md §9.2's premise:** r ē_j ≤ 2⁻²⁰ in every turned world.
+10. **Rounding counts.** A binary64 emulation of your own (the root by bisection, the two-stage pair of LAWS.md §10, the
+    bookings) stays inside the R bounds of arms 3 and 5 and the identities' bounds of arm 4 at the ceilings, with the
+    largest fraction recorded. A fraction above 1 stops the work and goes to the lead. It is never used to set a bound.
+11. **Power.** Every plant's margin is at least 10 at every place (CRITERIA.md §6.2), and P14's planted order is at most
+    1.25.

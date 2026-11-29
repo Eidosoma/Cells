@@ -1,0 +1,396 @@
+# Criteria, classes, tolerances, plants and verdicts
+
+**Fixed before any reference or engine run exists.** Every number is a constant of a formula stated here or in
+LAWS.md §9. None comes from a reference or a run. The engine constants that a formula names enter by the dated route
+of §11, under ceilings fixed here, and every plant's power is stated at those ceilings.
+- "The reference" is the references agent's files (SPEC.md §6). "The run" is an engine run, read from its table
+  (TABLE.md). The run names are `inputs.json`'s, or the retry's by §7.
+- **Three kinds of tolerance, never mixed** (D370): a **rounding** bound from an operation count (classes R and the
+  identities); a **truncation** tolerance from step-halving (class S); and a **statistical** band (class Z).
+
+## 1. Symbols
+
+- **u = 2⁻⁵³.** **S = t/h,** the steps to time t: h divides t where t/h is an integer in exact arithmetic on the
+  registered literals (`inputs.json`'s, read as decimals; a retry's step as §7 gives it), and S is that integer. No
+  tolerance enters, and S is never read from a table.
+- **The reference's quantities** of each world and torque segment (`cases`, SPEC.md §6): j*, j_free, j⁺*, j⁻*, f′*,
+  ē_j, ω*, w*, X*, and each series' value, accuracy a_y(t) and scale s_y(t).
+- **e_j** is LAWS.md §9.1's, with the engine constants L_br, c₊ and c₋ of §11. **E_y** is LAWS.md §9.2's rate-error
+  bound, and **K** LAWS.md §9.3's count.
+- **The tolerance of an R entry** of arms 3 and 5, for an accumulated series y at an output t, with segments k of the
+  torque schedule and Δt_k each one's overlap with [0, t]:
+
+      e_y(t) = Σ_k Δt_k E_y,k + 32 (S + 1) u s_y(t) + a_y(t)
+
+  and for `omega` at a row of segment k: e_ω = Θ e_j,k + 8 u |ω*| + a_ω (Θ e_j is 0 for a free rotor).
+
+## 2. Steps, and the retry
+
+- **Arms 3 and 5:** every world at two steps, an R entry at each.
+- **Arm 4:** every world at three steps, each half the last, and, where §7 owes it, a fourth once.
+- **Arm 6:** every world once at its registered seed, and, where §7 owes it, once more at its retry seed.
+- A retry run is registered only when owed (§7). A refused or stopped run takes none.
+
+## 3. The criteria, by arm
+
+### 3.1 Arm 3: the loop at a held drive
+
+- **C3.1 (R).** Every series of READOUTS.md §1 that the world carries, at every output, at both steps:
+  |y_run(t) − y_ref(t)| ≤ e_y(t), and `omega` at every output but t = 0. An entry whose reference class is E is C3.2's.
+- **C3.2 (E, zero).** At t = 0, `theta` and every accumulated series are zero, of either sign. In a world whose torque
+  schedule holds only 0.0, `external_work` is zero at every output.
+- **C3.3 (D).** Every judged run completes (§3.7).
+
+### 3.2 Arm 4: finite pools with the capacitor
+
+- **C4.1 (S, p = 2).** Every series of READOUTS.md §1, at every time of the world's `compare_s` (for `omega`, not at a
+  schedule's time), by §3.3. W4b's `external_work` is C4.3's.
+- **C4.2 (R, the run's own rows).** At every output of every judged arm 4 run, with S that output's steps and the scales
+  the reference's at that output:
+  - **material:** |n_P + n_N − n_P(0) − n_N(0)| ≤ K₄ (S + 1) u (n_P0 + n_N0);
+  - **turns:** |θ − Θ (n_f/N_r)(n_N − n_N(0))| ≤ K₄ (S + 1) u (s_θ + Θ (n_f/N_r)(n_N0 + s_m)) + 2 Θ e_j,max t;
+  - **the rotor's energy:** |W_p + W_x − D| ≤ K₄ (S + 1) u (s_Wp + s_Wx + s_D) + 2 N_r k_BT w_max e_j,max t × 10⁻⁹;
+
+  with K₄ = 64 + c₊ + c₋; s_θ, s_Wp, s_Wx and s_D the published scales at that output; s_m the total variation of the
+  reference's m over the run (`cases`, `max`, `m_variation`); and e_j,max formed by LAWS.md §9.1 from the reference's
+  maxima over the trajectory (`cases`, `max`): of |j_free| f′*, |j*|, j⁺* and j⁻*; w_max = max |w*|.
+- **C4.3 (E).**
+  - **Zero at t = 0**, as C3.2, and W4b's `external_work` at every output (its torque schedule holds only 0.0).
+  - **The lock.** At every output t with t_lock < t ≤ t_unlock (the lock schedule's 1 and the 0 after it), every
+    series but `omega` equals its value at t_lock bit for bit, and `omega` is zero, of either sign, at every output
+    strictly between them.
+  - **The restart.** `W4a h=0.015625 restart` against `W4a h=0.015625`: every series at every registered output after
+    the restart's time, and at that time if the restart run holds that row, bit for bit, the sign of zero included.
+    The restart's time is its variant's (`restart at 2.0 s`). A registered output missing on either side is a refused
+    readout.
+- **C4.4 (D).** Every honest run completes (§3.7).
+
+### 3.3 Class S
+
+For a series y of a world with steps h₁ > h₂ > h₃, each half the last, over the compared times:
+
+    d₂ = max_t |y_h₂ − y_h₁|,        d₁ = max_t |y_h₃ − y_h₂|
+    est = max(d₁/3, d₂/12)           τ = 3 est + a_min + e_round
+
+- **a_min** is the smallest of the reference's accuracies over the compared times. **e_round** =
+  K₄ (S₃ + 1) u s_y(t_last), with S₃ the finest run's steps at the last compared time.
+- **Pass:** max_t |y_h₃ − y_ref| ≤ τ.
+- **Order.** The entry is **resolved** where d₁ and d₂ both exceed 10 e_round: then q = log₂(d₂/d₁) must lie in
+  **[1.5, 2.5]** (the scheme's order 2, with D271's half), and one outside it makes the entry **inconclusive by order**,
+  owed the retry. Where both are at most 10 e_round the order is **unresolved**: reported, and the entry passes or
+  fails by τ alone. Where exactly one is at most 10 e_round, an entry at most τ is inconclusive by order, and one above
+  τ fails.
+- **Above τ** an entry fails where its order is inside the window, unresolved, or one-sided; a resolved order outside
+  the window means the estimate is not trusted, so the entry is inconclusive by order and owed the retry.
+- **After the retry** the same rule is applied to the finer triple (h₂, h₃, h₄). An entry still inconclusive stays so,
+  never a pass. A step that the retry drops is reported, and the verdict states the steps its pass covers.
+- **The factor.** The judge reports 3 est over the actual error at h₃.
+- **The finest run of a triple owns** its S entries.
+
+### 3.4 Arm 5: a two-level torque
+
+- **C5.1 (R).** Every series that the world carries, at every output, at both steps, with e_y(t) of §1 summed over the
+  torque segments; `omega` at every output but t = 0 and the schedule's times.
+- **C5.2 (E).** Zero at t = 0, as C3.2. **Inside a zero-torque segment** of a free rotor (a segment whose level is
+  0.0), at every output t of the segment (t_k < t ≤ t_(k+1)), `theta`, `drag_heat` and `external_work` equal their
+  values at the segment's first such output bit for bit, and `omega` is zero, of either sign, at every output strictly
+  inside the segment. An entry needs two outputs in the segment.
+- **C5.3 (D).** Every judged run completes (§3.7).
+
+### 3.5 Arm 6: the register
+
+With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w = `load_kBT`, and μ± the reference's:
+- **C6.1 (E).** In every lane ℓ (each lane array holds M entries, or it is a refused readout, TABLE.md §3): `start` =
+  ℓ mod 3; `final` = (`start` + ν) mod 3; `supplied_drive_hi` = `supplied_load_lo` = ν; `supplied_drive_lo` =
+  `supplied_load_hi` = −ν. One wrong lane fails.
+- **C6.2 (R).** In every lane: |`reservoir_work` − (A − w) ν| ≤ e_b and |`heat` − (A − w) ν| ≤ e_b, with
+  e_b = 16 (n⁺ + n⁻ + 1) u (|A| + |w|), from the run's own counts. (A − w is exact in decimal from the doubles.)
+- **C6.3 (Z).** For y in (`forward`, `reverse`, ν), with the reference's mean m_y, variance v_y and fourth central
+  moment μ₄,y (LAWS.md §8):
+  - z_mean = (ȳ − m_y)/√(v_y/M) and z_spread = (s_y² − v_y)/√((μ₄,y − v_y² (M − 3)/(M − 1))/M), with s_y² the sample
+    variance with M − 1 in its denominator;
+  - **the ratio:** z_L = (ln(N⁺/N⁻) − (A − w))/√(1/(M μ⁺) + 1/(M μ⁻)), with N± the lane sums;
+  - **each |z| ≤ 4.5 passes, any |z| > 6 fails, and between them it is inconclusive** and owed the retry (§7). This is
+    `validation/assembly_lineages_v2/agreement.py`'s spread rule, with its bands.
+- **C6.4 (D).** Every judged run completes (§3.7).
+- **Implied, not judged:** the heat's ensemble mean, FR-62's identity on average, follows from C6.2 lane by lane and
+  C6.3 on ν. The angle, (2π/3) ν, is reported.
+
+### 3.6 M: a stop's message, on a plant whose named path is a stop
+
+- **M1.** The message holds, anywhere, at least one occurrence of
+  `<ledger> ledger: residual <num> <unit>, tolerance <num> <unit>`, with one space at each place shown. `<ledger>` is a
+  name in the strings note and is not preceded by a letter, a digit or an underscore; both `<unit>`s are the note's unit
+  for it; `<num>` is an optional sign, digits with an optional point and fraction, and an optional exponent with `e` or
+  `E`. Every `<ledger> ledger:` with a name in the note is followed by the rest. In each occurrence both numbers are
+  finite and |residual| > tolerance > 0. **One occurrence names a ledger that the plant's row names.**
+- **M2,** where the plant's row names it: | |residual| − |R_p(t_stop)| | ≤ tolerance + half a unit in the residual's
+  last printed digit + 32 (S_stop + 1) u s_R(t_stop), with R_p the references' planted residual (LAWS.md §11, published
+  at every step time of the plant's run), t_stop the refusal's `time_s`, S_stop = t_stop/h and s_R the published
+  scale. A t_stop that is not a step time of the run leaves M2 unformed, and the plant unscorable.
+
+### 3.7 D: a stopped honest run
+
+- **A stop** is a run whose `refusal.kind` is `check`: the engine's own energy, material, charge or rotor check, or X2,
+  failed a completed row or the whole run (TABLE.md §4).
+- **An honest run** (every role but `plant`: judged, support, retry) **that stops fails.** The check's residual above its
+  tolerance is the evidence the comparison would have formed, and every entry formed from its rows before the stop is
+  judged. A stopped support run fails the judged run that owns its entries (§8).
+- A run refused with kind `domain`, `definition` or `harness` is refused, not failed (§4).
+
+## 4. Faults and refusals
+
+**Nothing hides a fail.** Every entry that can be formed is judged. If any judged entry fails, its run fails, whatever
+else of that run or of its support is refused, stopped or missing. **Nothing passes empty:** a run, an arm or a
+request's line with no judged entry formed is inconclusive, never a pass; a twin compared at no output is a refused
+readout.
+
+| Fault | What follows |
+| --- | --- |
+| **A departing echo:** `inputs` (key for key at every level, the world's block without `outputs_s`, `compare_s` and `execution`; numbers to 10⁻¹² relative, `start_voltage_mV` to 10⁻⁶ mV absolute, exact zeros, strings and integers exact, lists in order), `ids` (exactly the strings note's), `step_s` (bit for bit), `seed`, or `execution` (its `energy_check` and `material_tolerance_fmol`, §12) departs from the registered run. A plant differs only by its declared change and by `execution.energy_check` | The run is not the registered one. It is **refused, and nothing of it is judged** |
+| A judged leaf is missing, mistyped or non-finite | That readout is **refused**; the rest of the run is judged |
+| **A provenance fault:** `source` incomplete, `checkout_dirty` true, a missing `record_sha256` or snapshot, an `engine_revision` other than the registration tag's (the rehearsal's: its strings note's `revision`), a `snapshot_patch_sha256` other than an empty file's, two runs of the tables with one `record_sha256`, a `host_patch` present outside role `plant` (one absent on a plant run is §6.3's), `world`, `variant`, `plant`, `steps` (the registered grid's count) or `restart` departing from the registered run, a `t` that does not strictly increase, a completed run with a `refusal` or a refused one without, one run name in two places of the tables, or a table's `kind`, `arm` or `units` departing | The run is **refused, but its readouts are judged** and a fail stands |
+| A recorded-only leaf is missing, mistyped or non-finite | Flagged to the checker. Refuses nothing |
+| A `refused` entry of kind `domain`, `definition` or `harness` | **Refused** |
+| A `refused` entry of kind `check` | **A stop** (§3.7) |
+| A run in `missing`, or in neither list | **Refused** |
+| A run name that neither `inputs.json` nor §7 registers | Ignored and recorded |
+| A table whose sha256 is missing from or departs from its folder's `SHA256SUMS`, or that holds a duplicate key | Every run in it is **refused**, and every entry that can be formed is judged, a fail standing; an entry that a repeated key reaches is formed from every occurrence |
+| A table whose sha256 is a line of a format-sample note (TABLE.md §5) | Every run in it is refused, and **nothing of it is judged**: its numbers are no run's |
+| The strings note with a duplicate key or departing from its layout | Every run it binds is refused; their readouts are judged, a fail standing |
+| The engine constants note missing, with a duplicate key, outside a ceiling, or departing from its layout | §11: every entry is formed at the ceilings, a fail stands, and arms 3, 4 and 5 are at best inconclusive |
+
+- **A refused run cannot pass.** With no failing entry it is at best inconclusive, and so is its arm.
+- **A refused or missing support run** leaves its judged run, and so its arm, at best inconclusive.
+- **A row matches a registered output** within 10⁻¹² s of it. Each registered output is matched once; extra rows are
+  allowed and recorded; a duplicated output is a refused readout.
+- **Non-finite values** are read as JSON allows them (NaN and Infinity), and are a fault where they stand, never a gap.
+- **The one place a fail can go unseen** is a departing echo, or a format-sample table: neither is the registered run.
+  The checker sees the departure and its cause.
+- **C0, before any table is opened** (the lead records the tables' hashes first): the judge reads
+  `reference_invented.json`, then each reference file, and refuses a file that lacks a key of SPEC.md §6, holds a
+  duplicate key, carries another `inputs_sha256`, a class outside E, R, S, N and Z, a failing `checks` entry, a plant
+  row with a margin below 10 or a zero E distance, a missing plant place (§6.1), an `accuracy` above its bound (10⁻³⁸
+  of its scale for a closed form or a root, 10⁻³⁰ for arm 4's trajectories and integrals), or constants other than
+  LAWS.md §0's by exact decimal value. **A refused reference** leaves judged every entry that needs none of its values
+  (the twins, the restart, the lock and residence rows, the zeros, arm 4's identities, arm 6's counts and books, D and
+  M), a fail standing; only the entries that need it are not judged, and its arm and request lines are then at best
+  inconclusive.
+
+## 5. What is judged where
+
+READOUTS.md §3 lists it. Every judged entry is compared at every step that ran and every time its criterion names. A
+time is compared only where it is an output of every run it needs.
+
+## 6. The plants
+
+### 6.1 The table
+
+Each plant changes one thing. **Engine** plants are in-process patches of the build, applied by the driver at run time
+on the registered clean snapshot, with no energy check (§12); each is reviewed by a reviewer who is not the builder
+before the judge's tag. **Record** plants replace a series by LAWS.md §11's planted one, formed by the judge from the
+honest run they read; **mapping** plants read one honest run's rows as another's. Each row's places are its runs (engine)
+or the honest runs it reads (record and mapping).
+
+| Plant | What | Kind and place | Must fail (its named checks) | Request |
+| --- | --- | --- | --- | --- |
+| P1 | The population's work on its rotor not booked | engine, `P1 L2-0 h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₁); if it completes, C3.1 on `population_work` | FR-62 |
+| P2 | The load's work enters the affinity with its sign reversed | engine, `P2 Z-h h=0.00390625` | C3.1 on `omega`, `theta`, `forward`, `reverse`, `external_work`, `population_work`, `kinetic_heat`; or a stop by the energy ledger with M1 | FR-62 |
+| P3 | A slip mode, and the angle read from the population's ion transfer | engine, `P3 S h=0.00390625` | a stop by `rotor_turns` with M1 and M2 (R₃); if it completes, C3.1 on `theta` | FR-62 |
+| P4 | No load in the reverse rate | engine, `P4 L2-h h=0.00390625` and `P4 T5c h=0.00390625` | C3.1 and C5.1 on `omega`, `theta`, `drag_heat`, `population_work`, `kinetic_heat`, `forward`, `reverse`, and at T5c `external_work` | FR-62 |
+| P5 | The drag heat booked from the mean speed since t = 0 | engine, `P5 T5f h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₅); if it completes, C5.1 on `drag_heat` | FR-61 |
+| P6 | A drag declared per Hz taken as per rad/s | engine, `P6 H h=0.00390625` and `P6 T5f h=0.00390625` | at H, C3.1 on `omega`, `theta`, `drag_heat`, `population_work`, `kinetic_heat`, `forward`, `reverse`; at T5f, C5.1 on `omega`, `theta`, `drag_heat`, `external_work` | FR-61 |
+| P7 | The reverse step's ion not moved | engine, `P7 W4a h=0.0078125` | C4.1 on `n_P`, `n_N`, `V_PN`, and C4.2's turns; or a stop by the local material, the charge or the energy ledger with M1 | FR-62 |
+| P8 | The angle advanced per fmol of cycles, not per rotor | engine, `P8 L3-1 h=0.00390625` | a stop by `rotor_turns` with M1 and M2 (R₈); if it completes, C3.1 on `theta` | FR-61 |
+| P9 | The drag torque lagged one step | engine, `P9 L2-0 h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₉); if it completes, C3.1 on `omega` and `theta` | FR-61 |
+| P10 | The rows read one output late | mapping, `L1-0 h=0.00390625` | C3.2 on `theta` and `drag_heat` | FR-62 |
+| P11 | The source pool never debited | record, `W4a h=0.0078125` | C4.2's material; C4.1 on `n_P` | FR-62 |
+| P12 | The angle from the forward record alone | record, `W4a h=0.0078125` | C4.2's turns; C4.1 on `theta` | FR-62 |
+| P13 | The drag heat at half | record, `W4a h=0.0078125` | C4.2's rotor energy; C4.1 on `drag_heat` | FR-61 |
+| P14 | A first-order map (explicit Euler) | record, W4a's three registered steps | C4.1 on `n_N`, `V_PN` and `theta`, by its error at h₃ and by its order | FR-62 |
+| P15 | The rotor creeps inside the lock | record, `W4a h=0.0078125` | C4.3's lock on `theta` | FR-61 |
+| P16 | The restart read one output late | mapping, `W4a h=0.015625 restart` and its twin | C4.3's restart on `theta` | FR-61 |
+| P17 | The free rotor moves inside a zero-torque segment | record, `T5f h=0.00390625` | C5.2 on `theta` | FR-61 |
+| P18 | The holds counted from forward events alone (P7's register form) | record, `G6a` | C6.1 on the four holds | FR-62 |
+| P19 | The final state from forward events alone | record, `G6a` | C6.1 on `final` | FR-62 |
+| P20 | The load pair's work not booked | record, `G6a` | C6.2 on `reservoir_work` and `heat` | FR-62 |
+| P21 | Each register world read against the next world's reference | mapping, `G6a`, `G6b` and `G6c` | C6.3 on `forward`'s z_mean | FR-62 |
+
+- **P1 to P9 are the design note's nine,** each re-aimed at an arm this folder registers. P7 runs in @3 (arm 4); its
+  register form is P18, a record plant, since the register's family is not new code. P10 to P21 are added so that every
+  criterion has a plant (§6.4).
+- **"Or" in a row** names the checks that may catch an engine plant: a stop by a named ledger, or, if the run
+  completes, the named series.
+- Where a row names several series, each is sized and scored on its own.
+
+### 6.2 Power, stated before any run (D366)
+
+- **The rule:** a plant's margin is its distance from the honest reference at its best entry of the named check, over
+  the expected honest tolerance there. It must be at least **10**, at every place.
+- **The expected tolerance** is formed at the engine constants' ceilings (L_br = 52, c₊ = c₋ = 1024), so that no margin
+  depends on the filed constants: R and the identities by §1 and §3.2; S by three times the step-error model of LAWS.md
+  §10 plus e_round; Z by 6 (a planted |z| at least 60); E by the distance itself, which must be non-zero (the references
+  state the expected number of differing lanes or rows).
+- **An engine plant with a stop path** is sized on its judged path, the one formed if the run completes; a stop by a
+  named ledger shows its residual above its tolerance by M1 itself. R₁, R₃, R₅, R₈ and R₉ are reported, with no margin.
+- **P14** also has its planted order, computed at the registered steps, at most 1.25: below the window's low edge by a
+  quarter.
+- **The references compute every margin.** A plant below 10 is enlarged or replaced by a dated change to this folder
+  before the registration tag, never after a run.
+
+### 6.3 Scoring after the runs
+
+- **A plant reads the honest judged run** of its world and step (for P14, W4a's three; for P16 and P21, the runs its row
+  names). It is scored with that run's honest tolerance at the place, the retry's where one was owed, never with the
+  planted series' own. A retry's step is no plant place.
+- **Caught,** at every place its row names: every series it names fails its named check at some entry; or, for an
+  engine plant with a stop path, the run is stopped by a ledger its row names, with M1, and M2 where named.
+- **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped by
+  a named ledger whose M1 or M2 fails; a record or mapping plant with a named series passing at every entry. A plant not
+  caught fails its request.
+- **Unscorable:** a plant whose honest run is refused by any route, stopped or missing; an engine plant run that is
+  missing, refused for another reason, stopped by a check its row does not name, or has a departing echo or a null
+  `host_patch`; one whose named entries are not formed. It is neither caught nor "not caught", and leaves its request at
+  best inconclusive.
+- **A plant run with a provenance fault** is scored as it ran: a "not caught" stands, and a catch is unscorable.
+- **The judge's self-tests,** before its tag, must flag: one value of one E series moved by one unit in the last place;
+  a stop's message with its digits removed; a swapped twin; one lane's hold off by one; a Z sample shifted by seven of
+  its standard errors; a constants note above a ceiling.
+
+### 6.4 Every criterion has a plant, and every plant a criterion
+
+| Criterion | Its plants |
+| --- | --- |
+| C3.1 | P2, P4, P6, and P1, P3, P8, P9 on their completing path |
+| C3.2 | P10 |
+| C4.1 | P7, P11, P12, P13, P14 |
+| C4.2 | P7 (turns), P11 (material), P12 (turns), P13 (rotor energy) |
+| C4.3 | P15 (lock), P16 (restart) |
+| C5.1 | P4, P6, and P5 on its completing path |
+| C5.2 | P17 |
+| C6.1 | P18, P19 |
+| C6.2 | P20 |
+| C6.3 | P21 |
+| M | P1, P3, P5, P8, P9, and P2, P7 where they stop |
+| D (C3.3, C4.4, C5.3) | every engine plant whose path is a stop: a stop of an honest run is the same event |
+
+C6.4 has no plant: the register runs the existing family, and a stop there fails its run by §3.7.
+
+## 7. The retry
+
+- **Arm 4.** An S entry inconclusive by order owes its world the run `<world> h=0.00390625 retry` (the finest step
+  halved), role `judged`, with its world's block at that step and X2 on. One retry run serves every inconclusive entry of
+  its world. Its own R, E and D entries are judged, and a fail there counts. The owed S entries are formed again on the
+  triple (h₂, h₃, h₄).
+- **Arm 6.** A Z entry in the band owes its world the run `<world> retry`, at the world's retry seed
+  (`inputs.json`'s `retry`). Its E, R and D entries are judged on their own. Every Z entry of the world is formed again
+  over the 2M lanes of both runs, by §3.5; one still in the band stays inconclusive.
+- **`retry_owed.json`,** the judge's (`{"kind": "rotary-load retry owed, version 1", "runs": ["<name>"]}`, names
+  sorted), is written by its first pass whether or not a retry is owed; the lead records its sha256 before any retry
+  runs, and the builder runs exactly those. A retry run present and not owed is recorded, flagged and not judged.
+- **Not owed:** an entry any of whose runs is refused, by any route, or stopped. It stays as formed.
+- No tolerance, window, band or class changes in a retry.
+
+## 8. Verdicts
+
+- **A run** fails if any judged entry fails, or by §3.7. Otherwise it is inconclusive if any judged entry is, or if it
+  or any of its readouts is refused. Otherwise it passes.
+- **Ownership.** A twin's or restart's entry belongs to its judged run (the restart's to `W4a h=0.015625`). An S entry
+  belongs to the finest run of its triple, and a Z entry to its world's judged run.
+- **An arm,** after the retry, fails if any judged run fails; otherwise it is inconclusive if any judged or support run
+  is inconclusive, refused, stopped or missing, or if no judged entry of it was formed; otherwise it passes.
+- **FR-61** reads arms 3, 4 and 5, on three lines (the loop, the pools and schedules, the fluctuating torque), and plants
+  P5, P6, P8, P9, P13, P15, P16 and P17. **FR-62** reads arms 3, 4, 5 and 6, on four lines (the loop, the finite pools,
+  the fluctuating torque, the register), and plants P1, P2, P3, P4, P7, P10, P11, P12, P14, P18, P19, P20 and P21.
+  - A request passes if every one of its lines passes and every one of its plants is caught.
+  - It fails if any line fails or any of its plants is not caught.
+  - Otherwise it is inconclusive; a line with no judged entry formed is inconclusive.
+- **This verdict covers the registered part of each request only.** Arm 1 (FR-61's free rotor) and arm 2 (FR-62's
+  detailed-balance table) go to an independent acceptance (D430), whose result the lead records beside this verdict.
+- **The record** lists, for every entry: run, readout, class, statistic, tolerance and their ratio, q and the factor
+  for S, z for Z, and the verdict; every refusal, stop and flag with its cause; and every plant's margin and score.
+
+## 9. What a miss means, stated before any run
+
+- **C3.1** (a held drive, where every rate is constant and every step exact): the loop's root, a booking, or a unit is
+  wrong at rounding: a sign, the 2π, the per-rotor unit, the load share, or the drag in the loop.
+- **C3.2, C4.3, C5.2:** an exact property (a structural zero, a lock, a zero torque, a restart) is not exact.
+- **C4.1:** the pools, the capacitor, the schedules or the books do not converge at the scheme's order to the
+  reference. **C4.2:** the run's own books disagree at rounding: an ion lost, an angle not tied to the ions moved, or
+  energy not booked.
+- **C5.1:** the schedule's levels, or the drag heat over the residences, are wrong.
+- **C6.1 to C6.3:** the register's counts, books or statistics are wrong. That is evidence against the register as the
+  discrete check, and against the family it runs on.
+- **A stop** inside the registered domain fails its run. It is followed by a labelled, non-blind diagnosis by someone
+  other than the author, the judge and the checker.
+- A miss is never dropped, rescaled or re-run at another step.
+
+## 10. The rehearsal, and correcting a bound
+
+**The rehearsal** (the protocol's §5) is the judge's whole scoring path, run on **invented** worlds through the
+registered exporter, before the registration tag: the judge scores the builder's table of `inputs_invented.json`'s
+worlds against `reference_invented.json`, every class exercised, honest and planted (the engine plants with their
+patches), with the faults of §4 planted too. It must pass every honest entry, catch every plant, take every stop and
+refusal as expected, and flag every fault as §4 says.
+
+- **No final fail can rest on a rounding bound that the rehearsal has not met,** since LAWS.md §9's counts are derived
+  without the engine's arithmetic. A bound that an honest invented run misses is a defect (of the exporter, the judge,
+  the engine or the references, found and fixed) or a bound to correct, as below.
+- A rehearsal is evidence for the harness and the bounds. It is none for or against either request.
+
+**A route to correct a bound.** Before the registration tag, and only when an honest invented run at the rehearsal
+misses it, a count or a bound is corrected by a dated change to this folder that:
+- **re-derives** it from a stated reason (a path of operations the count left out, or a case it did not cover), and
+  shows the derivation;
+- never fits it to a run, never sets it to an observed value times a margin, and changes no class, window or band;
+- is disclosed with the run that showed it, and re-tags the criteria, the references where their checks or margins
+  depend on it, and the judge, which re-parses its sample.
+
+After a registered run no bound is corrected for any reason. A bound that cannot be re-derived stays, and the
+rehearsal's miss is recorded.
+
+## 11. The engine constants: the dated route
+
+LAWS.md §9.1 names three constants of the engine's solve, which the judge's rules hold as symbols because the judge is
+written before the code (D308).
+- **The note** is `ENGINE-CONSTANTS-<yyyy-mm-dd>.json` in this folder, with its derivation
+  `ENGINE-CONSTANTS-<yyyy-mm-dd>.md` beside it:
+
+  ```json
+  {"kind": "rotary-load engine constants, version 1", "build_revision": "<40 hex>",
+   "bracket_halvings": 60, "c_forward": 0.0, "c_reverse": 0.0}
+  ```
+
+  (the numbers shown are placeholders of the right type). `bracket_halvings` is L_br, an integer; `c_forward` and
+  `c_reverse` are c₊ and c₋.
+- **The ceilings,** fixed here: L_br ≥ 52, 0 ≤ c₊ ≤ 1024 and 0 ≤ c₋ ≤ 1024. A value outside a ceiling changes the
+  build, not this folder.
+- **Who and when.** The builder derives the values from its code: L_br from the iteration's update rule, and c± from an
+  operation count of each term's evaluation, plus the exponential's ulps as the kind's own accuracy check measures them;
+  never from a registered world, and never by a fit. The lead relays them, and the author files the note by a dated
+  commit before the judge's tag. The plant reviewer confirms each value against `src/` at the build's head, and the
+  checker confirms that the registered snapshot holds the same code.
+- **Which note the judge reads:** the one that the strings note names, with its sha256 (`constants_note`,
+  `constants_sha256`, TABLE.md §6).
+- **A note that is missing, holds a duplicate key, departs from the layout, or has a value outside a ceiling** is
+  refused: every entry is then formed with the ceilings in place of the constants, a fail stands, and arms 3, 4 and 5
+  are at best inconclusive.
+- **A change before the registration tag** is a new dated note, re-derived and disclosed, with the criteria and the judge
+  re-tagged (the judge re-parses). A change that the rehearsal shows to be needed follows §10.
+- **After a registered run** no constant changes, for any reason.
+- **Every plant margin is formed at the ceilings** (§6.2), so no margin depends on the note.
+
+## 12. X2 on the honest runs
+
+- **Every honest run of arms 3, 4 and 5** (judged, support and retry runs) carries X2,
+  `cells.execution.step_doubled_energy@1`, with the cap **2 × 10⁻³**: `inputs.json`'s `energy_check`. D412 requires it,
+  since these arms judge heats, works and an energy identity on ARS(2,2,2) worlds.
+- **The cap's reason.** D224 requires a cap per registration, with no default. 2 × 10⁻³ is FR-8's, the cap of D414's
+  confirmation and of D424's fallback. It is fixed here before any run and is read from no residual.
+- **Plant runs carry no energy check** (D417, reading 1). No plant here is aimed at X2, so each is caught by its named
+  check. **Arm 6 carries none:** X2 runs on ARS(2,2,2) alone, and the register is exact events.
+- **The judge checks both sides** (D417, reading 3): an honest run of arms 3 to 5 whose `execution.energy_check` is not
+  X2 at the registered cap, or a plant or arm 6 run that carries one, is a departing echo. `energy_check` is the one
+  allowed difference between a plant run's execution and its honest run's.
+- **An honest run that X2 stops or refuses,** by its per-row cap or its whole-run conditions, fails (§3.7), as any
+  engine energy check's stop does; the entries formed from its rows are judged.
