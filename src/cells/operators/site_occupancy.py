@@ -218,8 +218,14 @@ TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
 EXCHANGE_LAW = "cells.operator.scheduled_species_exchange@1"
 REACTIONS_LAW = "cells.operator.local_species_reactions@1"
 COUPLING_V2_LAW = "cells.operator.species_regulated_availability@2"
+# The wash's retirement (D437; the plan's §3.3): the router in the wash's place, beside its events
+# only (liquid_routing.check_events_only refuses a flow beside site sets by name), with FR-45's W2
+# and W7 re-declared on the router, wash against router at one revision, bit for bit, as its check
+# (validation/liquid_routing/retirement.py).
+ROUTER_LAW = "cells.operator.liquid_routing@1"
 SET_PARTNERS = (
     WASH_LAW,
+    ROUTER_LAW,
     COUPLING_V2_LAW,
     BATH_LAW,
     "cells.operator.scheduled_cell_replacement@1",

@@ -2052,7 +2052,10 @@ RULES = (
     ),
     dict(
         rule=f"{ROUTER} admits beside it only the label owner, private site populations and the "
-        "reactions (PARTNERS); every other operator law is refused by name",
+        "reactions (PARTNERS), and beside its events only the laws the wash composed with "
+        "(EVENT_PARTNERS: the compartments, expression, turnover, exchange, replacement@1 and the "
+        "bath schedule, each refused by name beside a flow); every other operator law is refused "
+        "by name",
         laws=(ROUTER,),
         level="law",
         check=OPS + "liquid_routing.py::check_definition",
@@ -2060,12 +2063,18 @@ RULES = (
         "test_the_router_admits_its_partners_only_and_each_with_its_check",
         tag=REAL,
         why="D327 (the lead's ruling of 28 November 2026; FR-44's partner rule in D424 is the "
-        "precedent): each pair the router newly admits has a check or a refusal by name, and only "
-        "these three have checks (the partner rows, the takeover's labelled twins and the "
-        "registration's worlds). It marks the off-list pairs the declarations admit and stands "
-        "behind their refusals of the rest",
-        marks=_off_list(True, ROUTER, (ROUTER, *routing_operator.PARTNERS)),
-        behind=_off_list(False, ROUTER, (ROUTER, *routing_operator.PARTNERS)),
+        "precedent): each pair the router newly admits has a check or a refusal by name. The "
+        "three partners' checks are the partner rows, the takeover's labelled twins and the "
+        "registration's worlds; the six events-only partners' are the wash's takeover pairs, wash "
+        "against router at one revision, bit for bit (D437, the lead's ruling 1; validation/"
+        "liquid_routing/retirement.py). It marks the off-list pairs the declarations admit and "
+        "stands behind their refusals of the rest",
+        marks=_off_list(
+            True, ROUTER, (ROUTER, *routing_operator.PARTNERS, *routing_operator.EVENT_PARTNERS)
+        ),
+        behind=_off_list(
+            False, ROUTER, (ROUTER, *routing_operator.PARTNERS, *routing_operator.EVENT_PARTNERS)
+        ),
     ),
     dict(
         rule="no declared path moves a routed node's neutral species across its surface: the "

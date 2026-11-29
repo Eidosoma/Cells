@@ -190,6 +190,11 @@ ADMITTED = (
     LABELS_LAW,
     SITES_LAW,
     WASH_LAW,
+    # The wash's retirement (D437; the plan's §3.3): the router in the wash's place, beside its
+    # events only, its own check refusing a compartment's node among its nodes
+    # (liquid_routing.refuse_compartment_nodes, the wash's narrowing taken over), with FR-49's B,
+    # C1 and C2 re-declared on the router, bit for bit against the wash, as its check.
+    "cells.operator.liquid_routing@1",
 )
 # Membrane state's fields that its writers write (membrane_state.ACCEPTS_WRITES): the wall's door
 # admits a writer of any of them only if it is one of the admitted writers (check_definition).

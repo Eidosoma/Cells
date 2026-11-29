@@ -122,6 +122,20 @@ PARTNERS = (
     "cells.operator.site_occupancy@1",
     "cells.operator.local_species_reactions@1",
 )
+# The wash's retirement (D437, the lead's ruling 1; D327): the laws the wash composed with, which
+# the takeover map carries, admitted beside the router's events only and refused by name beside a
+# flow (EVENTS_ONLY). Each is enabled by its takeover pair, wash against router at one revision, bit
+# for bit (validation/liquid_routing/retirement.py). The same rule holds the router's events-only
+# admissions elsewhere: beside site sets (site_occupancy.SET_PARTNERS), and beside the label owner
+# with a writer admitted by species (species_labels.BY_SPECIES).
+EVENT_PARTNERS = (
+    "cells.operator.cell_owned_compartments@1",
+    "cells.operator.templated_polymerisation@1",
+    "cells.operator.scheduled_species_turnover@1",
+    "cells.operator.scheduled_species_exchange@1",
+    "cells.operator.scheduled_cell_replacement@1",
+    "cells.operator.scheduled_bath_composition@1",
+)
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"
 EVENTS_KEY = "liquid_routing_events"
@@ -175,6 +189,8 @@ FLOW_WRITER = "a writer beside a flow"
 WASH = "the wash beside the router"
 OPTION = "an option not admitted beside the router"
 PARTNER = "an operator not admitted beside the router"
+EVENTS_ONLY = "an operator admitted beside the router's events only"
+COMPARTMENT_NODE = "a compartment's node among the routed nodes"
 CLOCK = "a clock step other than dt"
 SCHEDULE = "a schedule the router cannot read"
 DOMAIN_REFUSALS = (THROUGHPUT, FACED_FLOW, EVENT_DOMAIN, PROPAGATOR)
@@ -194,6 +210,8 @@ REFUSALS = (
     WASH,
     OPTION,
     PARTNER,
+    EVENTS_ONLY,
+    COMPARTMENT_NODE,
     CLOCK,
     SCHEDULE,
 )
@@ -966,13 +984,17 @@ def check_definition(spec, declaration, program):
             raise refusal(
                 WASH, f"node {node} is both routed and washed; the router takes the wash's place"
             )
+    admitted_laws = (*PARTNERS, *EVENT_PARTNERS)
     for op, _, _ in entries:
-        if op.LAW_ID != LAW_ID and op.LAW_ID not in PARTNERS:
+        if op.LAW_ID != LAW_ID and op.LAW_ID not in admitted_laws:
             raise refusal(
                 PARTNER,
                 f"{op.LAW_ID} is refused beside {LAW_ID} in version 1, which admits "
-                f"{', '.join(PARTNERS)} until a world qualifies another pair (D327)",
+                f"{', '.join(admitted_laws)} until a world qualifies another pair (D327)",
             )
+    refuse_compartment_nodes(spec, declaration)
+    if program.flows:
+        check_events_only(spec, entries)
     admitted = check_faces(spec, declaration, program)
     found = [
         path
@@ -991,6 +1013,53 @@ def check_definition(spec, declaration, program):
     check_inlet_traces(spec, program)
     if program.flows:
         species_registry.check_row_writers(spec, f"{LAW_ID}: {FLOW_WRITER}")
+
+
+def refuse_compartment_nodes(spec, declaration):
+    """FR-49's narrowing, taken over from the wash (the plan's §3.3; D437): no routed node is a
+    compartment's (compartments.compartment_nodes). A cell-owned compartment lies behind its owner's
+    membrane, out of the liquid's reach, so routing it is no physical operation; routing any other
+    finite node beside a compartment is admitted."""
+    from cells.operators import compartments
+
+    nodes = compartments.compartment_nodes(spec)
+    for node in declaration.nodes:
+        if node in nodes:
+            c = nodes[node]
+            raise refusal(
+                COMPARTMENT_NODE,
+                f"{node!r} is compartment {c.id!r} of {c.owner!r} ({compartments.LAW_ID}), which "
+                "lies behind its owner's membrane, out of the liquid's reach; the router names "
+                "only finite nodes the liquid reaches (FR-49's ruling 5, as the wash's narrowing "
+                "was)",
+            )
+
+
+def check_events_only(spec, entries):
+    """Beside a flow, what is admitted beside the router's events only (EVENT_PARTNERS; site sets;
+    the label owner with a writer admitted by species) is refused by name: the wash's takeover
+    qualifies each beside portion events, and none is measured beside a flow (D437, D327)."""
+    from cells.operators import site_occupancy, species_labels
+
+    for op, other, _ in entries:
+        if op.LAW_ID in EVENT_PARTNERS:
+            raise refusal(
+                EVENTS_ONLY,
+                f"{op.LAW_ID} is admitted beside {LAW_ID}'s events only (the wash's takeover, "
+                "D437), and this definition declares a flow",
+            )
+        if op.LAW_ID == site_occupancy.LAW_ID and getattr(other, "site_sets", ()):
+            raise refusal(
+                EVENTS_ONLY,
+                f"site sets ({site_occupancy.LAW_ID}) are admitted beside {LAW_ID}'s events only "
+                "(the wash's takeover, D437), and this definition declares a flow",
+            )
+    if species_labels.by_species_writers(spec) and any(op.LABEL_OWNER for op, _, _ in entries):
+        raise refusal(
+            EVENTS_ONLY,
+            f"the label owner beside a writer admitted by species is admitted beside {LAW_ID}'s "
+            "events only (the wash's takeover, D437), and this definition declares a flow",
+        )
 
 
 def written_rows(spec, declaration, program):

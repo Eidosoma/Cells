@@ -283,11 +283,13 @@ BY_SPECIES = MappingProxyType(
                     "FR-44 step 3",
                     (
                         "cells.operator.scheduled_compartment_wash@1",
+                        "cells.operator.liquid_routing@1",  # The wash's place (D437), events only.
                         "cells.operator.local_species_reactions@1",
                         "cells.operator.scheduled_species_turnover@1",
                         "cells.operator.scheduled_species_exchange@1",
                     ),
-                    "tests/unit/test_neutral_labels_sites.py, D425",
+                    "tests/unit/test_neutral_labels_sites.py, D425; the router's takeover pair "
+                    "(D437)",
                 ),
                 QualifiedSet(
                     "FR-49's C4",
@@ -296,8 +298,10 @@ BY_SPECIES = MappingProxyType(
                         EXPRESSION_LAW,
                         "cells.operator.scheduled_species_turnover@1",
                         "cells.operator.scheduled_compartment_wash@1",
+                        "cells.operator.liquid_routing@1",  # The wash's place (D437), events only.
                     ),
-                    "fr49-compartment-compositions-v1, amendment 2",
+                    "fr49-compartment-compositions-v1, amendment 2; the router's takeover pair "
+                    "(D437)",
                     anchor=COMPARTMENTS_LAW,
                     channels=False,  # C4's world declares none (the lead's ruling, D327).
                 ),

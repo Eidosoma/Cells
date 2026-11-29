@@ -418,6 +418,19 @@ def with_sites(raw, node="A"):
     return sfx.with_site_occupancy(raw, [population], ligands=[sfx.ligand()])
 
 
+def routed_compartment_node():
+    """FR-49's World B as the router's portion events (takeover.router_side), with its compartment's
+    node added to the router's nodes: refused, as the wash's narrowing refused washing it (D437)."""
+    from validation.fr49 import worlds_bc
+    from validation.liquid_routing import takeover
+
+    raw = takeover.router_side(worlds_bc.world_b())
+    block = next(b for b in raw["model"]["operators"] if b["law"] == lr.LAW_ID)
+    compartments = next(b for b in raw["model"]["operators"] if "compartments" in b)
+    block["nodes"].append(compartments["compartments"][0]["node"])
+    return raw
+
+
 FACE = (("face_AB", "A", "B", 1e-10, 1e-5),)
 DRAIN = dict(sinks=("drain",), links=(("I", "A"), ("A", "drain")))
 SPARSE = "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
@@ -439,7 +452,18 @@ REFUSALS = {
     lr.FLOW_WRITER: lambda: routed(
         with_reaction(base()), flows={("I", "A"): 0.6, ("A", "B"): 0.6, ("B", "K"): 0.6}
     ),
-    lr.PARTNER: lambda: fx.with_turnover(
+    lr.PARTNER: lambda: edited(
+        routed(base()),
+        lambda r: (
+            r["model"]["operators"].append(
+                dict(law="cells.operator.electrode_current_injection@1", electrodes=[])
+            ),
+            r["experiment"].update(injection_controls=[]),
+        ),
+    ),
+    lr.COMPARTMENT_NODE: lambda: routed_compartment_node(),
+    # The wash's takeover (D437): turnover is admitted beside the router's events only.
+    lr.EVENTS_ONLY: lambda: fx.with_turnover(
         flow_chain(), [("cleared", "A", "clearance")], [("cleared", None, [(0.0, 1e-3)])]
     ),
     lr.WASH: lambda: wfx.with_wash(routed(base()), ["A"], [(1.0, "A", 0.5, {S: 1e-9})]),
