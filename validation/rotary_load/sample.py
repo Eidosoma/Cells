@@ -9,8 +9,10 @@ in a process of its own and the exporter (exporter.py):
 - the restart (arm 4's support run, its two legs in two processes, X2 on);
 - a plant with its `host_patch` (P6, a drag declared per Hz taken as per rad/s, on the per-Hz rung);
 - a stopped run (P1, the population's work not booked: the rotor's energy ledger stops it, kind `check`);
-- a refused run of each other kind: `domain` (a load share of 1.5, refused at the parse by its range), `definition`
-  (a drag declared per "rpm", a convention the engine does not hold) and `harness` (the driver's time limit);
+- a refused run of each other kind, each of the world `inv-La-h` as registered: `domain` (a load share of 1.5,
+  refused at the parse by its range), `definition` (a drag declared per "rpm", a convention the engine does not hold),
+  each change made to the declaration submitted alone (the driver's `submitted` edits), so that the entry echoes the
+  world's block and its `definition` holds the change (TABLE §4), and `harness` (the driver's time limit);
 - the retry folder: an arm 4 run at its retry step and an arm 6 run at its retry seed, in `table-retry/`.
 
 **The sample** stands in validation/rotary_load/format_sample/: `table/` (`table_arm3.json` to `table_arm6.json`,
@@ -45,6 +47,8 @@ RESTART = "inv-Fa h=0.0234375 restart"
 PLANT = "inv-P6 inv-H h=0.09375"
 STOPPED = "inv-P1 inv-La-0 h=0.005859375"
 INTEGER, REAL = 7, 0.5
+DOMAIN = [["model", "transporters", "populations", 0, "parameters", "load_share"], 1.5]
+DEFINITION = [["model", "transporters", "rotors", 0, "drag", "per"], "rpm"]  # Each [path, value]: driver.declaration.
 
 
 def sample_jobs(invented):
@@ -52,12 +56,8 @@ def sample_jobs(invented):
     base = {job["run"]: job for job in jobs_of(invented)}
     table = [base[name] for name in (*COMPLETED, RESTART, PLANT, STOPPED)]
     source = base["inv-La-h h=0.09375"]
-    domain = copy.deepcopy(source)
-    domain["block"]["population"]["load_share"] = 1.5
-    domain.update(run="inv-La-h h=0.09375 domain", world="inv-La-h domain")
-    definition = copy.deepcopy(source)
-    definition["block"]["rotor"]["drag"]["per"] = "rpm"
-    definition.update(run="inv-La-h h=0.09375 definition", world="inv-La-h definition")
+    domain = dict(copy.deepcopy(source), run="inv-La-h h=0.09375 domain", submitted=[DOMAIN])
+    definition = dict(copy.deepcopy(source), run="inv-La-h h=0.09375 definition", submitted=[DEFINITION])
     harness = dict(copy.deepcopy(source), run="inv-La-h h=0.09375 harness", time_limit_step=2)
     table += [domain, definition, harness]
     retry_step = invented["retry"]["arm4_step_s"]
@@ -67,7 +67,6 @@ def sample_jobs(invented):
     ga.update(run="inv-Ga retry", seed=invented["retry"]["arm6_seeds"]["inv-Ga"])
     retry = [fa, ga]
     worlds = dict(invented["worlds"])
-    worlds["inv-La-h domain"], worlds["inv-La-h definition"] = domain["block"], definition["block"]
     runs = [dict(name=j["run"], arm=j["arm"], world=j["world"], step=None if j["step_s"] is None else {"s": j["step_s"]},
                  role=j["role"], variant=j["variant"], plant=j["plant"], energy_check=j["energy_check"],
                  seed=j["seed"], expects=None) for j in (*table, *retry)]  # fmt: skip

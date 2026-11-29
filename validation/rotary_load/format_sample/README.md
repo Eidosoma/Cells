@@ -674,6 +674,8 @@ A record is the driver's (`kind`, `run`, `arm`, `job`, `entry`, `extra`); its `e
 | `job.run` | string |
 | `job.seed` | integer, null |
 | `job.step_s` | null, real |
+| `job.submitted[][]` | real, string |
+| `job.submitted[][][]` | integer, string |
 | `job.time_limit_step` | integer |
 | `job.variant` | null, string |
 | `job.world` | string |

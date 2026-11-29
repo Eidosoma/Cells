@@ -6,9 +6,14 @@ The record holds the run's table entry, every key of TABLE §3 but `record` and 
 ledgers and messages; the driver forms nothing that needs a second run (TABLE §1).
 
 **A run of arms 3 to 5.** The world is `worlds.definition` of the job's block at its step, X2 declared where the
-job's `energy_check` is. It is parsed and bound, then stepped in windows of one step with full recording and host row
-checks (`iter_windows(spec, WindowPolicy(1, "full"))`), so that a refused or stopped run keeps every row before the
-one that failed, and that row's time is exact.
+job's `energy_check` is, and the job's `submitted` edits, where it has any, made to that declaration alone
+(`declaration`: the format sample's refusals, TABLE §7). It is parsed and bound, then stepped in windows of one step
+with full recording and host row checks (`iter_windows(spec, WindowPolicy(1, "full"))`), so that a refused or stopped
+run keeps every row before the one that failed, and that row's time is exact.
+- **The echo** (TABLE §4): read back from the parsed definition, projected onto the block's keys; a plant whose
+  patch declares a change there (P3's slip) gives it by its module's `echoed`. A run refused before any step echoes
+  its world's block as registered, with its step_s (`worlds.expected_echo`), whatever it submitted: the declaration
+  submitted is its `definition`.
 - **Rows:** t = 0 and every registered output the step divides (`worlds.output_times`).
 - **Series** (READOUTS.md §1), each from the engine's own field of the row's saved state, or its readout at the row:
   `theta` rotor_angle_rad, `drag_heat` rotor_dissipated_energy_pJ, `external_work` rotor_external_work_pJ,
@@ -22,8 +27,9 @@ one that failed, and that row's time is exact.
 - **A restart** (variant "restart at <t> s"): the first leg runs to t and writes its checkpoint, X2's record with it
   (cells.records.io.write_snapshot); a second process (`resume`) loads it (load_snapshot) and runs to the end. The
   entry is the second leg's: its rows from t on, t's row first (reading 2's P16), and `restart`.
-- **A plant:** its patch, validation/rotary_load/plants/<id>.py, is applied in the run's own process (each leg's)
-  before the world is built, and named in `host_patch` with its sha256.
+- **A plant:** its patch, validation/rotary_load/plants/<id>.py, whose ID and CHANGE are the job's plant and
+  variant, is applied in the run's own process (each leg's) before the world is built, and named in `host_patch`
+  with its sha256.
 
 **A run of arm 6,** the register: `worlds.register_definition` for each of the block's lanes, each parsed, and run
 as lanes of one program (cells.models.assembly_lineages_v2.runner.run_lanes). `t` is [end_s], `series` is {}, and
@@ -160,7 +166,9 @@ def strings_note():
 
 def first_run_rule(job):
     """Refuse, before any step, a job of a registered world (by value) that is not the registered run at the
-    registration tag's code (the module docstring)."""
+    registration tag's code (the module docstring), and a registered job that would submit an edited declaration."""
+    if job.get("registered") and job.get("submitted"):
+        raise Refused("refused: a registered run submits its world's declaration as built, with no edit")
     world = worlds.registered(job["block"])
     if world is None:
         return
@@ -213,8 +221,27 @@ def execution_of(raw):
     return dict(energy_check=check, material_tolerance_fmol=float(tolerances.pop()))
 
 
+def declaration(job):
+    """The declaration a job submits: its world's definition at its step (worlds.definition), with each of the job's
+    `submitted` edits, [path, value], made to the declaration alone. The block stays the world's as registered, so a
+    run the edit refuses at parse echoes that block, and its `definition` holds the edit (TABLE §4)."""
+    definition = worlds.definition(job["block"], job["step_s"], energy_check=job.get("energy_check"))
+    for path, value in job.get("submitted") or ():
+        *parents, last = path
+        node = definition
+        try:
+            for key in parents:
+                node = node[key]
+            node[last]  # noqa: B018 - an edit replaces a value the declaration holds.
+        except (KeyError, IndexError, TypeError):
+            raise worlds.WorldError(f"the submitted edit {path!r} names no value of the declaration") from None
+        node[last] = copy.deepcopy(value)
+    return definition
+
+
 def _entry(job):
-    """The entry's keys that come from the job alone; the rest are filled as the run goes."""
+    """The entry's keys that come from the job alone; the rest are filled as the run goes. `inputs` starts as the
+    echo of a run refused before any step: the world's block as registered, with step_s (TABLE §4)."""
     return dict(
         status="completed",
         world=job["world"],
@@ -244,6 +271,8 @@ def _plant(job):
     if plant is None:
         return None
     module = importlib.import_module(f"validation.rotary_load.plants.{plant.lower()}")
+    if (module.ID, module.CHANGE) != (plant, job.get("variant")):
+        raise RuntimeError(f"the patch {module.__name__} is {module.ID!r}, {module.CHANGE!r}, not the job's plant and variant")
     module.apply()
     return module
 
@@ -403,7 +432,7 @@ def run(job, out, *, leg=None):
     if plant is not None:
         entry["host_patch"] = host_patch(plant, job)
     try:
-        definition = worlds.definition(job["block"], job["step_s"], energy_check=job.get("energy_check"))
+        definition = declaration(job)
     except worlds.WorldError as error:  # The tooling's: no engine refusal.
         return _refused(record, "harness", str(error), dict(name="the worlds' builder"), started, out)
     entry["definition"] = definition
@@ -418,6 +447,8 @@ def run(job, out, *, leg=None):
         return _refused(record, kind, str(error), details, started, out)
     entry["definition"] = spec.to_dict()
     entry["inputs"] = worlds.echo(entry["definition"], job["block"])
+    if plant is not None and hasattr(plant, "echoed"):  # The plant's declared change of the echo alone (TABLE §4).
+        entry["inputs"] = plant.echoed(entry["inputs"], entry["definition"])
     entry["ids"] = ids_of(spec)
     entry["execution"] = execution_of(spec)
     reader = Reader(spec, model, p, job["block"])
@@ -535,6 +566,8 @@ def run_register(job, out, started):
     block = job["block"]
     count = block["register"]["lanes"]
     try:
+        if job.get("submitted"):
+            raise worlds.WorldError("the register's lanes take no submitted edit")
         definitions = [worlds.register_definition(block, lane, job["seed"]) for lane in range(count)]
     except worlds.WorldError as error:
         return _refused(record, "harness", str(error), dict(name="the worlds' builder"), started, out)
@@ -612,8 +645,7 @@ def parse(job, out):
             spec = parse_spec(definition)
             record["inputs"] = worlds.register_echo(spec.to_dict(), job["block"], lanes=job["block"]["register"]["lanes"])
         else:
-            definition = worlds.definition(job["block"], job["step_s"], energy_check=job.get("energy_check"))
-            spec = parse_spec(definition)
+            spec = parse_spec(declaration(job))
             get_model(spec.model).initial_values(spec)
             record["inputs"] = worlds.echo(spec.to_dict(), job["block"])
         record["ids"] = ids_of(spec)
@@ -622,6 +654,7 @@ def parse(job, out):
         kind, details = classify(error)
         record["status"] = "refused"
         record["refusal"] = dict(kind=kind, message=str(error), name=details.get("name"))
+        record["inputs"] = worlds.expected_echo(job["block"], job["step_s"])  # TABLE §4's, as the run's entry.
     return _write(record, out)
 
 
