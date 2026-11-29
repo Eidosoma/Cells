@@ -114,7 +114,9 @@ X_q its amount at place q and s_X,q = X_q / n_f,q its share:
 
 - **A release takes its chain's own source label,** into either fate row: the chain's derived schedule, or
   a hand-written one declared on its durable row, whose labels the short-lived row shares (the builder's
-  R02). The species' label in force applies only to re-synthesis and to supplied rows.
+  R02). The species' label in force applies only to re-synthesis and to supplied rows. Every registered
+  chain has a schedule (each is a derived producer, and `Pa1`'s `tx_a` has its hand-written one), so the
+  engine's fallback for a chain with none, the row's label in force, does not arise here.
 - A release joins the label in force **at the start of its step:** a window [t1, t2) holds the releases
   of every step that starts in it. Every window bound is on every rung's step grid, so the exact law
   switches at t1 and t2.

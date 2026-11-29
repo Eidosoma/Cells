@@ -179,7 +179,9 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
   judge's sum's roundings and by the engine's whole declared domain, so that no state the engine accepts
   fails it.
 - **Reported beside the verdict, not judged:** each residual against the derivation's expected bound,
-  (N_ℓ/2 + N_ℓ + 1) ε n, from the share update's arithmetic (§7's note keeps N_ℓ/2 as that expectation).
+  ((N_ℓ + 1)/2 + N_ℓ + 1) ε n, 18 ε n in A and 7.5 ε n in C and D, from the share update's arithmetic:
+  (N_ℓ + 1) u per update with the reciprocal (§7's note keeps (N_ℓ + 1)/2 as that expectation; the lead's
+  ruling on N02). A residual between this and the judged bound is reported, and fails nothing.
 
 ### 3.5 E1 to E4, the engine-only equalities
 
@@ -389,6 +391,11 @@ unscorable: its patch did more than its registered change.
   never caught: it is caught only where its honest entry passes at that same τ_h. **This makes a catch
   harder** than the retry's τ would (the audit's F05): a plant is scored at its own step's band.
 - **A plant whose honest run is refused** is unscorable.
+- **A plant with no scorable entry is unscorable** (the lead's ruling on N01): where none of its named
+  readouts has an entry at which its honest run passes at h, R01 leaves it no entry that can catch it. It
+  is then neither caught nor "not caught", and its control is at best inconclusive: the cause is the honest
+  first triple's inconclusive estimate, not the plant. **This softens a fail:** such a plant no longer
+  fails its control as "not caught".
 - **A plant run that the engine refuses,** by its books, its checks or its domain, is **unscorable:**
   neither caught nor "not caught", and FR-38 v3 is then at best inconclusive. It never counts as caught by
   the refusal (the third lesson the lead carried over; D414). The plant smoke (§9) exists to prevent it.
@@ -432,8 +439,8 @@ symbols, because it is written before the code.
 **The filed values** are in `spec/ENGINE-CONSTANTS-2026-11-29.json`, from the builder's derivation of 29
 November on main 95e1f4c2 (B11): κ_A 4, κ_L 5, κ_M 128 (`SHARE_ULPS`, the code's declared domain; the
 lead's ruling on F07), κ_I 8, FLOOR 10⁻²² fmol (`FLOOR_FMOL`), κ_R 7, and p = 3 for the one-way counters.
-Each lies within its ceiling. The note keeps the share update's arithmetic, N_ℓ/2, as κ_M's expected value
-for §3.6's report. The non-builder reviewer confirms them against `src/` before the judge's tag,
+Each lies within its ceiling. The note keeps the share update's arithmetic, (N_ℓ + 1)/2, as κ_M's expected
+value for §3.4's report. The non-builder reviewer confirms them against `src/` before the judge's tag,
 `SHARE_ULPS` = 128 among them; a value that review changes is a new dated note.
 
 **The ceilings' reasons,** fixed now from the laws' structure, not from the code:
@@ -450,6 +457,9 @@ for §3.6's report. The non-builder reviewer confirms them against `src/` before
   F07): κ_M is the domain the engine declares and checks, never a tighter value. The author files them in a
   dated note, `spec/ENGINE-CONSTANTS-<date>.json`, with the derivation, before the judge's tag. The
   non-builder reviewer confirms them against `src/`, and the checker against the registered snapshot.
+- **The derivation reads the registered inputs' declared rates** (each readout's half-step move g at h),
+  besides the code, and never steps a world (the lead's ruling on N03). A changed input forces a
+  re-derivation, filed as a new dated note.
 - **The filed value is the derivation's,** never raised toward a ceiling. A value above its ceiling stops
   the registration until a dated amendment re-derives the band, before the tag.
 - **Every plant margin is formed at the ceilings,** so no margin rests on the filed values.
@@ -480,7 +490,8 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
    known-rate form; a zero cohort (increments all 0) is +0.0 by rule; the coarse grid keeps every even-index
    output; a readout at ts = t_e reads the state before the removal; an entry at its τ passes and at 1.01 τ
    fails; a window with no output to drop is refused for insufficient resolution.
-8. **C4:** each identity with a residual at twice its bound fails, at half passes.
+8. **C4:** each identity with a residual at twice its bound fails, at half passes; the export's parts
+   identity, which counts in no verdict (R09), is recorded at twice its bound and fails nothing.
 9. **E1 to E4:** one unit in the last place in a named physical series fails; a twin's `checks` one unit
    off fails E1, and a resumed run's fails E2; an E3 or E4 `checks` difference, and a difference in a
    recorded-only key, are flagged and fail nothing; an E3 label at ρ_R passes and at 2 ρ_R fails.
@@ -498,11 +509,17 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
 13. **The audit's second round:** C0 refuses an entry whose `events` hold a second event, a moved time or
     none in family A, or any event elsewhere; a series value written as a JSON integer is a format fault,
     and −0.0 written `-0.0` reads back as −0.0; a reference whose `inputs_sha256` departs is refused; each
-    role's designed echo difference passes (a twin with `labels` null and no `windows`, `D` without `deg_R_s`, `D rate0` with
-    it, the restart's part 1 ending at 9600 s, `Pa1`'s and `Pd1`'s changes), and the same difference
+    role's designed echo difference passes (a twin with `labels` null and no `windows`, `D` without
+    `deg_R_s`, `D rate0` with it, the restart's part 1 ending at 9600 s, `Pa1`'s and `Pd1`'s changes), and
+    the same difference
     elsewhere is refused; a real-typed echo key holding a JSON integer passes; `D rate0`'s shared series
     are scored against the reference's `D` by name and its route's two against its own; a table refused
     for its `SHA256SUMS` keeps its entries judged and caps the verdict.
+14. **The audit's third round:** a membership residual between the reported and the judged bounds is
+    reported and fails nothing; a label series written at a held bath is recorded only (R05); an
+    unregistered run name caps its family at "at best inconclusive" (R08); and a plant whose every named
+    readout is honest-inconclusive at h is unscorable, its control at best inconclusive, never "not caught"
+    (N01).
 
 ## 9. The first-run rule, the smokes and the rehearsal
 
@@ -514,10 +531,13 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
   V_o / V_c, τ k_f, |a| of a weak coupling, (t2 − t1) k_f, t_e k_f and k_I c_T M_pol τ.
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds of each family's shape at
   every registered step (2, 1, 0.5 and 0.25 s), each at its family's registered horizon, with X2 on at the
-  cap and the family's execution keys, so that no step, stage or X2 admission is refused at registration. A refusal found is changed by a dated commit before the tag.
+  cap and the family's execution keys, so that no step, stage or X2 admission is refused at registration.
+  A refusal found is changed by a dated commit before the tag. **Stricter** than the builder's first smoke,
+  which ran at shorter horizons (B13).
 - **The plant smoke.** Before the registration tag, every plant run (world data and patch), `Pa5`'s part 1
-  among them, on an invented world of its family's shape, with no energy check. It must complete, refused by nothing, and its named
-  check must see a difference beyond the invented honest tolerance (for C1 and E2 catches, any difference).
+  among them, on an invented world of its family's shape, with no energy check. It must complete, refused by
+  nothing, and its named check must see a difference beyond the invented honest tolerance (for C1 and E2
+  catches, any difference).
   A plant that fails its smoke is enlarged or replaced by a dated amendment before the tag.
 - **The rehearsal.** The builder runs the references' invented worlds through the exporter, and the judge
   scores the tables end to end against the invented references: every class, honest and planted. An honest

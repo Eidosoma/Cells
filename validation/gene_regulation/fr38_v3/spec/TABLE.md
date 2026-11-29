@@ -105,7 +105,7 @@ every designed difference between a run's echo and its family's block:
 | `A`, `C`, `D` | The family block's echoed keys as they stand; `D` has no `deg_R_s` |
 | `D rate0` | `D`'s, with `zero_rate_route.deg_R_s` under `degradations` |
 | `A reordered` | `A`'s: the echo is keyed by ID, so the order of declaration does not appear |
-| A twin | Its judged run's, with `labels` null and no `windows`: an unlabelled definition holds no label owner, and the windows live only inside its producer entries. Each release's `label_at` stays `"release"`, since the twin keeps its release's label field (the builder's R03; the lead's ruling on R03) |
+| A twin | Its judged run's, with `labels` null and no `windows`: an unlabelled definition holds no label owner, and the windows live only inside its producer entries. The twin's exporter keeps each release's `label_at` as `"release"`, since the twin's definition keeps its release's label field (the builder's R03; the lead's ruling on R03) |
 | `A restart` part 1, part 2 | `A`'s, with `grid.horizon_s` 9600.0 in part 1; part 2's is `A`'s, from its checkpoint |
 | A plant | Its honest run's (`judged_as`), with its registered change of `inputs.json` and nothing else. `Pa1`: `labels.producers` `{"tx_b": ["w1", "w2"]}`, `labels.declared` the eight labels of its change, and `labels.schedules` `{"tx_a": <its schedule>}`, the source entry on R. `Pd1`: `degradations.deg_R_s.k_per_s.value` 2⁻⁴⁰. `Pa5`'s parts: `A restart`'s parts'. A patch plant's echo equals its honest run's: its change is in `host_patch` |
 
