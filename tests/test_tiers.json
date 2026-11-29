@@ -423,7 +423,9 @@
   "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/measure/measured-twin-only.json",
   "/mnt/workspaces/Cells/fr44-admission-build-20261127/round/measure/measured-labels-only.json",
   "/mnt/workspaces/Cells/fr49-pairing-build-20261127/d148/measure/measured.json",
-  "/mnt/workspaces/Cells/fr49-c4-d148-20261128/d148/measure/measured.json"
+  "/mnt/workspaces/Cells/fr49-c4-d148-20261128/d148/measure/measured.json",
+  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/measure/run/measured.json",
+  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3624,6 +3626,22 @@
    "root": "/mnt/workspaces/Cells/fr49-c4-d148-20261128/snapshots/head-3fa360da",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-28T15:19:33+00:00"
+  },
+  {
+   "git_revision": "f2a7b79695c6b5aea60c3057244bffd85f540a0d",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/snap-head-f2a7b796",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T00:49:57+00:00"
+  },
+  {
+   "git_revision": "769682a71f8c9148ea87eb19e4c2ae0ca22edb40",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/snap-head-769682a7",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T00:53:10+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4016,10 +4034,10 @@
    },
    {
     "file": "tests/unit/test_cell_owned_compartments.py",
-    "seconds": 10.99,
+    "seconds": 12.0,
     "exit_code": 0,
     "counts": {
-     "passed": 242
+     "passed": 244
     }
    },
    {
@@ -5120,6 +5138,14 @@
     }
    },
    {
+    "file": "tests/unit/test_liquid_routing.py",
+    "seconds": 5.38,
+    "exit_code": 0,
+    "counts": {
+     "passed": 57
+    }
+   },
+   {
     "file": "tests/unit/test_long_duration_harness.py",
     "seconds": 0.97,
     "exit_code": 0,
@@ -5938,7 +5964,7 @@
    },
    {
     "file": "tests/unit/test_species_registry_movers.py",
-    "seconds": 2.32,
+    "seconds": 2.52,
     "exit_code": 0,
     "counts": {
      "passed": 16
@@ -6783,10 +6809,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 35.09,
+    "seconds": 37.28,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 11
     }
    },
    {
@@ -6926,6 +6952,46 @@
     }
    },
    {
+    "file": "tests/unit/test_liquid_routing_labelled_wash.py",
+    "seconds": 44.21,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_labels.py",
+    "seconds": 48.68,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_resume.py",
+    "seconds": 65.63,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_runs.py",
+    "seconds": 54.76,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_twins.py",
+    "seconds": 64.03,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
     "file": "tests/unit/test_mechanical_equilibrium.py",
     "seconds": 47.57,
     "exit_code": 0,
@@ -6999,10 +7065,10 @@
    },
    {
     "file": "tests/unit/test_neutral_arrival_labels.py",
-    "seconds": 58.53,
+    "seconds": 66.55,
     "exit_code": 0,
     "counts": {
-     "passed": 102
+     "passed": 103
     }
    },
    {
