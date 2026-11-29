@@ -316,8 +316,8 @@ def test_the_exact_charged_booking_refuses_what_lies_outside_its_scope(edit, mes
 
 def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family():
     """The lead's ruling L3 (D430): the composite refuses every operator beside the booking, and the
-    water family, whose fixed fields drop the recorded excess, refuses the booking itself; the
-    composite with no operator is admitted."""
+    water family, whose fixed fields drop the recorded excess, refuses the booking itself. The
+    composite with no operator is admitted, and two of its host steps pass its host checks."""
     from cells.definitions import pump_composite_spec as cs
 
     family = water_fixtures.with_water(water_fixtures.heredity_cell("D", end_time=0.01))
@@ -327,8 +327,23 @@ def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family()
     composite = cs.frozen_definition(family)
     with pytest.raises(ConfigError, match="is refused beside cells.heat.exact_free_energy_heat@1"):
         parse_spec(composite)
-    alone = cs.frozen_definition(charged_world())
-    assert parse_spec(alone).model.heat_bookings == tuple(sorted(pool_worlds.EXACT_PICKS.items()))
+    alone = parse_spec(cs.frozen_definition(charged_world(steps=2)))
+    assert alone.model.heat_bookings == tuple(sorted(pool_worlds.EXACT_PICKS.items()))
+    from cells.execution.schedule import control_values
+    from validation.empty_pool_transport.d327_probe import host_step
+
+    model = get_model(alone.model)  # D327's check: two host steps, the composite's host checks.
+    state, p = model.initial_values(alone)
+    controls = control_values(alone, [0.0])
+    control = type(controls)(*(v[0] for v in controls))
+    rows = [state]
+    for _ in range(2):
+        state, valid = host_step(model, state, alone.execution.dt, control, p)
+        assert bool(valid)
+        rows.append(state)
+    history = model.STATE_TYPE(*(np.stack(v) for v in zip(*rows, strict=True)))
+    model.check_values(history, alone, steps=np.arange(3))
+    assert not np.any(np.asarray(history.exact_heat_excess_pJ))
 
 
 def test_the_exact_charged_booking_refuses_x2_the_projective_mode_and_the_batch_paths():
