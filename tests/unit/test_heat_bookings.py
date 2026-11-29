@@ -346,18 +346,18 @@ def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family()
     assert not np.any(np.asarray(history.exact_heat_excess_pJ))
 
 
-def test_the_exact_charged_booking_refuses_x2_the_projective_mode_and_the_batch_paths():
-    """D327: X2 at the binding, until the lead rules how it treats a step with a recorded excess
-    (X2 is attached after the definition's checks, as for FR-64's shift); the projective mode at
-    its parse; a batch, vector windows included, at its parse."""
+def test_the_exact_charged_booking_binds_x2_and_refuses_the_projective_mode_and_batch_paths():
+    """D327: X2 binds beside the booking, which holds a step whose recorded excess grows (the lead's
+    ruling (a); its rows are in test_step_doubled_energy_windows.py); the projective mode is
+    refused at its parse; a batch, vector windows included, at its parse."""
     from cells.execution import batch
     from validation.empty_pool_transport import d327_probe
 
     raw = charged_world()
     raw["execution"]["energy_check"] = copy.deepcopy(d327_probe.X2)
     spec = parse_spec(raw)
-    with pytest.raises(ConfigError, match=r"X2, D224\) is refused beside cells.heat.exact_free"):
-        get_model(spec.model).initial_values(spec)
+    state, _ = get_model(spec.model).initial_values(spec)
+    assert hasattr(state, surface_pump_v3.EXACT_EXCESS)
     raw = charged_world()
     raw["execution"]["projective"] = copy.deepcopy(d327_probe.PROJECTIVE)
     with pytest.raises(ConfigError, match="execution.projective refuses cells.heat.exact_free"):

@@ -29,7 +29,10 @@ The landing adds no leaf to such a world, so `compare` runs with no `--new` fiel
 - `pool_default`, `bath_default` and `bath_trapezoid`: FR-59's invented worlds
   (validation/empty_pool_transport/worlds.py) at positive starts, by the tableau and by the
   trapezoid on every class.
-- `junctions_x2`: FR-18's network under X2 (tests/unit/test_step_doubled_energy_windows.py).
+- `junctions_x2`: FR-18's network under X2 at 3e-2 (tests/unit/test_step_doubled_energy_windows.py),
+  X2's own world.
+- `exchange_x2`: the cycle kind's exchange under X2 at 2e-3, as the registered protocols carry it
+  (validation/rotary_load/d148_round.py's builders).
 - `passive_exact`: the passive routes' exact booking (tests/unit/test_passive_routes_kind.py).
 - `water_composite`: the water operator under the composite
   (validation/tissue/pump_water_fixtures.py).
@@ -37,6 +40,11 @@ The landing adds no leaf to such a world, so `compare` runs with no `--new` fiel
 - `fr64_shifted`: FR-64's shifted pair (validation/fr64/worlds.py).
 - `exchange_trapezoid` and `exchange_records`: the cycle kind by the trapezoid, and with its one-way
   records (validation/rotary_load/d148_round.py's builders).
+
+**X2's records.** The landing's X2 hold (energy_check.excess_mask) is decided on the host, so no
+traced program carries it. `x2` runs each world that selects X2 through the scalar windows at a
+tree, and writes its final record and X2's diagnostics, so that the two revisions' records can be
+compared exactly (`x2-compare`).
 
 A builder that fails is reported by name, never dropped silently.
 
@@ -46,6 +54,8 @@ Usage (PYTHONPATH at the head's checkout or snapshot, JAX_ENABLE_X64=1, JAX_PLAT
 then at each revision's snapshot:
   python -B -m validation.fr43_part3.pair_check trace DEFS OUT
   python -B -m validation.fr43_part3.pair_check compare BASE_OUT HEAD_OUT OUT_JSON
+  python -B -m validation.empty_pool_transport.d148_round x2 DEFS OUT.json
+  python -B -m validation.empty_pool_transport.d148_round x2-compare BASE.json HEAD.json OUT.json
 """
 
 import argparse
@@ -106,6 +116,7 @@ def builders():
         "fr64_shifted": lambda: fr64.pair_world(dt=1e-4, end=8e-4),
         "exchange_trapezoid": kinds["exchange_trapezoid"],
         "exchange_records": kinds["exchange_records"],
+        "exchange_x2": kinds["exchange_x2"],
     }
 
 
@@ -141,11 +152,62 @@ def defs(out):
     return 1 if failed else 0
 
 
+def x2(directory, out_path):
+    """Each world in DIRECTORY that selects X2, run through the scalar windows (one window of all
+    its steps, host checks): {world: its final record (to_dict), its counted q's bytes in hex, X2's
+    diagnostics}, written to OUT_PATH."""
+    import numpy as np
+
+    from cells.definitions.specs import parse_spec
+    from cells.execution import energy_check as energy
+    from cells.execution.windows import WindowPolicy, iter_windows
+
+    out = {}
+    for path in sorted(Path(directory).glob("*.json")):
+        spec = parse_spec(json.loads(path.read_text()))
+        if not energy.selected(spec):
+            continue
+        steps = round(spec.experiment.end_time / spec.execution.dt)
+        windows = list(iter_windows(spec, WindowPolicy(steps, "checkpoints", "host"), None))
+        record = windows[-1].final.energy_check
+        diagnostics = {k: windows[-1].diagnostics[k] for k in energy.DIAGNOSTICS}
+        out[path.stem] = dict(
+            record=record.to_dict(),
+            counted_q=np.asarray(record.counted_q).tobytes().hex(),
+            diagnostics=diagnostics,
+        )
+        print(path.stem, "X2 record written", flush=True)
+    Path(out_path).write_text(json.dumps(out, indent=1, sort_keys=True))
+    return 0
+
+
+def x2_compare(base, head, out_path):
+    """Exact equality of the two revisions' X2 records (x2's files); exit 1 where any differs."""
+    a, b = (json.loads(Path(p).read_text()) for p in (base, head))
+    result = dict(
+        worlds=sorted(a),
+        same={name: a.get(name) == b.get(name) for name in sorted(set(a) | set(b))},
+    )
+    Path(out_path).write_text(json.dumps(result, indent=1))
+    print(json.dumps(result["same"]))
+    return 0 if all(result["same"].values()) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("defs").add_argument("out")
+    run = sub.add_parser("x2")
+    run.add_argument("directory")
+    run.add_argument("out")
+    compare = sub.add_parser("x2-compare")
+    for name in ("base", "head", "out"):
+        compare.add_argument(name)
     args = parser.parse_args(argv)
+    if args.command == "x2":
+        return x2(args.directory, args.out)
+    if args.command == "x2-compare":
+        return x2_compare(args.base, args.head, args.out)
     return defs(args.out)
 
 

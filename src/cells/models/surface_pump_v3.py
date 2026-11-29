@@ -321,16 +321,6 @@ EXACT_N2_REFUSAL = (
     f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs on the plain IMEX "
     "tableaux in version 1, not under N2's implicit conductances (FR-59)"
 )
-# X2 beside the booking (D327): a step whose full step books a reversing mover's trapezoid while
-# its two half steps book exactly is neither counted nor held by X2, whose a = 4/3 d then
-# over-corrects by d/3, four times its allowance whatever the excess (the build's development run
-# 7). So X2 is refused beside the booking until the lead rules how X2 treats a step with a
-# recorded excess. Raised at the binding, as SHIFT_X2_REFUSAL is.
-EXACT_X2_REFUSAL = (
-    "execution.energy_check (X2, D224) is refused beside "
-    f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps until the lead rules how X2 "
-    "treats a step with a recorded excess (FR-59, D327)"
-)
 EXACT_STRUCTURE_REFUSAL = (
     f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs in @3 through its "
     "structure's implementation (registry.get_model), which holds its recorded excess; a path "
@@ -477,8 +467,6 @@ def initial_values(spec, *, structure=None):
     exact = exact_patches(structure)  # FR-59's landing 1.
     if bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ()))) != exact:
         raise ConfigError(EXACT_STRUCTURE_REFUSAL)  # Fail closed, as the records are.
-    if exact and getattr(spec, "energy_check", None) is not None:
-        raise ConfigError(EXACT_X2_REFUSAL)  # D327: until the lead rules (EXACT_X2_REFUSAL).
     with forms_return_paths(spec.model):  # Left before anything else runs.
         state, layout = _todays_initial_values(spec)
     if (

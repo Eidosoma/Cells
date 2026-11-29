@@ -20,6 +20,12 @@ those scalars and the run-level record, in the same code for host and device row
 - held steps: an operator's event step or halves the step's validity refuses (rule 1), and an
   out-of-band counted step (q outside [3.5, 4.6]); a held step carries a = 0 and must meet today's
   bound at its row;
+- a step whose recorded excess grows (FR-59's exact charged booking, exact_heat_excess_pJ: a
+  reversing mover booked its trapezoid) is held as an out-of-band step, never counted, and counts
+  toward the held cap: its full step and its halves differ by a booking choice, not by truncation
+  (the lead's ruling (a) of 29 November 2026). The mask is read on the host from the segment's
+  accepted states (excess_mask), so no rollout program changes; a world without the booking has
+  none, and check_segment's arithmetic is today's;
 - counted steps: not held under rule 1, with |d''| > 1000 eps M; q = d / d'';
 - a = 4/3 (d - d''); C_k = R_k - sum(a) - sum(held d); floor_k = 2.5 eps k M_k;
 - refused at the row: |C_k| > floor_k + sum|a| / 16, a held step above today's bound, or the
@@ -507,10 +513,26 @@ def _fold(start, values):
     return np.cumsum(np.concatenate(([start], values)))[1:]
 
 
-def check_segment(spec, record, first_step, values, events, *, rtol):
+def excess_mask(history):
+    """The steps of a segment whose recorded excess grew (FR-59's exact charged booking), from its
+    accepted states (history: a state of [row, ...] arrays, one row more than steps): where any
+    element of exact_heat_excess_pJ changed between a step's two rows. None where the state carries
+    no recorded excess, which is every world that does not pick the booking: a static switch, so
+    check_segment then runs today's arithmetic."""
+    from cells.models.surface_pump_v3 import EXACT_EXCESS
+
+    if EXACT_EXCESS not in type(history)._fields:
+        return None
+    excess = np.asarray(getattr(history, EXACT_EXCESS))
+    rows = excess.reshape(excess.shape[0], -1)
+    return np.any(rows[1:] != rows[:-1], axis=1)
+
+
+def check_segment(spec, record, first_step, values, events, *, rtol, excess=None):
     """(the record after a segment's accepted steps, their diagnostics), or NumericalError at the
     first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step; events:
-    rule 1's event steps; first_step: the segment's first row's global step index (its start)."""
+    rule 1's event steps; first_step: the segment's first row's global step index (its start);
+    excess: the steps whose recorded excess grew (excess_mask), or None, today's."""
     energy, half, flows, magnitude, halves = (np.asarray(v) for v in values)
     n = energy.size
     if n == 0:
@@ -525,8 +547,12 @@ def check_segment(spec, record, first_step, values, events, *, rtol):
         dh = half - previous
         held1 = ~halves.astype(bool) | events | ~np.isfinite(dh)
         counted = ~held1 & (np.abs(np.where(held1, 0.0, dh)) > COUNT_FACTOR * EPS * magnitude)
+        if excess is not None:  # FR-59: a growing recorded excess is never counted (static).
+            counted = counted & ~excess
         q = np.where(counted, d / np.where(counted, dh, 1.0), np.nan)
         out_band = counted & ~((q >= BAND[0]) & (q <= BAND[1]))
+        if excess is not None:  # Held as out of band, so it counts toward the held cap.
+            out_band = out_band | excess
         hold = held1 | out_band
         a = np.where(hold, 0.0, 4.0 / 3.0 * (d - np.where(held1, 0.0, dh)))
         sum_a = _fold(record.sum_a, a)
