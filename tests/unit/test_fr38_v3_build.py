@@ -15,6 +15,7 @@ derived labels and one replacement. The rows here are hand-set, never stepped.
 """
 
 import copy
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -160,3 +161,34 @@ def test_refusal_kind_domain_by_the_models_check(world):
         == "domain"
     )
     assert readout.failed_step(NumericalError(f"{message} | accepted step 7")) == 7
+
+
+def test_parse_refusal_keeps_the_submitted_declaration(tmp_path, monkeypatch):
+    """Reading 4: an entry refused at parse holds the declaration as submitted, with `inputs`,
+    `execution`, `energy_check` and `restart` null and `events` []. Host side: the parse fails at
+    once, so nothing is bound or compiled."""
+    from validation.gene_regulation.fr38_v3 import campaign, worlds
+
+    submitted = {"schema_version": 1, "model": {}, "experiment": {}, "execution": {}, "unknown": 1}
+    run = dict(
+        name="D unlabelled",
+        family="D",
+        role="twin",
+        plant_kind=None,
+        change=None,
+        labelled=False,
+        judged_as=None,
+        keys=["2.0"],
+    )
+    inputs = {"runs": [run], "families": {"D": {"grid": {"horizon_s": 9600.0}, "restart": None}}}
+    monkeypatch.setattr(worlds, "load", lambda path=None: (inputs, "inputs.json", "0" * 64))
+    monkeypatch.setattr(worlds, "definition", lambda *args, **kwargs: copy.deepcopy(submitted))
+    monkeypatch.setattr(campaign, "source", lambda: {})
+    path = campaign.run(None, "D unlabelled", "2.0", tmp_path)
+    record = json.loads(path.read_text())
+    assert record["status"] == "refused"
+    assert record["refusal"]["kind"] == record["refusal"]["stage"] == "definition"
+    entry = campaign.entry(record, path, inputs)
+    assert entry["definition"] == submitted
+    assert (entry["t"], entry["series"], entry["events"]) == ([], {}, [])
+    assert [entry[k] for k in ("inputs", "execution", "energy_check", "restart")] == [None] * 4

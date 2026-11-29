@@ -579,6 +579,7 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
         checks=None,
         events=[],
         definition=None,
+        parsed=False,
         energy_check=None,
         restart=None,
         host_patch=None,
@@ -593,16 +594,21 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
         from cells.registry.models import get_model
 
         raw = worlds.definition(inputs, name, step, part)
+        # As submitted, until the engine has parsed it (reading 4: a parse refusal keeps it).
+        record["definition"] = json.loads(json.dumps(raw, allow_nan=False))
         spec = parse_spec(raw)
+        record.update(
+            definition=_definition(spec),
+            parsed=True,
+            events=events_of(spec),
+            energy_check=energy_declaration(spec),
+        )
         model = get_model(spec.model)
         model.initial_values(spec)
         if run_["plant_kind"] == "in-process patch":  # After the parse, before the first compile.
             from validation.gene_regulation.fr38_v3 import plants
 
             record["host_patch"] = plants.apply(name, part, spec, run_["change"]["change"])
-        record["definition"] = _definition(spec)
-        record["events"] = events_of(spec)
-        record["energy_check"] = energy_declaration(spec)
         stage = "admission"
         grid = runner.timeline(spec, energy_check=True)
         checkpoint = None
@@ -687,9 +693,10 @@ def entry(record, record_path, inputs):
 
     name, key = record["run"], record["key"]
     part = key if key in PARTS else None
-    inputs_echo = None
-    if record["definition"] is not None:
-        inputs_echo = echo(parse_spec(record["definition"]))
+    # Reading 4: an entry refused at parse holds its declaration as submitted, with nothing read
+    # back from it (`inputs` and `execution` null). Records before reading 4 carry no `parsed`.
+    parsed = record.get("parsed", record["definition"] is not None)
+    inputs_echo = echo(parse_spec(record["definition"])) if parsed else None
     data = Path(record_path).read_bytes()
     return dict(
         status=record["status"],
@@ -704,7 +711,7 @@ def entry(record, record_path, inputs):
         events=record["events"],
         inputs=inputs_echo,
         definition=record["definition"],
-        execution=_execution(record["definition"]),
+        execution=_execution(record["definition"]) if parsed else None,
         energy_check=record["energy_check"],
         checks=record["checks"],
         restart=record["restart"],
