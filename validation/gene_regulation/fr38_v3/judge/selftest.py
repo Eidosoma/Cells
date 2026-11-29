@@ -1244,6 +1244,93 @@ def test_round2(w):
 
 
 
+# ---------------------------------------------------------------------- reading 4: an entry refused at parse
+def parse_refused(w, f, run, key):
+    """An entry refused at parse in reading 4's form."""
+    raw = w.entry(f, run, key)
+    raw["status"] = "refused"
+    raw["refusal"] = {"kind": "definition", "message": "invented", "time_s": None}
+    raw["t"], raw["series"] = [], {}
+    raw.update({"inputs": None, "definition": {"declared": "as submitted"}, "execution": None, "events": [],
+                "restart": None, "energy_check": None})
+    return raw
+
+
+def test_parse_refusal(w):
+    A, C = w.fam["A"], w.fam["C"]
+    ex = {f: synth.execution_keys(w.fam[f]) for f in "AC"}
+
+    def c0(f, run, key, raw, structure_only=False):
+        return check_entry(w.fam[f], run, key, raw, exec_keys=ex[f], structure_only=structure_only)
+
+    for f, run, key in (("C", "C", "0.5"), ("A", "A", "0.5"), ("A", "A restart", "part 2"), ("A", "Pa3", "0.5")):
+        raw = parse_refused(w, f, run, key)
+        j, s_ = c0(f, run, key, raw), c0(f, run, key, raw, structure_only=True)
+        check(13, f"reading 4: {run} {key} refused at parse in its form passes C0, in judgement and structure-only",
+              not j.faults and not s_.faults and not j.departing, (j.faults[:2], s_.faults[:2], j.departing))
+    cases = [
+        ("inputs", "an echo of the registered block", lambda r: r.__setitem__("inputs", w.entry("C", "C", "0.5")["inputs"]),
+         "inputs is not null at a refusal at parse"),
+        ("definition", "null", lambda r: r.__setitem__("definition", None), "definition does not hold"),
+        ("execution", "an object", lambda r: r.__setitem__("execution", synth.execution_keys(C)),
+         "execution is not null at a refusal at parse"),
+        ("energy_check", "an object", lambda r: r.__setitem__("energy_check", {"id": "x", "cap": 0.002, "other": {}}),
+         "energy_check is not null at a refusal at parse"),
+    ]
+    for key_, label, mut, want in cases:
+        raw = parse_refused(w, "C", "C", "0.5")
+        mut(raw)
+        check(13, f"reading 4: {key_} as {label} at a refusal at parse is a fault",
+              faults_have(c0("C", "C", "0.5", raw).faults, want))
+    raw = parse_refused(w, "A", "A", "0.5")
+    raw["events"] = w.entry("A", "A", "0.5")["events"]
+    check(13, "reading 4: events holding the registered event at a refusal at parse is a fault",
+          faults_have(c0("A", "A", "0.5", raw).faults, "events is not []"))
+    raw = parse_refused(w, "A", "A restart", "part 2")
+    raw["restart"] = w.entry("A", "A restart", "part 2")["restart"]
+    check(13, "reading 4: a part 2's restart object at a refusal at parse is a fault",
+          faults_have(c0("A", "A restart", "part 2", raw).faults, "restart is not null at a refusal at parse"))
+    # Only there: each form stays the fault it is elsewhere
+    raw = w.entry("C", "C", "0.5")
+    raw["inputs"] = None
+    check(13, "reading 4, only there: inputs null at a completed entry is still a fault",
+          faults_have(c0("C", "C", "0.5", raw).faults, "inputs is not an object"))
+    raw = w.entry("A", "A", "0.5")
+    raw["events"] = []
+    check(13, "reading 4, only there: events [] at a completed family-A entry is still a fault",
+          faults_have(c0("A", "A", "0.5", raw).faults, "events hold 0 events"))
+    raw = w.entry("A", "A restart", "part 2")
+    raw["restart"] = None
+    check(13, "reading 4, only there: a completed part 2 with restart null is still a fault",
+          faults_have(c0("A", "A restart", "part 2", raw).faults, "part 2 without"))
+    raw = w.entry("C", "C", "0.5")
+    raw["execution"] = None
+    check(13, "reading 4, only there: execution null at a completed entry is still a fault",
+          faults_have(c0("C", "C", "0.5", raw).faults, "execution is not an object"))
+    raw = w.entry("C", "C", "0.5")
+    raw["energy_check"] = None
+    e = c0("C", "C", "0.5", raw)
+    check(13, "reading 4, only there: energy_check null at a completed honest entry is still a departing execution",
+          bool(e.departing) and not e.faults)
+    raw = parse_refused(w, "C", "C", "0.5")
+    raw["refusal"]["time_s"] = 60.0
+    e = c0("C", "C", "0.5", raw)
+    check(13, "reading 4, only there: a refusal at run time takes the usual forms, so inputs null there is a fault",
+          faults_have(e.faults, "inputs is not an object"))
+    # The run: refused by the engine's refusal, with no C0 fault and no departing execution beside it
+    world = synth.rest_world(C, "C", share=0.25)
+    ref = rest_reference(w, "C", world)
+    ents = {}
+    for key in ("2.0", "1.0", "0.5"):
+        raw = synth.entry_with(C, "C", key, world) if key != "1.0" else parse_refused(w, "C", "C", "1.0")
+        ents[key] = check_entry(C, "C", key, raw, exec_keys=ex["C"])
+    res = evaluate_judged(C, "C", ents, ref, w.consts["C"])
+    causes = [c for _, c in res.refusals]
+    check(13, "reading 4: a run with a rung refused at parse is refused by the engine's refusal, not by C0, and no "
+              "departing execution is counted beside it",
+          res.outcome() == "refused" and causes == ["refused by the engine (definition)"], res.summary()["refusals"])
+
+
 # ---------------------------------------------------------------------- 14. the audit's third round
 def test_round3(w):
     C = w.fam["C"]
@@ -1410,7 +1497,7 @@ def main(argv=None):
         w = World(tmp)
         for test in (test_classifier, test_notes, test_c0, test_c1_c2_c3, test_retry, test_retry_read,
                      test_survival, test_route2, test_c4, test_c4_events, test_equalities, test_refusals, test_plants,
-                     test_verdicts, test_round2, test_round3):
+                     test_verdicts, test_round2, test_parse_refusal, test_round3):
             try:
                 test(w)
             except Exception as exc:  # a crash is a failed self-test, named

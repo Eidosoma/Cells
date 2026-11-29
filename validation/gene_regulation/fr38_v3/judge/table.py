@@ -288,6 +288,7 @@ class Entry:
         self.series = {}
         self.hash_refused = False
         self.departing = []      # an honest run's departing execution: energy_check or execution (amendment 1)
+        self.at_parse = False    # refused at parse: reading 4's forms
         self.plant_departs = []  # a plant's execution departing: a definition beyond its change (unscorable)
 
     @property
@@ -405,6 +406,10 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 f.append("refusal time_s is not a JSON real or null")
         if raw["t"] != [] or raw["series"] != {}:
             f.append("a refused entry with rows: a refused run has none (amendment 1, item 9)")
+    # An entry refused at parse (refusal.time_s null) takes reading 4's forms, and only it: inputs null,
+    # definition the submitted declaration, execution null, events [], a part 2's restart null, energy_check null
+    at_parse = status == "refused" and isinstance(ref, dict) and "time_s" in ref and ref["time_s"] is None
+    ent.at_parse = at_parse
     # t
     t = raw["t"]
     if not isinstance(t, list) or not all(is_real(x) for x in t):
@@ -460,6 +465,9 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
     ev = raw["events"]
     if not isinstance(ev, list):
         f.append("events is not a list")
+    elif at_parse:
+        if ev != []:
+            f.append("events is not [] at a refusal at parse (reading 4)")
     else:
         for x in ev:
             if not isinstance(x, dict) or any(k not in x for k in ("kind", "time_s", "slot", "template",
@@ -487,7 +495,10 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                         f.append(f"an event's generation {x.get('generation')!r} is not {w['generation']!r}")
     # energy_check
     ec = raw["energy_check"]
-    if ec is not None and (not isinstance(ec, dict) or any(k not in ec for k in ("id", "cap", "other"))):
+    if at_parse:
+        if ec is not None:
+            f.append("energy_check is not null at a refusal at parse (reading 4)")
+    elif ec is not None and (not isinstance(ec, dict) or any(k not in ec for k in ("id", "cap", "other"))):
         f.append("energy_check is neither null nor {id, cap, other}")
     elif r is not None and not structure_only:
         want = r["energy_check"]
@@ -501,7 +512,10 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
     # restart
     rs = raw["restart"]
     part2 = key == "part 2"
-    if part2:
+    if at_parse:
+        if rs is not None:
+            f.append("restart is not null at a refusal at parse (reading 4)")
+    elif part2:
         if not isinstance(rs, dict) or any(k not in rs for k in ("time_s", "step_index", "through")):
             f.append("part 2 without {time_s, step_index, through}")
         else:
@@ -528,7 +542,12 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
         f.append("host_patch is not null outside a patch plant")
     # inputs
     inp = raw["inputs"]
-    if not isinstance(inp, dict):
+    if at_parse:
+        if inp is not None:
+            f.append("inputs is not null at a refusal at parse: nothing was parsed to read back (reading 4)")
+        if not isinstance(raw["definition"], dict):
+            f.append("definition does not hold the submitted declaration at a refusal at parse (reading 4)")
+    elif not isinstance(inp, dict):
         f.append("inputs is not an object")
     elif r is not None and not structure_only:
         exp, _ = expected_echo(fam, run, key if key in PARTS else None, step)
@@ -536,7 +555,6 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
         f += faults
     # execution (amendment 1, item 1): an object, null only at a refusal at parse; the type rule stays outside it
     ex = raw["execution"]
-    at_parse = status == "refused" and isinstance(ref, dict) and ref.get("time_s") is None
     if at_parse:
         if ex is not None:
             f.append("execution is not null at a refusal at parse")

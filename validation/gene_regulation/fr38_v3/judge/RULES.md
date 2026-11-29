@@ -6,6 +6,10 @@ before any engine-side code (D308).** Branch `fr38-v3-judge`, cut from that tag.
 - **Reading 1** (`spec/READING-1-2026-11-29.md`, 7dc49559) came in by a fast-forward merge.
 - **Amendment 1** (`spec/AMENDMENT-1-2026-11-29.md`, tagged `fr38-v3-criteria-amendment-1-2026-11-29` at
   40bdb4f7) came in by a merge. It rules every question this file raised, Q1 to Q26 (§18).
+- **Readings 2 to 4** came in by merges:
+  - reading 2 (4bb0ae30) confirms the three readings this file took of amendment 1;
+  - reading 3 (e09471e2) fixes how the references form route-2 plant distances, which the judge reads unchanged;
+  - reading 4 (23bf48ee) gives an entry refused at parse its forms (§7.2).
 
 **What this file states.**
 - How the judge implements CRITERIA.md, TABLE.md, SPEC.md §8 to §12, READOUTS.md, LAWS.md §9, `inputs.json`,
@@ -248,6 +252,16 @@ Each check names the fault it finds. A C0 refusal of an entry refuses that rung,
    (`domain`, `definition`, `check` or `harness`), whose `message` is a string, and whose `time_s` is a real or
    null. **A refused entry has no rows:** `t` is [] and `series` {} whatever its kind (amendment 1, item 9). A
    refused entry with rows is a fault.
+   - **An entry refused at parse** (`refusal.time_s` null) takes reading 4's forms, and only it:
+     - `inputs` null, since nothing was parsed to read back;
+     - `definition` an object, the declaration as submitted;
+     - `execution` null;
+     - `events` [];
+     - `restart` null, a part 2's included;
+     - `energy_check` null, which is not counted as a departing execution.
+
+     A departure from any of these is a fault. Elsewhere each of these forms remains the fault it is (items 7
+     to 11).
 3. **The type rule** (amendment 1, item 6) covers the contract's own keys:
    - `t` and `series`, each number a finite JSON real;
    - the time keys `step_s`, `events[].time_s`, `restart.time_s` and `refusal.time_s`, and `energy_check.cap`,
