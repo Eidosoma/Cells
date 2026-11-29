@@ -79,15 +79,22 @@ RK4_POTASSIUM_STEP_S = kv1p5_mh.RK4_STEP_S
 # membranes, pumps and calcium pumps, whose power is never negative (the lead, 18 November 2026);
 # and for faces the exact booking alone, their neutral rows' exact free-energy release (D280; added
 # at the lead's word, a recorded exception in this file; surface_pump_v3.exact_face_heat).
+# Membranes, channels and pumps also admit the exact booking, each mover's exact share of its
+# rows' free-energy change, charged rows included (FR-59's landing 1, seam D's branch X; D430, a
+# recorded exception in this file; surface_pump_v3.exact_patch_heat). Calcium pumps keep the
+# trapezoid alone: the calcium cycle is outside version 1 (FR-59's Q3 (a)).
 # A declared kind's routes are the class its namespaced ID names, admitting its heat_bookings.
 TABLEAU_HEAT_BOOKING = DEFAULT_JUNCTION_HEAT
 CHANNELS, JUNCTIONS = "channels", "junctions"
 MEMBRANES, PUMPS, CALCIUM_PUMPS = "membranes", "pumps", "calcium_pumps"
 FACES = "faces"
+EXACT_PATCH_CLASSES = (CHANNELS, MEMBRANES, PUMPS)  # Sorted, as heat_bookings are.
 OWN_HEAT_BOOKINGS = MappingProxyType(
     {
         **{
-            mover: (TRAPEZOID_JUNCTION_HEAT,)
+            mover: (TRAPEZOID_JUNCTION_HEAT, EXACT_FREE_ENERGY_HEAT)
+            if mover in EXACT_PATCH_CLASSES
+            else (TRAPEZOID_JUNCTION_HEAT,)
             for mover in (CHANNELS, JUNCTIONS, MEMBRANES, PUMPS, CALCIUM_PUMPS)
         },
         FACES: (EXACT_FREE_ENERGY_HEAT,),

@@ -21,6 +21,19 @@ remainder of the closed form, the remainder falling by 8 per halving under ARS(2
 IMEX Euler; T3, the exact heat is the drop D of the step's own transfer to rounding; T4, the default
 face heat is LAWS §2's declared law to rounding and within its Taylor bound of D, its error falling
 by 8 per halving. About 2 s more.
+
+FR-59's landing 1, the exact charged booking on @3's patches, channels and Na/K pumps (D430;
+docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.2, as corrected, and §15). Host NumPy steps of invented
+worlds (validation/empty_pool_transport/worlds.py) at a potassium trace of 1e-15 mM:
+- the default refuses its energy ledger; the exact booking closes it to rounding at every row, with
+  and without a held bath (at +20 and -30 mV, the bath's potential RT ln c_b); the state is the
+  default's bit for bit; a bath term z F phi_b added, the plant, misses by orders of magnitude;
+- at the booking itself: a share below its floor refuses the step, unless its mover reverses within
+  the step, where the mover books its trapezoid and the excess records the difference; a transfer
+  its amounts do not carry fails the raw sum;
+- a pump reversing within its steps books its trapezoid, the ledger equals the recorded excess to
+  rounding, and a later step whose applied cycles oppose all of the pump's rates is refused.
+About 6 s more.
 """
 
 import copy
@@ -50,6 +63,7 @@ from tests.unit.test_heat_bookings import (
     face_world,
     probe_world,
 )
+from validation.empty_pool_transport import worlds as pool_worlds
 from validation.tissue import secreted_species_fixtures as sfx
 
 
@@ -347,3 +361,146 @@ def test_t3_t4_the_exact_heat_is_the_drop_and_the_default_heat_its_law_within_it
         errors.append(abs(heat - drop(n, m, rt)))
     ratios = [errors[j] / errors[j + 1] for j in range(3)]
     assert all(7.0 <= r <= 9.0 for r in ratios), ratios
+
+
+# ------------------------------------------------------------------ FR-59: exact charged booking
+
+CHARGED = {  # Each invented world's options (validation/empty_pool_transport/worlds.py).
+    "pump alone": dict(),
+    "bath +20 mV": dict(bath=True, phi_b=0.02),
+    "bath -30 mV, leaks": dict(bath=True, phi_b=-0.03, leak=dict(Na=2e-13, K=5e-12, Cl=5e-12)),
+}
+CHARGED_STEPS, CHARGED_DT = 4, 2e-2
+
+
+def _charged_rows(world, solver, bookings=None):
+    raw = pool_worlds.cell_pool(
+        1e-15, dt=CHARGED_DT, steps=CHARGED_STEPS, solver=solver, bookings=bookings,
+        **CHARGED[world],
+    )  # fmt: skip
+    return _host_steps(raw, CHARGED_STEPS)
+
+
+def _flows(row):
+    return sum(
+        float(np.abs(np.asarray(getattr(row, k))).sum())
+        for k in row._fields
+        if k.endswith(("_dissipated_energy_pJ", "_work_pJ"))
+    )
+
+
+@pytest.mark.parametrize(
+    "world,solver",
+    [
+        ("pump alone", ARS),
+        ("bath +20 mV", ARS),
+        ("bath -30 mV, leaks", ARS),
+        ("bath +20 mV", EULER),
+    ],
+)
+def test_the_exact_charged_booking_closes_the_ledger_on_a_trace_start_and_keeps_the_state(
+    world, solver
+):
+    spec, model, plain, _ = _charged_rows(world, solver)
+    spec_x, model_x, exact, p = _charged_rows(world, solver, pool_worlds.EXACT_PICKS)
+    assert surface_pump_v3.exact_patches(model_x.structure)
+    steps = np.arange(CHARGED_STEPS + 1)
+    with pytest.raises(NumericalError, match="accounting failed: energy"):  # The tableau's (§1.2).
+        model.check_values(_stacked(plain), spec, steps=steps)
+    model_x.check_values(_stacked(exact), spec_x, steps=steps)
+    eps = np.finfo(float).eps
+    for row in exact[1:]:  # The energy ledger to rounding: the shares are its own exact change.
+        assert abs(float(model_x.balances(row, p)["energy"])) <= 64 * eps * _flows(row)
+    assert not np.any(np.asarray(_stacked(exact).exact_heat_excess_pJ))  # No reversal here.
+    for a, b in zip(plain, exact, strict=True):  # Only the booked heat changes.
+        for name in a._fields:
+            if not name.endswith("_dissipated_energy_pJ"):
+                np.testing.assert_array_equal(
+                    np.asarray(getattr(a, name)), np.asarray(getattr(b, name))
+                )
+    if CHARGED[world].get("bath"):  # The plant: the bath's z F phi_b added to its potential.
+        from cells.laws.electrochemistry import F
+
+        wall = [m.id for m in spec_x.model.membranes].index("wall")
+        z = np.asarray(p.valence)[:, 0]
+        on_wall = np.asarray(p.channel_membranes) == wall
+        end = exact[-1]
+        moved = np.asarray(end.membrane_transferred)[:, wall] + np.sum(
+            np.where(on_wall, np.asarray(end.channel_transferred), 0.0), axis=1
+        )
+        added = 1e-3 * F * CHARGED[world]["phi_b"] * z @ moved
+        planted = float(model_x.balances(end, p)["energy"]) + added
+        assert abs(planted) > 1e6 * 64 * eps * _flows(end)
+
+
+def test_a_charged_share_below_its_floor_refuses_unless_its_mover_reverses_and_then_trapezoid():
+    """The booking itself, on an end state planted one step ahead: 1e-4 fmol of forward cycles
+    against the pump's drive at K_o = 0.01 mM, below its stall, with the amounts that carry them, so
+    the pump's share is negative and every raw sum holds. With the pump's rate of one sign at the
+    step's points, the step is refused; with its rate turned at the end, the pump books the
+    trapezoid of its two end powers and the excess records that less its share; a transfer the
+    amounts do not carry fails the raw sum."""
+    raw = pool_worlds.cell_pool(0.01, dt=CHARGED_DT, steps=1, bookings=pool_worlds.EXACT_PICKS)
+    spec, model, (start,), p = _host_steps(raw, 0)
+    c = control_values(spec, [0.0])
+    control = type(c)(*(np.asarray(v)[0] for v in c))
+    na, k = (list(spec.model.species_ids).index(s) for s in ("Na", "K"))
+    xi = 1e-4
+    cell, pool = np.array(start.amount_increment), np.array(start.extracellular_amount_increment)
+    cell[na, 0], cell[k, 0], pool[na, 0], pool[k, 0] = -3 * xi, 2 * xi, 3 * xi, -2 * xi
+    end = start._replace(
+        amount_increment=cell,
+        extracellular_amount_increment=pool,
+        pump_cycles=np.asarray(start.pump_cycles) + xi,
+    )
+
+    def rates(state):
+        potential = model.readouts(state, control, p, xp=np).field.potential_V
+        return model.explicit_rates(state, potential, control, p, xp=np)[0]
+
+    begin, finish = rates(start), rates(end)
+    assert float(begin.pump_cycles[0]) < 0 and float(finish.pump_cycles[0]) < 0  # Backwards.
+
+    def booked(after, last):
+        return surface_pump_v3.exact_patch_heat(
+            start, after, [begin, begin], last, CHARGED_DT, p, model.structure, xp=np
+        )
+
+    heat, excess, ok = booked(end, finish)  # One sign at every point.
+    share = float(heat["pump_dissipated_energy_pJ"][0])
+    assert not bool(ok) and share < 0 and not np.any(excess)
+    turned = finish._replace(pump_cycles=-np.asarray(finish.pump_cycles))
+    heat, excess, ok = booked(end, turned)
+    powers = begin.pump_dissipated_energy_pJ[0] + turned.pump_dissipated_energy_pJ[0]
+    trap = 0.5 * CHARGED_DT * float(powers)
+    assert bool(ok) and float(heat["pump_dissipated_energy_pJ"][0]) == trap >= 0
+    assert float(excess[0]) == trap - share > 0
+    missed = end._replace(pump_cycles=np.asarray(end.pump_cycles) + xi)  # Cycles with no amounts.
+    assert not bool(booked(missed, turned)[2])
+
+
+REVERSAL = dict(dt=0.05, leak=dict(K=1e-10, Cl=1e-10), capacity=10.0)  # The pump's stall crossed.
+
+
+def test_a_pump_reversing_within_its_steps_books_its_trapezoid_and_the_ledger_is_its_excess():
+    """An invented world (validation/empty_pool_transport/worlds.py): a pump 100 times the design
+    probes', and K and Cl leaks of 1e-10 m/s that fill the pool past the pump's stall at 1.4 s,
+    with steps of 50 ms. Steps 28 to 30 hold the crossing: the pump books its trapezoid there, the
+    excess records each step's difference, and on every row the energy ledger equals the recorded
+    excess to rounding; the host checks pass. At step 31, ARS(2,2,2)'s negative weight turns the
+    applied cycles against the pump's rates at all three points, so a mover that does not reverse
+    has a share below its floor, and the step is refused, with no clamp. Today's booking of these
+    steps fails its own energy ledger and dissipation check by step 30 (the build's development run
+    6)."""
+    raw = pool_worlds.cell_pool(1e-15, steps=40, bookings=pool_worlds.EXACT_PICKS, **REVERSAL)
+    spec, model, rows, p = _host_steps(raw, 31)
+    c = control_values(spec, [0.0])
+    control = type(c)(*(np.asarray(v)[0] for v in c))
+    assert not bool(model.imex_step(rows[-1], REVERSAL["dt"], control, p, xp=np)[1])  # Step 31.
+    excess = np.array([float(np.sum(np.asarray(row.exact_heat_excess_pJ))) for row in rows])
+    assert np.all(excess[:29] == 0) and np.all(np.diff(excess[28:]) > 0)
+    eps = np.finfo(float).eps
+    for row, recorded in zip(rows[1:], excess[1:], strict=True):
+        assert abs(float(model.balances(row, p)["energy"]) - recorded) <= 64 * eps * _flows(row)
+    model.check_values(_stacked(rows), spec, steps=np.arange(len(rows)))
+

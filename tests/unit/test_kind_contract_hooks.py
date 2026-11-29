@@ -341,6 +341,10 @@ def test_heat_bookings_default_to_none_listed_and_admit_each_class_s_own():
         "pumps",
     }
     assert inner_laws.InnerStructure(**trapezoid, heat_bookings=own).heat_bookings == own
+    # Membranes, channels and pumps also admit the exact booking (FR-59's landing 1, D430); calcium
+    # pumps do not (Q3 (a)), a plant below.
+    exact = tuple((mover, EXACT) for mover in inner_laws.EXACT_PATCH_CLASSES)
+    assert inner_laws.InnerStructure(**BASE, heat_bookings=exact).heat_bookings == exact
     registry = kind_registry.KindRegistry()
     registry.register(planted(heat_bookings=(EXACT,)))
     kinds = ((PLANTED_ID, ()),)
@@ -354,9 +358,6 @@ def test_heat_bookings_default_to_none_listed_and_admit_each_class_s_own():
                 (inner_laws.CHANNELS, TRAPEZOID),
             ),
             "never listed": ((inner_laws.CHANNELS, spec3.DEFAULT_JUNCTION_HEAT),),
-            "channels admit": ((inner_laws.CHANNELS, EXACT),),
-            "membranes admit": ((inner_laws.MEMBRANES, EXACT),),
-            "pumps admit": ((inner_laws.PUMPS, EXACT),),
             "calcium_pumps admit": ((inner_laws.CALCIUM_PUMPS, EXACT),),
             "faces admit": ((inner_laws.FACES, TRAPEZOID),),
             "junctions book": ((inner_laws.JUNCTIONS, TRAPEZOID),),

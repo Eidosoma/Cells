@@ -35,11 +35,20 @@ models/inner_laws.OWN_HEAT_BOOKINGS (or the kind's heat_bookings) lists:
 (models/surface_pump_v3.trapezoid_fields), and, for ``faces`` alone, ``cells.heat.exact_free_energy_heat@1``
 (D280): each face books the exact free-energy release of the neutral rows it moves, and a face that
 carries a charged row, touches a held bath, or carries a row another mover moves in the step, is
-refused under it (models/surface_pump_v3.exact_face_heat). Junctions keep ``junction_heat_booking``
-and are refused here. The key is omitted at its default, so every definition of today's keeps its
-fingerprint and its structure. The water and replacement families run @3 through compositions whose
-inner carries the structure, so they book what is picked as well (the lead, 19 November 2026); a
-caller that checks @3 without its structure refuses a booking rather than ignore it.
+refused under it (models/surface_pump_v3.exact_face_heat). ``membranes``, ``channels`` and ``pumps``
+admit ``cells.heat.exact_free_energy_heat@1`` as well (FR-59's landing 1, seam D's branch X; D430):
+each patch's own route, channel population and Na/K pump books its exact share of its rows'
+free-energy change, charged rows included, from the rows' divided-difference potentials at both ends
+of its patch and the patch's mean voltage (models/surface_pump_v3.exact_patch_heat). A row that
+another mover also moves, N2, the projective mode and every composite operator are refused beside it
+(version 1), and so is its pick on ``calcium_pumps`` (Q3 (a)). A mover that reverses within a step
+and whose share falls below its floor books its trapezoid instead, and the model's recorded excess
+(exact_heat_excess_pJ, a state field present only where the booking is picked) keeps the difference.
+Junctions keep ``junction_heat_booking`` and are refused here. The key is omitted at its default,
+so every definition of today's keeps its fingerprint and its structure. The water and replacement
+families run @3 through compositions whose inner carries the structure, so they book what is picked
+as well (the lead, 19 November 2026), the exact charged booking excepted, which they refuse (FR-59);
+a caller that checks @3 without its structure refuses a booking rather than ignore it.
 
 FR-50 phase 2 (D327; the registered protocol fr50-one-way-records-v1 §3): an optional model key
 ``one_way_records``, a list of ``{"entity", "id", "species"}`` entries, asks for one-way cumulative
