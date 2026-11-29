@@ -105,6 +105,19 @@ before the event times the shares just before it.
 **Refused, never repaired:** a labelled row moved by a mover that does not report, and an event
 whose report kind is missing or contradicts its declarations.
 
+**A group** (FR-58) is a part of a molecule that the reactions move whole between species, such as
+X in A−X + B ⇌ A + B−X. Each of its carriers is one more labelled row, holding the group's copies
+$x = c\,n\,s$ by label, with $c$ copies per molecule. The reactions report their three stages, and
+each stage's one-way amounts $D_s$ move copies at their donor's stage share
+$x_s / (c\,y_s)$:
+
+$$x_2 = x + D_1, \qquad x_3 = x + \tfrac{1}{4}(D_1 + D_2), \qquad x' = x + \tfrac{1}{6}(D_1 + D_2 + 4\,D_3)$$
+
+- Each label's total within a node is kept at rounding, and so is the partition.
+- Under the reactions' own stage condition no share leaves $[0, 1]$.
+- A carrier where nothing arrives keeps its shares bit for bit.
+- The steady exchange curve is met at third order, the reactions' own.
+
 ## Sources
 
 <!-- generated: provenance -->
@@ -137,6 +150,10 @@ Declared test: not yet extracted; the composite's operator contract has no test 
   pairing not yet qualified is refused by name. A compiled run of sites with four partners keeps
   every physical record of its unlabelled twin bit for bit, and its labels follow each partner
   exactly.
+- **Groups** (FR-58): the design note's ten cases on the reactions' own half-step, each against its
+  frozen 60-digit value or its identity, with a planted error that breaks it; the refusals by name;
+  and each admitted partner beside groups, stepped. A compiled run with two groups at two nodes
+  holds the frozen values at rounding, beside its unlabelled twin bit for bit.
 - **Compiled runs** keep every physical record of their unlabelled twins bit for bit:
   - the dN/dt = −N² reference, a window's cohort against its analytic solution, a replacement's
     record by label, and labels across five washes;

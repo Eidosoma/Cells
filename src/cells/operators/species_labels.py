@@ -119,6 +119,26 @@ Each of these is refused by name (by_species_errors, fail closed) until a world 
   attached after the definition's checks and so is refused at binding (initial_values).
 A labelled ligand stays refused: it waits for sites as label reporters (D327).
 
+Groups (FR-58; docs/EXCHANGEABLE_LABEL_DESIGN.md, landing L1 of
+/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md, ruled by D437): an optional `groups` list, each
+{id, moiety, labels, carriers[, conversions]}, labels a group of copies that the reactions move
+whole from one species to another, such as X in A-X + B <-> A + B-X. Each carrier {species, copies,
+initial[, id]} is one more row of the labelled axis, after the species' own rows, named
+<group>/<carrier id> (GROUP_ROW, never a species ID), whose shares are the group's copies there by
+label; every reporter moves it as any labelled row, its carrier whole. The reactions alone convert
+it: on each closed route the copies its forward extent takes from carrier i are alpha_i c_i and
+those it makes on carrier j beta_j c_j, which must balance; one legal table resolves by rule, and
+two or more take the group's declared `conversions` (group_conversions, at the definition, the map
+bound as the layout's six group fields). A group row takes every reaction move from the reactions'
+own three stages (their ConversionStages, label_shares.advance_conversions: K1), each one-way amount
+at its donor's stage share, in place of the arrival-label rule; each label's total within a node is
+kept at rounding, and a row where nothing arrives keeps its shares bit for bit. A carrier counts as
+labelled in every check (labelled_rows, the one accessor). Beside groups only GROUP_PARTNERS are
+admitted, each with its check, and every other operator law is refused by name (partner_errors); X2,
+the projective mode, fine windows and batches are refused (initial_values, batch_signature). The
+readout is cells/assays/group_amounts.py. Without groups nothing of them is bound or traced: their
+six layout fields are zero-size and the reactions return today's tuple.
+
 Refused (fail closed), each refusal naming the FR-42 stage that lifts it:
 - a labelled species moved inside the inner step (registry moved_in_step) by anything the inner
   step does not report: every mover before @3's side lands (stage 2); afterwards a charged face,
@@ -162,6 +182,7 @@ from cells.operators.contract import (
     LABEL_EVENT_KINDS,
     LABEL_HALF_STEP_KINDS,
     MOVED,
+    ConversionStages,
     LiquidExchange,
     Operator,
     label_event,
@@ -344,7 +365,16 @@ LAYOUT_FIELDS = (
     "label_pool_rows",  # [pool owner, pool] int64: the entry's labelled species, -1 if none.
     "label_pool_present",  # [pool owner, label, pool] bool: its species' labels (else the base).
     "label_pool_cells",  # [pool owner, pool] int64: the entry's cell, -1 for none (D296).
+    # FR-58 (groups; zero-size without them, so every other labelled world keeps its layout):
+    "label_group_copies",  # [group row] float64: each group row's copies per molecule.
+    # The conversions (K1): one entry per carry of copies, on the converting reporter's routes.
+    "label_conversion_route",  # [entry] int64: the route, in the reporter's route order.
+    "label_conversion_source",  # [entry] int64: the group row it carries from, -1: new copies.
+    "label_conversion_destination",  # [entry] int64: the group row it carries to, -1: lost.
+    "label_conversion_count",  # [entry] float64: copies per unit extent.
+    "label_conversion_node",  # [entry] int64: the route's node, cells then outside nodes.
 )
+GROUP_LAYOUT_FIELDS = LAYOUT_FIELDS[-6:]  # FR-58's six, zero-size without groups (D148).
 
 
 @dataclass(frozen=True)
@@ -358,9 +388,74 @@ class Labelled:
 
 
 @dataclass(frozen=True)
+class Carrier:
+    """FR-58: one place a group sits, a species and how many equivalent copies of the group one
+    molecule of it holds."""
+
+    id: str  # Its ID within its group (default: its species).
+    species: str
+    copies: int
+    initial: tuple  # As Labelled.initial.
+
+
+@dataclass(frozen=True)
+class Group:
+    """FR-58 (docs/EXCHANGEABLE_LABEL_DESIGN.md §5): a group of copies that conversions move whole
+    from one species to another, labelled on each of its carriers."""
+
+    id: str
+    moiety: str | None  # The network's moiety that the group is, or None.
+    labels: tuple  # Label IDs, the base first.
+    carriers: tuple  # Carrier, ...
+    conversions: tuple = ()  # ((reaction, ((from carrier, to carrier, count), ...)), ...) declared.
+
+
+@dataclass(frozen=True)
 class Labels:
     law: str
     species: tuple  # Labelled, ...
+    groups: tuple = ()  # FR-58: Group, ... (omitted: none, D371).
+
+
+@dataclass(frozen=True)
+class Row:
+    """One row of the owner's labelled axis (labelled_rows): a species' own labels (FR-42), or a
+    group's on one carrier (FR-58)."""
+
+    id: str  # The species' ID, or "<group>/<carrier id>" (GROUP_ROW), never a species ID.
+    species: str
+    labels: tuple
+    initial: tuple
+    group: str | None = None
+    copies: int = 1
+
+
+GROUP_ROW = "{group}/{carrier}"  # A group row's ID: an identifier never holds "/", so no species'.
+
+
+def labelled_rows(declaration):
+    """The owner's labelled axis, in order: each labelled species' own row, then each group's
+    rows, one per carrier in declared order (FR-58). The one accessor for every check that reads
+    what is labelled: a carrier is a labelled row, so its species counts as labelled wherever a
+    labelled species does (labelled_species, in_step_errors, closure_errors, operator_errors)."""
+    rows = [Row(s.id, s.id, s.labels, s.initial) for s in declaration.species]
+    for g in declaration.groups:
+        for c in g.carriers:
+            rows.append(
+                Row(GROUP_ROW.format(group=g.id, carrier=c.id), c.species, g.labels, c.initial,
+                    g.id, c.copies)
+            )
+    return tuple(rows)
+
+
+def group_rows(declaration):
+    """The group rows alone (labelled_rows' tail), in order."""
+    return tuple(r for r in labelled_rows(declaration) if r.group is not None)
+
+
+def width_of(declaration):
+    """The labelled axis' label width: the most labels any row holds."""
+    return max(len(r.labels) for r in labelled_rows(declaration))
 
 
 # ------------------------------------------------------------------ definition
@@ -372,17 +467,164 @@ def _fraction(value, what):
     return float(value)
 
 
+def _labels_list(labels, what):
+    if (
+        type(labels) is not list
+        or not 1 <= len(labels) <= MAX_LABELS
+        or len(set(labels)) != len(labels)
+    ):
+        raise ConfigError(
+            f"{LAW_ID}: {what} lists 1 to {MAX_LABELS} distinct labels, its base first"
+        )
+    return tuple(identifier(label) for label in labels)
+
+
+def _initial(raw, name, labels, base):
+    """((node, ((label, fraction), ...)), ...): a row's declared starting shares (module
+    docstring), each node a cell or finite outside node, declared once, its shares its own labels
+    and summing to 1."""
+    m = base.model
+    cells = {c.id for c in m.cells}
+    outside = {c.id: c for c in m.extracellular}
+    if type(raw) is not list:
+        raise ConfigError(f"{LAW_ID}: {name}'s initial shares are a list")
+    initial, seen = [], set()
+    for item in raw:
+        _fields(item, {"node", "shares"}, f"{LAW_ID} initial shares")
+        node = item["node"]
+        if node in outside and outside[node].reservoir:
+            raise ConfigError(
+                f"{LAW_ID}: {name}'s shares at {node}, a held bath, whose composition is held"
+            )
+        if node not in cells and node not in outside:
+            raise ConfigError(f"{LAW_ID}: {name}'s shares at an undeclared node {node!r}")
+        if node in seen:
+            raise ConfigError(f"{LAW_ID}: {name}'s shares at {node} are declared twice")
+        seen.add(node)
+        shares = item["shares"]
+        if not isinstance(shares, dict) or not shares or set(shares) - set(labels):
+            raise ConfigError(f"{LAW_ID}: {name}'s shares at {node} name its own labels")
+        values = tuple(
+            (label, _fraction(v, f"{name}'s share {label} at {node}"))
+            for label, v in shares.items()
+        )
+        if abs(sum(v for _, v in values) - 1.0) > SUM_ULPS * label_shares.EPS:
+            raise ConfigError(f"{LAW_ID}: {name}'s shares at {node} sum to 1")
+        initial.append((node, values))
+    return tuple(initial)
+
+
+def _copies(value, what):
+    if type(value) is not int or value < 1:
+        raise ConfigError(f"{LAW_ID}: {what}'s copies are a positive integer")
+    return value
+
+
+def parse_groups(raw, base):
+    """FR-58's groups (docs/EXCHANGEABLE_LABEL_DESIGN.md §5): a non-empty list, each {id, moiety,
+    labels, carriers[, conversions]}; each carrier {species, copies, initial[, id]}; each declared
+    conversion {reaction, pairs: [[from, to, count], ...]}. What needs the reactions (the map, the
+    carriers' species in the network, the moiety's cover) is checked at the definition
+    (group_conversions)."""
+    if type(raw) is not list or not raw:
+        raise ConfigError(
+            f"{LAW_ID}: groups is a non-empty list; omit it for none (D371)"
+        )
+    m = base.model
+    out = []
+    for entry in raw:
+        keys = {"id", "moiety", "labels", "carriers"} | (
+            {"conversions"} if "conversions" in entry else set()
+        )
+        _fields(entry, keys, f"{LAW_ID} group")
+        name = identifier(entry["id"])
+        moiety = None if entry["moiety"] is None else identifier(entry["moiety"])
+        labels = _labels_list(entry["labels"], f"group {name}")
+        if type(entry["carriers"]) is not list or not entry["carriers"]:
+            raise ConfigError(f"{LAW_ID}: group {name} lists its carriers in a non-empty list")
+        carriers, seen = [], set()
+        for item in entry["carriers"]:
+            _fields(
+                item,
+                {"species", "copies", "initial"} | ({"id"} if "id" in item else set()),
+                f"{LAW_ID} carrier",
+            )
+            species = identifier(item["species"])
+            if species not in m.species_ids:
+                raise ConfigError(
+                    f"{LAW_ID}: group {name}'s carrier is a species the model does not declare: "
+                    f"{species!r}"
+                )
+            cid = identifier(item.get("id", species))
+            if cid in seen:
+                raise ConfigError(f"{LAW_ID}: group {name} lists its carrier {cid} twice")
+            seen.add(cid)
+            copies = _copies(item["copies"], f"group {name}'s carrier {cid}")
+            initial = _initial(item["initial"], f"group {name}'s carrier {cid}", labels, base)
+            carriers.append(Carrier(cid, species, copies, initial))
+        conversions = []
+        if "conversions" in entry:
+            if type(entry["conversions"]) is not list or not entry["conversions"]:
+                raise ConfigError(
+                    f"{LAW_ID}: group {name}'s conversions are a non-empty list; omit it for none"
+                )
+            named = set()
+            for item in entry["conversions"]:
+                _fields(item, {"reaction", "pairs"}, f"{LAW_ID} conversion")
+                reaction = identifier(item["reaction"])
+                if reaction in named:
+                    raise ConfigError(
+                        f"{LAW_ID}: group {name} declares reaction {reaction}'s map twice"
+                    )
+                named.add(reaction)
+                if type(item["pairs"]) is not list or not item["pairs"]:
+                    raise ConfigError(
+                        f"{LAW_ID}: group {name}'s map for {reaction} lists its pairs"
+                    )
+                pairs, pair_seen = [], set()
+                for pair in item["pairs"]:
+                    if type(pair) is not list or len(pair) != 3:
+                        raise ConfigError(
+                            f"{LAW_ID}: group {name}'s map for {reaction}: each pair is "
+                            "[from carrier, to carrier, count]"
+                        )
+                    a, b = identifier(pair[0]), identifier(pair[1])
+                    if a not in seen or b not in seen:
+                        raise ConfigError(
+                            f"{LAW_ID}: group {name}'s map for {reaction} names an unknown "
+                            f"carrier ({a}, {b})"
+                        )
+                    if (a, b) in pair_seen:
+                        raise ConfigError(
+                            f"{LAW_ID}: group {name}'s map for {reaction} repeats the pair "
+                            f"({a}, {b})"
+                        )
+                    pair_seen.add((a, b))
+                    pairs.append((a, b, _copies(pair[2], f"group {name}'s pair ({a}, {b})")))
+                conversions.append((reaction, tuple(pairs)))
+        out.append(Group(name, moiety, labels, tuple(carriers), tuple(conversions)))
+    if len({g.id for g in out}) != len(out):
+        raise ConfigError(f"{LAW_ID} declares a group twice")
+    return tuple(out)
+
+
 def parse_labels(raw, base):
-    _fields(raw, {"law", "species"}, "neutral arrival labels")
+    keys = {"law"} | ({"species"} if "species" in raw or "groups" not in raw else set())
+    keys |= {"groups"} if "groups" in raw else set()
+    _fields(raw, keys, "neutral arrival labels")
     if raw["law"] != LAW_ID:
         raise ConfigError("Neutral arrival labels require law " + LAW_ID)
-    if type(raw["species"]) is not list or not raw["species"]:
-        raise ConfigError(f"{LAW_ID} lists its labelled species in a non-empty list")
+    groups = parse_groups(raw["groups"], base) if "groups" in raw else ()
+    if "species" in raw and (type(raw["species"]) is not list or not raw["species"]):
+        raise ConfigError(
+            f"{LAW_ID} lists its labelled species in a non-empty list"
+            + ("; omit it where groups alone are labelled (D371)" if groups else "")
+        )
     m = base.model
     cells = {c.id for c in m.cells}
     outside = {c.id: c for c in m.extracellular}
     out = []
-    for entry in raw["species"]:
+    for entry in raw.get("species", ()):
         keys = {"id", "labels", "initial"} | ({"producers"} if "producers" in entry else set())
         _fields(entry, keys, f"{LAW_ID} species")
         name = identifier(entry["id"])
@@ -427,7 +669,7 @@ def parse_labels(raw, base):
         out.append(Labelled(name, labels, tuple(initial), producers))
     if len({s.id for s in out}) != len(out):
         raise ConfigError(f"{LAW_ID} labels a species twice")
-    return Labels(LAW_ID, tuple(out))
+    return Labels(LAW_ID, tuple(out), groups)
 
 
 def _producers(raw, name, base):
@@ -550,11 +792,51 @@ def derived(spec, declaration):
     return replace(declaration, species=tuple(species)), tuple(sorted(schedules))
 
 
-def labels_to_dict(declaration):
-    if type(declaration) is not Labels or any(type(s) is not Labelled for s in declaration.species):
-        raise ConfigError("Require explicit immutable neutral arrival label declaration types")
+def _group_to_dict(g):
     return dict(
-        law=declaration.law,
+        id=g.id,
+        moiety=g.moiety,
+        labels=list(g.labels),
+        carriers=[
+            dict(
+                species=c.species,
+                copies=c.copies,
+                initial=[dict(node=node, shares=dict(values)) for node, values in c.initial],
+                **({"id": c.id} if c.id != c.species else {}),
+            )
+            for c in g.carriers
+        ],
+        **(
+            {
+                "conversions": [
+                    dict(reaction=reaction, pairs=[list(pair) for pair in pairs])
+                    for reaction, pairs in g.conversions
+                ]
+            }
+            if g.conversions
+            else {}
+        ),
+    )
+
+
+def labels_to_dict(declaration):
+    if (
+        type(declaration) is not Labels
+        or any(type(s) is not Labelled for s in declaration.species)
+        or any(type(g) is not Group for g in declaration.groups)
+    ):
+        raise ConfigError("Require explicit immutable neutral arrival label declaration types")
+    out = dict(law=declaration.law)
+    if declaration.species or not declaration.groups:  # Today's form; species omitted only
+        # beside groups (FR-58, D371), so every definition without groups keeps its fingerprint.
+        out["species"] = _species_to_dict(declaration)
+    if declaration.groups:
+        out["groups"] = [_group_to_dict(g) for g in declaration.groups]
+    return out
+
+
+def _species_to_dict(declaration):
+    return dict(
         species=[
             dict(
                 id=s.id,
@@ -578,7 +860,7 @@ def labels_to_dict(declaration):
             )
             for s in declaration.species
         ],
-    )
+    )["species"]
 
 
 def parse_arrivals(raw, base, declaration):
@@ -589,10 +871,27 @@ def parse_arrivals(raw, base, declaration):
     if type(raw) is not list:
         raise ConfigError(f"{SCHEDULE_KEY} requires an explicit list")
     by_id = {s.id: s for s in declaration.species}
+    groups = {g.id: g for g in declaration.groups}
     dt, end = base.execution.dt, base.experiment.end_time
     producers = {source for s in declaration.species for source, _ in s.producers}
     schedules = {}
     for entry in raw:
+        if "group" in entry:  # FR-58: a group row's own schedule, keyed by its row ID.
+            _fields(entry, {"group", "carrier", "schedule"}, f"{SCHEDULE_KEY} entry")
+            group = groups.get(entry["group"])
+            if group is None:
+                raise ConfigError(f"{SCHEDULE_KEY} names a group not declared: {entry['group']!r}")
+            carriers = {c.id for c in group.carriers}
+            if entry["carrier"] not in carriers:
+                raise ConfigError(
+                    f"{SCHEDULE_KEY} names a carrier group {group.id} does not list: "
+                    f"{entry['carrier']!r}"
+                )
+            row = GROUP_ROW.format(group=group.id, carrier=entry["carrier"])
+            if (row, "") in schedules:
+                raise ConfigError(f"{LAW_ID}: one arrival schedule per group row ({row})")
+            schedules[(row, "")] = _changes(entry["schedule"], row, group.labels, dt, end)
+            continue
         keys = {"species", "source", "schedule"} if "source" in entry else {"species", "schedule"}
         _fields(entry, keys, f"{SCHEDULE_KEY} entry")
         species = by_id.get(entry["species"])
@@ -636,6 +935,34 @@ def parse_arrivals(raw, base, declaration):
     return tuple(sorted(schedules.items()))
 
 
+def _changes(raw, name, labels, dt, end):
+    """((time, label), ...): one row's arrival schedule (parse_arrivals' rules)."""
+    if type(raw) is not list or not raw:
+        raise ConfigError(f"{LAW_ID}: {name}'s arrival schedule lists its changes")
+    changes = []
+    for change in raw:
+        _fields(change, {"time", "label"}, f"{SCHEDULE_KEY} change")
+        time, label = change["time"], change["label"]
+        if type(time) not in (int, float) or not np.isfinite(time):
+            raise ConfigError(f"{SCHEDULE_KEY} requires a finite time")
+        time = float(time)
+        if on_grid(time, dt) is None:
+            raise ConfigError(
+                f"{LAW_ID}: a label switch must be {ON_THE_GRID} ({name} at {time!r})"
+            )
+        if not 0.0 <= time <= end:
+            raise ConfigError(
+                f"{LAW_ID}: a label switch lies outside the horizon ({name} at {time!r})"
+            )
+        if label not in labels:
+            raise ConfigError(f"{LAW_ID}: {name} has no label {label!r}")
+        changes.append((time, label))
+    times = [t for t, _ in changes]
+    if any(b <= a for a, b in zip(times, times[1:], strict=False)):
+        raise ConfigError(f"{LAW_ID}: {name}'s switch times increase strictly")
+    return tuple(changes)
+
+
 def species_schedules(schedule):
     """{species: changes} of the species' own schedules."""
     return {name: changes for (name, source), changes in schedule if not source}
@@ -658,12 +985,15 @@ def arrival_index(changes, times):
 
 
 def arrival_controls(declaration, schedule, times):
-    """[time, labelled species, label] one-hot: the label each step's arrivals join."""
-    width = max(len(s.labels) for s in declaration.species)
-    out = np.zeros((len(times), len(declaration.species), width))
-    for j, s in enumerate(declaration.species):
-        own = species_schedules(schedule).get(s.id, ())
-        changes = tuple((t, s.labels.index(label)) for t, label in own)
+    """[time, labelled row, label] one-hot: the label each step's arrivals join, for every row of
+    the labelled axis (labelled_rows: a group row's from its own schedule, FR-58)."""
+    rows = labelled_rows(declaration)
+    width = width_of(declaration)
+    out = np.zeros((len(times), len(rows), width))
+    own_schedules = species_schedules(schedule)
+    for j, r in enumerate(rows):
+        own = own_schedules.get(r.id, ())
+        changes = tuple((t, r.labels.index(label)) for t, label in own)
         out[np.arange(len(times)), j, arrival_index(changes, times)] = 1.0
     return out
 
@@ -683,7 +1013,7 @@ def source_controls(spec, declaration, schedule, times):
     step, its own schedule's where it has one, else its species' (and zeros for a source of an
     unlabelled species and for padding)."""
     labelled = {s.id: (j, s) for j, s in enumerate(declaration.species)}
-    width = max(len(s.labels) for s in declaration.species)
+    width = width_of(declaration)
     species = arrival_controls(declaration, schedule, times)
     owners = reporters(spec, "LABEL_SOURCES")
     sources = [op.label_sources(d) for op, d in owners]
@@ -890,7 +1220,7 @@ def in_step_errors(spec, declaration, reports):
     kinds = kind_registry.declared_kinds(getattr(m, "kinds", ()))
     hooked = {kind_id for kind_id, kind, _ in kinds if kind.label_transfers is not None}
     errors = []
-    for s in declaration.species:
+    for s in _labelled_species_of(declaration):
         followed, refused = [], []
         for mover, law, entities in inner.get(s.id, ()):
             ok = mover in hooked or (
@@ -916,12 +1246,41 @@ def in_step_errors(spec, declaration, reports):
                 f"{LAW_ID}: {s.id} is moved inside the inner step by {', '.join(followed)}, and "
                 "version 1 follows labels through the IMEX step only, not RK4 (FR-42)"
             )
-    species = tuple(s.id for s in declaration.species)
+    species = tuple(s.id for s in _labelled_species_of(declaration))
+    carriers = {r.species for r in group_rows(declaration)}
     errors += [
-        f"{LAW_ID}: {reason}"
+        f"{LAW_ID}: {reason}{_carrier_note(reason, carriers)}"
         for reason in kind_registry.label_refusal_errors(getattr(m, "kinds", ()), species)
     ]
     return errors + closure_errors(kinds, declaration)
+
+
+def _carrier_note(reason, carriers):
+    """FR-58: the note a kind's refusal of a group's carrier gains (its option (b) is not built in
+    this version, D437)."""
+    if not any(f"labelled {name}" in reason for name in carriers):
+        return ""
+    return (
+        " (a group's carrier: a cycle mode that changes it at one end needs a separate kinetic "
+        "basis, FR-58's option (b), not built in this version)"
+    )
+
+
+@dataclass(frozen=True)
+class _Species:
+    id: str
+
+
+def species_names(declaration):
+    """Each species with a labelled row, once, in the labelled axis' order (labelled_rows' species):
+    a group's carrier counts as labelled (FR-58)."""
+    names = [s.id for s in declaration.species]
+    names += [c.species for g in declaration.groups for c in g.carriers]
+    return tuple(dict.fromkeys(names))
+
+
+def _labelled_species_of(declaration):
+    return tuple(_Species(name) for name in species_names(declaration))
 
 
 def closure_errors(kinds, declaration):
@@ -939,7 +1298,7 @@ def closure_errors(kinds, declaration):
         f"{LAW_ID}: {s.id} is held by {kind_id}'s closure at {', '.join(dict.fromkeys(nodes))} "
         "(its stored row is the closure's total, which the stage read splits between forms), and "
         "labels do not follow a closure's rows"
-        for s in declaration.species
+        for s in _labelled_species_of(declaration)
         for kind_id, nodes in held.get(s.id, {}).items()
     ]
 
@@ -951,8 +1310,192 @@ def check_labels(spec, declaration, model=None):
     derived(spec, declaration)  # Amendment G's refusals: an unknown producer, MAX_LABELS.
     errors = in_step_errors(spec, declaration, reports) + operator_errors(spec)
     errors += source_errors(spec, schedule_of(spec))
+    if declaration.groups:  # FR-58: the allow-list, then the map's own refusals.
+        errors += partner_errors(spec)
+        if not errors:
+            group_conversions(spec, declaration)
     if errors:
         raise ConfigError("; ".join(errors))
+
+
+# FR-58 (D327, D437): the operators admitted beside groups, each with its check
+# (tests/unit/test_exchangeable_labels.py and the D327 probe, validation/labels/d327_groups.py).
+# Every other operator law is refused by name beside them, each a priced door.
+GROUP_PARTNERS = (
+    "cells.operator.local_species_reactions@1",
+    "cells.operator.scheduled_species_turnover@1",
+    "cells.operator.scheduled_species_exchange@1",
+    "cells.operator.scheduled_cell_replacement@1",
+    "cells.operator.liquid_routing@1",
+    "cells.operator.cell_owned_compartments@1",
+    "cells.operator.ideal_osmosis_linear_compliance_water@1",
+    "cells.operator.species_regulated_availability@1",
+    "cells.operator.species_regulated_availability@2",
+)
+NOT_A_GROUP_PARTNER = "an operator not admitted beside groups"
+GROUP_OPTION = "an option not admitted beside groups"
+
+
+def partner_errors(spec):
+    """FR-58's allow-list (D327, D437): beside declared groups, every operator law outside
+    GROUP_PARTNERS, all named in one message."""
+    laws = dict.fromkeys(
+        op.LAW_ID for op, _, _ in composite_spec.entries(spec) if not op.LABEL_OWNER
+    )
+    outside = [law for law in laws if law not in GROUP_PARTNERS]
+    if not outside:
+        return []
+    return [
+        f"{', '.join(outside)} beside {LAW_ID}'s groups: {NOT_A_GROUP_PARTNER}; version 1 admits "
+        f"beside groups only {', '.join(GROUP_PARTNERS)}, each with its check, until a world "
+        "qualifies another pair (D327, D437)"
+    ]
+
+
+def _group_refusal(group, what):
+    return ConfigError(f"{LAW_ID}: group {group}: {what} (FR-58)")
+
+
+def group_conversions(spec, declaration):
+    """FR-58's map (docs/EXCHANGEABLE_LABEL_DESIGN.md §5, §8), at the definition: ((route, source,
+    destination, count, node), ...), one entry per carry of copies on the converting reporter's
+    routes, group by group, route by route; source and destination are group rows (their order in
+    group_rows), -1 for new copies (a source) and for lost ones (a sink); count is copies per unit
+    extent; node the route's, cells then outside nodes.
+    - On a closed route, R_i = alpha_i c_i are the copies its forward extent takes from carrier i
+      and P_j = beta_j c_j those it makes on carrier j: sum R = sum P, or it is refused. One legal
+      table resolves by rule (one side has a single carrier), and declaring it is refused; two or
+      more need the group's declared map, with these sums. A carrier on both sides is refused.
+    - A source's products and a sink's reactants that are carriers make and lose copies.
+    - Refused besides, each by name: a second converting reporter; a carrier whose species the
+      network does not list; a moiety that the carriers' copies do not cover; a declared map for a
+      reaction that is not the network's, not closed, or touches no carrier; and a group that no
+      closed route carries between two of its carriers ("declare it under species")."""
+    m, x = spec.model, spec.execution
+    cells = [c.id for c in m.cells]
+    outside = [c.id for c in m.extracellular]
+    converters = [(op, d) for op, d, _ in composite_spec.entries(spec) if op.LABEL_CONVERSIONS]
+    if len(converters) > 1:
+        raise ConfigError(
+            f"{LAW_ID}: groups beside more than one converting reporter "
+            f"({', '.join(op.LAW_ID for op, _ in converters)}): version 1 reads one (FR-58)"
+        )
+    conversions = converters[0][0].label_conversions(converters[0][1]) if converters else ()
+    moieties = dict(converters[0][0].label_moieties(converters[0][1])) if converters else {}
+    reactions = {c[1]: c for c in conversions}
+    rows = {}
+    for g in declaration.groups:
+        for c in g.carriers:
+            rows[(g.id, c.id)] = len(rows)
+    out = []
+    for g in declaration.groups:
+        for c in g.carriers:
+            if c.species not in moieties:
+                raise _group_refusal(
+                    g.id, f"carrier {c.id} is {c.species}, a species the network does not list"
+                )
+        if g.moiety is not None:
+            holders = {
+                name: dict(counts).get(g.moiety, 0)
+                for name, counts in moieties.items()
+                if dict(counts).get(g.moiety, 0)
+            }
+            if not holders:
+                raise _group_refusal(
+                    g.id, f"moiety {g.moiety} is held by no species of the network"
+                )
+            listed = {}
+            for c in g.carriers:
+                listed[c.species] = listed.get(c.species, 0) + c.copies
+            if listed != holders:
+                raise _group_refusal(
+                    g.id,
+                    f"its carriers' copies {dict(sorted(listed.items()))} do not cover moiety "
+                    f"{g.moiety}'s counts {dict(sorted(holders.items()))}: declare every species "
+                    "that holds it, with its count",
+                )
+        declared = dict(g.conversions)
+        for reaction in declared:
+            entry = reactions.get(reaction)
+            if entry is None or entry[6] != "closed":
+                raise _group_refusal(
+                    g.id,
+                    f"its map names {reaction}, which is not a closed reaction of the network",
+                )
+        used = set()
+        for route, (_, reaction, kind, node, reactants, products, nature) in enumerate(conversions):
+            where = cells.index(node) if kind == "cell" else x.capacity + outside.index(node)
+            taken, made = dict(reactants), dict(products)
+            both = sorted(
+                {c.species for c in g.carriers} & set(taken) & set(made)
+            )
+            if both:
+                raise _group_refusal(
+                    g.id, f"reaction {reaction} has its carrier {', '.join(both)} on both sides"
+                )
+            R = [(c, taken[c.species] * c.copies) for c in g.carriers if c.species in taken]
+            P = [(c, made[c.species] * c.copies) for c in g.carriers if c.species in made]
+            if not R and not P:
+                if reaction in declared:
+                    raise _group_refusal(g.id, f"its map names {reaction}, which moves no carrier")
+                continue
+            if nature == "source":
+                out += [(route, -1, rows[(g.id, c.id)], n, where) for c, n in P]
+                continue
+            if nature == "sink":
+                out += [(route, rows[(g.id, c.id)], -1, n, where) for c, n in R]
+                continue
+            if sum(n for _, n in R) != sum(n for _, n in P):
+                raise _group_refusal(
+                    g.id,
+                    f"reaction {reaction} takes {sum(n for _, n in R)} copies of it and makes "
+                    f"{sum(n for _, n in P)}: declare the missing carrier",
+                )
+            if len(R) == 1 or len(P) == 1:
+                if reaction in declared:
+                    raise _group_refusal(
+                        g.id, f"reaction {reaction}'s map is resolved by rule; omit it (D376)"
+                    )
+                if len(R) == 1:
+                    pairs = [(R[0][0].id, c.id, n) for c, n in P]
+                else:
+                    pairs = [(c.id, P[0][0].id, n) for c, n in R]
+            else:
+                if reaction not in declared:
+                    raise _group_refusal(
+                        g.id,
+                        f"reaction {reaction} has two or more legal maps: declare its pairs "
+                        "under the group's conversions",
+                    )
+                pairs = list(declared[reaction])
+                sources = {c.id: n for c, n in R}
+                targets = {c.id: n for c, n in P}
+                for a, b, _ in pairs:
+                    if a not in sources or b not in targets:
+                        raise _group_refusal(
+                            g.id,
+                            f"reaction {reaction}'s map pairs ({a}, {b}), which it does not take "
+                            "from and make on",
+                        )
+                for side, sums, index in ((sources, "takes", 0), (targets, "makes", 1)):
+                    for cid, n in side.items():
+                        total = sum(k for *ends, k in pairs if ends[index] == cid)
+                        if total != n:
+                            raise _group_refusal(
+                                g.id,
+                                f"reaction {reaction}'s map moves {total} copies at {cid}, where "
+                                f"the reaction {sums} {n}",
+                            )
+            for a, b, n in pairs:
+                out.append((route, rows[(g.id, a)], rows[(g.id, b)], n, where))
+                used.add(g.id)
+        if g.id not in used:
+            raise _group_refusal(
+                g.id,
+                "no closed reaction carries it between two of its carriers; declare it under "
+                "species",
+            )
+    return tuple(out)
 
 
 def schedule_of(spec):
@@ -979,10 +1522,10 @@ def labelled_species(spec):
     """The species a composition's label owner labels (a frozenset; empty without one): for a
     reporter's own refusals of the cases it does not report."""
     return frozenset(
-        s.id
+        name
         for op, declaration, _ in composite_spec.entries(spec)
         if op.LABEL_OWNER
-        for s in declaration.species
+        for name in species_names(declaration)
     )
 
 
@@ -1024,14 +1567,15 @@ def bind(spec, declaration):
     species = list(m.species_ids)
     cells = [c.id for c in m.cells]
     outside = [c.id for c in m.extracellular]
-    count = len(declaration.species)
-    width = max(len(s.labels) for s in declaration.species)
+    rows = labelled_rows(declaration)  # Each species' own row, then the groups' (FR-58).
+    count = len(rows)
+    width = width_of(declaration)
     present = np.zeros((count, width), dtype=bool)
     share = np.zeros((count, width, x.capacity))
     outside_share = np.zeros((count, width, x.extracellular_capacity))
     share[:, 0, :] = 1.0
     outside_share[:, 0, :] = 1.0
-    for j, s in enumerate(declaration.species):
+    for j, s in enumerate(rows):
         present[j, : len(s.labels)] = True
         for node, values in s.initial:
             target, k = (share, cells.index(node)) if node in cells else (outside_share, None)
@@ -1056,12 +1600,22 @@ def bind(spec, declaration):
                 pool_present[r, :, k] = present[position[name]]
     pool_share = np.zeros((len(pools), width, size))
     pool_share[:, 0, :] = 1.0  # A pool's material starts unlabelled.
+    entries = group_conversions(spec, declaration) if declaration.groups else ()
     layout = dict(
-        label_rows=np.asarray([species.index(s.id) for s in declaration.species], dtype=np.int64),
+        label_rows=np.asarray([species.index(r.species) for r in rows], dtype=np.int64),
         label_present=present,
         label_pool_rows=pool_rows,
         label_pool_present=pool_present,
         label_pool_cells=pool_cells,
+        # FR-58: zero-size without groups (D148), so every other labelled world keeps its layout.
+        label_group_copies=np.asarray(
+            [float(r.copies) for r in group_rows(declaration)], dtype=np.float64
+        ),
+        label_conversion_route=np.asarray([e[0] for e in entries], dtype=np.int64),
+        label_conversion_source=np.asarray([e[1] for e in entries], dtype=np.int64),
+        label_conversion_destination=np.asarray([e[2] for e in entries], dtype=np.int64),
+        label_conversion_count=np.asarray([float(e[3]) for e in entries], dtype=np.float64),
+        label_conversion_node=np.asarray([e[4] for e in entries], dtype=np.int64),
     )
     events = replacing(spec)  # Static: the records' first axes (erratum E).
     exchanges = exchanging(spec)  # FR-44, likewise.
@@ -1106,14 +1660,81 @@ def _all_nodes(values, p, *, xp):
     return values
 
 
-def advance(start, end, moves, p, *, xp=jnp, pool=None, kind=MOVED):
+def has_groups(p):
+    """Whether the composition declares groups (FR-58), static: the layout's shapes."""
+    return p.label_group_copies.shape[0] > 0
+
+
+def advance_groups(start, end, report, arrival, p, *, xp=jnp):
+    """FR-58 (docs/EXCHANGEABLE_LABEL_DESIGN.md §6.2): end with the group rows' shares advanced
+    by one converting reporter's half-step from its stages (label_shares.advance_conversions, K1),
+    in place of what the reporter's one-way moves gave them, and the closure diagnostic's running
+    maximum, |sum of a group row's labelled copies - its copies| over the copies involved. The
+    species' own rows keep the update the moves gave them. arrival [m, label]: this step's
+    arrival labels, a group row's new copies joining its own."""
+    if not isinstance(report, ConversionStages):  # Fail closed: read by the flag, as declared.
+        raise ValueError(f"{LAW_ID}: a converting reporter's stages are ConversionStages")
+    groups = p.label_group_copies.shape[0]
+    first = p.label_rows.shape[0] - groups  # Static: the group rows are the axis' tail.
+    cells = p.active.shape[0]
+    shares = xp.concatenate((start.label_share, start.label_outside_share), axis=2)[first:]
+    pairs = (
+        p.label_conversion_route,
+        p.label_conversion_source,
+        p.label_conversion_destination,
+        p.label_conversion_count,
+        p.label_conversion_node,
+    )
+    new, total, moved, _ = label_shares.advance_conversions(
+        shares,
+        p.label_group_copies,
+        _all_nodes(report.amounts, p, xp=xp)[:, first:, :],
+        report.forward,
+        report.reverse,
+        pairs,
+        arrival[first:],
+        p.label_present[first:],
+        xp=xp,
+    )
+    c0, o0, _, _ = amounts(start, p, xp=xp)
+    c1, o1, _, _ = amounts(end, p, xp=xp)
+    copies = p.label_group_copies[:, None]
+    n0 = copies * xp.concatenate((c0, o0), axis=1)[first:]
+    n1 = copies * xp.concatenate((c1, o1), axis=1)[first:]
+    live = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    residual = xp.abs(total - n1)
+    scale = n0 + n1 + moved
+    relative = xp.where(live[None, :], residual / xp.where(scale > 0, scale, 1.0), 0.0)
+    worst = xp.max(relative, axis=1, initial=0.0)
+    if xp is jnp:
+        label_share = end.label_share.at[first:].set(new[:, :, :cells])
+        outside_share = end.label_outside_share.at[first:].set(new[:, :, cells:])
+        closure = end.label_closure_relative.at[first:].max(worst)
+    else:
+        label_share = np.array(end.label_share, copy=True)
+        outside_share = np.array(end.label_outside_share, copy=True)
+        closure = np.array(end.label_closure_relative, copy=True)
+        label_share[first:] = new[:, :, :cells]
+        outside_share[first:] = new[:, :, cells:]
+        closure[first:] = np.maximum(closure[first:], worst)
+    return end._replace(
+        label_share=label_share, label_outside_share=outside_share, label_closure_relative=closure
+    )
+
+
+def advance(start, end, moves, p, *, xp=jnp, pool=None, kind=MOVED, stages=None):
     """end with the label shares advanced by one reporter's applied half-step from start, given
     its moves (out [m, node], into [m, label, node], transfers): label_shares.advance at the cells
     and the outside nodes, and the closure diagnostic's running maximum. The node axis is the cells
     then the outside nodes, or the cells alone (contract). A pool reporter (LABEL_POOLS; pool: its
     position among them) gives a fourth part, its pools' (advance_pools). kind: the half-step's
     report kind (contract.label_half_step, static): "moved", the above; "exchanged" (FR-57), a
-    LiquidExchange read by the exact map (advance_exchange)."""
+    LiquidExchange read by the exact map (advance_exchange). stages (FR-58, static): (a converting
+    reporter's ConversionStages, this step's arrival labels) where groups are declared, whose
+    group rows then take K1 (advance_groups); None otherwise, today's call."""
+    if stages is not None:  # FR-58 (static): every row as today, then the group rows by K1.
+        out = advance(start, end, moves, p, xp=xp, pool=pool, kind=kind)
+        return advance_groups(start, out, *stages, p, xp=xp)
     if kind not in LABEL_HALF_STEP_KINDS:  # Fail closed: no report is read as another kind's.
         raise ValueError(f"{LAW_ID}: a half-step's report kind is one of {LABEL_HALF_STEP_KINDS}")
     if kind == EXCHANGED:
@@ -1413,37 +2034,41 @@ class NeutralArrivalLabels(Operator):
         reporters; their pool positions (each reporter's label_pools in order); and the records'
         first axes, the labelled species and the pool reporters again where a replacing event is
         declared (erratum E), and the labelled species where an exchanging one is (FR-44), empty
-        elsewhere. A species' labels include its producers' (amendment G)."""
+        elsewhere. A species' labels include its producers' (amendment G). FR-58: the labelled
+        axis is labelled_rows', each group row named <group>/<carrier id> (GROUP_ROW), which
+        carries its carrier's species."""
         declaration = derived(spec, declaration)[0]
-        width = max(len(s.labels) for s in declaration.species)
+        rows = labelled_rows(declaration)
+        ids = tuple(r.id for r in rows)
+        width = width_of(declaration)
         owners = reporters(spec, "LABEL_POOLS")
         pools = {op.LAW_ID: [entry[0] for entry in op.label_pools(d)] for op, d in owners}
         size = max(map(len, pools.values()), default=0)
         events = replacing(spec)
-        removed = tuple(s.id for s in declaration.species) if events else ()
-        exchanged = tuple(s.id for s in declaration.species) if exchanging(spec) else ()
+        removed = ids if events else ()
+        exchanged = ids if exchanging(spec) else ()
         collectors = collectors_of(spec)
-        collected = tuple(s.id for s in declaration.species) if collectors else ()
+        collected = ids if collectors else ()
         return {
             "label_removed_species": {
                 "id": "label_removed_species",
                 "ids": removed,
                 "holds": "labelled species, its departing material at replacement events recorded",
-                "carries": removed,
+                "carries": tuple(r.species for r in rows) if removed else (),
             },
             "label_outside_removed_species": {
                 "id": "label_outside_removed_species",
                 "ids": exchanged,
                 "holds": "labelled species, its material leaving outside nodes at liquid "
                 "exchanges recorded",
-                "carries": exchanged,
+                "carries": tuple(r.species for r in rows) if exchanged else (),
             },
             "label_collected_species": {
                 "id": "label_collected_species",
                 "ids": collected,
                 "holds": "labelled species, its material reaching collectors of routed liquid "
                 "recorded",
-                "carries": collected,
+                "carries": tuple(r.species for r in rows) if collected else (),
             },
             "label_collector": {
                 "id": "label_collector",
@@ -1468,15 +2093,17 @@ class NeutralArrivalLabels(Operator):
             },
             "label_species": {
                 "id": "label_species",
-                "ids": tuple(s.id for s in declaration.species),
-                "holds": "labelled species",
-                "carries": tuple(s.id for s in declaration.species),
+                "ids": ids,
+                "holds": "labelled species"
+                + (", then each group on each of its carriers (FR-58)"
+                   if declaration.groups else ""),  # fmt: skip
+                "carries": tuple(r.species for r in rows),
             },
             "label_slot": {
                 "id": "label_slot",
                 "ids": tuple(f"label_{k}" for k in range(width)),
                 "holds": "label position, each labelled species' labels in declared order",
-                "labels": {s.id: list(s.labels) for s in declaration.species},
+                "labels": {r.id: list(r.labels) for r in rows},
             },
         }
 
@@ -1511,15 +2138,15 @@ class NeutralArrivalLabels(Operator):
         return parse_arrivals(raw[SCHEDULE_KEY], base, declaration)
 
     def schedule_to_dict(self, schedule, base, declaration):
+        def entry(name, source, changes):
+            listed = [dict(time=t, label=label) for t, label in changes]
+            if "/" in name:  # FR-58: a group row's schedule (GROUP_ROW).
+                group, carrier = name.split("/", 1)
+                return dict(group=group, carrier=carrier, schedule=listed)
+            return dict(species=name, **({"source": source} if source else {}), schedule=listed)
+
         return {
-            SCHEDULE_KEY: [
-                dict(
-                    species=name,
-                    **({"source": source} if source else {}),
-                    schedule=[dict(time=t, label=label) for t, label in changes],
-                )
-                for (name, source), changes in schedule
-            ]
+            SCHEDULE_KEY: [entry(name, source, changes) for (name, source), changes in schedule]
         }
 
     def schedule_times(self, schedule):
@@ -1552,7 +2179,14 @@ class NeutralArrivalLabels(Operator):
         events, which a declaration does not hold, so version 1 batches such a definition with no
         other world: its signature holds a fresh part equal to nothing (Unbatched; a container's
         comparison checks identity first, so a shared one would match itself), which the batch's
-        own check refuses ("matching model array axes"). Fail-closed: a batch of one runs."""
+        own check refuses ("matching model array axes"). Fail-closed: a batch of one runs.
+        FR-58: groups are refused in any batch, a batch of one included (batch execution and
+        vector windows both read this signature), until a world qualifies the pair (D327, D437)."""
+        if declaration.groups:
+            raise ConfigError(
+                f"{LAW_ID}: a batch of worlds (batch execution or vector windows) beside groups: "
+                f"{GROUP_OPTION}; refused until a world qualifies the pair (FR-58, D327, D437)"
+            )
         parts = (LAW_ID, tuple((s.id, len(s.labels)) for s in declaration.species))
         return parts + ((Unbatched(),) if any(s.producers for s in declaration.species) else ())
 
@@ -1560,13 +2194,13 @@ class NeutralArrivalLabels(Operator):
         (declaration,) = (d for op, d, _ in composite_spec.entries(spec) if op.LAW_ID == LAW_ID)
         declaration = derived(spec, declaration)[0]  # Amendment G: the producers' labels too.
         x = spec.execution
-        width = max(len(s.labels) for s in declaration.species)
+        width = width_of(declaration)
         nodes = x.capacity + x.extracellular_capacity
         if replacing(spec):  # Erratum E's record of the rows' departing material, per cell.
             nodes += x.capacity
         if exchanging(spec):  # FR-44's record of what left at liquid exchanges, per node.
             nodes += x.extracellular_capacity
-        return 8 * 6 * len(declaration.species) * width * nodes
+        return 8 * 6 * len(labelled_rows(declaration)) * width * nodes
 
     def summary(self, spec, declaration, schedule, history):
         declaration, producers = derived(spec, declaration)  # Amendment G's labels, schedules.
@@ -1593,6 +2227,40 @@ class NeutralArrivalLabels(Operator):
             "label_update": "shares of each physical row, advanced after each reporter's "
             "half-step from its one-way moves (numerics/label_shares.advance)",
         }
+        if declaration.groups:  # FR-58: only a world with groups says it.
+            own = species_schedules(schedule)
+            out["groups"] = {
+                g.id: dict(
+                    moiety=g.moiety,
+                    labels=list(g.labels),
+                    base=g.labels[0],
+                    carriers={
+                        c.id: dict(
+                            species=c.species,
+                            copies=c.copies,
+                            row=GROUP_ROW.format(group=g.id, carrier=c.id),
+                            initial={node: dict(values) for node, values in c.initial},
+                            arrivals=[
+                                dict(time=t, label=label)
+                                for t, label in own.get(
+                                    GROUP_ROW.format(group=g.id, carrier=c.id), ()
+                                )
+                            ],
+                        )
+                        for c in g.carriers
+                    },
+                    conversions=[
+                        dict(reaction=reaction, pairs=[list(pair) for pair in pairs])
+                        for reaction, pairs in g.conversions
+                    ],
+                )
+                for g in declaration.groups
+            }
+            out["group_update"] = (
+                "each group's copies on its carriers, carried by each conversion's one-way "
+                "amounts at their donor's share, at the reactions' own three stages "
+                "(numerics/label_shares.advance_conversions, K1; FR-58)"
+            )
         if exchanging(spec):  # FR-44: only a world with an exchanging event says it.
             out["label_exchange"] = (
                 "at each liquid exchange, the sample leaves with the node's shares and the buffer "
@@ -1612,6 +2280,18 @@ class NeutralArrivalLabels(Operator):
             errors = option_errors(spec, by_species_writers(spec))
             if errors:
                 raise ConfigError("; ".join(errors))
+        if declaration.groups:  # FR-58 (D437): the attached options, refused by name likewise.
+            attached = (
+                (getattr(spec, "energy_check", None), "execution.energy_check (X2, D224)"),
+                (getattr(spec, "projective", None), "execution.projective"),
+                (getattr(spec, "fine_windows", None), "execution.fine_windows"),
+            )
+            named = [what for value, what in attached if value is not None]
+            if named:
+                raise ConfigError(
+                    f"{', '.join(named)} beside {LAW_ID}'s groups: {GROUP_OPTION}; refused until "
+                    "a world qualifies the pair (FR-58, D327, D437)"
+                )
         return bind(spec, declaration)
 
     # ------------------------------------------------------------ the composite's calls
@@ -1623,8 +2303,13 @@ class NeutralArrivalLabels(Operator):
             return p.label_rows, control.label_arrival
         return p.label_rows, control.label_arrival, control.label_source_arrival[source]
 
-    def advance(self, start, end, moves, p, *, xp, pool=None, kind=MOVED):
-        return advance(start, end, moves, p, xp=xp, pool=pool, kind=kind)
+    def advance(self, start, end, moves, p, *, xp, pool=None, kind=MOVED, stages=None):
+        return advance(start, end, moves, p, xp=xp, pool=pool, kind=kind, stages=stages)
+
+    def has_groups(self, p):
+        """FR-58 (static): whether groups are declared, so a converting reporter's stages are
+        asked for."""
+        return has_groups(p)
 
     def rows(self, p):
         """The inner step's labels argument (FR-42's stage 2): the labelled rows."""

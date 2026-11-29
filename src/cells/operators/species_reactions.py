@@ -135,6 +135,13 @@ route's are its extent and 0; a passive route's its two unidirectional fluxes, F
 times its consumed coefficients as out and its produced ones, at the arrival label, as into. The
 physics is unchanged: the labelled call's state is bit for bit the unlabelled one's, and without
 labels nothing of it is traced.
+
+Conversions' stages (FR-58; docs/EXCHANGEABLE_LABEL_DESIGN.md §6; contract.ConversionStages): with
+stages=True (static, passed where the label owner declares groups), the labelled half-step also
+returns the labelled rows' amounts at its three stages (Y1, Y2 and Y3, as the scheme computed them)
+and each route's one-way amounts at each stage, h times its stage's forward and reverse rates. The
+owner's groups take them (K1). It reads no share and knows no group, and its state, validity and
+moves are the call without stages, bit for bit. label_conversions lists the routes.
 """
 
 import math
@@ -154,7 +161,7 @@ from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
-from cells.operators.contract import Operator, Read
+from cells.operators.contract import ConversionStages, Operator, Read
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
 
 LAW_ID = "cells.operator.local_species_reactions@1"
@@ -1211,10 +1218,12 @@ class Step(NamedTuple):
     valid: object
 
 
-def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None):
+def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None, stages=False):
     """SSPRK(3,3) over h on the network (§4.2, Appendix A) and the bookings (§3.3): a Step; with
-    one_way (FR-42, static) (Step, each stage's one-way rates). volumes: network()'s, held fixed
-    over the half-step: its concentrations, rates, stage condition and bookings take them."""
+    one_way (FR-42, static) (Step, each stage's one-way rates); with stages too (FR-58, static)
+    (Step, the one-way rates, (Y1, Y2, Y3) [rows, node] the stage amounts). volumes: network()'s,
+    held fixed over the half-step: its concentrations, rates, stage condition and bookings take
+    them."""
     net = network(p, multiplier, xp=xp, volumes=volumes)
     n = node_amounts(state, p, xp=xp)
     s1, ok1, l1, *g1 = stage_rates(n, net, p, h, xp=xp, one_way=one_way)
@@ -1306,6 +1315,8 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None)
         max_hl,
         valid,
     )
+    if stages:  # FR-58 (static): the stage amounts, as computed above.
+        return step, (*g1, *g2, *g3), (n, y2, y3)
     return (step, (*g1, *g2, *g3)) if one_way else step
 
 
@@ -1346,13 +1357,20 @@ def _split(values, n):
     return values[..., :n], values[..., n:]
 
 
-def reactions_half_step(state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None):
+def reactions_half_step(
+    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, stages=False
+):
     """(state after h of the network, validity): the network's rows and the operator's own fields,
     each entry selected where a route with a positive multiplier writes it, else its start value
     (never offset by a computed zero, §4.5). With labels (FR-42, D289; static), also its one-way
-    moves (one_way_moves). volumes: the view's current volumes, or None (network())."""
+    moves (one_way_moves); with stages too (FR-58, static), also its ConversionStages
+    (conversion_stages). volumes: the view's current volumes, or None (network())."""
     if labels is None:
         step = half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes)
+    elif stages:
+        step, gross, amounts = half_step_terms(
+            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, stages=True
+        )
     else:
         step, gross = half_step_terms(state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes)
     rows = p.reaction_rows
@@ -1414,7 +1432,24 @@ def reactions_half_step(state, multiplier, h, p, *, xp=jnp, labels=None, volumes
     valid = step.valid & _own_valid(new, p, xp=xp)
     if labels is None:
         return new, valid
-    return new, valid, one_way_moves(gross, multiplier, h, p, labels, xp=xp)
+    moves = one_way_moves(gross, multiplier, h, p, labels, xp=xp)
+    if not stages:
+        return new, valid, moves
+    return new, valid, moves, conversion_stages(gross, amounts, h, p, labels, xp=xp)
+
+
+def conversion_stages(gross, amounts, h, p, labels, *, xp=jnp):
+    """FR-58's ConversionStages (contract): the labelled rows' amounts at the three stages [3, m,
+    node], each taken from the network's own stage amounts Y1, Y2 and Y3 (1 for a labelled row the
+    network does not hold: benign, never read), and each route's one-way amounts at each stage
+    [3, route], h times its stage's forward and reverse rates."""
+    label_rows = xp.asarray(labels[0])
+    match = p.reaction_rows[None, :] == label_rows[:, None]  # [m, network rows]
+    own, at = xp.any(match, axis=1)[:, None], xp.argmax(match, axis=1)
+    held = xp.stack([xp.where(own, y[at], 1.0) for y in amounts])
+    forward = xp.stack([h * f for f, _ in gross])
+    reverse = xp.stack([h * r for _, r in gross])
+    return ConversionStages(held, forward, reverse)
 
 
 def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
@@ -1474,6 +1509,8 @@ class LocalSpeciesReactions(Operator):
     # registry's potential (check_shared_rows; FR-43 / D315).
     ROW_MOVES = "conversion"
     SHARED_ROW_POTENTIAL = True
+    # FR-58: its labelled half-step reports its conversions' stages where asked (stages=).
+    LABEL_CONVERSIONS = True
     STEP_ID = STEP_ID
     SPLIT = True
     RK4 = "split"  # Declared; RK4 is refused at the definition (§4.6).
@@ -1807,16 +1844,45 @@ class LocalSpeciesReactions(Operator):
     def statically_idle(self, p):
         return p.reaction_route_node.shape[0] == 0
 
-    def half_step(self, state, h, control, p, *, xp, labels=None, view=None):
+    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
         """labels (FR-42, D289; static): (rows, arrival); the call then also returns its one-way
-        moves. view: the reader view the composite passes where an operator changes the volumes
-        (FR-43 / D315), whose current volumes the half-step takes; without one (C1's fallback),
-        today's call."""
+        moves, and with stages (FR-58, static) its ConversionStages after them. view: the reader
+        view the composite passes where an operator changes the volumes (FR-43 / D315), whose
+        current volumes the half-step takes; without one (C1's fallback), today's call."""
         m = control.reaction_multiplier
         volumes = None if view is None else (view.volume, view.extracellular_volume)
         if labels is None:
             return reactions_half_step(state, m, h, p, xp=xp, volumes=volumes)
+        if stages:
+            return reactions_half_step(
+                state, m, h, p, xp=xp, labels=labels, volumes=volumes, stages=True
+            )
         return reactions_half_step(state, m, h, p, xp=xp, labels=labels, volumes=volumes)
+
+    def label_conversions(self, declaration):
+        """FR-58 (contract): one conversion per route, in route order: (route id, reaction,
+        node kind ("cell" or "outside"), node, reactants, products, kind ("closed", "source" or
+        "sink")), the reactants and products ((species, count), ...) as declared."""
+        reactions = {r.id: r for r in declaration.reactions}
+        return tuple(
+            (
+                f"{route.reaction}:{route.node}",
+                route.reaction,
+                route.kind,
+                route.node,
+                reactions[route.reaction].reactants,
+                reactions[route.reaction].products,
+                reactions[route.reaction].kind,
+            )
+            for route in declaration.routes
+        )
+
+    def label_moieties(self, declaration):
+        """FR-58 (contract): each species of the network with its declared moieties' counts
+        (moiety_counts: a species declared with none is its own moiety)."""
+        return tuple(
+            (s.identity.id, tuple(sorted(moiety_counts(s).items()))) for s in declaration.species
+        )
 
     def control_valid(self, control, p, *, xp):
         m = control.reaction_multiplier

@@ -785,6 +785,26 @@ POOLS = {
 P, K = 0.4, 0.5  # S in the cell: production (fmol/s) and clearance (1/s), turnover, exact.
 SOURCE, SINK = 0.2, 0.3  # S at the outside node: a source (mM/s in 1 pL) and a sink (1/s).
 C_SINK = 2.0  # C, the second population, unlabelled: its own first-order loss (1/s).
+# FR-58's compiled world (docs/EXCHANGEABLE_LABEL_DESIGN.md §10): G-X + H <-> G + H-X, passive at
+# k_f = 1 /s and equal potentials, in the 1 pL cell (1 fmol each: FR-58's example) and at the 1 pL
+# outside node (G-X and G 1 fmol, H and H-X 3), so every amount stays at its start. X is on G-X and
+# H-X; Y, G's own body, on G-X and G. All of each label starts on G-X (mM in the cell, at ecs_0).
+GROUP_SPECIES = {"GX": (1.0, 1.0), "H": (1.0, 3.0), "G": (1.0, 1.0), "HX": (1.0, 3.0)}
+# Their own moieties (the pools hold X already): Xg is group X, and Gb, G's body, is group Y.
+GROUP_MOIETIES = {
+    "GX": {"Gb": 1, "Xg": 1},
+    "H": {"Hb": 1},
+    "G": {"Gb": 1},
+    "HX": {"Hb": 1, "Xg": 1},
+}
+# §10's frozen values at 1 s (fmol): the scheme's own, SSPRK(3,3) at 128 half-steps of 1/128 s
+# (reference.py, 60-digit), and the analytic exchange curve beside them.
+GROUP_FROZEN = {
+    ("X", "HX", "cell_0"): (0.43233238016329959, 0.43233235838169365),
+    ("Y", "G", "cell_0"): (0.43233238016329959, 0.43233235838169365),
+    ("X", "HX", "ecs_0"): (0.73626334247154521, 0.73626327083344936),
+    ("Y", "G", "ecs_0"): (0.49876065704460395, 0.49876062391166682),
+}
 
 
 def world():
@@ -806,6 +826,15 @@ def world():
             floor_fmol=fx.FLOOR_FMOL,
             concentrations_mM=None if mM is None else {"cell_0": mM},
         )
+    for name, (cell_mM, node_mM) in GROUP_SPECIES.items():  # FR-58's four.
+        raw = add_inventory_species(
+            raw,
+            name,
+            trace_mM=fx.TRACE_mM,
+            diffusivity_m2_per_s=fx.D_S,
+            floor_fmol=fx.FLOOR_FMOL,
+            concentrations_mM={"cell_0": cell_mM, "ecs_0": node_mM},
+        )
     raw = fx.with_turnover(
         raw,
         [("make", "cell_0", "production"), ("clear", "cell_0", "clearance")],
@@ -817,21 +846,49 @@ def world():
         rfx.mass_action("sink", node, {"S": 1}, {}, SINK),
         rfx.mass_action("sink_c", cell, {"C": 1}, {}, C_SINK),
         *(rfx.mass_action(f"decay_{n}", cell, {n: 2}, {"B": 1}, 0.5) for n in POOLS),
+        rfx.passive(
+            "swap", {"cells": ["cell_0"], "outside": ["ecs_0"]}, {"GX": 1, "H": 1},
+            {"G": 1, "HX": 1}, 1.0,
+        ),  # fmt: skip
     ]
     species = [rfx.species("S", moieties={"Y": 1}), rfx.species("C", moieties={"Z": 1})]
     species += [rfx.species(name, moieties={"X": 1}) for name in POOLS]
     species.append(rfx.species("B", moieties={"X": 2}))
+    species += [rfx.species(name, moieties=GROUP_MOIETIES[name]) for name in GROUP_SPECIES]
     return rfx.with_reactions(raw, species, reactions, rfx.always([r["id"] for r in reactions]))
 
 
-def labelled(raw):
-    """The pools as declared (no arrivals), and S with a window of arrivals into its cohort."""
+def with_groups(raw):
+    """FR-58's groups on the compiled world: X on G-X and H-X, and Y (G's own body) on G-X and G,
+    each with every label starting on G-X, at both nodes."""
+    out = copy.deepcopy(raw)
+    (owner,) = [o for o in out["model"]["operators"] if o["law"] == LAW]
+    start = [dict(node=n, shares={"tracer": 1.0}) for n in ("cell_0", "ecs_0")]
+    owner["groups"] = [
+        dict(
+            id=group,
+            moiety=moiety,
+            labels=["unlabelled", "tracer"],
+            carriers=[
+                dict(species="GX", copies=1, initial=copy.deepcopy(start)),
+                dict(species=other, copies=1, initial=[]),
+            ],
+        )
+        for group, moiety, other in (("X", "Xg", "HX"), ("Y", "Gb", "G"))
+    ]
+    return out
+
+
+def labelled(raw, groups=True):
+    """The pools as declared (no arrivals), and S with a window of arrivals into its cohort; and
+    FR-58's groups, unless groups is False (the D148 round's world, which the base must parse)."""
     pools = [(n, labels, {"cell_0": s}) for n, (_, labels, s) in POOLS.items()]
-    return with_labels(
+    out = with_labels(
         raw,
         [*pools, ("S", ["base", "cohort", "empty"], {"ecs_0": {"base": 0.25, "cohort": 0.75}})],
         [("S", [(0.0, "base"), (TS, "cohort"), (TE, "base"), (TR, "cohort")])],
     )
+    return with_groups(out) if groups else out
 
 
 @pytest.fixture(scope="module")
@@ -915,6 +972,63 @@ def test_a_window_follows_its_cohort_exactly_at_both_boundaries(runs):
     shares = np.asarray(obs.label_share)[:, j, :, 0]
     assert np.all(shares[:, 2:] == 0.0)  # The empty label and the padding.
     assert np.all(np.abs(shares.sum(axis=1) - 1) <= 64 * EPS)  # All of S's material.
+
+
+def test_groups_carry_the_label_through_the_exchange(runs):
+    """FR-58 (docs/EXCHANGEABLE_LABEL_DESIGN.md §10; K1): at 1 s, each group's label on each
+    carrier is §10's frozen scheme value at rounding, at both nodes, and within its stated size of
+    the analytic exchange curve. Each label's total stays 1 fmol within the rounding class, 32 (S
+    + 8) u times the copies (S the half-steps), the exchange's net extent is exactly 0, and its
+    amounts, heat and work are the unlabelled run's bit for bit (the first test's twin). The
+    readout, group_amounts, gives the same copies from the saved columns."""
+    from cells.assays.group_amounts import group_amounts
+    from cells.definitions import pump_composite_spec as cs
+    from cells.operators import species_labels
+
+    spec, labelled_run, _ = runs
+    obs = labelled_run.observations
+    entries = cs.entries(spec)
+    (owner,) = [d for o, d, _ in entries if o.LABEL_OWNER]
+    reactions = "cells.operator.local_species_reactions@1"
+    (network,) = [d for o, d, _ in entries if o.LAW_ID == reactions]
+    rows = [r.id for r in species_labels.labelled_rows(owner)]
+    ids = list(spec.model.species_ids)
+    nodes = {
+        "cell_0": ("amount", "label_share", 0),
+        "ecs_0": ("extracellular_amount", "label_outside_share", 1),
+    }
+    readout = group_amounts(
+        spec,
+        dict(
+            observation_times=np.asarray(spec.experiment.observation_times),
+            observed_amount=np.asarray(obs.amount),
+            observed_extracellular_amount=np.asarray(obs.extracellular_amount),
+            observed_label_share=np.asarray(obs.label_share),
+            observed_label_outside_share=np.asarray(obs.label_outside_share),
+        ),
+    )
+    for (group, carrier, node), (scheme, analytic) in GROUP_FROZEN.items():
+        amount, share, k = nodes[node]
+        j = rows.index(f"{group}/{carrier}")
+        n = np.asarray(getattr(obs, amount))[-1, ids.index(carrier), k]
+        value = n * np.asarray(getattr(obs, share))[-1, j, 1, k]
+        assert value == pytest.approx(scheme, rel=1e-12, abs=1e-15), (group, carrier, node)
+        assert abs(value - analytic) < 1e-7, (group, carrier, node)  # Third order at 1/64 s.
+        side = "cells" if node == "cell_0" else "outside"
+        assert readout["groups"][group]["carriers"][carrier][side][node]["tracer"][-1] == value
+    u, steps = 2.0**-53, 128
+    for group, others in (("X", ("GX", "HX")), ("Y", ("GX", "G"))):
+        for amount, share, k in nodes.values():
+            total = sum(
+                np.asarray(getattr(obs, amount))[:, ids.index(c), k]
+                * np.asarray(getattr(obs, share))[:, rows.index(f"{group}/{c}"), 1, k]
+                for c in others
+            )
+            assert np.all(np.abs(total - 1.0) <= 32 * (steps + 8) * u), (group, k)
+    routes = [f"{r.reaction}:{r.node}" for r in network.routes]
+    extent = np.asarray(obs.reaction_extent_fmol)[-1]
+    assert all(extent[k] == 0.0 for k, r in enumerate(routes) if r.startswith("swap:"))
+    assert np.all(np.asarray(obs.label_closure_relative) <= 64 * EPS)
 
 
 # ------------------------------------------------------------------ refused definitions
@@ -1237,7 +1351,9 @@ def _writer(law, written, moves="conversion", populations=()):
 def _owner(*species):
     from types import SimpleNamespace
 
-    declaration = SimpleNamespace(species=tuple(SimpleNamespace(id=s) for s in species))
+    declaration = SimpleNamespace(
+        species=tuple(SimpleNamespace(id=s) for s in species), groups=()  # FR-58: none.
+    )
     return _part(LAW, LABEL_OWNER=True), declaration
 
 

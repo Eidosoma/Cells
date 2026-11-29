@@ -748,3 +748,28 @@ collector, by label, cumulative from t = 0.
 | `test_neutral_arrival_labels.py` (NumPy) | The exact map with a carried portion and a loss, exact in Fractions |
 | `test_liquid_routing.py` (NumPy) | The labelled chain's half-step, with plant 11's three cases failing: a carried portion at its destination's shares, an inlet at the open window's label, a collector's portion at its outlet's shares. Also a sink and a collector booked apart at one event, and the labelled calls bit for bit the unlabelled |
 | `test_liquid_routing_labels.py` (compiled) | A labelled flow and event against the unlabelled twin (`same_physics`), the tag conserved on every row, and the wash and its router form labelled alike, bit for bit |
+
+## 16. Groups (FR-58, landing L1; D437)
+
+A label on an exchangeable group: a part of a molecule, such as X in A−X, that the reactions move
+whole from one species to another. The design is `docs/EXCHANGEABLE_LABEL_DESIGN.md` (§1 to §15),
+and the build's plan `/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md` (§3.1), ruled by D437.
+
+- **The rows.** A group's carriers are rows of this owner's labelled axis, after the species' own
+  rows, each named `<group>/<carrier id>`. Each holds the group's copies on that carrier by label.
+  Every reporter moves a group row as any labelled row, its carrier whole: turnover, exchange,
+  replacement@1, the router, and the inner step's faces and routes.
+- **The conversions.** The reactions alone convert a group (`LABEL_CONVERSIONS`). The map is fixed at
+  the definition: one legal table by rule, and two or more by the group's declared `conversions`.
+  Asked for its stages (`stages=True`), the reactions' half-step reports its three stages' amounts
+  and one-way amounts (`contract.ConversionStages`), which the group rows take by K1
+  (`label_shares.advance_conversions`). This replaces the arrival-label rule for those rows.
+- **What K1 keeps.** Within a node, each label's total is kept at rounding, the labels sum to the
+  row's copies at rounding, and a row where nothing arrives keeps its shares bit for bit. Under the
+  reactions' own stage condition no share leaves [0, 1].
+- **Beside groups,** only `GROUP_PARTNERS` are admitted, each with its check, and every other operator
+  law is refused by name. X2, the projective mode, fine windows and batches are refused.
+- **Without groups** nothing of them is bound or traced: the six group layout fields are zero-size,
+  and the reactions' half-step returns its old tuple, so every labelled world keeps its programs.
+- **The readout** is `cells/assays/group_amounts.py`: copies × amount × share per group, carrier,
+  label and node, with totals.
