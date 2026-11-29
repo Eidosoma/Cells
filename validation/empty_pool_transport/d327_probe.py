@@ -107,9 +107,21 @@ def _water(raw):
     return water.with_water(raw)
 
 
+def _worlds():
+    """The head's worlds module, read from beside this file, so that a base tree, which has no
+    validation/empty_pool_transport, applies the same edits."""
+    import importlib.util
+
+    path = Path(__file__).with_name("worlds.py")
+    spec = importlib.util.spec_from_file_location("fr59_worlds", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def options(name, raw):
     """{option: (the edited definition, how it is tried)} for one world."""
-    from validation.empty_pool_transport import worlds
+    worlds = _worlds()
 
     def edit(change):
         out = copy.deepcopy(raw)
