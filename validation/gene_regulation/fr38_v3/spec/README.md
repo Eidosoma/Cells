@@ -61,7 +61,9 @@ silent change.
 | `CRITERIA.md` | The criteria, bands, engine constants, plants and verdicts, fixed before any reference exists |
 | `TABLE.md` | The engine export contract: the table that the builder's exporter writes and the judge's reader parses |
 | `ENGINE-CONSTANTS-2026-11-29.json` | The engine constants of CRITERIA.md §7, filed from the builder's derivation from the code, for the non-builder reviewer's confirmation before the judge's tag |
-| `CHANGES-2026-11-29.md` | The dated rounds of 29 November, in four sections: the spec audit's findings and the builder's answers, folded in before the criteria tag, each change with its reason |
+| `CHANGES-2026-11-29.md` | The dated rounds of 29 November, in five sections: the spec audit's findings and the builder's answers, folded in before the criteria tag, and amendment 1 after it, each change with its reason and its flags |
+| `READING-1-2026-11-29.md` | The lead's reading 1, after the criteria tag: the references' layout questions, read as the text stands. It changes no band, criterion or plant. Amendment 1 supersedes its item 2 for the quantities that a plant's C2 check names |
+| `AMENDMENT-1-2026-11-29.md` | Amendment 1, after the criteria tag: the judge's questions ruled, with the engine facts E1 to E3 relayed. It covers the execution keys and their dated note, `checks`, `Pd4`'s C4 catch, C0's scale tolerance, the sample notes, the type rule's scope, the plants' distances over stepped entries, a refused run's rows, the summed loss at t = 0, the restart's S and every readout's order p. It governs where it differs from the files above |
 
 ## Where your work goes
 
@@ -71,7 +73,7 @@ silent change.
 
 ## How this folder changes
 
-- **Before the criteria tag** (`fr38-v3-criteria-2026-11-2x`), the author edits it in place.
+- **Before the criteria tag** (`fr38-v3-criteria-2026-11-29`), the author edits it in place.
 - **After it,** every change is a dated amendment, `AMENDMENT-<n>-<date>.md`, that states what it
   changes, whether a verdict can depend on it, and what its author read. A later amendment governs an
   earlier file where they differ. Nothing changes after a registered run.
