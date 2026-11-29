@@ -761,9 +761,9 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
 
 **Dated lines** (the lead's rulings and the builder's corrections since §14):
 - **29 November, the lead:** arms 1 and 2's independent acceptance runs take no X2.
-- **29 November, a correction:** a turning population may hold its ion's rows. With both held (a neutral ion, or a
-  charged one at a clamped or quiet voltage), the drive and the root are constant, so a run's rates are a closed form;
-  arms 3 and 5 rely on it. The held rows' maintenance books −RT J x as the kind's work, the population's heat is −RT J X
+- **29 November, a correction:** a turning population may hold its ion's rows. With both held (a held row is neutral
+  in version 1, so the ion is), the drive and the root are constant, so a run's rates are a closed form; arms 3 and 5
+  rely on it. The held rows' maintenance books −RT J x as the kind's work, the population's heat is −RT J X
   and the rotor's work RT J w, so the energy ledger closes (`tests/unit/test_cycle_kind.py`'s held-drive row).
 - **29 November, B5:** `rotor_turns`' bound carries the solve's share too, as `rotor_energy`'s does: a wrong root shows
   in both.
@@ -818,10 +818,16 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
   5 s), 21 refusal rows (about 2 s), the free rotor, the held drive with its stall, availability and lock, the current
   and proton readouts, and the labels, trapezoid and allow-list row (about 4 s); the D327 probe's seven admitted
   options, a host row each (about 5 s); and a row each in the closure and the proton-buffer refusals.
+- `tests/unit/test_step_doubled_energy_windows.py`: one host row, X2's stop clause in M1's form, planted on the host's
+  decision with no compile (under 0.1 s).
 - `tests/unit/test_rotary_load_runs.py` (tier 2): world A (23 s) and world B (49 s), each one window program and the
   device's row checks; and the restart across two processes under X2 on world B's rotor and pool on @3 alone, about
   380 s, nearly all of it X2's compile in each process. That row is the protocol's owed tier row (B3); its seconds put
   it in tier 3 unless the lead rules otherwise.
+
+**The engine constants** (the protocol's CRITERIA §11), from the code alone: L_br = 52, c₊ = 906, c₋ = 966 and a_max =
+60, with the derivation that `laws/mechanics/overdamped_rotor.py`'s docstring states, for the author to file through the
+lead (`/mnt/workspaces/Cells/fr61-62-build-20261128/constants/`).
 
 **The D327 probe** (`validation/rotary_load/d327_probe.py`, host only, on frozen snapshots of the head and its base;
 the outcomes in `/mnt/workspaces/Cells/fr61-62-build-20261128/d327/`):
@@ -835,4 +841,13 @@ the outcomes in `/mnt/workspaces/Cells/fr61-62-build-20261128/d327/`):
   the compartments' (the allow-list).
 - At the base tree every rotor world is refused at its parse (the rotor declaration is unknown there), so each
   admission above is new.
+
+**The D148 round** (`validation/rotary_load/d148_round.py`'s thirteen rotorless worlds, through
+`validation/fr43_part3/pair_check.py` on frozen snapshots of the base 64d2b11d and the head 18d9e767; the record in
+`/mnt/workspaces/Cells/fr61-62-build-20261128/d148/`): version 1's neutral law and proton pump; the population axis's
+exchange, pump, NKCC and salt, the trapezoid booking on two of them; the exchange with one-way records, with the current
+readout, with an availability schedule, under the composite with no operator and under X2; and FR-42's labels beside
+the kinds. **Every traced program is identical, its full text and after dead-code elimination, with its constants;
+every binding; and every state field at every step, bit for bit.** At 4c079239 the eliminated programs were already
+identical, and their full text held one unread zeros array, which 18d9e767 no longer forms without rotors.
 
