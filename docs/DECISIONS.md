@@ -15272,3 +15272,34 @@ results before it opened the judge's record (`/mnt/workspaces/Cells/rotary-load-
     is equal by syntax tree.
   - The lead filed no separate record of the patches' sha256s (protocol §5 step 6). Each run's `host_patch` sha256 equals the
     snapshot's patch file, which binds the same thing.
+
+## D442: rotary-load-v1's fail is diagnosed: a defect of the registered rounding bound, not of the engine's physics
+
+2026-11-29, written at about 23:30 UTC. The diagnosis is non-blind and labelled post-verdict, by an agent who is not the
+comparison's author, judge or checker. It changes no verdict: the fail of D439 and D441 stands
+(`/mnt/workspaces/Cells/rotary-load-diagnosis-20261129/DIAGNOSIS-POST-VERDICT.md`).
+- **The cause:** LAWS.md §9.3's rounding count leaves out a path the engine's `reverse` record takes.
+  - FR-50's one-way closure (`one_way_split.close_one_way`) adds to `reverse`, each step, its own trapezoid and the closure
+    gap's negative part. The gap carries the rounding of the net count's two adds per step, so it is rounded at the net
+    count's size, here about 200 times the record's own.
+  - §9.3's premise, that every rounding is relative to at most the record's own scale, fails for the roundings the
+    closure imports. At a held drive the gap keeps its sign within a binade of the count, so the excess accumulates.
+  - It grows linearly with the step count S, at a slope up to about 400 units of the record's scale per step against the
+    count's 32. So the coarse step passes, and only the finest fails.
+- **The evidence:**
+  - A pure-Python replay of the engine's arithmetic matches it bit for bit at every step of nine runs.
+  - On a 48-world scan of the same shape, 23 fail at h = 1/256 and none at h = 1/16, so L1-0 and L1-1 are typical, not
+    outliers.
+  - An exact decomposition shows the net count's rounding as the term that grows.
+  - The reference meets its 40-digit requirement, and the record's own scale is right for its own roundings.
+- **A corrected count, for a later registration only** (CRITERIA §10 allows none for this one). The bound adds 2(S + 1) u times
+  the net count's total variation, and a term per unit time for the gap's other parts. It is derived, not fitted. Under it,
+  every registered arm 3 `reverse` entry lies at most at 0.03 of its tolerance.
+- **Why the rehearsal passed:** its one strong-drive world spent its steps in binades where the count's two adds nearly
+  cancelled, peaking at 0.50 of the bound. CRITERIA §10's condition was met, so the fail stands.
+- **A separate engine finding:** the one-sided closure makes the smaller one-way record inherit the net count's rounding. Its
+  relative error grows as about S u (J/J⁻), reaching 1.4 × 10⁻⁷ in an invented world at a concentration ratio of 10⁶.
+  - **A candidate fix,** tested only in the replay: put the gap, of either sign, on the larger record.
+  - It changes FR-50's closure, the rule FR-42 shares, so it is an engine change with its own D148 round and qualification.
+- **What follows is the user's decision:** whether there is a version 2 of the comparison, with the corrected count and new
+  runs as a new registration, and whether the engine fix comes first.
