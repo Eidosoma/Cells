@@ -275,7 +275,7 @@ def random_half_step(rng):
     labels = model.label_owner.labels(control, p)
     from cells.operators import species_reactions as sr
 
-    edge = sr.stage_report(state, control, p, 1.0)["start_rate_per_s"]
+    edge = sr.stage_report(state, control, p, 1e-6)["start_rate_per_s"]  # Any small dt: its rate.
     h = 0.45 / edge  # dt L = 0.9 at the start: inside the stage condition, near its edge.
     new, ok, moves, stages = op.half_step(state, h, control, p, xp=np, labels=labels, stages=True)
     assert bool(ok)
