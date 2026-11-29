@@ -10,9 +10,10 @@
   - the frozen judge's C0 echo finds no fault;
   - the round trip holds.
 
-  Then the frozen command line's parse-only mode, through the driver's seams, for one run and one
-  plant: each record holds the registered form. About 11 s, measured on one loaded CPU; the two
-  rows below take under 0.01 s each.
+  Planted: the builder's own mixed-spelling definition of one job (D414's finding) fails both the
+  digest and the C0 echo. Then the frozen command line's parse-only mode, through the driver's
+  seams, for one run and one plant: each record holds the registered form. About 11 s, measured
+  on one loaded CPU; the two rows below take under 0.01 s each.
 - **The registered spelling's rule** (fr38_v2_live.registered_spelling), on a made-up table with no
   engine: a moved ID takes its one old spelling with no prefix, and is refused with two or none.
 - **P9's host patch still fits:** the half-step it puts in place has the gene unit's own signature
@@ -53,7 +54,12 @@ def test_every_registered_world_and_plant_parses(tmp_path):
     assert len(faults) == runs + 1 + len(worlds.PLANTS)  # The restart's world, then the plants.
     assert {job: found for job, found in faults.items() if found} == {}
     registered = fr38_v2_live.digests()
-    for job in (dict(family="AN", run="p_sched returned", dt=2.0), dict(plant="P9")):
+    # Planted: the builder's own mixed spelling (D414's finding) fails the digest and the C0 echo.
+    planted = dict(family="AN", run="p_sched returned", dt=2.0)
+    mixed = fr38_v2_live.mixed(planted)
+    assert fr38_v2_live.digest(mixed) != registered[fr38_v2_live.name(planted)]
+    assert fr38_v2_live.c0_faults(planted, mixed)
+    for job in (planted, dict(plant="P9")):
         argv = [*campaign.job_args(job), "--out", str(tmp_path), "--parse-only"]
         assert fr38_v2_live.main(argv) == 0
         record = json.loads(campaign.job_path(tmp_path, job).read_text())
