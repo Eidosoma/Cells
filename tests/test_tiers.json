@@ -431,7 +431,8 @@
   "/mnt/workspaces/Cells/fr39-land1-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json",
-  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json"
+  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json",
+  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3691,6 +3692,13 @@
    "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-tree",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T14:44:57+00:00"
+  },
+  {
+   "git_revision": "9bb34a09d73e0174cdb3ffc3158b492f788bf22f",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T14:44:57+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -3851,7 +3859,7 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_spec.py",
-    "seconds": 9.33,
+    "seconds": 10.8,
     "exit_code": 0,
     "counts": {
      "passed": 110
@@ -6383,10 +6391,18 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py",
-    "seconds": 108.14,
+    "seconds": 73.15,
     "exit_code": 0,
     "counts": {
-     "passed": 12
+     "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen_worlds.py",
+    "seconds": 89.46,
+    "exit_code": 0,
+    "counts": {
+     "passed": 9
     }
    },
    {
@@ -6770,10 +6786,10 @@
    },
    {
     "file": "tests/unit/test_fr38_v2_build.py",
-    "seconds": 50.73,
+    "seconds": 58.88,
     "exit_code": 0,
     "counts": {
-     "passed": 8
+     "passed": 10
     }
    },
    {
