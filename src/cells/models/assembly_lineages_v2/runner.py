@@ -50,6 +50,7 @@ from cells.models.assembly_lineages_v2 import (
     model,
     pore_clock,
     pore_device,
+    potential_change,
     size_division,
     streams,
 )
@@ -65,6 +66,10 @@ SHEAR = 4
 # legend only by a world that declares it.
 SIZE_DIVISION_ROW_KINDS = (*ROW_KINDS, "division")
 DIVISION = 4
+# FR-60: a row after each scheduled potential change (potential_change.py), written and named in
+# the legend only by a world that declares one; such a world declares no division.
+POTENTIAL_ROW_KINDS = (*ROW_KINDS, potential_change.KIND)
+POTENTIAL = 4
 _COMPILED = {}
 HELD_TO_HORIZON = ("complete", "inert")
 HOLDS = ("complete", "inert", "extinct")  # The final state holds after the last event.
@@ -96,6 +101,7 @@ class WorldRun:
     resume: dict | None = None  # the host's state a checkpoint keeps, when the run `stopped`
     pores: dict | None = None  # FR-31: the pore clock's events, draws and causes (pore_clock.py)
     size_division: dict | None = None  # OL6 S7: the fission table and the lives (size_division)
+    potential: dict | None = None  # FR-60: the potential changes, their works and their checks
 
     def checkpoint(self):
         """The checkpoint of a population run stopped at an exact event count (checkpoints.py)."""
@@ -233,6 +239,8 @@ class _World:
         self.rupture = None
         self.pore_check = None  # the pore's pair check (balance.pore_verdict, pore_world_report)
         self.divisions = []  # OL6 S7: each size-threshold division (size_division.Division)
+        # FR-60: the potential change's state (_Segments), or None for a world without one
+        self.segments = None
 
     def extra(self):
         return (self.jump.copy(), self.shear, self.sink, self.magnitude)
@@ -241,6 +249,8 @@ class _World:
         self.rows.append(row)
         if self.extras is not None:
             self.extras.append(self.extra())
+        if self.segments is not None:  # FR-60: the set in force and the work, at each row
+            self.segments.mark()
 
     def observe(self, until):
         """Observation rows for every pending time before `until` (the next event's time)."""
@@ -270,6 +280,57 @@ class _World:
                 d["counter"] += 1
             d["heat"].append(np.asarray(heat))
             d["work"].append(np.asarray(work))
+
+
+class _Segments:
+    """FR-60: one lane's potential change (potential_change.py): its schedule, the changes applied,
+    the work booked, and each row's segment and work; each segment's arrays from the one builder
+    (model.layout and model.tables with the set in force), kept per distinct world and set."""
+
+    def __init__(self, spec, schedule, applied=0, cache=None):
+        self.spec, self.schedule = spec, schedule
+        self.applied = applied  # the changes applied so far: the segment in force
+        self.work = self.magnitude = 0.0  # W booked, and its magnitude, cumulative
+        self.rows = []  # (segment, W, |W|) at each row the holder writes
+        self.changes = []  # each change's record (potential_change.record)
+        self.cache = {} if cache is None else cache
+        self.world_key = world_id(spec.model.world)
+
+    def the_set(self, segment):
+        return potential_change.in_force(self.schedule, segment)
+
+    def external(self, segment):
+        world, capacity = self.spec.model.world, self.spec.execution.place_capacity
+        return potential_change.external(world, capacity, self.the_set(segment))
+
+    def arrays(self, segment):
+        """(layout, tables) of a segment, shared by every lane of one world: its lane values (the
+        base key, the horizon and the event limit) are each lane's own (the caller's)."""
+        key = (self.world_key, self.the_set(segment))
+        if key not in self.cache:
+            external = self.external(segment)
+            self.cache[key] = (model.layout(self.spec, external), model.tables(self.spec, external))
+        return self.cache[key]
+
+    def mark(self):
+        self.rows.append((self.applied, self.work, self.magnitude))
+
+    def free_energy(self, counts, segment):
+        world = self.spec.model.world
+        layout, tables = self.arrays(segment)
+        return ledger.state_free_energy(counts, tables, world.terms, layout.terms)
+
+    def change(self, counts, time, events):
+        """Apply the next change at the held counts: book W, and return the new segment's layout."""
+        world, n = self.spec.model.world, self.applied
+        before, after = self.the_set(n), self.schedule.sets[n]
+        w, _ = potential_change.work(world, counts[: len(world.places)], before, after)
+        f_before, f_after = self.free_energy(counts, n), self.free_energy(counts, n + 1)
+        self.changes.append(potential_change.record(
+            world, self.schedule, n, time, events, counts, before, after, f_before, f_after))
+        self.work, self.magnitude = self.work + w, self.magnitude + abs(w)
+        self.applied = n + 1
+        return self.arrays(n + 1)[0]
 
 
 def _plan(spec, base_key):
@@ -323,6 +384,7 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
     host = jax.tree_util.tree_map(np.array, lanes)
     horizons = np.array(layout.horizon)
     changed = np.zeros(len(specs), dtype=bool)
+    remade = {}  # FR-60: lane -> its new segment's layout (potential_change.py)
     for i in due:
         spec, holder = specs[i], holders[i]
         world = spec.model.world
@@ -339,7 +401,19 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
         next_key = int(host.next_carrier[i])
         counts = host.counts[i].copy()
         lysed = False
+        kinds = {s.index: s.kind for s in spec.experiment.schedules}
         for event in events:
+            if kinds[event[1]] == potential_change.KIND:  # FR-60: W at the held counts, a row
+                segment = holder.segments.change(counts, stop, holder.events)
+                remade[i] = _lane_segment(segment, host_layouts[i])
+                host_layouts[i] = remade[i]
+                holder.row(POTENTIAL, holder.events, stop, holder.fired.copy(), *holder.booked)
+                continue
+            if kinds[event[1]] != "shear":  # the table's (division.SCHEDULE_KINDS): never a shear
+                raise ConfigError(
+                    f"schedule {event[1]}'s kind {kinds[event[1]]!r} reached a single lineage's "
+                    "shear stop: a fault of the table of schedule kinds"
+                )
             counter = holder.counters.get(key, 0)
             attempt = division.attempt(
                 world, counts[:places], key, counter, event, host_layouts[i].base_key,
@@ -384,11 +458,14 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
                 d["jumps"].append((holder.events, counts - before))
             d["lysed_at_stop"] |= lysed
             d["ended_by_stop"] = not lysed and stop >= spec.experiment.time_horizon_s
-    if changed.any():  # The new occupants' totals, rates and term states, from their counts.
+    if remade:  # FR-60: each changed lane's segment arrays, before its rates are recomputed
+        layout = _with_lanes(layout, remade, device)
+    renew = _renewed(changed, remade)
+    if renew.any():  # The new occupants' (and segments') totals, rates and term states.
         fresh = jax.tree_util.tree_map(np.asarray, initial(host.counts, layout))
 
         def pick(new, old):
-            return np.where(changed.reshape((-1,) + (1,) * (old.ndim - 1)), new, old)
+            return np.where(renew.reshape((-1,) + (1,) * (old.ndim - 1)), new, old)
 
         host = host._replace(
             totals=pick(fresh.totals, host.totals),
@@ -398,6 +475,31 @@ def _shear(specs, host_layouts, holders, plans, lanes, layout, due, initial, dev
         )
     layout = layout._replace(horizon=jax.device_put(horizons, device))
     return jax.device_put(host, device), layout
+
+
+def _lane_segment(segment, own):
+    """FR-60: a segment's arrays (shared by every lane of one world and set) with the lane's own
+    values: its base key, its horizon and its event limit."""
+    return segment._replace(base_key=own.base_key, horizon=own.horizon, event_limit=own.event_limit)
+
+
+def _renewed(changed, remade):
+    """The lanes whose totals, rates and term states are rebuilt after a stop: a new occupant's
+    (a split) and a new segment's (FR-60: its rates follow the set in force)."""
+    return changed | np.isin(np.arange(changed.size), list(remade))
+
+
+def _with_lanes(layout, lanes, device):
+    """FR-60: the stacked layout with lane i's arrays replaced by `lanes[i]` (host Layouts); the
+    horizon is the caller's."""
+    import jax
+
+    host = jax.tree_util.tree_map(np.array, layout)
+    leaves, tree = jax.tree_util.tree_flatten(host)
+    for i, one in lanes.items():
+        for leaf, value in zip(leaves, jax.tree_util.tree_leaves(one), strict=True):
+            leaf[i] = value
+    return jax.device_put(jax.tree_util.tree_unflatten(tree, leaves), device)
 
 
 def _divide(specs, host_layouts, holders, lanes, due, layout, initial, device):
@@ -665,6 +767,15 @@ def run_lanes(specs):
         if key not in by_world:
             by_world[key] = balance.world_report(s)
     reports = [by_world[world_id(s.model.world)] for s in specs]
+    set_reports = {}  # FR-60: the pair rule at every declared set, once per world and set
+    for s in specs:
+        schedule = potential_change.schedule_of(s)
+        for the_set in dict.fromkeys(schedule.sets if schedule is not None else ()):
+            key = (world_id(s.model.world), the_set)
+            if the_set and key not in set_reports:
+                external = potential_change.external(s.model.world, s.execution.place_capacity,
+                                                     the_set)  # fmt: skip
+                set_reports[key] = balance.world_report(s, external=external)
     device = execution_device(specs[0].execution.backend)
     host_layouts = [model.layout(s) for s in specs]
     planned = [_plan(s, h.base_key) for s, h in zip(specs, host_layouts, strict=True)]
@@ -736,6 +847,16 @@ def run_lanes(specs):
         for holder, (_, draws) in zip(holders, planned, strict=True):
             if holder.diagnostic is not None:
                 holder.diagnostic["schedule_draws"] = draws
+        cache = {}  # FR-60: each segment's arrays, once per distinct world and set
+        for holder, spec_i in zip(holders, specs, strict=True):
+            schedule = potential_change.schedule_of(spec_i)
+            if schedule is not None:
+                holder.segments = _Segments(spec_i, schedule, cache=cache)
+                holder.segments.reports = [
+                    {"set_kT": dict(the_set), "world": set_reports[(holder.segments.world_key,
+                                                                    the_set)]}
+                    for the_set in dict.fromkeys(schedule.sets) if the_set
+                ]  # fmt: skip
         for holder, spec, layout_i in zip(holders, specs, host_layouts, strict=True):
             if spec.model.world.division is not None or size_divides:  # OL6 S7: F_m, no closure
                 holder.energy = _vesicle_energy(spec, layout_i)
@@ -940,10 +1061,19 @@ def _assemble(spec, structure, layout, verdict, report, holder, final, timings):
             "The rows rebuilt from the channels' counts differ from the lane's own state: a fault"
         )
     tables = model.tables(spec)
-    f = np.asarray(
-        [ledger.state_free_energy(c, tables, world.terms, layout.terms) for c in counts],
-        dtype=np.float64,
-    )
+    seg = holder.segments
+    if seg is None:
+        f = np.asarray(
+            [ledger.state_free_energy(c, tables, world.terms, layout.terms) for c in counts],
+            dtype=np.float64,
+        )
+    else:  # FR-60: each row's F with the set in force there (an observation at a change sees it)
+        marks = [(0, 0.0, 0.0), *seg.rows, (seg.applied, seg.work, seg.magnitude)]
+        segment_of = np.asarray([m[0] for m in marks], dtype=np.int64)
+        potential_work = np.asarray([m[1] for m in marks], dtype=np.float64)
+        potential_mag = np.asarray([m[2] for m in marks], dtype=np.float64)
+        f = np.asarray([seg.free_energy(c, int(k)) for c, k in zip(counts, segment_of,
+                                                                    strict=True)])  # fmt: skip
     if world.geometry is not None:  # C_close, once for the one living vesicle (§0.2c rule 8).
         f = f + geometry.closure_kT(world)
     heat = np.asarray([r[4] for r in rows], dtype=np.float64)
@@ -970,6 +1100,8 @@ def _assemble(spec, structure, layout, verdict, report, holder, final, timings):
             if hold_work.shape[1]:  # OL6 S4: σ from F has no hold, and its opening no work
                 hold_work[r:, 0] = w
     booked, booked_mag = work, work_mag
+    if seg is not None:  # FR-60: the changes' work, the schedule's (source:potential_change/<i>)
+        booked, booked_mag = work + potential_work, work_mag + potential_mag
     if divides or sized:  # The shear (S7: the division's) work on the lineage; the sink's F_v.
         booked, booked_mag = work + shear - sink, work_mag + fission_mag
     if hold_work is not None:  # FR-31: the hold's work is done on the vesicle (its payer's)
@@ -1013,6 +1145,15 @@ def _assemble(spec, structure, layout, verdict, report, holder, final, timings):
         row_arrays["membrane_footprint_quanta"] = counts[:, :places] @ geometry.place_quanta(
             world, places
         )
+    potential = None
+    if seg is not None:  # FR-60: the set in force and the schedule's work at each row
+        sets = [dict(seg.the_set(int(k))) for k in segment_of]
+        row_arrays["external_potential_kT"] = np.asarray(
+            [[u.get(p.name, 0.0) for p in world.places] for u in sets], dtype=np.float64
+        )
+        row_arrays["schedule_work_kT"] = potential_work[:, None]
+        potential = {"schedule": seg.schedule.index, "payer": potential_change.payer(seg.schedule),
+                     "changes": seg.changes, "check": seg.reports}  # fmt: skip
     division_report = None
     if divides:
         row_arrays["shear_work_kT"] = shear
@@ -1095,4 +1236,5 @@ def _assemble(spec, structure, layout, verdict, report, holder, final, timings):
         diagnostic=record,
         pores=pores,
         size_division=size_report,
+        potential=potential,
     )

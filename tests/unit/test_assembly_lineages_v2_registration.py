@@ -64,6 +64,7 @@ from cells.models.assembly_lineages_v2 import (
     permeation,
     population,
     pore_nucleation,
+    potential_change,
     prescribed_shell,
     rate_equations,
     regular_mixing,
@@ -128,6 +129,12 @@ OPERATORS = {  # OL3 milestone 1, then OL2 milestone 3
     TENSION_HOLD: (tension_hold, interfaces.AssemblyOperator, OPERATOR_INTERFACE),  # FR-31
     # OL6 S7 (D304): the size-threshold division.
     SIZE_THRESHOLD_DIVISION: (size_division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
+    # FR-60 (D430): a scheduled change of a state's energy.
+    "cells.operator.potential_change@1": (
+        potential_change,
+        interfaces.AssemblyOperator,
+        OPERATOR_INTERFACE,
+    ),
 }
 
 

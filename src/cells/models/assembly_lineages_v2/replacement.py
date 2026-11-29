@@ -85,6 +85,11 @@ def parse(entry, world):
     return division.Schedule(index, "replacement", None, times, None, None, None, pool)
 
 
+def to_dict(s):
+    """A replacement's declaration (division.SCHEDULE_KINDS' writer)."""
+    return {"index": s.index, "kind": s.kind, "times_s": list(s.times), "pool": list(s.fresh)}
+
+
 def unlimited_sources(world):
     """{held place: [the finite places it reaches]}: each held pool place that takes part in a step
     with a finite place, directly or through steps whose other places are held. Such a reservoir

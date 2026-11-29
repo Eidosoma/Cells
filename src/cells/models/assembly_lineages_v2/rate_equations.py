@@ -438,6 +438,12 @@ def refusals(world, experiment, execution):
     from cells.models.assembly_lineages_v2 import spec as spec_rules
 
     spec_rules._mode_refusals(world, execution.mode)
+    if any(s.kind == "potential_change" for s in experiment.schedules):  # FR-60 (D430, Q4 (a))
+        raise ConfigError(
+            f"{RATE_EQUATIONS}: cells.operator.potential_change@1 is refused in version 1: one "
+            "carrier is below the representation's envelope, and its program closes over the "
+            "arrays' values (FR-60's design §4)"
+        )
     if world.size_division is not None:  # OL6 S7
         raise ConfigError(
             f"{RATE_EQUATIONS}: {SIZE_THRESHOLD_DIVISION} is refused in version 1: its trigger is "
@@ -1962,8 +1968,13 @@ class _Run:
                 self.replacement(schedule)
             elif schedule.kind == "withdrawal":  # FR-47
                 self.withdrawal(schedule)
-            else:
+            elif schedule.kind == "shear":
                 self.shear(event)
+            else:  # the table's (division.SCHEDULE_KINDS): no other kind is taken for a shear
+                raise ConfigError(
+                    f"{RATE_EQUATIONS}: schedule {schedule.index}'s kind {schedule.kind!r} reached "
+                    "a stop: a fault of the table of schedule kinds"
+                )
             if self.status is not None:
                 return
 
