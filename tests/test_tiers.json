@@ -427,7 +427,8 @@
   "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/measure/run/measured.json",
   "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json",
   "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json",
-  "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json"
+  "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json",
+  "/mnt/workspaces/Cells/fr39-land1-20261129/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3658,6 +3659,13 @@
    "root": "/mnt/workspaces/Cells/fr66-land-20261129/wt",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T05:10:26+00:00"
+  },
+  {
+   "git_revision": "e7070bc2ea9f3740f0eb665eb8dc063a5eed67be",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr39-land1-20261129/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T06:44:36+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -3818,10 +3826,10 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_spec.py",
-    "seconds": 2.27,
+    "seconds": 9.33,
     "exit_code": 0,
     "counts": {
-     "passed": 18
+     "passed": 110
     }
    },
    {
@@ -5532,10 +5540,10 @@
    },
    {
     "file": "tests/unit/test_osmotic_water.py",
-    "seconds": 2.92,
+    "seconds": 2.77,
     "exit_code": 0,
     "counts": {
-     "passed": 28
+     "passed": 29
     }
    },
    {
@@ -6346,6 +6354,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 13
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py",
+    "seconds": 108.14,
+    "exit_code": 0,
+    "counts": {
+     "passed": 12
     }
    },
    {

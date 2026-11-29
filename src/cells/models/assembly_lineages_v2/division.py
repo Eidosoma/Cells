@@ -59,10 +59,11 @@ def parse_data(raw, world):
             f"world: division: missing={sorted(required - set(raw))}, "
             f"unknown={sorted(set(raw) - allowed)}"
         )
-    if world.geometry is None or world.conventions.lumen_volume != "osmotic":
+    if world.geometry is None or world.conventions.lumen_volume not in ("osmotic", "permeating"):
         raise ConfigError(
-            "world: division needs a geometry and an osmotic lumen: a daughter's own volume, the "
-            "v test and lysis at birth follow from them (OL3; §0.2e rule 2)"
+            "world: division needs a geometry and an osmotic or a permeating lumen: a daughter's "
+            "own volume, the v test and lysis at birth follow from them (OL3; §0.2e rule 2; FR-39 "
+            "Phase B)"
         )
     if raw.get("continuation", CONTINUATIONS[0]) not in CONTINUATIONS:
         raise ConfigError(f"world: division: continuation is one of {', '.join(CONTINUATIONS)}")

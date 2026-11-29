@@ -30,8 +30,9 @@ ledger), and later a division's and a lysis's ΔF.
 Data, per world (`geometry`): {"law": "cells.assembly_geometry.bilayer_geometry@1", "area_quantum_m2": q,
 "area_per_leaflet": {species: {"quanta": k, "sourced_m2": a, "source": "..."}},
 "vesicle_floor": {"quanta": W_floor, "provenance": "unsourced"},
-"closure_cost_kT": {"value": C, "provenance": "unsourced"}}. σ_max enters with the osmotic lumen
-(lumen_volume: osmotic), which this version refuses.
+"closure_cost_kT": {"value": C, "provenance": "unsourced"}}. σ_max, `sigma_max_N_per_m`, enters
+with a lumen that can lyse: the osmotic lumen (lumen_volume: osmotic) or the permeating one
+(lumen_volume: permeating, FR-39 Phase B), and only with them.
 
 **Scope (D340).** A footprint is declared for one temperature: each membrane species' area per
 molecule is a declaration. Two independent methods find fluid POPC expanding on warming
@@ -293,16 +294,24 @@ def parse_data(raw, world):
     if not isinstance(raw, dict):
         raise ConfigError("world: geometry is an object")
     osmotic = world.conventions.lumen_volume == "osmotic"
+    permeating = world.conventions.lumen_volume == "permeating"  # FR-39 Phase B
     if osmotic and "sigma_max_N_per_m" not in raw:
         raise ConfigError(
             "world: geometry: under lumen_volume osmotic the geometry declares sigma_max_N_per_m, "
             "{value, provenance}, the membrane's lysis tension (§0.2c rule 8)"
         )
-    if not osmotic and "sigma_max_N_per_m" in raw:
+    if permeating and "sigma_max_N_per_m" not in raw:
         raise ConfigError(
-            "world: geometry: sigma_max_N_per_m is declared only under lumen_volume osmotic "
-            "(§0.2c rule 8)"
+            "world: geometry: under lumen_volume permeating the geometry declares "
+            "sigma_max_N_per_m, {value, provenance}, the membrane's lysis tension (OL5's rule, "
+            "D287; FR-39 Phase B)"
         )
+    if not (osmotic or permeating) and "sigma_max_N_per_m" in raw:
+        raise ConfigError(
+            "world: geometry: sigma_max_N_per_m is declared only under lumen_volume osmotic or "
+            "permeating (§0.2c rule 8)"
+        )
+    lyses = osmotic or permeating  # σ_max's parse below, the same under both
     closure_keys = {k for form in CLOSURE_FORMS for k in form} & set(raw)
     if closure_keys not in CLOSURE_FORMS:
         raise ConfigError(
@@ -312,7 +321,7 @@ def parse_data(raw, world):
             f"{sorted(closure_keys) or 'neither'}"
         )
     require_fields(
-        raw, KEYS | closure_keys | ({"sigma_max_N_per_m"} if osmotic else set()), "world: geometry"
+        raw, KEYS | closure_keys | ({"sigma_max_N_per_m"} if lyses else set()), "world: geometry"
     )
     q = finite_number(raw["area_quantum_m2"], "world: geometry: area_quantum_m2", positive=True)
     membrane = [p.species for p in world.places if p.phase == "membrane"]
@@ -398,7 +407,7 @@ def parse_data(raw, world):
     }
     if thermal:  # FR-56: {species: (declared quanta, ThermalRows)}, for the writer and the record
         out["thermal"] = thermal
-    if osmotic:
+    if lyses:
         sigma = _provenanced(raw["sigma_max_N_per_m"], "sigma_max_N_per_m", integer=False)
         if not sigma[0] > 0:
             raise ConfigError("world: geometry: sigma_max_N_per_m's value is positive")
