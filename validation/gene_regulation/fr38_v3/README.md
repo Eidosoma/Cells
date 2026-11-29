@@ -34,7 +34,8 @@ reads every place's series of a composite run keyed by ID.
   (`runner.run`) and `export` (the series, the checks and the record).
 - **The record**, `<out>/<run>/<key>/record.json`, holds:
   - the run's identity, and the inputs file's path and sha256;
-  - the definition as parsed, the events and X2's declaration;
+  - the definition: the whole parsed definition (`spec.to_dict()`, X2's block included), or at a
+    parse refusal the declaration as submitted (reading 4); the events and X2's declaration;
   - the outputs' times and every series;
   - the engine's checks at the end;
   - the restart's checkpoint and a patch plant's `host_patch`;
@@ -62,7 +63,9 @@ The exporter sets the kind from the stage that raised and what was raised
 | `run` | any other `NumericalError`: a ledger, the heat's monotonicity, X2's per-row cap or whole-run conditions | `check` |
 | any | anything else: the exporter, the driver, memory, a crash | `harness` |
 
-A refused run has no rows (E3): `t` is [] and `series` {}. `refusal.time_s` is the failing row's
+A refused run has no rows (E3): `t` is [] and `series` {}. At a parse refusal (reading 4)
+`definition` holds the declaration as submitted, while `inputs`, `execution`, `energy_check` and a
+part 2's `restart` are null and `events` is []. `refusal.time_s` is the failing row's
 time, read from the stop's message (`accepted step k`, or the failing interval's end), and null at
 parse.
 
