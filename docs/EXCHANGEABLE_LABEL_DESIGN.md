@@ -5,6 +5,8 @@
   branch (§15). Where §15 differs from §1 to §14, it holds.
 - **Addendum, 29 November 2026** (D437, landing L2a), at main 96e9e318 on branch `fr58-l2a`: option (b)'s kernel K4,
   its frozen values and its plants, before any (b) code (§16). Where §16 differs from §1 to §15 for (b), it holds.
+- **L1 as built, 29 November 2026** (D437), on branch `fr58-l1` from main 55cc9d76 (§17). Where §17 differs from §1 to
+  §16 for L1, it holds.
 
 Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
 are those before the rename (D345, D346); §15 gives today's where they differ.
@@ -767,3 +769,65 @@ check that no plant can fail is a rejection (D432).
   one world with the one-end laws holds ATP, ADP and Pi in its closure. Its reachable rows are redox carriers, O2 and
   AMP (D437).
 - **Nothing beyond §16.2's condition on u,** and no isotope effect, with expected amounts only, as §12 states for K1.
+
+## 17. As built: L1 (29 November 2026, D437)
+
+**Built on branch `fr58-l1`,** from main 55cc9d76, by the plan's §3.1 (`/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md`)
+and D437's rulings. Integration grants no acceptance (D143). L1's independent acceptance comes before it lands (D437).
+Where §17 differs from §1 to §16 for L1, it holds.
+
+### 17.1 What is built
+
+- **The declaration** (`operators/species_labels.py`). An optional `groups` list, each `{id, moiety, labels, carriers[,
+  conversions]}`, as §5 gives it. Each carrier is `{species, copies, initial[, id]}`, and a declared map is
+  `{reaction, pairs: [[from, to, count], ...]}`. A group row's own arrival schedule is a `label_arrivals` entry
+  `{group, carrier, schedule}`.
+- **The rows.** Each carrier is one more row of the labelled axis, after the species' own rows, named
+  `<group>/<carrier id>`. An identifier cannot hold `/`, so a group row's ID is never a species ID.
+- **The map** (`group_conversions`, at the definition): §5's rule and §8's refusals, each by name. It is bound as six
+  layout fields, zero-size without groups (`GROUP_LAYOUT_FIELDS`).
+- **K1.**
+  - The contract gains the typed `ConversionStages`, the flag `LABEL_CONVERSIONS` and two host hooks,
+    `label_conversions` and `label_moieties`.
+  - The reactions' labelled half-step returns its stages where the composite passes `stages=True`, which it does only
+    where the owner declares groups.
+  - The owner's group rows take them through `label_shares.advance_conversions`. Every other reporter moves a group
+    row as any labelled row.
+- **The one accessor.** Every check of what is labelled reads `labelled_rows` or `species_names`, so a carrier counts
+  as labelled.
+- **Beside groups:**
+  - only `GROUP_PARTNERS`, nine laws, are admitted, and every other operator law is refused by name in one message
+    (`partner_errors`);
+  - X2, the projective mode, fine windows, batch execution and vector windows are refused by name.
+- **The readout:** `cells/assays/group_amounts.py`.
+
+### 17.2 Departures from the note and the plan
+
+1. **`species` may be omitted** where `groups` is declared: the groups alone are labelled. An empty `species` list is
+   still refused (D371).
+2. **A second host hook, `label_moieties`,** beside `label_conversions`. §5's moiety rule needs the network's moiety
+   counts.
+3. **Fine windows are refused beside groups,** as the router refuses them. No check covers them, and D327 asks for one.
+   This is stricter than D437's X2 and projective mode.
+4. **The compiled rows have their own tier-2 file,** `tests/unit/test_exchangeable_labels_runs.py`. D437's ruling 5
+   applied: the widened neutral-arrival file re-measured at 115.75 s on CPU 7, past 80 s. That file and the D148
+   round's stage-1 world keep main's form.
+5. **The partner rows in the tier-1 file parse and bind each partner's world.** Their host steps, four composite steps
+   each with the host's checks, belong to the D327 probe (`validation/labels/d327_groups.py`). Four host steps cost
+   about 30 s a world, too much for tier 1.
+6. **A compiled resume with groups is not added.** The restart carries `label_share`, whose group rows are more rows of
+   the same field. A host round trip through `write_snapshot` and `load_snapshot`, with its plant, is in the tier-1
+   file, and the compiled resume of labels is `tests/unit/test_neutral_labels_resume.py`'s.
+7. **The plants** are §10's, with three forms fixed in the build:
+   - copies read as 1 is planted in the layout, since its declaration is refused as unbalanced;
+   - the receiver's share is planted from the kernel's own source, with its one line changed;
+   - N7's domain plant runs the stages at ten times the stage condition, past which R(z) is negative.
+
+### 17.3 Tests (D224), and the round
+
+- **`tests/unit/test_exchangeable_labels.py`** (new, host only): N1 to N10, the refusals, the allow-list with its nine
+  partner rows, the attached options, the completeness row and its plant, the readout and the IDs.
+- **`tests/unit/test_exchangeable_labels_runs.py`** (new, tier 2): two compiles, about 77 s on CPU 7.
+- **The quiet measure is owed:** CPUs 7 and 23 carried other work during the build.
+- **D148's round** runs from clean snapshots of head 08b6c3bc and base 55cc9d76, under lane A's lock
+  (`/mnt/workspaces/Cells/fr58-l1-build-20261129/round/`). Its results are reported with the landing.
