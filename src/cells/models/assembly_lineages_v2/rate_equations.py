@@ -175,6 +175,7 @@ from cells.models.assembly_lineages_v2 import (
     MODEL_ID,
     PERMEATING_LUMEN,
     POPULATION,
+    PORE_EPISODE,
     PORE_NUCLEATION,
     PRESCRIBED_SHELL,
     RATE_EQUATIONS,
@@ -3635,22 +3636,38 @@ def _episode_arrays(state, ys, extras):
     }
 
 
+def rounding_tolerance(state, magnitude):
+    """A linear invariant's tolerance, relative to its scale: each accepted step rounds each of its
+    components once (half an ulp), so the invariant holds to Σ over the steps of ε/2 times its
+    components' magnitude; the larger of 1e-12 and 2ε·N·`magnitude`, N the accepted steps and
+    `magnitude` the components' largest total over the scale (FR-39 Phase B, landing 2: an episode
+    takes about 5·10⁴ steps at rtol 1e-13, whose rounding passes a fixed 1e-12 within a few
+    episodes; a short run keeps 1e-12)."""
+    return max(1e-12, 2.0 * EPS * state.accepted * magnitude)
+
+
 def _volume_book(state):
-    """FR-39 Phase B: Σ_living V(t) + V released − Σ V(0) = ∫J_w dt at every row, a linear invariant
-    that the exact Jacobian keeps to rounding: its largest gap relative to max(1, Σ V(0)) in the
-    volume count, against 1e-12, the moieties' tolerance."""
+    """FR-39 Phase B: Σ_living V(t) + V released − Σ V(0) = ∫J_w dt at every row (and, in an episode
+    world, + ∫Q dt), a linear invariant that the exact Jacobian keeps to rounding: its largest gap
+    relative to max(1, Σ V(0)) in the volume count, against rounding_tolerance (1e-12, the
+    moieties' tolerance, in a short run)."""
     shape, p = state.shape, state.p
-    totals, flows = [], []
+    totals, flows, sizes = [], [], []
     for _, _, y, alive, _, _, _, extra in state.rows:
         x = np.asarray(shape.volumes(y))
         if p.episodes:  # landing 2: with each slot's ρ0·∫Q, what left through its pores
             out = [float(v) for v in shape.episode_block(np.asarray(y))[:, 1]]
-            totals.append(math.fsum([*np.where(alive, x, 0.0), extra["volume_out"], *out]))
+            parts = [*np.where(alive, x, 0.0), extra["volume_out"], *out]
+            totals.append(math.fsum(parts))
         else:
+            parts = [*np.where(alive, x, 0.0), extra["volume_out"]]
             totals.append(math.fsum(np.where(alive, x, 0.0)) + extra["volume_out"])
         flows.append(float(y[shape.water_at]))
+        sizes.append(math.fsum(abs(float(v)) for v in parts) + abs(flows[-1]))
     totals, flows = np.asarray(totals), np.asarray(flows)
-    gap = np.abs((totals - totals[0]) - flows) / max(1.0, abs(totals[0]))
+    scale = max(1.0, abs(totals[0]))
+    gap = np.abs((totals - totals[0]) - flows) / scale
+    tolerance = rounding_tolerance(state, max(sizes, default=0.0) / scale)
     identity = "sum of the living V(t) + V released - sum of V(0) = the integral of J_w"
     if p.episodes:  # landing 2: with what left through the pores, the integral of Q
         identity = ("sum of the living V(t) + V released + the integral of Q - sum of V(0) = the "
@@ -3662,8 +3679,8 @@ def _volume_book(state):
         "water_in_m3": float(flows[-1] / p.rho0),
         "released_m3": float(state.rows[-1][7]["volume_out"] / p.rho0),
         "largest_relative_gap": float(gap.max(initial=0.0)),
-        "tolerance": 1e-12,
-        "closes": bool(gap.max(initial=0.0) <= 1e-12),
+        "tolerance": tolerance,
+        "closes": bool(gap.max(initial=0.0) <= tolerance),
     }
 
 
@@ -3747,6 +3764,8 @@ NO_LIMIT_HOOK = {  # the representation's rule for what declares no limit kernel
     PERMEATING_LUMEN: {"rule": "this representation's own law: no exact form (" +
                        PERMEATING_FORMULAS["permeating"] + ")"},
     AREA_ELASTICITY: {"rule": "this representation's own law: no exact form"},
+    PORE_EPISODE: {"rule": "this representation's own law: no exact form (the open pore's radius "
+                   "is a coordinate of the rate equations alone)"},  # landing 2
 }
 
 

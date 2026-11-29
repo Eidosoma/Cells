@@ -27,6 +27,7 @@ of 9 to 17 (29 November 2026; tier 2, the round's quiet measurement to come): th
 run at rtol 1e-8 (about 1.6·10³ steps) and three independent solves.
 """
 
+import json
 import math
 
 import numpy as np
@@ -217,7 +218,7 @@ def _opening(run, spec):
     return opening | {"counts_by_place": dict(zip(names, opening["counts"], strict=True))}
 
 
-def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode):
+def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode, tmp_path):
     w, spec, run = episode
     assert run.status == "complete"
     opening = _opening(run, spec)
@@ -324,6 +325,14 @@ def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode):
     # A shear while the pore is open is refused (the sheet's §8.6)
     (shear,) = [e for e in run.events if e["kind"] == "fission"]
     assert shear["outcome"] == "refused_open_pore" and t_open < shear["time_s"] < t_end
+    # The record: run.json holds the episodes, rows.npz each slot's pore (a development run's
+    # write_run once lacked the law's limit rule)
+    rate_equations.write_run(tmp_path / "run", run)
+    written = json.loads((tmp_path / "run" / "run.json").read_text())
+    assert written["representation"]["statistics"]["pores"]["episodes"][0]["end"]["fate"] == (
+        "resealed")
+    with np.load(tmp_path / "run" / "rows.npz") as rows:
+        assert np.isnan(rows["pore_radius_m"][0, 0]) and rows["pore_counter"][-1, 0] == 1
 
 
 @pytest.mark.parametrize("plant", ["the printed convective heat", "a lumen-reading excess term"])
