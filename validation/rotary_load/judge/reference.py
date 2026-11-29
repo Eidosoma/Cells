@@ -6,6 +6,7 @@ The judge forms every class from SPEC.md section 4 and every E_y from the root's
 classes and coefficients are only C0's to check.
 """
 
+import bisect
 import math
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
@@ -573,7 +574,7 @@ def _row_step_matches(row_step, want):
         return True
     if want is None:
         return row_step is None
-    return is_number(row_step) and Fraction(float(row_step)) == want
+    return is_number(row_step) and float(row_step) == float(want)
 
 
 def _check_plants(ref, doc, registry, arm, mode, places=None):
@@ -669,9 +670,11 @@ def _check_reported(ref, doc, registry, arm):
             if not hit:
                 ref.refuse("missing_key", "plants_reported lacks %s %s (%s)" % (run.plant, run.name, role))
                 continue
-            have = [Fraction(t) for t in hit[0]["times"]]
+            have = sorted(hit[0]["times"])
             for tf in run.step_times():
-                if not any(abs(float(tf) - float(t)) <= TIME_EPS for t in have):
+                x = float(tf)
+                k = bisect.bisect_left(have, x - TIME_EPS)
+                if not (k < len(have) and abs(have[k] - x) <= TIME_EPS):
                     ref.refuse("missing_key", "plants_reported %s %s (%s) lacks the step time %s"
                                % (run.plant, run.name, role, float(tf)))
                     break

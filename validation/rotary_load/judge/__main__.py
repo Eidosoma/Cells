@@ -110,6 +110,12 @@ def cmd_judge(args):
     J = Judgement(registry, refs, constants, strings, ts, "rehearsal" if args.rehearsal else "registered",
                   owed=owed, retry_pass=args.final).score()
     extra = {"c0": c0, "retry_owed_sha256": owed_sha, "pass": "final" if args.final else "first"}
+    if args.final:
+        # The registered retry names are retry_owed.json's; a file that disagrees with what the first tables owe
+        # is flagged to the checker (CRITERIA.md section 7).
+        first = J.retry_owed()
+        if sorted(first) != sorted(owed):
+            J.flags.append("retry_owed.json names %s; the first tables owe %s" % (sorted(owed), first))
     rec = J.record(extra)
     with open(os.path.join(args.out, "judge_record.json"), "wb") as fh:
         fh.write(jsonio.dumps_record(rec))

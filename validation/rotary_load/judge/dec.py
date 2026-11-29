@@ -171,6 +171,14 @@ def frac(v):
     raise TypeError("not a time: %r" % (v,))
 
 
+def same_time(a, b):
+    """Two times or steps as the same double: a row's double against a literal's (the literal's nearest double),
+    so that a decimal grid such as 0.01 matches (CRITERIA.md section 1 forms S on the literals)."""
+    if a is None or b is None:
+        return a is None and b is None
+    return float(a) == float(b)
+
+
 def fdec(fr):
     """A Fraction as a decimal (at the judge's precision)."""
     return Decimal(fr.numerator) / Decimal(fr.denominator)

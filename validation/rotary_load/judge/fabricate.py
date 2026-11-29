@@ -28,7 +28,17 @@ REVISION = "a" * 40
 BUILD = "b" * 40
 X2_ID = "cells.execution.step_doubled_energy@1"
 CONST_NAME = "ENGINE-CONSTANTS-2026-11-29.json"
-SWITCH = [0.0, 0.03125, 0.3125, 0.5, 0.75]
+# Two grids: the dyadic one of the base set, and a decimal one (steps 0.1, 0.025, ...), on which a row's double
+# and a literal's fraction differ, as an invented file's may.
+GRIDS = {
+    "dyadic": {"out3": "0.125", "h3": ("0.125", "0.03125"), "out5": "0.0625", "h5": ("0.015625", "0.00390625"),
+               "switch": ("0", "0.03125", "0.3125", "0.5", "0.75"), "out4": "0.125",
+               "h4": ("0.125", "0.0625", "0.03125"), "retry4": "0.015625"},
+    "decimal": {"out3": "0.1", "h3": ("0.1", "0.025"), "out5": "0.1", "h5": ("0.02", "0.005"),
+                "switch": ("0", "0.02", "0.3", "0.5", "0.74"), "out4": "0.1", "h4": ("0.1", "0.05", "0.025"),
+                "retry4": "0.0125"},
+}
+SWITCH = [float(x) for x in GRIDS["dyadic"]["switch"]]
 RESTART_AT = 1.0
 VARIANTS = {
     "P1": "the population's work on its rotor is not booked",
@@ -41,26 +51,34 @@ VARIANTS = {
     "P8": "the angle advanced per fmol of cycles, not per rotor",
     "P9": "the drag torque lagged one step",
 }
-# The self-tests' places of the record and mapping plants (in place of CRITERIA.md 6.1's).
-PLACES = {
-    "P10": [("jt-La", "0.03125")],
-    "P11": [("jt-W", "0.03125")],
-    "P12": [("jt-W", "0.03125")],
-    "P13": [("jt-W", "0.03125")],
-    "P14": [("jt-W", "triple")],
-    "P15": [("jt-W", "0.03125")],
-    "P16": [("jt-W", "0.0625")],
-    "P17": [("jt-F", "0.00390625")],
-    "P18": [("jt-Ga", None)],
-    "P19": [("jt-Ga", None)],
-    "P20": [("jt-Ga", None)],
-    "P21": [("jt-Ga", None), ("jt-Gb", None), ("jt-Gc", None)],
-}
+def places_for(grid="dyadic"):
+    """The self-tests' places of the record and mapping plants (in place of CRITERIA.md 6.1's)."""
+    g = GRIDS[grid]
+    return {
+        "P10": [("jt-La", g["h3"][1])],
+        "P11": [("jt-W", g["h4"][2])],
+        "P12": [("jt-W", g["h4"][2])],
+        "P13": [("jt-W", g["h4"][2])],
+        "P14": [("jt-W", "triple")],
+        "P15": [("jt-W", g["h4"][2])],
+        "P16": [("jt-W", g["h4"][1])],
+        "P17": [("jt-F", g["h5"][1])],
+        "P18": [("jt-Ga", None)],
+        "P19": [("jt-Ga", None)],
+        "P20": [("jt-Ga", None)],
+        "P21": [("jt-Ga", None), ("jt-Gb", None), ("jt-Gc", None)],
+    }
+
+
+PLACES = places_for("dyadic")
 
 
 def grid(end, dt):
-    n = int(round(end / dt))
-    return [k * dt for k in range(n + 1)]
+    """Output times from a decimal literal step: each the double of k x dt in decimal, so that a decimal grid's
+    times are written as their literals (0.3, not 0.30000000000000004)."""
+    dt = Decimal(dt if isinstance(dt, str) else repr(dt))
+    n = int(Decimal(repr(end)) / dt)
+    return [float(Decimal(k) * dt) for k in range(n + 1)]
 
 
 def s40(d):
@@ -78,7 +96,7 @@ def acc_of(scale):
     return format(a.quantize(q, rounding=ROUND_CEILING), "e")
 
 
-def _held(cP, cN, kappa, lam, drag, per="rad_per_s", torque=None, end=0.5, dt=0.125, Nr=1, spt=4):
+def _held(cP, cN, kappa, lam, drag, per="rad_per_s", torque=None, end=0.5, dt="0.125", Nr=1, spt=4):
     return {"end_s": end, "execution": {"material_tolerance_fmol": 1e-11},
             "ion": {"held": True, "start_mM": {"N": cN, "P": cP}, "valence": 0, "volumes_pL": None},
             "lock": [[0.0, 0]], "membrane": None, "outputs_s": grid(end, dt),
@@ -95,27 +113,30 @@ def _stall_torque(cP, cN, spt):
     return float(x * kBT / (TWO_PI / spt))
 
 
-def invented_inputs():
+def invented_inputs(grid_name="dyadic"):
+    g = GRIDS[grid_name]
+    sw = [float(x) for x in g["switch"]]
+    o3, o5, o4 = g["out3"], g["out5"], g["out4"]
     W = {}
-    W["jt-La"] = _held(30.0, 0.6, 2e-08, 0.5, 0.001953125)
-    W["jt-Lz"] = _held(30.0, 0.6, 2e-08, 0.0, 0.001953125)
-    W["jt-L1"] = _held(30.0, 0.6, 2e-08, 1.0, 0.001953125)
-    W["jt-Z"] = _held(30.0, 0.6, 1e-08, 0.5, 0.0, torque=[[0.0, -3.0]])
-    W["jt-S"] = _held(30.0, 0.6, 1e-08, 0.5, 0.00390625, torque=[[0.0, _stall_torque(30.0, 0.6, 4)]])
-    W["jt-H"] = _held(30.0, 0.6, 1e-08, 0.5, 0.03, per="Hz")
-    W["jt-C"] = _held(30.0, 0.6, 1e-08, 0.5, 0.00390625, end=1.0, dt=0.0625,
-                      torque=[[t, l] for t, l in zip(SWITCH, [-1.0, -3.0, -1.0, -3.0, -1.0])])
+    W["jt-La"] = _held(30.0, 0.6, 2e-08, 0.5, 0.001953125, dt=o3)
+    W["jt-Lz"] = _held(30.0, 0.6, 2e-08, 0.0, 0.001953125, dt=o3)
+    W["jt-L1"] = _held(30.0, 0.6, 2e-08, 1.0, 0.001953125, dt=o3)
+    W["jt-Z"] = _held(30.0, 0.6, 1e-08, 0.5, 0.0, torque=[[0.0, -3.0]], dt=o3)
+    W["jt-S"] = _held(30.0, 0.6, 1e-08, 0.5, 0.00390625, torque=[[0.0, _stall_torque(30.0, 0.6, 4)]], dt=o3)
+    W["jt-H"] = _held(30.0, 0.6, 1e-08, 0.5, 0.03, per="Hz", dt=o3)
+    W["jt-C"] = _held(30.0, 0.6, 1e-08, 0.5, 0.00390625, end=1.0, dt=o5,
+                      torque=[[t, l] for t, l in zip(sw, [-1.0, -3.0, -1.0, -3.0, -1.0])])
     for name, per, drag, levels in (("jt-F", "Hz", 25.0, [0.0, 4.0, 0.0, 4.0, 0.0]),
                                     ("jt-R", "rad_per_s", 3.0, [2.0, -2.0, 2.0, -2.0, 2.0])):
         W[name] = {"end_s": 1.0, "execution": {"material_tolerance_fmol": 1e-11}, "ion": None,
-                   "lock": [[0.0, 0]], "membrane": None, "outputs_s": grid(1.0, 0.0625), "population": None,
+                   "lock": [[0.0, 0]], "membrane": None, "outputs_s": grid(1.0, o5), "population": None,
                    "rotor": {"count": 1, "drag": {"per": per, "value": drag}, "turned": False},
-                   "temperature_K": T_K, "torque_pN_nm": [[t, l] for t, l in zip(SWITCH, levels)]}
+                   "temperature_K": T_K, "torque_pN_nm": [[t, l] for t, l in zip(sw, levels)]}
     for name, VP, cP, VN, cN, V0, lam, zeta, torque, lock in (
             ("jt-W", 0.05, 25.0, 0.002, 0.5, 30.0, 0.5, 0.5, [[0.0, 0.0], [1.0, -12.0], [2.0, -40.0], [2.5, -12.0]],
              [[0.0, 0], [2.0, 1], [2.5, 0]]),
             ("jt-V", 0.002, 0.5, 0.05, 25.0, -30.0, 0.0, 1.0, [[0.0, 0.0]], [[0.0, 0]])):
-        outs = grid(4.0, 0.125)
+        outs = grid(4.0, o4)
         W[name] = {"compare_s": outs[1:], "end_s": 4.0, "execution": {"material_tolerance_fmol": 1e-11},
                    "ion": {"held": False, "start_mM": {"N": cN, "P": cP}, "valence": 1,
                            "volumes_pL": {"N": VN, "P": VP}},
@@ -135,26 +156,29 @@ def invented_inputs():
                      "expects": None, "name": name, "plant": plant, "role": role, "seed": seed,
                      "step": {"s": step} if step is not None else None, "variant": variant, "world": world})
 
+    h3 = [float(x) for x in g["h3"]]
+    h4 = [float(x) for x in g["h4"]]
+    h5 = [float(x) for x in g["h5"]]
     for w in ("jt-La", "jt-Lz", "jt-L1"):
-        for h in (0.125, 0.03125):
+        for h in h3:
             run("%s h=%r" % (w, h), 3, w, h)
     for w in ("jt-Z", "jt-S", "jt-H"):
-        run("%s h=0.125" % w, 3, w, 0.125)
+        run("%s h=%r" % (w, h3[0]), 3, w, h3[0])
     for w in ("jt-W", "jt-V"):
-        for h in (0.125, 0.0625, 0.03125):
+        for h in h4:
             run("%s h=%r" % (w, h), 4, w, h)
-    run("jt-W h=0.0625 restart", 4, "jt-W", 0.0625, role="support", variant="restart at %r s" % RESTART_AT)
+    run("jt-W h=%r restart" % h4[1], 4, "jt-W", h4[1], role="support", variant="restart at %r s" % RESTART_AT)
     for w in ("jt-F", "jt-R", "jt-C"):
-        for h in (0.015625, 0.00390625):
+        for h in h5:
             run("%s h=%r" % (w, h), 5, w, h)
     for i, w in enumerate(("jt-Ga", "jt-Gb", "jt-Gc")):
         run(w, 6, w, seed=101 + i)
-    for pid, arm, w, h in (("P1", 3, "jt-Lz", 0.03125), ("P2", 3, "jt-Z", 0.125), ("P3", 3, "jt-S", 0.125),
-                           ("P4", 3, "jt-La", 0.03125), ("P6", 3, "jt-H", 0.125), ("P8", 3, "jt-L1", 0.03125),
-                           ("P9", 3, "jt-Lz", 0.03125), ("P7", 4, "jt-W", 0.03125), ("P4", 5, "jt-C", 0.00390625),
-                           ("P5", 5, "jt-F", 0.00390625), ("P6", 5, "jt-F", 0.00390625)):
+    for pid, arm, w, h in (("P1", 3, "jt-Lz", h3[1]), ("P2", 3, "jt-Z", h3[0]), ("P3", 3, "jt-S", h3[0]),
+                           ("P4", 3, "jt-La", h3[1]), ("P6", 3, "jt-H", h3[0]), ("P8", 3, "jt-L1", h3[1]),
+                           ("P9", 3, "jt-Lz", h3[1]), ("P7", 4, "jt-W", h4[2]), ("P4", 5, "jt-C", h5[1]),
+                           ("P5", 5, "jt-F", h5[1]), ("P6", 5, "jt-F", h5[1])):
         run("%s %s h=%r" % (pid, w, h), arm, w, h, role="plant", plant=pid, variant=VARIANTS[pid])
-    return {"retry": {"arm4_step_s": 0.015625, "arm6_seeds": {"jt-Ga": 201, "jt-Gb": 202, "jt-Gc": 203}},
+    return {"retry": {"arm4_step_s": float(g["retry4"]), "arm6_seeds": {"jt-Ga": 201, "jt-Gb": 202, "jt-Gc": 203}},
             "runs": runs, "schedule_rule": "the judge's self-test set", "schema": "rotary-load inputs, version 1",
             "worlds": W}
 
@@ -510,10 +534,12 @@ def echo(run):
 class Fab:
     """The self-tests' base set: inputs, reference, notes and honest tables, written under a folder."""
 
-    def __init__(self, root, ref_mutator=None):
+    def __init__(self, root, ref_mutator=None, grid_name="dyadic"):
         self.root = root
+        self.grid = grid_name
+        self.places = places_for(grid_name)
         os.makedirs(root, exist_ok=True)
-        self.inputs_doc = invented_inputs()
+        self.inputs_doc = invented_inputs(grid_name)
         self.inputs_path = os.path.join(root, "inputs.json")
         write_json(self.inputs_path, self.inputs_doc)
         self.reg = Registry(self.inputs_path)
@@ -524,7 +550,7 @@ class Fab:
         self.strings_doc = strings_note(self.reg, constants_sha=self.const_sha)
         self.strings_path = os.path.join(root, "strings.json")
         write_json(self.strings_path, self.strings_doc)
-        self.ref_doc = make_reference(self.reg)
+        self.ref_doc = make_reference(self.reg, places=self.places)
         if ref_mutator:
             ref_mutator(self.ref_doc)
         self.ref_path = os.path.join(root, "reference.json")
@@ -589,9 +615,9 @@ class Fab:
                     out[s].append(0.0 if cls == "E" else float(v[s]))
             return out
         wd = ref["worlds"][w.name]
-        idx = {Fraction(t): i for i, t in enumerate(wd["times_s"])}
+        idx = {float(t): i for i, t in enumerate(wd["times_s"])}
         for tf, _ in outs:
-            i = idx[tf]
+            i = idx[float(tf)]
             for s in w.series:
                 out[s].append(float(Decimal(wd["series"][s]["value"][i])))
         return out

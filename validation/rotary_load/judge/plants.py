@@ -13,7 +13,7 @@ from fractions import Fraction
 
 from . import criteria as C
 from . import laws
-from .dec import D, U, ZERO, fdec, log2, dstr, is_number
+from .dec import D, U, ZERO, fdec, log2, dstr, is_number, same_time
 from .messages import clauses, m1, m2_clause, meets_m1_form, names
 from .plantdefs import PLANTS, PLANT_ORDER, ENGINE, engine_named, record_named, record_places
 from .registry import HOLDS
@@ -440,7 +440,9 @@ class PlantScorer:
             ivs = w.lock_intervals()
 
             def theta(t):
-                tf = Fraction(t)
+                tf = run.output_literal(t)
+                if tf is None:
+                    return inst.value("theta", t)
                 for tl, tu in ivs:
                     if tl < tf <= tu:
                         v0 = inst.value("theta", float(tl))
@@ -461,7 +463,7 @@ class PlantScorer:
             w = J.registry.worlds.get(wname)
             place = "%s %s restart" % (wname, float(step) if isinstance(step, Fraction) else step)
             rruns = [r for r in J.registry.runs.values() if r.world is w and r.restart_time is not None
-                     and (not isinstance(step, Fraction) or r.h == step)]
+                     and (not isinstance(step, Fraction) or same_time(r.h, step))]
             if not rruns:
                 sc.add(place, UNSCORABLE, "no restart run")
                 continue
@@ -483,7 +485,9 @@ class PlantScorer:
             outs = run.outputs()
 
             def theta(t):
-                tf = Fraction(t)
+                tf = run.output_literal(t)
+                if tf is None:
+                    return inst.value("theta", t)
                 for s in segs:
                     inside = [f for f, _ in outs if s.start <= f <= s.end]
                     if len(inside) >= 1 and tf in inside and tf != inside[0]:

@@ -13,7 +13,7 @@ from fractions import Fraction
 
 from . import jsonio
 from . import laws
-from .dec import D, TWO_PI, frac
+from .dec import D, TWO_PI, frac, same_time
 
 ACCUM = ("theta", "drag_heat", "external_work", "population_work", "kinetic_heat", "forward", "reverse")
 BASE = ("theta", "omega", "drag_heat", "external_work")
@@ -300,6 +300,13 @@ class Run:
     def divides(self, tf):
         return self.h is not None and (tf / self.h).denominator == 1
 
+    def output_literal(self, t, eps=1e-12):
+        """The registered output (its literal's Fraction) that a row's double t matches within 1e-12 s."""
+        for f, _ in self.outputs():
+            if abs(float(f) - t) <= eps:
+                return f
+        return None
+
     def outputs(self):
         """t = 0 and the world's outputs that the step divides (SPEC.md section 2); for the restart, those at
         or after its time."""
@@ -387,7 +394,7 @@ class Registry:
         out = []
         for n in self.order:
             r = self.runs[n]
-            if r.world is world and r.role == "judged" and (step is None or r.h == step):
+            if r.world is world and r.role == "judged" and (step is None or same_time(r.h, step)):
                 out.append(r)
         return out
 

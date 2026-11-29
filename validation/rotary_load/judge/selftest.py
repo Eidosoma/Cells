@@ -130,15 +130,16 @@ _C0_CACHE = {}
 def c0_of(fab, path=None):
     key = (fab.root, path or fab.ref_path)
     if key not in _C0_CACHE:
-        _C0_CACHE[key] = REF.run_c0(path or fab.ref_path, 0, fab.reg, "registered", places=F.PLACES)
+        _C0_CACHE[key] = REF.run_c0(path or fab.ref_path, 0, fab.reg, "registered", places=fab.places)
     return _C0_CACHE[key]
 
 
 def judge(fab, root, owed=None, final=False, rehearsal=False, strings_path=None, spec=None, ref=None,
-          fs_hashes=None, registry=None):
+          fs_hashes=None, registry=None, refs=None):
     reg = registry or fab.reg
-    ref = ref if ref is not None else c0_of(fab)
-    refs = {w: ref for w in reg.worlds}
+    if refs is None:
+        ref = ref if ref is not None else c0_of(fab)
+        refs = {w: ref for w in reg.worlds}
     strings = notes.read_strings_note(strings_path or fab.strings_path)
     consts = notes.read_constants_note(spec or fab.spec, strings)
     layout = T.Layout(root, rehearsal=rehearsal)
@@ -146,7 +147,7 @@ def judge(fab, root, owed=None, final=False, rehearsal=False, strings_path=None,
         layout.retry = "__no_retry_folder_in_the_first_pass__"
     ts = T.read_tables(layout, reg, strings, owed or {}, fs_hashes or set())
     return Judgement(reg, refs, consts, strings, ts, "rehearsal" if rehearsal else "registered", owed=owed or {},
-                     retry_pass=final, places=F.PLACES).score()
+                     retry_pass=final, places=fab.places).score()
 
 
 def failing(J, owner=None, crit=None, readout=None):
@@ -164,7 +165,7 @@ def summary(J):
 def t0(tmp):
     c = Case("T0 the base set: every honest entry passes, every plant is caught")
     fab = F.Fab(os.path.join(tmp, "base"))
-    ref = REF.run_c0(fab.ref_path, 0, fab.reg, "registered", places=F.PLACES)
+    ref = REF.run_c0(fab.ref_path, 0, fab.reg, "registered", places=fab.places)
     c.expect("C0 accepts the fabricated reference", ref.ok, ref.refusals[:5])
     root = write_set(os.path.join(tmp, "base", "tables"), fab, honest_entries(fab))
     J = judge(fab, root)
@@ -887,7 +888,7 @@ def t16(tmp):
                 fh.write(raw(d))
         else:
             F.write_json(p, d)
-        r = REF.run_c0(p, 0, fab.reg, "registered", places=F.PLACES)
+        r = REF.run_c0(p, 0, fab.reg, "registered", places=fab.places)
         codes = [k for k, _ in r.refusals]
         if accept:
             c.expect("%s: accepted" % tag, r.ok, r.refusals[:3])
@@ -1114,7 +1115,178 @@ def t0s(tmp):
     return c
 
 
-TESTS = [("T0", t0), ("T0s", t0s), ("T1", t1), ("T2", t2), ("T3", t3), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
+def _all_pass(c, J, tag):
+    bad = [e.as_dict() for e in J.entries if e.outcome != C.PASS]
+    c.expect("%s: every honest entry passes" % tag, not bad, bad[:3])
+    reqs, arms = summary(J)
+    c.expect("%s: every arm passes" % tag, all(v == C.PASS for v in arms.values()), arms)
+    c.expect("%s: every plant is caught" % tag, all(s.outcome == P.CAUGHT for s in J.plant_scores.values()),
+             {p: s.places for p, s in J.plant_scores.items() if s.outcome != P.CAUGHT})
+
+
+def t0d(tmp):
+    c = Case("T0d a decimal grid (steps 0.1, 0.025, 0.02, 0.005): the base set's outcomes, registered and rehearsal")
+    fab = F.Fab(os.path.join(tmp, "dec"), grid_name="decimal")
+    ref = REF.run_c0(fab.ref_path, 0, fab.reg, "registered", places=fab.places)
+    c.expect("C0 accepts the decimal-grid reference (registered places)", ref.ok, ref.refusals[:3])
+    ents = honest_entries(fab)
+    J = judge(fab, write_set(run_dir(tmp, "reg"), fab, ents), ref=ref)
+    _all_pass(c, J, "registered layout")
+    refi = REF.run_c0(fab.ref_path, 0, fab.reg, "invented")
+    c.expect("C0 accepts it in the invented mode (places from its rows)", refi.ok, refi.refusals[:3])
+    J = judge(fab, write_set(run_dir(tmp, "reh"), fab, ents, rehearsal=True), rehearsal=True, ref=refi)
+    _all_pass(c, J, "rehearsal layout")
+    c.expect("the retry's name takes the literal", fab.reg.retry_name("jt-W") == "jt-W h=0.0125 retry",
+             fab.reg.retry_name("jt-W"))
+    return c
+
+
+def t0r(tmp):
+    from . import plantdefs as PD
+    c = Case("T0r the registered inputs' structure, no value computed: places, checks, planted series, lookups")
+    reg = Registry(REGISTERED_INPUTS)
+    rows = {a: len(PD.expected_rows(reg, a, "registered", [])) for a in (3, 4, 5, 6)}
+    c.expect("plant rows per arm 27, 15, 14 and 10", rows == {3: 27, 4: 15, 5: 14, 6: 10}, rows)
+    chk = {a: len(REF.required_checks(reg.worlds_of_arm(a))) for a in (3, 4, 5, 6)}
+    c.expect("checks per file 98, 10, 11 and 5", chk == {3: 98, 4: 10, 5: 11, 6: 5}, chk)
+    c.expect("check 7 for S alone", [n for a in (3,) for n in REF.required_checks(reg.worlds_of_arm(a))
+                                     if n.startswith("7 ")] == ["7 S"])
+    pl = sorted((p, w, float(h), len(s)) for a in (3, 4, 5, 6) for p, w, h, s in PD.expected_planted(reg, a, "registered", []))
+    want = sorted([("P2", "Z-h", 0.0625, 7), ("P4", "L2-h", 0.00390625, 7), ("P6", "H", 0.0625, 7),
+                   ("P9", "L2-0", 0.00390625, 1), ("P7", "W4a", 0.0078125, 3), ("P14", "W4a", 0.03125, 3),
+                   ("P14", "W4a", 0.015625, 3), ("P14", "W4a", 0.0078125, 3), ("P4", "T5c", 0.00390625, 8),
+                   ("P6", "T5f", 0.00390625, 4)])
+    c.expect("planted series places", pl == want, pl)
+    rr = reg.runs["W4a h=0.015625 restart"]
+    c.expect("the restart's twin", reg.twin_of(rr).name == "W4a h=0.015625" and rr.restart_time == 2)
+    order = [w.name for w in sorted(reg.worlds_of_arm(6), key=lambda w: (-w.affinity, w.name))]
+    c.expect("P21's order G6a, G6b, G6c (then G6a)", order == ["G6a", "G6b", "G6c"], order)
+    for pid, places in PD.REGISTERED_PLACES.items():
+        for wn, st in places:
+            w = reg.worlds.get(wn)
+            ok = w is not None and (st in (None, "triple") or reg.honest_run_for(w, Fraction(st)) is not None)
+            c.expect("%s's place %s %s is a registered honest run" % (pid, wn, st), ok)
+    c.expect("the retry names", sorted(reg.all_retry_names()) == ["G6a retry", "G6b retry", "G6c retry",
+                                                                    "W4a h=0.00390625 retry", "W4b h=0.00390625 retry"])
+    eng = sorted((r.plant, r.world.name, float(r.h)) for r in reg.plant_runs())
+    c.expect("the eleven engine plant runs", len(eng) == 11, eng)
+    return c
+
+
+def t0a(tmp):
+    c = Case("T0a per-arm reference files: C0 with arms 3 to 6, and the judgement with a reference per world")
+    fab, ents = base(tmp)
+    refs = {}
+    for arm in (3, 4, 5, 6):
+        p = os.path.join(tmp, "reference_arm%d.json" % arm)
+        F.write_json(p, F.make_reference(fab.reg, arm=arm, places=fab.places))
+        r = REF.run_c0(p, arm, fab.reg, "registered", places=fab.places)
+        c.expect("C0 accepts the arm %d file" % arm, r.ok, r.refusals[:3])
+        for w in fab.reg.worlds_of_arm(arm):
+            refs[w.name] = r
+    J = judge(fab, write_set(run_dir(tmp, "t0a"), fab, ents), refs=refs)
+    _all_pass(c, J, "per-arm references")
+    return c
+
+
+def _lambert_w(z):
+    """The principal branch of Lambert's W for z > 0, by Halley's iteration in decimal."""
+    w = (1 + z).ln()
+    for _ in range(200):
+        ew = w.exp()
+        f = w * ew - z
+        wn = w - f / (ew * (w + 1) - (w + 2) * f / (2 * w + 2))
+        if abs(wn - w) <= abs(wn) * Decimal("1e-85"):
+            return wn
+        w = wn
+    return w
+
+
+def t0i(tmp):
+    from . import laws as L
+    c = Case("T0i independent anchors for the laws, and the tolerances' size at 0.9 and 1.1 of their bounds")
+    fab, ents = base(tmp)
+    doc = fab.ref_doc
+    reg = fab.reg
+    # Detailed balance and the books, on the fabricated reference, by LAWS.md 2 and 4 written out here.
+    for wn in ("jt-La", "jt-Lz", "jt-L1", "jt-Z", "jt-S", "jt-H", "jt-C"):
+        w = reg.worlds[wn]
+        segs = doc["cases"][wn]["segments"]
+        for k, sd in enumerate(segs):
+            jp, jm, X = D(sd["j_plus"]), D(sd["j_minus"]), D(sd["X"])
+            c.expect("%s seg %d: j+/j- = e^(-X)" % (wn, k), abs(jp / jm - (-X).exp()) <= Decimal("1e-35") * (jp / jm))
+        last = len(w.outputs) - 1
+        tot = {"x": ZERO}
+        RT = w.kBT * Decimal("1e-9") * L.N_F
+        xd = (w.cN0 / w.cP0).ln()
+        drawn = ZERO
+        for k, sd in enumerate(segs):
+            ov = fdec(w.torque_segments[k].overlap(w.end))
+            J_ = (D(sd["j_plus"]) - D(sd["j_minus"])) * D(w.N_r) / L.N_F
+            drawn += -RT * J_ * xd * ov
+        v = {s: D(doc["worlds"][wn]["series"][s]["value"][last]) for s in w.series}
+        sc = sum(D(doc["worlds"][wn]["series"][s]["scale"][last]) for s in w.series if s != "omega")
+        c.expect("%s: W_p + W_x = D" % wn, abs(v["population_work"] + v["external_work"] - v["drag_heat"])
+                 <= Decimal("1e-35") * sc)
+        c.expect("%s: -RT J x t + W_x = Q_k + D" % wn, abs(drawn + v["external_work"] - v["kinetic_heat"]
+                                                          - v["drag_heat"]) <= Decimal("1e-35") * (sc + abs(drawn)))
+    # The root against LAWS.md 3's closed forms at lambda = 0 and 1 (Lambert's W).
+    for wn, lam in (("jt-Lz", 0), ("jt-L1", 1)):
+        w = reg.worlds[wn]
+        bp = w.kappa * w.cP0 * L.N_F / w.N_r
+        bm = w.kappa * w.cN0 * L.N_F / w.N_r
+        r = w.Theta * w.Theta * w.gamma / w.kBT
+        w0 = ZERO
+        if lam == 0:
+            j = bp - _lambert_w(r * bm * (w0 + r * bp).exp()) / r
+        else:
+            j = _lambert_w(r * bp * (r * bm - w0).exp()) / r - bm
+        js = L.solve_root(bp, bm, D(lam), w0, r)["j_star"]
+        c.expect("%s: the root meets the closed form at lambda = %d" % (wn, lam), abs(js - j) <= Decimal("1e-45") * abs(j),
+                 (str(js), str(j)))
+    # C3.1 at 0.9 and 1.1 of e_theta, written out from CRITERIA.md 1 and LAWS.md 9.1 (L_br 60, c+- 16 filed).
+    sd = doc["cases"]["jt-La"]["segments"][0]
+    jf, fp, js, jp, jm = (D(sd[k]) for k in ("j_free", "f_prime", "j_star", "j_plus", "j_minus"))
+    ej = Decimal(2) ** -60 * abs(jf) * fp + U * (4 * abs(js) + 36 * jp + 36 * jm)
+    w = reg.worlds["jt-La"]
+    i = [k for k, (tf, _) in enumerate(w.outputs) if tf == Fraction(1, 2)][0]
+    ser = doc["worlds"]["jt-La"]["series"]["theta"]
+    yref, a, s_ = D(ser["value"][i]), D(ser["accuracy"][i]), D(ser["scale"][i])
+    e_theta = Decimal("0.5") * w.Theta * ej + 32 * (4 + 1) * U * s_ + a
+    for f_, want in ((Decimal("0.9"), C.PASS), (Decimal("1.1"), C.FAIL)):
+        fab2, ents2 = base(tmp)
+        set_series(ents2["jt-La h=0.125"], "theta", 0.5, float(yref + f_ * e_theta))
+        J = go(fab2, ents2, tmp, "t0i-c31-%s" % f_)
+        got = [e for e in J.entries if e.owner == "jt-La h=0.125" and e.crit == "C3.1" and e.readout == "theta"
+               and e.time == 0.5][0]
+        c.expect("C3.1 at %s of e_theta: %s" % (f_, want), got.outcome == want and abs(got.tol - e_theta) <=
+                 Decimal("1e-30") * e_theta, (got.outcome, str(got.tol), str(e_theta)))
+    # C4.2's material at 0.9 and 1.1 of K4 (S + 1) u (n_P0 + n_N0), K4 = 64 + 16 + 16.
+    w = reg.worlds["jt-W"]
+    bound = Decimal(96) * (128 + 1) * U * (w.nP0 + w.nN0)
+    for f_, want in ((Decimal("0.9"), C.PASS), (Decimal("1.1"), C.FAIL)):
+        fab2, ents2 = base(tmp)
+        e = ents2["jt-W h=0.03125"]
+        nP0, nN0, nN4 = (D(get_series(e, s, t)) for s, t in (("n_P", 0.0), ("n_N", 0.0), ("n_N", 4.0)))
+        set_series(e, "n_P", 4.0, float(nP0 + nN0 - nN4 + f_ * bound))
+        J = go(fab2, ents2, tmp, "t0i-c42-%s" % f_)
+        got = [x for x in J.entries if x.owner == "jt-W h=0.03125" and x.readout == "material" and x.time == 4.0][0]
+        c.expect("C4.2 material at %s of its bound: %s" % (f_, want), got.outcome == want and got.tol == bound,
+                 (got.outcome, str(got.stat), str(got.tol), str(bound)))
+    # C6.2 at 0.9 and 1.1 of e_b = 16 (n+ + n- + 1) u (|A| + |w|), lane 0 of jt-Ga.
+    for f_, want in ((Decimal("0.9"), C.PASS), (Decimal("1.1"), C.FAIL)):
+        fab2, ents2 = base(tmp)
+        ln = ents2["jt-Ga"]["lanes"]
+        fw, rv = ln["forward"][0], ln["reverse"][0]
+        eb = 16 * (fw + rv + 1) * U * (3 + 1)
+        ln["reservoir_work"][0] = float(2 * (fw - rv) + f_ * eb)
+        J = go(fab2, ents2, tmp, "t0i-c62-%s" % f_)
+        got = [x for x in J.entries if x.owner == "jt-Ga" and x.crit == "C6.2" and x.readout == "reservoir_work"][0]
+        c.expect("C6.2 at %s of e_b: %s" % (f_, want), got.outcome == want, (got.outcome, str(got.stat), str(eb)))
+    return c
+
+
+TESTS = [("T0", t0), ("T0s", t0s), ("T0d", t0d), ("T0r", t0r), ("T0a", t0a), ("T0i", t0i), ("T1", t1), ("T2", t2), ("T3", t3), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T8", t8), ("T9", t9), ("T10", t10), ("T11", t11), ("T12", t12), ("T13", t13), ("T14", t14), ("T15", t15),
          ("T16", t16), ("T17", t17), ("T18", t18)]
 

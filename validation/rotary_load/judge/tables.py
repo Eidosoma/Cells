@@ -646,7 +646,7 @@ def _check_instance(inst, td, top_faults, layout, registry, strings):
         if rs is not None:
             inst.fault("restart", "restart departs")
     else:
-        ok = isinstance(rs, dict) and is_number(rs.get("time_s")) and Fraction(float(rs["time_s"])) == reg.restart_time
+        ok = isinstance(rs, dict) and is_number(rs.get("time_s")) and float(rs["time_s"]) == float(reg.restart_time)
         si = reg.restart_time / reg.h
         ok = ok and si.denominator == 1 and rs.get("step_index") == si.numerator and \
             isinstance(rs.get("step_index"), int) and not isinstance(rs.get("step_index"), bool) and \
