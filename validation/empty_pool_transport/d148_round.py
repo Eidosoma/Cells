@@ -43,10 +43,15 @@ The landing adds no leaf to such a world, so `compare` runs with no `--new` fiel
 - `exchange_trapezoid` and `exchange_records`: the cycle kind by the trapezoid, and with its one-way
   records (validation/rotary_load/d148_round.py's builders).
 
-**X2's records.** The landing's X2 hold (energy_check.excess_mask) is decided on the host, so no
-traced program carries it. `x2` runs each world that selects X2 through the scalar windows at a
-tree, and writes its final record and X2's diagnostics, so that the two revisions' records can be
-compared exactly (`x2-compare`).
+**X2's records and its doubled program.** The landing's X2 hold is decided on the host, and the
+doubled step's sixth value (the halves' excess flag) exists only where the state carries the
+recorded excess. pair_check does not trace X2's doubled step. So `x2` runs each world that selects
+X2 through the scalar windows at a tree, and writes:
+- its final record and X2's diagnostics;
+- the doubled step's jaxpr text (energy_check.doubled_step, traced by jax.make_jaxpr at the world's
+  initial state), beside the record as WORLD.doubled.txt, with its sha256 in the record.
+
+`x2-compare` then holds the two revisions' records and programs equal, exactly.
 
 A builder that fails is reported by name, never dropped silently.
 
@@ -163,6 +168,8 @@ def x2(directory, out_path):
     """Each world in DIRECTORY that selects X2, run through the scalar windows (one window of all
     its steps, host checks): {world: its final record (to_dict), its counted q's bytes in hex, X2's
     diagnostics}, written to OUT_PATH."""
+    import hashlib
+
     import numpy as np
 
     from cells.definitions.specs import parse_spec
@@ -174,6 +181,9 @@ def x2(directory, out_path):
         spec = parse_spec(json.loads(path.read_text()))
         if not energy.selected(spec):
             continue
+        text = _doubled_text(spec)
+        (Path(out_path).parent / f"{Path(out_path).stem}-{path.stem}.doubled.txt").write_text(text)
+        digest = hashlib.sha256(text.encode()).hexdigest()
         steps = round(spec.experiment.end_time / spec.execution.dt)
         windows = list(iter_windows(spec, WindowPolicy(steps, "checkpoints", "host"), None))
         record = windows[-1].final.energy_check
@@ -182,10 +192,31 @@ def x2(directory, out_path):
             record=record.to_dict(),
             counted_q=np.asarray(record.counted_q).tobytes().hex(),
             diagnostics=diagnostics,
+            doubled_program_sha256=digest,
         )
         print(path.stem, "X2 record written", flush=True)
     Path(out_path).write_text(json.dumps(out, indent=1, sort_keys=True))
     return 0
+
+
+def _doubled_text(spec):
+    """The jaxpr text of X2's doubled step for a world (energy_check.doubled_step), traced at its
+    initial state, control and parameters."""
+    import jax
+    import numpy as np
+
+    from cells.execution import energy_check as energy
+    from cells.execution.schedule import control_values
+    from cells.registry.models import get_model
+
+    model = get_model(spec.model)
+    state, layout = model.initial_values(spec)
+    params = model.parameters(spec, layout)
+    controls = control_values(spec, [0.0])
+    control = type(controls)(*(np.asarray(v)[0] for v in controls))
+    step = energy.doubled_step(model, spec, layout)
+    traced = jax.make_jaxpr(step)(state, spec.execution.dt, control, params, layout.active)
+    return str(traced)
 
 
 def x2_compare(base, head, out_path):
