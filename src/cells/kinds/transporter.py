@@ -135,8 +135,9 @@ rotor). Its two ledgers (ledgers, ledger_bounds), per rotor:
   backward records), times Θ N_PER_FMOL / N_r for the angle and 1e-3 RT LOAD_BOUND for the energy.
 The stage's domain adds, for a turning mode: the root's check (overdamped_rotor.root_admitted), and
 each exponential's argument at most ARGUMENT_BOUND (60) in the absolute sum of its parts, ψ's parts
-counted as (F/RT)(|φ_N| + |φ_P|) (B10, B15), which holds |x|, |w| and |X| within it (two-sided). The controls'
-domain (control_domain) replaces the [0, 1] rule: availabilities in [0, 1], torques finite, locks
+counted as (F/RT)(|φ_N| + |φ_P|) (B10, B15), which holds |x|, |w| and |X| within it (two-sided); turning_refusals
+names a stage so refused (the argument bound, the root's check), for the registered comparison's naming pass. The
+controls' domain (control_domain) replaces the [0, 1] rule: availabilities in [0, 1], torques finite, locks
 0 or 1. Refused by name in version 1: labels on a row a turning population moves (label_refusals),
 the trapezoid booking beside a rotor (_check_population_axis), and the general binding closure's
 rows (the law declares no base forms). Every field, hook and column of the axis exists only where
@@ -2402,7 +2403,9 @@ class Turning(NamedTuple):
     (it turns a rotor, is enabled and present, and its rotor is not locked); its flux at the solved
     load, J = J+ − J− (fmol/s), and J+ and J−; its load w (k_BT per cycle); its affinity x and the
     loaded X = x + w; the solved rate of one rotor j (cycles/s); the loop's f′; its slopes at the
-    loaded state, each over f′; w's parts (|w₀| + r |j|); and the stage's validity of each."""
+    loaded state, each over f′; w's parts (|w₀| + r |j|); the stage's validity of each; and its two
+    parts, whether both arguments' parts are within the bound and whether the root meets its check
+    (each True where the mode does not run), which turning_refusals names."""
 
     mask: object
     running: object
@@ -2418,6 +2421,8 @@ class Turning(NamedTuple):
     d_j_d_ln_c: object
     load_parts: object
     valid: object
+    bounded: object = None
+    rooted: object = None
 
 
 def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
@@ -2684,11 +2689,33 @@ def _turning(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_s_psi, n
     minus_parts = plus_parts + _take(x_parts, mode, xp=xp) + load_parts
     # The argument bound holds |x|, |w| and |X| within it too: each is a part of ln J-'s sum.
     bounded = (plus_parts <= rotor.ARGUMENT_BOUND) & (minus_parts <= rotor.ARGUMENT_BOUND)
-    ok = rotor.root_admitted(root, xp=xp) & bounded
+    rooted = rotor.root_admitted(root, xp=xp)
     return Turning(
         mask, running, net, plus, minus, w, x_t, loaded, solved, slope, d_psi, d_ln_c, load_parts,
-        xp.where(running, ok, True),
+        xp.where(running, rooted & bounded, True), xp.where(running, bounded, True),
+        xp.where(running, rooted, True),
     )  # fmt: skip
+
+
+TURNING_REFUSALS = ("the argument bound", "the root's check")  # turning_refusals' names, in its order.
+
+
+def turning_refusals(read, potentials, control, p, *, xp=np):
+    """The rotor axis's names for a stage its validity refuses (the rotary-load protocol's naming pass, its
+    TABLE.md §5): [(population index, name), ...] for each turning mode that runs and is refused, its names in
+    TURNING_REFUSALS' order, "the argument bound" where an exponential argument's absolute sum of parts exceeds
+    rotor.ARGUMENT_BOUND and "the root's check" where the root fails overdamped_rotor.root_admitted; [] where every
+    turning mode is admitted, or no rotor is declared. At a stage's read, potentials and control, on the host: it
+    books nothing, and no step calls it."""
+    if ROTOR_LAYOUT_FIELDS[0] not in type(p)._fields:
+        return []
+    t = _evaluate(read, potentials, control, p, xp=xp).turning
+    out = []
+    for k in range(int(np.asarray(t.running).shape[0])):
+        for name, ok in zip(TURNING_REFUSALS, (t.bounded, t.rooted), strict=True):
+            if not bool(np.asarray(ok)[k]):
+                out.append((k, name))
+    return out
 
 
 def _rotor_active(p, *, xp):

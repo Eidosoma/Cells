@@ -827,6 +827,12 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
   under X2 on world B's rotor and pool on @3 alone, the protocol's owed tier row (B3), about 370 to 430 s, nearly all of
   it X2's compile in each process.
 
+**The naming hook** (29 November, with the tooling): `transporter.turning_refusals(read, potentials, control, p)`
+names a stage that the rotor axis's validity refuses, "the argument bound" or "the root's check", from the evaluation's
+own two parts (`Turning.bounded`, `Turning.rooted`), so that the registered comparison's naming pass (its TABLE.md §5)
+runs the engine's own condition on a refused step's start state. Host only: no step calls it, and no program changes
+but by two unread outputs, which dead-code elimination removes.
+
 **The engine constants** (the protocol's CRITERIA §11), from the code alone: L_br = 52, c₊ = 906, c₋ = 966 and a_max =
 60, with the derivation that `laws/mechanics/overdamped_rotor.py`'s docstring states, for the author to file through the
 lead (`/mnt/workspaces/Cells/fr61-62-build-20261128/constants/`).
