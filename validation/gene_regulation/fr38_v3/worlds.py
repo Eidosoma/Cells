@@ -70,8 +70,10 @@ FINEST_STEP_S = 0.25  # The retry's finest rung: max_steps covers it at every fa
 # estimate at 0.25 s from the start, the largest over its runs, on the registered definitions,
 # with the working size W it was computed from (parse_check recomputes both and refuses a cap
 # below any run's estimate).
-MAX_TRACE_BYTES = {"A": 2**40, "C": 2**40, "D": 2**40}
-WORKING_SIZE = {"A": None, "C": None, "D": None}
+# Computed by fr38_v3/parse_check.py on the registered inputs.json at 4bb0ae30 (sha256 f198bb47…),
+# parse only: each family's largest whole-grid estimate at 0.25 s, its labelled honest run's.
+MAX_TRACE_BYTES = {"A": 5_589_095_792, "C": 1_111_661_808, "D": 668_460_656}
+WORKING_SIZE = {"A": 14_480, "C": 3_176, "D": 2_144}
 
 
 def load(path=None):
@@ -119,12 +121,22 @@ def family_execution(inputs, family, step):
     atol = {row: ATOL_BACKGROUND_FMOL for row in BACKGROUND}
     atol |= {row: ATOL_ROW_FMOL for row in b["species"] if row not in BACKGROUND}
     return dict(
-        dt=float(step), capacity=len(cells), extracellular_capacity=len(outside),
-        membrane_capacity=len(b["patches"]), edge_capacity=0, face_capacity=1, channel_capacity=0,
-        backend="cpu", jit=True, precision="float64", solver=IMEX, field_solver=FIELD,
+        dt=float(step),
+        capacity=len(cells),
+        extracellular_capacity=len(outside),
+        membrane_capacity=len(b["patches"]),
+        edge_capacity=0,
+        face_capacity=1,
+        channel_capacity=0,
+        backend="cpu",
+        jit=True,
+        precision="float64",
+        solver=IMEX,
+        field_solver=FIELD,
         max_steps=int(math.ceil(b["grid"]["horizon_s"] / FINEST_STEP_S)) + 8,
-        max_trace_bytes=int(MAX_TRACE_BYTES[family]), material_balance_atol_fmol=atol,
-    )  # fmt: skip
+        max_trace_bytes=int(MAX_TRACE_BYTES[family]),
+        material_balance_atol_fmol=atol,
+    )
 
 
 def _labels_of(block, change):
@@ -134,9 +146,15 @@ def _labels_of(block, change):
     if change is not None and "producers" in change:
         declared, producers = list(change["declared"]), dict(change["producers"])
         entry = change["source_entry"]
-        schedules.append(dict(species=entry["species"], source=entry["source"],
-                              schedule=[dict(time=float(s["time"]), label=s["label"])
-                                        for s in change["schedule"]]))  # fmt: skip
+        schedules.append(
+            dict(
+                species=entry["species"],
+                source=entry["source"],
+                schedule=[
+                    dict(time=float(s["time"]), label=s["label"]) for s in change["schedule"]
+                ],
+            )
+        )
     return declared, producers, schedules
 
 
@@ -151,7 +169,7 @@ def definition(inputs, name, step, part=None):
     change = run["change"] if run["plant_kind"] == "world data" else None
     labelled = run["labelled"]
     x2 = role != "plant"
-    reverse = (base["role"] == "reordered")
+    reverse = base["role"] == "reordered"
     if (base["role"] == "restart") != (part is not None):
         raise ValueError(f"run {name!r}: part {part!r} for role {base['role']}")
     horizon = b["grid"]["horizon_s"]
@@ -175,22 +193,41 @@ def definition(inputs, name, step, part=None):
         places = [p for p, v in b["places"].items() if v["kind"] in ("cell", "finite node")]
         species = []
         for row in lab["rows"]:
-            species.append(dict(
-                id=row, labels=list(declared),
-                initial=[dict(node=place, shares=dict(lab["initial"])) for place in places],
-                producers=[dict(source=chain, windows=[dict(label=w, **{"from": b["windows"][w]["from_s"],
-                                                                          "to": b["windows"][w]["to_s"]})
-                                                       for w in ws])
-                           for chain, ws in producers.items()]))  # fmt: skip
+            species.append(
+                dict(
+                    id=row,
+                    labels=list(declared),
+                    initial=[dict(node=place, shares=dict(lab["initial"])) for place in places],
+                    producers=[
+                        dict(
+                            source=chain,
+                            windows=[
+                                dict(
+                                    label=w,
+                                    **{
+                                        "from": b["windows"][w]["from_s"],
+                                        "to": b["windows"][w]["to_s"],
+                                    },
+                                )
+                                for w in ws
+                            ],
+                        )
+                        for chain, ws in producers.items()
+                    ],
+                )
+            )
         raw["model"]["operators"].append(dict(law=LABELS, species=species))
         raw["experiment"]["label_arrivals"] = [
-            dict(species=row, schedule=[dict(time=0.0, label=lab["in_force"])]) for row in lab["rows"]
+            dict(species=row, schedule=[dict(time=0.0, label=lab["in_force"])])
+            for row in lab["rows"]
         ] + schedules
     if b["replacements"]:
         raw = _with_replacements(raw, b)
         poly = next(o for o in raw["model"]["operators"] if o["law"] == POLY)
-        poly["templates"] = [dict(template_id=tid, rates={k: float(v["value"]) for k, v in t["rates"].items()})
-                             for tid, t in b["templates"].items()]  # fmt: skip
+        poly["templates"] = [
+            dict(template_id=tid, rates={k: float(v["value"]) for k, v in t["rates"].items()})
+            for tid, t in b["templates"].items()
+        ]
     if x2:
         raw["execution"]["energy_check"] = dict(X2)
     if reverse:
@@ -217,35 +254,84 @@ def _world(b, degradations, *, step, horizon, family, inputs):
         return {row: float(starts[place][row]["fmol"]) for row in BACKGROUND}
 
     model = dict(
-        id=TISSUE, temperature_K=float(inputs["constants"]["temperature_K"]),
+        id=TISSUE,
+        temperature_K=float(inputs["constants"]["temperature_K"]),
         species=[dict(id=row, valence=int(b["species"][row]["valence"])) for row in BACKGROUND],
-        cells=[dict(id=c, volume_pL=float(places[c]["volume_pL"]), initial_amount_fmol=background(c),
-                    fixed_charge_equivalent_fmol=0.0, initial_charge_C=0.0) for c in cells],
-        extracellular=[dict(id=o, volume_pL=float(places[o]["volume_pL"]), initial_amount_fmol=background(o),
-                            fixed_charge_equivalent_fmol=0.0, initial_charge_C=0.0,
-                            reservoir=o in baths, boundary_potential_V=0.0)
-                       for o in [*nodes, *baths]],
-        membranes=[dict(id=pid, inside=pt["inside"], outside=pt["outside"], area_m2=float(pt["area_m2"]),
-                        capacitance_F=CAPACITANCE_F_PER_M2 * float(pt["area_m2"]),
-                        permeability_m_per_s={row: float(pt["permeability"]) for row in BACKGROUND},
-                        law=PASSIVE, pump=None, calcium_pump=None)
-                   for pid, pt in b["patches"].items()],
-        junctions=[], faces=[], channels=[],
+        cells=[
+            dict(
+                id=c,
+                volume_pL=float(places[c]["volume_pL"]),
+                initial_amount_fmol=background(c),
+                fixed_charge_equivalent_fmol=0.0,
+                initial_charge_C=0.0,
+            )
+            for c in cells
+        ],
+        extracellular=[
+            dict(
+                id=o,
+                volume_pL=float(places[o]["volume_pL"]),
+                initial_amount_fmol=background(o),
+                fixed_charge_equivalent_fmol=0.0,
+                initial_charge_C=0.0,
+                reservoir=o in baths,
+                boundary_potential_V=0.0,
+            )
+            for o in [*nodes, *baths]
+        ],
+        membranes=[
+            dict(
+                id=pid,
+                inside=pt["inside"],
+                outside=pt["outside"],
+                area_m2=float(pt["area_m2"]),
+                capacitance_F=CAPACITANCE_F_PER_M2 * float(pt["area_m2"]),
+                permeability_m_per_s={row: float(pt["permeability"]) for row in BACKGROUND},
+                law=PASSIVE,
+                pump=None,
+                calcium_pump=None,
+            )
+            for pid, pt in b["patches"].items()
+        ],
+        junctions=[],
+        faces=[],
+        channels=[],
         closure=dict(law=CLOSURE, gauge_reference=None),
-    )  # fmt: skip
+    )
     steps_out = int(round(horizon / every))
-    raw = dict(schema_version=1, model=model, experiment=dict(
-        end_time=float(horizon), observation_times=[k * every for k in range(steps_out + 1)],
-        membrane_controls=[dict(membrane_id=pid, schedule=[dict(time=0.0, availability=1.0)])
-                           for pid in b["patches"]],
-        junction_controls=[], pump_controls=[], calcium_pump_controls=[], channel_controls=[]),
-        execution=family_execution(inputs, family, step))  # fmt: skip
+    raw = dict(
+        schema_version=1,
+        model=model,
+        experiment=dict(
+            end_time=float(horizon),
+            observation_times=[k * every for k in range(steps_out + 1)],
+            membrane_controls=[
+                dict(membrane_id=pid, schedule=[dict(time=0.0, availability=1.0)])
+                for pid in b["patches"]
+            ],
+            junction_controls=[],
+            pump_controls=[],
+            calcium_pump_controls=[],
+            channel_controls=[],
+        ),
+        execution=family_execution(inputs, family, step),
+    )
     rows = [row for row in b["species"] if row not in BACKGROUND]
     for row in rows:
         conc = {p: float(starts[p][row]["fmol"]) / float(places[p]["volume_pL"]) for p in places}
-        raw = add_inventory_species(raw, row, trace_mM=float(inputs["constants"]["trace_mM"]),
-                                    diffusivity_m2_per_s=DIFFUSIVITY_M2_PER_S, floor_fmol=FLOOR_FMOL,
-                                    concentrations_mM=conc)  # fmt: skip
+        raw = add_inventory_species(
+            raw,
+            row,
+            trace_mM=float(inputs["constants"]["trace_mM"]),
+            diffusivity_m2_per_s=DIFFUSIVITY_M2_PER_S,
+            floor_fmol=FLOOR_FMOL,
+            concentrations_mM=conc,
+        )
+    # add_inventory_species writes each row's floor as its balance tolerance; the family's own
+    # (family_execution) govern, the same at every run.
+    raw["execution"]["material_balance_atol_fmol"] = family_execution(inputs, family, step)[
+        "material_balance_atol_fmol"
+    ]
     m = raw["model"]
     for entry in (*m["cells"], *m["extracellular"]):
         for row in rows:  # Each start is the file's fmol literal, exactly (SPEC.md §0).
@@ -268,40 +354,94 @@ def _world(b, degradations, *, step, horizon, family, inputs):
     chains, rates = [], []
     for c in b["chains"].values():
         r = c["release"]
-        chains.append(dict(
-            id=c["id"], pool=c["pool"], template=dict(copies=int(c["template_copies"])), product=c["product"],
-            residues=int(c["residues"]), stages=int(c["stages"]), speed_per_s=float(c["speed_nt_per_s"]),
-            draws={k: int(v) for k, v in c["draws"].items()}, releases={k: int(v) for k, v in c["releases"].items()},
-            saturation_mM={k: float(v) for k, v in c["saturation_mM"].items()},
-            release=dict(id=r["id"], dwell_s=float(r["dwell_s"]), machine=r["machine"],
-                         durable_fraction=float(r["durable_fraction"]),
-                         fates=[dict(durable=r["fates"]["durable"], short_lived=r["fates"]["short_lived"])],
-                         label=dict(at=r["label_at"]), initial_copies=[float(r["initial_copies"])])))
+        chains.append(
+            dict(
+                id=c["id"],
+                pool=c["pool"],
+                template=dict(copies=int(c["template_copies"])),
+                product=c["product"],
+                residues=int(c["residues"]),
+                stages=int(c["stages"]),
+                speed_per_s=float(c["speed_nt_per_s"]),
+                draws={k: int(v) for k, v in c["draws"].items()},
+                releases={k: int(v) for k, v in c["releases"].items()},
+                saturation_mM={k: float(v) for k, v in c["saturation_mM"].items()},
+                release=dict(
+                    id=r["id"],
+                    dwell_s=float(r["dwell_s"]),
+                    machine=r["machine"],
+                    durable_fraction=float(r["durable_fraction"]),
+                    fates=[
+                        dict(durable=r["fates"]["durable"], short_lived=r["fates"]["short_lived"])
+                    ],
+                    label=dict(at=r["label_at"]),
+                    initial_copies=[float(r["initial_copies"])],
+                ),
+            )
+        )
         rates.append((c["id"], float(c["k_I_per_mM_s"])))
     degs = []
     for did, d in degradations.items():
-        degs.append(dict(id=did, cell=d["place"], polymer=d["row"], residues=residues[d["row"]],
-                         monomers={d["monomer"]: 1}, standard_free_energy=None))
+        degs.append(
+            dict(
+                id=did,
+                cell=d["place"],
+                polymer=d["row"],
+                residues=residues[d["row"]],
+                monomers={d["monomer"]: 1},
+                standard_free_energy=None,
+            )
+        )
         rates.append((did, float(d["k_per_s"]["value"])))
     block = dict(
-        law=POLY, standard_concentration_mM=float(inputs["constants"]["standard_concentration_mM"]),
-        species=[dict(id=row, catalogue=None, evidence=None, standard_mu_RT=float(b["species"][row]["standard_mu_RT"]))
-                 for row in rows],
-        pools=[dict(id=k, cell=p["cell"], machines=float(p["machines_copies"])) for k, p in b["pools"].items()],
-        chains=chains, degradations=degs, transfers=[])  # fmt: skip
+        law=POLY,
+        standard_concentration_mM=float(inputs["constants"]["standard_concentration_mM"]),
+        species=[
+            dict(
+                id=row,
+                catalogue=None,
+                evidence=None,
+                standard_mu_RT=float(b["species"][row]["standard_mu_RT"]),
+            )
+            for row in rows
+        ],
+        pools=[
+            dict(id=k, cell=p["cell"], machines=float(p["machines_copies"]))
+            for k, p in b["pools"].items()
+        ],
+        chains=chains,
+        degradations=degs,
+        transfers=[],
+    )
     if b["exports"]:
-        block["exports"] = [dict(id=e, row=x["row"], patch=x["patch"], coupling={k: int(v) for k, v in x["coupling"].items()},
-                                 saturation_mM={k: float(v) for k, v in x["saturation_mM"].items()})
-                            for e, x in b["exports"].items()]  # fmt: skip
+        block["exports"] = [
+            dict(
+                id=e,
+                row=x["row"],
+                patch=x["patch"],
+                coupling={k: int(v) for k, v in x["coupling"].items()},
+                saturation_mM={k: float(v) for k, v in x["saturation_mM"].items()},
+            )
+            for e, x in b["exports"].items()
+        ]
         rates += [(e, float(x["k_E_per_s"]["value"])) for e, x in b["exports"].items()]
     if b["outside_degradations"]:
-        block["outside_degradations"] = [dict(id=d, node=x["node"], polymer=x["row"], residues=residues[x["row"]],
-                                              monomers={x["monomer"]: 1}, standard_free_energy=None)
-                                         for d, x in b["outside_degradations"].items()]  # fmt: skip
+        block["outside_degradations"] = [
+            dict(
+                id=d,
+                node=x["node"],
+                polymer=x["row"],
+                residues=residues[x["row"]],
+                monomers={x["monomer"]: 1},
+                standard_free_energy=None,
+            )
+            for d, x in b["outside_degradations"].items()
+        ]
         rates += [(d, float(x["k_per_s"]["value"])) for d, x in b["outside_degradations"].items()]
     raw["model"]["operators"] = [block]
-    raw["experiment"]["polymerisation_controls"] = [dict(route_id=r, schedule=[dict(time=0.0, value=v)])
-                                                    for r, v in rates]  # fmt: skip
+    raw["experiment"]["polymerisation_controls"] = [
+        dict(route_id=r, schedule=[dict(time=0.0, value=v)]) for r, v in rates
+    ]
     return raw
 
 
@@ -316,6 +456,8 @@ def _with_replacements(raw, b):
         for row, v in t["starts_fmol"].items():
             tmpl["amounts_fmol"][row] = float(v["fmol"])
         templates.append(tmpl)
-    events = [(float(r["time_s"]), r["slot"], r["template"], f"{r['slot']}_g{int(r['generation'])}")
-              for r in sorted(b["replacements"], key=lambda r: r["time_s"])]  # fmt: skip
+    events = [
+        (float(r["time_s"]), r["slot"], r["template"], f"{r['slot']}_g{int(r['generation'])}")
+        for r in sorted(b["replacements"], key=lambda r: r["time_s"])
+    ]
     return sfx.with_replacement(raw, templates, events)

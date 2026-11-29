@@ -51,8 +51,10 @@ RECORD = "cells.fr38_v3.engine_run@1"
 TABLE = "cells.fr38_v3.engine_table@1"
 UNITS = {"amount": "fmol", "energy": "pJ", "time": "s", "volume": "pL"}
 PARTS = ("part 1", "part 2")
-THROUGH = ("cells.records.io.write_snapshot at part 1's end; cells.records.io.load_snapshot in a "
-           "second process for part 2")  # fmt: skip
+THROUGH = (
+    "cells.records.io.write_snapshot at part 1's end; cells.records.io.load_snapshot in a "
+    "second process for part 2"
+)
 INTERVAL = re.compile(r"on \[([-+0-9.eE]+), ([-+0-9.eE]+)\]")
 
 
@@ -82,18 +84,33 @@ def echo(spec):
     poly = ops[worlds.POLY]
     rate = {c["route_id"]: c["schedule"][0]["value"] for c in e.get("polymerisation_controls", [])}
     times = e["observation_times"]
-    out = dict(grid=dict(horizon_s=float(e["end_time"]), output_every_s=float(times[1] - times[0]),
-                         step_s=float(x["dt"])))  # fmt: skip
-    out["places"] = {c["id"]: dict(kind="cell", volume_pL=float(c["volume_pL"])) for c in m["cells"]}
-    out["places"] |= {o["id"]: dict(kind="held bath" if o["reservoir"] else "finite node",
-                                    volume_pL=float(o["volume_pL"])) for o in m["extracellular"]}  # fmt: skip
+    out = dict(
+        grid=dict(
+            horizon_s=float(e["end_time"]),
+            output_every_s=float(times[1] - times[0]),
+            step_s=float(x["dt"]),
+        )
+    )
+    out["places"] = {
+        c["id"]: dict(kind="cell", volume_pL=float(c["volume_pL"])) for c in m["cells"]
+    }
+    out["places"] |= {
+        o["id"]: dict(
+            kind="held bath" if o["reservoir"] else "finite node", volume_pL=float(o["volume_pL"])
+        )
+        for o in m["extracellular"]
+    }
     patches = {}
     for mb in m["membranes"]:
         values = set(mb["permeability_m_per_s"].values())
         if len(values) != 1:
             raise ValueError(f"patch {mb['id']}: permeabilities {sorted(values)} have no one value")
-        patches[mb["id"]] = dict(inside=mb["inside"], outside=mb["outside"], area_m2=float(mb["area_m2"]),
-                                 permeability=float(values.pop()))  # fmt: skip
+        patches[mb["id"]] = dict(
+            inside=mb["inside"],
+            outside=mb["outside"],
+            area_m2=float(mb["area_m2"]),
+            permeability=float(values.pop()),
+        )
     out["patches"] = patches
     weights = {}
     for moiety in m.get("moieties", []):
@@ -108,8 +125,10 @@ def echo(spec):
             entry["moieties"] = weights[s["id"]]
         species[s["id"]] = entry
     out["species"] = species
-    out["starts"] = {p["id"]: {row: {"fmol": float(v)} for row, v in p["initial_amount_fmol"].items()}
-                     for p in (*m["cells"], *m["extracellular"])}  # fmt: skip
+    out["starts"] = {
+        p["id"]: {row: {"fmol": float(v)} for row, v in p["initial_amount_fmol"].items()}
+        for p in (*m["cells"], *m["extracellular"])
+    }
     events = sorted(e.get("replacement_events", []), key=lambda ev: ev["time"])
     rep = ops.get(worlds.REPLACEMENT)
     templates = {}
@@ -117,51 +136,99 @@ def echo(spec):
         rates = {t["template_id"]: t["rates"] for t in poly.get("templates", [])}
         for t in rep["templates"]:
             slot = next(ev["slot"] for ev in events if ev["template"] == t["id"])
-            templates[t["id"]] = dict(slot=slot, starts_fmol={row: {"fmol": float(v)} for row, v in t["amounts_fmol"].items()},
-                                      rates={r: _value(v) for r, v in rates.get(t["id"], {}).items()})  # fmt: skip
+            templates[t["id"]] = dict(
+                slot=slot,
+                starts_fmol={row: {"fmol": float(v)} for row, v in t["amounts_fmol"].items()},
+                rates={r: _value(v) for r, v in rates.get(t["id"], {}).items()},
+            )
     out["templates"] = templates
-    out["pools"] = {p["id"]: dict(cell=p["cell"], machines_copies=_integer(p["machines"], p["id"]))
-                    for p in poly["pools"]}  # fmt: skip
+    out["pools"] = {
+        p["id"]: dict(cell=p["cell"], machines_copies=_integer(p["machines"], p["id"]))
+        for p in poly["pools"]
+    }
     pool_cell = {p["id"]: p["cell"] for p in poly["pools"]}
     chains = {}
     for c in poly["chains"]:
         r = c["release"]
         (fate,) = r["fates"]
         chains[c["id"]] = dict(
-            cell=pool_cell[c["pool"]], draws={k: int(v) for k, v in c["draws"].items()}, id=c["id"],
-            k_I_per_mM_s=float(rate[c["id"]]), pool=c["pool"], product=c["product"],
-            release=dict(durable_fraction=float(r["durable_fraction"]), dwell_s=float(r["dwell_s"]),
-                         fates=dict(durable=fate["durable"], short_lived=fate["short_lived"]), id=r["id"],
-                         initial_copies=_integer(r["initial_copies"][0], r["id"]),
-                         label_at=(r.get("label") or {}).get("at"), machine=r["machine"]),
-            releases={k: int(v) for k, v in c["releases"].items()}, residues=int(c["residues"]),
+            cell=pool_cell[c["pool"]],
+            draws={k: int(v) for k, v in c["draws"].items()},
+            id=c["id"],
+            k_I_per_mM_s=float(rate[c["id"]]),
+            pool=c["pool"],
+            product=c["product"],
+            release=dict(
+                durable_fraction=float(r["durable_fraction"]),
+                dwell_s=float(r["dwell_s"]),
+                fates=dict(durable=fate["durable"], short_lived=fate["short_lived"]),
+                id=r["id"],
+                initial_copies=_integer(r["initial_copies"][0], r["id"]),
+                label_at=(r.get("label") or {}).get("at"),
+                machine=r["machine"],
+            ),
+            releases={k: int(v) for k, v in c["releases"].items()},
+            residues=int(c["residues"]),
             saturation_mM={k: float(v) for k, v in c["saturation_mM"].items()},
-            speed_nt_per_s=float(c["speed_per_s"]), stages=int(c["stages"]),
-            template_copies=int(c["template"]["copies"]))  # fmt: skip
+            speed_nt_per_s=float(c["speed_per_s"]),
+            stages=int(c["stages"]),
+            template_copies=int(c["template"]["copies"]),
+        )
     out["chains"] = chains
-    out["degradations"] = {d_["id"]: dict(row=d_["polymer"], place=d_["cell"], monomer=_one(d_["monomers"]),
-                                          k_per_s=_value(rate[d_["id"]])) for d_ in poly["degradations"]}  # fmt: skip
-    out["outside_degradations"] = {d_["id"]: dict(row=d_["polymer"], node=d_["node"], monomer=_one(d_["monomers"]),
-                                                  k_per_s=_value(rate[d_["id"]]))
-                                   for d_ in poly.get("outside_degradations", [])}  # fmt: skip
+    out["degradations"] = {
+        d_["id"]: dict(
+            row=d_["polymer"],
+            place=d_["cell"],
+            monomer=_one(d_["monomers"]),
+            k_per_s=_value(rate[d_["id"]]),
+        )
+        for d_ in poly["degradations"]
+    }
+    out["outside_degradations"] = {
+        d_["id"]: dict(
+            row=d_["polymer"],
+            node=d_["node"],
+            monomer=_one(d_["monomers"]),
+            k_per_s=_value(rate[d_["id"]]),
+        )
+        for d_ in poly.get("outside_degradations", [])
+    }
     membranes = {mb["id"]: mb for mb in m["membranes"]}
     exports = {}
     for x_ in poly.get("exports", []):
         mb = membranes[x_["patch"]]
-        chain = [c["id"] for c in poly["chains"] if pool_cell[c["pool"]] == mb["inside"] and c["product"] == x_["row"]]
+        chain = [
+            c["id"]
+            for c in poly["chains"]
+            if pool_cell[c["pool"]] == mb["inside"] and c["product"] == x_["row"]
+        ]
         if len(chain) != 1:
-            raise ValueError(f"export {x_['id']}: chains {chain} in {mb['inside']} make {x_['row']}, not one")
-        exports[x_["id"]] = dict(row=x_["row"], chain=chain[0], cell=mb["inside"], patch=x_["patch"], node=mb["outside"],
-                                 coupling={k: int(v) for k, v in x_["coupling"].items()},
-                                 saturation_mM={k: float(v) for k, v in x_["saturation_mM"].items()},
-                                 k_E_per_s=_value(rate[x_["id"]]))  # fmt: skip
+            raise ValueError(
+                f"export {x_['id']}: chains {chain} in {mb['inside']} make {x_['row']}, not one"
+            )
+        exports[x_["id"]] = dict(
+            row=x_["row"],
+            chain=chain[0],
+            cell=mb["inside"],
+            patch=x_["patch"],
+            node=mb["outside"],
+            coupling={k: int(v) for k, v in x_["coupling"].items()},
+            saturation_mM={k: float(v) for k, v in x_["saturation_mM"].items()},
+            k_E_per_s=_value(rate[x_["id"]]),
+        )
     out["exports"] = exports
     generation = {}
     replacements = []
     for ev in events:
         generation[ev["slot"]] = generation.get(ev["slot"], 0) + 1
-        replacements.append(dict(time_s=float(ev["time"]), slot=ev["slot"], template=ev["template"],
-                                 generation=generation[ev["slot"]]))  # fmt: skip
+        replacements.append(
+            dict(
+                time_s=float(ev["time"]),
+                slot=ev["slot"],
+                template=ev["template"],
+                generation=generation[ev["slot"]],
+            )
+        )
     out["replacements"] = replacements
     owner = ops.get(worlds.LABELS)
     if owner is None:
@@ -176,11 +243,18 @@ def echo(spec):
         in_force = {a["schedule"][0]["label"] for a in arrivals if "source" not in a}
         if len(in_force) != 1:
             raise ValueError(f"the rows' labels in force {sorted(in_force)} are not one")
-        labels = dict(rows=[s["id"] for s in entries], declared=list(first["labels"]), in_force=in_force.pop(),
-                      initial=dict(shares.pop()),
-                      producers={p["source"]: [w["label"] for w in p["windows"]] for p in first["producers"]})  # fmt: skip
-        schedules = {a["source"]: [dict(label=s["label"], time=float(s["time"])) for s in a["schedule"]]
-                     for a in arrivals if "source" in a}  # fmt: skip
+        labels = dict(
+            rows=[s["id"] for s in entries],
+            declared=list(first["labels"]),
+            in_force=in_force.pop(),
+            initial=dict(shares.pop()),
+            producers={p["source"]: [w["label"] for w in p["windows"]] for p in first["producers"]},
+        )
+        schedules = {
+            a["source"]: [dict(label=s["label"], time=float(s["time"])) for s in a["schedule"]]
+            for a in arrivals
+            if "source" in a
+        }
         if schedules:
             labels["schedules"] = schedules
         out["labels"] = labels
@@ -208,16 +282,32 @@ def role_echo(inputs, name, step, part=None):
     run = worlds.run_of(inputs, name)
     b = inputs["families"][run["family"]]
     base = worlds.run_of(inputs, worlds.honest_base(inputs, name))
-    out = dict(grid=dict(horizon_s=float(b["restart"]["checkpoint_s"] if part == "part 1" else b["grid"]["horizon_s"]),
-                         output_every_s=float(b["grid"]["output_every_s"]), step_s=float(step)))  # fmt: skip
+    out = dict(
+        grid=dict(
+            horizon_s=float(
+                b["restart"]["checkpoint_s"] if part == "part 1" else b["grid"]["horizon_s"]
+            ),
+            output_every_s=float(b["grid"]["output_every_s"]),
+            step_s=float(step),
+        )
+    )
     out["places"] = b["places"]
     out["patches"] = b["patches"]
-    out["species"] = {k: {f: v[f] for f in ("valence", "standard_mu_RT", "moieties") if f in v}
-                      for k, v in b["species"].items()}  # fmt: skip
-    out["starts"] = {p: {row: {"fmol": v["fmol"]} for row, v in rows.items()} for p, rows in b["starts"].items()}
-    out["templates"] = {t: dict(slot=v["slot"], starts_fmol={row: {"fmol": s["fmol"]} for row, s in v["starts_fmol"].items()},
-                                rates={r: {"value": s["value"]} for r, s in v["rates"].items()})
-                        for t, v in b["templates"].items()}  # fmt: skip
+    out["species"] = {
+        k: {f: v[f] for f in ("valence", "standard_mu_RT", "moieties") if f in v}
+        for k, v in b["species"].items()
+    }
+    out["starts"] = {
+        p: {row: {"fmol": v["fmol"]} for row, v in rows.items()} for p, rows in b["starts"].items()
+    }
+    out["templates"] = {
+        t: dict(
+            slot=v["slot"],
+            starts_fmol={row: {"fmol": s["fmol"]} for row, s in v["starts_fmol"].items()},
+            rates={r: {"value": s["value"]} for r, s in v["rates"].items()},
+        )
+        for t, v in b["templates"].items()
+    }
     out["pools"] = b["pools"]
     out["chains"] = b["chains"]
     degs = dict(b["degradations"])
@@ -229,20 +319,49 @@ def role_echo(inputs, name, step, part=None):
             if path.startswith("zero_rate_route."):
                 _, route, key = path.split(".")
                 degs[route] = dict(degs[route], **{key: value})
-    out["degradations"] = {k: dict(row=v["row"], place=v["place"], monomer=v["monomer"],
-                                   k_per_s={"value": v["k_per_s"]["value"]}) for k, v in degs.items()}  # fmt: skip
-    out["outside_degradations"] = {k: dict(row=v["row"], node=v["node"], monomer=v["monomer"],
-                                           k_per_s={"value": v["k_per_s"]["value"]})
-                                   for k, v in b["outside_degradations"].items()}  # fmt: skip
-    out["exports"] = {k: {f: (dict(value=v[f]["value"]) if f == "k_E_per_s" else v[f])
-                          for f in ("row", "chain", "cell", "patch", "node", "coupling", "saturation_mM", "k_E_per_s")}
-                      for k, v in b["exports"].items()}  # fmt: skip
+    out["degradations"] = {
+        k: dict(
+            row=v["row"],
+            place=v["place"],
+            monomer=v["monomer"],
+            k_per_s={"value": v["k_per_s"]["value"]},
+        )
+        for k, v in degs.items()
+    }
+    out["outside_degradations"] = {
+        k: dict(
+            row=v["row"],
+            node=v["node"],
+            monomer=v["monomer"],
+            k_per_s={"value": v["k_per_s"]["value"]},
+        )
+        for k, v in b["outside_degradations"].items()
+    }
+    out["exports"] = {
+        k: {
+            f: (dict(value=v[f]["value"]) if f == "k_E_per_s" else v[f])
+            for f in (
+                "row",
+                "chain",
+                "cell",
+                "patch",
+                "node",
+                "coupling",
+                "saturation_mM",
+                "k_E_per_s",
+            )
+        }
+        for k, v in b["exports"].items()
+    }
     out["replacements"] = b["replacements"]
     if run["labelled"]:
         lab = b["labels"]
         labels = {f: lab[f] for f in ("rows", "declared", "in_force", "initial", "producers")}
         if change and "producers" in change:
-            labels["declared"], labels["producers"] = list(change["declared"]), dict(change["producers"])
+            labels["declared"], labels["producers"] = (
+                list(change["declared"]),
+                dict(change["producers"]),
+            )
             labels["schedules"] = {change["source_entry"]["source"]: change["schedule"]}
         out["labels"] = labels
         out["windows"] = b["windows"]
@@ -270,9 +389,17 @@ def compare_echo(found, expected, path="inputs"):
             faults += compare_echo(a, b, f"{path}[{i}]")
         return faults
     if isinstance(expected, bool) or isinstance(expected, str) or expected is None:
-        return [] if found == expected and type(found) is type(expected) else [f"{path}: {found!r} != {expected!r}"]
+        return (
+            []
+            if found == expected and type(found) is type(expected)
+            else [f"{path}: {found!r} != {expected!r}"]
+        )
     if isinstance(expected, int):
-        return [] if type(found) is int and found == expected else [f"{path}: {found!r} != {expected!r} (an integer)"]
+        return (
+            []
+            if type(found) is int and found == expected
+            else [f"{path}: {found!r} != {expected!r} (an integer)"]
+        )
     if not isinstance(found, (int, float)) or isinstance(found, bool):
         return [f"{path}: {found!r} is not a number"]
     if expected == 0.0:
@@ -286,12 +413,21 @@ def events_of(spec):
     """The definition's replacement events (TABLE.md §3: `events`), in time order."""
     from cells.definitions import pump_composite_spec as cs
 
-    events = sorted(cs.to_dict(spec)["experiment"].get("replacement_events", []), key=lambda ev: ev["time"])
+    events = sorted(
+        cs.to_dict(spec)["experiment"].get("replacement_events", []), key=lambda ev: ev["time"]
+    )
     out, generation = [], {}
     for ev in events:
         generation[ev["slot"]] = generation.get(ev["slot"], 0) + 1
-        out.append(dict(kind="replacement", time_s=float(ev["time"]), slot=ev["slot"],
-                        template=ev["template"], generation=generation[ev["slot"]]))  # fmt: skip
+        out.append(
+            dict(
+                kind="replacement",
+                time_s=float(ev["time"]),
+                slot=ev["slot"],
+                template=ev["template"],
+                generation=generation[ev["slot"]],
+            )
+        )
     return out
 
 
@@ -306,12 +442,24 @@ def source():
 
     from validation.gene_regulation import engine_run
 
-    found, diff = engine_run.provenance(out=None) if (engine_run.ROOT / "SNAPSHOT.json").exists() else _checkout()
+    found, diff = (
+        engine_run.provenance(out=None)
+        if (engine_run.ROOT / "SNAPSHOT.json").exists()
+        else _checkout()
+    )
     patch = found.get("snapshot_patch_sha256") or hashlib.sha256((diff or "").encode()).hexdigest()
-    return dict(engine_revision=found["engine_revision"], checkout_dirty=bool(found["checkout_dirty"]),
-                snapshot=found.get("snapshot") or "", snapshot_patch_sha256=patch,
-                python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__,
-                jax=jax.__version__, blas_threads=_blas_threads(), machine=platform.machine())  # fmt: skip
+    return dict(
+        engine_revision=found["engine_revision"],
+        checkout_dirty=bool(found["checkout_dirty"]),
+        snapshot=found.get("snapshot") or "",
+        snapshot_patch_sha256=patch,
+        python=platform.python_version(),
+        numpy=np.__version__,
+        scipy=scipy.__version__,
+        jax=jax.__version__,
+        blas_threads=_blas_threads(),
+        machine=platform.machine(),
+    )
 
 
 def _checkout():
@@ -357,11 +505,25 @@ def checks(spec, result):
     rec = result.final.energy_check
     x2 = None
     if rec is not None:
-        x2 = {k: _leaf(getattr(rec, k)) for k in ("residual", "sum_a", "sum_abs_a", "sum_held_d", "counted_q",
-                                                   "held_out_of_band", "max_ratio", "max_integration_error",
-                                                   "max_held_ratio", "last_integration_error")}  # fmt: skip
-    own = {op.LAW_ID: {k: _leaf(v) for k, v in op.own_ledgers(state, p, xp=np).items()}
-           for op in model.own_ledger_operators}  # fmt: skip
+        x2 = {
+            k: _leaf(getattr(rec, k))
+            for k in (
+                "residual",
+                "sum_a",
+                "sum_abs_a",
+                "sum_held_d",
+                "counted_q",
+                "held_out_of_band",
+                "max_ratio",
+                "max_integration_error",
+                "max_held_ratio",
+                "last_integration_error",
+            )
+        }
+    own = {
+        op.LAW_ID: {k: _leaf(v) for k, v in op.own_ledgers(state, p, xp=np).items()}
+        for op in model.own_ledger_operators
+    }
     return dict(energy_check=x2, own_ledgers=own)
 
 
@@ -400,10 +562,29 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
     part = key if key in PARTS else None
     folder = record_dir(out, name, key)
     folder.mkdir(parents=True, exist_ok=True)
-    record = dict(kind=RECORD, run=name, family=run_["family"], role=run_["role"], key=key, retry=retry,
-                  step_s=step, inputs=str(path), inputs_sha256=sha, status="refused", refusal=None, t=[],
-                  series={}, checks=None, events=[], definition=None, energy_check=None, restart=None,
-                  host_patch=None, steps=None, source=None)  # fmt: skip
+    record = dict(
+        kind=RECORD,
+        run=name,
+        family=run_["family"],
+        role=run_["role"],
+        key=key,
+        retry=retry,
+        step_s=step,
+        inputs=str(path),
+        inputs_sha256=sha,
+        status="refused",
+        refusal=None,
+        t=[],
+        series={},
+        checks=None,
+        events=[],
+        definition=None,
+        energy_check=None,
+        restart=None,
+        host_patch=None,
+        steps=None,
+        source=None,
+    )
     stage, spec, model, grid = "definition", None, None, None
     try:
         record["source"] = source()
@@ -430,8 +611,11 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
 
             loaded = load_snapshot(record_dir(out, name, "part 1") / "checkpoint")
             checkpoint = loaded.checkpoint
-            record["restart"] = dict(time_s=float(checkpoint.time), step_index=int(checkpoint.step_index),
-                                     through=THROUGH)  # fmt: skip
+            record["restart"] = dict(
+                time_s=float(checkpoint.time),
+                step_index=int(checkpoint.step_index),
+                through=THROUGH,
+            )
         stage = "run"
         result = runner.run(spec, checkpoint)
         stage = "export"
@@ -439,26 +623,44 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
             from cells.records.io import write_snapshot
 
             write_snapshot(folder / "checkpoint", spec, result.final)
-        loss = [*inputs["families"][run_["family"]]["degradations"], *inputs["families"][run_["family"]].get("zero_rate_route", {}),
-                *inputs["families"][run_["family"]]["outside_degradations"]]  # fmt: skip
+        loss = [
+            *inputs["families"][run_["family"]]["degradations"],
+            *inputs["families"][run_["family"]].get("zero_rate_route", {}),
+            *inputs["families"][run_["family"]]["outside_degradations"],
+        ]
         series = readout.readouts(spec, result, loss_order=loss)
         t = [float(x) for x in np.asarray(result.observations.times)]
         for k, v in series.items():
             v = np.asarray(v, dtype=float)
             if v.shape != (len(t),) or not np.all(np.isfinite(v)):
                 raise ValueError(f"series {k}: shape {v.shape} or a non-finite value")
-        record.update(status="completed", t=t, series={k: [float(x) for x in np.asarray(v)] for k, v in series.items()},
-                      checks=checks(spec, result), steps=int(len(result.times) - 1),
-                      diagnostics={k: float(v) for k, v in result.diagnostics.items()},
-                      timings={k: float(v) for k, v in result.timings.items()})  # fmt: skip
+        record.update(
+            status="completed",
+            t=t,
+            series={k: [float(x) for x in np.asarray(v)] for k, v in series.items()},
+            checks=checks(spec, result),
+            steps=int(len(result.times) - 1),
+            diagnostics={k: float(v) for k, v in result.diagnostics.items()},
+            timings={k: float(v) for k, v in result.timings.items()},
+        )
     except Exception as error:  # noqa: BLE001 - every failure is recorded with its kind
-        kind = readout.refusal_kind(error, stage if stage in readout.STAGES else "run", model) if stage != "export" else "harness"
+        kind = (
+            readout.refusal_kind(error, stage if stage in readout.STAGES else "run", model)
+            if stage != "export"
+            else "harness"
+        )
         times = [] if grid is None else list(np.asarray(grid))
-        record["refusal"] = dict(kind=kind, message=f"{type(error).__name__}: {error}", stage=stage,
-                                 time_s=None if stage == "definition" else failed_time(error, times))  # fmt: skip
+        record["refusal"] = dict(
+            kind=kind,
+            message=f"{type(error).__name__}: {error}",
+            stage=stage,
+            time_s=None if stage == "definition" else failed_time(error, times),
+        )
         record["t"], record["series"] = [], {}
     rss, peak = memory_peak()
-    record.update(peak_rss_bytes=rss, scope_memory_peak_bytes=peak, wall_s=time.perf_counter() - started)
+    record.update(
+        peak_rss_bytes=rss, scope_memory_peak_bytes=peak, wall_s=time.perf_counter() - started
+    )
     target = folder / "record.json"
     target.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n")
     return target
@@ -490,14 +692,38 @@ def entry(record, record_path, inputs):
         inputs_echo = echo(parse_spec(record["definition"]))
     data = Path(record_path).read_bytes()
     return dict(
-        status=record["status"], run=name, role=record["role"], step_s=float(record["step_s"]),
-        steps=int(record["steps"]) if record["steps"] is not None else _expected_steps(inputs, record, part),
-        t=record["t"], series=record["series"], events=record["events"], inputs=inputs_echo,
-        definition=record["definition"], energy_check=record["energy_check"], checks=record["checks"],
-        restart=record["restart"], host_patch=record["host_patch"],
-        refusal=None if record["refusal"] is None else {k: record["refusal"][k] for k in ("kind", "message", "time_s")},
-        source=record["source"], record=str(record_path), record_sha256=hashlib.sha256(data).hexdigest(),
-    )  # fmt: skip
+        status=record["status"],
+        run=name,
+        role=record["role"],
+        step_s=float(record["step_s"]),
+        steps=int(record["steps"])
+        if record["steps"] is not None
+        else _expected_steps(inputs, record, part),
+        t=record["t"],
+        series=record["series"],
+        events=record["events"],
+        inputs=inputs_echo,
+        definition=record["definition"],
+        execution=_execution(record["definition"]),
+        energy_check=record["energy_check"],
+        checks=record["checks"],
+        restart=record["restart"],
+        host_patch=record["host_patch"],
+        refusal=None
+        if record["refusal"] is None
+        else {k: record["refusal"][k] for k in ("kind", "message", "time_s")},
+        source=record["source"],
+        record=str(record_path),
+        record_sha256=hashlib.sha256(data).hexdigest(),
+    )
+
+
+def _execution(definition):
+    """Amendment 1, item 1: the definition's execution block without `dt` and `energy_check`;
+    null where no definition was parsed."""
+    if definition is None:
+        return None
+    return {k: v for k, v in definition["execution"].items() if k not in ("dt", "energy_check")}
 
 
 def _expected_steps(inputs, record, part):
@@ -526,7 +752,9 @@ def table(inputs_path, records, out, *, retry=False):
                 if not path.exists():
                     missing.append([run_["name"], key])
                     continue
-                runs.setdefault(run_["name"], {})[key] = entry(json.loads(path.read_text()), path, inputs)
+                runs.setdefault(run_["name"], {})[key] = entry(
+                    json.loads(path.read_text()), path, inputs
+                )
         doc = dict(kind=TABLE, family=family, runs=runs, missing=missing, units=UNITS)
         name = f"table_{family}.json"
         data = (json.dumps(doc, indent=1, allow_nan=False) + "\n").encode()
