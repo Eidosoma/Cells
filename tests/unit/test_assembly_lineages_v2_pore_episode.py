@@ -307,6 +307,13 @@ def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode, tm
     assert abs(r_end / R_MIN - 1.0) <= 10 * 10 * RTOL["rtol"]
     # Every book closed, every channel's margin held
     assert run.ledger["closes"] and run.volume["closes"] and run.moieties["closes"]
+    # The volume book with ∫Q, from the rows' own columns: it closes, and without ∫Q (planted) it
+    # misses by the leak itself, far beyond its tolerance
+    held = (np.where(run.rows["alive"], run.rows["volume_m3"], 0.0).sum(axis=1)
+            + run.rows["volume_released_m3"] - run.rows["water_in_m3"])  # fmt: skip
+    gap = np.abs(held + run.rows["pore_out_m3"] - held[0]) / held[0]
+    assert gap.max() <= run.volume["tolerance"]
+    assert np.abs(held - held[0]).max() / held[0] > 1e6 * run.volume["tolerance"]
     assert run.dissipation["holds"]
     assert "integral of Q" in run.volume["identity"]
     # H frozen at E_0 while the pore is open, E_1 drawn at the reseal (domain 7, key 0, counter 1)
@@ -398,6 +405,9 @@ def test_a_run_stops_at_the_reynolds_bound(episode, monkeypatch):
     is the main row's largest Re, against the solve's)."""
     _, spec, _ = episode
     monkeypatch.setattr(rate_equations._program(spec)["problem"], "re_max", 1e-2)
+    states, book = [], rate_equations._volume_book
+    monkeypatch.setattr(rate_equations, "_volume_book",
+                        lambda state: states.append(state) or book(state))  # fmt: skip
     run = runner.run(spec)
     assert run.status == "outside_domain" and run.statistics["stop_reason"] == "reynolds"
     (record,) = run.statistics["pores"]["episodes"]
@@ -405,6 +415,15 @@ def test_a_run_stops_at_the_reynolds_bound(episode, monkeypatch):
     assert record["end"]["time_s"] - record["opening"]["time_s"] < 1e-4
     assert run.ledger["closes"] and run.volume["closes"]
     assert str(run.rows["row_kind"][-1]) == "outside_domain"
+    # The episode world's volume book at its rounding tolerance can still fail (planted: a gap of
+    # 1e-9 of V(0) in the last row's released volume)
+    (state,) = states
+    kind, time, y, alive, keys, booked, out, extra = state.rows[-1]
+    x0 = float(state.shape.volumes(state.rows[0][2])[0])
+    state.rows[-1] = (kind, time, y, alive, keys, booked, out,
+                      extra | {"volume_out": extra["volume_out"] + 1e-9 * x0})  # fmt: skip
+    planted = book(state)
+    assert not planted["closes"] and planted["tolerance"] == run.volume["tolerance"]
 
 
 def test_the_episode_law_reads_the_pore_law_s_line_tension_and_friction(episode):
