@@ -438,13 +438,13 @@
   "source": {
    "blas_threads": 7,
    "checkout_dirty": false,
-   "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+   "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
    "jax": "0.11.1",
    "machine": "x86_64",
    "numpy": "2.5.3",
    "python": "3.13.5",
    "scipy": "1.18.1",
-   "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+   "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "status": "completed",

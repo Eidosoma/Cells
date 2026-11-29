@@ -7,6 +7,11 @@ is given, `<folder>/table_arm<k>.json` (`table_arm0.json` for the rehearsal), ev
 A run of the inputs file with no record is listed in its arm's `missing`. JSON is written with NaN and Infinity where
 the engine produced them, never null, and never a duplicate key.
 
+**TABLE §4 at export:** a run of arms 3 to 5 with no row was refused before any step (at parse, binding or
+admission), so it echoes its world's block in the inputs file as registered, with its step_s, and never the declaration
+it submitted, which its `definition` holds. The exporter refuses (ExportError) a record whose entry departs from that,
+or whose `world` is not its run's, and then writes no file.
+
 Usage: python -B -m validation.rotary_load.exporter INPUTS_JSON RECORDS_DIR FOLDER [--arm0] [--only NAME ...]
 """
 
@@ -15,6 +20,8 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+
+from validation.rotary_load import worlds
 
 TABLE_KIND = "rotary-load engine table, version 1"
 UNITS = {"angle": "rad", "speed": "rad/s", "energy": "pJ", "amount": "fmol", "voltage": "mV", "time": "s",
@@ -29,6 +36,25 @@ def sha256(path):
 
 def dump(value):
     return json.dumps(value, indent=1, sort_keys=True, allow_nan=True) + "\n"
+
+
+class ExportError(ValueError):
+    """A record that the table cannot hold as TABLE.md says (the module docstring)."""
+
+
+def checked(run, entry, inputs):
+    """The entry of `run` as TABLE §4 holds it at export (the module docstring), or ExportError."""
+    if entry["world"] != run["world"]:
+        raise ExportError(f"{run['name']}: its record's world {entry['world']!r} is not the run's {run['world']!r}")
+    block = inputs["worlds"][run["world"]]
+    if "register" not in block and entry["status"] == "refused" and not entry["t"]:
+        registered = worlds.expected_echo(block, entry["step_s"])
+        if entry["inputs"] != registered:
+            raise ExportError(
+                f"{run['name']}: a run refused before any row echoes its world's block as registered, with its "
+                "step_s, never the declaration submitted (TABLE.md §4)"
+            )
+    return entry
 
 
 def records_by_run(records_dir):
@@ -47,9 +73,12 @@ def records_by_run(records_dir):
 def export(inputs, records, folder, *, arm0=False, only=None):
     """Write the tables (the module docstring); {table name: sha256}."""
     folder = Path(folder)
-    (folder / "records").mkdir(parents=True, exist_ok=True)
     runs = [r for r in inputs["runs"] if not only or r["name"] in only]
     arms = sorted({0} if arm0 else {r["arm"] for r in runs})
+    for run in runs:  # Every record is checked before any file is written.
+        if run["name"] in records:
+            checked(run, records[run["name"]]["entry"], inputs)
+    (folder / "records").mkdir(parents=True, exist_ok=True)
     sums = {}
     for arm in arms:
         mine = [r for r in runs if arm0 or r["arm"] == arm]

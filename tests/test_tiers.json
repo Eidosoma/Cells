@@ -432,7 +432,8 @@
   "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json",
-  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json"
+  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
+  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3699,6 +3700,13 @@
    "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-tree",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T14:44:57+00:00"
+  },
+  {
+   "git_revision": "161303ffb123be70283fd4354a27203cae83c206",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T16:45:14+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5829,10 +5837,10 @@
    },
    {
     "file": "tests/unit/test_rotary_load_tooling.py",
-    "seconds": 4.98,
+    "seconds": 2.62,
     "exit_code": 0,
     "counts": {
-     "passed": 16
+     "passed": 17
     }
    },
    {
