@@ -25,8 +25,8 @@ The landing adds no leaf to such a world, so `compare` runs with no `--new` fiel
 - `heredity_default`, `heredity_trapezoid` and `heredity_n2_trapezoid`: the booking probe's world
   (tests/unit/test_heat_bookings.py), by the tableau, by the trapezoid on channels, and by the
   trapezoid under N2. These reach the restructured end-state evaluation.
-- `faces_default` and `faces_exact`: the faces' world, by the tableau at 0.1 mM (it refuses the trace
-  start, by design) and by D280's exact booking at the trace.
+- `faces_default` and `faces_exact`: the faces' world, by the tableau at 0.1 mM (it refuses the
+  trace start, by design) and by D280's exact booking at the trace.
 - `pool_default`, `bath_default` and `bath_trapezoid`: FR-59's invented worlds
   (validation/empty_pool_transport/worlds.py) at positive starts, by the tableau and by the
   trapezoid on every class.
