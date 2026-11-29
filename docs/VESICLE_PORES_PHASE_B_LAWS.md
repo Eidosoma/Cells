@@ -1415,9 +1415,11 @@ per-vesicle opening band. The binomial bands of the draws count events, and take
 
 - **e_t** is the reference's own error in a compared event's time, for each event.
 - **e_y** is its own error in a judged quantity, for each quantity and each channel separately (each
-  heat channel, each leaked count by channel). It is measured at each record's own compared rows,
-  the engine's row times. Where a reference cannot supply it at a row, its tabled figure for that
-  quantity and channel serves instead. Amendment 4's e_H is H's e_y.
+  heat channel, each leaked count by channel). At each of a record's own compared rows, the
+  engine's row times, it is the larger of the reference's measurement at that row and its tabled
+  figure for that quantity and channel. The tabled figure, and this rule, are fixed before any run,
+  so a per-row difference that crosses zero never understates e_y. Where a reference cannot measure
+  it at a row, the tabled figure alone serves. Amendment 4's e_H is H's e_y.
 - **Where they are measured:** within the conditioned segment (§A2.1), from the segment's start at
   the engine's recorded state; in A1, from t = 0. Never as drift over many cycles, which is not an
   error the conditioned comparison carries.
