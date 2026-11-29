@@ -282,7 +282,7 @@
    "lanes": {},
    "plant": null,
    "record": "records/inv-La-h h=0.09375.json",
-   "record_sha256": "4723b020348203d077d4f97d7abcf1976999b14addf8f15830f90c8d710a343b",
+   "record_sha256": "0fe2258142e4f3bdb0aab6e931cd6d39633fdfac284bdca714cefd0e26e9299f",
    "refusal": null,
    "restart": null,
    "seed": null,
@@ -443,13 +443,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "completed",
@@ -690,7 +690,7 @@
     "rotor": {
      "count": 7,
      "drag": {
-      "per": "rpm",
+      "per": "rad_per_s",
       "value": 0.5
      },
      "turned": true
@@ -707,7 +707,7 @@
    "lanes": {},
    "plant": null,
    "record": "records/inv-La-h h=0.09375 definition.json",
-   "record_sha256": "d1b8e75bbbea8543878335b2d826fdf3275cdbba38f7794df7e282b2d501078a",
+   "record_sha256": "a482039b0f9202be4d0435fa748a75c1b5d12f412f25b28e632e6dc28dc8bc50",
    "refusal": {
     "kind": "definition",
     "message": "rotor 'rotor': drag.per is 'rad_per_s' or 'Hz' (the drag's convention: torque per rad/s, or per revolution per second)",
@@ -719,13 +719,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "refused",
@@ -733,7 +733,7 @@
    "steps": 7,
    "t": [],
    "variant": null,
-   "world": "inv-La-h definition"
+   "world": "inv-La-h"
   },
   "inv-La-h h=0.09375 domain": {
    "checks": {},
@@ -965,7 +965,7 @@
    "lanes": {},
    "plant": null,
    "record": "records/inv-La-h h=0.09375 domain.json",
-   "record_sha256": "8de6b39a7aad35bc0f02e0901e49e502a8f35952141fb6bdc7a5c18e21f3ae32",
+   "record_sha256": "c3bb66bb0adfc98c063bffa1aa8a573e4cf60290a84a983bde22a4e16e464eb3",
    "refusal": {
     "kind": "domain",
     "message": "transporter 'rotary_step': parameter load_share is at most 1.0",
@@ -977,13 +977,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "refused",
@@ -991,7 +991,7 @@
    "steps": 7,
    "t": [],
    "variant": null,
-   "world": "inv-La-h domain"
+   "world": "inv-La-h"
   },
   "inv-La-h h=0.09375 harness": {
    "checks": {
@@ -1272,7 +1272,7 @@
    "lanes": {},
    "plant": null,
    "record": "records/inv-La-h h=0.09375 harness.json",
-   "record_sha256": "99d20094df9cc3e2a40c94ead157eaa2856a9499ffc8a1db6099ebdf8d328bc3",
+   "record_sha256": "8e3089d7c9018b8679422d5d75807522596ee10096c4bc163824ea2682b58dd9",
    "refusal": {
     "kind": "harness",
     "message": "the driver's time limit stops the run before step 2",
@@ -1317,13 +1317,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "refused",
@@ -1611,7 +1611,7 @@
    "lanes": {},
    "plant": "P1",
    "record": "records/inv-P1 inv-La-0 h=0.005859375.json",
-   "record_sha256": "3f5cccb43224d8db84fd16c667e18a951363db532bfcc8954c7acdb5763ea723",
+   "record_sha256": "e82d2906424ce05eb30ffd01fe0a4437ac9d24f2614bff3c0d8e705d1040778c",
    "refusal": {
     "kind": "check",
     "message": "Resolved pump accounting failed: rotor_energy | rotor_energy ledger: residual -8.198848676006063e-08 pJ, tolerance 3.3049571253433445e-18 pJ, ratio 24807730826.929573, element ion; accepted step 1",
@@ -1648,13 +1648,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "refused",
@@ -1941,7 +1941,7 @@
    "lanes": {},
    "plant": "P6",
    "record": "records/inv-P6 inv-H h=0.09375.json",
-   "record_sha256": "5b9206f5c28954a032c3bc8408595abb60950f0477d69dde220fb6e7a7c16e04",
+   "record_sha256": "44836a3eda2f6e9343c31d7ff1cb14ff03380fe9673040ea152dda0eec0d4e9e",
    "refusal": null,
    "restart": null,
    "seed": null,
@@ -2102,13 +2102,13 @@
    "source": {
     "blas_threads": 7,
     "checkout_dirty": false,
-    "engine_revision": "eb46f2f54c06f99a1bc1e25b60d2e8a1b0782f2a",
+    "engine_revision": "83925b28cc5b732780351027682d6d869c1d707a",
     "jax": "0.11.1",
     "machine": "x86_64",
     "numpy": "2.5.3",
     "python": "3.13.5",
     "scipy": "1.18.1",
-    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-eb46f2f5",
+    "snapshot": "/mnt/workspaces/Cells/fr61-62-build-20261128/snapshots/tooling-83925b28",
     "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    },
    "status": "completed",
