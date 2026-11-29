@@ -58,7 +58,7 @@ The exporter sets the kind from the stage that raised and what was raised
 | `definition` (parse, bind, a patch's install) | `ConfigError` | `definition` |
 | `admission` | `ConfigError` naming `max_trace_bytes` (the trace budget) | `definition` |
 | `admission` | any other `ConfigError` (a step check, X2's admission of a step) | `domain` |
-| `run` | `NumericalError` whose head is the model's `domain` check (x_E or a loss's y above −1, c above 1 M, a non-positive amount) | `domain` |
+| `run` | `NumericalError` that is a domain stop: the stepper's refusal of a step outside the operators' domains (the runner's "domain failure" messages), or a row whose head is the model's `domain` check (x_E or a loss's y above −1, c above 1 M, a non-positive amount) | `domain` |
 | `run` | any other `NumericalError`: a ledger, the heat's monotonicity, X2's per-row cap or whole-run conditions | `check` |
 | any | anything else: the exporter, the driver, memory, a crash | `harness` |
 
