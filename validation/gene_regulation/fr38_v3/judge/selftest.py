@@ -560,41 +560,154 @@ def _ref(w, f):
     return w.read_ref(w.ref_doc(f), f)
 
 
+def rest_entries(w, f, run, world, mut=None, keys=("2.0", "1.0", "0.5")):
+    """C0-read entries of `run` at its rungs, carrying the at-rest world's series; `mut(key, raw)` edits one."""
+    fam = w.fam[f]
+    out = {}
+    for key in keys:
+        raw = synth.entry_with(fam, run, key, world)
+        if mut:
+            raw = mut(key, raw) or raw
+        out[key] = check_entry(fam, run, key, raw)
+    return out
+
+
+def rest_reference(w, f, world, extra=None):
+    from reference import reference_runs
+    values = {r: (extra or {}).get(r, world) for r in reference_runs(w.fam[f])}
+    doc = synth.mirror_reference(w.fam[f], w.inv_bytes, values)
+    return w.read_ref(doc, f)
+
+
 def test_refusals(w):
+    """Items 10 and 13 on a fixture at rest that satisfies every identity, its reference the engine's mirror."""
     C = w.fam["C"]
-    ref = _ref(w, "C")
     k = w.consts["C"]
-    ents = {key: _entry_obj(w, "C", "C", key) for key in ("2.0", "1.0", "0.5")}
-    bad = w.entry("C", "C", "2.0")
-    bad["source"].pop("jax")
-    ents["2.0"] = _entry_obj(w, "C", "C", "2.0", bad)
-    raw = w.entry("C", "C", "0.5")
-    raw["series"]["int_Q@tx"][0] = 1e-30
-    ents["0.5"] = _entry_obj(w, "C", "C", "0.5", raw)
-    res = evaluate_judged(C, "C", ents, ref, k)
+    world = synth.rest_world(C, "C", share=0.25)
+    res4 = identities.identities(C, "C", world, list(C.times), C.horizon / 0.5, k, labelled=True)
+    check(10, "the fixture at rest satisfies every identity", all(r.ok for r in res4 if not r.held and r.counts),
+          [r.name for r in res4 if not r.ok and r.counts])
+    ref = rest_reference(w, "C", world)
+    check(10, "the fixture's mirror reference passes C0", not ref.faults, ref.faults[:3])
+    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world), ref, k)
+    check(10, "a run whose every entry holds passes (its verdict held only by open questions)",
+          res.outcome() == "pass", res.summary()["fails"][:3])
+    twin = synth.rest_world(C, "C unlabelled")
+    sres = evaluate_support(C, "C unlabelled", rest_entries(w, "C", "C unlabelled", twin),
+                            rest_entries(w, "C", "C", world), ref, k)
+    check(10, "its unlabelled twin equal in every physical series passes E1 and its own C4 and C1",
+          sres.outcome() == "pass", sres.summary()["fails"][:3])
+
+    def bump(key, raw):
+        if key in ("2.0", "1.0"):
+            i = 20
+            d = 1e-9 * (17.0 if key == "2.0" else 1.0)
+            raw["series"]["n_Z@cell_0"][i] += d
+            raw["series"]["n_Zp@cell_0"][i] -= d
+    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, bump), ref, k)
+    check(10, "a readout whose order is resolved outside its window leaves the run inconclusive",
+          res.outcome() == "inconclusive" and any(r[0] == "n_Z@cell_0" for r in res.inconclusive), res.summary())
+    e = rest_entries(w, "C", "C", world)
+    e.pop("1.0")
+    check(10, "refusals: a run with a missing rung and no failing entry is refused",
+          evaluate_judged(C, "C", e, ref, k).outcome() == "refused")
+
+    def bad_source(key, raw):
+        if key == "2.0":
+            raw["source"].pop("jax")
+
+    def c1_fail(key, raw):
+        bad_source(key, raw)
+        if key == "0.5":
+            raw["series"]["int_Q@tx"][0] = 1e-30
+    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, bad_source), ref, k)
+    check(10, "refusals: a rung refused by C0 refuses the run", res.outcome() == "refused", res.summary()["refusals"])
+    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, c1_fail), ref, k)
     check(10, "refusals: a failing entry beside a refused rung fails the run",
           res.outcome() == "fail" and any(x[0] == "C1" for x in res.fails))
+    for kind, want in (("check", "fail"), ("domain", "refused"), ("harness", "refused"), ("definition", "refused")):
+        def stop(key, raw, kind=kind):
+            if key == "1.0":
+                raw["status"] = "refused"
+                raw["refusal"] = {"kind": kind, "message": "invented", "time_s": 60.0}
+                raw["t"] = raw["t"][:3]
+                raw["series"] = {n: v[:3] for n, v in raw["series"].items()}
+        res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, stop), ref, k)
+        label = ("refusals: an honest run stopped by an engine check fails" if kind == "check" else
+                 f"refusals: a {kind} refusal refuses the run")
+        check(10, label, res.outcome() == want, res.summary()["refusals"])
+
+    def departing(key, raw):
+        if key == "0.5":
+            raw["energy_check"] = None
+    res = evaluate_judged(C, "C", rest_entries(w, "C", "C", world, departing), ref, k)
+    check(10, "refusals: a departing execution is refused, and whether its numbers are read is held (Q11)",
+          res.outcome() == "refused" and any(q == "Q11" for q, _ in res.held), held="Q11")
     check(10, "refusals: a refused support run leaves its control inconclusive",
           J.verdict_of(["pass", "refused"], ["caught"]) == "inconclusive")
-    for kind, want in (("check", "fail"), ("domain", "refused"), ("harness", "refused"), ("definition", "refused")):
-        raw = w.entry("C", "C", "1.0")
-        raw["status"] = "refused"
-        raw["refusal"] = {"kind": kind, "message": "invented", "time_s": 30.0}
-        raw["t"] = raw["t"][:2]
-        raw["series"] = {n: v[:2] for n, v in raw["series"].items()}
-        e = {key: _entry_obj(w, "C", "C", key) for key in ("2.0", "1.0", "0.5")}
-        e["1.0"] = _entry_obj(w, "C", "C", "1.0", raw)
-        res = evaluate_judged(C, "C", e, ref, k)
-        o = "fail" if res.outcome() == "fail" and any(x[0] == "stop" for x in res.fails) else res.outcome()
-        if kind != "check":
-            o = "refused" if any("refused by the engine" in c for _, c in res.refusals) else o
-        check(10, f"refusals: an honest run refused by kind {kind} is {want}ed" if want == "fail" else
-              f"refusals: a {kind} refusal refuses", o == want, res.summary()["refusals"][:2])
-    raw = w.entry("C", "C", "0.5")
-    raw["energy_check"] = None
-    e = check_entry(C, "C", "0.5", raw)
-    check(10, "refusals: a departing execution is held between a C0 refusal and a judged refusal (Q11)",
-          e.departing and any(q == "Q11" for q, _ in e.held), held="Q11")
+    ents = rest_entries(w, "C", "C", world)
+    for e_ in ents.values():
+        e_.hash_refused = True
+    res = evaluate_judged(C, "C", ents, ref, k)
+    ents2 = rest_entries(w, "C", "C", world, lambda key, raw: raw["series"]["int_Q@tx"].__setitem__(0, 1e-30)
+                         if key == "0.5" else None)
+    for e_ in ents2.values():
+        e_.hash_refused = True
+    res2 = evaluate_judged(C, "C", ents2, ref, k)
+    check(13, "a table refused for its SHA256SUMS keeps its entries judged and caps the verdict",
+          res.outcome() == "refused" and res2.outcome() == "fail" and any(x[0] == "C1" for x in res2.fails),
+          (res.outcome(), res2.outcome()))
+
+
+def test_c4_events(w):
+    """Item 8 across the event: a world at rest with one replacement, transit removed into rem_W."""
+    A = w.fam["A"]
+    k = w.consts["A"]
+    world = synth.rest_world(A, "A", transit=1e-9)
+    t = list(A.times)
+    steps = A.horizon / 0.5
+    every = identities.identities(A, "A", world, t, steps, k, labelled=True)
+    check(8, "C4: a world at rest with one event satisfies every identity across it",
+          all(r.ok for r in every if r.counts and not r.held), [r.name for r in every if r.counts and not r.ok])
+    te_i = A.index_of[A.te("cell_0")]
+    cases = [("per_producer tx_a/g0", "rem_H@rel_a", te_i + 2, "its dead founder"),
+             ("per_producer tx_a/g1", "H@rel_a", te_i + 2, "its newcomer"),
+             ("per_producer tx_a/g0", "H@rel_a", te_i - 1, "its living founder"),
+             ("fate_row R@cell_0", "n_R@cell_0", te_i + 2, "with supplied less removed"),
+             ("moieties phosphorus", "n_Pi@cell_1", te_i + 2, "with the event's terms"),
+             ("hold rel_a", "int_Q@rel_a/durable", te_i + 2, "with rem_H"),
+             ("residues tx_a", "W@tx_a", te_i + 2, "with rem_W")]
+    for name, series, i, what in cases:
+        b = _ident(A, "A", world, k, name).rows[[r[0] for r in _ident(A, "A", world, k, name).rows].index(i)][2]
+        out = {}
+        for factor in (2.0, 0.5):
+            s2 = {x: v.copy() for x, v in world.items()}
+            s2[series][i] += factor * b
+            r = _ident(A, "A", s2, k, name)
+            out[factor] = dict((row[0], row[3]) for row in r.rows)[i]
+        check(8, f"C4: {name}, {what}, at twice its bound fails, at half passes",
+              out[2.0] is False and out[0.5] is True, (b, out))
+
+
+def test_retry_read(w):
+    """Item 5: the retry's folder read through C0 with the runs it re-makes, and judged at its three steps."""
+    A = w.fam["A"]
+    runs = ["A", "A reordered", "A unlabelled", "A restart"]
+    t = synth.synth_table(A, runs=runs, retry=True)
+    d, fo = w.folder({"A": t})
+    fo = read_table_folder(d, w.inv, families=("A",), retry=True, expected_runs={"A": runs})
+    keys_ok = all((r, k_) in fo.entries for r in runs[:3] for k_ in J.RETRY_KEYS) and \
+        all(("A restart", p_) in fo.entries for p_ in J.PARTS)
+    clean = all(not e.faults for e in fo.entries.values())
+    steps = {e.raw["step_s"] for (r, k_), e in fo.entries.items() if r == "A restart"}
+    check(5, "the retry: its folder reads through C0, every re-made run at 1, 0.5 and 0.25 s, the restart's parts "
+             "at 0.25 s", keys_ok and clean and steps == {0.25} and not fo.missing,
+          ([e.faults[:2] for e in fo.entries.values() if e.faults][:2], steps, sorted(fo.missing)[:3]))
+    ref = _ref(w, "A")
+    res = J.evaluate_family(A, fo, ref, w.consts["A"], keys=J.RETRY_KEYS, only=set(runs))
+    check(5, "the retry: each re-made run is judged on the retry's steps",
+          sorted(res) == sorted(runs) and all(r.keys == (J.PARTS if n == "A restart" else J.RETRY_KEYS)
+                                              for n, r in res.items()), {n: r.keys for n, r in res.items()})
 
 
 # ---------------------------------------------------------------------- 11, 14, 15. plants
@@ -866,20 +979,7 @@ def test_round2(w):
     check(13, "D rate0's shared series map to the reference's D, and its route's two to its own",
           ref_series(rd, D, "D rate0", "n_R@cell_0") is rd.runs["D"]["series"]["n_R@cell_0"]
           and ref_series(rd, D, "D rate0", "int_D@deg_R_s") is rd.runs["D rate0"]["series"]["int_D@deg_R_s"])
-    rc = _ref(w, "C")
-    ents = {key: _entry_obj(w, "C", "C", key) for key in ("2.0", "1.0", "0.5")}
-    for e_ in ents.values():
-        e_.hash_refused = True
-    res = evaluate_judged(C, "C", ents, rc, w.consts["C"])
-    refused_only = not res.fails or all(x[0] != "C1" for x in res.fails)
-    raw = w.entry("C", "C", "0.5")
-    raw["series"]["int_Q@tx"][0] = 1e-30
-    ents["0.5"] = _entry_obj(w, "C", "C", "0.5", raw)
-    ents["0.5"].hash_refused = True
-    res2 = evaluate_judged(C, "C", ents, rc, w.consts["C"])
-    check(13, "a table refused for its SHA256SUMS keeps its entries judged and caps the verdict",
-          refused_only and any("SHA256SUMS" in c for _, c in res.refusals) and
-          any(x[0] == "C1" and x[1] == "int_Q@tx" for x in res2.fails))
+
 
 
 # ---------------------------------------------------------------------- 14. the audit's third round
@@ -1023,8 +1123,9 @@ def main(argv=None):
         out_path = argv[1]
     with tempfile.TemporaryDirectory() as tmp:
         w = World(tmp)
-        for test in (test_classifier, test_notes, test_c0, test_c1_c2_c3, test_retry, test_survival, test_route2,
-                     test_c4, test_equalities, test_refusals, test_plants, test_verdicts, test_round2, test_round3):
+        for test in (test_classifier, test_notes, test_c0, test_c1_c2_c3, test_retry, test_retry_read,
+                     test_survival, test_route2, test_c4, test_c4_events, test_equalities, test_refusals, test_plants,
+                     test_verdicts, test_round2, test_round3):
             try:
                 test(w)
             except Exception as exc:  # a crash is a failed self-test, named

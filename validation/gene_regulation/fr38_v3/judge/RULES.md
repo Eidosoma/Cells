@@ -517,7 +517,11 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
 
 - Line numbers are those of the files at the criteria tag.
 - No reading is chosen for an open question.
-- Reading 1 has ruled Q7, Q9, Q14 and Q15, and the lead has answered Q8 and Q22. The other seventeen are open.
+- Reading 1 has ruled Q7, Q9, Q14 and Q15, and the lead has ruled Q8 and Q22.
+- Fifteen are open and held: Q1 to Q6, Q10 to Q13, Q16 to Q19 and Q23.
+- Q20, Q21 and Q24 to Q26 are implemented as written, and await the lead's confirmation.
+- **Q3 gates every verdict.** Every entry's echo check rests on where `step_s` stands, so until Q3 is ruled no
+  run's verdict can be more than held. A fail stands regardless.
 
 1. **Q1, the execution keys have no reader path.** CRITERIA.md:221–227 refuses a departing execution with "an
    execution key that differs from its family's honest runs", whose keys are "recorded in `definition`", and
@@ -599,15 +603,26 @@ Every scored quantity has a reader path from TABLE.md's keys, except those marke
 20. **Q20, to confirm.** (a) At the retry h is 0.25 s, so S_h = horizon / 0.25 s in e_round and ρ_R (CRITERIA.md
     defines h = 0.5 s at :16 and judges the retry at 0.25 s at :17–18). (b) E3's ρ_R takes S_h at every rung, as
     CRITERIA.md:197 writes it. (c) A one-way counter's generation counters take the one-way counters' p
-    (CRITERIA.md:101–102), which matters only without a note. **Held** until confirmed.
+    (CRITERIA.md:101–102), which matters only without a note. **Implemented as written.** Each result that rests
+    on it carries a to-confirm note, and none is held.
 21. **Q21, to confirm.** CRITERIA.md:484 says "Every plant margin is formed at the ceilings". The judge reads it
     as the sizing of §6.4. Plant scoring's τ_h (CRITERIA.md:389–392, 422–423) is then formed with the filed
-    constants. **Held** until confirmed.
+    constants. **Implemented as written,** with a to-confirm note on every plant; none is held.
 22. **Q22, files outside the read list.** Answered by the lead (29 November): neither file is opened. C1 is bit
     for bit with the sign of zero, and route 2 follows LAWS.md §9, both implemented here.
 23. **Q23, "a plant whose honest run is refused"** (CRITERIA.md:403). Is that the honest run's verdict being
     refused (§4.1, item 3), or any rung that the plant's scoring reads being refused or missing, even where the
     honest run also fails? **Held.**
+24. **Q24, to confirm: S for C4 on a restart's parts.** CRITERIA.md:150 takes S as "that rung's steps". The judge
+    takes part 1's as 9600 s over h, its own span, and part 2's as the horizon over h, since its counters carry
+    every rounding since t = 0. Part 2's C4 is held by Q16 in any case. **Implemented as written,** to confirm.
+25. **Q25, to confirm: the energy readouts' tolerance.** CRITERIA.md:206–209 reports the energy readouts "with
+    their gaps, tolerances as C2 would form them, and orders". The p table (CRITERIA.md:99–104) declares no p for
+    a heat or for G, so the judge reports their gaps, d₁, d₂ and observed order q, but no τ and no window.
+    **Implemented as written,** to confirm, or for the lead to name a p.
+26. **Q26, to confirm: a name listed twice in a table folder's `SHA256SUMS`.** TABLE.md §1 says what a missing or
+    malformed line does, but not a name listed twice. The judge leaves that table missing from the list, so it is
+    refused for its hash; it is not a C0 refusal. **Implemented as written,** to confirm.
 
 ## 19. Self-tests (CRITERIA.md §8), and how to run the judge
 

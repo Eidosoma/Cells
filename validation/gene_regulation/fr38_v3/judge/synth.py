@@ -216,6 +216,143 @@ def synth_entry(fam, run, key, retry=False, value=1.0):
             "record_sha256": hashlib.sha256(f"{run}{key}".encode()).hexdigest()}
 
 
+def rest_world(fam, run, transit=0.0, share=0.0):
+    """A world at rest that satisfies every C4 identity: every counter 0, every row and hold at its start. At a
+    replaced cell, after the event, the rows are the template's starts, the hold has emptied into rem_H, the
+    records hold the pre-event amounts, and the supplied rows carry the base label. `transit` puts that many
+    residues in transit on a replaced slot's chain before the event (drawn from N, releasing Pi), removed into
+    rem_W at it. `share` puts that share of each cohort's row at its producer's cell into the cohort's label
+    once its window opens, so that every survival count is defined."""
+    n = fam.n_out
+    T = np.asarray(fam.times)
+    labelled = fam.runs[run]["labelled"]
+    S = {name: np.zeros(n) for name in fam.table_series(run, labelled=labelled)}
+    starts = fam.block["starts"]
+    for q in fam.places:
+        for row in fam.rows_at[q]:
+            S[f"n_{row}@{q}"] = np.full(n, starts[q][row]["fmol"])
+    for ch, v in fam.chains.items():
+        rel, cell = v["release"]["id"], v["cell"]
+        H0 = v["release"]["initial_copies"] * fam.copy_fmol
+        H = np.full(n, H0)
+        te = fam.te(cell)
+        if te is not None:
+            H[T > te] = 0.0
+            S[f"rem_H@{rel}"][T > te] = H0
+            if transit > 0.0:
+                r = v["residues"] // v["stages"]
+                live = (T > 0) & (T <= te)
+                S[f"W@{ch}"][live] = transit
+                S[f"int_S@{ch}"][T > 0] = transit / r
+                S[f"int_S@{ch}/g0"][T > 0] = transit / r
+                S[f"rem_W@{ch}"][T > te] = transit
+                for row, k in v["draws"].items():
+                    S[f"n_{row}@{cell}"][live] -= k * transit
+                for row, k in v["releases"].items():
+                    S[f"n_{row}@{cell}"][live] += k * transit
+        S[f"H@{rel}"] = H
+        E = H.copy() if v["release"]["machine"] == "held" else np.zeros(n)
+        S[f"E@{ch}"] = E
+        S[f"F@{v['pool']}"] = fam.pools[v["pool"]]["machines_copies"] * fam.copy_fmol - E
+    for cell, ev in fam.event_at.items():
+        te = ev["time_s"]
+        ie = fam.index_of[te]
+        after = T > te
+        tmpl = fam.templates[ev["template"]]["starts_fmol"]
+        for row in fam.rows_at[cell]:
+            pre = float(S[f"n_{row}@{cell}"][ie])
+            S[f"replaced_removed_{row}@{cell}"][after] = pre
+            S[f"replaced_supplied_{row}@{cell}"][after] = tmpl[row]["fmol"]
+            S[f"n_{row}@{cell}"][after] = tmpl[row]["fmol"]
+    if labelled:
+        for row in fam.labelled_rows:
+            for q in fam.places:
+                if q in fam.baths:
+                    continue
+                nq = S[f"n_{row}@{q}"]
+                pool = nq.copy()
+                te = fam.te(q) if fam.places[q]["kind"] == "cell" else None
+                if te is not None:
+                    pool[T > te] = 0.0
+                    S[f"label_{row}@{q}/{fam.base_label}"][T > te] = nq[T > te]
+                for c in fam.cohorts:
+                    cell_p = fam.chains[c["chain"]]["cell"]
+                    if share and c["row"] == row and q == cell_p and fam.te(q) is None:
+                        on = T > fam.windows[c["window"]]["from_s"]
+                        lab = share * nq
+                        S[f"label_{row}@{q}/{c['label']}"][on] = lab[on]
+                        pool[on] = nq[on] - lab[on]
+                S[f"label_{row}@{q}/pool0"] = pool
+        for cell, ev in fam.event_at.items():
+            ie = fam.index_of[ev["time_s"]]
+            after = T > ev["time_s"]
+            for row in fam.labelled_rows:
+                S[f"removed_{row}@{cell}/pool0"][after] = S[f"label_{row}@{cell}/pool0"][ie]
+            for ch in fam.chain_at(cell):
+                rel = fam.release_of[ch]
+                S[f"removed_H@{rel}/{fam.base_label}"][after] = S[f"rem_H@{rel}"][after]
+    for name in list(S):
+        if name.startswith("int_E@"):
+            rest = name[len("int_E@"):]
+            e, _, g = rest.partition("/")
+            sfx = f"/{g}" if g else ""
+            S[name] = S[f"int_E_fwd@{e}{sfx}"] - S[f"int_E_bwd@{e}{sfx}"]
+    return S
+
+
+def entry_with(fam, run, key, series, retry=False):
+    """A well-formed entry of `run` carrying `series` (name -> array over the family's grid)."""
+    e = synth_entry(fam, run, key, retry)
+    grid, _ = entry_grid(fam, run, key, retry)
+    idx = [fam.index_of[t] for t in grid]
+    e["series"] = {name: [float(series[name][i]) for i in idx] for name in e["series"]}
+    return e
+
+
+def mirror_reference(fam, inputs_bytes, values):
+    """A reference whose every stepped value is the engine's at h: values[run] maps a reference run to its
+    series (name -> array). Survival and route 2 are the judge's own forms on those series."""
+    from criteria import route2_form, survival_counts
+    doc = synth_reference(fam, inputs_bytes)
+    for run, entry in doc["runs"].items():
+        vals = values[run]
+        own = {}
+        for name, s in entry["series"].items():
+            v = vals[name]
+            s["value"] = [0.0 if c == "constant" else float(v[i]) for i, c in enumerate(s["class"])]
+            own[name] = np.asarray(s["value"])
+        pub = fam.published(run)
+        for name, s in entry["series"].items():
+            s["scale"] = 0.0 if run == "D rate0" else scale_formula(fam, run, name, pub[name], own)
+        for e in entry["survival"] + entry["route2"]:
+            c = next(x for x in fam.cohorts if x["name"] == e["cohort"])
+            if "place" in e:
+                rel = fam.release_of[c["chain"]]
+                an = f"int_Q@{rel}/{c['fate']}/g{c['generation']}"
+                an = an if an in own else f"int_Q@{rel}/{c['fate']}"
+                e["scale"] = float(np.max(np.abs(own[an])))
+            else:
+                tot = None
+                for q in c["places"]:
+                    tot = own[f"n_{c['row']}@{q}"].copy() if tot is None else tot + own[f"n_{c['row']}@{q}"]
+                e["scale"] = float(np.max(tot))
+        for e in entry["survival"]:
+            c = next(x for x in fam.cohorts if x["name"] == e["cohort"])
+            idx = [fam.index_of[c["t2_s"]], fam.index_of[e["ts_s"]]]
+            a2, as_ = survival_counts(vals, c["places"], c["label"], c["row"], idx)
+            if e["alive_t2"]["class"] == "stepped":
+                e["alive_t2"]["value"] = a2
+            if e["alive_ts"]["class"] == "stepped":
+                e["alive_ts"]["value"] = as_
+            if e["ratio"] is not None and e["ratio"]["class"] == "stepped":
+                e["ratio"]["value"] = as_ / a2
+        forms = {c["name"]: route2_form(fam, c, vals, run) for c in fam.cohorts} if entry["route2"] else {}
+        for e in entry["route2"]:
+            if e["class"] == "stepped":
+                e["value"] = float(forms[e["cohort"]][e["ts_s"]][e["place"]])
+    return doc
+
+
 def synth_table(fam, runs=None, retry=False):
     out = {"kind": "cells.fr38_v3.engine_table@1", "family": fam.name, "runs": {}, "missing": [],
            "units": {"amount": "fmol", "energy": "pJ", "time": "s", "volume": "pL"}}

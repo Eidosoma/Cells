@@ -213,8 +213,8 @@ def _read_run(ref, fam, run, entry, q18, scale_tolerance):
         if entry["survival"] != [] or entry["route2"] != []:
             ref.fault(f"{run}: survival and route2 are not empty lists (reading 1, item 1)")
     else:
-        _read_survival(ref, fam, run, entry["survival"], parsed)
-        _read_route2(ref, fam, run, entry["route2"], parsed)
+        _read_survival(ref, fam, run, entry["survival"], parsed, scale_tolerance)
+        _read_route2(ref, fam, run, entry["route2"], parsed, scale_tolerance)
     # Checks (item 12)
     checks = entry["checks"]
     if not isinstance(checks, dict):
@@ -329,14 +329,20 @@ def _check_scale(ref, fam, run, name, s, parsed, scale_tolerance):
     got = parsed["series"][name]["scale"]
     if not is_real(got):
         return
-    dep = abs(got - want) / want if want else (0.0 if got == 0.0 else math.inf)
-    if dep != 0.0:
-        ref.scale_departures.append((run, name, got, want, dep))
-        if scale_tolerance is None:
-            ref.held.append(f"{run}: {name}: scale {got!r} departs from the formula's {want!r} "
-                            f"by {dep:.3e} relative (the tolerance is Q6)")
-        elif dep > scale_tolerance:
-            ref.fault(f"{run}: {name}: scale {got!r} departs from the formula's {want!r} by {dep:.3e}")
+    if got != want:
+        _scale_departure(ref, f"{run}: {name}", name, run, got, want, scale_tolerance)
+
+
+def _scale_departure(ref, where, name, run, got, want, scale_tolerance):
+    """A stated scale that departs from READOUTS.md section 4's formula: held while Q6 is open, then refused
+    beyond the ruled tolerance."""
+    dep = abs(got - want) / abs(want) if want else math.inf
+    ref.scale_departures.append((run, name, got, want, dep))
+    if scale_tolerance is None:
+        ref.held.append(f"{where}: scale {got!r} departs from the formula's {want!r} by {dep:.3e} relative "
+                        f"(the tolerance is Q6)")
+    elif dep > scale_tolerance:
+        ref.fault(f"{where}: scale {got!r} departs from the formula's {want!r} by {dep:.3e} relative")
 
 
 def _entry_value(ref, where, e, constant):
@@ -355,7 +361,7 @@ def _entry_value(ref, where, e, constant):
     return e
 
 
-def _read_survival(ref, fam, run, entries, parsed):
+def _read_survival(ref, fam, run, entries, parsed, scale_tolerance=None):
     if not isinstance(entries, list):
         ref.fault(f"{run}: survival is not a list")
         return
@@ -403,9 +409,7 @@ def _read_survival(ref, fam, run, entries, parsed):
                 # The count's scale: max over outputs of its row's amount summed over its places
                 want = _survival_scale(fam, c, parsed)
                 if want is not None and e["scale"] != want:
-                    ref.scale_departures.append((run, f"survival {c['name']}", e["scale"], want,
-                                                 abs(e["scale"] - want) / want if want else math.inf))
-                    ref.held.append(f"{where}: scale {e['scale']!r} departs from the formula's {want!r} (Q6)")
+                    _scale_departure(ref, where, f"survival {c['name']}", run, e["scale"], want, scale_tolerance)
             parsed["survival"][(c["name"], ts)] = {"alive_t2": a2, "alive_ts": as_, "ratio": ratio,
                                                    "scale": e["scale"], "t2_constant": k2, "ts_constant": ks}
 
@@ -431,7 +435,7 @@ def _route2_scale(fam, cohort, parsed):
     return float(np.max(np.abs(parsed["series"][name]["value"])))
 
 
-def _read_route2(ref, fam, run, entries, parsed):
+def _read_route2(ref, fam, run, entries, parsed, scale_tolerance=None):
     if not isinstance(entries, list):
         ref.fault(f"{run}: route2 is not a list")
         return
@@ -462,9 +466,7 @@ def _read_route2(ref, fam, run, entries, parsed):
                     if x["accuracy"] > ACCURACY_FACTOR * e["scale"]:
                         ref.fault(f"{where}: accuracy above 1e-11 of its scale")
                 if want_scale is not None and e["scale"] != want_scale:
-                    ref.scale_departures.append((run, f"route2 {c['name']}", e["scale"], want_scale,
-                                                 abs(e["scale"] - want_scale) / want_scale if want_scale else math.inf))
-                    ref.held.append(f"{where}: scale {e['scale']!r} departs from the formula's {want_scale!r} (Q6)")
+                    _scale_departure(ref, where, f"route2 {c['name']}", run, e["scale"], want_scale, scale_tolerance)
                 parsed["route2"][(c["name"], ts, q)] = {"entry": x, "scale": e["scale"], "constant": const}
 
 

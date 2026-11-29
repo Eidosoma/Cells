@@ -220,9 +220,12 @@ def evaluate_judged(fam, run, entries, ref, consts, keys=FIRST_KEYS, q18=None, j
             p = p_of(s, consts)
             if p is None:
                 # An energy readout: reported with its gaps; no order is declared for it, so no tolerance.
-                res.readouts[name] = {"outcome": "pass", "status": "reported",
-                                      "d1": float(np.max(np.abs(y2 - y1))), "d2": float(np.max(np.abs(y4 - y2))),
-                                      "max_diff": float(np.max(np.abs(y1 - yref))), "e_ref": eref}
+                d1, d2 = float(np.max(np.abs(y2 - y1))), float(np.max(np.abs(y4 - y2)))
+                res.readouts[name] = {"outcome": "pass", "status": "reported", "d1": d1, "d2": d2,
+                                      "q": math.log2(d2 / d1) if d1 > 0.0 and d2 > 0.0 else None,
+                                      "max_diff": float(np.max(np.abs(y1 - yref))), "e_ref": eref,
+                                      "note": "no p is declared for an energy readout: no tolerance (Q25)"}
+                res.confirm.add("Q25")
                 continue
             out = cr.c2_readout(y4, y2, y1, yref, eref, p, kappa_of(s, consts), S_h,
                                 scale_engine(fam, run, s, e1))

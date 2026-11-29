@@ -546,7 +546,10 @@ def read_table_folder(folder, inputs, families=("A", "C", "D"), retry=False, exp
         fam = Family(name, inputs)
         path = os.path.join(folder, f"table_{name}.json")
         if not os.path.exists(path):
-            out.file_faults[name] = "the table file is missing"
+            if structure_only:
+                out.notes.append(f"table_{name}.json is absent")  # TABLE.md section 6 does not require it
+            else:
+                out.file_faults[name] = "the table file is missing"
             continue
         with open(path, "rb") as handle:
             raw = handle.read()

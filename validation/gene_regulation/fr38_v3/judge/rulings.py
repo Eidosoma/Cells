@@ -26,10 +26,13 @@ RULINGS = {
     "Q17": (None, "a refused rung's partial rows"),
     "Q18": (None, "int_D_row at t = 0 under rule 10"),
     "Q19": (None, "D rate0's non-R_s readouts in (d)'s sub-controls"),
-    "Q20": (None, "h at the retry; E3's S_h; one-way counters' generations' p"),
-    "Q21": (None, "plant scoring's tau_h with the filed constants"),
+    "Q20": ("as written, to confirm", "h at the retry; E3's S_h; one-way counters' generations' p"),
+    "Q21": ("as written, to confirm", "plant scoring's tau_h with the filed constants"),
     "Q22": ("direct", "the lead's answer of 29 November"),
     "Q23": (None, "a plant whose honest run is refused"),
+    "Q24": ("as written, to confirm", "S for C4 on a restart's parts"),
+    "Q25": ("as written, to confirm", "the energy readouts: gaps and orders, no tolerance without a declared p"),
+    "Q26": ("as written, to confirm", "a name listed twice in SHA256SUMS: that table missing from the list"),
 }
 
 
@@ -39,6 +42,9 @@ TO_CONFIRM = {
     "Q20": "h = 0.25 s at the retry; E3's rho_R with S_h at every rung; a one-way counter's generations take "
            "the note's p",
     "Q21": "plant scoring's tau_h formed with the filed constants",
+    "Q24": "S for C4 on a restart's parts: part 1 its own span over h, part 2 the horizon over h",
+    "Q25": "energy readouts reported with gaps and orders, without a tolerance, since no p is declared",
+    "Q26": "a name listed twice in SHA256SUMS leaves its table missing from the list",
 }
 
 
