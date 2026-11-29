@@ -14950,3 +14950,64 @@ adviser's.
     fails identically at main and at FR-39's head.
   - OL5's stored probe world predates the founder rule and is refused on main.
   - Both are reported to the user with a proposal.
+
+## D434: liquid routing is registered and FR-54 passes its judged run; FR-39's landing 1 is accepted and landed; FR-66, FR-56, FR-60 and the X2 cache fix land
+
+2026-11-29, written at 07:05 UTC.
+
+- **Liquid routing (FR-54, FR-57):**
+  - The tooling landed at 307d2f97, with no `src/` change. Its first format sample named a home-folder worktree as each
+    record's snapshot, which the privacy scan caught before anything was pushed. The sample was regenerated from frozen
+    `/mnt` snapshots on a clean branch whose history never held the path. The lead's second dated hash note was
+    recomputed independently of the builder's list, and the judge's tagged reader re-parsed the sample with no fault.
+  - **Registered** at 004c008d (tag `liquid-routing-registered-2026-11-29`), by fast-forwarding main to the exact commit
+    the lead's step-10 checks ran on. Those checks:
+    - the builder's checks;
+    - the judge's 156 self-tests and C0's 837 passes;
+    - the sample regenerated equal under the masks, with the restart manifest's source hash read as a source-identity
+      hash;
+    - the guard set and 46 readers.
+  - Main moved during the first pass (FR-66), so step 10 was repeated at the moved head, and main was held still until
+    both tags.
+  - The strings note followed as the next commit (7da377de, tag `liquid-routing-strings-2026-11-29`). It was checked by
+    parse at the registration head: the 129 definitions, strings, ledgers and 21 retries are identical to the verified
+    draft.
+  - **Phase 1** ran 129 runs in 8 minutes from the tag's clean snapshot, with no driver failure. The lead recorded the
+    tables' hashes before the judge opened them.
+  - **FR-54 passes**, not provisionally. Arm 1 passes on all 521 entries and arm 2 on all 3,219, the stopped-run report
+    passes, and all six of FR-54's plants are caught. No retry is owed.
+  - **FR-57's phase-1 lines pass:** flow alone (arms 3 to 5) and the takeover (arm 7), with all ten of their plants caught.
+    FR-57 stays inconclusive until arm 6 runs in phase 2.
+  - **A regression the round missed:** the weekly tier 3 found three tests in `test_secreted_species_guards.py` reading
+    a refusal by its exact ending, which FR-54 item 2's M1 tail changed. They are fixed to read the message head (test
+    only, 8a7ccb82), and a search finds no other such reader.
+  - The lift's gated landing for phase 2 is in its gate.
+- **FR-39's Phase B, landing 1, is accepted and landed** at cccd3ccf (tag `fr39-phase-b-landing-1-landed-2026-11-29`).
+  - **A1**, by a non-builder against the code-blind references, accepted 77098910:
+    - all 19 counts of 1,536 vesicles in their pass bands;
+    - every opening within the clock's declared accuracy;
+    - the swelling within its bands;
+    - P1 to P3 caught as the sheet names them;
+    - the decade check not admitted, as the sheet provides.
+  - The slot count moved from 32 to 4 by the sheet's own remedy. At 32, development seeds reached 0.913 of the clock
+    bound after openings re-step the population; at 4, every seed stayed at the pre-opening floor of 0.26.
+  - The laws sheet gained amendments 1 to 4, each tagged before any run:
+    - inputs defined exactly;
+    - A2 conditioned on the engine's recorded opening state, since as first written it would fail a correct engine;
+    - event rows judged as events;
+    - the clock judged at its declared accuracy (D309), not at the solver's tolerance.
+  - Landing 1's merge with main reproduces A1's runs bit for bit, and its gate passed.
+  - **Landing 2 (pore episodes)** is built. Two engine faults were found by development runs and fixed. Amendment 5 is
+    being drafted from the build's evidence that the episode books' drift is rounding, not a leak; its bands are tested
+    on seven development records before any tag. A2 does not start before the user's choice between rtol 10⁻¹³ with
+    rounding-derived bands, and the named clock change.
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a) and FR-66 (e7252d96).
+  - The stacked gate of 28 November was invalid, because its unit had a 6 GB memory cap and 19 test files were killed
+    for memory; that was the lead's error. The re-gate on today's main blamed FR-66 alone, for a test stand-in lacking
+    an attribute that liquid routing's engine reads. Its fixture was fixed (test only), and FR-66 passed its own gate.
+- **FR-61/62's protocol:**
+  - Two spec-audit rounds and fifteen engine questions answered by the builder from the code.
+  - The lead's root-stop ruling was withdrawn: a root defect stays a `domain` refusal, inconclusive, never a pass.
+  - The ω-start ruling was replaced by a stricter one: the anchors are declared as ±C·V₀, so the start voltage is exact
+    by construction.
+  - Part 4 is under the auditor's check before the criteria tag.
