@@ -27,6 +27,10 @@ those scalars and the run-level record, in the same code for host and device row
 - at the run's end, decided over the whole run as registered: the median of the counted q in
   [3.5, 4.6] (none counted: at rounding, not applied), and at most max(8, ceil(0.02 |Q|))
   out-of-band held steps.
+A stop's message (cells.execution.errors, FR-54's form) is today's message as its head, then the
+clause `energy ledger: residual <|C|> pJ, tolerance <allowance> pJ` at its row (the run's last row
+for the whole-run conditions, end_pair), then its accepted step: the rotary-load protocol's M1 form
+(its TABLE.md §5), which the registration requires of X2's stops.
 In an X2 run today's energy bound is not applied as a verdict (surface_pump.checked_rows and
 surface_pump_checks.row_checks, static switches); the energy ledger is still evaluated and
 reported, and every other ledger is checked as today.
@@ -56,8 +60,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from cells.definitions.specs import ConfigError, digest
-from cells.execution.errors import NumericalError
+from cells.definitions.specs import ConfigError
+from cells.execution.errors import NumericalError, ledger_clause, stop_message
 
 # The models this check reads (surface_tissue, surface_pump) are imported where it runs, so a
 # process that only imports the runner, with the check off, imports what it did before X2.
@@ -290,16 +294,30 @@ def _magnitude(value, *, xp):
     return 0.0 if value is None else xp.sum(xp.abs(value))
 
 
+def _reads(model, spec, layout):
+    """What the step's closures read beyond the model: the solver (its energy rtol), the material
+    floors, and whether the layout has a live retiring operator (static: a layout shape, as checks
+    read it). terms() builds its closures from these alone, and doubled_step keys on them, so the
+    key holds exactly what the closures read (D305)."""
+    base = _ledger_model(model)
+    floors = np.asarray(spec.execution.material_balance_atol_fmol, dtype=np.float64)
+    retiring = bool(base._live_retiring(layout)) if hasattr(base, "inner_balances") else False
+    return spec.execution.solver, floors, retiring
+
+
 def terms(model, spec, layout):
     """(terms, residual): device functions of a row and the layout. terms gives (R, F, M) at the
     row, as the registered recorder forms them (R the energy ledger as the device checks evaluate
     it; F its flows; M = F + T + O, T the stored terms, O the model's own energy magnitude and the
     kinds' |stored_pJ|); residual gives R alone (the half steps' end)."""
+    return _terms(model, *_reads(model, spec, layout))
+
+
+def _terms(model, solver, tol, retiring):
+    """terms() from what _reads() returns."""
     base = _ledger_model(model)
-    tol = np.asarray(spec.execution.material_balance_atol_fmol, dtype=np.float64)
-    rtol = float(base.ENERGY_RTOL[spec.execution.solver])
+    rtol = float(base.ENERGY_RTOL[solver])
     if hasattr(base, "inner_balances"):  # A composite: its inner ledgers with the operators.
-        retiring = bool(base._live_retiring(layout))  # Static: a layout shape, as checks read it.
         index = base.inner.LEDGERS.index("energy")
         structure = getattr(base.inner, "structure", None)
 
@@ -354,23 +372,25 @@ def doubled(checked_step, row_terms, residual):
     return step
 
 
-_STEPS = {}  # (id(model), the definition's digest, retiring) -> (model, its doubled step).
+# (id(model), the solver, the floors' shape and float64 bytes, retiring) -> (model, its doubled step).
+_STEPS = {}
 _STEPS_KEPT = 16
 
 
 def doubled_step(model, spec, layout):
-    """doubled() for this model, definition and layout, one object per definition: a run
-    restarted, or run again, in this process reuses its compiled rollout, as today's rollouts do
-    (their static arguments are the model's own functions). The key holds everything the step's
-    closures read: the model, the definition (its tolerances and solver) and whether the layout
-    has a live retiring operator."""
-    base = _ledger_model(model)
-    retiring = bool(base._live_retiring(layout)) if hasattr(base, "inner_balances") else False
-    key = (id(model), digest(spec.to_dict()), retiring)
+    """doubled() for this model and what its closures read, one object per such reading: a run
+    restarted, run again, or run to another end time in this process reuses its compiled rollout,
+    as today's rollouts do (their static arguments are the model's own functions). The key is the
+    model and _reads(): the solver, the material floors and whether the layout has a live retiring
+    operator. It once held the whole definition's digest, whose end time, observations and
+    max_steps change with a run's length, so each new length recompiled X2's rollout (D305: 78-100
+    s on MT-1b's Step 0 world)."""
+    solver, floors, retiring = _reads(model, spec, layout)
+    key = (id(model), solver, floors.shape, floors.tobytes(), retiring)
     kept = _STEPS.get(key)
     if kept is not None and kept[0] is model:
         return kept[1]
-    step = doubled(model.checked_step, *terms(model, spec, layout))
+    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring))
     if len(_STEPS) >= _STEPS_KEPT:
         _STEPS.pop(next(iter(_STEPS)))
     _STEPS[key] = (model, step)
@@ -533,11 +553,13 @@ def check_segment(spec, record, first_step, values, events, *, rtol):
         first = [(int(np.flatnonzero(bad)[0]), reason) for reason, bad in failures if bad.any()]
         if first:
             j, reason = min(first, key=lambda item: item[0])
-            raise NumericalError(
+            head = (
                 MESSAGE + f"{reason} at accepted step {int(k[j])} "
                 f"(|C| {abs(corrected[j]):.3e} pJ, allowance {allowance[j]:.3e} pJ, "
                 f"sum |a| {sum_abs[j]:.3e} pJ, F {flows[j]:.3e} pJ)"
             )
+            clause = energy_clause(corrected[j], allowance[j])
+            raise NumericalError(stop_message(head, [clause], step=int(k[j])))
         ratio = np.where(
             allowance > 0, np.abs(corrected) / np.where(allowance > 0, allowance, 1.0),
             np.where(corrected == 0, 0.0, np.inf),
@@ -561,7 +583,7 @@ def summary(record):
     """The run-level quantities the run's end decides and reports."""
     counted = int(record.counted_q.size)
     return dict(
-        check="step_doubled_energy@1",
+        check="cells.execution.step_doubled_energy@1",
         counted_steps=counted,
         median_step_ratio=float(np.median(record.counted_q)) if counted else None,
         held_out_of_band=record.held_out_of_band,
@@ -573,19 +595,48 @@ def summary(record):
     )
 
 
-def decide(record):
+def decide(record, pair=None, step=None):
     """The whole-run conditions at the run's end, as registered (amendment 2 was not adopted):
-    the summary, or NumericalError naming the condition that fails."""
+    the summary, or NumericalError naming the condition that fails. pair: a callable giving the
+    last row's (C, allowance) (end_pair), called only for a failing condition's clause; step: the
+    run's last accepted step."""
     out = summary(record)
     median = out["median_step_ratio"]
+    failed = None
     if median is not None and not BAND[0] <= median <= BAND[1]:
-        raise NumericalError(
+        failed = (
             MESSAGE + f"the order condition: the median step ratio {median:.4g} over "
             f"{out['counted_steps']} counted steps lies outside [{BAND[0]}, {BAND[1]}]"
         )
-    if out["held_out_of_band"] > out["held_cap"]:
-        raise NumericalError(
+    elif out["held_out_of_band"] > out["held_cap"]:
+        failed = (
             MESSAGE + f"{out['held_out_of_band']} out-of-band steps are held, above the cap of "
             f"{out['held_cap']} for {out['counted_steps']} counted steps"
         )
+    if failed is not None:
+        if pair is None:
+            raise NumericalError(failed)
+        raise NumericalError(stop_message(failed, [energy_clause(*pair())], step=step))
     return out
+
+
+def energy_clause(corrected, allowance):
+    """X2's clause in the M1 form (cells.execution.errors.ledger_clause): the energy ledger's |C|
+    against its allowance, in pJ, with their ratio."""
+    corrected, allowance = abs(float(corrected)), float(allowance)
+    ratio = corrected / allowance if allowance > 0 else None
+    return ledger_clause("energy", corrected, allowance, "pJ", ratio=ratio)
+
+
+def end_pair(model, spec, checkpoint):
+    """X2's pair at a checkpoint's row, (C, allowance): C = R − Σa − Σ held d from its record, as
+    check_segment forms it, and the allowance floor(k, M) + Σ|a| / 16, with M evaluated at the
+    row alone (the rollout's M to a few tenths of eps M: check_binding's note). Under X2 it stands
+    for the energy ledger's pair at a run's end (cells.execution.ledger_pairs)."""
+    record = checkpoint.energy_check
+    row_terms, _ = terms(model, spec, checkpoint.layout)
+    params = model.parameters(spec, checkpoint.layout)
+    _, _, magnitude = (float(v) for v in jax.jit(row_terms)(checkpoint.state, params))
+    corrected = record.residual - record.sum_a - record.sum_held_d
+    k = float(checkpoint.step_index)
+    return corrected, floor(k, magnitude) + KAPPA * record.sum_abs_a

@@ -1,4 +1,4 @@
-"""Operator local_species_reactions@1: reactions on the shared species inventory (D152, version 1).
+"""Operator cells.operator.local_species_reactions@1: reactions on the shared species inventory (D152, version 1).
 
 docs/SHARED_INVENTORY_REACTIONS_DESIGN.md (accepted 14 November 2026; rulings in §9). One reaction
 network per composition, a split part (Strang halves) around @3's step. Every reaction is local: it
@@ -10,7 +10,8 @@ accumulator, no membrane-process hook.
 Declaration (§2.1): `standard_concentration_mM` (c0 > 0); `species`, each a species of the inner
 model with `moieties` (integer counts; null: the species is its own moiety), `standard_mu_RT`
 (mu°/RT at c0), D150's identity (`catalogue`, `evidence`; species_common.parse_species, which
-refuses a species with a membrane, junction or channel route of @3's) and, optionally,
+refuses a species with a membrane, junction or channel route of @3's, a channel whose law declares
+its material term excepted) and, optionally,
 `counter_ion` (FR-15 S1: a charged row that keeps @3's routes where @3's explicit-rate bound
 covers it, species_common.check_counter_ion); `reactions`, each with `sites` ({"cells": [...] or
 "all", "outside": [...] or "all"}: cells and finite outside nodes), integer `reactants` and
@@ -26,7 +27,7 @@ Laws (§2.2), with c = n/V at the declared volume V and m the scheduled multipli
   null and `max_rate_mM_per_s` V_max >= 0 (the other case's key is refused, with the reason);
   `saturation_mM` K_M > 0; reactants exactly {S: 1}, so no other species is consumed without
   appearing in the rate;
-* `ideal_detailed_balance_mass_action@1` (passive): J = m V c0 k_f [prod a^alpha -
+* `cells.species_reaction.ideal_detailed_balance_mass_action@1` (passive): J = m V c0 k_f [prod a^alpha -
   exp(sum nu mu°/RT) prod a^beta], a = c/c0, `forward_rate_per_s` k_f > 0; closed, no factors,
   each side of molecularity <= 3; through laws/reactions/mass_action.reversible_flux, unchanged;
 * factors on driven laws (they multiply): `hill_activation` x^n/(K^n + x^n) and `hill_inhibition`
@@ -103,11 +104,11 @@ its reaction's.
 Refusals at the definition (§2.5): the cases above; a held-bath site; more than 1,024 species per
 world (D150's cap: FR-43 / D315, 16 by FR-9 / D165); an identity that differs from a D150
 operator's; a turnover route on a (species, node) a reaction writes (one local-kinetics writer per
-row, §1.1); a cell route on a slot that scheduled_cell_replacement@1 replaces (§2.1); RK4 (§4.6);
+row, §1.1); a cell route on a slot that cells.operator.scheduled_cell_replacement@1 replaces (§2.1); RK4 (§4.6);
 every provider or closer of the masks and outside anchors (CONFLICTS_VIEW: insertion@1 and @2, the
 partition and the bridge); and a volume changer other than water (the lumens, replacement@2 by its
-water: check_volume_changers). The stationary analysis refuses the composite by its own ID check
-(§4.6).
+water: species_common.check_volume_changers, at every finite node it reads). The stationary
+analysis refuses the composite by its own ID check (§4.6).
 
 Volumes (FR-43 / D315; composition option A, D152 §7.3's volume door). The cell and outside volumes
 are current reads at the split (SCOPED_READS). Where water changes them, each half-step takes the
@@ -156,13 +157,13 @@ from cells.operators import species_common as common
 from cells.operators.contract import Operator, Read
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
 
-LAW_ID = "local_species_reactions@1"
+LAW_ID = "cells.operator.local_species_reactions@1"
 STEP_ID = "ssprk33_unidirectional_stage_condition_exact_bookings@1"
 THETA = 0.5  # The stage condition h max L <= THETA at every stage (dt L <= 1 at one sub-step).
 SERIES_BELOW = 1e-6  # |x| below which mu-bar's ratio (1 + x) log1p(x) / x takes its series.
 CONTROLS_KEY = "reaction_controls"
-TURNOVER_LAW = "scheduled_species_turnover@1"
-PASSIVE_LAW = "ideal_detailed_balance_mass_action@1"
+TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
+PASSIVE_LAW = "cells.species_reaction.ideal_detailed_balance_mass_action@1"
 MASS_ACTION, MICHAELIS_MENTEN = "mass_action", "michaelis_menten"
 LAWS = (PASSIVE_LAW, MASS_ACTION, MICHAELIS_MENTEN)
 # Route law codes (layout) and factor kinds (layout; 0 pads a reaction's unused factor slots).
@@ -906,25 +907,6 @@ def bind(spec, declaration):
 # ------------------------------------------------------------------ definition checks
 
 
-WATER = "ideal_osmosis_linear_compliance_water@1"  # The one volume changer admitted (FR-43).
-
-
-def check_volume_changers(spec, law=LAW_ID):
-    """FR-43 / D315: `law` reads the volumes current at the split, and water is the one changer of
-    them admitted beside it. A restricted lumen (its lumen volumes) and replacement@2 (a newcomer's
-    volume written into water's state) stay refused until a probe covers them."""
-    for op, _, _ in composite_spec.entries(spec):
-        if op.LAW_ID in (law, WATER):
-            continue
-        if {"volume", "extracellular_volume"} & set(op.VIEW_FIELDS) or (
-            "volume_increment_pL" in op.ENTITY_WRITES
-        ):
-            raise ConfigError(
-                f"{law}: {op.LAW_ID} changes the volumes it reads; water is the one volume "
-                "changer admitted beside it (FR-43 / D315)"
-            )
-
-
 def row_volumes(op, view, model):
     """The (cell, outside) volumes at an observed row: the view's where op reads them current (the
     composite passes it views, FR-43), else None: the declared ones (network())."""
@@ -1488,6 +1470,10 @@ def stage_report(state, control, p, dt, volumes=None):
 
 class LocalSpeciesReactions(Operator):
     LAW_ID = LAW_ID
+    # FR-43 part 3: a conversion of the rows its routes write, whose shared rows need the species
+    # registry's potential (check_shared_rows; FR-43 / D315).
+    ROW_MOVES = "conversion"
+    SHARED_ROW_POTENTIAL = True
     STEP_ID = STEP_ID
     SPLIT = True
     RK4 = "split"  # Declared; RK4 is refused at the definition (§4.6).
@@ -1504,8 +1490,9 @@ class LocalSpeciesReactions(Operator):
     # volume door): where water changes them, each half-step's concentrations, rates, stage
     # condition and bookings take the view's, held over the half-step; where no operator changes
     # them the part receives no view and reads the declared ones (C1's fallback, today's program).
-    # Water is the one changer admitted (check_volume_changers). A closer counts as a mask's
-    # provider (S5), and insertion@1 provides the outside mask and anchors (§1.4): refused.
+    # Water is the one changer admitted (species_common.check_volume_changers). A closer counts
+    # as a mask's provider (S5), and insertion@1 provides the outside mask and anchors (§1.4):
+    # refused.
     CONFLICTS_VIEW = ("active", "outside_active", "extracellular_amount_reference")
     VIEW_READS = ("volume", "extracellular_volume")
     # Door S (docs/SCOPED_COMPOSITION_DESIGN.md §5): its outside reads are at finite nodes only
@@ -1670,7 +1657,7 @@ class LocalSpeciesReactions(Operator):
         common.check_species_cap(spec, LAW_ID)
         common.check_identities(spec, LAW_ID, tuple(s.identity for s in declaration.species))
         check_turnover_rows(spec, declaration)
-        check_volume_changers(spec)
+        common.check_volume_changers(spec, LAW_ID, common.finite_nodes(spec))
         common.registry.check_shared_rows(spec, LAW_ID)
         check_replaced_slots(spec, declaration)
         route_tables(declaration, schedule, spec)  # FR-26: a founder's change after its death.
@@ -1684,10 +1671,49 @@ class LocalSpeciesReactions(Operator):
         """The species identities it declares (registry/species_registry.py, D176)."""
         return tuple(s.identity for s in declaration.species)
 
-    def written_species(self, declaration):
-        """The species its routes write (a nonzero net coefficient at a node): the registry's
-        shared-row rule reads them (species_registry.check_shared_rows; FR-43 / D315)."""
-        return tuple(dict.fromkeys(name for name, _ in written(declaration)))
+    def written_rows(self, spec, declaration):
+        """The rows its routes write, a nonzero net coefficient at a node (written; a catalyst or
+        a factor's row is read, not written): the registry's row rules read them
+        (species_registry.check_row_writers and check_shared_rows; FR-43 / D315, part 3)."""
+        return tuple(written(declaration))
+
+    def production_bound(self, spec, declaration):
+        """{(species, node): fmol/s}: the largest rate at which its routes make each row (FR-43
+        part 3), for a consumer's bounds (the integer population's event rates,
+        integer_unit_population.check_hazard_bound; the unit producer's R5, supply_bound). A
+        driven route makes its products only: a zero-order mass-action source at most nu k V m, a
+        Michaelis-Menten route without a catalyst at most nu V_max V m, with m the route's largest
+        multiplier over its schedule and its newcomers' templates (a factor or a rate route
+        multiplies it by at most 1) and V its node's largest volume (species_common
+        .largest_volumes). Any other driven route makes its products with no static bound
+        (math.inf), and a passive route, which runs both ways, every row it changes. A route
+        whose largest multiplier is 0 makes nothing."""
+        (schedule,) = (s for _, d, s in composite_spec.entries(spec) if d is declaration)
+        tables = route_tables(declaration, schedule, spec)
+        volumes = common.largest_volumes(spec)
+        by_id = {r.id: r for r in declaration.reactions}
+        out = {}
+        for route, table in zip(declaration.routes, tables, strict=True):
+            r = by_id[route.reaction]
+            multiplier = max(float(m) for _, m in table)
+            if multiplier == 0.0:
+                continue
+            nu = dict.fromkeys((s for s, _ in (*r.reactants, *r.products)), 0)
+            for s, c in r.reactants:
+                nu[s] -= c
+            for s, c in r.products:
+                nu[s] += c
+            if r.law == PASSIVE_LAW:
+                made = {s: math.inf for s, v in nu.items() if v}
+            else:
+                bounded = (r.law == MASS_ACTION and not r.reactants) or (
+                    r.law == MICHAELIS_MENTEN and r.catalyst is None
+                )
+                rate = r.rate_constant * volumes[route.node] * multiplier if bounded else math.inf
+                made = {s: v * rate for s, v in nu.items() if v > 0}
+            for s, value in made.items():
+                out[(s, route.node)] = out.get((s, route.node), 0.0) + value
+        return out
 
     def species_potentials(self, declaration):
         """Its declared mu°/RT of each reacting species at its c0 (core/species_registry.py,

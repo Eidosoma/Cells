@@ -601,6 +601,39 @@ def test_a_monomial_form_keeps_its_contract_and_refuses_its_plants_by_name():
     assert r.constants == (2.5, 2.0 / 2.5)
 
 
+def test_a_rotation_keeps_its_contract_on_the_monomial_form_and_refuses_its_plants_by_name():
+    """FR-62 (docs/ROTARY_LOAD_DESIGN.md §14.4): the rotary step's form is admitted, and each plant
+    of its rotation is refused with its reason, at the form's errors (the law's registration)."""
+    from cells.laws.cycles import ion_rotary_step
+
+    form = ion_rotary_step.CYCLE
+    assert form.errors() == []
+    r = form.rotation
+    (rate,) = form.monomial.rates
+    plants = {
+        "its rotation is a Rotation": form._replace(rotation=(1,)),
+        "admitted on the monomial form alone": form._replace(kinetics="net_flow"),
+        "one integer step count per mode": form._replace(rotation=r._replace(steps=(1.5,))),
+        "exactly one turning mode": form._replace(rotation=r._replace(steps=(0,))),
+        "steps_per_turn names a positive integer parameter": form._replace(
+            rotation=r._replace(steps_per_turn="load_share")
+        ),
+        "load_share names a parameter declared within [0, 1]": form._replace(
+            rotation=r._replace(load_share=("steps_per_turn",))
+        ),
+        "one voltage_share entry per mode": form._replace(rotation=r._replace(voltage_share=())),
+        "has share 1 and no factors": form._replace(
+            monomial=form.monomial._replace(rates=(rate._replace(share=2),))
+        ),
+    }
+    for reason, plant in plants.items():
+        found = "; ".join(plant.errors())
+        assert reason in found, (reason, found)
+    values = {"steps_per_turn": 3, "load_share": 0.25, "voltage_share": 0.5}
+    assert forms.rotation_values(form, values) == (0, 1, 3, 0.25, 0.5)
+    assert forms.rotation_values(form._replace(rotation=None), values) is None
+
+
 @pytest.mark.parametrize("seed", range(4))
 def test_the_monomial_log_s_and_its_slopes_are_exact(seed):
     rng = np.random.default_rng(seed)

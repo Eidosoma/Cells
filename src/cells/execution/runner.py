@@ -21,7 +21,6 @@ from cells.execution.grid import (
     EventGrid,
     applied_definition,
     checked_grid,
-    require_refinement_model,
     require_scalar_path,
 )
 from cells.execution.resources import trace_bytes
@@ -58,7 +57,6 @@ def timeline(spec: SimulationSpec, *, energy_check=False) -> np.ndarray:
             "scalar windows (refused on this path)"
         )
     require_scalar_path(spec, energy_check)
-    require_refinement_model(spec)
     grid = EventGrid(spec)
     _trace_budget(spec, len(grid) - 1)
     times = np.fromiter(grid, dtype=np.float64, count=len(grid))
@@ -110,8 +108,6 @@ def validate_checkpoint(
         or len(checkpoint.layout) != len(initial.layout)
     ):
         raise ConfigError("Checkpoint state/layout types do not match the declared model")
-    if checkpoint.time < initial.time:
-        raise ConfigError("Checkpoint precedes this model's initial epoch")
     for name, values, target in zip(
         model.STATE_TYPE._fields, checkpoint.state, initial.state, strict=True
     ):
@@ -128,8 +124,6 @@ def validate_checkpoint(
         spec,
         **check_steps(model, checkpoint.step_index, 1),
     )
-    if hasattr(model, "check_checkpoint"):
-        model.check_checkpoint(spec, checkpoint)
     if checkpoint.step_index == initial.step_index and any(
         not np.array_equal(a, b) for a, b in zip(checkpoint.state, initial.state, strict=True)
     ):
@@ -685,7 +679,10 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
         )
     final = replace(final, energy_check=record)
     if float(times[-1]) >= float(spec.experiment.end_time):
-        energy.decide(record)  # The whole-run conditions, at the run's end.
+        # The whole-run conditions, at the run's end; a stop's clause at the last row (M1's form).
+        energy.decide(
+            record, pair=lambda: energy.end_pair(model, spec, final), step=final.step_index
+        )
     return final, {**diagnostics, **extra}
 
 

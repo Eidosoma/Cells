@@ -52,11 +52,20 @@ Declarations (class attributes):
   current read at stage ``inner`` (``SCOPED_READS``) is a read at the control view, the state the
   inner step starts from, where its ``control_factors``, ``factor_valid`` and ``factor_record``
   are evaluated, so the contract admits that stage for a factor operator without an in-step
-  process. The composite passes those three hooks ``view=``, a function of state giving its
-  reader view of those fields (C4: the merged view's fields without the field refresh), only
-  where such a read is declared (``factor_reads``; static), so every other call is unchanged; a
-  factor operator that declares one takes ``view=None`` in each of those hooks it defines (a
-  routed half-step's ``factor_record`` passes none).
+  process. The composite passes those three hooks ``view=``, a ``ViewFunction``: a function of
+  state giving its reader view (C4: the merged view's fields without the field refresh) of the
+  fields it names, ``fields``. Those are the declared reads (``factor_reads``) that some operator
+  of the composition changes, C1's fallback per field (R2′, FR-65's coupling step,
+  docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §11.3). Where none is changed no view is passed, so
+  every other call is unchanged (static). A hook reads a field from the view only where ``fields``
+  names it, and from the declared layout otherwise. A factor operator that declares one takes
+  ``view=None`` in each of those hooks it defines.
+* A routed half-step's reads (R2′): where a rate-route source is a door S current reader (it reads
+  a field current at stage split, and the composition changes it: C1), the composite passes its
+  routed ``rate_factors`` and ``factor_record`` ``view=``, a ``ViewFunction`` of the source's own
+  reader view (the fields its split part reads, as its half-step receives them), at the state the
+  target's half-step receives; elsewhere none (static). Such a source takes ``view=None`` in both
+  hooks.
 * Readable quantities (R3, FR-24; docs/OPERATOR_FEATURES_FR23_24_26_DESIGN.md §3.3): an owner's
   ``QUANTITIES`` ({name: (entity axis, unit)}), each computed by its own ``quantities(state, p)``
   from its state, so its representation stays its own, with its entities' IDs and cells on each
@@ -200,6 +209,19 @@ Declarations (class attributes):
   process moves inside the inner step, which an operator with ``PROCESS`` declares;
   ``species_moieties``, the net row change of each move it makes, which the registry's
   check_moieties holds to the model's moieties (docs/GENE_REGULATION_DESIGN.md §7.6).
+* The writers of a species row (FR-43 part 3; docs/FR43_PART3_COWRITERS_DESIGN.md §3.2). A split
+  row writer (``writes_rows``: a split part with an amount write that is not an event's
+  replacement) declares ``ROW_MOVES``: "transfer" for one that changes only where a species is,
+  moving it between a cell and an outside node and booking both sides in the same accumulators
+  (checked here), or "conversion" for one that changes how much there is at a place. Its
+  ``written_rows`` are every (species, node) its half-steps can change by net change (a catalyst
+  is not written), at cells and finite outside nodes; its ``sole_rows`` the rows it claims as their
+  one writer, each with its reason. ``SHARED_ROW_POTENTIAL`` marks a conversion whose rows, shared
+  with another such writer, need the species registry's standard potential (check_shared_rows,
+  FR-43 / D315). The registry's one rule (check_row_writers): a transfer may share a row with any
+  declared writer, unless a writer claims that row alone; an undeclared split writer is refused
+  beside an operator that guards its rows. Every declaration is optional, so an outside operator
+  that declares none still registers.
 * Neutral arrival-time labels (FR-42, D289; operators/species_labels.py): a label owner
   (``LABEL_OWNER``, part-less, at most one per composition) holds each labelled species' shares,
   which the composite advances after every applied half-step of a reporter. A reporter is a split
@@ -265,6 +287,23 @@ Declarations (class attributes):
     The composite passes the kind to the owner, which reads the report by it. A labels-taking
     event with no kind, or one its declarations contradict, is refused (label_event_error), so no
     report is read as another kind's.
+  - **A routed liquid's report** (FR-57, liquid routing; docs/LIQUID_ROUTING_DESIGN.md §3.5): a
+    LiquidExchange may also carry ``carried``, liquid moved from node to node, and ``collected``,
+    liquid that reached a collector, each ``(amount [m, entity] >= 0, source [entity],
+    destination [entity])``: carried's source and destination outside nodes, collected's source
+    an outside node, or -1 for an inlet's liquid (which joins the base), and its destination a
+    collector, on the owner's collector axis (label_collectors). Both are () where the reporter
+    moves no such liquid (the wash's report), and the owner then reads the report as today.
+    ``removed`` is what went into sinks.
+  - **Each reporting half-step has one report kind** (``LABEL_HALF_STEP``, one of
+    LABEL_HALF_STEP_KINDS; label_half_step, static): "moved" (the default) is the one-way moves
+    above, which the owner's continuous update reads; "exchanged" is declared by a split part
+    whose half-step moves liquid, and returns ``(state, valid, LiquidExchange)``, which the owner
+    reads by the exact map, as an exchanging event's. A declared kind on a part whose half-step
+    takes no labels, or an exchanged kind with sources or pools, is refused
+    (label_half_step_error). A reporter whose liquid reaches collectors names them
+    (``label_collectors(declaration)``, collector ids in its order), so that the owner can record
+    what reached each.
 * The run view (docs/RUN_VIEW_DESIGN.md §3; cells/records/run_view.py reads them, host side only):
   - ``VIEW_LAYERS``: its layers, each {"id", "label", "representation"}; None: undeclared,
     which the run-view writer refuses;
@@ -304,6 +343,7 @@ Defaults below are the idle answers: no parts, no terms, no columns.
 
 import inspect
 from collections.abc import Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -330,6 +370,14 @@ READ_STAGES = ("event", "split", "inner", "end", "observe")  # In step order.
 # The reports a labels-taking event gives the label owner (FR-42's events, FR-44; label_event).
 REPLACED, EMPTIED, EXCHANGED = "replaced", "emptied", "exchanged"
 LABEL_EVENT_KINDS = (REPLACED, EMPTIED, EXCHANGED)
+# A reporting half-step's reports (FR-42's moves, FR-57's routed liquid; label_half_step).
+MOVED = "moved"
+LABEL_HALF_STEP_KINDS = (MOVED, EXCHANGED)
+# The writers of a species row (FR-43 part 3; module docstring): the amount fields, and the kinds of
+# a split row writer's moves.
+AMOUNT_FIELDS = ("amount_increment", "extracellular_amount_increment")
+TRANSFER, CONVERSION = "transfer", "conversion"
+ROW_MOVES_KINDS = (TRANSFER, CONVERSION)
 
 
 class Change(NamedTuple):
@@ -354,15 +402,65 @@ class Read(NamedTuple):
     scoped: bool = False
 
 
+@dataclass(frozen=True)
+class Occupant:
+    """One carrier's life in a slot (D150 §5.2, the occupant rule; FR-65 §3.4): an operator that
+    decides who occupies its slots gives them through slot_occupants, and the readers of carriers'
+    rates build their per-world controls from them (species_common.occupants and route_tables),
+    without importing that operator."""
+
+    carrier_id: str
+    birth: float
+    death: float  # math.inf for the last occupant.
+    kind: str  # "founder", a replacement's newcomer kind, or "daughter".
+    template: str | None
+    donor: str | None
+
+
 class LiquidExchange(NamedTuple):
     """An exchanging event's report to the label owner (FR-44; module docstring), in fmol, each
     [labelled species, outside node] and >= 0, zero at every node not exchanged in the step.
 
-    removed: what this step's sample took away, which carries the node's shares. supplied: what
-    its buffer brought, which carries no label."""
+    removed: what this step's sample took away (into sinks), which carries the node's shares.
+    supplied: what its buffer or inlets brought, which carries no label. carried and collected
+    (FR-57; module docstring): (amount [m, entity], source [entity], destination [entity]) of
+    liquid moved from node to node and of liquid that reached a collector (source -1: an
+    inlet's), each keeping its source's shares just before the move; () where none moves."""
 
     removed: object
     supplied: object
+    carried: object = ()
+    collected: object = ()
+
+
+class ViewFunction:
+    """R2′ (module docstring): a reader view as a function of state, naming the fields it carries.
+
+    fields: the view fields it gives, in declared order (static). Called with a state, it gives the
+    reader view at that state (C4). A hook reads a field from it only where `fields` names it, and
+    from the declared layout otherwise (C1's fallback, per field; `carried`)."""
+
+    __slots__ = ("fields", "_of")
+
+    def __init__(self, fields, of):
+        self.fields = tuple(fields)
+        self._of = of
+
+    def __call__(self, state):
+        return self._of(state)
+
+    def __repr__(self):
+        return f"ViewFunction({', '.join(self.fields)})"
+
+
+def carried(view, field, state):
+    """R2′: `field` of the reader view `view` (a ViewFunction, or None) at `state` where it carries
+    that field, else None, so the reader keeps the declared layout's value (static: a view that
+    does not carry the field is never called for it). A plain function of state names no fields,
+    so it carries none."""
+    if view is None or field not in getattr(view, "fields", ()):
+        return None
+    return getattr(view(state), field)
 
 
 def reads_of(operator, field):
@@ -373,6 +471,17 @@ def reads_of(operator, field):
         return (declared,) if isinstance(declared, Read) else tuple(declared)
     read = operator.scoped_read(field)
     return () if read is None else (read,)
+
+
+def part_reads(operator):
+    """The fields an operator's event map or half-step reads current, in declared order: door S's
+    SCOPED_READS at stage event or split, its opt-in to receive the merged view (a VIEW_READS
+    default does not opt in)."""
+    return tuple(
+        k
+        for k in operator.SCOPED_READS
+        if any(r.mode == "current" and r.stage in ("event", "split") for r in reads_of(operator, k))
+    )
 
 
 def factor_reads(operator):
@@ -442,6 +551,46 @@ def label_event_error(operator):
             "none and holds no label pools"
         )
     return None
+
+
+def label_half_step(operator):
+    """The kind of report a reporting half-step gives the label owner (FR-42, FR-57; module
+    docstring), static: its declared LABEL_HALF_STEP, else "moved" for a reporter
+    (reports_labels); None for a part whose half-step takes no labels."""
+    if not reports_labels(operator):
+        return None
+    return MOVED if operator.LABEL_HALF_STEP is None else operator.LABEL_HALF_STEP
+
+
+def label_half_step_error(operator):
+    """Why an operator's half-step report kind contradicts its declarations, or None (fail closed:
+    no report is read as another kind's). check_declarations raises it for a class, and the label
+    owner refuses it in a composition."""
+    if operator.LABEL_HALF_STEP is None:
+        return None
+    if not reports_labels(operator):
+        return (
+            "it declares a half-step report kind (LABEL_HALF_STEP), which only a half-step "
+            "taking labels= has"
+        )
+    if operator.LABEL_HALF_STEP not in LABEL_HALF_STEP_KINDS:
+        return (
+            f"its half-step report kind {operator.LABEL_HALF_STEP!r} is not one of "
+            f"{LABEL_HALF_STEP_KINDS}"
+        )
+    if operator.LABEL_HALF_STEP == EXCHANGED and (operator.LABEL_SOURCES or operator.LABEL_POOLS):
+        return (
+            "an exchanged half-step report carries no sources or pools (LABEL_SOURCES, LABEL_POOLS)"
+        )
+    return None
+
+
+def writes_rows(operator):
+    """Whether an operator's half-steps write species rows (FR-43 part 3; module docstring): a split
+    part with an amount write (AMOUNT_FIELDS) that is not an event's replacement (EVENT_REPLACES).
+    Such a writer declares ROW_MOVES, or an operator that guards its rows refuses it."""
+    writes, replaced = operator.ENTITY_WRITES, operator.EVENT_REPLACES
+    return bool(operator.SPLIT and any(f in writes and f not in replaced for f in AMOUNT_FIELDS))
 
 
 def part_stages(operator):
@@ -528,6 +677,11 @@ class Operator:
     # Species identity (registry/species_registry.py, D176): "author" for an operator that declares
     # the species it writes, "user" for one that refers to species others declare.
     IDENTITY_ROLE = "author"
+    # The writers of a species row (FR-43 part 3; module docstring): a split row writer's moves,
+    # "transfer" or "conversion" (None: undeclared), and whether a row it shares with another such
+    # writer needs the species registry's standard potential (check_shared_rows).
+    ROW_MOVES = None
+    SHARED_ROW_POTENTIAL = False
     # Its layers in the run view (docs/RUN_VIEW_DESIGN.md §3): ({"id", "label",
     # "representation"}, ...), representation one of REPRESENTATIONS. None: undeclared, which the
     # run-view writer refuses.
@@ -550,6 +704,9 @@ class Operator:
     # FR-44: a labels-taking event's report kind, one of LABEL_EVENT_KINDS, where its flags do
     # not give it (label_event): "exchanged" is declared.
     LABEL_EVENT = None
+    # FR-57: a reporting half-step's report kind, one of LABEL_HALF_STEP_KINDS, where it is not
+    # the default "moved" (label_half_step): "exchanged" is declared.
+    LABEL_HALF_STEP = None
 
     @classmethod
     def observed_columns(cls):
@@ -646,6 +803,24 @@ class Operator:
         as above)."""
         return {}
 
+    def slot_occupants(self, spec, declaration, schedule):
+        """{cell id: (Occupant, ...)} for the slots whose occupants this operator decides (host
+        side, as above), each slot's carriers in time order from its first: a founder from time 0,
+        or a daughter from its birth (a pending slot has no occupant before it). The readers of
+        carriers' rates merge them over the founders (species_common.occupants), and a slot two
+        operators fill is refused. {}: it decides none."""
+        return {}
+
+    def changed_volume_nodes(self, spec, declaration):
+        """The outside nodes, by index into the definition's extracellular list, whose volume
+        this operator changes where it provides extracellular_volume (host side, as above), or
+        None: every node. The shared volume rule of the current-volume readers reads it
+        (species_common.check_volume_changers; FR-65's route B,
+        docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §3.5): a changer other than water is refused only
+        at a node its reader reads. A provider that changes the volume at its own nodes alone
+        names them, as a restricted lumen does; no program reads it."""
+        return None
+
     def charged_compartments(self, spec, declaration):
         """The compartments, by their declared IDs (operators/compartments.py), into which its
         routes move charge (host side, as above). Refusal 5 version 1.2 admits a nonzero charge
@@ -670,6 +845,19 @@ class Operator:
         An operator without an in-step process moves nothing in the step: ()."""
         return ()
 
+    def written_rows(self, spec, declaration):
+        """((species id, node id), ...): every row its half-steps can change, by net change (a
+        catalyst is not written), at cells and finite outside nodes (FR-43 part 3; module
+        docstring). A split row writer that declares ROW_MOVES defines it; the species registry's
+        row rules read it (check_row_writers, check_shared_rows). (): it writes none."""
+        return ()
+
+    def sole_rows(self, spec, declaration):
+        """((species id, node id or None, reason), ...): the rows it claims as their one writer,
+        None for every node of the species, each with the reason a second writer is refused
+        (species_registry.check_row_writers; FR-43 part 3). (): it claims none."""
+        return ()
+
     def label_pools(self, declaration):
         """FR-42's pools (D296; module docstring): ((pool id, species, cell id or None), ...), the
         entries of its own state that hold a labelled species' material, in a fixed order; ()."""
@@ -678,6 +866,11 @@ class Operator:
     def label_sources(self, declaration):
         """FR-42's sources (D296; module docstring): ((source id, species, cell id or None), ...),
         the entities whose new material the owner may label per source, in a fixed order; ()."""
+        return ()
+
+    def label_collectors(self, declaration):
+        """FR-57 (module docstring): the ids of the collectors its reported liquid reaches, in the
+        order its reports' collected destinations index; ()."""
         return ()
 
     def species_identities(self, declaration):
@@ -767,12 +960,12 @@ class Operator:
         as layout data, checked when the composition binds)."""
         return {}
 
-    def control_factors(self, state, p, *, xp):
+    def control_factors(self, state, p, *, xp, view=None):
         """{inner control field: multiplier} for CONTROL_FACTORS. An operator with factor_reads
-        also takes view=, the function of state giving its reader view (R2)."""
+        also takes view=, the ViewFunction of its reader view at the control view (R2′)."""
         return {}
 
-    def rate_factors(self, state, p, target, field, *, xp):
+    def rate_factors(self, state, p, target, field, *, xp, view=None):
         """(factor, valid) for one of RATE_ROUTES, (target law, field): the factor shaped as the
         target's control field, from the state the target's half-step receives, and its validity
         (None: nothing to check); None where the definition declares no route on it (static)."""
@@ -818,17 +1011,18 @@ class Operator:
         evaluate it, or None, a read at the control view."""
         return ()
 
-    def factor_valid(self, state, p, *, xp):
+    def factor_valid(self, state, p, *, xp, view=None):
         """The validity of its CONTROL_FACTORS' sources at the control view, where the composite
         evaluates them (B1′: a declared operating range), or None: nothing to check. With
-        factor_reads it also takes view= (R2)."""
+        factor_reads it also takes view= (R2′)."""
         return None
 
-    def factor_record(self, state, p, target, field, *, xp):
+    def factor_record(self, state, p, target, field, *, xp, view=None):
         """(values, mask) [route] for FACTOR_RECORD: each route's factor from `state` and the
         routes evaluated there, at the control view (target None) or at a target's half-step
         (target, field) (B1′'s exact record of the factor applied). With factor_reads it also
-        takes view= at the control view (R2); a target's half-step passes none."""
+        takes view= at the control view, and a door S current reader at a target's half-step
+        (R2′)."""
         raise NotImplementedError
 
     def divide_owned(self, state, maps, masks, p, *, xp):
@@ -1034,6 +1228,9 @@ def check_declarations(operator):
     error = label_event_error(operator)
     if error:
         raise ValueError(f"{name}: {error} (FR-44)")
+    error = label_half_step_error(operator)
+    if error:
+        raise ValueError(f"{name}: {error} (FR-57)")
     for field in operator.STATE_AXES:
         booked = field in operator.HEAT_FIELDS or field in operator.WORK_FIELDS
         if field.endswith((HEAT_SUFFIX, WORK_SUFFIX)) != booked:
@@ -1103,10 +1300,55 @@ def check_declarations(operator):
         raise ValueError(f"{name}: an in-step process declares the rows it moves (moves_in_step)")
     if operator.IDENTITY_ROLE not in IDENTITY_ROLES:
         raise ValueError(f"{name}: IDENTITY_ROLE is one of {IDENTITY_ROLES}")
+    _check_row_moves(operator)
     _check_layers(operator)
     _check_records(operator)
     _check_kinds(operator)
     return operator
+
+
+def _check_row_moves(operator):
+    """The writers of a species row (FR-43 part 3; module docstring). ROW_MOVES is None or one of
+    ROW_MOVES_KINDS, and only a split row writer's (writes_rows), which then defines written_rows. A
+    transfer books its writes at the cell and at the outside node in the same accumulators, so what
+    leaves one side enters the other; it keeps the species' total, so it claims no row and no
+    standard potential. An undeclared operator declares neither sole rows nor the potential flag."""
+    name, moves = operator.LAW_ID, operator.ROW_MOVES
+    if moves is not None and moves not in ROW_MOVES_KINDS:
+        raise ValueError(f"{name}: ROW_MOVES is one of {ROW_MOVES_KINDS}, or None (undeclared)")
+    if not isinstance(operator.SHARED_ROW_POTENTIAL, bool):
+        raise ValueError(f"{name}: SHARED_ROW_POTENTIAL is a bool")
+    claims = _defined_below_operator(operator, "sole_rows")
+    if moves is None:
+        if (
+            operator.SHARED_ROW_POTENTIAL
+            or claims
+            or _defined_below_operator(operator, "written_rows")
+        ):
+            raise ValueError(
+                f"{name}: written rows, sole rows and the shared-row potential are a declared "
+                "split row writer's (ROW_MOVES)"
+            )
+        return
+    if not writes_rows(operator):
+        raise ValueError(
+            f"{name}: ROW_MOVES is a split row writer's: a split part that writes "
+            f"{' or '.join(AMOUNT_FIELDS)} other than at an event's replacement"
+        )
+    if not _defined_below_operator(operator, "written_rows"):
+        raise ValueError(f"{name}: a split row writer declares the rows it writes (written_rows)")
+    if moves == TRANSFER:
+        booked = [tuple(operator.ENTITY_WRITES.get(f, ())) for f in AMOUNT_FIELDS]
+        if not booked[0] or booked[0] != booked[1]:
+            raise ValueError(
+                f"{name}: a transfer books its writes at the cell and at the outside node in the "
+                "same accumulators, so that what leaves one side enters the other (ENTITY_WRITES)"
+            )
+        if claims or operator.SHARED_ROW_POTENTIAL:
+            raise ValueError(
+                f"{name}: a transfer keeps the species' total, so it claims no row alone and no "
+                "standard potential enters its moves"
+            )
 
 
 def energy_roles(operator):
@@ -1231,8 +1473,8 @@ def _check_records(operator):
 
 
 def _check_kinds(operator):
-    """REQUIRES_KINDS (schema A): a tuple of distinct kind IDs (a bare ID is in the cells
-    namespace, registry/kind_registry.py); FIXED_INNER_FIELDS a bool, and never with REQUIRES_KINDS."""  # noqa: E501
+    """REQUIRES_KINDS (schema A): a tuple of distinct kind IDs (registry/kind_registry.py);
+    FIXED_INNER_FIELDS a bool, and never with REQUIRES_KINDS."""
     name, kinds = operator.LAW_ID, operator.REQUIRES_KINDS
     if not isinstance(operator.FIXED_INNER_FIELDS, bool):
         raise ValueError(f"{name}: FIXED_INNER_FIELDS is a bool")
@@ -1413,8 +1655,14 @@ def _check_scopes(operator):
         for hook in ("control_factors", "factor_valid", "factor_record"):
             if _defined_below_operator(operator, hook) and not _takes_view(getattr(operator, hook)):
                 raise ValueError(
-                    f"{name}: it reads at the control view, so its {hook} takes view=None (R2: "
-                    "a routed half-step's factor_record passes none)"
+                    f"{name}: it reads at the control view, so its {hook} takes view=None (R2′)"
+                )
+    if operator.RATE_ROUTES and part_reads(operator):  # R2′: a routed half-step passes view=.
+        for hook in ("rate_factors", "factor_record"):
+            if _defined_below_operator(operator, hook) and not _takes_view(getattr(operator, hook)):
+                raise ValueError(
+                    f"{name}: a rate-route source that reads current at the split takes "
+                    f"view=None in its {hook} (R2′: a routed half-step passes its reader view)"
                 )
 
 

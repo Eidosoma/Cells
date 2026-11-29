@@ -1,12 +1,12 @@
-"""resolved_pump_water@1 device checks and vectorized worlds.
+"""cells.model.resolved_pump_water@1 device checks and vectorized worlds.
 
 On a water-on trajectory the device checks (execution/vector_windows.py hooks)
 pass every row and their diagnostics match the host's to rounding. Faults in
 the water ledgers (a water transfer booking, a bath-work booking, negative
 water heat) fail the same checks on the host and on the device, with the water
 messages. A vmap batch of heterogeneous water-on worlds reproduces each world's
-own windowed run to rounding (1e-12 of each field, as for resolved_pump_tissue@3),
-and ionic_worlds@1 admits the model with world_batching "vmap".
+own windowed run to rounding (1e-12 of each field, as for cells.model.resolved_pump_tissue@3),
+and cells.model.ionic_worlds@1 admits the model with world_batching "vmap".
 """
 
 import jax
@@ -17,7 +17,7 @@ import pytest
 from cells.definitions.specs import parse_spec
 from cells.ensemble import ionic as ensemble
 from cells.execution.batch import BatchSpec, WorldSpec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.execution.vector_windows import run_vector_windowed
 from cells.execution.windows import WindowPolicy, run_windowed
@@ -113,7 +113,7 @@ def test_water_faults_fail_the_same_checks_on_host_and_device(trajectory, slow_t
     bad = model.STATE_TYPE(*(np.asarray(v) for v in change(history, row)))
     with pytest.raises(NumericalError) as error:
         model.check_values(bad, spec, steps=np.arange(len(result.times)))
-    assert str(error.value) == message
+    assert message_head(str(error.value)) == message  # M1's clauses follow (FR-54).
     failed, _ = device(bad, spec, row)
     assert failed == checks
     if fault == "water_transfer":
@@ -144,4 +144,4 @@ def test_ionic_worlds_admit_the_model_with_vmap():
         dict(model=ensemble.MODEL_ID, simulation=simulation, worlds=2, world_batching="vmap")
     )
     assert spec.world_batching == "vmap"
-    assert spec.simulation.to_dict()["model"]["id"] == "resolved_pump_water@1"
+    assert spec.simulation.to_dict()["model"]["id"] == "cells.model.resolved_pump_water@1"

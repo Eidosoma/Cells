@@ -1,13 +1,13 @@
-"""resolved_pump_tissue@3: resolved_pump_tissue@2 plus voltage-gated channel populations.
+"""cells.model.resolved_pump_tissue@3: cells.model.resolved_pump_tissue@2 plus voltage-gated channel populations.
 
-Every field of resolved_pump_tissue@2 keeps its meaning and is parsed by that
+Every field of cells.model.resolved_pump_tissue@2 keeps its meaning and is parsed by that
 identity's parser. The model adds ``channels``: populations on named membrane
 patches, each with one law of CHANNEL_LAWS, a maximal permeability (m/s), an
 abundance, its law's gate state and its law's permeant ion (the shared-gate
-population format of resolved_tissue@5 and later). The experiment adds
+population format of cells.model.resolved_tissue@8). The experiment adds
 ``channel_controls`` (one availability schedule per population) and the
 execution ``channel_capacity``. With no channels the identity reproduces
-resolved_pump_tissue@2.
+cells.model.resolved_pump_tissue@2.
 
 A channel population's entry may declare ``factors``, a list of factor-source IDs
 in declared order (docs/CORE_SEAMS_DESIGN.md §4.3, B1's routing door into @3): at
@@ -21,7 +21,7 @@ gains no field (other families build their models from its fields by name).
 An optional model key ``junction_heat_booking`` selects how IMEX steps book
 junction heat. The default, ``explicit_tableau`` (omitted from definitions, so
 default fingerprints are unchanged), books it with the tableau's explicit
-weights like every other route. ``trapezoid_nonnegative@1`` books
+weights like every other route. ``cells.heat.trapezoid_nonnegative@1`` books
 dt (q_start + q_end) / 2 from the junction powers at the step's start and end
 states, which cannot be negative; trajectories and every other booking are the
 default's (models/surface_pump_v3.imex_step).
@@ -31,8 +31,8 @@ booking ID}, picks the heat booking of @3's other mover classes (``channels``, `
 ``pumps``, ``calcium_pumps``) and of each declared kind's routes (by the kind's namespaced ID),
 beyond the tableau, which books every class by default and is never listed. Each class admits what
 models/inner_laws.OWN_HEAT_BOOKINGS (or the kind's heat_bookings) lists:
-``trapezoid_nonnegative@1``, booked once in the core for every class
-(models/surface_pump_v3.trapezoid_fields), and, for ``faces`` alone, ``exact_free_energy_heat@1``
+``cells.heat.trapezoid_nonnegative@1``, booked once in the core for every class
+(models/surface_pump_v3.trapezoid_fields), and, for ``faces`` alone, ``cells.heat.exact_free_energy_heat@1``
 (D280): each face books the exact free-energy release of the neutral rows it moves, and a face that
 carries a charged row, touches a held bath, or carries a row another mover moves in the step, is
 refused under it (models/surface_pump_v3.exact_face_heat). Junctions keep ``junction_heat_booking``
@@ -40,6 +40,31 @@ and are refused here. The key is omitted at its default, so every definition of 
 fingerprint and its structure. The water and replacement families run @3 through compositions whose
 inner carries the structure, so they book what is picked as well (the lead, 19 November 2026); a
 caller that checks @3 without its structure refuses a booking rather than ignore it.
+
+FR-50 phase 2 (D327; the registered protocol fr50-one-way-records-v1 §3): an optional model key
+``one_way_records``, a list of ``{"entity", "id", "species"}`` entries, asks for one-way cumulative
+records of @3's own routes: each entry names one entity that books a net record (``membrane``, a
+patch's own permeability, membrane_transferred; ``junction``, junction_transferred; ``face``, a face
+of today's law, face_transferred, uncharged rows only; ``channel``, a population,
+channel_transferred) and the species it records. Each (entity, species) pair keeps a forward and a
+backward record in its net record's orientation and the step rule's relative gap
+(models/surface_pump_v3.own_one_way_records). Refused, each by name: a pump, a forms face, a charged
+face row, a kind's route (its own one_way key), an unknown entity or species, a pair declared twice;
+RK4, projective execution and the families with fixed internals at their own checks. The key is
+omitted where none is declared, so every definition of today's keeps its form and fingerprint.
+
+FR-51 and FR-64 (D327, D356, D361): a channel population's entry may also declare these optional
+keys. Each is omitted where none is declared, so every other population keeps its form and
+fingerprint. The block's old ``reference`` key moved into ``voltage_shift.block`` with no alias, and
+is refused by name.
+- ``block``: an open-channel block
+  (cells.channel_block.open_channel_block_weighted_modes@1), with its law, its blocker and its
+  weighted modes.
+- ``voltage_shift``: ``{"gates": {gate: shift}, "block": shift}``. Each listed reader, a gate of its
+  law or its block, reads V_ref = V - dV in place of its patch voltage V. Each shift is one kind of
+  the closed set (laws/channels/voltage_shift.KINDS): ``{"reversal_of": ion}``, the reversal of an
+  ion the population moves, or ``{"ph": {...}}``, a declared slope per pH unit on one side.
+  Permeation, its heat and its charge still read V.
 
 The gate laws are the existing Cells kinetics under neutral IDs (the stage-B
 proposals in stage-b-plan-20261108-01): Kv1.5 m*h (laws/channels/voltage_gates.py),
@@ -67,6 +92,7 @@ from cells.definitions import surface_tissue_spec as tissue
 from cells.definitions.spec_values import fraction, identifier
 from cells.definitions.specs import ConfigError, ExtracellularFaceSpec, _fields, _integer, _number
 from cells.laws.channels import open_channel_block as block_law
+from cells.laws.channels import voltage_shift as vshift
 from cells.laws.junctions import junction_gate
 from cells.laws.junctions import junction_series_gates as series_gates
 from cells.laws.routes import logmean_electrodiffusion_forms as forms_law
@@ -75,17 +101,17 @@ from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.registry import kind_registry
 from cells.registry import species_registry as registry
 
-MODEL_ID = "resolved_pump_tissue@3"
-KV1P5_LAW_ID = "kv1p5_mh@1"
-KIR2P1_LAW_ID = "kir2p1_mh2@1"
-NAV1P2_LAW_ID = "nav1p2_m3h_regularized@1"
-KLEAK_LAW_ID = "kleak_always_open@1"
-NALEAK_LAW_ID = "naleak_always_open@1"
+MODEL_ID = "cells.model.resolved_pump_tissue@3"
+KV1P5_LAW_ID = "cells.channel.kv1p5_mh@1"
+KIR2P1_LAW_ID = "cells.channel.kir2p1_mh2@1"
+NAV1P2_LAW_ID = "cells.channel.nav1p2_m3h_regularized@1"
+KLEAK_LAW_ID = "cells.channel.kleak_always_open@1"
+NALEAK_LAW_ID = "cells.channel.naleak_always_open@1"
 DEFAULT_JUNCTION_HEAT = "explicit_tableau"
-TRAPEZOID_JUNCTION_HEAT = "trapezoid_nonnegative@1"
+TRAPEZOID_JUNCTION_HEAT = "cells.heat.trapezoid_nonnegative@1"
 JUNCTION_HEAT_BOOKINGS = (DEFAULT_JUNCTION_HEAT, TRAPEZOID_JUNCTION_HEAT)
 # Seam D's exact booking for @3's faces (D280; INNER_MODEL_V4_DESIGN §7.5's name and version 1).
-EXACT_FREE_ENERGY_HEAT = "exact_free_energy_heat@1"
+EXACT_FREE_ENERGY_HEAT = "cells.heat.exact_free_energy_heat@1"
 # Today's five channel laws, the full catalogue's (structure None), by name: codes 0-2 are those of
 # laws/channels/sodium_channels.LAW_CODES, whose dispatch that path reuses; 3 and 4 are gate-free
 # leaks. Padding slots are inactive, not a code. The full-catalogue dispatch, its domain and the
@@ -166,7 +192,9 @@ def gate_counts():
     return {law_id: len(law.gates) for law_id, law in channel_laws().items()}
 
 
-SPECIES_VALENCE = {"Na": 1, "K": 1, "Cl": -1}  # Cl⁻ for clleak_always_open@1 (D228 item 3).
+# The ions a channel law may carry on the charge rule alone; a law that carries any other, a scarce
+# one, declares its material term (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §5.2).
+MAJOR_IONS = ("Na", "K", "Cl")
 CHANNEL_FIELDS = set(kinetic.ChannelPopulation.__dataclass_fields__)
 # B1's door (docs/CORE_SEAMS_DESIGN.md §4.3): a population's optional factor sources, parsed beside
 # the shared ChannelPopulation dataclass (whose fields and fingerprints other families share).
@@ -175,14 +203,35 @@ _NONE = object()  # A channel entry without factors, or without a block.
 # FR-51 (D327): a population's optional open-channel block, popped before the strict parse as
 # factors is. A population that declares neither stays a ChannelPopulation.
 CHANNEL_BLOCK = "block"
-BLOCK_KEYS = {"law", "blocker", "reference", "modes"}
+BLOCK_KEYS = {"law", "blocker", "modes"}
 BLOCKER_KEYS = {"id", "valence", "side", "concentration_mM"}
 STEEPNESS_KEYS = ("electrical_distance", "effective_valence")  # Exactly one per mode (ruling 7).
-REVERSAL_OF = "reversal_of"
+# FR-64 (D356, D361): a population's optional voltage shift, popped before the strict parse as
+# factors and block are: {"gates": {gate: shift}, "block": shift}, each shift one kind of the closed
+# set (laws/channels/voltage_shift.KINDS). The block's old `reference` key moved into it with no
+# alias, and is refused by name (BLOCK_REFERENCE_MOVED). A population that declares none of the
+# three optional keys stays a ChannelPopulation.
+CHANNEL_SHIFT = "voltage_shift"
+SHIFT_KEYS = ("gates", "block")
+BLOCK_READER = "block"  # The block's reader name, beside its law's gate names.
+BLOCK_REFERENCE_MOVED = (
+    "the block's reference moved to the population's voltage_shift.block (FR-64), with no alias: "
+    '{"voltage_shift": {"block": {"reversal_of": ion}}} for V - E, and nothing for the membrane '
+    "voltage, the default"
+)
+# The stage-read closure whose declared proton row a pH shift must name where it is declared: B4's,
+# or the general closure's proton_row (cells.kind.ph_condition@1's rule; check_shift_protons).
+PROTON_CLOSURE_KIND = "cells.kind.rapid_proton_buffer@1"
 BLOCK_N2_REFUSAL = (
     "An implicit-conductance solver (N2) beside a blocked channel population is refused: a "
     "negative slope in its operator could make it indefinite (FR-51, ruling 5)"
 )
+# FR-50 phase 2 (D327; fr50-one-way-records-v1 §3): @3's own one-way records (module docstring), an
+# optional model key popped before the base's strict parse, as heat_bookings is. The entity kinds
+# are sorted, the structure's order of its pairs (InnerStructure.one_way_records).
+ONE_WAY_RECORDS_KEY = "one_way_records"
+ONE_WAY_ENTITIES = ("channel", "face", "junction", "membrane")
+ONE_WAY_ENTRY_KEYS = {"entity", "id", "species"}
 # The model fields @3's parse sets itself; the others are the @2 base's.
 OWN_FIELDS = (
     "channels",
@@ -191,6 +240,7 @@ OWN_FIELDS = (
     "kinds",
     "heat_bookings",
     "forms_faces",
+    ONE_WAY_RECORDS_KEY,
 )
 HEAT_BOOKINGS_KEY = "heat_bookings"  # Seam D's model key (module docstring).
 Control = second.Control  # The channel field is filled; absent slots stay zero.
@@ -221,15 +271,18 @@ class SurfacePumpChannelModel:
     # class, the tableau never listed; () for every definition of today's, and then to_dict
     # writes nothing. Held by the structure (InnerStructure.heat_bookings), never by the layout.
     heat_bookings: tuple = ()
-    # The faces of logmean_electrodiffusion_forms@1 (FormsFace), in declared order: their own
+    # The faces of cells.route.logmean_electrodiffusion_forms@1 (FormsFace), in declared order: their own
     # entity set, never in `faces` or its arrays; () for every definition of today's, and then
     # to_dict writes nothing, so fingerprints are unchanged.
     forms_faces: tuple = ()
+    # FR-50 phase 2: the one_way_records entries (OneWayRecords), in declared order; () for every
+    # definition of today's, and then to_dict writes nothing, so fingerprints are unchanged.
+    one_way_records: tuple = ()
 
 
 @dataclass(frozen=True)
 class FormsFace(ExtracellularFaceSpec):
-    """A face of logmean_electrodiffusion_forms@1 (laws/routes/logmean_electrodiffusion_forms):
+    """A face of cells.route.logmean_electrodiffusion_forms@1 (laws/routes/logmean_electrodiffusion_forms):
     today's face fields, one diffusivity per species. The base families parse and check it as its
     degenerate plain face (surface_tissue_spec.admitting_faces); @3 holds it in forms_faces."""
 
@@ -293,7 +346,7 @@ class Experiment(second.Experiment):
 
 
 def projection(spec):
-    """The resolved_pump_tissue@2 part of a definition (no channel populations)."""
+    """The cells.model.resolved_pump_tissue@2 part of a definition (no channel populations)."""
     m, e = spec.model, spec.experiment
     model = second.SurfacePumpModel(
         **{
@@ -315,32 +368,54 @@ def projection(spec):
 
 
 def parse_channel(raw, ids, z, membranes):
+    """One channel population, strictly; `ids` and `z` are the model's species and their valences.
+    Its law, from the law registry, is the one authority for its ions: their species, valences and
+    permeability ratios. A law that carries an ion outside MAJOR_IONS and declares no material term
+    is refused by name."""
     _fields(raw, CHANNEL_FIELDS, "channel")
-    law = raw["kinetic_law"]
-    permeabilities, gates = law_permeabilities(), gate_counts()  # The registry's (§8.3).
-    if type(law) is not str or law not in gates or type(raw["permeant_ions"]) is not list:
-        raise ConfigError("Channel requires a resolved_pump_tissue@3 law and permeant ions")
+    law_id, laws = raw["kinetic_law"], channel_laws()  # The registry's (§8.3).
+    if type(law_id) is not str or law_id not in laws or type(raw["permeant_ions"]) is not list:
+        raise ConfigError(
+            "Channel requires a cells.model.resolved_pump_tissue@3 law and permeant ions"
+        )
+    law = laws[law_id]
+    valence = {species: own for species, own, _ in law.permeant}
     ions = []
     for ion in raw["permeant_ions"]:
         _fields(ion, set(kinetic.PermeantIon.__dataclass_fields__), "permeant ion")
         species = identifier(ion["species_id"])
         weight = _number(ion["relative_permeability"], "relative permeability")
-        if species not in ids or z[ids.index(species)] != SPECIES_VALENCE.get(species):
-            raise ConfigError("Channel ion requires its law's species and valence")
+        own = valence.get(species)
+        given = z[ids.index(species)] if species in ids else None
+        if own is None or given != own:
+            carries = f"no {species}" if own is None else f"{species} at valence {own}"
+            declares = "no such species" if given is None else f"it at valence {given}"
+            raise ConfigError(
+                f"Channel ion requires its law's species and valence: {law_id} carries {carries}, "
+                f"and the model declares {declares}"
+            )
         ions.append(kinetic.PermeantIon(species, weight))
-    if tuple((i.species_id, i.relative_permeability) for i in ions) != permeabilities[law]:
+    ratios = tuple((species, weight) for species, _, weight in law.permeant)
+    if tuple((i.species_id, i.relative_permeability) for i in ions) != ratios:
         raise ConfigError("Channel ions must exactly match the named law's permeability ratios")
+    scarce = [species for species in valence if species not in MAJOR_IONS]
+    if scarce and law.material_term is None:
+        raise ConfigError(
+            f"Channel {identifier(raw['id'])}: {law_id} carries {scarce[0]}, which is not Na, K or "
+            "Cl, and declares no material_term; the charge rule alone does not hold a scarce ion's "
+            "amounts"
+        )
     patch = identifier(raw["membrane_id"])
     if (
         patch not in membranes
         or type(raw["initial_gate"]) is not list
-        or len(raw["initial_gate"]) != gates[law]
+        or len(raw["initial_gate"]) != len(law.gates)
     ):
         raise ConfigError("Channel requires its patch and exactly its law's gate state")
     return kinetic.ChannelPopulation(
         identifier(raw["id"]),
         patch,
-        law,
+        law_id,
         _number(raw["max_permeability_m_per_s"], "channel permeability"),
         _number(raw["abundance"], "channel abundance"),
         tuple(fraction(v, "initial channel gate") for v in raw["initial_gate"]),
@@ -362,19 +437,19 @@ class BlockMode:
 
 @dataclass(frozen=True)
 class ChannelBlock:
-    """A population's open-channel blocker (FR-51, D327; open_channel_block_weighted_modes@1).
+    """A population's open-channel blocker (FR-51, D327; cells.channel_block.open_channel_block_weighted_modes@1).
 
     The blocker has valence z_B and is held at concentration_mM (mM, constant in version 1) on its
-    side. It is referenced to the patch voltage (reversal_of None) or to V - E of the named
-    permeant ion, and binds in weighted modes. The block declares no count, and the bound blocker
-    is taken from no row (trace binding)."""
+    side, and binds in weighted modes. It reads the voltage the population's declared shift gives
+    the block (FR-64): the patch voltage where none is declared, or V less its voltage_shift.block
+    (VoltageShift). The block declares no count, and the bound blocker is taken from no row (trace
+    binding)."""
 
     law: str
     blocker_id: str
     valence: int
     side: str
     concentration_mM: float
-    reversal_of: str | None
     modes: tuple[BlockMode, ...]
 
     def steepness(self):
@@ -393,20 +468,45 @@ class ChannelBlock:
 
 
 @dataclass(frozen=True)
+class VoltageShift:
+    """A population's declared voltage shift (FR-64): ((gate name, shift), ...) in its law's gate
+    order, and its block's shift or None. Each shift is one kind of the closed set
+    (laws/channels/voltage_shift.KINDS); a reader without one reads the patch voltage."""
+
+    gates: tuple = ()
+    block: object = None
+
+    def readers(self):
+        """((reader, shift), ...): the shifted gates in their law's order, then the block."""
+        return (*self.gates, *(((BLOCK_READER, self.block),) if self.block is not None else ()))
+
+    def to_dict(self):
+        out = {}
+        if self.gates:
+            out["gates"] = {gate: shift.to_dict() for gate, shift in self.gates}
+        if self.block is not None:
+            out["block"] = self.block.to_dict()
+        return out
+
+
+@dataclass(frozen=True)
 class FactoredChannelPopulation(kinetic.ChannelPopulation):
     """A channel population whose entry declares factors (B1's door, docs/CORE_SEAMS_DESIGN.md
-    §4.3), a block (FR-51), or both: the shared ChannelPopulation with its factor-source IDs, in
-    declared order, and its block. A population with neither stays a ChannelPopulation, so its
-    form and fingerprint are today's."""
+    §4.3), a block (FR-51), a voltage shift (FR-64), or several: the shared ChannelPopulation with
+    its factor-source IDs, in declared order, its block and its shift. A population with none of
+    them stays a ChannelPopulation, so its form and fingerprint are today's."""
 
     factors: tuple[str, ...] = ()
     block: ChannelBlock | None = None
+    voltage_shift: VoltageShift | None = None
 
 
-def factored(channel, factors, block=None):
-    """The population as a FactoredChannelPopulation with these factors and this block."""
+def factored(channel, factors, block=None, voltage_shift=None):
+    """The population as a FactoredChannelPopulation with these factors, block and shift."""
     values = {f.name: getattr(channel, f.name) for f in fields(kinetic.ChannelPopulation)}
-    return FactoredChannelPopulation(**values, factors=tuple(factors), block=block)
+    return FactoredChannelPopulation(
+        **values, factors=tuple(factors), block=block, voltage_shift=voltage_shift
+    )
 
 
 def channel_factors(model):
@@ -429,6 +529,124 @@ def channel_blocks(model):
     )
 
 
+def channel_shifts(model):
+    """((slot, channel ID, its VoltageShift), ...) of the model's shifted populations, in channel
+    order; () for every definition without a shift (FR-64)."""
+    return tuple(
+        (slot, c.id, c.voltage_shift)
+        for slot, c in enumerate(getattr(model, "channels", ()))
+        if getattr(c, "voltage_shift", None) is not None
+    )
+
+
+def shifted_readers(model):
+    """((channel ID, reader, kind key), ...), sorted: the model's shifted readers (FR-64), each a
+    gate name or BLOCK_READER, () for every definition without a shift
+    (InnerStructure.shifted_readers)."""
+    return tuple(
+        sorted(
+            (channel_id, reader, shift.KEY)
+            for _, channel_id, declared in channel_shifts(model)
+            for reader, shift in declared.readers()
+        )
+    )
+
+
+@dataclass(frozen=True)
+class OneWayRecords:
+    """One entry of one_way_records (FR-50 phase 2): an entity of @3's, its kind (one of
+    ONE_WAY_ENTITIES) and its ID, and the species, in declared order, whose one-way records it
+    keeps."""
+
+    entity: str
+    entity_id: str
+    species: tuple[str, ...]
+
+
+def one_way_pairs(model):
+    """((entity kind, entity ID, species ID), ...), sorted: the model's declared one-way record
+    pairs (FR-50 phase 2), () for every definition of today's (InnerStructure.one_way_records)."""
+    return tuple(
+        sorted(
+            (entry.entity, entry.entity_id, species)
+            for entry in getattr(model, ONE_WAY_RECORDS_KEY, ())
+            for species in entry.species
+        )
+    )
+
+
+def parse_one_way_records(given, model, channels, forms_faces):
+    """The model's one_way_records key (FR-50 phase 2) as OneWayRecords entries, in declared
+    order, from the base model's entities, its parsed channel populations and its forms faces. Each
+    refusal names the key and its reason (fr50-one-way-records-v1 §3, E5): a pump's cycles, a forms
+    face's movers and a charged face row have no one-way form in version 1."""
+    if type(given) is not list or not given:
+        raise ConfigError(
+            f"{ONE_WAY_RECORDS_KEY} is a non-empty list of {{entity, id, species}} entries (omit "
+            "it for none)"
+        )
+    pumps = {p.pump.id for p in model.membranes if p.pump is not None}
+    pumps |= {p.calcium_pump.id for p in model.membranes if p.calcium_pump is not None}
+    forms = {f.id for f in forms_faces}
+    entities = dict(
+        channel={c.id for c in channels},
+        face={f.id for f in model.faces},
+        junction={j.id for j in model.junctions},
+        membrane={p.id for p in model.membranes},
+    )
+    valence = dict(zip(model.species_ids, model.valence, strict=True))
+    parsed, seen = [], set()
+    for k, raw in enumerate(given):
+        name = f"{ONE_WAY_RECORDS_KEY}[{k}]"
+        _fields(raw, ONE_WAY_ENTRY_KEYS, name)
+        entity, entity_id, species = raw["entity"], raw["id"], raw["species"]
+        if not isinstance(entity, str) or not isinstance(entity_id, str) or not entity_id:
+            raise ConfigError(f"{name}: entity and id are names")
+        if entity in ("pump", "calcium_pump") or entity_id in pumps:
+            raise ConfigError(
+                f"{name}: {entity_id!r} is a pump, whose cycles have no one-way form, so "
+                "one_way records are refused on a pump (FR-50, version 1)"
+            )
+        if entity_id in forms:
+            raise ConfigError(
+                f"{name}: {entity_id!r} is a forms face ({forms_law.LAW_ID}), whose movers have no "
+                "one-way term, so one_way records are refused on it (FR-50, version 1)"
+            )
+        if entity not in ONE_WAY_ENTITIES:
+            raise ConfigError(
+                f"{name}: entity is one of {', '.join(ONE_WAY_ENTITIES)}; a declared kind's routes "
+                "keep their own one_way records, by their own key"
+            )
+        if entity_id not in entities[entity]:
+            raise ConfigError(f"{name}: {entity_id!r} names no {entity} of the model")
+        if (
+            type(species) is not list
+            or not species
+            or len(set(species)) != len(species)
+            or any(not isinstance(s, str) or s not in valence for s in species)
+        ):
+            raise ConfigError(f"{name}: species is a non-empty list of distinct species rows")
+        charged = [s for s in species if valence[s] != 0]
+        if entity == "face" and charged:
+            raise ConfigError(
+                f"{name}: face {entity_id} would record the charged species "
+                f"{', '.join(charged)}, whose face flux is implicit electromigration with no "
+                "one-way form, so one_way records are refused for a charged face row (FR-50, "
+                "version 1)"
+            )
+        for s in species:
+            if (entity, entity_id, s) in seen:
+                raise ConfigError(f"{name}: ({entity}, {entity_id}, {s}) is declared twice")
+            seen.add((entity, entity_id, s))
+        parsed.append(OneWayRecords(entity, entity_id, tuple(species)))
+    return tuple(parsed)
+
+
+def one_way_records_to_dict(entries):
+    """The one_way_records entries as their declaration (FR-50 phase 2)."""
+    return [dict(entity=e.entity, id=e.entity_id, species=list(e.species)) for e in entries]
+
+
 def _real(value, name):
     """A finite real number, an int or a float (never a bool), its sign kept."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -438,8 +656,11 @@ def _real(value, name):
 
 def parse_block(raw, channel, species_ids):
     """A population's block (FR-51, D327). Each refusal names its reason
-    (fr51-channel-block-v1 §1.2)."""
+    (fr51-channel-block-v1 §1.2). Its reference voltage is the population's declared shift
+    (FR-64: parse_voltage_shift); the old `reference` key is refused, naming its new place."""
     name = f"Channel {channel.id}: block"
+    if isinstance(raw, dict) and "reference" in raw:
+        raise ConfigError(f"{name}: {BLOCK_REFERENCE_MOVED}")
     _fields(raw, BLOCK_KEYS, name)
     if raw["law"] != block_law.LAW_ID:
         raise ConfigError(f"{name}: law must be {block_law.LAW_ID}")
@@ -465,20 +686,6 @@ def parse_block(raw, channel, species_ids):
         raise ConfigError(
             f"{name}: the blocker concentration lies in [{low:g}, {high:g}] mM, the admitted domain"
         )
-    reference = raw["reference"]
-    if reference == block_law.MEMBRANE_VOLTAGE:
-        reversal_of = None
-    elif isinstance(reference, dict) and set(reference) == {REVERSAL_OF}:
-        reversal_of = reference[REVERSAL_OF]
-        if reversal_of not in ions:
-            raise ConfigError(
-                f"{name}: the reversal reference names {reversal_of!r}, an ion the population "
-                "does not carry"
-            )
-    else:
-        raise ConfigError(
-            f"{name}: reference is {block_law.MEMBRANE_VOLTAGE!r} or {{{REVERSAL_OF!r}: ion}}"
-        )
     modes = raw["modes"]
     if type(modes) is not list or not modes:
         raise ConfigError(f"{name}: modes is a non-empty list")
@@ -493,8 +700,112 @@ def parse_block(raw, channel, species_ids):
             f"{name}: the modes' weights sum to 1 within {block_law.SUM_ULPS} ulps, since they are "
             "fractions of one population"
         )
-    return ChannelBlock(block_law.LAW_ID, blocker_id, valence, side, concentration, reversal_of,
-                        parsed)  # fmt: skip
+    return ChannelBlock(block_law.LAW_ID, blocker_id, valence, side, concentration, parsed)
+
+
+def parse_voltage_shift(raw, channel, species_ids, valences, block):
+    """A population's voltage_shift (FR-64): which of its readers (its law's gates, its block) read
+    a shifted voltage, and by which kind of the closed set (laws/channels/voltage_shift.KINDS).
+    `block` is the population's parsed block, or None. Each refusal names its reason
+    (docs/FR64_VOLTAGE_SHIFT_DESIGN.md §5); the proton row's closure is check_shift_protons'."""
+    name = f"Channel {channel.id}: {CHANNEL_SHIFT}"
+    if not isinstance(raw, dict) or not raw or set(raw) - set(SHIFT_KEYS):
+        raise ConfigError(
+            f'{name} is {{"gates": {{gate: shift}}, "block": shift}}; omit it for none'
+        )
+    law = channel_laws()[channel.kinetic_law]
+    gates = ()
+    if "gates" in raw:
+        given = raw["gates"]
+        if not law.gates:
+            raise ConfigError(f"{name}: no such reader: {law.law_id} has no gates")
+        if not isinstance(given, dict) or not given:
+            raise ConfigError(
+                f"{name}: gates is a non-empty {{gate: shift}} mapping of {law.law_id}'s gates "
+                f"({', '.join(law.gates)}); omit it for none"
+            )
+        unknown = [gate for gate in given if gate not in law.gates]
+        if unknown:
+            raise ConfigError(
+                f"{name}: no such reader: {unknown[0]!r} is not a gate of {law.law_id} "
+                f"({', '.join(law.gates)})"
+            )
+        gates = tuple(
+            (gate, _reader_shift(given[gate], f"{name}.gates.{gate}", channel, law, species_ids,
+                                 valences, on_block=False))  # fmt: skip
+            for gate in law.gates
+            if gate in given
+        )
+    shift = None
+    if "block" in raw:
+        if block is None:
+            raise ConfigError(f"{name}: no such reader: the population declares no block")
+        shift = _reader_shift(
+            raw["block"], f"{name}.block", channel, law, species_ids, valences, on_block=True
+        )
+    return VoltageShift(gates, shift)
+
+
+def _reader_shift(raw, where, channel, law, species_ids, valences, *, on_block):
+    """One reader's shift, with the rules that read the population and the model's species."""
+    shift = vshift.parse_shift(raw, where)
+    if isinstance(shift, vshift.ReversalShift):
+        carried = [i.species_id for i in channel.permeant_ions]
+        moved = [i.species_id for i in channel.permeant_ions if i.relative_permeability]
+        if shift.ion not in moved:
+            how = "carries at relative permeability 0" if shift.ion in carried else "does not carry"
+            raise ConfigError(
+                f"{where}: the reversal names {shift.ion!r}, an ion the population {how}. E is the "
+                "population's own moved ion's: an ion it does not move could be held by a "
+                "closure, and the per-stage rules, which read stored amounts, and the rates, which "
+                "read free ones, would then form different reversals"
+            )
+        if valences[species_ids.index(shift.ion)] == 0:
+            raise ConfigError(
+                f"{where}: the reversal names {shift.ion!r}, a neutral species, which has no "
+                "reversal potential"
+            )
+        if on_block and len(moved) > 1 and law.material_term is not None:
+            # The stage's term through the reversal is the named ion's own flux's.
+            raise ConfigError(
+                f"{where}: {law.law_id} carries {', '.join(moved)} and declares a material term, "
+                f"and the block reads the reversal of {shift.ion}: the material term bounds only "
+                f"{shift.ion}'s own flux through that reversal, so its other ions' have no bound "
+                "(the membrane voltage, the default, is admitted)"
+            )
+        return shift
+    if shift.proton not in species_ids:
+        raise ConfigError(
+            f"{where}: a pH shift needs the proton row, and the model declares no {shift.proton!r}"
+        )
+    if valences[species_ids.index(shift.proton)] != 1:
+        raise ConfigError(
+            f"{where}: a pH shift needs the proton row, of valence +1, which {shift.proton} is not"
+        )
+    if on_block and shift.largest_shift_V() > vshift.BLOCK_SHIFT_LIMIT_V:
+        raise ConfigError(
+            f"{where}: |shift_V_per_ph| times the window's reach from the reference is "
+            f"{shift.largest_shift_V():.6g} V, above {vshift.BLOCK_SHIFT_LIMIT_V} V: the block's "
+            "admitted domain allows a reversal of at most that, so its normal-number argument "
+            "holds only within it (fr51-channel-block-v1 §1.2)"
+        )
+    return shift
+
+
+def check_shift_protons(model):
+    """FR-64: where the stage-read closure is declared (PROTON_CLOSURE_KIND: B4, or the general
+    closure), each pH shift names its declared proton row, as cells.kind.ph_condition@1 requires."""
+    read = dict(getattr(model, "kinds", ())).get(PROTON_CLOSURE_KIND)
+    if read is None:
+        return
+    for _, channel_id, declared in channel_shifts(model):
+        for reader, shift in declared.readers():
+            if isinstance(shift, vshift.PhShift) and shift.proton != read.proton:
+                raise ConfigError(
+                    f"Channel {channel_id}: {CHANNEL_SHIFT} of {reader}: a pH shift needs the "
+                    f"proton row: {shift.proton} is not the closure's proton row "
+                    f"{read.proton or '(none: the closure declares no proton_row)'}"
+                )
 
 
 def _block_mode(raw, valence, name):
@@ -547,11 +858,6 @@ def block_to_dict(block):
             "side": block.side,
             "concentration_mM": block.concentration_mM,
         },
-        "reference": (
-            block_law.MEMBRANE_VOLTAGE
-            if block.reversal_of is None
-            else {REVERSAL_OF: block.reversal_of}
-        ),
         "modes": [
             {
                 "weight": m.weight,
@@ -565,6 +871,19 @@ def block_to_dict(block):
             for m in block.modes
         ],
     }
+
+
+def _factored(channel, given, block, shift, species_ids, valences):
+    """A population that declares factors, a block, a voltage shift or several, parsed in that
+    order: its shift reads its parsed block (FR-64)."""
+    factors = () if given is _NONE else _factor_sources(given, channel.id)
+    parsed_block = None if block is _NONE else parse_block(block, channel, species_ids)
+    parsed_shift = (
+        None
+        if shift is _NONE
+        else parse_voltage_shift(shift, channel, species_ids, valences, parsed_block)
+    )
+    return factored(channel, factors, parsed_block, parsed_shift)
 
 
 def _factor_sources(given, channel_id):
@@ -593,12 +912,15 @@ def channel_to_dict(p):
     }
     if type(p) is FactoredChannelPopulation:  # B1's door: its factors, in declared order.
         out.pop(CHANNEL_BLOCK)  # FR-51: written only where declared, so no fingerprint moves.
+        out.pop(CHANNEL_SHIFT)  # FR-64: the same.
         if p.factors:
             out[CHANNEL_FACTORS] = list(p.factors)
         else:
             out.pop(CHANNEL_FACTORS)
         if p.block is not None:
             out[CHANNEL_BLOCK] = block_to_dict(p.block)
+        if p.voltage_shift is not None:
+            out[CHANNEL_SHIFT] = p.voltage_shift.to_dict()
     return out
 
 
@@ -625,6 +947,8 @@ def to_dict(spec):
         raw["model"]["junction_heat_booking"] = m.junction_heat_booking
     if m.heat_bookings:  # Seam D: omitted at its default, so fingerprints are unchanged.
         raw["model"][HEAT_BOOKINGS_KEY] = dict(m.heat_bookings)
+    if m.one_way_records:  # FR-50 phase 2: written only where declared.
+        raw["model"][ONE_WAY_RECORDS_KEY] = one_way_records_to_dict(m.one_way_records)
     if m.species_registry is not None:  # The registry's keys, back on their entries.
         species, keys = registry.to_entries(m.species_registry)
         for entry in raw["model"]["species"]:
@@ -698,7 +1022,7 @@ def _kind_schedules(registry, declared, given, base):
     return tuple(out)
 
 
-# --- FR-30 (D262): junctions whose gate is junction_series_gates@1, development only ----------
+# --- FR-30 (D262): junctions whose gate is cells.junction.junction_series_gates@1, development only ----------
 
 SERIES_GATE_LAW_ID = series_gates.LAW_ID
 SERIES_DEVELOPMENT = (
@@ -718,7 +1042,7 @@ def series_gate_parameters(gate):
 
 
 def parse_series_gate(block):
-    """A junction_series_gates@1 gate block: {law, development: true, gates: [fast, slow]}, each
+    """A cells.junction.junction_series_gates@1 gate block: {law, development: true, gates: [fast, slow]}, each
     gate {kind, its kind's parameters by name, initial}. Returns @1's admission tuple: the
     junction's minimum and initial conductance (the products of the gates' residuals and initial
     factors), its class and its extra fields. Every gate lies on the law's own domain at 0 V."""
@@ -805,7 +1129,7 @@ def parse(data):
         or not isinstance(x, dict)
         or m.get("id") != MODEL_ID
     ):
-        raise ConfigError("Require resolved_pump_tissue@3")
+        raise ConfigError("Require cells.model.resolved_pump_tissue@3")
     if "channels" not in m or "channel_controls" not in e or "channel_capacity" not in x:
         raise ConfigError("Declare channels, channel_controls and channel_capacity")
     channels, controls = m.pop("channels"), e.pop("channel_controls")
@@ -816,12 +1140,14 @@ def parse(data):
     if booking != DEFAULT_JUNCTION_HEAT and x.get("solver") == "rk4":
         raise ConfigError("A junction-heat booking option requires an IMEX solver")
     heat_bookings = _heat_bookings(m.pop(HEAT_BOOKINGS_KEY, {}), x.get("solver"))
+    one_way = m.pop(ONE_WAY_RECORDS_KEY, _NONE)  # FR-50 phase 2: parsed with the channels below.
     if type(channels) is not list:
         raise ConfigError("channels requires an explicit list")
-    # B1's door: each entry's factors leave this copy before the strict channel parse; so does
-    # FR-51's block.
+    # B1's door: each entry's factors leave this copy before the strict channel parse; so do
+    # FR-51's block and FR-64's voltage shift.
     popped = [c.pop(CHANNEL_FACTORS, _NONE) if isinstance(c, dict) else _NONE for c in channels]
     blocks = [c.pop(CHANNEL_BLOCK, _NONE) if isinstance(c, dict) else _NONE for c in channels]
+    shifts = [c.pop(CHANNEL_SHIFT, _NONE) if isinstance(c, dict) else _NONE for c in channels]
     # The registry hook (§7.4 (f) 7): the registry's keys leave this copy's species entries and
     # model block before @2's strict species parse; None when the model declares none.
     declared = registry.parse_entries(m)
@@ -849,7 +1175,7 @@ def parse(data):
     solver = x.get("solver")
     if solver in imex.IMPLICIT_CONDUCTANCE_IDS:
         x["solver"] = imex.ARS222_ID
-    # The forms law (logmean_electrodiffusion_forms@1): @3 alone admits it on faces. The base
+    # The forms law (cells.route.logmean_electrodiffusion_forms@1): @3 alone admits it on faces. The base
     # families parse and check each forms face as its degenerate plain face, so the declared
     # face_capacity, which counts today's faces, is widened for their parse alone; the forms faces
     # then leave `faces` for their own entity set (forms_faces).
@@ -866,7 +1192,7 @@ def parse(data):
         solver not in SPARSE_FIELD_SOLVERS or forms_count
     ):
         raise ConfigError(SPARSE_FIELD_REFUSAL)
-    # FR-30 (D262): @3 alone admits junction_series_gates@1; @1's and @2's parses refuse it.
+    # FR-30 (D262): @3 alone admits cells.junction.junction_series_gates@1; @1's and @2's parses refuse it.
     with first.admitting({SERIES_GATE_LAW_ID: parse_series_gate}):
         with tissue.admitting_faces({forms_law.LAW_ID: FormsFace}):
             with first.admitting_field_solvers((SPARSE_SOLVER_ID,)):
@@ -876,7 +1202,9 @@ def parse(data):
     if forms_faces:
         plain = tuple(f for f in base.model.faces if type(f) is not FormsFace)
         if declared_faces < len(plain):
-            raise ConfigError("face_capacity must hold every face of logmean_electrodiffusion@1")
+            raise ConfigError(
+                "face_capacity must hold every face of cells.route.logmean_electrodiffusion@1"
+            )
         if solver not in FORMS_FACE_SOLVERS:
             raise ConfigError(FORMS_FACE_SOLVER_REFUSAL)
         base = replace(
@@ -888,13 +1216,9 @@ def parse(data):
     parsed = tuple(parse_channel(c, ids, z, {p.id for p in base.model.membranes}) for c in channels)
     parsed = tuple(
         c
-        if given is _NONE and block is _NONE
-        else factored(
-            c,
-            () if given is _NONE else _factor_sources(given, c.id),
-            None if block is _NONE else parse_block(block, c, ids),
-        )
-        for c, given, block in zip(parsed, popped, blocks, strict=True)
+        if given is _NONE and block is _NONE and shift is _NONE
+        else _factored(c, given, block, shift, ids, z)
+        for c, given, block, shift in zip(parsed, popped, blocks, shifts, strict=True)
     )
     if solver in imex.IMPLICIT_CONDUCTANCE_IDS and any(
         getattr(c, "block", None) is not None for c in parsed
@@ -917,6 +1241,7 @@ def parse(data):
     ]
     if len(names) != len(set(names)):
         raise ConfigError("Owner, route, pump and channel IDs must be globally unique")
+    one_way = () if one_way is _NONE else parse_one_way_records(one_way, model, parsed, forms_faces)
     schedules = first._schedules(
         controls, "channel", [c.id for c in parsed], base.experiment.end_time
     )
@@ -930,6 +1255,7 @@ def parse(data):
         junction_heat_booking=booking,
         heat_bookings=heat_bookings,
         forms_faces=forms_faces,
+        one_way_records=one_way,
         species_registry=declared,
         kinds=tuple(
             sorted(
@@ -957,6 +1283,7 @@ def parse(data):
     if solver in imex.IMPLICIT_CONDUCTANCE_IDS:
         execution = replace(execution, solver=solver)
     spec = replace(base, model=model, experiment=experiment, execution=execution)
+    check_shift_protons(spec.model)  # FR-64: the closure's proton row, once the kinds are parsed.
     from cells.models.surface_pump_v3 import check_definition, structure
 
     if forms_faces and any(
@@ -977,10 +1304,12 @@ def parse(data):
             spec.model.kinds
             or channel_factors(spec.model)
             or channel_blocks(spec.model)  # FR-51: the structure holds the blocked populations.
+            or channel_shifts(spec.model)  # FR-64: the structure holds the shifted readers.
             or any(c.kinetic_law not in LAW_CODES for c in spec.model.channels)
             or spec.model.heat_bookings  # Seam D: the structure holds the picks.
             or any(isinstance(j, kinetic.SeriesJunction) for j in spec.model.junctions)  # FR-30.
             or spec.model.forms_faces  # The forms law: their own entity set (the structure's).
+            or spec.model.one_way_records  # FR-50 phase 2: the structure holds the pairs.
         )
         check_definition(spec, structure=structure(spec.model) if declared else None)
     except (ArithmeticError, ValueError) as error:
@@ -989,7 +1318,7 @@ def parse(data):
 
 
 def control_values(spec, times):
-    """resolved_pump_tissue@2 controls with the channel availabilities filled in."""
+    """cells.model.resolved_pump_tissue@2 controls with the channel availabilities filled in."""
     base = second.control_values(projection(spec), times)
     changes = spec.experiment.changes
     clock = [c.time for c in changes]

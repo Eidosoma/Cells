@@ -1,4 +1,4 @@
-"""Operator species_regulated_availability@1: coupling out of the inventory (D155 item 1, D156).
+"""Operator cells.operator.species_regulated_availability@1: coupling out of the inventory (D155 item 1, D156).
 
 docs/INVENTORY_COUPLING_DESIGN.md (accepted 14 November 2026; rulings in §6.3, milestone-1 notes in
 §7). A species amount on @3's cell rows sets @3's availability of a declared target through the
@@ -10,7 +10,7 @@ bit for bit (ruling 12; its acceptance into scope is the lead's).
 
 Declaration (§1.6): `species`, the rows the operator reads (a read-only list: any species of the
 world, ions included, with D150's identity form, never written; ruling 1); `states`, each with its
-law hill_regulated_two_state@1, its cells, its inputs (Hill factors of species read in the same
+law cells.regulation.hill_regulated_two_state@1, its cells, its inputs (Hill factors of species read in the same
 cell, which multiply), on_rate_per_s, off_rate_per_s, initial (s0: one value for every cell of the
 state, or an object naming each of its cells once, a cell's prior condition) and crossing_level
 (null or a level in [0, 1]); `couplings`, each with a target ({operator: "inner", control, ids,
@@ -21,7 +21,7 @@ experiment's `regulatory_writes` set a (state, cell) at the start of the step le
 Laws (§1.3, §1.5):
 * instantaneous: hill_activation x^n/(K^n + x^n) or hill_inhibition K^n/(K^n + x^n) of the
   concentration c = n/V in the target's own cell, at the declared volume (processes/hill_factors,
-  the expression of local_species_reactions@1); its source must be a neutral species with no
+  the expression of cells.operator.local_species_reactions@1); its source must be a neutral species with no
   membrane, junction or channel route, a row @3's step does not move, so the factor held through
   @3's step is exact there (§1.4);
 * through a state: state_fraction s or state_complement 1 - s, with
@@ -55,12 +55,13 @@ target, state cell or junction endpoint on a slot replacement@1 replaces; dt (k_
 (ruling 5); a switch schedule that does not start at 0 or holds a value other than 0 and 1; a
 later switch change off the dt grid or outside 0 < t < end; a write off the dt grid or outside
 0 <= t < end, to an undeclared (state, cell), outside [0, 1], or twice at one time; and
-(CONFLICTS_VIEW, D150's static-tissue list) every provider of volumes and closer of masks. At run
+(CONFLICTS_VIEW, D150's static-tissue list) every provider and closer of masks, and since version
+1.1 every changer of the cell volume but water (species_common.check_volume_changers). At run
 time a non-finite or out-of-range state or factor refuses the step (domain_valid, on every step's
 end state; also rate_checks, wherever the composite evaluates readouts), as does a stale write
 count (in the event map, as replacement's stale generation does).
 
-**species_regulated_availability@2** (B1′; docs/INVENTORY_COUPLING_DESIGN.md §2.1; the lead's
+**cells.operator.species_regulated_availability@2** (B1′; docs/INVENTORY_COUPLING_DESIGN.md §2.1; the lead's
 ruling C of 19 November 2026; development, not judged) is @1 plus operator targets, rate routes
 to another operator's routable control (contract ROUTABLE_CONTROLS). @1 is unchanged, its
 programs included. Every @2 target declares its evaluation:
@@ -91,7 +92,7 @@ absolute density rho = N/A in units per µm² (the lead's ruling: a density, nev
 hill_activation or hill_inhibition with half_saturation_per_um2 and hill_coefficient. At the read
 rho = a rho_ref: a is @3's current channel_abundance in the coupling's reader view at the control
 view (contract R2: a current read at stage inner), and rho_ref is the population's reference density
-declared in membrane_entity_state@1, bound host side. Its target is an inner channel target
+declared in cells.operator.membrane_entity_state@1, bound host side. Its target is an inner channel target
 ("step_view"), and its operating range [low, high] is in units per µm², checked where the factor is
 evaluated. Units and area change only in writers' half-steps and event maps, so the held factor is
 the exact one; an in-step process that writes either is refused. Refused at parsing: a self-source
@@ -100,22 +101,23 @@ factor would count its abundance twice; D218); a count or any half-saturation ot
 half_saturation_per_um2; a source population outside the target's cell; a junction target (side
 "both" needs a population per endpoint; later, with U1); an operator target (its half-steps receive
 no view); an unknown population; a law other than a Hill law. Refused at binding: a population
-source without membrane_entity_state@1. A source no declared writer of units or area changes is
+source without cells.operator.membrane_entity_state@1. A source no declared writer of units or area changes is
 reported, not refused: "constant source: the factor cannot vary in this run" (the summary). A
 population route's law code is its Hill kind plus POPULATION_OFFSET, so @1's kernels give it
 exactly f = 1 (padding); only version 2's population kernel evaluates it, and only from a view.
 
 **@2's site source** (FR-24; docs/OPERATOR_FEATURES_FR23_24_26_DESIGN.md §3; D244; development,
 not judged): a coupling's source may be {"site_population": id, "quantity": q}, a site population
-of site_occupancy@1 read through its owner's readable quantities (the contract's R3: the composite
+of cells.operator.site_occupancy@1 read through its owner's readable quantities (the contract's R3: the composite
 passes quantities=, a function of state, and it is called only with a site route). q is
-occupied_fraction, theta = B / (B + R), through site_fraction (f = theta), site_complement
+occupied_fraction, theta = B / (B + R), or B_b / (R_s + sum_q B_q) for a member b of a shared
+site set s (FR-45; its capacity is its set's), through site_fraction (f = theta), site_complement
 (f = 1 - theta) or a Hill law with a dimensionless half_saturation; or occupied_mM or capacity_mM,
 B / V or S / V at the element's cell's declared volume (D244's Q2: a concentration, never a count),
 through a Hill law with half_saturation_mM. An empty site is an ordinary state: a Hill law of 0
 gives activation 0 and inhibition 1. Its targets are @3's channels ("step_view", read at the
 control view) and every operator target ("target_half_steps", read at the start of each of the
-target's half-steps, whose ranges are checked there), where site_occupancy@1 precedes the target
+target's half-steps, whose ranges are checked there), where cells.operator.site_occupancy@1 precedes the target
 (refused at the definition otherwise, so both halves read after the owner's first half). The
 population and the element share a cell. Its operating range is in the quantity's unit, theta's
 inside [0, 1]. A capacity source is a layout constant in version 1, reported in the summary. A
@@ -124,9 +126,35 @@ pool) is admitted, as D218 admits a species source's: its timing and range are d
 loop's verification against a reference is a consumer's item. Refused at parsing: an unknown
 quantity, a law or a half-saturation that does not match it, a junction target (side both needs a
 population per endpoint: later), and a range outside the quantity's; at binding: no
-site_occupancy@1, an unknown population, and a population outside the element's cell. Its law
+cells.operator.site_occupancy@1, an unknown population, and a population outside the element's cell. Its law
 codes are a Hill kind plus SITE_OFFSET and SITE_FRACTION or SITE_COMPLEMENT, so @1's kernels and
 the population kernel give it exactly f = 1 (padding); only the site kernel evaluates it.
+
+**Version 1.1, both versions (FR-65's coupling step; docs/TURNOVER_CHANGING_VOLUME_DESIGN.md
+§11; D375's Q1 (b), D402).** The cell volume is read current wherever a factor or a state is
+evaluated, beside water (cells.operator.ideal_osmosis_linear_compliance_water@1) declared
+first, under the same law IDs:
+* the states' half-steps read their inputs' concentrations at the view's volume (door S, stage
+  split), and so do the routed factors at their targets' half-steps, the midpoint's predictor
+  included (the contract's R2′: the composite passes the source its reader view there);
+* the control view's factors and ranges read it through R2′'s view, which carries a field only
+  where some operator changes it (C1 per field), so a population world's view carries no volume;
+* observation reads the row's view, whose volume is the declared array itself without a changer;
+* the end's validity check (factors_valid) keeps the declared volume, a reference read: a factor
+  lies in [0, 1] at every finite positive volume, so its outcome is the same at both.
+Without a changer of the cell volume the coupling receives no view anywhere, and every kernel
+reads the declared volume with today's equations (C1). Refused at the definition: a changer of the
+cell volume other than water (replacement@2 by name, the shared rule), and a site source in mM
+beside any changer, since it reads the declared volume (D244's Q2; check_site_volume); the coupling
+declared before water is refused by the composite's order rule (C2). The masks stay fixed, so it
+stays refused beside closers, insertion and the lumens. Beside FR-50 phase 2 (D327): @3's own
+one-way records beside the coupling and a changer of the cell volume are refused by name until a
+world qualifies the three together (check_one_way_records).
+
+**Scope, both versions (D337, D338, D351).** A state's off_rate_per_s is one declared closing rate,
+the same at every dose. Reusing one closing rate across doses is provisional, as an indication and
+with no change of law: two labs' SK2 recordings contradict one fixed closing rate in opposite
+directions. A rise and a washout measured on the same low-dose patch would settle it.
 """
 
 from contextlib import contextmanager
@@ -143,12 +171,12 @@ from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one pre
 from cells.numerics.species_sums import entity_sum
 from cells.operators import membrane_state
 from cells.operators import species_common as common
-from cells.operators.contract import Operator, Read
+from cells.operators.contract import Operator, Read, carried
 from cells.registry import species_registry
 
-LAW_ID = "species_regulated_availability@1"
+LAW_ID = "cells.operator.species_regulated_availability@1"
 STEP_ID = "exact_two_state_half_steps@1"
-STATE_LAW = "hill_regulated_two_state@1"
+STATE_LAW = "cells.regulation.hill_regulated_two_state@1"
 # Admitted targets: @3's junction and channel-population availabilities (the channel after
 # milestone 1's probe P1). The leak (membrane) and pump availabilities are later targets.
 TARGET_CONTROLS = ("junction", "channel")
@@ -160,10 +188,10 @@ STATE_FACTOR_LAWS = {"state_fraction": STATE_FRACTION, "state_complement": STATE
 # offset, which @1's kernels treat as padding (f = 1).
 POPULATION_OFFSET = 4
 POPULATION_LAWS = {name: kind + POPULATION_OFFSET for name, kind in SPECIES_LAWS.items()}
-# Version 2's site source (FR-24): a site population of site_occupancy@1, read through its owner's
+# Version 2's site source (FR-24): a site population of cells.operator.site_occupancy@1, read through its owner's
 # readable quantities (R3). Its law codes, which @1's kernels and the population kernel treat as
 # padding (f = 1): a Hill kind plus SITE_OFFSET, and the fraction's own two laws.
-SITE_LAW = "site_occupancy@1"
+SITE_LAW = "cells.operator.site_occupancy@1"
 SITE_OFFSET = 6
 SITE_HILL_LAWS = {name: kind + SITE_OFFSET for name, kind in SPECIES_LAWS.items()}
 SITE_FRACTION, SITE_COMPLEMENT = 9, 10
@@ -214,26 +242,42 @@ LAYOUT_FIELDS = (
     "coupling_channel_routes",  # [channel capacity, width] int64 route per element (-1 pads)
 )
 TARGET_TABLES = {"junction": "coupling_junction_routes", "channel": "coupling_channel_routes"}
+# Version 1.1 (FR-65's coupling step, docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §11): the cell volume
+# is read current at the split (its states' half-steps, and its routed factors at its targets'
+# half-steps, which follow it) and at the control view (R2′), and as declared by the end's validity
+# check (factors_valid), whose outcome is the same at every positive volume (C3). It reads no
+# outside volume. The masks stay on its fixed list as D150's static-tissue scope: it reads none.
+VOLUME_READS = (Read("current", "split"), Read("current", "inner"), Read("reference", "end"))
+MASKS = ("active", "outside_active", "membrane_active")
 
 # Version 2 (the module docstring): the routable controls it routes to, each with its element
 # table ([elements, width] int64 route per element, -1 pads), and every route's operating range
 # ([route] low and high; -inf and inf on an inner target's route).
-LAW_ID_V2 = "species_regulated_availability@2"
+LAW_ID_V2 = "cells.operator.species_regulated_availability@2"
 EVALUATIONS = MappingProxyType({"inner": "step_view", "operator": "target_half_steps"})
 OPERATOR_TABLES = MappingProxyType(
     {
-        ("scheduled_species_turnover@1", "turnover_rate"): "coupling_turnover_rate_routes",
-        ("local_species_reactions@1", "reaction_multiplier"): "coupling_reaction_multiplier_routes",
+        (
+            "cells.operator.scheduled_species_turnover@1",
+            "turnover_rate",
+        ): "coupling_turnover_rate_routes",
+        (
+            "cells.operator.local_species_reactions@1",
+            "reaction_multiplier",
+        ): "coupling_reaction_multiplier_routes",
         # FR-7's unit producer (F3), a recorded exception naming the operators owner.
-        ("population_unit_turnover@1", "unit_assembly_rate"): "coupling_unit_assembly_rate_routes",
+        (
+            "cells.operator.population_unit_turnover@1",
+            "unit_assembly_rate",
+        ): "coupling_unit_assembly_rate_routes",
         # Gene regulation's option A (G4, D235): a chain's initiation rate constant, a recorded
         # exception naming the operators owner.
-        ("templated_polymerisation@1", "polymerisation_initiation_rate"): (
+        ("cells.operator.templated_polymerisation@1", "polymerisation_initiation_rate"): (
             "coupling_polymerisation_initiation_rate_routes"
         ),
         # FR-38's routed durable fraction p (the sheet's §9.4, source 3), the same recorded
         # exception, under the lead's leave (23 November 2026).
-        ("templated_polymerisation@1", "polymerisation_release_fraction"): (
+        ("cells.operator.templated_polymerisation@1", "polymerisation_release_fraction"): (
             "coupling_polymerisation_release_fraction_routes"
         ),
     }
@@ -743,9 +787,9 @@ def _parse_couplings(raw, base, listed, states, *, version=1):
             if valence[origin] != 0:
                 raise ConfigError(
                     f"{LAW_ID}: coupling {name} reads the charged species {origin!r} "
-                    "instantaneously; "
-                    "@3's step moves it, so a factor held through the step would lag (first order) "
-                    "and could close a loop @3's bound does not see: read it through a state (§1.4)"
+                    "instantaneously; an instantaneous source must be a neutral row (valence 0), "
+                    "whether or not the row has a route or is moved by the step: read it through "
+                    "a state (§1.4)"
                 )
             common.check_impermeant(m, origin, LAW_ID)
             k = _positive(entry["half_saturation_mM"], f"coupling {name}'s half_saturation_mM")
@@ -1004,7 +1048,7 @@ def _writes_at(entries, time):
 
 def reference_densities(spec):
     """Version 2: {population: its reference density (units/m^2)} from the definition's
-    membrane_entity_state@1 declaration (FR-7's Q5 (a)); refused without one."""
+    cells.operator.membrane_entity_state@1 declaration (FR-7's Q5 (a)); refused without one."""
     for op, block, _ in composite_spec.entries(spec):
         if op.LAW_ID == MEMBRANE_STATE:
             return {p.channel_id: p.reference_density_per_m2 for p in block.populations}
@@ -1019,7 +1063,7 @@ def _population_layout(spec, declaration, routes):
     so @1's kernels give it f = 1), and its arrays: the route map ([route], -1 elsewhere), and
     per population route its source's channel slot, reference density and half-saturation (per
     µm²). Refused here, where the binding first reads it: a population source without
-    membrane_entity_state@1."""
+    cells.operator.membrane_entity_state@1."""
     index = -np.ones(len(routes), dtype=np.int64)
     population = [
         i
@@ -1047,7 +1091,7 @@ def _population_layout(spec, declaration, routes):
 
 
 def site_entities(spec):
-    """Version 2: the site populations of the definition's site_occupancy@1, each (id, cell) in
+    """Version 2: the site populations of the definition's cells.operator.site_occupancy@1, each (id, cell) in
     its axis' order, from the owner's host-side declaration of its entities (R3); None without
     the owner."""
     for op, other, _ in composite_spec.entries(spec):
@@ -1074,7 +1118,7 @@ def _site_layout(spec, declaration, routes):
     own laws, so @1's kernels and the population kernel give it f = 1), and its arrays: the route
     map ([route], -1 elsewhere), and per site route its population's index on the owner's axis,
     its quantity's code and its half-saturation (1 for the fraction's own laws). Refused here,
-    where the binding first reads it: a site source without site_occupancy@1, an unknown
+    where the binding first reads it: a site source without cells.operator.site_occupancy@1, an unknown
     population, and a population outside the route's cell."""
     index = -np.ones(len(routes), dtype=np.int64)
     site = [
@@ -1314,12 +1358,15 @@ def bind(spec, declaration, schedule):
 # ------------------------------------------------------------------ the laws
 
 
-def route_factors(state, p, *, xp):
-    """[route] F = b + (1 - b) f, exactly 1 for a switched-off coupling (module docstring)."""
+def route_factors(state, p, *, xp, volume=None):
+    """[route] F = b + (1 - b) f, exactly 1 for a switched-off coupling (module docstring). A
+    species source's concentration is n/V at `volume` [cell], the current volume a reader view
+    carries (version 1.1), else at the declared volume (C1's fallback: today's equations)."""
     law = p.coupling_route_law
     rows, cells = p.coupling_route_row, p.coupling_route_cell
     amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
-    log_x = xp.log(amount) - xp.log(p.volume[cells])
+    v = p.volume if volume is None else volume
+    log_x = xp.log(amount) - xp.log(v[cells])
     hill = hill_factors.factor(
         log_x, p.coupling_route_half_saturation_mM, p.coupling_route_coefficient, law, xp=xp
     )
@@ -1344,12 +1391,14 @@ def element_product(values, table, *, xp):
     return total
 
 
-def state_inputs(state, p, *, xp):
-    """[slot] u, the product of each state's input factors at the current amounts."""
+def state_inputs(state, p, *, xp, volume=None):
+    """[slot] u, the product of each state's input factors at the current amounts, each input's
+    concentration at `volume` [cell] where given (version 1.1), else at the declared volume."""
     rows = p.regulatory_input_row
     cells = p.regulatory_slot_cell[:, None]
     amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
-    log_x = xp.log(amount) - xp.log(p.volume[p.regulatory_slot_cell])[:, None]
+    v = p.volume if volume is None else volume
+    log_x = xp.log(amount) - xp.log(v[p.regulatory_slot_cell])[:, None]
     log_f = hill_factors.log_factor(
         log_x,
         p.regulatory_input_half_saturation_mM,
@@ -1360,11 +1409,12 @@ def state_inputs(state, p, *, xp):
     return xp.exp(entity_sum(log_f, axis=1, xp=xp))
 
 
-def state_half_step(state, h, p, *, xp):
-    """(state after h of every regulatory state, valid); u frozen over h (module docstring)."""
+def state_half_step(state, h, p, *, xp, volume=None):
+    """(state after h of every regulatory state, valid); u frozen over h (module docstring), its
+    inputs' concentrations at `volume` where given (version 1.1)."""
     if p.regulatory_slot_cell.shape[0] == 0:  # Static: no state.
         return state, None
-    u = state_inputs(state, p, xp=xp)
+    u = state_inputs(state, p, xp=xp, volume=volume)
     k_on, k_off = p.regulatory_on_rate, p.regulatory_off_rate
     lam = k_on * u + k_off
     x = lam * h
@@ -1424,10 +1474,11 @@ def used_routes(tables, count, *, xp):
     return used
 
 
-def range_valid(state, p, used, *, xp, density=None, site=None):
+def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
     """Version 2: every enabled route of `used` inside its declared operating range at `state`,
-    where its factor is evaluated: a species route's concentration (mM, in its cell at the
-    declared volume), a state route's fraction, a population route's density (units per µm²;
+    where its factor is evaluated: a species route's concentration (mM, in its cell at `volume`,
+    the current volume where given, version 1.1, else the declared one), a state route's
+    fraction, a population route's density (units per µm²;
     `density` [population route], given at the control view, its one point of evaluation, and
     elsewhere None, which leaves those routes out), or a site route's source (`site` [route],
     site_route_sources; None leaves those routes out). A switched-off coupling's routes are
@@ -1435,7 +1486,7 @@ def range_valid(state, p, used, *, xp, density=None, site=None):
     law = p.coupling_route_law
     rows, cells = p.coupling_route_row, p.coupling_route_cell
     amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
-    source = amount / p.volume[cells]
+    source = amount / (p.volume if volume is None else volume)[cells]
     if p.regulatory_slot_cell.shape[0] > 0:  # Static: states declared.
         s = state.regulatory_state[p.coupling_route_slot]
         source = xp.where(law >= STATE_FRACTION, s, source)
@@ -1653,7 +1704,7 @@ def check_replaced_operator_elements(spec, declaration):
     """Version 2: refuse an operator target's element on a slot replacement@1 replaces (its source
     is read in that cell, which a newcomer would take over), unless its source is a species of
     that cell or a site population (FR-26's part C′, D244): replacement@1 swaps the cell's species
-    and site_occupant_replacement@1 resets its populations, so the factor reads the newcomer's
+    and cells.operator.site_occupant_replacement@1 resets its populations, so the factor reads the newcomer's
     state. A state source there stays refused (part C, a newcomer's regulatory state, is not
     built)."""
     _, events = common.replacement_of(spec)
@@ -1679,7 +1730,7 @@ def check_replaced_operator_elements(spec, declaration):
 
 
 def check_population_sources(spec, declaration):
-    """Version 2: a population source needs membrane_entity_state@1 (reference_densities), and
+    """Version 2: a population source needs cells.operator.membrane_entity_state@1 (reference_densities), and
     no in-step process may write population units or membrane area: its factor is held through
     @3's step, which is exact only while both change in half-steps and event maps."""
     readers = [c for c in declaration.couplings if type(c) is PopulationCoupling]
@@ -1694,6 +1745,53 @@ def check_population_sources(spec, declaration):
                 f"step, but {op.LAW_ID}'s in-step process writes {written[0]}: the held factor "
                 "would lag it (first order)"
             )
+
+
+def volume_changer(spec):
+    """The definition's first changer of the cell volume (water, or a provider or writer of the
+    volume), or None."""
+    for op, _, _ in composite_spec.entries(spec):
+        if "volume" in op.VIEW_FIELDS or "volume_increment_pL" in op.ENTITY_WRITES:
+            return op
+    return None
+
+
+def check_one_way_records(spec, law):
+    """FR-65's coupling step beside FR-50 phase 2 (D327, a combination two changes create): @3's
+    own one-way records (one_way_records) beside the coupling and a changer of the cell volume are
+    refused by name until a world qualifies the three together. Each pair alone was admitted by
+    one change: the coupling beside the records at a fixed volume, and the records beside water."""
+    if not getattr(spec.model, "one_way_records", ()):
+        return
+    changer = volume_changer(spec)
+    if changer is not None:
+        raise ConfigError(
+            f"{law}: @3's own one_way records (one_way_records) beside the coupling and "
+            f"{changer.LAW_ID}, a changer of the cell volume, are refused until a world qualifies "
+            "the three together (FR-65's coupling step beside FR-50 phase 2, D327)"
+        )
+
+
+def check_site_volume(spec, declaration):
+    """Version 2 (FR-65's coupling step, the lead's ruling 2): a site source in mM, occupied_mM or
+    capacity_mM, reads B / V or S / V at the declared volume (D244's Q2, the user's answer), so it
+    is refused by name beside a changer of the cell volume: water, or any other provider or writer
+    of it. Site occupancy reads the volume as declared and is refused there itself; this refusal
+    keeps the site read refused should that change."""
+    sited = [
+        c
+        for c in declaration.couplings
+        if type(c) is SiteCoupling and c.quantity != "occupied_fraction"
+    ]
+    if not sited:
+        return
+    changer = volume_changer(spec)
+    if changer is not None:
+        raise ConfigError(
+            f"{LAW_ID_V2}: coupling {sited[0].id} reads a site population's "
+            f"{sited[0].quantity} at the declared volume (D244's Q2), so it is refused beside "
+            f"{changer.LAW_ID}, which changes the cell volume"
+        )
 
 
 def unit_writers(spec):
@@ -1735,7 +1833,12 @@ class SpeciesRegulatedAvailability(Operator):
     CONTROL_FIELDS = ("coupling_switch", "regulatory_write_count", "regulatory_write_value")
     EXPERIMENT_KEYS = (CONTROLS_KEY, WRITES_KEY)
     CONTROL_FACTORS = TARGET_CONTROLS
-    CONFLICTS_VIEW = common.CONFLICTS_VIEW
+    # Version 1.1: its own declarations (VOLUME_READS; the shared species_common.CONFLICTS_VIEW
+    # stays for exchange and the unit producer). Where no operator changes the volume it receives
+    # no view and reads the declared one (C1), so every world admitted before keeps its program.
+    CONFLICTS_VIEW = MASKS
+    VIEW_READS = ("volume",)
+    SCOPED_READS = MappingProxyType({"volume": VOLUME_READS})
     READOUT_COLUMNS = ("coupling_factor",)
 
     # ------------------------------------------------------------ definition
@@ -1780,6 +1883,10 @@ class SpeciesRegulatedAvailability(Operator):
     def check_definition(self, spec, declaration, schedule, model):
         common.check_species_cap(spec, LAW_ID)
         check_identities(spec, declaration)
+        # Version 1.1: water is the one changer of the volume it reads (it reads no outside node),
+        # and not beside @3's own one-way records (D327, beside FR-50 phase 2).
+        common.check_volume_changers(spec, LAW_ID, ())
+        check_one_way_records(spec, LAW_ID)
         check_unmoved_sources(declaration, species_registry.moved_in_step(spec))
         check_replaced_slots(spec, declaration)
         check_rate_limit(spec, declaration)
@@ -1874,21 +1981,27 @@ class SpeciesRegulatedAvailability(Operator):
     def statically_idle(self, p):
         return p.regulatory_slot_cell.shape[0] == 0 and p.coupling_route_law.shape[0] == 0
 
-    def control_factors(self, state, p, *, xp):
+    def control_factors(self, state, p, *, xp, view=None):
+        """Its factors at the control view; a species source's concentration at the current volume
+        where its view carries it (R2′), else at the declared one (static)."""
         factors, values = {}, None
         for name in self.CONTROL_FACTORS:
             table = getattr(p, TARGET_TABLES[name])
             if table.shape[1] == 0:  # Static: no route on this control.
                 continue
-            values = route_factors(state, p, xp=xp) if values is None else values
+            if values is None:
+                values = route_factors(state, p, xp=xp, volume=carried(view, "volume", state))
             factors[name] = element_product(values, table, xp=xp)
         return factors
 
-    def event(self, state, control, p, *, xp):
+    def event(self, state, control, p, *, xp, view=None):
+        """The event map (view=: a door S reader's view, which the event map does not read)."""
         return event_map(state, control, p, xp=xp)
 
-    def half_step(self, state, h, control, p, *, xp):
-        return state_half_step(state, h, p, xp=xp)
+    def half_step(self, state, h, control, p, *, xp, view=None):
+        """Its states' half-steps; their inputs at the current volume where the composite passes its
+        reader view (a changer of the volume is composed: C1), else at the declared one."""
+        return state_half_step(state, h, p, xp=xp, volume=None if view is None else view.volume)
 
     def control_valid(self, control, p, *, xp):
         switch = control.coupling_switch
@@ -1908,9 +2021,13 @@ class SpeciesRegulatedAvailability(Operator):
     # ------------------------------------------------------------ observations
 
     def observe(self, row, state, control, p, view, model, spec):
+        """Its state and each route's factor at the row's state, at the row's view's volume (the
+        declared array itself where nothing changes the volume)."""
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         if p.coupling_route_law.shape[0]:
-            columns["coupling_factor"] = np.asarray(route_factors(state, p, xp=np))
+            columns["coupling_factor"] = np.asarray(
+                route_factors(state, p, xp=np, volume=view.volume)
+            )
         else:
             columns["coupling_factor"] = np.zeros(0)
         return columns
@@ -1929,7 +2046,7 @@ def _named_v2():
 
 
 class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
-    """species_regulated_availability@2: @1 plus operator targets (the module docstring; B1′,
+    """cells.operator.species_regulated_availability@2: @1 plus operator targets (the module docstring; B1′,
     docs/INVENTORY_COUPLING_DESIGN.md §2.1) and the population source (FR-7's part (b)). It
     shares @1's laws, states, events and inner targets; its layout adds the operator targets'
     element tables, every route's operating range and the population routes' arrays. A
@@ -1945,10 +2062,14 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
     STATE_AXES = STATE_AXES_V2
     FACTOR_RECORD = "coupling_applied_factor"
     RATE_ROUTES = tuple(OPERATOR_TABLES)
-    # R2 (step 0 of FR-7's part (b)): the populations' abundance read at the control view.
-    VIEW_READS = ("channel_abundance",)
-    SCOPED_READS = MappingProxyType({"channel_abundance": Read("current", "inner")})
-    # R3 (FR-24): a site source reads site_occupancy@1's readable quantities.
+    # R2 (step 0 of FR-7's part (b)): the populations' abundance read at the control view; and
+    # version 1.1's volume reads, as @1's (VOLUME_READS). R2′ passes each control-view field only
+    # where some operator changes it, so a population world's view carries no volume.
+    VIEW_READS = ("channel_abundance", "volume")
+    SCOPED_READS = MappingProxyType(
+        {"channel_abundance": Read("current", "inner"), "volume": VOLUME_READS}
+    )
+    # R3 (FR-24): a site source reads cells.operator.site_occupancy@1's readable quantities.
     QUANTITY_READS = MappingProxyType({SITE_LAW: tuple(SITE_READS.values())})
     # Its run view (the contract; an operator registered after the run view declares it).
     VIEW_LAYERS = (
@@ -2049,6 +2170,11 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
         with _named_v2():
             common.check_species_cap(spec, LAW_ID_V2)
             common.check_identities(spec, LAW_ID_V2, declaration.species)
+            # Version 1.1: water is the one changer of the volume it reads (no outside node), and a
+            # site source in mM, read at the declared volume, is refused beside any changer.
+            common.check_volume_changers(spec, LAW_ID_V2, ())
+            check_one_way_records(spec, LAW_ID_V2)
+            check_site_volume(spec, declaration)
             check_unmoved_sources(declaration, species_registry.moved_in_step(spec))
             check_replaced_slots(spec, declaration)
             check_replaced_operator_elements(spec, declaration)
@@ -2123,7 +2249,7 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
         """[route] every route's factor at `state`, a population route's from `view` (its reader
         view, R2), called only with a population route, and a site route's from `quantities` (its
         owner's, R3), called only with a site route (static)."""
-        values = route_factors(state, p, xp=xp)
+        values = route_factors(state, p, xp=xp, volume=carried(view, "volume", state))
         if has_population(p):
             density = population_densities(_required(view)(state), p, xp=xp)
             values = with_population_factors(values, state, p, density, xp=xp)
@@ -2142,7 +2268,7 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
         """@1's factors, with each population route's from `view` and each site route's from
         `quantities` (static: without either, @1's call)."""
         if not (has_population(p) or has_site(p)):
-            return super().control_factors(state, p, xp=xp)
+            return super().control_factors(state, p, xp=xp, view=view)
         values = self._values(state, p, view, quantities, xp=xp)
         return {
             name: element_product(values, getattr(p, TARGET_TABLES[name]), xp=xp)
@@ -2162,7 +2288,8 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
         if has_population(p):  # Static.
             density = population_densities(_required(view)(state), p, xp=xp)
         site = self._site_sources(state, p, quantities, xp=xp)
-        return range_valid(state, p, used, xp=xp, density=density, site=site)
+        volume = carried(view, "volume", state)  # R2′: the current volume, where carried.
+        return range_valid(state, p, used, xp=xp, density=density, site=site, volume=volume)
 
     def factor_record(self, state, p, target, field, *, xp, view=None, quantities=None):
         """(each route's factor at `state`, the routes evaluated there): the step_view routes at
@@ -2173,7 +2300,7 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
             values = self._values(state, p, view, quantities, xp=xp)
         else:
             tables = [getattr(p, OPERATOR_TABLES[(target, field)])]
-            values = route_factors(state, p, xp=xp)
+            values = route_factors(state, p, xp=xp, volume=carried(view, "volume", state))
             site = self._site_sources(state, p, quantities, xp=xp)
             if site is not None:
                 values = with_site_factors(values, state, p, site, xp=xp)
@@ -2214,20 +2341,22 @@ class SpeciesRegulatedAvailabilityV2(SpeciesRegulatedAvailability):
             if type(c.target) is OperatorTarget and c.source_kind == "species"
         )
 
-    def rate_factors(self, state, p, target, field, *, xp, quantities=None):
+    def rate_factors(self, state, p, target, field, *, xp, quantities=None, view=None):
         """(the product of the routes on each element of the target's control, every enabled
         route's source in its range) from the state the target's half-step receives, a site
-        route's from `quantities` (R3); None without a route on that control (static, by its
-        table's shape)."""
+        route's from `quantities` (R3), and a species route's concentration at the current volume
+        where its reader view carries it (R2′); None without a route on that control (static, by
+        its table's shape)."""
         table = getattr(p, OPERATOR_TABLES[(target, field)])
         if table.shape[1] == 0:
             return None
-        values = route_factors(state, p, xp=xp)
+        volume = carried(view, "volume", state)
+        values = route_factors(state, p, xp=xp, volume=volume)
         site = self._site_sources(state, p, quantities, xp=xp)
         if site is not None:
             values = with_site_factors(values, state, p, site, xp=xp)
         used = used_routes((table,), values.shape[0], xp=xp)
-        valid = range_valid(state, p, used, xp=xp, site=site)
+        valid = range_valid(state, p, used, xp=xp, site=site, volume=volume)
         return element_product(values, table, xp=xp), valid
 
     def observe(self, row, state, control, p, view, model, spec, quantities=None):

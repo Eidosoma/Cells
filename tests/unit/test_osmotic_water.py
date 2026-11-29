@@ -12,7 +12,7 @@ import pytest
 from cells.assembly.engine import device_for
 from cells.numerics import osmotic_water as model
 from validation.tissue import water_volume_reference as reference
-from validation.tissue.test_water_volume_reference import case
+from validation.tissue.water_volume_reference import case
 
 BACKEND = os.environ.get("CELLS_COMPONENT_BACKEND", "cpu")
 EVIDENCE = os.environ.get("CELLS_COMPONENT_EVIDENCE")
@@ -184,3 +184,38 @@ def test_compiled_stage_and_independent_world_axes():
         for combined, single in zip(mapped, scalar, strict=True):
             np.testing.assert_allclose(combined[i], single, rtol=3e-13, atol=3e-12)
     evidence("compiled", dict(status="passed", backend=BACKEND, worlds=2))
+
+
+def test_one_home_for_water_s_flux_law(monkeypatch):
+    """FR-39 Phase B (the user's choice of one home, 28 November 2026): the water operator's edge
+    flow and heat, and the permeating lumen's, are hydraulic_flow and hydraulic_heat at each
+    family's own scale. On one shared input, the operator's conductance, availability 1 and drive,
+    the two families' flows and heats are equal bit for bit (the lumen's area x L_p taken as the
+    conductance, its 1/k_BT as 1e-3); planted: a perturbed home moves both families together, which
+    a copied kernel would not. Host only."""
+    from cells.models.assembly_lineages_v2 import permeating_lumen
+
+    v, a, control, p = prepared(variant("branched"))
+    edges = model.edge_exchange(v, a, control, p)
+    drive = edges.water_potential_Pa[p.sender] - edges.water_potential_Pa[p.receiver]
+    flow = model.hydraulic_flow(p.conductance_pL_per_Pa_s, control, drive)
+    assert np.array_equal(edges.edge_flow_pL_s, np.where(p.edge_active, flow, 0.0))
+    assert np.array_equal(edges.edge_dissipation_pJ_s,
+                          model.hydraulic_heat(1e-3, edges.edge_flow_pL_s, drive))  # fmt: skip
+    assert np.all(control[p.edge_active] == 1.0)
+
+    def both():
+        e = model.edge_exchange(v, a, control, p)
+        lumen = permeating_lumen.flow(p.conductance_pL_per_Pa_s, drive, 1.0)
+        return e.edge_flow_pL_s, lumen, e.edge_dissipation_pJ_s, permeating_lumen.heat(
+            lumen, drive, 1e3)
+
+    op_flow, lumen_flow, op_heat, lumen_heat = both()
+    on = np.asarray(p.edge_active)
+    assert np.array_equal(op_flow[on], lumen_flow[on])
+    assert np.array_equal(op_heat[on], lumen_heat[on])
+    home = model.hydraulic_flow
+    monkeypatch.setattr(model, "hydraulic_flow", lambda c, av, d: home(c, av, d) * (1 + 2**-40))
+    moved_op, moved_lumen, _, _ = both()
+    assert not np.array_equal(moved_op[on], op_flow[on])
+    assert np.array_equal(moved_op[on], moved_lumen[on])

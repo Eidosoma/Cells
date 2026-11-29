@@ -144,9 +144,9 @@ def test_a_lumen_potential_sets_the_equilibrium_ratio_and_keeps_detailed_balance
     d = definition(lumen_shell(lumen=0.7 + delta, n_out=40, n_in=40), molecules=64, trace=False)
     d["execution"] = {"backend": "cpu", "precision": "float64", "mode": "single_lineage",
                       "stream": {"seed": 1, "environment": 0, "lineage": 0, "branch": 0},
-                      "representation": {"id": "cells.rate_equations@1",
+                      "representation": {"id": "cells.assembly_representation.rate_equations@1",
                                          "envelope": {"min_count": 1.0, "provenance": "test"},
-                                         "integrator": {"id": "rosenbrock_rodas4_dense@1",
+                                         "integrator": {"id": "cells.solver.rosenbrock_rodas4_dense@1",
                                                         "rtol": 1e-10, "atol_count": 1e-6,
                                                         "step_limit": 100000}}}  # fmt: skip
     problem = rate_equations.Problem(parse_spec(d))
@@ -369,3 +369,131 @@ def test_a_reviewers_sealed_shell_carrier_is_refused_and_its_sealed_control_admi
                                           r"\['A', 'C', 'D'\]"):
         spec_of(sealed_shell())
     spec_of(sealed_shell(y_binding=False))
+
+
+# ------------------------------------------- FR-60: a potential change in a shell population
+# Rows K1 and K2 of docs/STATE_ENERGY_WORK_DESIGN.md §7 (D430): FR-47's shell at small counts, two
+# slots, twelve tracers in the pool; S@pool raised by 0.4 and S@lumen by 1.1 at 0.5 s and both
+# restored at 2.0 s, with entries going on; a replacement washes the pool at 1.25 s while they are
+# raised. Seeds 500,001 (K1) and 500,002 (K2), fixed before any run.
+K_SETS = [{"S@pool": 0.4, "S@lumen": 1.1}, {}]
+
+
+def k_spec(seed=500_001, wash=True, diagnostic=False):
+    from validation.assembly_lineages_v2 import fr47_worlds
+
+    w = fr47_worlds.shell_world({"solution": 0.0}, 12, 6)
+    w["population"]["slots"] = 2
+    w["population"]["founders"] = [{"S@lumen": 1, "B@membrane": 6},
+                                   {"S@lumen": 0, "B@membrane": 6}]  # fmt: skip
+    schedules = [{"index": 0, "kind": "potential_change", "times_s": [0.5, 2.0],
+                  "external_kT": [dict(s) for s in K_SETS]}]  # fmt: skip
+    if wash:
+        schedules.append({"index": 1, "kind": "replacement", "times_s": [1.25], "pool": [8]})
+    d = {"schema_version": 1, "model": {"id": "cells.model.assembly_lineages@2", "world": w},
+         "experiment": {"time_horizon_s": 3.0, "event_limit": 10**6, "row_every_events": 5,
+                        "observation_times_s": [1.0, 2.0], "trace": True, "uniforms": True,
+                        "schedules": schedules, "diagnostic": diagnostic},
+         "execution": {"backend": "cpu", "precision": "float64", "mode": "population",
+                       "stream": {"seed": seed, "environment": 0, "lineage": 0, "branch": 0},
+                       "molecule_capacity": 64, "chunk_events": 16}}  # fmt: skip
+    return parse_spec(d)
+
+
+def _work_of(counts, before, after, places):
+    """Σ_p n_p (u'_p − u_p) over a vector's places, one fsum, as the record forms it."""
+    return math.fsum([int(counts[places.index(p)]) * (after.get(p, 0.0) - before.get(p, 0.0))
+                      for p in sorted(set(before) | set(after), key=places.index)]) + 0.0
+
+
+def test_a_potential_change_in_a_shell_population_books_its_work_by_slot(tmp_path, monkeypatch):
+    """K1: W at the held counts, the pool's and each slot's, the change row's own counts; F after
+    less F before; the wash while raised books F with the u in force, so the books close; the
+    rows' set in force; the bundle, with relations' events and payer. Planted: the wash booked at
+    u = 0, which the ledger refuses."""
+    from cells.models.assembly_lineages_v2 import population
+    from cells.records import relations as rel
+
+    spec = k_spec(diagnostic=True)
+    run = runner.run(spec).check()
+    places = [p.name for p in spec.model.world.places]
+    kinds = run.rows["row_kind"]
+    changes = np.flatnonzero(kinds == population.POTENTIAL)
+    assert len(changes) == 2 and run.population["replacements"][0]["time_s"] == 1.25
+    before = {}
+    for record, row in zip(run.potential["changes"], changes, strict=True):
+        after = dict(record["after_kT"])
+        pool = run.rows["pool_count"][row]
+        slots = run.rows["slot_count"][row]
+        assert record["pool_work_kT"] == _work_of(pool, before, after, places)
+        for k, w in record["work_by_slot_kT"].items():
+            assert w == _work_of(slots[int(k)], before, after, places)
+        total = pool + slots.sum(axis=0)
+        assert record["work_kT"] == _work_of(total, before, after, places)
+        assert abs(record["pool_work_kT"] + sum(record["work_by_slot_kT"].values())
+                   - record["work_kT"]) <= 1e-12  # by slot, the same sum  # fmt: skip
+        assert abs(record["free_energy_after_kT"] - record["free_energy_before_kT"]
+                   - record["work_kT"]) <= 1e-12  # fmt: skip
+        u = run.rows["external_potential_kT"][row]
+        assert [u[places.index(p)] for p in after] == list(after.values())
+        before = after
+    assert np.max(np.abs(run.rows["schedule_work_kT"][:, 0][-1:]
+                         - sum(r["work_kT"] for r in run.potential["changes"]))) == 0.0
+    records.write_run(tmp_path / "k1", run)  # with its diagnostic record
+    assert (tmp_path / "k1" / "diagnostic.json").exists()
+    _, tables = rel.read(tmp_path / "k1")  # validated, its weights' records included
+    events = {e.id: e for e in tables["events"]}
+    assert events["event:potential_change/0"].source == "source:potential_change/0"
+    assert events["event:potential_change/1"].kind == "potential_change"
+    replace = population._replace
+
+    def at_zero(spec_, state, ctx, world_f, time, schedule, n_events):  # Planted: u = 0's F
+        return replace(spec_, state, ctx, ctx.segments.world_f(0), time, schedule, n_events)
+
+    monkeypatch.setattr(population, "_replace", at_zero)
+    assert not runner.run(spec).closure["holds"]  # caught by the ledger
+
+
+def test_a_cut_around_each_potential_change_resumes_bitwise(tmp_path, monkeypatch):
+    """K2 (FR-20's cut body): a cut at the last event before each change and at the first after
+    it, written, read back and resumed, is the uninterrupted run after the cut, its changes'
+    records included; the set in force is derived from the applied stops. Planted: the change
+    redone after a cut past it, skipped before it, and the set reset to 0 between the two."""
+    from cells.models.assembly_lineages_v2 import checkpoints, population
+    from tests.unit.test_assembly_lineages_v2_checkpoints import differences
+
+    spec = k_spec(seed=500_002, wash=False)
+    a = runner.run(spec).check()
+    events = [r["event"] for r in a.potential["changes"]]
+    assert events[0] < events[1]  # events between the two changes
+
+    def resumed(k):
+        b1 = runner.run(spec, stop=k).check()
+        path = checkpoints.write(tmp_path / f"cut{k}-{len(list(tmp_path.iterdir()))}",
+                                 b1.checkpoint())  # fmt: skip
+        return b1, runner.run(spec, start=checkpoints.read(path)).check()
+
+    for n in events:
+        for k in (n, n + 1):  # the last event before the change, the first after it
+            b1, b2 = resumed(k)
+            assert differences(a, b1, b2, k) == []
+            done = [r for r in a.potential["changes"] if r["event"] >= k and (
+                r["event"] > k or r["time_s"] > float(b1.final["time"]))]  # fmt: skip
+            assert b2.potential["changes"] == done
+    real = checkpoints.admit
+    for k, shift in ((events[0] + 1, -1), (events[0], 1)):  # redone; skipped
+
+        def shifted(spec_, checkpoint, shift=shift):
+            record, lane, host = real(spec_, checkpoint)
+            doc = dict(host["doc"], applied_stops=host["doc"]["applied_stops"] + shift)
+            return record, lane, dict(host, doc=doc)
+
+        monkeypatch.setattr(checkpoints, "admit", shifted)
+        b1 = runner.run(spec, stop=k).check()
+        assert differences(a, b1, runner.run(spec, start=b1.checkpoint()), k) != []
+        monkeypatch.undo()
+    monkeypatch.setattr(population, "_changes_applied", lambda ctx, plan: 0)  # Planted: reset
+    k = events[0] + 1  # between the two changes
+    b1 = runner.run(spec, stop=k).check()
+    b2 = runner.run(spec, start=b1.checkpoint())
+    assert differences(a, b1, b2, k) != []

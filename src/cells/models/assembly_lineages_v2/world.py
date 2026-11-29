@@ -11,12 +11,16 @@ that carries meaning is a list, so the canonical JSON that names a world fixes i
                 "membrane": {"species": ["A", "B"]},
                 "lumen": {"volume_L": V, "species": ["S"]}},
      "steps": [{"id", "reactants", "products", "phase" | "locus", "law", "forward_rate_per_s"}],
-     "free_energy": [{"law": "cells.ideal_mixing@1"}, {"law": "cells.regular_mixing@1", ...}],
-     "rate_factor": {"law": "cells.transition_state_factor@1", ...},        optional
+     "free_energy": [{"law": "cells.free_energy.ideal_mixing@1"}, {"law": "cells.free_energy.regular_mixing@1", ...}],
+     "rate_factor": {"law": "cells.rate_factor.transition_state_factor@1", ...},        optional
      "founder": {"A@membrane": 10, ...},                      every finite place, explicitly
      "world_role": "probe",                                    optional (§0.2b rule 8)
      "sites": [{"site": "R", "complex": "XR"}, ...],           optional (FR-21; §0.2f; FR-46's face)
-     "hazard": {"law": "cells.pore_nucleation@1", ...}}        optional (FR-31; pore_nucleation.py)
+     "hazard": {"law": "cells.assembly_hazard.pore_nucleation@1", ...},
+                                       optional (FR-31; pore_nucleation.py)
+     "mechanics": [{"law": "cells.assembly_mechanics.permeating_lumen@1", ...},
+                   {"law": "cells.assembly_mechanics.area_elasticity@1", ...}]}
+                                       optional (FR-39 Phase B; lumen_volume permeating only)
 
 **Species** take D152's species form (SHARED_INVENTORY_REACTIONS_DESIGN §2.1): `moieties` (positive
 integer counts, or null: the species is its own moiety), the identity (`catalogue`, `evidence`,
@@ -50,7 +54,7 @@ phase has that phase. Held places take part only as pool places.
 **Sites** (FR-21; §0.2f, the lead's rulings of 20 November 2026, D244 and D246). A pair declares a
 membrane species as a binding site and another as its complex, the site with one bound molecule.
 In a world with a geometry, rule 3 admits one interfacial step for a declared pair, exactly
-X@pool + site@membrane -> complex@membrane under cells.stochastic_mass_action@1 with count_on_m
+X@pool + site@membrane -> complex@membrane under cells.reaction.stochastic_mass_action@1 with count_on_m
 (spec._geometry_refusals); an undeclared pair stays refused. On a bilayer both take area.
 
 **A pair's face** (FR-46; D323): `"face": "outer"` (the default, never written) or `"inner"`. An
@@ -90,9 +94,11 @@ WORLD_KEYS = {
     "population",
     "sites",
     "hazard",
+    "mechanics",
 }
 WORLD_REQUIRED = WORLD_KEYS - {
     "rate_factor", "world_role", "geometry", "division", "population", "sites", "hazard",
+    "mechanics",
 }  # fmt: skip
 ROLES = ("probe",)  # §0.2b rule 8: a world declared to be probed (rate tables), never a lineage.
 AVOGADRO = 6.02214076e23  # mol⁻¹, exact (SI 2019).
@@ -177,9 +183,12 @@ class World:
     # declared pair binds from the pool, as FR-21's do).
     inner_sites: tuple | None = None
     hazard: tuple | None = None  # FR-31: a vesicle hazard, (law ID, parsed data), or None.
-    # OL6 S7: cells.size_threshold_division@1's declaration (size_division.py), or None. It is
+    # OL6 S7: cells.operator.size_threshold_division@1's declaration (size_division.py), or None. It is
     # declared in the world's division block, by law, and kept apart from `division` (shear's).
     size_division: dict | None = None
+    # FR-39 Phase B: the vesicle's mechanics, ((law ID, parsed data), ...) in declared order, or
+    # None (permeating_lumen.py, area_elasticity.py; under lumen_volume permeating only).
+    mechanics: tuple | None = None
 
     @property
     def place_names(self):
@@ -300,10 +309,11 @@ def _species_list(raw, phase, known):
     return names
 
 
-def parse_phases(raw, species, *, osmotic=False):
+def parse_phases(raw, species, *, osmotic=False, permeating=False):
     """(places, volumes): the places in place order, the dilute phases' volumes. Under
-    `lumen_volume: osmotic` (OL2) the lumen's volume is a function of the counts, so its block
-    declares none and it has no entry in the volumes."""
+    `lumen_volume: osmotic` (OL2) the lumen's volume is a function of the counts, and under
+    `lumen_volume: permeating` (FR-39 Phase B) a coordinate of the deterministic representation, so
+    its block declares none and it has no entry in the volumes."""
     if not isinstance(raw, dict) or MEMBRANE not in raw or set(raw) - set(PHASES):
         raise ConfigError(
             "world: phases is an object with the membrane (required) and the pool and the lumen "
@@ -320,12 +330,18 @@ def parse_phases(raw, species, *, osmotic=False):
             names = _species_list(block["species"], phase, known)
             places += [Place(n, phase) for n in names]
             continue
-        if phase == LUMEN and osmotic:
-            if "volume_L" in block:
+        if phase == LUMEN and (osmotic or permeating):
+            if "volume_L" in block and osmotic:
                 raise ConfigError(
                     "world: phases: lumen: under lumen_volume osmotic the lumen's volume follows "
                     "from its counts and the membrane's area, so it declares no volume_L "
                     "(§0.2b rule 2)"
+                )
+            if "volume_L" in block:
+                raise ConfigError(
+                    "world: phases: lumen: under lumen_volume permeating the lumen's volume is a "
+                    "coordinate, its founder's from the permeating lumen's founder_reduced_volume, "
+                    "so it declares no volume_L (FR-39 Phase B)"
                 )
             require_fields(block, {"species"}, "world: phases: lumen")
             names = _species_list(block["species"], phase, known)
@@ -384,7 +400,7 @@ def phases_to_dict(world):
             continue
         if phase == MEMBRANE:
             out[phase] = {"species": [p.species for p in mine]}
-        elif phase == LUMEN and world.volume(phase) is None:  # OL2's osmotic lumen
+        elif phase == LUMEN and world.volume(phase) is None:  # osmotic (OL2) or permeating
             out[phase] = {"species": [p.species for p in mine]}
         elif phase == LUMEN:
             out[phase] = {"volume_L": world.volume(phase), "species": [p.species for p in mine]}
@@ -558,7 +574,23 @@ def sites_to_dict(sites, inner=None):
             for site, complex_ in sites]  # fmt: skip
 
 
-def parse_founder(raw, places):
+FOUNDER_MAXIMUM = 2**31 - 1  # a founder's count, at most (an exact world's is capacity-bound)
+REAL_FOUNDER_MAXIMUM = 2**53  # FR-39 Phase B: under lumen_volume permeating, a (d)-only world
+
+
+def founder_maximum(conventions):
+    """The largest count a founder may declare: 2³¹ − 1, and 2⁵³ under `lumen_volume: permeating`
+    (FR-39 Phase B), whose worlds run only in the deterministic representation, where every count
+    is a float64. A float64 has a 53-bit significand, so every integer of magnitude at most 2⁵³ is
+    one exactly: the representation holds each declared count without rounding. A vesicle of
+    10 µm holds about 4·10⁹ lipids and, at 0.2 M, 5·10¹¹ lumen molecules (the sheet's reference
+    world R1). Every other world keeps 2³¹ − 1, so nothing else newly parses."""
+    if conventions.lumen_volume == conventions_rules.PERMEATING:
+        return REAL_FOUNDER_MAXIMUM
+    return FOUNDER_MAXIMUM
+
+
+def parse_founder(raw, places, *, maximum=FOUNDER_MAXIMUM):
     if not isinstance(raw, dict):
         raise ConfigError("world: founder is an object {place: count} of every finite place")
     finite = [p.name for p in places if not p.held]
@@ -572,7 +604,7 @@ def parse_founder(raw, places):
     return tuple(
         0
         if p.held
-        else bounded_integer(raw[p.name], f"world: founder {p.name}", minimum=0, maximum=2**31 - 1)
+        else bounded_integer(raw[p.name], f"world: founder {p.name}", minimum=0, maximum=maximum)
         for p in places
     )
 

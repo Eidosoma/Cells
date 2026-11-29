@@ -23,7 +23,7 @@ A full tracer-free wash leaves the retained lumen mean L and sets the exterior c
 - [CellsProofs.Chemistry.ShellWashRecovery.withdrawal_mean](../CellsProofs/Chemistry/ShellWashRecovery.lean#L95)
 - [CellsProofs.Chemistry.ShellWashRecovery.removed_after_recovery](../CellsProofs/Chemistry/ShellWashRecovery.lean#L110)
 
-Direct proof subject `cells.prescribed_shell@1`, `cells.shell_permeation@1`, `cells.pool_replacement@1`, `cells.pool_withdrawal@1`
+Direct proof subject `cells.assembly_geometry.prescribed_shell@1`, `cells.reaction.shell_permeation@1`, `cells.operator.pool_replacement@1`, `cells.operator.pool_withdrawal@1`
 
 Proof sources [Registered FR-47 rates, finite bath and wash actions](https://github.com/Eidosoma/Cells/blob/231aae399bd9f8d5db35bc31fe95207ec664ab7b/validation/assembly_lineages_v2/fr47_spec/SPEC.md#L37-L79) · [Mathlib ODE uniqueness on a closed time interval, imported and specialized to shell exchange](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/ODE/Gronwall.lean#L351-L364) · [Mathlib derivative of a finite sum, imported to close the mean equation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Add.lean#L184-L186) · [Cells constant-source interval solution, reused with source k_out times surviving total](../CellsProofs/Chemistry/SpeciesTurnover.lean#L73) · [Cells conditional mean of the sampler, reused at each possible exterior count](../CellsProofs/Chemistry/PoolWithdrawal.lean#L107)
 
@@ -31,7 +31,7 @@ Uses [Shell entry and exit depend on conductance and the gate’s own forms](pre
 
 ## Numerical comparison
 
-**Checked.** On cf5ddcff replacement removed five exterior tracers and left seven in the lumen. The eight-state host rate matrix gave exterior means of 1.3607043414 at 0.75 s and 2.8910229384 at 2 s. The native half-withdrawal averaged 1.4455114692 removed. All agreed within 10⁻¹² molecules. On the separate deterministic development build 43763a36, all six compartment reads and both removed amounts met a 0.00024-molecule tolerance on an invented 240-tracer shell.
+**Checked.** On cf5ddcff replacement removed five exterior tracers and left seven in the lumen. The eight-state host rate matrix gave exterior means of 1.3607043414 at 0.75 s and 2.8910229384 at 2 s. The native half-withdrawal averaged 1.4455114692 removed. All agreed within 10⁻¹² molecules. On the separate deterministic development build 43763a36, all six compartment reads and both removed amounts met a 0.00024-molecule tolerance on an invented 240-tracer shell. FR-47 subsequently passed its registered qualification. [D373](https://github.com/Eidosoma/Cells/blob/9b6191bdf0800d70dcae81107378401ab3c8b474/docs/DECISIONS.md#L12337-L12362)
 
 **Engine** `cells.assembly_lineages@2`, `cells.prescribed_shell@1`, `cells.shell_permeation@1`
 

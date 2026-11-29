@@ -1,8 +1,8 @@
-"""cells.shared_pool@1, the first cells.population_structure@1: K vesicle slots on one shared pool,
+"""cells.population.shared_pool@1, the first cells.population_structure@1: K vesicle slots on one shared pool,
 one world-level SSA (OL2 milestone 3; docs/ORIGIN_OF_LIFE_OL2_OL3_CHECK.md §1.8; the design note's
 §0.2c rules 13–15 and §0.2d items 5, 6 and 10).
 
-**The world** declares `population = {structure: cells.shared_pool@1, slots: K, founders: [{place:
+**The world** declares `population = {structure: cells.population.shared_pool@1, slots: K, founders: [{place:
 count} of every finite membrane and lumen place, ...]}`, with a geometry (so a vesicle never
 empties: §0.2c rule 5's floor). Its `founder` holds the pool, with every vesicle place 0. Founder i
 takes slot i and key i:0 (cells.relations' §1.3); the other slots start empty.
@@ -53,8 +53,10 @@ from cells.models.assembly_lineages_v2 import (
     kernel,
     pore_clock,
     pore_device,
+    potential_change,
     streams,
 )
+from cells.models.assembly_lineages_v2 import world as world_rules
 from cells.models.assembly_lineages_v2.interfaces import PopulationStructure
 from cells.modules import Citation
 from cells.registry import laws as law_registry
@@ -90,7 +92,8 @@ def parse_data(raw, world):
         counts = [0] * len(world.places)
         for name in vesicle:
             counts[world.place_index(name)] = bounded_integer(
-                entry[name], f"world: population founder {i} {name}", minimum=0
+                entry[name], f"world: population founder {i} {name}", minimum=0,
+                maximum=world_rules.founder_maximum(world.conventions),  # FR-39 Phase B
             )
         out.append(tuple(counts))
     declared = [{name: int(entry[name]) for name in vesicle} for entry in founders]
@@ -125,7 +128,7 @@ TEST = "tests/unit/test_assembly_lineages_v2_population.py::test_one_slot_has_th
 
 LAW = law_registry.BUILTIN.register(
     PopulationStructure(
-        "cells.shared_pool@1",
+        "cells.population.shared_pool@1",
         host=MODEL_ID,
         provenance="cited",
         source=Citation(
@@ -318,6 +321,9 @@ START, PERIODIC, END, OBSERVED, SHEAR, LYSIS, TRANSFER, REPLACEMENT = range(8)
 # (records.py), so every other population's run.json is unchanged.
 WITHDRAWAL = len(ROW_KINDS)
 WITHDRAWAL_KIND = "withdrawal"
+# FR-60: a potential change's row, its legend entry written only when a world declares one (after
+# the withdrawal's 8 and the pore's 9).
+POTENTIAL = 10
 
 
 class _State:
@@ -331,12 +337,13 @@ class _State:
         return _State(self.pool, self.slots, self.alive, self.keys, self.supplied)
 
 
-def _energy(spec, layout):
-    """F of a world state: F(pool) + sum over living slots of [F(pool + slot) - F(pool) + C]."""
+def _energy(spec, layout, external=None):
+    """F of a world state: F(pool) + sum over living slots of [F(pool + slot) - F(pool) + C]; with
+    FR-60's set in force (`external`, [P]), the segment's F."""
     from cells.models.assembly_lineages_v2 import geometry, ledger, model
 
     world = spec.model.world
-    tables = model.tables(spec)
+    tables = model.tables(spec, external)
     closure = geometry.closure_kT(world)
 
     def full(c):
@@ -352,7 +359,8 @@ def _energy(spec, layout):
     return world_f
 
 
-# E_TRANSFER holds the pool work of every transfer and replacement (their schedule columns' sum).
+# E_TRANSFER holds the work of every schedule but shear: each transfer's, replacement's and
+# withdrawal's pool work, and each potential change's (FR-60); with E_SHEAR, the columns' sum.
 E_HEAT, E_HEAT_MAG, E_WORK, E_WORK_MAG, E_SHEAR, E_MAG, E_TRANSFER, E_SINK = range(8)
 EXTRA = 8  # the host's bookings, then one schedule-work column per declared schedule
 
@@ -388,6 +396,7 @@ class _Context:
         # FR-35: each withdrawal schedule's washes applied (its draw counter w) and the world's
         # withdrawals before a resumed run: both derived from the applied stops, never stored.
         self.washes, self.withdrawals_before = {}, 0
+        self.segments = None  # FR-60: the potential change's state (_Segments), when declared
         self.life_of = {}  # slot -> index into lives
         self.attempts_before = self.transfers_before = 0  # a resumed run's numbering (rung P)
         self.replacements_before = 0
@@ -547,12 +556,23 @@ def run(spec, *, start=None, stop=None):
         ctx.restore(host, float(lane.time))
         applied = int(host["doc"]["applied_stops"])
         _count_washes(spec, ctx, plan[:applied])  # FR-35: w is the applied stops', one number
+        changes_applied = _changes_applied(ctx, plan[:applied])  # FR-60: the set in force
         plan = plan[applied:]  # the stops the checkpoint's run applied are its own
         origin = {"start": record, "f": float(host["arrays"]["f_origin"]),
                   "events": int(lane.events), "counter": int(lane.counter),
                   "splits": int(host["doc"]["splits"]), "extra": ctx.extra.copy(),
                   "sums": np.asarray([lane.heat, lane.heat_magnitude, lane.work,
                                       lane.work_magnitude], dtype=np.float64)}  # fmt: skip
+    schedule = potential_change.schedule_of(spec)
+    if schedule is not None:  # FR-60: the segment in force, its arrays and F, and every set's check
+        ctx.segments = _Segments(spec, schedule, changes_applied if admitted else 0, layout)
+        layout, world_f = ctx.segments.layout(ctx.segments.applied), ctx.segments.world_f(
+            ctx.segments.applied)
+        ctx.segments.reports = [
+            {"set_kT": dict(the_set), "world": balance.world_report(
+                spec, external=potential_change.external(world, P, the_set))}
+            for the_set in dict.fromkeys(schedule.sets) if the_set
+        ]  # fmt: skip
     start_state = state.copy()
     ctx.world_report = world_report
     ctx.schedule_draws = list(schedule_draws)
@@ -688,6 +708,11 @@ def run(spec, *, start=None, stop=None):
                 break
             nxt = _next_stop(plan, pending, horizon)
             layouts = layouts._replace(horizon=np.asarray([nxt]))
+            if ctx.segments is not None and ctx.segments.layout(ctx.segments.applied) is not layout:
+                # FR-60: the new segment's arrays and F; the rates are recomputed from them below
+                layout = ctx.segments.layout(ctx.segments.applied)
+                world_f = ctx.segments.world_f(ctx.segments.applied)
+                layouts = stack(layout._replace(horizon=np.float64(nxt), event_limit=limit))
             going = kernel.RUNNING if stop_time < horizon else status  # a stop at t_end holds
             host = host._replace(time=np.float64(stop_time), status=np.int32(going))
         else:
@@ -885,6 +910,10 @@ def _shear_stop(spec, layout, state, ctx, world_f, vesicle_f, time, stop_events,
         if ctx.by_index[event[1]].kind == "withdrawal":
             _withdraw(spec, layout, state, ctx, world_f, time, ctx.by_index[event[1]], n_events)
             continue
+        if ctx.by_index[event[1]].kind == "potential_change":  # FR-60
+            _potential(spec, state, ctx, time, ctx.by_index[event[1]], n_events)
+            continue
+        _applies(ctx.by_index[event[1]], "shear")  # the table's: no other kind is a shear
         k = event[2]
         for s in [int(x) for x in np.flatnonzero(state.alive)]:
             parent = int(state.keys[s])
@@ -937,6 +966,72 @@ def _shear_stop(spec, layout, state, ctx, world_f, vesicle_f, time, stop_events,
                     _lyse(world, layout, state, ctx, world_f, slot, time, n_events, at_birth=True)
         ctx.scheduled_after.append((time, event[1], state.copy(), living))
     return False
+
+
+def _potential(spec, state, ctx, time, schedule, n_events):
+    """FR-60: a potential change on the host (potential_change.py). Every count is kept; W at the
+    held counts, every molecule at its place (the pool's and each living slot's), is the schedule's
+    work; the run's loop then takes the segment's arrays and recomputes the rates."""
+    world, segments = spec.model.world, ctx.segments
+    places, n = len(world.places), segments.applied
+    before, after = potential_change.in_force(schedule, n), schedule.sets[n]
+    alive = np.flatnonzero(state.alive)
+    held = state.pool + state.slots[alive].sum(axis=0)
+    w, _ = potential_change.work(world, held[:places], before, after)
+    f_before, f_after = segments.world_f(n)(state), segments.world_f(n + 1)(state)
+    ctx.extra[E_TRANSFER] += w
+    ctx.extra[EXTRA + ctx.columns.index(schedule.index)] += w
+    ctx.extra[E_MAG] += abs(w)
+    record = potential_change.record(world, schedule, n, time, n_events, held, before, after,
+                                     f_before, f_after)  # fmt: skip
+    record |= {
+        "id": f"event:potential_change/{n}",
+        "pool_work_kT": potential_change.work(world, state.pool[:places], before, after)[0],
+        "work_by_slot_kT": {int(k): potential_change.work(world, state.slots[k][:places], before,
+                                                          after)[0] for k in alive},
+    }  # fmt: skip
+    segments.changes.append(record)
+    segments.applied = n + 1
+    ctx.stops.append((n_events, POTENTIAL, time, state.copy(), ctx.extra.copy()))
+
+
+class _Segments:
+    """FR-60: a population's potential change: its schedule, the changes applied (the segment in
+    force, derived at a restart from the applied stops), each segment's layout and F, and the
+    changes' records."""
+
+    def __init__(self, spec, schedule, applied, layout):
+        self.spec, self.schedule, self.applied = spec, schedule, applied
+        self.first = applied  # the run's first segment: 0, or a restart's derived one
+        self.base = layout  # the definition's layout: its base key and limits
+        self.changes, self._layouts, self._f = [], {}, {}
+
+    def external(self, segment):
+        world, capacity = self.spec.model.world, self.spec.execution.place_capacity
+        return potential_change.external(world, capacity,
+                                         potential_change.in_force(self.schedule, segment))
+
+    def layout(self, segment):
+        from cells.models.assembly_lineages_v2 import model
+
+        if segment not in self._layouts:
+            self._layouts[segment] = model.layout(self.spec, self.external(segment))
+        return self._layouts[segment]
+
+    def world_f(self, segment):
+        if segment not in self._f:
+            self._f[segment] = _energy(self.spec, self.layout(segment), self.external(segment))
+        return self._f[segment]
+
+
+def _applies(schedule, kind):
+    """A stop of `schedule` is applied here as `kind` only: any other kind is refused by name, never
+    taken for it (division.SCHEDULE_KINDS, FR-60's design §4)."""
+    if schedule.kind != kind:
+        raise ConfigError(
+            f"schedule {schedule.index}'s kind {schedule.kind!r} reached the {kind} stop: a fault "
+            "of the table of schedule kinds (division.SCHEDULE_KINDS)"
+        )
 
 
 def _release(world, layout, state, s):
@@ -1018,6 +1113,14 @@ def _refuse_shared_replacements(spec, plan):
                 f"A {alone[0]} shares the time {time} s with another stop (a Poisson shear); "
                 "relations have no order between same-time events"
             )
+
+
+def _changes_applied(ctx, applied_plan):
+    """FR-60: the potential changes among a resumed run's applied stops, so the segment in force is
+    derived from the definition and the applied stops, as a withdrawal's counter is, never
+    stored (checkpoints.py)."""
+    return sum(ctx.by_index[event[1]].kind == potential_change.KIND
+               for _, stop_events in applied_plan for event in stop_events)  # fmt: skip
 
 
 def _count_washes(spec, ctx, applied_plan):
@@ -1146,9 +1249,11 @@ def _assemble(spec, structure, layout, m, verdict, start, state, ctx, events, dr
     # In event order, then time order: an observation at or after a stop with no event between
     # sees the stop's state; at one time, a stop before an observation (as the single lineage).
     order = {START: 0, PERIODIC: 1, SHEAR: 2, LYSIS: 2, TRANSFER: 2, REPLACEMENT: 2, WITHDRAWAL: 2,
-             pore_clock.PORE_ROW: 2, OBSERVED: 3, END: 4}  # fmt: skip
+             pore_clock.PORE_ROW: 2, POTENTIAL: 2, OBSERVED: 3, END: 4}  # fmt: skip
     marks.sort(key=lambda x: (x[0], x[2], order[x[1]], x[3]))
     replay, e = start.copy(), 0
+    segment = ctx.segments.first if ctx.segments is not None else 0  # FR-60: the set in force
+    segment_of = []
     extra = origin["extra"].copy() if resumed else np.zeros_like(ctx.extra)
     sums = origin["sums"] if resumed else np.zeros(4)  # the device's sums before any event
     rows = []
@@ -1166,16 +1271,24 @@ def _assemble(spec, structure, layout, m, verdict, start, state, ctx, events, dr
                 vesicle = replay.slots[g - 1] if g > 0 else np.zeros_like(replay.pool)
                 after_events.append((vesicle[:places].copy(), replay.pool[:places].copy()))
             e += 1
-        if kind in (SHEAR, LYSIS, TRANSFER, REPLACEMENT, WITHDRAWAL, pore_clock.PORE_ROW):
+        if kind in (SHEAR, LYSIS, TRANSFER, REPLACEMENT, WITHDRAWAL, pore_clock.PORE_ROW,
+                    POTENTIAL):  # fmt: skip
             replay, extra = ctx.stops[at][3].copy(), ctx.stops[at][4]
+        if kind == POTENTIAL:  # FR-60: this row and every later one take the new segment
+            segment += 1
         device = values[n - 1, 1:] if n > 0 else sums
         rows.append((kind, n + k0, t, replay.copy(), device, extra.copy()))
+        segment_of.append(segment)
     if not (np.array_equal(replay.pool, final.pool) and np.array_equal(replay.slots, final.slots)
             and np.array_equal(replay.supplied, final.supplied)):  # fmt: skip
         raise AssertionError(
             "The rows rebuilt from the events differ from the world's state: a fault"
         )
-    f = np.asarray([world_f(r[3]) for r in rows])
+    if ctx.segments is None:
+        f = np.asarray([world_f(r[3]) for r in rows])
+    else:  # FR-60: each row's F with the set in force there
+        f = np.asarray([ctx.segments.world_f(k)(r[3]) for r, k in zip(rows, segment_of,
+                                                                       strict=True)])  # fmt: skip
     device = np.stack([r[4] for r in rows])
     extra = np.stack([r[5] for r in rows])
     columns = extra[:, EXTRA : EXTRA + len(ctx.columns)]
@@ -1236,6 +1349,16 @@ def _assemble(spec, structure, layout, m, verdict, start, state, ctx, events, dr
                        "discarded_free_energy_kT": extra[:, E_SINK]}  # fmt: skip
     if ctx.holds:  # FR-31
         row_arrays["tension_hold_work_kT"] = holds
+    potential = None
+    if ctx.segments is not None:  # FR-60: the set in force at each row, and the changes' report
+        segments = ctx.segments
+        sets = [dict(potential_change.in_force(segments.schedule, k)) for k in segment_of]
+        row_arrays["external_potential_kT"] = np.asarray(
+            [[u.get(p.name, 0.0) for p in world.places] for u in sets], dtype=np.float64
+        )
+        potential = {"schedule": segments.schedule.index,
+                     "payer": potential_change.payer(segments.schedule),
+                     "changes": segments.changes, "check": segments.reports}  # fmt: skip
     closure = {"checked": True, "holds": closes,
                "max_abs_residual_kT": float(np.max(np.abs(residual))),
                "tolerance_rtol": ledger.RTOL, "refused": refused,
@@ -1277,7 +1400,7 @@ def _assemble(spec, structure, layout, m, verdict, start, state, ctx, events, dr
         "fissions": fissions,
         "schedule_draws": schedule_draws,
         "transfers": ctx.transfers,
-        "reads": "one world-level SSA (cells.shared_pool@1); each lysis frees its slot, and the "
+        "reads": "one world-level SSA (cells.population.shared_pool@1); each lysis frees its slot, and the "
         "world goes on; every daughter lives",
     }
     if any(s.kind == "replacement" for s in spec.experiment.schedules):  # FR-20, when declared
@@ -1330,7 +1453,7 @@ def _assemble(spec, structure, layout, m, verdict, start, state, ctx, events, dr
         timings=timings, division=None, diagnostic=record, population=report,
         osmotic=single._osmotic_report(world, row_arrays["pool_count"], None)
         if world.conventions.lumen_volume == "osmotic" else None,
-        start=origin["start"], resume=resume, pores=pores,
+        start=origin["start"], resume=resume, pores=pores, potential=potential,
     )  # fmt: skip
 
 

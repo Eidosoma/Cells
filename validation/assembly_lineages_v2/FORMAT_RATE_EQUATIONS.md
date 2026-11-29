@@ -1,4 +1,4 @@
-# The deterministic representation's records (`cells.rate_equations@1`)
+# The deterministic representation's records (`cells.assembly_representation.rate_equations@1`)
 
 OL6 (D304); the design is docs/OL6_DETERMINISTIC_REPRESENTATION_DESIGN.md (tag
 `ol6-design-note-2026-11-22`). A definition chooses this representation with
@@ -11,29 +11,29 @@ OL6 (D304); the design is docs/OL6_DETERMINISTIC_REPRESENTATION_DESIGN.md (tag
   "backend": "cpu", "precision": "float64", "mode": "single_lineage",
   "stream": {"seed": 1, "environment": 0, "lineage": 0, "branch": 0},
   "representation": {
-    "id": "cells.rate_equations@1",
+    "id": "cells.assembly_representation.rate_equations@1",
     "envelope": {"min_count": 1000, "provenance": "..."},
-    "integrator": {"id": "rosenbrock_rodas4_dense@1", "rtol": 1e-8, "atol_count": 1e-3,
+    "integrator": {"id": "cells.solver.rosenbrock_rodas4_dense@1", "rtol": 1e-8, "atol_count": 1e-3,
                    "step_limit": 1000000}
   }
 }
 ```
 
 - `molecule_capacity`, `chunk_events` and `unroll` do not apply, and are refused.
-- `mode` is `single_lineage` or `population` (a world with a `cells.shared_pool@1` block of at most
+- `mode` is `single_lineage` or `population` (a world with a `cells.population.shared_pool@1` block of at most
   64 slots), as the world's population block says.
 - The experiment block is the exact run's. `event_limit` and `row_every_events` are stated as not
   applicable in the record; `trace`, `uniforms` and `diagnostic` are refused when true.
 - Slices S1 to S3 run OL1's laws, the bilayer geometry, the osmotic lumen, lysis, the shared
-  pool, shear fission, serial transfer, the pore law's clock (`cells.pore_nucleation@1`) and held
-  tensions (`cells.tension_hold@1`).
-- **FR-47 (D323)** runs FR-21's prescribed shell (`cells.prescribed_shell@1`, its
-  `cells.shell_permeation@1` and its `cells.gate_factor@1`), with FR-48's lumen potential, and in a
+  pool, shear fission, serial transfer, the pore law's clock (`cells.assembly_hazard.pore_nucleation@1`) and held
+  tensions (`cells.operator.tension_hold@1`).
+- **FR-47 (D323)** runs FR-21's prescribed shell (`cells.assembly_geometry.prescribed_shell@1`, its
+  `cells.reaction.shell_permeation@1` and its `cells.rate_factor.gate_factor@1`), with FR-48's lumen potential, and in a
   shell's world FR-20's replacement and FR-35's withdrawal (its mean) and E2. Refused by name in
   version 1, each until a qualification covers it: a replacement, a withdrawal or the gate factor
   outside a shell's world, site binding in a shell's world, a gate driven by anything but its own
   forms (bound states included) and FR-46's inner face.
-- **Their status:** admitted, development-only until fr47-shell-exchange's verdict (the registered
+- **Their status:** qualified: FR-47's independent check passed at its registered tag (D373) (the registered
   protocol, tag `fr47-shell-exchange-registered-2026-11-24`). A run whose world uses one of them
   records it in `representation.qualification`.
 - **E2, true zeros at first-order places** (a shell's world). A finite dilute place that every step
@@ -65,17 +65,73 @@ OL6 (D304); the design is docs/OL6_DETERMINISTIC_REPRESENTATION_DESIGN.md (tag
   kink) still needs tight tolerances: rtol 1e-12 with atol_count 1e-9 in the slice's own test
   world and in Protocol D's vesicle worlds.
 
+## The permeating lumen (FR-39 Phase B, landing 1)
+
+docs/VESICLE_PORES_PHASE_B_LAWS.md (tag `fr39-phase-b-laws-2026-11-28`; D430, D432). A world with a
+bilayer geometry declares `lumen_volume: permeating` and its `mechanics`, a list of two laws of
+`cells.assembly_mechanics@1`, in this order:
+
+```json
+"mechanics": [
+  {"law": "cells.assembly_mechanics.permeating_lumen@1",
+   "outside_osmolarity_mM": {"value": 151.0, "provenance": "..."},
+   "hydraulic_permeability_m_per_Pa_s": {"value": 2.551e-13, "provenance": "..."},
+   "founder_reduced_volume": {"value": 1.0, "provenance": "..."}},
+  {"law": "cells.assembly_mechanics.area_elasticity@1",
+   "area_modulus_N_per_m": {"value": 0.140, "provenance": "..."}}
+]
+```
+
+- **The state.** Each slot's lumen volume V is a coordinate, carried as x = ρ0·V (ρ0 = N_A·c0 per
+  m³), starting at V₀ = v₀·V_sph(A_ref) for every founder vesicle. The lumen declares no `volume_L`,
+  the geometry declares `sigma_max_N_per_m`, and `cells.free_energy.osmotic_lumen@1` is refused (c_ext
+  is the permeating lumen's). A founder may declare counts up to 2⁵³ in such a world (every
+  integer to 2⁵³ is exact in float64, the representation's real counts), against 2³¹ − 1 elsewhere:
+  R1's 10 µm vesicle holds about 3.7·10⁹ lipids and 5·10¹¹ lumen molecules.
+- **The laws.** F_cont adds each living vesicle's F_lumen = −N_L ln x + (c_ext/c0)·x and F_el =
+  ½·K·A_ref·max(0, α)²/k_BT, α = A_proj/A_ref − 1, A_proj = 4πR² of the sphere of V. Water flows by
+  the water operator's flux law in its one home (`numerics/osmotic_water.hydraulic_flow`), J_w =
+  A_proj·L_p·(Δπ − 2σ/R), and its heat J_w·(Δπ − 2σ/R)/k_BT joins Q. σ = K·max(0, α) is the pore
+  law's tension (FORMAT_PORES.md) and σ_max's.
+- **The crossings:** α = 0 (either way, a restart: σ's slope jumps), σ = σ_max (lysis, cause
+  `threshold`), and the laws' domains, α = α_max = 0.05 (`strain`) and Σ c_in = 0.25 M (`dilute`),
+  each a stop with status `outside_domain` (its `stop_reason` the guard). A step result with
+  V ≤ 0 is retried at h/4.
+- **The operators.** A lysis releases V to the bath with the molecules. A shear's admission reads
+  v = V/V_sph(A_ref) (v ≤ k^(−1/2)), and its mean split gives each daughter V/k, the last the
+  complement; a single lineage's other daughters take their V to the sink.
+- **Refused by name in version 1:** exact events (D287), a hold, a serial transfer (it would
+  change the bath under the held c_ext), a prescribed shell, FR-56's thermal rows, a lumen step
+  with two lumen reactants or a membrane-locus step with one (the lumen's kinetics read X = 1, as
+  under the osmotic lumen), a founder beyond σ_max, α_max or 0.25 M, an empty lumen, and the
+  mechanics under any other lumen token. FR-60's schedule kind, a size division, FR-47's washes and
+  E2, and the event-level readouts stay refused by their own names.
+- **Each vesicle's opening** (pore worlds; the lead's note of 29 November 2026).
+  `representation.statistics.pores.vesicles` lists, in draw order, each vesicle's `key`,
+  `counter` (0 in landing 1), `threshold_E`, `drawn_s`, `fate` (`opened` at its pore's opening,
+  `lysed` at σ_max, `split` at a shear, or `alive` at the run's end), `time_s` and `clock_H` then.
+  A σ_max lysis records `threshold_E` and `clock_H` too, and a split its parent's
+  `parent_threshold_E` and `parent_clock_H`. The opening times are the located crossings H = E,
+  not the observation grid.
+- **The pore clock's margin.** H stays out of step selection (S3), so a pore world takes exactly
+  its pore-free twin's steps until its opening. Water's own time scale sets long steps while k_v
+  e-folds within a fraction of a second near an opening, so R1's swelling with the pore law needs
+  rtol 1e-13, the floor of the representation's range: at 1e-12 D309's bound refused a development
+  run at 3.27 s, at 1e-13 its largest fraction of the bound was 0.18. The floor leaves no finer
+  rtol: D309's bound is what guards it, and a world that would need more margin is refused by it,
+  naming its cause (`largest_clock_error_fraction` records the margin used).
+
 ## run.json (`cells.rate_equations_run@1`)
 
 | Key | Contents |
 | --- | --- |
-| `world`, `model`, `definition_sha256` | As for exact events: the world's id, `cells.assembly_lineages@2`, and the definition's fingerprint |
-| `engine_models` | The world's laws and operators, and `representation: cells.rate_equations@1` |
-| `representation` | The declared envelope and integrator; `formulas`; `statuses`; `not_applicable`; and `statistics`: steps accepted and rejected, `restarts` (the lumen's kink), `crossings` (located roots), rtol, atol, the end time, `stop_reason` (`envelope` or `floor` for `outside_envelope`) and `schedule_draws` (Poisson gaps on domain 6, as exact). A run whose world uses FR-47's paths adds `qualification`: `status` ("admitted, development-only until fr47-shell-exchange's verdict"), `protocol` (the registered tag) and `paths` (of `shell`, `washes`, `e2` and `gate`) |
+| `world`, `model`, `definition_sha256` | As for exact events: the world's id, `cells.model.assembly_lineages@2`, and the definition's fingerprint |
+| `engine_models` | The world's laws and operators, and `representation: cells.assembly_representation.rate_equations@1` |
+| `representation` | The declared envelope and integrator; `formulas`; `statuses`; `not_applicable`; and `statistics`: steps accepted and rejected, `restarts` (the lumen's kink), `crossings` (located roots), rtol, atol, the end time, `stop_reason` (`envelope` or `floor` for `outside_envelope`) and `schedule_draws` (Poisson gaps on domain 6, as exact). A run whose world uses FR-47's paths adds `qualification`: `status` ("qualified: FR-47's independent check passed at its registered tag (D373)"), `protocol` (the registered tag) and `paths` (of `shell`, `washes`, `e2` and `gate`) |
 | `conventions` | The world's tokens, echoed |
 | `laws` | Each law as an exact run states it (id, interface, formulas, provenance, test), plus its `limit_formulas`; a law with no limit kernel (the bilayer geometry) states the representation's rule for it |
-| `status` | One of `complete`, `lysed`, `outside_envelope`, `stalled`, `step_limit`, `slots_full` |
-| `events` | The vesicle-level events in order: each lysis (time, slot, key, cause, `at_birth`, σ and σ_max, what returned to each pool place, its heat and reservoir work; a pore's rupture, cause `pore`, also records the hold or null, σ, the area, k_v, `threshold_E`, `counter` 0, `clock_H` at the located crossing, `work_kT` (the hold's, 0 with σ from F), `opening_heat_kT` and `delta_F_kT`, and books its release from the open state); each fission attempt (time, schedule, k, slot, parent key and counts, outcome; for a split its daughters' keys and counts, the followed daughter or −1 in a population, their slots, the shear work, the sink, and each daughter's lysis at birth); each transfer (time, schedule, its domain-6 draws, kept and removed slots, sink and work); FR-47's washes: each replacement (time, schedule, `removed` and `supplied` by finite pool place, real, `sink_kT` and `work_kT`) and each withdrawal (time, schedule, `fraction`, `before`, `removed`, `remaining` and `supplied` by finite pool place, real; `pool_loss_kT` (the sink), `buffer_F_kT` (the schedule's work) and `mixing_heat_kT` (the event heat)) |
+| `status` | One of `complete`, `lysed`, `outside_envelope`, `stalled`, `step_limit`, `slots_full`; a permeating world adds `outside_domain`, and its `representation.statuses` lists it (the registered `STATUSES` are unchanged) |
+| `events` | The vesicle-level events in order: each lysis (time, slot, key, cause, `at_birth`, σ and σ_max, what returned to each pool place, its heat and reservoir work; a pore's rupture, cause `pore`, also records the hold or null, σ, the area, k_v, `threshold_E`, `counter` 0, `clock_H` at the located crossing, `work_kT` (the hold's, 0 with σ from F), `opening_heat_kT` = −ΔF_open + w and `delta_F_kT`, and books its release from the open state, `release_heat_kT` = −(F_cont(after) − [F_cont(before) + ΔF_open]) + w_r with w_r as `release_reservoir_work_kT`: the two-part booking, whose ΔF_open cancels in the event's total (the laws sheet's amendment 2, §A2.3)); each fission attempt (time, schedule, k, slot, parent key and counts, outcome; for a split its daughters' keys and counts, the followed daughter or −1 in a population, their slots, the shear work, the sink, and each daughter's lysis at birth); each transfer (time, schedule, its domain-6 draws, kept and removed slots, sink and work); FR-47's washes: each replacement (time, schedule, `removed` and `supplied` by finite pool place, real, `sink_kT` and `work_kT`) and each withdrawal (time, schedule, `fraction`, `before`, `removed`, `remaining` and `supplied` by finite pool place, real; `pool_loss_kT` (the sink), `buffer_F_kT` (the schedule's work) and `mixing_heat_kT` (the event heat)) |
 | `ledger` | At every row: `free_energy_kT` (F_cont with each living vesicle's closure cost), `residual_kT` (F_cont(n_t) − F_cont(n_0) − (W − Q − S)), `tolerance_kT`, and `closes`; a run whose ledger does not close is refused |
 | `moieties` | The moiety names, the largest relative drift of Σ_finite m·n − Σ_held m·supplied plus what left with the sinks (net of a transfer's fresh pool), its tolerance (1e-12) and `closes` |
 | `dissipation` | The smallest per-step margin of −J_r ΔF_r at the accepted states, its tolerance and `holds` |
@@ -83,6 +139,7 @@ OL6 (D304); the design is docs/OL6_DETERMINISTIC_REPRESENTATION_DESIGN.md (tag
 | `rows` | The row count, their kinds and the world's place names |
 | `pores` | Pore worlds only: the exact run's block (pore_clock.block: the law, its parameters, units and derived constants, the ruptures and the lyses counted by cause), with `reads` stating this representation's event fields |
 | `tension_hold` | Worlds with a hold only: each hold with its interval and payer, as for exact events |
+| `mechanics` | Permeating worlds only (FR-39 Phase B): each mechanics law's declared values, their units, the derived constants (ρ0, c_ext/c0, k_BT, σ_max, v₀), the domains (α_max, the dilute bound) and `volume`, the volume book: Σ V(t) + V released − Σ V(0) = ∫J_w dt at every row, its largest gap relative to max(1, Σ x(0)) against 1e-12 and `closes` (a run whose volume book does not close is refused); the book also holds `founder_volume_m3`, each founder's V₀ = v₀·A_ref^(3/2)/(6√π) in founder order, exactly (the start row's V is x₀/ρ0, within two roundings of it). `representation.formulas` adds `permeating`; each lysis records `volume_released_m3`, V at the event, and `counts`, every place's count at the event before the release, in the world's place order, at full precision (a rupture's opening state, amendment 2's §A2.1); each split records `parent_volume_m3` and `daughter_volumes_m3`; the world's own check adds `drive`, `drive_difference` and `water_margin` (the drive against −k_BT ∂F_cont/∂V by differentiation and by differences, and J_w·drive ≥ 0, at states on both sides of α = 0) |
 
 In `representation.statistics`, a pore world adds `pores`: each threshold draw (key, counter, u, E,
 the time drawn: a founder at 0, a daughter at its birth), the largest embedded estimate of the
@@ -100,7 +157,7 @@ uses them.
 
 | Array | Shape | Contents |
 | --- | --- | --- |
-| `row_kind` | [K] | `start`, `observed`, `end`, `outside_envelope`, `lysis`, `shear`, `transfer`, `replacement`, `withdrawal` or `slots_full` |
+| `row_kind` | [K] | `start`, `observed`, `end`, `outside_envelope`, `lysis`, `shear`, `transfer`, `replacement`, `withdrawal`, `slots_full` or, in a permeating world, `outside_domain` |
 | `row_time_s` | [K] | The row's time (s) |
 | `counts` | [K, P] | Single lineage: every place's count, real, in place order (held places 0) |
 | `pool_counts`, `slot_counts` | [K, P], [K, S, P] | Population: the pool's places, and each slot's vesicle places (0 elsewhere and in an empty slot) |
@@ -111,3 +168,5 @@ uses them.
 | `continuous_heat_kT`, `reservoir_work_kT`, `shear_work_kT`, `transfer_work_kT`, `sink_kT` | [K] | The parts, cumulative; `transfer_work_kT` holds the washes' work too, and `heat_kT` the withdrawals' mixing heat |
 | `pore_clock_H` | [K, S] | Pore worlds only: each slot's clock H (0 in an empty slot, and after its vesicle's rupture) |
 | `tension_hold_work_kT` | [K, holds] | Worlds with a hold only: each hold's work, cumulative (paid by `source:tension_hold/<index>`); `work_kT` includes it |
+| `volume_m3`, `radius_m`, `projected_area_m2`, `dilation`, `tension_N_per_m` | [K, S] | Permeating worlds only: each slot's V, R = (3V/(4π))^(1/3), A_proj = 4πR², α = A_proj/A_ref − 1 and σ = K·max(0, α) (0 in an empty slot) |
+| `water_heat_kT`, `water_in_m3`, `volume_released_m3` | [K] | Permeating worlds only, cumulative: the water channel's heat (inside `heat_kT` and `continuous_heat_kT`), ∫J_w dt from the bath, and the volume released at lyses and with a single lineage's sunk daughters |

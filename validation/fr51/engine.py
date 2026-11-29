@@ -17,8 +17,11 @@ engine(case_id, voltages_V) returns {name: array over the voltages}:
   availability 1;
 - T = 310 K;
 - the block, where the case names one, as the engine declares it. cases.json's blocks carry neither
-  the law ID (open_channel_block_weighted_modes@1) nor a blocker ID ("blocker"), so both are added;
-- C2's units: the composite resolved_pump_composite@1, with membrane_entity_state@1 declaring the
+  the law ID (cells.channel_block.open_channel_block_weighted_modes@1) nor a blocker ID ("blocker"), so both are added;
+- the block's frozen `reference`, translated here (D371 Q7; FR-64): a reversal becomes the
+  population's `voltage_shift: {"block": {"reversal_of": ion}}`, and "membrane_voltage" becomes
+  nothing, the default. The engine refuses the old key, and the frozen files are never rewritten;
+- C2's units: the composite cells.model.resolved_pump_composite@1, with cells.operator.membrane_entity_state@1 declaring the
   population at its reference density. Its declared abundance a0 = N0/(A rho_ref) is 1, the 1000
   units. 2000 units are those plus a unit increment of 1000 in the state, read through the
   abundance view a0 A0/A + dN/(A rho_ref).
@@ -36,7 +39,6 @@ without a block has no terms: u is 1 and the terms are NaN, which no criterion r
 """
 
 import copy
-import json
 import math
 from decimal import Decimal
 from functools import cache, partial
@@ -51,6 +53,7 @@ from cells.definitions.surface_pump_v3_spec import control_values
 from cells.laws.channels import open_channel_block as block_law
 from cells.laws.electrochemistry import CHARGE_PER_FMOL
 from cells.registry.models import get_model
+from validation import id_table
 from validation.fr51 import judge
 from validation.tissue import surface_pump_v3_fixtures as fx
 
@@ -65,7 +68,7 @@ BLOCKER_ID = "blocker"
 
 
 def spec_of():
-    return json.loads(judge.SPEC.read_text())
+    return id_table.load(judge.SPEC)
 
 
 def _decimal(value):
@@ -90,9 +93,17 @@ def _block_declaration(block):
             "side": blocker["side"],
             "concentration_mM": _decimal(blocker["concentration_mM"]),
         },
-        "reference": copy.deepcopy(block["reference"]),
         "modes": modes,
     }
+
+
+def _voltage_shift(block):
+    """cases.json's frozen block `reference` as the population's voltage_shift (FR-64), or None for
+    "membrane_voltage", the engine's default."""
+    reference = block["reference"]
+    if reference == "membrane_voltage":
+        return None
+    return {"block": copy.deepcopy(reference)}
 
 
 def raw_world(case_id, *, blocked=True):
@@ -141,7 +152,11 @@ def raw_world(case_id, *, blocked=True):
         permeant_ions=[dict(species_id=ion, relative_permeability=1.0)],
     )
     if blocked and case["block"] is not None:
-        channel["block"] = _block_declaration(spec["blocks"][case["block"]])
+        block = spec["blocks"][case["block"]]
+        channel["block"] = _block_declaration(block)
+        shift = _voltage_shift(block)
+        if shift is not None:
+            channel["voltage_shift"] = shift
     m["channels"] = [channel]
     e["pump_controls"] = []
     always = [dict(time=0.0, availability=1.0)]
@@ -153,7 +168,7 @@ def raw_world(case_id, *, blocked=True):
     composite = cs.frozen_definition(raw)
     composite["model"]["operators"] = [
         dict(
-            law="membrane_entity_state@1",
+            law="cells.operator.membrane_entity_state@1",
             populations=[
                 dict(
                     channel_id="population",
@@ -240,7 +255,7 @@ def engine(case_id, voltages_V):
     return _values(case_id, tuple(float(v) for v in np.asarray(voltages_V, dtype=float)))
 
 
-RUN_SOLVER = "imex_ars222_face_electromigration@1"
+RUN_SOLVER = "cells.solver.imex_ars222_face_electromigration@1"
 
 
 def run_world(*, start_V=0.055, dt=1e-4, steps=300, na_m_per_s=3e-11, blocked=True):
@@ -262,7 +277,7 @@ def run_world(*, start_V=0.055, dt=1e-4, steps=300, na_m_per_s=3e-11, blocked=Tr
         dict(
             id="na_leak",
             membrane_id=m["membranes"][0]["id"],
-            kinetic_law="naleak_always_open@1",
+            kinetic_law="cells.channel.naleak_always_open@1",
             max_permeability_m_per_s=na_m_per_s,
             abundance=1.0,
             initial_gate=[],

@@ -1,4 +1,4 @@
-"""templated_polymerisation@1's kernel (gene regulation's option A, G4), on its own half-steps in
+"""cells.operator.templated_polymerisation@1's kernel (gene regulation's option A, G4), on its own half-steps in
 NumPy (validation/gene_regulation/kernel.py): no world is compiled. Each row advances a world of
 validation/gene_regulation/worlds.py for a few seconds of model time.
 
@@ -14,6 +14,7 @@ validation/gene_regulation/worlds.py for a few seconds of model time.
 
 import copy
 import json
+import re
 from decimal import Decimal
 
 import numpy as np
@@ -23,6 +24,7 @@ from cells.definitions import pump_composite_spec as cs
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.operators import templated_polymerisation as polymerisation
 from cells.registry import kind_registry
+from cells.registry.inventory_species import add_inventory_species
 from cells.registry.models import get_model
 from validation.gene_regulation import cohort, engine_run, kernel, release_check, worlds
 
@@ -196,12 +198,24 @@ BESIDE_A_COMPARTMENT = {
         _beside_a_compartment,
         f"outside degradation deg_R_{worlds.SPACE} is at '{worlds.SPACE}', compartment 'lumen_0'",
     ),
+    # FR-43 part 3: a transfer may move a listed row, but not across a compartment's patch.
+    "a transfer of a listed row across the compartment's patch": (
+        lambda: _with_exchange_of_n(_beside_a_compartment(export=False, degradation=False)),
+        f"moves the listed row 'N' at '{worlds.SPACE}', compartment 'lumen_0'",
+    ),
 }
+
+
+def _with_exchange_of_n(raw):
+    from validation.fr43_part3 import worlds as part3
+
+    patch = f"{worlds.EXPORT_PATCH}_{worlds.CELL}_{worlds.SPACE}"
+    return part3.with_exchange_of(raw, "N", patch, worlds.CELL)
 
 
 @pytest.mark.parametrize("name", sorted(BESIDE_A_COMPARTMENT))
 def test_beside_a_compartment(name):
-    """FR-49's expression entry: the compartments' list names templated_polymerisation@1, and the
+    """FR-49's expression entry: the compartments' list names cells.operator.templated_polymerisation@1, and the
     operator's own check refuses an export into a compartment's node and an outside degradation
     there, each with its reason. Host only: a parse, no compile."""
     build, words = BESIDE_A_COMPARTMENT[name]
@@ -251,7 +265,7 @@ def _control(raw, route):
 
 
 def _replaced(raw, templates=True):
-    """R1 beside scheduled_cell_replacement@1, which replaces its one cell at 120 s by a newcomer
+    """R1 beside cells.operator.scheduled_cell_replacement@1, which replaces its one cell at 120 s by a newcomer
     from template T (amendment S, §9.16), in place; with templates, T's values are the founder's
     time-0 values, as the occupant rule (item 6) requires."""
     from validation.tissue import secreted_species_fixtures as sfx
@@ -273,6 +287,19 @@ def _unused_template(raw):
     replacement["template_capacity"] = 2
     block = kernel.block(raw)
     block["templates"].append(dict(block["templates"][0], template_id="U"))
+
+
+def _another_version(raw):
+    """_replaced's R1 over water, with replacement@2 in place of replacement@1 (§9.16, item 1)."""
+    from validation.tissue import shared_inventory_fixtures as inventories
+
+    raw.update(inventories.with_water_first(_replaced(raw)))
+    (block,) = [
+        o
+        for o in raw["model"]["operators"]
+        if o["law"] == "cells.operator.scheduled_cell_replacement@1"
+    ]
+    block.update(law="cells.operator.scheduled_cell_replacement@2", impermeant_species=[])
 
 
 # R1's refusals (§9.1-§9.6, and §9.16's beside a replacement): (edit of R1's raw definition at
@@ -306,6 +333,11 @@ RELEASE_REFUSALS = [
     ),
     (_unused_template, "template U's value for deg_R applies to no schedule"),
     (
+        _another_version,
+        "composes with cells.operator.scheduled_cell_replacement@1 only, not "
+        "cells.operator.scheduled_cell_replacement@2",
+    ),
+    (
         lambda raw: _control(_replaced(raw), "deg_R")["schedule"].append(
             dict(time=180.0, value=1e-4)
         ),
@@ -321,7 +353,29 @@ RELEASE_REFUSALS = [
         lambda raw: kernel.block(_export(raw))["outside_degradations"][0].update(polymer="R_s"),
         "is carried into",
     ),
+    pytest.param(  # Rows only its coupling names are used; a row no route names is not.
+        lambda raw: _export(
+            _with_rows(raw, "Z", "Zp", "W"), coupling={"Z": -1, "Zp": 1}, saturation_mM={"Z": 1.0}
+        ),
+        re.escape("listed species ['W'] are unused"),
+        id="_with_rows-listed species ['W'] are unused",
+    ),
 ]
+
+
+def _with_rows(raw, *rows):
+    """raw, in place, with listed rows at 1 mM in its cell (the trace elsewhere), mu°/RT 0."""
+    for row in rows:
+        raw.update(add_inventory_species(raw, row, trace_mM=worlds.TRACE_mM,
+                                         diffusivity_m2_per_s=worlds.DIFFUSIVITY,
+                                         floor_fmol=worlds.FLOOR_FMOL,
+                                         concentrations_mM={worlds.CELL: 1.0}))  # fmt: skip
+        raw["execution"]["material_balance_atol_fmol"][row] = 1e-16
+        next(s for s in raw["model"]["species"] if s["id"] == row)["standard_mu_RT"] = 0.0
+        kernel.block(raw)["species"].append(
+            dict(id=row, catalogue=None, evidence=None, standard_mu_RT=0.0)
+        )
+    return raw
 
 
 def _export(raw, k_E=None, **changes):
@@ -333,9 +387,15 @@ def _export(raw, k_E=None, **changes):
 
 
 @pytest.mark.parametrize(("edit", "words"), RELEASE_REFUSALS)
-def test_the_release_refuses(edit, words):
+def test_the_release_refuses(edit, words, monkeypatch):
     raw = worlds.r1(0.75)
     edit(raw)
+    if edit is _another_version:  # Refused first as a second volume changer; that planted away:
+        with pytest.raises(
+            ConfigError, match="cells.operator.scheduled_cell_replacement@2 changes the volumes"
+        ):
+            parse_spec(raw)
+        monkeypatch.setattr(polymerisation.common, "check_volume_changers", lambda *_: 0)
     with pytest.raises(ConfigError, match=words):
         parse_spec(raw)
 

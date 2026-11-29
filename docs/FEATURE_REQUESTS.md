@@ -43,35 +43,38 @@ and a general feature, never one built for one study (D144).
 | [FR-35](#fr-35--timed-partial-withdrawal-of-an-assembly-populations-exterior-pool) | Timed partial withdrawal of an assembly population's well-mixed exterior pool: each molecule withdrawn independently, a declared buffer supplied, sites and particles kept | **High** (user, 21 November 2026) | **Landed** (merge b521a11c, tag `fr35-withdrawal-landed-2026-11-21`): `cells.pool_withdrawal@1` (D261) | None. Landed (b521a11c, with D263's fixes); the independent acceptance and a 4,000-stream ensemble passed |
 | [FR-36](#fr-36--age--and-region-selective-loss-within-a-species-row) | Age- and region-selective loss within a species row | FR-25's reviewer (21 November 2026) | **Deferred (D273).** Today's tools cover completion-time cohorts in one well-mixed pool with age-independent loss (cohort.py) and FR-33's regional export and one-way tracer | Reopens on a requester's readout needing age-dependent loss: D1 (label families) and D2 (an ageing operator), 2.5 to 4 days |
 | [FR-37](#fr-37--sampling-a-liquid-whose-dye-is-unevenly-distributed) | Sampling a liquid whose dye is unevenly distributed: a draw from chosen parts of an unevenly mixed liquid | **High** (user, 21 November 2026; D274) | **Shown with existing operators** (2bba6043, validation/sampling/uneven_draw.py): per-region wash events; the three cases match, with all 10 fmol accounted for; checker-accepted. Mixing is declared, not simulated (D246), and the sample is a host-side sum | Predicting the per-region split from the port, flow and timing needs an advection operator on faces, with the wash's face refusal lifted (about 3 to 5 days): built only if the requester asks |
-| [FR-38](#fr-38--rna-release-from-its-template-into-two-pools-with-different-lifetimes) | RNA release from its template into two pools with different lifetimes, with per-producer accounting, a release-window cohort and explicit measurement denominators | A user (22 November 2026) | **Accepted functionally (D306).** The first registered comparison failed (D313: R1 failed, R2 inconclusive). The second is registered, with amendments 1 to 4, the references tagged and the judge built but not tagged (D334, D354, D367); no engine run yet | The export format pinned by a sample, the judge's tag, then the judged run; three readout controls in a later registration (D354) |
-| [FR-39](#fr-39--a-vesicle-that-survives-transient-pores) | A vesicle that survives transient pores: repeated opening and resealing with partial cargo loss | **High** (user, via the Lean lane, 22 November 2026; D286) | **Requested.** Cells ends a lineage at terminal lysis | A design note shared with FR-31: tension-driven pore opening that either reseals after leaking or ruptures |
+| [FR-38](#fr-38--rna-release-from-its-template-into-two-pools-with-different-lifetimes) | RNA release from its template into two pools with different lifetimes, with per-producer accounting, a release-window cohort and explicit measurement denominators | A user (22 November 2026) | **Accepted functionally (D306).** The first registered comparison failed (D313: R1 failed, R2 inconclusive). **The second, registered comparison passes** (D381; tag `fr38-v2-registered-2026-11-25`), judged and independently checked, beside the first's failed verdict; a weaker test than a first-time pass would have been, since its author had read the diagnosis. Landed (4039dcba, D382) | Three readout controls in a later registration, FR-38 v3 (D354) |
+| [FR-39](#fr-39--a-vesicle-that-survives-transient-pores) | A vesicle that survives transient pores: repeated opening and resealing with partial cargo loss | **High** (user, via the Lean lane, 22 November 2026; D286) | **Phase B landing 1 landed** 29 November 2026 at cccd3ccf (tag `fr39-phase-b-landing-1-landed-2026-11-29`; D433, D434): the area-elasticity law and the permeating lumen, accepted by A1 (1,536 vesicles). Landing 2 (pore episodes) is built and gated; its acceptance A2 runs under the laws sheet's amendment 5 | A design note shared with FR-31: tension-driven pore opening that either reseals after leaking or ruptures |
 | [FR-40](#fr-40--a-single-ribosome-translation-timing-benchmark) | A single-ribosome translation timing benchmark: 406 s from first detectable nascent chain to release | **High** (user, via the Lean lane, 22 November 2026; D286) | **Desk note landed** (022a5d2a). With only the paper's own speeds, which conflict, a comparison is a calibration, not a validation | A metadata-only search for a matched-condition speed or a multi-length reporter series; the spread test needs no speed |
 | [FR-41](#fr-41--vesicle-shrinkage-validation-records) | Vesicle shrinkage validation records for the osmotic lumen law | **High** (user, via the Lean lane, 22 November 2026; D286) | **One agreement, retention open:** shrinkage matches (24.56% against about 25%). The data-only retention check is undetermined for all three sources; the one point estimate (gel-phase LUVs) suggests partial release | Parked until a study with paired, tabulated volume and small-solute retention appears |
 | [FR-42](#fr-42--neutral-arrival-time-labels-that-leave-the-dynamics-unchanged) | Neutral arrival-time labels that leave the dynamics unchanged: loss computed once per physical population and shared by label | **High** (a user, 22 November 2026) | **Landed and accepted (D306):** labels as share vectors on the physical row (option A, D289; the label owner, D296), across kinds, pools and sources, with the kinds hook (`label_refusals`, `label_transfers`) | Done for its consumers; FR-38's comparison reads its shares |
-| [FR-43](#fr-43--shared-inventories-larger-networks-shared-pools-and-low-count-populations) | Shared inventories: larger sparse reaction networks; one pool spent and replenished by separate processes, at fixed and changing volume; a low-count integer population coupled to continuous chemistry | **Very high** (logged by the user, 23 November 2026) | **All three parts on main (D328):** part 1 (bbc99163), part 2A (c9687d68) and 2B (2ca07dcb), part 3 (7fb0ad87); part 3's registered check passes (D319), and part 2's (D324) | The factor-width term, and the request's item-by-item check (A1: turnover in swelling cells) |
-| [FR-44](#fr-44--labels-across-a-wash-arrival-time-labels-through-scheduled-compartment-washes) | Labels across a wash: neutral arrival-time labels through scheduled compartment washes | **High** (logged by the user, 23 November 2026) | **Core landed** 24 November 2026 at a6f7a0f4 (tag `fr44-landed-2026-11-24`; D327): the wash reports a typed exchange and the label owner dilutes each label exactly | Admission by species (D327's step 3) |
-| [FR-45](#fr-45--several-ligands-competing-for-one-shared-wash-retained-site-capacity) | Several ligands competing for one shared, wash-retained site capacity | **High** (logged by the user, 23 November 2026) | **Registered** (`fr45-site-competition-v1-registered-2026-11-24`, amendments 1 to 3; references v2 tagged, D375 and D376). No engine code on main | The judge after the rename; the build; its washed worlds W2 and W7 hold the wash's retirement (D364) |
+| [FR-43](#fr-43--shared-inventories-larger-networks-shared-pools-and-low-count-populations) | Shared inventories: larger sparse reaction networks; one pool spent and replenished by separate processes, at fixed and changing volume; a low-count integer population coupled to continuous chemistry | **Very high** (logged by the user, 23 November 2026) | **All three parts on main (D328):** part 1 (bbc99163), part 2A (c9687d68) and 2B (2ca07dcb), part 3 (7fb0ad87); part 3's registered check passes (D319), and part 2's (D324). Part 1's two gaps landed (14f19f9f, D376), and so did part 3's co-writers engine build (4be34f74, D395); turnover in a swelling cell is FR-65, whose first build landed (ae349721, D398) | The factor-width term (D328); part 3's co-writers passed their registered comparison (D403) |
+| [FR-44](#fr-44--labels-across-a-wash-arrival-time-labels-through-scheduled-compartment-washes) | Labels across a wash: neutral arrival-time labels through scheduled compartment washes | **High** (logged by the user, 23 November 2026) | **Core landed** 24 November 2026 at a6f7a0f4 (tag `fr44-landed-2026-11-24`; D327): the wash reports a typed exchange and the label owner dilutes each label exactly | None: step 3, admission by species, landed 28 November 2026 at c9ab3207 (D425). Sites as label reporters, and crossings at a washed node, stay priced follow-ups (D327) |
+| [FR-45](#fr-45--several-ligands-competing-for-one-shared-wash-retained-site-capacity) | Several ligands competing for one shared, wash-retained site capacity | **High** (logged by the user, 23 November 2026) | **Registered and bound** 27 November 2026 by the protocol's own tag `fr45-protocol-registered-2026-11-27` (f30b1512, D408). It binds amendment 3, references v2, `agreement.py` and the engine-table contract with its rulings. **Its engine landed** 27 November 2026 at de72e530 (D411), and its tooling at 60b276ef (D415); the registration is on main | **The judged run passes** 27 November 2026 (D416): all 15 criteria on 904 entries, with the 120 baseline entries passing too, and all nine plants caught, run from 3e4635cb (tag `fr45-judged-2026-11-27`). X2 was waived (D412). Its W2 and W7 have run, as the wash's retirement needs (D364) |
 | [FR-46](#fr-46--binding-from-a-shells-inner-face-lumen-ligands-on-membrane-sites) | Binding from a shell's inner face: lumen ligands on membrane sites | **High** (logged by the user, 23 November 2026) | **Landed** (merge d702f13a, D323): a site pair declares its face; an inner pair binds a lumen ligand in a prescribed shell; the face rule refuses carriers by name | Inner-face binding stays refused in the deterministic representation until a qualification covers it |
-| [FR-47](#fr-47--shell-exchange-and-scheduled-washes-in-the-deterministic-representation) | Shell exchange and scheduled washes in the deterministic representation | **High** (logged by the user, 23 November 2026) | **Landed; the registered comparison passes and the schedule supplement passes separately (D373),** so it is no longer development-only: `cells.rate_equations@1` runs the prescribed shell, its full and fractional washes, E2's true zeros and autonomous gates in a prescribed shell's world; each is refused by name elsewhere, until a qualification covers it | A small ledger fix: an atol term for counts (D371) |
+| [FR-47](#fr-47--shell-exchange-and-scheduled-washes-in-the-deterministic-representation) | Shell exchange and scheduled washes in the deterministic representation | **High** (logged by the user, 23 November 2026) | **Landed; the registered comparison passes and the schedule supplement passes separately (D373),** so it is no longer development-only, and its run records say so since D398: `cells.rate_equations@1` runs the prescribed shell, its full and fractional washes, E2's true zeros and autonomous gates in a prescribed shell's world; each is refused by name elsewhere, until a qualification covers it | None: its ledger limit stays as documented, and the alternative is not built (D379, D390) |
 | [FR-48](#fr-48--a-lumen-standard-potential-a-reversible-free-energy-difference-across-a-prescribed-shell) | A lumen standard potential: a reversible free-energy difference for one neutral solute across a prescribed shell | **High** (logged by the user, 23 November 2026) | **Landed** (merge d702f13a, D323): an absolute lumen standard potential per species in a prescribed shell, read by every law through the lumen place's standard potential | None open |
-| [FR-49](#fr-49--compartment-composition-qualifications-expression-site-occupancy-and-labels-beside-cell-owned-compartments) | Compartment composition qualifications: expression, site occupancy and labels beside cell-owned compartments | **High** (logged by the user, 23 November 2026) | **Parts H and L landed** (merge 7d021548): the gene unit and neutral arrival labels beside cell-owned compartments; World L's registered judgement passes (D331) | World B and the combination checks C1 and C2, after FR-49's site pairing (following FR-45) and its wash narrowing (following FR-44); C4's four-way form by amendment, once admission by species lands |
-| [FR-50](#fr-50--one-way-cumulative-transfer-records-per-route) | One-way cumulative transfer records per route | **High** (logged by the user, 23 November 2026) | **Phase 1 landed** 24 November 2026 at 1939563e (tag `fr50-phase1-landed-2026-11-24`); judged against fr50-one-way-records-v1, passing (D363) | Opt-in one-way records from the existing one-way kernels, closing to the net |
+| [FR-49](#fr-49--compartment-composition-qualifications-expression-site-occupancy-and-labels-beside-cell-owned-compartments) | Compartment composition qualifications: expression, site occupancy and labels beside cell-owned compartments | **High** (logged by the user, 23 November 2026) | **Parts H and L landed** (merge 7d021548): the gene unit and neutral arrival labels beside cell-owned compartments; World L's registered judgement passes (D331) | None open in this request's registered parts: World B, C1 and C2 (D426) and C4 (D431) passed. The wash's retirement follows liquid routing (D435) |
+| [FR-50](#fr-50--one-way-cumulative-transfer-records-per-route) | One-way cumulative transfer records per route | **High** (logged by the user, 23 November 2026) | **Phase 1 landed** 24 November 2026 at 1939563e (tag `fr50-phase1-landed-2026-11-24`); judged against fr50-one-way-records-v1, passing (D363). **Phase 2 landed** 27 November 2026 at d92403cc (tag `fr50-phase2-landed-2026-11-27`), its judged `--phase 2` run passing (D405) | Opt-in one-way records from the existing one-way kernels, closing to the net |
 | [FR-51](#fr-51--two-voltage-dependent-blocking-modes-on-one-channel-population) | Two voltage-dependent blocking modes on one channel population | **High** (logged by the user, 23 November 2026) | **Landed** 24 November 2026 at 955765ef (tag `fr51-landed-2026-11-24`); judged against fr51-channel-block-v1, every criterion passing | The slot-refusal follow-up; the law's registration after FR-64's note; the two-arm registration (D353, D356) |
-| [FR-52](#fr-52--passive-cohort-observations-for-integer-functional-units) | Passive cohort observations for integer functional units: the expected surviving initial and newly assembled units at one site | **High** (logged by the user, 24 November 2026) | **Logged:** `integer_unit_population@1` records its events in a bounded trace, with no cohort readout; labels follow species rows, not units | A design note: a validation reader or a statically absent in-engine expected-cohort record, with classes that partition the count and fail-closed truncation |
+| [FR-52](#fr-52--passive-cohort-observations-for-integer-functional-units) | Passive cohort observations for integer functional units: the expected surviving initial and newly assembled units at one site | **High** (logged by the user, 24 November 2026) | **Landed** 27 November 2026 at ab8b599c (tag `fr52-landed-2026-11-27`, D404), from the note `docs/PASSIVE_COHORT_DESIGN.md` (D371, D375, D377, D400): an engine record kept at each event, with the trace reader in `validation/fr52_cohorts/` as the independent check. Version 1 covers chains (dimer to tetramer) and single-subunit activation through a declared identity map, a split makes a new unit, and the declared pairings need exactly min(R, P) pairs | Done. The world `FR52_cohorts` is in crossrev's qualification set |
 | [FR-53](#fr-53--a-rounding-allowance-for-global-ledgers-at-every-row) | A rounding allowance for global ledgers at every row: the first window's bound no tighter than the sum's own rounding | Normal (logged by the user, 24 November 2026 as high; lowered by the user, D371) | **Logged:** at steps 0 and 1 the bound is the bare atol, and the host reads 0.28 of it on 625 cells, growing about as √N | A design note: a derived summation allowance per row, or compensated global sums, with the planted faults still caught |
-| [FR-54](#fr-54--passive-neutral-diffusion-between-two-finite-liquid-regions-qualified-against-the-exact-two-well-solution-then-a-wash-at-a-diffusion-connected-node) | Passive neutral diffusion between two finite liquid regions, qualified against the exact two-well solution; then a wash at a diffusion-connected node | **High** (logged by the user, 24 November 2026; D341) | **Logged:** a wash at a diffusion-connected node stays refused (D246) until measured | A design note: closed-form, code-blind references; a stopped run reports its residual and tolerance; then the wash's qualification |
-| [FR-55](#fr-55--an-input-dependent-closing-rate-for-regulated-availability) | An input-dependent closing rate for regulated availability (dose-dependent deactivation) | Normal (logged by the user, 24 November 2026; D344; lowered by D351) | **Logged:** one fixed closing rate; two groups' SK2 records contradict carrying it, in opposite directions (an indication pair, D351) | A design note, then qualification against both groups' records |
-| [FR-56](#fr-56--a-temperature-dependent-molecular-footprint) | A temperature-dependent molecular footprint with a declared, sourced expansion coefficient | Normal (logged by the user, 24 November 2026; D344) | **Logged:** a fixed footprint per species; two methods confirm POPC's expansion on warming | A design note |
-| [FR-57](#fr-57--passive-tracer-carried-by-a-prescribed-liquid-flow-between-finite-liquid-regions) | Passive tracer carried by a prescribed liquid flow between finite liquid regions | **High** (logged by the user, 24 November 2026) | **Logged:** a wash's sample goes to a record; no operator carries one region's liquid into another | A design note with FR-54's: one mechanism, rows only a flow passes |
+| [FR-54](#fr-54--passive-neutral-diffusion-between-two-finite-liquid-regions-qualified-against-the-exact-two-well-solution-then-a-wash-at-a-diffusion-connected-node) | Passive neutral diffusion between two finite liquid regions, qualified against the exact two-well solution; then a wash at a diffusion-connected node | **High** (logged by the user, 24 November 2026; D341) | **Passed its registered comparison** 29 November 2026 (D435): `liquid-routing-v1` registered at 004c008d (tag `liquid-routing-registered-2026-11-29`), engine landed at 15790e80; arms 1 and 2 pass on every entry, the stopped-run report passes, every plant caught; the independent checker confirms | The wash's retirement landing (protocol §3.3), after FR-49's B and C1 |
+| [FR-55](#fr-55--an-input-dependent-closing-rate-for-regulated-availability-closed-until-one-labs-same-patch-record-of-closing-at-two-calcium-levels-exists) | An input-dependent closing rate for regulated availability (dose-dependent deactivation), closed until one lab's same-patch record of closing at two calcium levels exists | Normal (logged by the user, 24 November 2026; D344; lowered by D351) | **Closed, not built** (D390, D394): its design note recommends no build (`fr55-design`, 6109cfad; D378), and the Lean track's search found no same-patch closing record at two calcium levels, D351's condition | None until such a record exists; FR-55 then reopens (D390) |
+| [FR-56](#fr-56--a-temperature-dependent-molecular-footprint) | A temperature-dependent molecular footprint with a declared, sourced expansion coefficient | Normal (logged by the user, 24 November 2026; D344) | **Landed** 29 November 2026 at 5797c801 (tag `fr56-fr60-landed-2026-11-29`; D430, D434): a lipid's footprint that follows the temperature, from one preparation's rows; accepted by an independent reviewer who is not its builder | A design note |
+| [FR-57](#fr-57--passive-tracer-carried-by-a-prescribed-liquid-flow-between-finite-liquid-regions) | Passive tracer carried by a prescribed liquid flow between finite liquid regions | **High** (logged by the user, 24 November 2026) | **Passed its registered comparison** 29 November 2026 (D435), with FR-54: flow alone (arms 3 to 5) and the takeover (arm 7) in phase 1, flow beside diffusion (arm 6) in phase 2 after the lift's gated landing (9017859a, tag `liquid-routing-phase2-registered-2026-11-29`); every plant caught; the checker confirms | The collector's opening as a node (later; protocol §5) |
 | [FR-58](#fr-58--a-label-on-an-exchangeable-group-carried-through-reversible-conversions) | A label on an exchangeable group, carried through reversible conversions | Normal (logged by the user, 24 November 2026; D365) | **Logged:** labels follow species rows; nothing names the group that crosses | A design note, after FR-50 and FR-44 |
 | [FR-59](#fr-59--reversible-transport-into-an-initially-empty-finite-ion-pool) | Reversible transport into an initially empty finite ion pool | Normal (logged by the user, 24 November 2026; D365) | **Logged:** positive-domain laws; species kept positive by a declared trace | A design note: a boundary-capable path, refined in step |
-| [FR-60](#fr-60--work-at-a-scheduled-change-of-a-states-energy) | Work at a scheduled change of a state's energy | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no level change books its work | A design note: exact events, an ensemble spread class |
-| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Logged:** no torque ledger (MODULE_SYSTEM §7 rule (a)) | One design note with FR-62 |
-| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Logged:** cycles book ions, not angle or load work | One design note with FR-61 |
-| [FR-63](#fr-63--a-ph-dependent-kv15-activation) | A pH-dependent Kv1.5 activation, re-formed as a declared pH shift on its population (FR-64, D356) | Normal (logged by the user, 24 November 2026; D353) | **Logged:** three labs confirm the acid shift's direction; `kv1p5_mh@1` has no pH input | A design note |
-| [FR-64](#fr-64--a-declared-voltage-shift-on-a-channel-population) | A declared voltage shift on a channel population: an ion's reversal or a sourced shift per pH unit, read by its gates or its block | Normal (logged by the user, 24 November 2026; D356, D361) | **Logged:** one mechanism for FR-51's reversal reference and FR-63's pH shift | A design note, before FR-51's law is registered |
-| [FR-65](#fr-65--turnover-beside-a-changing-volume) | Turnover beside a changing volume: reading the current volume and masks beside water, partition or insertion | **High** (logged by the user, 24 November 2026, as part of FR-43; D365) | **Logged:** refused at parse today (D347's gap 4); D301's composition M3 | A design note |
-| [FR-66](#fr-66--a-passive-fluorescence-reader-over-regional-amount-exports) | A passive fluorescence reader over regional amount exports: several masks over one trajectory, against a prebleach state | Medium (logged by the user, 24 November 2026; D372) | **Logged:** nothing on main reads fluorescence or a prebleach state | A short design note |
+| [FR-60](#fr-60--work-at-a-scheduled-change-of-a-states-energy) | Work at a scheduled change of a state's energy | Normal (logged by the user, 24 November 2026; D365) | **Landed** 29 November 2026 at 5797c801 (tag `fr56-fr60-landed-2026-11-29`; D430, D434): the work of a scheduled change of a state's energy, `cells.operator.potential_change@1`; accepted by an independent reviewer who is not its builder | A design note: exact events, an ensemble spread class |
+| [FR-61](#fr-61--an-overdamped-rotational-load-angle-speed-work-and-dissipation) | An overdamped rotational load: angle, speed, work and dissipation | Normal (logged by the user, 24 November 2026; D365) | **Engine landed** 29 November 2026 at 21ac29f6 (tag `fr61-62-engine-landed-2026-11-29`): the rotor on the cycle kind with its load, drag and two ledgers. The registered comparison `rotary-load-v1` has its criteria, references and readings tagged; its tooling and runs follow | One design note with FR-62 |
+| [FR-62](#fr-62--ion-transfer-coupled-to-a-rotary-step) | Ion transfer coupled to a rotary step | Normal (logged by the user, 24 November 2026; D365) | **Engine landed** 29 November 2026 at 21ac29f6, with FR-61 (`cells.cycle.ion_rotary_step@1`). The registered comparison `rotary-load-v1` follows; two parts waiting (Q4, Q6) | One design note with FR-61 |
+| [FR-63](#fr-63--a-ph-dependent-kv15-activation) | A pH-dependent Kv1.5 activation, re-formed as a declared pH shift on its population (FR-64, D356) | Normal (logged by the user, 24 November 2026; D353) | **Calibration report landed** 27 November 2026 at 03d96f54 (D420): each preparation's shift per pH unit with its sources (−23.4, −19.2 and −7.8 mV), its FR-64 declaration and window. No registered comparison now (D419's rule) | None open: the calibration report is its check, and the Kv1.5 control-midpoint gap is an indication (D423). It reopens if a study with a printed fit form, error type and n appears |
+| [FR-64](#fr-64--a-declared-voltage-shift-on-a-channel-population) | A declared voltage shift on a channel population: an ion's reversal or a sourced shift per pH unit, read by its gates or its block | Normal (logged by the user, 24 November 2026; D356, D361) | **Landed** 27 November 2026 at ff5c5fdc (tag `fr64-landed-2026-11-27`, D418), its D148 round passing 9 of 9: one optional key on a channel population, whose gates and block read V − ΔV, ΔV an ion's reversal or a sourced shift per pH unit. FR-51's block `reference` key moved into it with no alias | None open: FR-63's calibration report landed (D420) |
+| [FR-65](#fr-65--turnover-beside-a-changing-volume) | Turnover beside a changing volume: reading the current volume and masks beside water, partition or insertion | **High** (logged by the user, 24 November 2026, as part of FR-43; D365) | **Landed** 26 November 2026 at ae349721 (tag `fr65-landed-2026-11-26`, D398): turnover reads the current volume and its masks beside water, partition and insertion, with a lumen at nodes turnover does not read (D375). Exactly the note's 19 of 5,559 sequences newly parse; replacement@2, which gives no hook, is refused beside turnover by the volume rule | **The coupling step landed** 27 November 2026 at 00cfbda1 (tag `fr65-coupling-landed-2026-11-27`, D407): both coupling versions read the current cell volume beside water, so A1 in a swelling cell is admitted; 32 sequences newly admitted, none lost |
+| [FR-66](#fr-66--a-passive-fluorescence-reader-over-regional-amount-exports) | A passive fluorescence reader over regional amount exports: several masks over one trajectory, against a prebleach state | Medium (logged by the user, 24 November 2026; D372) | **Landed** 29 November 2026 at e7252d96 (tag `fr66-landed-2026-11-29`; D430, D434): a fluorescence reader over regional amounts, as tooling with the user's approval; accepted by an independent reviewer | A short design note |
+| [FR-67](#fr-67--pressure-driven-flow-on-a-network-of-compliant-tubes) | Pressure-driven flow on a network of compliant tubes: Poiseuille edges, compliant nodes, advection and shear remodelling | Normal (logged by the user, 26 November 2026; D393) | **Logged:** no tube network on main | A design note, after FR-57's tagged spec is read for overlap |
+| [FR-68](#fr-68--a-consistency-check-on-standard-potentials) | A consistency check on standard potentials: each potential's source and conditions, and cited reaction values, at check time | Normal (logged by the user, 26 November 2026; D393) | **Logged:** cycles close by construction; no check ties a potential to its source | A design note |
+| [FR-69](#fr-69--conservative-exchange-between-a-volume-and-a-connected-surface) | Conservative bulk–surface binding and lateral membrane diffusion on unequal areas | Normal (logged by the user, 26 November 2026) | **Logged** | Design and a closed analytical fixture |
 
 ## FR-1 — A closed internal compartment on the shared inventory
 
@@ -185,7 +188,8 @@ two operators. It has no reactions inside, no binding sites and no pH.
   - a compartment node with a face, or one that is a held bath or the gauge;
   - more than one patch facing it, or a patch whose inside is not the owner;
   - an ion route on the bounding patch, or a nonzero charge anchor;
-  - an owner whose capacitor component holds no held bath;
+  - a compartment that is its capacitor component's representative (refusal 6, version 1.1 since
+    25 November 2026; before it, an owner whose component holds no held bath);
   - any operator outside its admitted list;
   - a replacement event on an owner's slot, or with an owner as its donor.
 - **The bath schedule:** a target that is not a held bath; a net-charged formula unit; an event at
@@ -1783,6 +1787,9 @@ series. The physical balances were unaffected.
 
 **Status (24 November, later, D354):** the second comparison's amendment 3 is tagged. Three readout controls go to a later registration, FR-38 v3, with its own verdict: producers reordered and replaced; the same molecule leaving and returning through export; and zero loss, two loss routes on one row, and a constant-stock control.
 
+**Status (25 November, D381, D382):** the second comparison has passed as registered, with an independent checker agreeing,
+and is landed at 4039dcba (`fr38-v2-landed-2026-11-25`). FR-38 v3 is open.
+
 ## FR-39 — A vesicle that survives transient pores
 
 - **The request (the Lean lane's evidence, relayed by the user, 22 November 2026; D286).** One study imaged the
@@ -1980,6 +1987,8 @@ cases below are the request's own, condensed.
 
 **Status (24 November, later, D347):** checked item by item against the request. Judged: C2.3, C2.6, C2.7 and C2.8 (D324), and C3.3, C3.4 and C3.5 (D319). The rest are covered by the builder's tests only. Gaps: part 1's 16-row and 256-row cases have no test at main; part 1's performance report lives only in the design note, and its L4 path is now refused (D336); part 1 has no registered criterion; turnover in a swelling cell is still refused at parse.
 
+**Correction (26 November 2026, D380):** "its L4 path is now refused (D336)" is wider than D336's words. What D336 closed is the device's own row checks, and the vector windows refuse the composite on a GPU. Part 1's L4 column was taken on the composite on a GPU through the plain runner, whose rows the host checks, and that path stays admitted. An unflagged GPU run varies from one repeat to the next (up to 1.9e-11 relative on one tissue); under XLA's deterministic flag, repeats are bitwise. What to do about a plain, unflagged run is the user's (D380).
+
 **Next (24 November, D365; the user):**
 - part 1's 16-row control and 256-row case, as rows in the existing species-cap tests;
 - part 1's performance report, measured on CPU on the timed cores;
@@ -2090,6 +2099,8 @@ sites stay in place when the fluid is washed.
 
 **Status (24 November, late; D376):** the references' version 2 is tagged (`fr45-references-v2-2026-11-24`, with W7 and W7s under amendments 2 and 3). The judge comes after the rename.
 
+**Status (27 November; D416):** the judged run passes. All 15 criteria pass on 904 entries, and the 120 baseline entries pass too (1,024 in all), with none failed, unformed, faulted or inconclusive. All nine plants are caught. The run was made from 3e4635cb's snapshot after the addenda were confirmed by a reviewer who is not the builder.
+
 ## FR-46 — Binding from a shell's inner face: lumen ligands on membrane sites
 
 **Logged 23 November 2026 by the user, priority high.**
@@ -2135,7 +2146,7 @@ So large-count vesicle worlds with a shell and washes can run only as exact even
 
 **Status (23 November):** logged. A design note comes first.
 
-**Status (24 November): built; admitted, development-only until fr47-shell-exchange's verdict.**
+**Status (24 November): built; qualified: FR-47's independent check passed at its registered tag (D373).**
 - The build (D323, D327) admits, in a prescribed shell's world only: the shell's limits, the washes
   as operators of the deterministic representation, E2's true zeros at first-order places and
   autonomous switching gates. Outside a shell's world each is refused by name, until a
@@ -2227,6 +2238,8 @@ alone; nothing in their declarations conflicts.
 
 **Status (24 November):** parts H and L landed at the merge 7d021548, and World L's registered judgement passes (D331). Still to come: World B and the combination checks C1 and C2, after FR-49's site pairing (following FR-45) and its wash narrowing (following FR-44), and C4's four-way form by amendment, once admission by species lands.
 
+**Status (28 November; D426):** the site-occupancy pairing and the wash narrowing are landed (f2cca425). World B, C1 and C2 pass their registered judgement, with every plant caught. C4's four-way form follows, by amendment.
+
 ## FR-50 — One-way cumulative transfer records per route
 
 **Logged 23 November 2026 by the user, priority high.**
@@ -2244,6 +2257,8 @@ outward flux, and the face and junction records. So equal flows in opposite dire
 **Status (23 November):** logged.
 
 **Status (24 November, evening; D363):** phase 1's registered comparison passes at 4872266d. Every criterion passes, and all five plants are caught. The gate follows after FR-51's follow-up lands.
+
+**Status (27 November; D405):** phase 2 landed at d92403cc, with @3's own routes, faces and channels. Its judged run passes: every criterion is inside its band, and all four plants are caught.
 
 ## FR-51 — Two voltage-dependent blocking modes on one channel population
 
@@ -2374,7 +2389,7 @@ count and the expected newly assembled count, conditional on the recorded events
   Still to verify in the note: that the trace survives windows and a same-seed restart, and that one event moves
   exactly one unit.
 
-**Status (24 November):** logged. A design note comes first.
+**Status (27 November):** landed at ab8b599c (tag `fr52-landed-2026-11-27`, D404), from the note `docs/PASSIVE_COHORT_DESIGN.md`.
 
 **Correction (24 November, later):** one event can move several units, so the first reading's open premise is settled the other way. A channel carries integer stoichiometry over the unit states (up to `MAX_ORDER` per state), and `integer_change` is products minus reactants.
 - **The reader uses each event's declared change.** Removing d of n exchangeable units uniformly gives E <- E*(n - d)/n. Restricting version 1 to single-unit events, by name, is the fallback.
@@ -2482,7 +2497,11 @@ loosens no bound beyond what that rounding requires. Every planted fault the che
   - the second still holds 2 fmol.
 - **The diffusion** before and after the event is compared with the analytical solution at successively smaller steps.
 
-## FR-55 — An input-dependent closing rate for regulated availability
+**Status (29 November):** passed its registered comparison, `liquid-routing-v1` (D435). The record is in
+`/mnt/workspaces/Cells/liquid-routing-judge-20261128/` (phase 1 and phase 2 verdicts) and the checker's in
+`/mnt/workspaces/Cells/lr-checker-20261129/`.
+
+## FR-55 — An input-dependent closing rate for regulated availability: closed until one lab's same-patch record of closing at two calcium levels exists
 
 **Logged 24 November 2026 by the user, priority high (D344); lowered to normal by the user (D351).**
 
@@ -2507,6 +2526,8 @@ indication pair in opposite directions, not a confirmed finding; the design note
 **Status (24 November):** logged. A design note comes first.
 
 **For the design note (D351):** under the confirmed-means-replicated definition, SK2 is an indication pair with opposite signs. Hirschberg's rise is faster than one rate allows, and Oliver's low-dose rise is slower; the one shared quantity, the high-dose rise, agrees (4.1 against 4.46 ms). A monotone input-dependent closing rate fits both only if the macropatch plateau is at least 0.93. A same-patch rise and washout would settle it.
+
+**Status (26 November 2026; D390, D394):** closed, not built. Its design note (`fr55-design`, 6109cfad) recommends no build: the two published records do not support a dose-dependent closing rate (D378). The user's decision is not to build it, and to reopen it on one lab's paired low-dose record (D390). The Lean track's search found none (D394): Pedarzani et al.'s closing after a low and a high calcium pulse (about 40 and 32 ms) is read from a figure and not stated to be one patch, and Hirschberg et al.'s one patch at three calcium levels shows a rising share of long openings but no trend in its closing times. Neither is a same-patch closing record at two calcium levels, D351's condition, and a single study is an indication only. FR-55 reopens when such a record exists.
 
 ## FR-56 — A temperature-dependent molecular footprint
 
@@ -2604,6 +2625,10 @@ delivery's split between resident and arriving liquid differs. The order-depende
 and 3 mM gives (0, 0.523248, 0.137341), and 3, 3 and 1 mM gives (0, 0, 0.660589). Design note: `docs/LIQUID_ROUTING_DESIGN.md`
 on `fr54-57-design`, one router that takes over the wash.
 
+**Status (29 November):** passed its registered comparison, `liquid-routing-v1` (D435). The record is in
+`/mnt/workspaces/Cells/liquid-routing-judge-20261128/` (phase 1 and phase 2 verdicts) and the checker's in
+`/mnt/workspaces/Cells/lr-checker-20261129/`.
+
 ## FR-58 — A label on an exchangeable group, carried through reversible conversions
 
 **Logged 24 November 2026 by the user; priority normal (the user, D365).**
@@ -2638,6 +2663,10 @@ side.
 - It follows FR-50, the one-way records, and FR-44, labels across a wash.
 
 **Status (24 November):** logged. A design note comes first.
+
+**Status (25 November, D385):** the note's question 2 is ruled (b): a flux-force cycle law carries the label in complete cycles, with a limited
+claim (a lower bound where partial steps exchange it). Label on ATP through the Na/K pump also needs row fuel for that pump, a
+candidate request. On hold with the other builds (D383).
 
 ## FR-59 — Reversible transport into an initially empty finite ion pool
 
@@ -2738,6 +2767,10 @@ and the user.
 
 **Status (24 November):** logged. A design note comes first.
 
+**Status (29 November):** designed. The design note of record, `docs/ROTARY_LOAD_DESIGN.md`, landed on 29 November
+(tag `fr61-62-note-landed-2026-11-29`). The lead ruled its questions under the user's delegation (D430, item 3). Arms 1
+and 2 go to a non-builder's independent acceptance with plants; the registered protocol for arms 3 to 6 is in drafting.
+
 ## FR-62 — Ion transfer coupled to a rotary step
 
 **Logged 24 November 2026 by the user; priority normal (the user, D365).**
@@ -2792,6 +2825,14 @@ exchanged with an external load, and the electrochemical free energy drawn from 
 
 **Status (24 November):** logged. A design note comes first.
 
+**Status (29 November):** designed, with the same note and protocol as FR-61 (D430, item 3). Two parts of the
+request are deferred and **waiting**:
+- **The finite-reservoir version** (the design note's Q4, ruled (a)): ion inventories and the capacitor's charge
+  changed at each exact event. The engine runs the mean flux, and the exact-event register is the discrete check.
+  It waits for a capacitor term in the exact-event family (Q4 (b)) or a charged exact-event operator (Q4 (c)).
+- **The calibration-range readout** (Q6, ruled (a)): it waits for the first rate law that reads a measured force
+  table, and is built with that law's request.
+
 ## FR-63 — A pH-dependent Kv1.5 activation
 
 **Logged 24 November 2026 by the user, priority normal (D353).**
@@ -2803,7 +2844,7 @@ this is confirmed in direction.
 | --- | --- | --- | --- |
 | Trapani | HEK293 | 5/3 | +11.7 mV |
 | Longobardo | Ltk− | 38/27 | +17.3 mV |
-| Kehl | — | 6 | +7.8 mV |
+| Kehl | HEK293 | not given (6 is the conductance group's) | +7.8 mV |
 
 The sizes differ. `kv1p5_mh@1` is a parity law with no pH input.
 
@@ -2822,6 +2863,10 @@ a declared and sourced shift per pH unit. The size is a declaration, since the l
 **Re-formed (24 November, later; the user's decision, D356):** the request becomes a declared pH shift on Kv1.5's
 population, in FR-64's general mechanism, instead of a new law. The parity law stays untouched, and the shift's size per
 pH unit is still declared and sourced per preparation.
+
+**Status (27 November; D420):** the calibration report is landed (`docs/FR63_CALIBRATION_REPORT.md`, 03d96f54). By D419's rule there is no registered comparison now. The Kv1.5 control-midpoint gap is put to the user.
+
+**Status (27 November; D421 to D423):** the gap went to a like-for-like gate. Only Longobardo et al. is countable: Trapani and Korn print no fit form, and Kehl et al. give no n for the midpoint. So by the gate's rule, the Kv1.5 control-midpoint gap (about −14 to −18 mV in the studies, against the parity law's −6.0 mV) is an indication, and nothing is built.
 
 ## FR-64 — A declared voltage shift on a channel population
 
@@ -2861,6 +2906,8 @@ rename's design note.
 **Design note (24 November, D361):** `docs/VOLTAGE_SHIFT_DESIGN.md` on `fr64-design`.
 - **Version 1** admits all four reader and kind pairings, and claims two: the block on reversal, and the gates on pH.
 - **The build** comes after FR-51's follow-up and the rename.
+
+**Status (27 November; D418):** landed at ff5c5fdc. Its D148 round passes 9 of 9, and every newly admitted pairing has a check or a refusal by name (D327).
 
 ## FR-65 — Turnover beside a changing volume
 
@@ -2932,6 +2979,79 @@ reader is a host computation over saved regional amounts, with no engine state. 
 since it computes a consequence for users, with a closed-form check in the tests.
 
 **Status (24 November):** logged. A short design note comes first.
+
+## FR-67 — Pressure-driven flow on a network of compliant tubes
+
+**Logged 26 November 2026 by the user, priority normal. Design first; no build is scheduled (D393).**
+
+**Why.** Liquid driven through a network of tubes by pressure carries its solutes along, stretches compliant walls,
+and over time reshapes the tubes it flows through. Cells moves water across membranes and moves declared volumes
+between places (FR-27's washes; FR-54 and FR-57's liquid routing), but it has no network of tubes: no edge law gives a
+volume flow along a tube from the pressures at its ends, no wall stores volume against pressure, and no conductance
+adapts to the flow it carries.
+
+**The request.** Four parts, each a general law or operator with conserved accounting:
+1. **Flow on a graph.** Each edge is a tube with a Hagen–Poiseuille conductance, G = πr⁴/(8μL). Volume is conserved at
+   each node (Kirchhoff's current law). Boundary pressures or inflows are declared.
+2. **Compliant compartments.** A node's volume follows its pressure through a declared compliance. A prescribed wall
+   activation (a time course of rest volume) drives flow, peristaltic pumping being one case. The wall's work and the
+   viscous dissipation are booked.
+3. **Advection.** Solutes move with the edge flows, upwind, with amounts conserved to rounding, beside diffusion where
+   it is declared.
+4. **Remodelling.** Each tube's radius adapts slowly to its wall shear stress by a declared, sourced law with its own
+   time scale, separate from the fast flow.
+
+**Acceptance (a proposal for the design note):**
+- one tube against Poiseuille's closed form;
+- a two-loop network against its Kirchhoff solution;
+- solute amounts conserved under advection to rounding;
+- one compliant chamber's pressure relaxation against its closed form;
+- remodelling's steady state at a junction against its analytic fixed point, where the declared law has one.
+
+**First reading (the lead).** None of the four is on main. Before the design, FR-57's tagged spec is read for
+overlap: whether liquid routing's edge flows can carry a time-varying flow from part 1, so that solute transport is
+built once.
+
+**Status (26 November):** logged. A design note comes first.
+
+## FR-68 — A consistency check on standard potentials
+
+**Logged 26 November 2026 by the user, priority normal. Design first; no build is scheduled (D393).**
+
+**Why.** A reaction network's equilibria come from its species' standard potentials. A slip in one entry (a sign, a
+unit, a factor of ten, a value left at zero) gives wrong equilibria without any run failing, and no check catches it
+today. Each mass-action reaction takes its reverse constant from its species' potentials
+(`laws/reactions/mass_action.py`), so every cycle closes whatever the values are, and transporter diagrams check
+Wegscheider's condition at the registry's own potentials (`kinds/transporter.py`).
+
+**The request.** At check time, before a run:
+- each standard potential a world uses states its source and the conditions it holds at (temperature, pH, ionic
+  strength, free magnesium); tables held at different conditions are refused by name unless a declared transform
+  joins them;
+- where a cited source gives a reaction's standard free energy or equilibrium constant, the value from the species'
+  potentials is compared with it, and a difference beyond a stated tolerance is named with its residual;
+- a reaction whose constant is declared on its own, outside the species' potentials, joins a cycle-closure check:
+  Σ_r v_r ln K_r = 0 over each independent cycle of the stoichiometry.
+
+**Acceptance (a proposal):** a consistent table passes; one planted slip (a sign, a factor of ten, a value left at
+zero) is caught and named against its cited reaction value; tables at two pH values are refused unless a transform is
+declared.
+
+**First reading (the lead).** Closure around a cycle already holds by construction where constants come from the
+species' potentials, so this check's value is in tying each potential to its source and conditions. The design note
+decides whether a failure refuses or warns.
+
+**Status (26 November):** logged. A design note comes first.
+
+## FR-69 — Conservative exchange between a volume and a connected surface
+
+Logged by the user on 26 November 2026. A cell with a fixed surface area per volume can already be modelled with node-local reactions. A rounded rim joins face and side patches with different areas and adjacent finite volumes. Such a connected reactive geometry can today be integrated only outside the engine. The same geometry also arises for membrane polarity and cortical proteins.
+
+**Request.** A membrane patch owns an areal amount and declares its adjacent finite liquid region. For binding flux J = k_on c − k_off σ (amount per area per second), transfer area × J from the bulk inventory to the patch with equal and opposite increments. Here c is the local amount per volume and σ is the amount per area. Lateral diffusion uses a shared edge and the distance between neighboring patch centers, including face-to-rim joins. Retain the physical areas and volumes in exports and account for each species or declared moiety over both dimensions.
+
+**First acceptance example.** Close a volume of 2 µm³ containing 12 amount units against patches of 1 and 3 µm². Use k_on = 0.1 µm/s and k_off = 0.2/s. At equilibrium the volume contains 6 units and the patches contain 1.5 and 4.5. The one-patch reduction for the 1 µm² patch relaxes at 0.25/s. For lateral transport alone, an unequal-density pulse crosses a face-to-rim edge, the area-weighted amount closes and a uniform surface density stays uniform. Exercise unequal bulk volumes, nonnegative amounts and step refinement before transferring to a cell mesh.
+
+FR-28 and FR-46 cover site populations on compartment boundaries. FR-54 covers transport between finite liquid volumes. FR-66 supplies the separate regional fluorescence request.
 
 ## Backlog: external tools to look at (logged by the user, 23 November 2026)
 

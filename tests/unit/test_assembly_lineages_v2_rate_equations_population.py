@@ -1,4 +1,4 @@
-"""cells.rate_equations@1's shared pool (OL6 slice S2; the OL6 design note's §3, §6.9).
+"""cells.assembly_representation.rate_equations@1's shared pool (OL6 slice S2; the OL6 design note's §3, §6.9).
 
 Closed forms and identities only, never a comparison with exact events (D304). A population of
 two vesicles on one pool transfers by the exact operator's domain-6 draws, divides into its free
@@ -141,9 +141,9 @@ def shell_definition(w, *, stops=(), times=(), horizon=1.0, representation=True,
         for key in ("molecule_capacity", "chunk_events"):
             d["execution"].pop(key)
         d["execution"]["representation"] = {
-            "id": "cells.rate_equations@1",
+            "id": "cells.assembly_representation.rate_equations@1",
             "envelope": {"min_count": 10.0, "provenance": "a test envelope"},
-            "integrator": {"id": "rosenbrock_rodas4_dense@1", "rtol": rtol, "atol_count": 1e-6,
+            "integrator": {"id": "cells.solver.rosenbrock_rodas4_dense@1", "rtol": rtol, "atol_count": 1e-6,
                            "step_limit": 100000}}  # fmt: skip
     return d
 
@@ -196,7 +196,7 @@ def test_a_shell_s_washes_follow_the_mean_s_closed_form_with_their_books_and_rec
     and each interval's continuous heat −ΔF_cont (each term 0 at 0, the two zero starts booked by
     closure) equal the linear mean's closed form, each read by FR-47's judge from (d)'s rows and
     stop events; the tracer moiety balances with the removed amounts; the books close; the records
-    name the shell, the washes and E2, and their status, development-only until FR-47's verdict.
+    name the shell, the washes and E2, and their status, qualified (D373).
     One population program compiled and one run: about 25 s."""
     import json
 
@@ -237,7 +237,7 @@ def test_a_shell_s_washes_follow_the_mean_s_closed_form_with_their_books_and_rec
     record = json.loads((tmp_path / "bundle" / "run.json").read_text())
     assert {"shell", "washes", "e2"} <= set(record["representation"]["formulas"])
     assert record["representation"]["qualification"] == {
-        "status": "admitted, development-only until fr47-shell-exchange's verdict",
+        "status": "qualified: FR-47's independent check passed at its registered tag (D373)",
         "protocol": "fr47-shell-exchange-registered-2026-11-24",
         "paths": ["shell", "washes", "e2"]}  # fmt: skip
     assert record["check"]["world"]["parity"]["identical"]

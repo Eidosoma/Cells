@@ -23,7 +23,7 @@ Between washes the free energy of the two mean tracer counts is nonincreasing, i
 - [CellsProofs.Chemistry.ShellIntervalHeat.impermeable_heat](../CellsProofs/Chemistry/ShellIntervalHeat.lean#L131)
 - [CellsProofs.Chemistry.ShellIntervalHeat.one_molecule_bias](../CellsProofs/Chemistry/ShellIntervalHeat.lean#L138)
 
-Direct proof subject `cells.rate_equations@1`, `cells.ideal_mixing@1`, `cells.prescribed_shell@1`, `cells.shell_permeation@1`
+Direct proof subject `cells.assembly_representation.rate_equations@1`, `cells.free_energy.ideal_mixing@1`, `cells.assembly_geometry.prescribed_shell@1`, `cells.reaction.shell_permeation@1`
 
 Proof sources [Registered FR-47 mean-state energy and units](https://github.com/Eidosoma/Cells/blob/231aae399bd9f8d5db35bc31fe95207ec664ab7b/validation/assembly_lineages_v2/fr47_spec/SPEC.md#L109-L118) · [Registered whole-term P9 substitution](https://github.com/Eidosoma/Cells/blob/231aae399bd9f8d5db35bc31fe95207ec664ab7b/validation/assembly_lineages_v2/fr47_spec/CRITERIA.md#L65-L69) · [Mathlib continuity and derivative of x log x, imported for each ideal place](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/NegMulLog.lean#L27-L60) · [Mathlib nonpositive interior derivative, specialized to a closed interval starting at zero](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L488-L496) · [Cells ideal concentration term, reused locally](../CellsProofs/Chemistry/ReleaseEnergy.lean#L17) · [Cells finite-pool derivative, specialized to a conserved tracer](../CellsProofs/Chemistry/ShellWashRecovery.lean#L31) · [Exact positive-heat and P9 controls](../checks/chemistry/ShellIntervalHeat.lean)
 
@@ -31,7 +31,7 @@ Uses [Tracer returns to a finite exterior pool after a wash](fr47-shell-wash-rec
 
 ## Numerical comparison
 
-**Checked.** On development build 43763a36, all three synthetic intervals agreed within 6.60 × 10⁻⁸ kBT. After full replacement the engine booked 38.34719503 kBT against 38.34719500 predicted. The whole-term substitution gave 24.33882673 kBT. It also changed the empty-lumen interval and had zero effect on the interval with two occupied places. This comparison uses invented inputs.
+**Checked.** On development build 43763a36, all three synthetic intervals agreed within 6.60 × 10⁻⁸ kBT. After full replacement the engine booked 38.34719503 kBT against 38.34719500 predicted. The whole-term substitution gave 24.33882673 kBT. It also changed the empty-lumen interval and had zero effect on the interval with two occupied places. This comparison uses invented inputs. D373 records the independent FR-47 qualification and the separate schedule check. [Qualification decision](https://github.com/Eidosoma/Cells/blob/9b6191bdf0800d70dcae81107378401ab3c8b474/docs/DECISIONS.md#L12337-L12362)
 
 **Engine** `cells.assembly_lineages@2`, `cells.rate_equations@1`, `cells.ideal_mixing@1`, `cells.prescribed_shell@1`, `cells.shell_permeation@1`
 

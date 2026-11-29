@@ -21,6 +21,7 @@ and temperature; and each array's base, axes and unit.
 Relationship tables (cells.relations@1) arrive with OL3's division: an OL1 run is one life.
 """
 
+import dataclasses
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +38,7 @@ from cells.models.assembly_lineages_v2 import (
     model,
     pore_clock,
     pore_device,
+    potential_change,
     runner,
     size_division,
 )
@@ -190,7 +192,7 @@ DIVISION_BASES = {
     "at its schedule time",
     "fission": DIVISION_BASE,
 }
-# OL6 S7's records, written only by a world that declares cells.size_threshold_division@1
+# OL6 S7's records, written only by a world that declares cells.operator.size_threshold_division@1
 # (size_division.py); every other bundle is unchanged.
 SIZE_DIVISION_BASE = (
     "one row per division, in order, at its trigger: the committed join that brought the "
@@ -311,6 +313,7 @@ def _geometry_derived(world):
         return {"shell": _shell_derived(world)}
 
     c_area, c_radius = geometry.log_constants(world)
+    footprints = geometry.footprints(world)  # FR-56: only where a species declares rows
     return {
         "geometry": {
             "rho0_per_m3": geometry.rho0(world),
@@ -324,6 +327,7 @@ def _geometry_derived(world):
                 if world.geometry[1]["closure"]["form"] == "moduli"
                 else {}
             ),
+            **({"footprints": footprints} if footprints is not None else {}),
         }
     }
 
@@ -466,6 +470,7 @@ def run_record(run, world_id):
         **({"division": _size_division_record(run)} if run.size_division is not None else {}),
         **({"population": _population_record(run)} if run.population is not None else {}),
         **(_pore_records(run) if run.pores is not None else {}),
+        **({"potential_changes": run.potential} if run.potential is not None else {}),
     }
 
 
@@ -479,6 +484,8 @@ def _check(run):
 def _ssa(run):
     out = kernel.SSA_CONVENTION if run.division is None else {**kernel.SSA_CONVENTION,
                                                                "draw": SCHEDULED_DRAW}  # fmt: skip
+    if run.potential is not None and run.population is None:  # FR-60: a change's crossing draw
+        out = {**kernel.SSA_CONVENTION, "draw": SCHEDULED_DRAW}
     if run.size_division is not None:  # OL6 S7: a daughter's stream from counter 0
         out = {**kernel.SSA_CONVENTION, "draw": SIZE_DIVISION_DRAW}
     if run.pores is not None:  # FR-31: the clock's rule beside the draw's
@@ -598,7 +605,38 @@ def _population_record(run):
     return out
 
 
+# FR-60: the rows of a world that declares a potential change (potential_change.py), only there.
+POTENTIAL_RECORDS = {
+    "external_potential_kT": _record(
+        _S,
+        ["row", "place"],
+        "k_BT",
+        "level",
+        "the set in force at each place (0 where unlisted): u, "
+        "added to the place's standard potential",
+    ),
+    "schedule_work_kT": _record(
+        _S,
+        ["row", "schedule"],
+        "k_BT",
+        "cumulative",
+        "the potential change's work, sum_p n_p (u'_p - u_p) at each "
+        "change, paid by source:potential_change/<index>",
+    ),
+}
+
+
 def _declared(run, name):
+    if run.potential is not None:  # FR-60: its rows, and the change row's legend entry
+        if name == "external_potential_kT" or (name == "schedule_work_kT"
+                                               and run.population is None):  # fmt: skip
+            return POTENTIAL_RECORDS[name]
+        if name == "row_kind":
+            from cells.models.assembly_lineages_v2 import population
+
+            out = _declared(dataclasses.replace(run, potential=None), name)
+            code = runner.POTENTIAL if run.population is None else population.POTENTIAL
+            return {**out, "legend": {**out["legend"], str(code): potential_change.KIND}}
     if run.pores is not None:  # FR-31: the hold's column, and the pore row's legend entry
         if name in PORE_RECORDS:
             return PORE_RECORDS[name]
@@ -697,11 +735,11 @@ def population_tables(directory, run):
         for life in lives
         if life.end_reason == "lysed"
     ]  # fmt: skip
+    from cells.models.assembly_lineages_v2.division import SCHEDULE_KINDS
     from cells.models.assembly_lineages_v2.replacement import POOL_REPLACEMENT
     from cells.models.assembly_lineages_v2.withdrawal import POOL_WITHDRAWAL
 
-    by = {"shear": SHEAR_FISSION, "transfer": SERIAL_TRANSFER, "replacement": POOL_REPLACEMENT,
-          "withdrawal": POOL_WITHDRAWAL}  # fmt: skip
+    by = {name: kind.operator for name, kind in SCHEDULE_KINDS.items()}  # each kind's operator
     replacements = run.population.get("replacements", [])
     withdrawals = run.population.get("withdrawals", [])  # FR-35, when declared
     events += [
@@ -714,6 +752,13 @@ def population_tables(directory, run):
                   at=POOL, source=f"source:withdrawal/{r['schedule']}")
         for r in withdrawals
     ]  # fmt: skip
+    if run.potential is not None:  # FR-60: each change, paid by its schedule's source
+        events += [
+            rel.Event(r["id"], r["time_s"], potential_change.KIND,
+                      potential_change.POTENTIAL_CHANGE, scheduled=True, step=-1,
+                      source=r["payer"])
+            for r in run.potential["changes"]
+        ]  # fmt: skip
     slots = run.population["slots"]
     nodes = [rel.Node(f"slot:{k}", "slot", SHARED_POOL) for k in range(slots)]
     edges = []
@@ -738,8 +783,8 @@ def population_tables(directory, run):
     if run.population["schedule_columns"]:
         sources = [
             rel.Source(f"source:{s.kind}/{s.index}", "schedule",
-                       "energy" if s.kind == "shear" else "substrate", by[s.kind],
-                       payer_of="schedule_work_kT")
+                       "energy" if s.kind in ("shear", potential_change.KIND) else "substrate",
+                       by[s.kind], payer_of="schedule_work_kT")
             for s in run.spec.experiment.schedules
         ]  # fmt: skip
         records = rel.records_in(directory, [ARRAYS], {"schedule_work_kT": "cumulative"},

@@ -28,7 +28,7 @@ A detachment event marked in a half-open window belongs to exactly one of the tw
 - [CellsProofs.Chemistry.MarkedRelease.marked_fates](../CellsProofs/Chemistry/MarkedRelease.lean#L20)
 - [CellsProofs.Chemistry.MarkedRelease.survivors_bounded](../CellsProofs/Chemistry/MarkedRelease.lean#L34)
 
-Direct proof subject `cells.templated_polymerisation@1`, `cells.neutral_arrival_labels@1`
+Direct proof subject `cells.operator.templated_polymerisation@1`, `cells.operator.neutral_arrival_labels@1`
 
 Proof sources [Mathlib product over the successor range, imported for survival across a chase](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L503) · [FR-42 boundary and reuse requirements](https://github.com/Eidosoma/Cells/blob/57cf9a4ed0b68454232a3c531c14e1b725853955/docs/FEATURE_REQUESTS.md#fr-42--neutral-arrival-time-labels-that-leave-the-dynamics-unchanged) · [FR-38 clarification of release, survivors and the chase denominator](https://github.com/Eidosoma/Cells/blob/57cf9a4ed0b68454232a3c531c14e1b725853955/docs/FEATURE_REQUESTS.md#fr-38--rna-release-from-its-template-into-two-pools-with-different-lifetimes) · [Mathlib finite partition into a predicate and its complement, imported for individual events](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L117-L124) · [Cells uses neutral RNA shares to mark at release](https://github.com/Eidosoma/Cells/blob/947ff262c7fba53b53b32a7c44394e84be3fa897/docs/TEMPLATED_POLYMERISATION_LAWS.md#914-erratum-c-route-1-on-shares)
 
@@ -80,6 +80,8 @@ Uses [Neutral arrival-time cohorts share one physical loss rate](fr42-cohort-sha
 
 **Open.** Cohort membership requires the time of release from the template and survival of the same molecules to a later sample.
 
+- [Removing the extracellular labelled nucleotide precursor immediately ends incorporation of the old label into newly made RNA.](../WET_LAB_EVIDENCE.md#pair-rna-label-washout-tail) · Challenged by both studies
+
 Bellecourt et al. measured detachment among terminator-length RNAs. Ntini et al. measured chromatin association after a synthesis pulse, and Tutucci et al. counted yeast RNA during mitosis. A direct survival comparison still requires marking RNA at detachment and measuring the same cohort at window close and during chase.
 
 **Unit** Fraction (0–1)
@@ -114,5 +116,25 @@ Endogenously tagged ASH1 RNA spots were counted per cell in 21 yeast cells every
 The authors report ±2.8 min with the 6.1 min value. The type of uncertainty is unspecified.
 
 The mitotic decline in detected ASH1 spots had a reported half-life of 6.1 min. A per-cell count gives a population decay timescale. The release time and subsequent survival of a detachment-marked cohort remain unmeasured. [Dataset manifest](../checks/data/rna_chase_observables.json) · [Comparison verdict](../PROGRESS.md#fr38-marked-fates)
+
+### pendleton2018_rna_wash
+
+New reporter RNA was assayed after removal of extracellular 4-thiouridine. Fig. 2A and Supplementary Fig. S2. [Pendleton et al. (2018)](https://rnajournal.cshlp.org/content/24/6/778.full)
+
+- **Evidence role** descriptive
+
+Timing is specific to this preparation. Intracellular nucleotide-triphosphate concentration was not measured.
+
+Incorporation continued after medium exchange and became negligible after about one hour. [Dataset manifest](../checks/data/paired_preparation_controls.json) · [Comparison verdict](../PROGRESS.md#preparation-evidence-review)
+
+### gasser2020_dual_label
+
+Sequencing distinguished old-label-only and double-labelled transcripts during a metabolic-label switch. Fig. 5A–B, incorporation following the label switch. [Gasser et al. (2020)](https://doi.org/10.1002/anie.201916272)
+
+- **Evidence role** descriptive
+
+The increased cumulative signal over that interval does not give the instantaneous incorporation rate at its endpoint.
+
+Old-label-only transcript signal increased during the first two hours after the switch. The result supports continued incorporation during this window. [Dataset manifest](../checks/data/paired_preparation_controls.json) · [Comparison verdict](../PROGRESS.md#preparation-evidence-review)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)

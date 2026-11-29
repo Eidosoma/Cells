@@ -1,4 +1,4 @@
-"""OL2 milestone 2: the osmotic lumen and lysis in cells.assembly_lineages@2
+"""OL2 milestone 2: the osmotic lumen and lysis in cells.model.assembly_lineages@2
 (docs/ORIGIN_OF_LIFE_OL2_OL3_CHECK.md §1.4–§1.6, §5; the design note's §0.2b–§0.2e).
 
 Each claim with a planted error it must catch (D187):
@@ -15,7 +15,14 @@ Each claim with a planted error it must catch (D187):
 - Y1: an event past σ_max ends the life lysed: its molecules return to their pool places, the
   closure cost is released, and one ledger row books q = −(F(n_after) − F(n)) + w (planted: the
   closure cost kept, which leaves the ledger open by exactly that cost);
-- L5: c_ext's refusal and the drift report; every refusal of §0.2c rules 6–8 this milestone owns.
+- L5: c_ext's refusal and the drift report; every refusal of §0.2c rules 6–8 this milestone owns;
+- A5 (FR-56, D430; docs/LIPID_TEMPERATURE_FOOTPRINT_DESIGN.md §7): a membrane whose footprint
+  follows a preparation's rows has, at k(T), A within the half quantum of N a(T)/2, and R, V_sph
+  and σ by the kernel's own expressions, bitwise those of the world declared at k(T); σ moves with
+  the temperature alone by T'/T and with the area alone by its own closed form; and F at the
+  reference integer and at k(T), at the same counts, differs by the tense branch's closed form
+  (about −2.43 k_BT) and by exactly 0 while floppy, the ledger's blind spot to a mid-run change,
+  which no key allows (planted: the reference footprint at 50 °C, caught by A and by σ).
 
 World-compiling cost: one program (the lysis world, run twice, with a finite and a held pool),
 30.11 s for the whole file on the timed lane; the rest is host arithmetic.
@@ -350,7 +357,7 @@ def _dimerising(w):
     w["phases"]["lumen"]["species"].append("D")
     w["founder"].update({"D@pool": 0, "D@lumen": 0})
     w["steps"].append({"id": "pair", "phase": "lumen", "reactants": {"S": 2},
-                       "products": {"D": 1}, "law": "cells.stochastic_mass_action@1",
+                       "products": {"D": 1}, "law": "cells.reaction.stochastic_mass_action@1",
                        "forward_rate_per_s": 1.0})  # fmt: skip
 
 
@@ -361,7 +368,7 @@ REFUSALS = {
     "a volume_L under osmotic": (
         lambda w: w["phases"]["lumen"].update(volume_L=1e-22), "declares no volume_L"),
     "osmotic without its term": (
-        lambda w: w["free_energy"].pop(1), "declares cells.osmotic_lumen@1"),
+        lambda w: w["free_energy"].pop(1), "declares cells.free_energy.osmotic_lumen@1"),
     "the term without osmotic": (
         lambda w: w["conventions"].update(lumen_volume="declared")
         or w["phases"]["lumen"].update(volume_L=1e-22)
@@ -388,3 +395,93 @@ def test_every_refusal_of_the_osmotic_lumen(case):
     edit(w)
     with pytest.raises(ConfigError, match=message):
         spec_of(w)
+
+
+# FR-56, row A5: L declares the scattering preparation's POPC rows (Kučerka, Nieh and Katsaras
+# 2011, doi:10.1016/j.bbamem.2011.07.022: 64.3 and 67.3 Å² at 30 and 50 °C) on q = 0.1 Å².
+ROWS_Q = 1e-21
+POPC_ROWS = [[303.15, 6.43e-19], [323.15, 6.73e-19]]
+TENSE_I, FLOPPY_I = 40, 2  # I@lumen beside S@lumen = 1 and 64 L: V_osm above and below V_sph
+
+
+def rows_vesicle(t, *, rows=True, quanta=643):
+    w = osmotic_world(L_pool=4, L_mem=64, S_pool=3, S_lumen=1, I_lumen=FLOPPY_I, floor=4 * 643)
+    w["units"]["temperature_K"] = t
+    w["geometry"]["area_quantum_m2"] = ROWS_Q
+    entry = {"quanta": quanta, "provenance": "sourced"}
+    if rows:
+        entry |= {"sourced_m2": POPC_ROWS[0][1], "source": "doi:10.1016/j.bbamem.2011.07.022",
+                  "thermal_rows": copy.deepcopy(POPC_ROWS)}  # fmt: skip
+    w["geometry"]["area_per_leaflet"]["L"] = entry
+    return parse_spec(definition(w, molecules=256))
+
+
+def _counts(spec, n_i):
+    w = spec.model.world
+    names = [p.name for p in w.places]
+    counts = np.zeros(len(names), dtype=np.int64)
+    counts[names.index("L@membrane")], counts[names.index("S@lumen")] = 64, 1
+    counts[names.index("I@lumen")] = n_i
+    return counts
+
+
+def _laplace(t, w_quanta, n_l):
+    """σ = Δp R/2 of a tense state, from the inputs (the sheet's closed form, not the kernel's)."""
+    area = ROWS_Q * w_quanta / 2.0
+    radius = math.sqrt(area / (4.0 * math.pi))
+    volume = 4.0 / 3.0 * math.pi * radius**3
+    return 1.380649e-23 * t * (n_l / volume - NA * C_EXT_MM * 1e-3 * 1e3) * radius / 2.0
+
+
+def _free_energy(spec, counts):
+    w, layout = spec.model.world, model.layout(spec)
+    return ledger.free_energy(np.pad(counts, (0, model.structure(spec).places - counts.size)),
+                              model.tables(spec), w.terms, layout.terms)  # fmt: skip
+
+
+def test_a_footprint_from_rows_gives_its_geometry_tension_and_free_energy():
+    """A5: host arithmetic on the kernel's own expressions (lumen.host_derived, host_tension)."""
+    n = 64
+    for t, a_t in ((303.15, 6.43e-19), (313.15, 6.58e-19), (323.15, 6.73e-19)):
+        s = rows_vesicle(t)
+        d = lumen.host_derived(s.model.world, _counts(s, TENSE_I))
+        assert abs(d["A_m2"] - n * a_t / 2.0) <= n * ROWS_Q / 4.0  # the half quantum, N q/4
+        assert d["R_m"] == pytest.approx(math.sqrt(d["A_m2"] / (4.0 * math.pi)), rel=1e-15, abs=0)
+        assert d["V_sph_L"] == pytest.approx(
+            d["A_m2"] ** 1.5 / (6.0 * math.sqrt(math.pi)) * 1e3, rel=1e-12, abs=0
+        )
+    warm, direct = rows_vesicle(323.15), rows_vesicle(323.15, rows=False, quanta=673)
+    for n_i in (TENSE_I, FLOPPY_I):  # the world at T is the world declared at k(T), bitwise
+        assert (lumen.host_derived(warm.model.world, _counts(warm, n_i))
+                == lumen.host_derived(direct.model.world, _counts(direct, n_i)))  # fmt: skip
+    fixed = rows_vesicle(323.15, rows=False)  # Planted: the reference footprint at 50 °C.
+    d = lumen.host_derived(fixed.model.world, _counts(fixed, TENSE_I))
+    assert abs(d["A_m2"] - n * 6.73e-19 / 2.0) > n * ROWS_Q / 4.0  # caught, by 9.6e-19 m²
+    # σ one at a time: the temperature alone (the footprint fixed), then the area alone.
+    cold = rows_vesicle(303.15)
+    sigma = {name: lumen.host_tension(s.model.world, _counts(s, TENSE_I)) for name, s in (
+        ("cold", cold), ("t_only", fixed), ("both", warm),
+        ("area_only", rows_vesicle(303.15, rows=False, quanta=673)))}  # fmt: skip
+    assert sigma["t_only"] / sigma["cold"] == pytest.approx(323.15 / 303.15, rel=1e-12, abs=0)
+    assert sigma["both"] / sigma["area_only"] == pytest.approx(323.15 / 303.15, rel=1e-12, abs=0)
+    for name, t, k in (("cold", 303.15, 643), ("t_only", 323.15, 643), ("both", 323.15, 673),
+                       ("area_only", 303.15, 673)):  # fmt: skip
+        assert sigma[name] == pytest.approx(_laplace(t, n * k, 1 + TENSE_I), rel=1e-10, abs=0)
+    assert sigma["both"] != pytest.approx(sigma["t_only"], rel=1e-3)  # the plant, by σ too
+    assert (1e3 * sigma["cold"], 1e3 * sigma["t_only"], 1e3 * sigma["both"]) == pytest.approx(
+        (10.90, 11.62, 10.98), abs=0.005
+    )  # the note's §6, mN/m
+    for s in (cold, fixed, warm):
+        assert lumen.host_tension(s.model.world, _counts(s, FLOPPY_I)) == 0.0
+    # F at the reference integer and at k(T), the same counts at 50 °C: a change of k inside a run,
+    # which no key allows, would move F by this much in a tense state and by nothing while floppy.
+    tense = _free_energy(warm, _counts(warm, TENSE_I)) - _free_energy(
+        fixed, _counts(fixed, TENSE_I)
+    )
+    sphere = (ROWS_Q / 2.0) ** 1.5 / (6.0 * math.sqrt(math.pi)) * 1e3  # V_sph (L) per W^1.5
+    closed = (-(1 + TENSE_I) * 1.5 * math.log(673 / 643)
+              + NA * C_EXT_MM * 1e-3 * sphere * ((n * 673) ** 1.5 - (n * 643) ** 1.5))  # fmt: skip
+    assert tense == pytest.approx(closed, abs=1e-9)
+    assert tense == pytest.approx(-2.43, abs=0.005)  # the note's §5
+    floppy = [_free_energy(s, _counts(s, FLOPPY_I)) for s in (warm, fixed)]
+    assert floppy[0] == floppy[1]  # bitwise: V = V_osm, which no footprint enters

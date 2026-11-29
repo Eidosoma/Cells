@@ -12528,3 +12528,2519 @@ FR-38, FR-44, FR-45, FR-47), which are now current. FR-45 has no engine code on 
   registry, using exact-type checks, since legacy classes that stay derive from the two spec classes.
 - The choice for the user is whether a CPU re-expression of the calcium ensemble counts as leaving legacy, with its GPU
   path parked, or whether legacy's core waits for the GPU. The plan recommends the first.
+
+## D378: Lean's rebuilt tip is merged with its commit map; FR-51's two-potassium registration and FR-38's amendment 5 are tagged; the legacy dry run, the gate-speed evidence, and a correction to D339 and D371
+
+2026-11-25, about 01:18 UTC.
+
+**Lean's tip dfe2a723 is merged unedited at 18198688** (71 files, all under `lean/`). Lean reworded published-paper
+evidence at the user's request and rebuilt its 17 unpublished commits, so their numbers changed. The gate passed on
+exactly that tip, run by the lead on lane B from Lean's own frozen snapshots, because lane A holds the GJ-N1 run
+(`/mnt/workspaces/Cells/lean-dfe2a723-laneb-20261125`). The check of D376 was GO. **Earlier entries name commits by
+their old numbers.** They map as:
+
+| Cited as | Now |
+| --- | --- |
+| 59fe4896 (D355, D356) | 369431f7 |
+| fccbb5e5 (D355, D356, D360 and FR-51's follow-up; the block law's docstring) | 48fb7e0f |
+| c1924c89 (D376) | 2473ba85 |
+| 647b4c15 (D351) | d8c90f12 |
+| 27d641a6, e28a6046, 0cd4bab4 (D376) | e43b2757, 7d74bbcc, 8aba3211 |
+
+The docstring is updated in the next docstring batch. The old entries stay as written.
+
+**FR-51's two-potassium registration is tagged** `fr51-two-potassium-registered-2026-11-25` (28e8e734,
+`validation/fr51_two_potassium/REGISTRATION.md`), before either held-out curve is read.
+- **The scope.** Panama and Lopatin's 10 and 20 mM levels, on the 5.4 mM calibration that Lean re-read on the 5 mV grid
+  (half crossing −74.05 mV, bracket [−75, −70]), with FR-51's landing 955765ef as the engine and the frozen scorer and
+  calibration at 18198688.
+- **The rule was written knowing this study's 60 mM result (ratio 0.83), and says so.** The 20 mM level decides and
+  10 mM supports. A pass rejects a shift under about seven tenths of the concentration-based one at 20 mM. It cannot tell
+  a Nernst shift from one that tracks the measured reversal, D355's open gap. The label a pass would lift says
+  direction, and that size is not judged.
+- **Safeguards.** Two fresh readers with a blind control on the 5.4 mM trace, a sheet of the panel's labels written by
+  another agent, no re-read and no third reader, and no other extraction scored. The engine check uses Lean's K(0) rule
+  and catches a wrong external K, a wrong internal K, the membrane-voltage reference and a flipped sign.
+- **The advisor's review** found the first draft's faults: a planted error that could not fail, readers with choices,
+  and a rule written knowing a result without saying so.
+
+**FR-38's second comparison: amendment 5 is tagged** `fr38-v2-amendment-5-2026-11-25` (fcbcb8e7). The builder's tables'
+shapes are pinned by a registered format sample (`/mnt/workspaces/Cells/fr38-v2-format-sample-20261124/`, read-only) that
+holds invented worlds only: 0 of its numbers match 99,441 numbers of the run records, the registered definitions and the
+spec's literals. It shows every key, name and type; a judge may not take values, lengths, identities or orders from it.
+The judge conforms next, and must parse the sample before its tag. The sample took three attempts: the first let one
+number survive the scrub, and the second had the wrong number of transcription stages in four families, which the
+builder's own check missed and later caught.
+
+**Legacy: the dry run** (tool `validation/legacy_port/dry_delete.py` on `legacy-dry-run`, 144e0ef9; records in
+`/mnt/workspaces/Cells/legacy-dry-run-20261124/`). With `src/cells/legacy/` deleted from a scratch copy:
+- **Tiers 1 and 2:** 508 of 671 files pass, 147 fail, 16 failures unchanged from the control. Classes: 105 test only
+  legacy models (30 physiology, 8 in route C's kept core, 67 not checked row by row), 27 test live code with a legacy
+  vehicle, 4 fail through one validation tool, and 11 are helpers and lists.
+- **Tier 3:** all 11 files run failed. 211 were not run, among them the calcium ensemble's own tests.
+- **A gap:** two refusals of a wrong execution or experiment type live in legacy's `to_dict`, and no test covers them.
+  After deletion a live model with a wrong type raises an `AttributeError`. They move to live code with the first batch,
+  with a test.
+- **The lead's rulings:** the eight planning tests and test_recovery_response_grid are live code with a legacy vehicle;
+  test_spatial_extracellular_acceptance_resources is in the kept core. The plan (`legacy-port-plan`) is being corrected.
+
+**Gate speed (D358): the evidence for the third change.** Of 469 reader files, 243 were traced, and for regular files
+the map is complete in all 216 the change would release. One bug blocks it: `sitecustomize.py:148` keys a folder listing by
+the folder alone, so a test's own listing is dropped when a library lists that folder first. It is fixed, the map is
+re-recorded from a passing nightly, and a standing trace check is added, before the change is built. The 37 files with
+unmapped children are explained: 31 can be mapped by small rules. On a lean-only change, today's readers rule selects 475
+files (10,271 test-seconds), the change 66 (1,452), and both changes 37 (1,052). Evidence:
+`/mnt/workspaces/Cells/d358-evidence-20261125/`.
+
+**FR-47's ledger limit: a correction to D339 and D371.** They tie the limit to E2 places and a zero start. A builder
+measured otherwise: it comes from Q's absolute tolerance in any world whose energy bookings are small. Plain one-molecule E1
+worlds are refused too, and W1, W1Δ and W2 have zero starts. A term gated on a zero start would loosen W1's closing test up
+to 24 times and still refuse those worlds. The form that follows the cause adds a term at every controlled step of every (d)
+world, in its own ledger column (D370's truncation class). That is larger than the small fix D371 recorded, so it waits for
+the user: build it as its own gated change, or keep the documented limit until FR-53. FR-47's `FORMAT_RATE_EQUATIONS.md`
+wording is corrected on its branch. A tiny world is refused, never wrong.
+
+**FR-55's design note** (`fr55-design`, 6109cfad) recommends no build: the two published records do not support a
+dose-dependent closing rate, and a same-patch low-dose rise and washout would reopen it. The user's decision is pending.
+
+## D379: FR-51's two-potassium engine check passes, and its readers wait; FR-47's ledger limit, measured; six design notes filed; corrections to D366, D372, D377 and D378
+
+2026-11-25, about 02:05 UTC. The lead.
+
+**FR-51's two-potassium registration** (`fr51-two-potassium-registered-2026-11-25`):
+- **The engine check of section 2 passes.** It ran once, from a clean snapshot of 955765ef, with the script committed
+  first (`fr51-two-k-engine-check`, 09b718d3). The reversal arm's half crossings are −74.159891523, −58.230247578 and
+  −40.311006814 mV at 5.4, 10 and 20 mM. Its shifts, +15.929643945 and +33.848884709 mV, equal the predictions to
+  5.3e-15 mV, against the registered 1e-6. The absolute-voltage arm moves by 0, and all four plants are caught by the
+  criteria the registration names for them. The record is
+  `/mnt/workspaces/Cells/fr51-two-k-engine-check-20261125/run-01/result.json` (sha256 7a40b3dc…).
+- **A wording fault it found.** Section 1 reads as if the composition's own 5.4 mM crossing were the reading's, −74.05 mV.
+  It is −74.160, inside the bracket, and no shift depends on it. It becomes erratum 1, with the blocker's side and
+  valence, tagged before any curve is read.
+- **The readers' sheet is not filed, and no reader has started.** Its writer found that the panel labels its traces by
+  circled 5, 10, 20 and 60, and that two lines leave the circled 10. Section 3 stops the registration if the sheet cannot
+  say which trace is which, so the question is with Lean through the user. If Lean cannot say from the caption, a
+  dated erratum comes before any reading: both lines are read, and 10 mM is unresolved if they differ. The 20 mM level
+  decides in any case, and 10 mM supports.
+
+**FR-47's ledger limit, measured** (branch `fr47-ledger-atol`, 2c5b84ef; records
+`/mnt/workspaces/Cells/fr47-ledger-atol-20261124/`). D378 left the form that follows the cause, (c), to the user. Built
+as a candidate and not landed, it costs more than it gives:
+- **It loosens closings that registered worlds meet:** W1 24 times on its first row and 2.2 times at its end, W2 42
+  times, D1 up to 594, D3 108 and D5 65. A heat leak of half the bound now passes, and P-D1, a registered plant,
+  would be admitted on a rerun. No code reads its old refusal.
+- **The remedy exists today:** a tighter `atol_count`. In the case measured, 1e-7 closes it, at 149 steps against 83
+  (about 0.5 s).
+- **The lead's recommendation is changed:** keep the documented limit and do not build (c); FR-53 takes the class. The two
+  commits that correct `FORMAT_RATE_EQUATIONS.md` (9efe77b0, 2c5b84ef) land in the next no-src stack. A small gated
+  change that makes the refusal name the remedy is optional. D371's line, that the fix lands on its own, waits for the
+  user's decision.
+
+**Legacy, corrections to D377** (plan `legacy-port-plan`, 4781e141, frozen until the user chooses a route). "At least
+58%" stands.
+- **"15 direct edits, with another 50 fixture files open" is replaced.** With the dry run and the reading after it, about
+  49 surviving files change by hand at route C's first deletion. Most of them change on every route, because they drop a
+  world that goes. None of the 50 fixture files needs a hand edit. The pruned tree's own run fixes the number.
+- **The saving in tiers 1 and 2 at that deletion** is 99 files and 2,398 test-seconds, about 7.5 minutes of a full gate.
+- **Every route costs 2 to 3 agent-days more** than the prices the lead gave: A 20 to 30, B 15 to 22, C 16 to 25, beyond
+  the engine features.
+- **The kept core's own tests are weak.** Five of its ten test files in tiers 1 and 2 already fail in the record, and
+  `spatial_extracellular@2` has none, so the bitwise windows taken before the prune carry its proof.
+- **D211's cotransport kernel leaves with the first deletion,** and no route ports it. It goes to the user with the route.
+
+**Six design notes are filed, each on its own branch; none is built,** and each lands in the next no-src stack with the
+user's answers:
+- **FR-55** (`fr55-design`, 6109cfad): recommends no build (D378).
+- **FR-58** (`fr58-design`, 0d54e2e9): a label on an exchangeable group. The reactions already compute both one-way
+  extents; the pairing of donor and product is lost before the label owner sees them. An optional `groups` key,
+  4 to 4.75 agent-days. It found a latent fault: the gene unit's label report doubles what its hold carries when a species
+  row is given twice.
+- **FR-59** (`fr59-design`, 8e12ce53): the flux is finite at an empty pool; every logarithm of the row is not. It needs an
+  exact charged heat booking, which D217 left unapproved, so it is the user's. 4.8 to 6.1 agent-days.
+- **FR-60** (`fr60-design`, 179ec8fa): an external potential on a declared place, with the work formed from integers and
+  declared values. 2.5 to 3 agent-days. FR-60's own acceptance example cannot see the change act on the wrong state.
+- **FR-61 and FR-62** (`fr61-62-design`, 6fd4dd85): one rotor, with its own angle, on the cycle kind. A kind may already
+  own a ledger, so rule (a) of MODULE_SYSTEM §7 no longer bars it. 5 to 7 agent-days.
+- **FR-66** (`fr66-design`, 1ba73040): a host-only reader in `src/cells/assays`. 1.05 to 1.2 agent-days.
+
+**Corrections:**
+- **D366 calls Ek-Vitorín 2016 "FR-30's next fit".** It is not. D341 and D342 found that benchmark undetermined by its
+  data's structure, so no data file exists and nothing can be fitted, and D343 parked FR-30. D366's two rules, a power
+  check and multistart with declared starts, bind any later registered fit. No amendment is owed now.
+- **D372's question, whether a plain run admits the composite on a GPU, is answered by reading main.** It does. A plain run
+  checks every row on the host. What D330 measured and D336 closed is the device's own checks:
+  `row_checks="device"` is refused on a GPU (`execution/row_checks.py:71`), and the vector windows refuse the composite.
+  D338's "main's scalar row checks already refused a GPU" means the device row checks. No refusal is missing. Two texts
+  still say the GPU is unmeasured (`row_checks.py:65`, ARCHITECTURE.md:112), and are corrected in the docs steps of the
+  next stack.
+- **FR-58's note found a live law missing from the rename's table** (`ideal_detailed_balance_mass_action@1`). The
+  author is checking every live ID.
+
+**Started overnight, on branches, none landing yet:** the rename's hand refactors, staged so that each passes today's
+tests before any ID moves (`id-rename-hand`, with the strict grammar last on `id-rename-strict`); the capture tools for
+the calcium ensemble's science set, which every legacy route needs (`legacy-captures`), with a pilot before any lane is
+taken; D358's gate-speed changes; FR-38's judge; FR-56's note. The advisor was asked about the first two and did not
+answer (it timed out twice), so starting them is the lead's own choice.
+
+**The docstring batch is done on its branch** (`docstring-batch`, a182e5da, 14 commits; not landed): the scope lines of
+D337, D338, D340, D344, D351 and D355, the block law's Lean commit, D364's two follow-ups (the `RULES` entry and the
+replacement row's composite form), and two species-cap texts. For items that touch `src`, only docstrings differ, by two AST
+tools; the two species-cap test files also differ in docstrings only. The wording is the lead's to review before it lands.
+Two lines have no page to go on yet (`kir2p1_mh2@1`, and the block law's page, which the rename's hand refactors add).
+
+## D380: a correction to D379 on the composite on a GPU; FR-38's amendment 6; the rename's table gains 52 missing IDs; FR-51's erratum drafted; notes on FR-56 and FR-43's co-writers
+
+2026-11-25, about 03:07 UTC. The lead, with the advisor.
+
+**A correction to D379 (the advisor's finding).** D379 answered D372's GPU question with "no refusal is missing", and
+PROGRESS called it settled. That was the lead's ruling, written as if it were read from the code. What the records show:
+- **The plain path on a GPU has judged evidence, for some worlds.** The composite's L4 agreement run of 14 November passed
+  W1, W2 and G2-Q1's Q1 to Q6 unflagged. It failed Q7, which asks for bitwise equality with @3 on the 825-node tissue; Q7
+  passed on 16 November, judged alone under XLA's deterministic flag (D168, D181).
+- **An unflagged run varies from one repeat to the next,** by up to 1.9e-11 relative on that tissue. D335's block 2 found
+  the host and device modes differing in amount increments, passive-route transfers and heats, and reaction ledgers.
+  Those are the rollout's own arrays, and the builder's cause, the order of its scatter-adds, is inferred. So the
+  variation would reach any composite run on a GPU, host-checked or not (D182 left it open). Under the flag, 15 of 15
+  pairs repeat bitwise.
+- **What D336 closed is the device's own row checks.** D347 and FR-43's `PERFORMANCE.md` call the whole of "the composite
+  on a GPU" a path D336 found unqualified, which is wider than D336's words. Their labels are corrected with the next
+  docs landing, as is PROGRESS.
+- **What to do about a plain, unflagged run is the user's,** since D336 was: admit it with the caveat stated, require the
+  flag, or refuse it. The lead leans to the first, since D181's judged runs use the plain path. `row_checks.py`'s raised
+  message still says "until a GPU measurement exists"; it changes with the next `src` landing, with its test.
+
+**FR-51's two-potassium erratum 1 is drafted, not tagged** (branch `fr51-two-k-erratum-1`, bdfc9e3e). It fixes what the
+registration left open, before any curve is read: how the two files are scored (a script, `score_readers.py`, that calls
+the frozen scorer unedited and applies sections 3 and 5; its self-test plants nine kinds of faulty file), the reading
+of the control (the half crossing lies in [−75, −70] mV, ends included), the form of a file, and the fallback if the
+circled 10 stays ambiguous (the 10 mM level is not read and is unresolved). Readers get a bare folder with the image,
+the sheet and a form check that prints no value. The figure's legend, read in part by the sheet's writer, does not say
+what the two lines are.
+
+**FR-56's design note is filed** (`fr56-design`, 172fce4c): a preparation's own (temperature, area) rows beside the species'
+sourced area, read at parse to the integer quanta the engine already uses. One agent-day, host rows only, no compiled
+world, no registered comparison. A change of temperature inside a run stays refused, because worlds declare no
+enthalpies. The direction of POPC's expansion is confirmed, the size is not (2.33e-3 against 8.36e-3 per K, about 1.3
+combined errors apart). Five questions go to the user.
+
+**The rename's table was incomplete: 52 live IDs were missing** (`rename-design`, 2dd54f72). FR-58's note found one of them
+(D379), and the author then checked every quoted ID, 2,062 in all. Each of the 1,869 that are not in the table has a
+recorded reason.
+- **Now:** 193 rows and 386 old spellings, with no collisions. 127 rows are settled, 17 wait for the user's words, and 49
+  for the lead.
+- **Why they were missed:** an ID held by any legacy module had been classed as legacy's; every `kind` key as a schema key;
+  mixed-case IDs, and IDs built at run time, were not seen.
+- **45 sites need a hand change, and five of them fail silently,** so the script alone is not complete. Among them, a
+  test fixture's `startswith("nav1p2")` would set no channel change. The hand refactors take the list.
+- **The lead's rulings, to be confirmed with the user's words:** the three `resolved_tissue` models and 45 catalogue laws
+  stay bare until C-1, as a stated exception; `ionic_worlds@1` is minted; of the 36 hash-pinned files, the Python ones
+  are re-spelled and the 18 data files left; the 8 example artifacts' outcomes are declared and their tests leave with
+  legacy, unless regenerating them proves easy.
+- **The tool is being built** by another agent (`id-rename-tool`). Its generated table must equal the author's, row by row.
+
+**FR-38's second comparison: amendment 6 is tagged** `fr38-v2-amendment-6-2026-11-25` (f555dcec), before any engine run of a
+registered world. The judge had conformed to amendment 5 and reported five readings that could change a verdict. The
+lead ruled on them from the registered text, and the protocol's author wrote them down, with three corrections:
+- **A refusal never hides a fail.** The judge scored a run "refused" when its twin, blank or restart was refused, even
+  where an entry of its own failed, which could read a fail as inconclusive. An entry that can be formed and fails now
+  fails its run. One exception is kept and stated: an entry that C0 refuses for a malformed leaf.
+- **A refused P9 is caught;** a refused blank leaves P1″ unscorable; AN's missing restart refuses the restart alone; the
+  equalities run over named things, a narrowing disclosed before any run.
+- **A dry C0 by the lead:** the judge's own definition check on the builder's registered definitions, with made-up
+  readouts: 76 entries with no fault and no flag, ten plants that differ only by their registered change, and 15 of 15
+  planted wrong inputs named (`/mnt/workspaces/Cells/fr38-v2-dry-c0-20261125/`).
+- **The registered engine is main's at the merge** of main with the three branches, so the checks the amendment names are
+  re-run there before the registration tag: the builder's own, the judge's, the dry C0, the author's arm-A probe and the
+  regenerated format sample, on made-up values only.
+
+**Legacy: the science captures are queued on lane B** (`legacy-captures`, 1dc62bdf; about 70 MB under a 1 GiB cap). They
+are the calcium ensemble's present results, from a frozen snapshot of 76a498ae, at h, h/2 and h/4, and every legacy route
+needs them. The pilot corrects the plan's section 8: about 1.8 CPU-hours, not 6 to 8; JUPITER's configuration is at
+100 µs, not 50; the whole run in one window is refused at h/2 and h/4, so it is saved in 256-step windows. A short
+bitwise check, run again at the pre-rename tag, will show that the stack's earlier commits do not reach the captured
+worlds.
+
+**FR-43 part 3's open item has a design note** (`fr43-part3-cowriters`, c82d8d42; docs only): local reactions and the gene unit
+may share a row that the integer-unit population moves, as turnover and exchange do, by one general rule on shared
+rows. It is refused today only by definition checks; with those lifted in process, both pairs ran compiled with every
+host check passing and restarted bit for bit. Event times and amounts are second order in the step, and exact where rates
+are constant. 3.75 to 5.25 agent-days with one judged comparison. Four questions go to the user. It also found that
+`site_occupancy@1` writes moved rows with no check, and that the hazard bound ignores what co-writers make.
+
+**FR-54 and FR-57:** the registered protocol's author and the recorded dt study have started, as the note's order has it
+(the protocol is tagged before the build). The study measures the default face heat's domain on today's engine; the
+protocol's spec is value-silent, and its references come from a code-blind agent.
+
+## D381: FR-38's second registered comparison passes, and its independent checker agrees; the pre-rename stack lands; FR-54 and FR-57's protocol is tagged
+
+2026-11-25, about 06:31 UTC. The lead, with the advisor.
+
+**FR-38's second comparison passes as registered** (`fr38-v2-registered-2026-11-25`, b0974a06: main at acc080c5 with the spec,
+amendments 1 to 6, the references, the builder and the judge; the engine is main's). It is recorded beside D313's failed
+verdict, never in its place.
+- **The campaign:** 86 jobs from the tag's clean frozen snapshot, on lane B in 30 minutes; every job exited 0 and the
+  engine refused none. The tables were hashed and written down before any reference value was read. The record is
+  `/mnt/workspaces/Cells/fr38-v2-campaign-20261125/`.
+- **The judge** (`judge/verdict.json`, sha256 15b5a104…): AF, AN, B, C and D pass, and so do arms A and B. All 12 plants are
+  caught and P8's negative control passes. No run is inconclusive or refused and no retry is owed. The largest gap over
+  tolerance among 605 judged readouts is 0.542 (`E_tx` at 30 s, AF and AN `p=0 returned`). No difference was flagged.
+- **An independent checker** recomputed C0, every criterion and every plant with its own code from the registered text and
+  the hashed tables. Its verdict was written and frozen before it opened the judge's (`fr38-v2-checker-20261125/out/`,
+  90ce0afb…): it passes, and 6,959 flags and 7,791 numbers of the two agree with no flag differing. The references
+  regenerate byte for byte under two other hash seeds. Of its 130 perturbation probes, 127 are flagged, the honest
+  control passes, and two are missed (below).
+- **What the pass cannot show,** by the checker:
+  - **An error at the finest step alone.** A label changed by 1e-6 at h alone, with the membership sum kept, passes in two
+    of seven such probes. At p = 2 the tolerance is at least the step difference itself, so C2 cannot fail it, and C3 sees
+    it only where the orders are resolved (243 judged p = 2 series are not). It is a property of the registered rule. No
+    readout here has that pattern.
+  - **Order coverage is thin:** resolved orders are 21 of 224 (AF), 15 of 149 (AN), 22 of 50 (B), 7 of 56 (C) and 34 of
+    58 (D); no label order in AF or AN is resolved.
+  - **Four judged readouts** (AN and C `E_tx`, B `H_tx_release` and `n_R_s`) have a tolerance above ten times the
+    registered expectation and are failed by no registered plant of their family.
+  - AF's excess at the four idle fates has a tolerance above the readout's own size.
+- **Two disagreements in bookkeeping, none deciding a verdict:** the judge counts P1″ as caught at AF's eight active-fate
+  entries, where no reference distance exists (amendment 4, item 7); and the references' inputs omit three structural
+  declarations that SPEC.md §7's "every input" names.
+- **What it claims and does not** is the protocol's §2. It is a second registration after a definitional failure, whose
+  author had read the diagnosis (D316), so it is weaker evidence than a first-time pass would have been. Nothing about
+  biology. FR-38's functional acceptance (D306) stands. FR-38 v3 (the three uncovered readout controls, D354) is open.
+- **Disclosed:** the checker went round a harness refusal of `sleep 120` with other waits, until the advisor pointed it out,
+  and says no result depends on it. The judge amended two unpushed commit messages earlier in the night. Neither is to be
+  repeated.
+
+**The legacy science captures finished clean:** 90 of 90 jobs and 12 of 12 check jobs, 67 MB, in 19 minutes on lane B
+(`/mnt/workspaces/Cells/legacy-captures-20261125/`, read-only).
+
+**The pre-rename stack is landed** at 260a9138 (tag `pre-rename-stack-landed-2026-11-25`): docstrings only in ten `src` files,
+one fix of an exception's order (a sparse-field refusal), D349's restart row and per-solver view, the legacy capture
+tools, FR-51's engine-check script and FR-30's diagnostic. Its gate at 7f54a32c: crossrev 11 of 11, tiers 1 and 2 (671
+files, none changed), G1 113 of 113, FR's bitwise set passed; the landing's trial, 182 passed. The per-solver view found
+the defect the fix repairs: four live operators were refused with an `AttributeError`, not the intended error.
+
+**FR-54 and FR-57: the registered protocol is tagged** (`liquid-routing-criteria-2026-11-25`, e2b19380; amendment 1 at
+915ac820). It was reviewed by the lead and by the advisor (eleven items). The recorded dt study corrected three statements
+of the design note: the domain of the default face heat is the lower well's relative change per step, not kh times the
+concentration ratio; the 0.08 energy stop is a table by ratio; and the propagator's 4 and 8 eps bounds do not hold at
+the note's "up to 10" throughput.
+- **The lead's ruling:** version 1 of the router admits a flow only where a node's throughput per half-step is at most 1
+  (two residence times per step), refused by name above, and the registered worlds stay at or under 0.625. Below it 657
+  networks hold both bounds, and the first sampled failure is at 2. A sub-stepped propagator is the later widening.
+- **The order is two snapshots:** arm 6 (a flow beside a face) runs from the landing that lifts its refusal, after FR-54
+  passes. The engine gains no declared key for it.
+- **The references** are being computed by a code-blind agent from the spec folder alone.
+
+**D358's build is at its gate** (`d358-gate-speed`, 5bb7cdcb). The advisor's first check found that a change to the test
+runner itself would have been selected around, and ten runner files now refuse a selection. On a Lean-only change the
+selection falls from 484 files and 10,915 test-seconds to 42 and 1,153.
+
+**The rename's hand refactors are built** (`id-rename-hand`, aa2bd2b7; `id-rename-strict`, 9000d5d7). They cover the 45 sites
+of D380 and three more that nobody had listed, two of them in the engine: each tests the start of an ID and would have
+matched nothing after the move, letting a refused operator order through.
+- **The lead's rulings:** 91 further files are declared frozen; `configs/resolved_hcn_extra_ionic.json` is re-spelled
+  although a log line pins it; the gate scripts' table option and the fingerprints' go to the tool's builder after D358.
+
+## D382: FR-38's second comparison is landed; D358's map is live; the rename's tool is built, for two landings; the routing spec's amendments 2 to 4; a correction on FR-51's fallback
+
+2026-11-25, about 08:26 UTC. The lead, with the advisor.
+
+**FR-38's second comparison is landed** at 4039dcba (tag `fr38-v2-landed-2026-11-25`): the spec with its six amendments, the
+references, the engine side and the judge, with no `src` change. The registered files are byte-identical to the
+registration's tag. D381 has the results and what they cannot show.
+
+**D358 is landed** (2c82a048, tag `d358-landed-2026-11-25`) and its map is live. The nightly run on demand at 2c82a048 passed:
+671 files, none changed, all 671 traced. The trace found only the two gate-tool files it was expected to find, and
+five files have children that are not mapped.
+- **The first gate under it** (FR-38's, 955a9dcc): 48 of 672 files and 1,352 of 13,775 test-seconds, 8 minutes in all. The
+  readers rule it replaces would have taken 482 files and 10,890.
+- **Open for the user:** the 28 readers of `SNAPSHOT.json`, and the wording of D229's rule 3 in AGENTS.md.
+
+**The rename's tool is built, not landed** (`id-rename-tool`, a43beab9: main at 2c82a048, the hand refactors, and
+`scripts/id_moves.py` with its choices file; the gate scripts and the fingerprints gain a table option). On rehearsal trees
+the move changes 888 files and 7,382 tokens; the verifier finds 0 problems; a second move changes nothing; 21,918 test IDs
+are collected on both sides, 194 of them renamed. No hazard stands and no live ID is unplaced. The rehearsal did not
+yet include FR-38's folder and is being repeated with it.
+- **Two landings (the lead's ruling, after the advisor):** first the hand refactors and the tool with an empty table,
+  which changes no value; then, after the user's words, the move, the strict grammar, the rewrap and the docs, each its own commit.
+- **The first landing has one addition that is content:** FR-51's block law is registered, with its library page (D371, Q2).
+- **The lead's rulings, waiting for the user's words:** the plants' declarations are in the move; the 25 live pages under
+  `validation/` are in its docs commit; 932 long lines are left as they are. The choices file marks the family words as
+  pending, and the tool refuses to write its table while one is.
+- **Order:** the pre-rename tag, snapshot and the legacy captures' bitwise check come after the first landing and before
+  the move, so that the captures also check the hand refactors independently. A nightly on demand follows the first landing,
+  since it changes two of D358's ten runner files.
+- **One ruling is being checked before it goes to the user:** whether the eight example artifacts can be regenerated by
+  their own tools. The earlier ruling (declare their outcomes until legacy goes) would carry declared failures on
+  main to a date that is not set, and presupposes a legacy route the user has not chosen.
+
+**FR-54 and FR-57: amendments 2 to 4 of the spec are tagged together** (`liquid-routing-amendment-4-2026-11-25`, 49691515). They are
+value-silent and change no band. They correct two errors of the spec's author (arm 2's sums, and the scale of an event's own
+amount) and state what a judge could not have built from the text: which holders have a mixing heat, where arm 2's
+interval starts, what a miss on any stop does, arm 7's registered runs (nothing passes empty), the retry, no-router and restart
+runs, the ID echoes and the rehearsal's table.
+- **The references are built** by a code-blind agent (`liquid-routing-references`, 35a7d69d): 867 check rows, 605 of 605
+  self-check rows, 45 of 45 mutations flagged, and byte-identical under two other hash seeds. They are not tagged.
+- **An independent auditor** reads the spec folder alone before the references are tagged and before any judge is built.
+
+**FR-51's external-K fallback: a correction (the advisor's finding).** D380 records, as part of the drafted erratum, that if
+the circled 10 stays ambiguous the 10 mM level is not read and is unresolved. Two things were not said. The registration
+itself stops if the sheet cannot say which traces are which. And the 10 mM level can only block a pass, so dropping
+it makes a pass easier, in a registration that is not blind. The draft stays untagged. The choice is the user's: wait for
+Lean's answer, stop, or an erratum that discloses this.
+
+**Disclosed:** the hand-refactor builder asked to remove its 18 scratch trees (3.2 GB), and the harness refused. Nobody has run it,
+and it waits for the user. `/mnt/workspaces` is at 93%.
+
+## D383: the user's decisions on legacy, the rename's words and FR-43 part 3: one cleanup branch with one test at its end; the routing spec's audit and amendment 5
+
+2026-11-25, about 10:20 UTC. The user's answers this morning, then the lead's plan for them, with the advisor.
+
+**The user's decisions.**
+- **Legacy's route,** verbatim: "Re-express and put everything else on hold and test just once after the re-expression, fine to
+  prune in place but we want to get this cleanup done and not run any tests until it's more or less done (so save test time
+  by testing many coding things at the same time) - we're still in pre-alpha dev, I'm the only user of Cells so we can
+  move as we like". The lead read it back as: one branch, nothing lands, no gate, tier or suite runs until the cleanup is coded, then
+  one full test of it all. The user confirmed ("Yes, go").
+- **A CPU re-expression of the calcium ensemble counts** as leaving legacy. Its GPU path, which works today at about 1.5 times the
+  speed, is parked until a GPU qualification passes. No date is set for one.
+- **Four design notes are written now:** calcium-permeant channels, an ER store, IP3-gated release, and assembly topology
+  setting channel availability. Each build comes back to the user with a price.
+- **While coding, a builder may run the rows it writes or changes,** and nothing else.
+- **The rename's words: all 12,** for 16 IDs. `exponential_mean_rate_linear_target_gates@1` is left out of the move, since
+  nothing in `src` reads it.
+
+| Family word | Pieces |
+| --- | --- |
+| `species_reaction` | `ideal_detailed_balance_mass_action@1` |
+| `transfer_factor` | `ph_conditioned_factor@1`, `exponential_volume_activation@1` |
+| `junction_formation` | `delayed_first_order_junction_formation@1` |
+| `damage` | `bounding_patch_damage@1` |
+| `regulation` | `hill_regulated_two_state@1` |
+| `site_binding` | `langmuir_site_binding@1` |
+| `site_internalisation` | `site_conserving_internalisation@1` |
+| `fuel_kind` | `maintained_held_rows@1`, `finite_fuel_rows@1`, `maintained_chemical_reservoirs@1` |
+| `field_closure` | `resolved_capacitor_components_current_continuity@1` |
+| `potential_set` | `beard2005@1`, `beard2005@2` |
+| `topology` | `dodecahedron_g10_2@1` |
+| `analysis` | `stationary_continuation_analysis@1` |
+
+- **FR-43 part 3's four questions** are accepted as the note recommends (`fr43-part3-cowriters`, c82d8d42): split writers, one judged run with
+  code-blind references, part 3 closes at that landing, and the declared general rule. Its spec and references start
+  now. Its build waits for the cleanup.
+- **The scratch trees** of two finished agents are deleted: 17 under `id-rename-hand-20261125/` and 39 under
+  `id-rename-tool-20261125/rehearsal/` (219 to 230 GB free). Logs, scripts and outputs stay.
+
+**How it is run (the lead, with the advisor).**
+- **Integration branch `legacy-cleanup`,** from the rename's first landing (43b22d40, at its gate). The order on it: the live side
+  without legacy; the deletion, whole; the four features; the re-expressed ensemble; and the ID move last.
+- **The move comes last** so that it runs once on a smaller tree, over code that is already final. Two rulings fall away
+  with that. The example artifacts leave with the commands they serve, so none is regenerated or declared. And the 48 IDs that were to stay
+  bare until legacy's first deletion are in the move, since their dispatch is live by then. D348's single deletion stands;
+  the plan's two-deletion route is not taken.
+- **"Once" is an order.** The re-expression's criteria are tagged before any re-expressed run. Then come the registered
+  qualification against the captures, the user's approval of the removal list, and one full gate with tier 3 and FR's set. Nothing lands
+  ungated.
+- **What goes on meanwhile:** the first landing's gate, which was already running and gives the final test the table option it
+  needs; GJ-N1's field run; FR-43 part 3's spec and references; and closing the routing amendments, after which routing
+  holds. Everything else waits, every other queued build included. The cleanup is roughly 30 to 45 agent-days, spread over at
+  most seven agents. Main moves by docs and Lean's merges only. No nightly on demand follows the first landing.
+
+**FR-54 and FR-57: the spec was audited before any judge was built.** An independent agent read the spec folder alone, wrote a reader and
+honest tables for every registered run, and perturbed them. The numeric core holds: every honest entry passes and every plant is
+caught. The text did not: 9 findings that change a verdict, 10 refusals or passes with nothing judged, and 18 places with two
+readings. Read literally, an honest engine could not have passed FR-57, and some wrong tables could have passed.
+- **Amendment 5** (`liquid-routing-amendment-5-2026-11-25`, 3c71ab61) settles all of them after two re-runs of the audit on the
+  amended text. It moves no constant, window, scale or existing count, and states what it changes in classes and in what is judged. The audit's own
+  numbers are used for nothing.
+- **Two rulings to know:** arm 6 (a flow beside a face) is rehearsed from an unlanded branch before the registration, so that no bound
+  moves after a registered run; and a retry can still forgive one wrong coarse run, which the protocol says.
+- **Two of the lead's rulings were wrong and are reversed.** An order outside its window with an error above the tolerance was to be a fail.
+  FR-25's and FR-38's precedent makes it inconclusive with a retry, and that stands. And "any fault" on an expected stop
+  was narrowed by the author, since the stop is itself a refused entry.
+- **The references agent,** conforming to amendment 5, found one clause it cannot meet (R8 for a remainder bound at a trace start) and three
+  wordings. Amendment 6 follows. Then the references are tagged, and the line holds: no judge is started.
+- **Disclosed:** the lead read the references' README layout section and printed key names, no value, to answer the author.
+  Eight subagents ran for some minutes, one over the cap.
+
+**Lean's message of last night** (its rebuilt tip, the citation map, the 5.4 mM anchor) was relayed by the user this morning. All of it was done
+overnight (D378 to D381): the tip is merged at 18198688, its map is in D378, the docstring cites the new commit, and FR-51's
+external-K registration is tagged. The 15 files outside `lean/` that its audit lists hold one published cell line's name in
+ordinary citations, and are left as they are unless the user says otherwise.
+
+## D384: the rename's first landing; the cleanup's baseline is tagged and checked; the routing references are tagged and that line holds; what the re-expression map found
+
+2026-11-25, about 10:42 UTC. The lead.
+
+**The rename's first landing** is at 49529e71 (tag `id-rename-landing-1-2026-11-25`). No ID changes. Its gate at 43b22d40: IDs
+additions only (26), crossrev 11 of 11 identical, tiers 1 and 2 (672 files, 0 changed), G1 113 of 113, FR's bitwise set passed; the landing's
+trial 479 passed.
+
+**The baseline of the cleanup's one test:** tag `pre-cleanup-2026-11-25` at 49529e71, its frozen snapshot under
+`/mnt/workspaces/Cells/pre-cleanup-20261125/`. The first steps of every captured legacy world were run again from that snapshot and
+compared with the captures of 76a498ae: 12 of 12 jobs identical, bit for bit. So the captures stand at the baseline, and the hand refactors
+moved none of these worlds.
+
+**FR-54 and FR-57:** amendment 6 is tagged (`liquid-routing-amendment-6-2026-11-25`, dd21509b) and the code-blind references conform to all six
+(`liquid-routing-references-2026-11-25`, fa3eccbd): 867 check rows, 626 of 626 self-check rows, 54 of 54 mutations flagged, byte-identical
+under two other hash seeds; every `accuracy` is within its bound (the largest at 0.102 of it); the smallest plant margin is 13.2 on the
+registered worlds. The line holds here (D383).
+
+**The re-expression map** (`legacy-port-plan`, a1db6ab9, section 14) corrects the plan and shrinks the work.
+- **The sodium-calcium exchanger needs no engine feature.** The plan said the transporter kind refuses a mode that moves charge. It refuses one
+  that creates charge. The exchanger is one law module, and the plasma calcium pump is a re-parameterisation of the live one.
+- **The calcium-gated opening of the store blocks all four calcium clusters,** not the IP3 one alone. It and the IP3 factor are one per-stage
+  factor source on one route, so one note owns the source and the other the route.
+- **A calcium row with a channel route on the pump tissue cannot be buffered today.** Either a per-stage bound for channels is added, or
+  the channel's gates become a factor source on a passive route. The note weighs both.
+- **Four consumers need no new piece:** the JUPITER world, the assembly cluster's base, the assembly cell and the integrated ensemble's world.
+  The last has no capture yet and is captured from the baseline.
+- **The assembly half is one-way and live already.** An assembly world can be written today as a live pool run whose event path becomes a channel
+  schedule. The note weighs that against an operator.
+- **The calcium worlds keep their equations and change their integrator** (fourth-order RK4 to a second-order split), so no bitwise
+  comparison with legacy is possible for them. The criteria are written and tagged before any candidate run (D383).
+
+**Rulings (the lead):** the live side owns the ensemble families' file, the command line and the ionic list until its merge, with a refusal by
+name for the two assembly commands and the two kinds; the manifest's `legacy` key leaves under a new major (`cells.declarations@3`), which also
+covers the ID rule the move amends (D371, Q6); and the shared test worlds move to `reaction_transport@1`.
+
+## D385: a review the user relayed, checked: the rename's seam with the cleanup, FR-58's pump question and FR-61 and FR-62; rulings on the calcium store note
+
+2026-11-25, about 11:18 UTC. The lead, with the advisor; the two open points of the review were delegated by the user.
+
+**A review of the cleanup branch and five design notes** was relayed by the user and checked against the branches.
+- **The rename's seam with the cleanup: its four points hold,** none a fault of the cleanup branch, all of them due before the move, which runs
+  last. Two were known: the tool calls a manifest function that has left, and `cells.declarations@3` is in no kept list. Two are new: three seeds
+  of the choices file name constants that have left, and the models' rows now silently override the choice "bare" of the group
+  `three_models`, while `catalogue` still says bare. Minting is what D383 decides, so both groups are set to mint explicitly.
+- **What follows for the tool:** its whole legacy side leaves, the 11 kept constants whose reason is "read by legacy" are decided again, it refuses a seed,
+  path or ID in the choices that is gone or shadowed, and the rehearsal's counts are taken again on the final tree.
+- **The manifest's readers,** the viewer's two tools and Lean's `generate_claims.py`, refuse the new major. They are told before the landing. The
+  final test does not read the viewer's copy of the manifest.
+- **The five notes:** prices and recommendations agree with the notes. A "latent bug" that FR-58's note is said to have found is not one: a species
+  listed twice is refused at parse today.
+
+**FR-58's question 2, pump cycles, is ruled by the lead with the advisor:** option (b), a flux-force law carries the label in complete cycles, forward
+and reverse, about 1.5 to 2 agent-days more, with a limited claim. The label is a lower bound wherever partial steps of the cycle exchange it, and
+any comparison with a measurement of incorporation is one-sided. The note refused these laws "until a study needs it". Two labs' papers on the Na/K pump
+running in reverse in red cells are that study: one reports ouabain-sensitive incorporation of labelled phosphate in high-sodium,
+potassium-free media (doi:10.1113/jphysiol.1967.sp008298), the other ouabain-sensitive, sodium-dependent potassium efflux
+(doi:10.1113/jphysiol.1970.sp009062). Both were read as abstracts and search records only. Incorporation through partial steps at zero net
+flux is not what (b) carries. The state-resolved form (the note's (c)) is for diagram laws, and the live Na/K law is
+a mass-action cycle, so it would be a new law with sourced step rates: a separate request.
+- **What (b) does not reach on its own:** the live pump takes its fuel from maintained reservoirs, not species rows, so the label on ATP needs row fuel
+  for the Na/K pump. That is a candidate request, the user's to log, in the order FR-59, row fuel, then FR-58 with (b).
+
+**FR-61 and FR-62 leave the round of "accept the note's recommendations".** The note defers two requested items, the finite-reservoir version
+with the capacitor charge at each event (its Q4) and the calibration-range readout (its Q6). Both go to the user singly when those builds come
+off hold. The rest of the two requests is in the note. The part of the review that claims scope gaps was not in what the user relayed.
+
+**The calcium store note** (`calcium-store-design`, c5006ff6) measures that a one-cell store world already parses and steps on the composite with two
+planted law modules, and prices the missing pieces at 6 to 7.5 agent-days, against the plan's 7.5 to 13. No piece changes the ensemble's
+equations. **Rulings, as recommended:** a calcium channel stays a channel population on the pump tissue, its law the one authority for
+its ions' valences (L1); one ATP-driven transport law on the transporter kind serves both calcium pumps (L2); the bound on the feedback of a factor
+read by what it opens is built (L3); a compartment is admitted where its node is not its component's representative (L4); the door for
+buffered calcium rows is for `local_species_reactions@1` alone (L5); conservation is judged by the engine's own ledger rule (L6); no schedules for passive
+routes and no non-negative booking for them now (L7, L9); the independent calcium reference is kept (L8). One question goes to the user, the
+exchanger's two kinetic forms. The note has had no second reader yet; one is given before its build.
+
+## D386: the user's answers on the cleanup's open questions; the legacy list is corrected against D211; a live stage-bound gap found by the second reader; a correction to D383
+
+2026-11-25, about 12:12 UTC. The user's answers, then the lead's, with the advisor.
+
+**The user's decisions,** "agreed" on each and on the rest as below.
+- **The exchanger (A2):** the ensemble's form is registered now, labelled synthetic (only its reversal is supported). Whether it stays beside the cardiac
+  plan's law or retires is decided when that law lands.
+- **The assembly coupling (A3):** a driver that writes a live pool's switch path into a channel schedule, in `src/cells/assembly_pool`. It is one-way, and no
+  claim is made above a few hundred cells. An operator waits for a need.
+- **The release factor (A4):** a general source any route or channel can name, after one check that it does not duplicate the live pH source.
+- **The assembly observable (A5):** a registered law with an ID and a page, family word `assembly_observable`.
+- **The builds (A6)** start in stages: the driver and the exchanger first, then the source, then the calcium core edits. The notes' prices are their authors' own: 7 to 9 days for
+  the calcium pieces after the second reader (6 to 7.5 before), 1 to 1.75 for the source, 1 to 1.5 for the driver.
+- **What the deletion loses (A1):** the list below, with the cell-zone transporter left at the tag ("leave it") and "yes" to the rest. Final counts are shown before
+  the deletion is merged.
+
+**A1 was wrong against D211, and is corrected.** The user asked why the modules on the "lost" list are not ported. Crossed with the cleanup tree, D211's 54
+laws stand as: 5 registered; 36 of the 47 "port as is" with their kernels kept in live `laws/`, without a host on the pump tissue; 3 built by name; and 3 that lose their source, the
+NKCC and generic symport laws and the cell-zone transporter. The last is BETSE's transporter network, which AGENTS.md bars from `src`. The page had listed
+the first two as lost, and had not named D211.
+- **NKCC and the generic symport are ported in the cleanup,** as law modules on the transporter kind, after a check of their tanh form against the cycle forms.
+- **The other D211 ports follow the cleanup:** the voltage-only sodium and potassium laws need one module each and no engine feature; calcium and HCN
+  laws need calcium through channels, which is being built; the instantaneous ones need G-2; the calcium-activated one needs channels that read a
+  species, which the cardiac plan holds.
+- **Kept for that:** the kernels, their references and a kernel-level test for each, so that no one sweeps them.
+- **The rest of the list is lost or not carried over:** the refinement clock (`execution.fine_windows` gives declared finer steps on live models); ceilings on an ion's total (a check, not
+  physics); lateral redistribution and mobile proteins; cutting cells out (the composite's operator is new work, named by the pattern-recovery plan); the finite-fuel pools (row fuel for the
+  Na/K pump is a request the user may make); the four commands that prepare meshes in BETSE's order; the assembly GPU path, parked.
+
+**A correction to D383 (the advisor's finding).** D383 says the criteria for the re-expression are tagged before any re-expressed run exists. One consumer breaks it: a design author ran
+two of the sixteen worlds of the cluster base in composed form against legacy at three steps before the criteria's tag. The protocol names the two worlds, the verdict
+reports them apart, and no band rests on them. The lead is not blind either: the lead has read both notes' numbers.
+
+**The calcium and release notes had a second reader** (`/mnt/workspaces/Cells/d172-restructure-20261115-01/second-reader/`): no equation, unit or sign is wrong and no ledger is booked
+twice or missed. Sixteen findings are ruled; the notes are being revised.
+- **A live-engine gap (row 1).** A stage bound divides a cell's slopes by the capacitance of all its patches, a cell-owned store's included, though a plasma current charges
+  the plasma patches alone while the store floats along (`surface_pump_v3.py:3674`, `surface_pump.py:487`, `transporter.py:2330`). A probe at 3.3 times the store's share admits a step
+  the membrane cannot take, and the run stops at the domain or the energy ledger. It is not silent, and no JSON world of today exceeds 0.67. The fix is one D148 round,
+  first, with a scan of the Python-built compartment worlds behind FR-1, FR-4 and FR-5; a hit is a recorded erratum.
+- **The driver is legacy's model:** pool end states bit for bit over four worlds, with step boundaries at the switch times (legacy also splits where nothing switches).
+- **The rule for which worlds declare the other field solver is D147's** and not "every world": the lead's first ruling was too broad.
+
+**Two parsers scaled a shared junction schedule in place** (`surface_pump_spec` and `surface_kinetic_spec`): a Python-built definition that used one schedule object for several controls had the others scaled too. Fixed on
+the cleanup branch with a row that fails on the old code. A static scan of 92 files found no built definition that shares one, so no judged run is known to be affected.
+
+**The removal list** (stream A) was read past its first hop: 246 files reach a going file by import, bare-name import or path, and ten live parity tests use part of the REF-era chain, one of them
+(`test_betse_tissue_contact.py`) in every gate. Those files stay. The rule is to keep whatever something in use runs; the final list and counts follow.
+
+**Streams merged into `legacy-cleanup`:** the live engine without legacy (the deletion itself is held), the live tests on live worlds (window and batch-window tests at 75 and 171 CPU seconds, from 162 and 411), the two
+fixes. The rename's tool is fitted to the cleanup tree, and minting the catalogue leaves no ID bare. FR-43 part 3's registration is written and an independent auditor reads it before its tag.
+Eight agents ran for some minutes, one over the cap.
+
+## D387: a review of the cleanup checked; a solver guard's old condition met late; the calcium core built; two sets of criteria tagged; the removal's second reader and the user's answers
+
+2026-11-25, about 16:32 UTC. The lead's entry, with the advisor. Everything named here is on `legacy-cleanup`, on the branches it names or at the tags it names; nothing has landed on
+main since D386.
+
+**An external review of the cleanup** (as of 12:44, relayed by the user) was checked point by point, with the advisor. Its status and prices are right, but for two statements: the two calcium
+transporters need the transporter's material bound as well as their equations, and 419 worktrees are registered (the review said over 150). Its four points: the exchanger's step terms disagreed between the code, the
+store note and a ruling (settled: none until the bound exists, then both in one commit); the rename's three seams (one moot, two found by a trial run); the solver guard, below; and the missing owners and the disk
+(owners named; 229 GB free, so nothing is pruned).
+
+**The floor guard with constants (D147, D148).** The condition of 13 November, that the guard be rerun with constants before field solver version 3 serves a run of record, had not been met, and the tool could not do it.
+Three judged runs used the version without it: D172's L4 parity (16 November, passed), XC0 (judged fail) and XC0 erratum 2 (passed). The tool now compares the two programs equation by equation with every literal and array, and
+its twelve plants fail as they must. All three runs' definitions and the base and qualification sets are clean at their own snapshots and at the pre-cleanup snapshot (eight sets). No result changes. It is repeated on the
+re-expression's own frozen snapshot, before its first registered run. Records: `/mnt/workspaces/Cells/floor-guard-constants-20261125/`.
+
+**The charge rule beside a floating node (D386, row 1), built and merged** (engine commit e7871b95, parent f38f6789). It is wider than first ruled: a component's representative that no face names, and a node that two cells share, were open too.
+- FR-1's W+ and load_and_react and FR-4's declared world agree in 2,807 of 2,807 arrays before and after (scalar, windowed, vector). The traces differ in exactly the seven worlds that have a floating node, and only in `checked_step`.
+- A scan of the definitions, FR-7's registered worlds and the saved trajectories found no world that the rule would have refused; the largest step times rate is 0.109.
+- **A limit stays, stated:** a face with no charged diffusivity holds nothing, so a conducting patch beside such a gap is still admitted at a step it cannot take. No scanned world has the shape. The fix (a conductive-face set, or a refusal by name) follows the cleanup.
+- Two existing expectations change with the rule (`test_fr4_world_engine.py`, `test_cell_owned_compartments.py`). Its own D148 round is part of the final test.
+
+**The calcium core, steps 1 to 7 of the store note, is built and merged:** the parser reads an ion's valence from its law; `cav1p2_m2h@1`; refusal 6 version 1.1; the sodium-calcium exchanger; `atp_driven_transporter_mass_action_positive@2`
+for both pumps; the two reversible symports (D211); the channel and transporter material bounds; the feedback bound with the source and sink hooks; `species_condition@1` with `hill_product_factor@1`; the assembly driver and its
+observable; the store worlds. Every step has its own before/after traces; only the worlds that gained a term change. The mitochondria's host-P world had read its fastest rate 336 times too low without the new term (a probe). The store
+world agrees with references whose writer saw neither the code nor a result: 56 quantities at three steps, with fitted orders between 2.001 and 2.061; the pump, exchanger and symport forms at 153 states. The lead's rulings L10 to L13 went as recommended,
+but that a law declares a step term only when its bound exists. No claim beyond the tests: the re-expressed worlds are judged by the criteria below.
+
+**The ensemble's criteria.** Part 1 (jupiter, cell, base, integrated) had an independent audit in two readings. It said "not ready" first, for the wording alone; twenty-one rulings revised it, and one of them was the lead's own error (the judge's practice
+tables cannot come from no capture). Tagged `ensemble-reexpression-criteria-part1-2026-11-25` (77680d9e) and amendment 1 (8833f749, eight clarifications the builder asked for; one check is weaker by name and accepted). A second amendment,
+from the judge's questions, is owed. Part 1's definitions, run driver and exporter are built and merged; all 214 registered definitions parse, and none has been run. The judge writes its reader and
+scorer from the rules and the captures alone. The order of the end is kept: criteria, judge, rehearsal, registration, the guard, the campaign, then the user sees the result and the counts, then the deletion, the rename and the one full
+test. Part 2 (the calcium clusters) is being completed. The retry's rule for entries near rounding was written after a builder of invented worlds had reported how such entries behaved; its author must say so, and the audit starts there.
+
+**FR-43 part 3's co-writers:** the criteria, after three readings by an independent auditor, are tagged `fr43-part3-cowriters-criteria-2026-11-25` (6752e526), and the code-blind references `fr43-part3-cowriters-references-2026-11-25` (4eb797ba): every C0 clause passes
+on the registered numbers and on the invented set. The build waits for the cleanup.
+
+**The removal.** The list is final (1,529 files by the script's dry run) and had a second reader, whose verdict is "safe with named corrections"; they are being made. D196 was checked for all 133 registered or kept laws: three lost their last direct reference check
+(Kv1.5's channel law, the junction's voltage relaxation, the mass-action kernel), and each now has a small row beside its law. The reader also found a file that a Lean check imports, which stays, a live test on no list, and that R1's gate check needs declared
+removals and additions. **The user's answers,** verbatim "1. Yes I agree / 2. Yes I agree": the EMT-miRNA two-cell model goes, kept at the tag, which ends D149's exception; and `network_reactions@1` with `network_control_factors@1` go, kept at the tag, which answers the open question
+of `SHARED_INVENTORY_REACTIONS_DESIGN.md` §9 (11) and closes D152's "stays separate" for them. The pair was captured first (the baseline twice, bit for bit; nothing to compare it with, since the earlier recorded runs were not found). The final counts and one optional batch
+of old references are still to be shown before the deletion is merged.
+
+**The rename** was tried end to end on the merged tree with the deletion applied: no unplaced ID, no standing hazard, the engine loads after the strict step. One tool bug and one clean-looking but wrong merge were found and fixed.
+
+**A test review is queued** by the user for after the merge: regression rows for small slips told apart from tests that a feature works, pruned and made faster, "safely but sensibly", with a list before any deletion.
+
+**Slips.** The lead ran sparse-checkout on an old worktree by mistake and restored it at once, whole and clean. Several times typed into private notes were guesses, and are corrected. Agents' privacy scans had been run against the main checkout's HEAD and so tested nothing:
+they were rerun by branch name on every branch, all zero, and the rule is corrected.
+
+**Correction to this entry (17:23 UTC).** The removal list is not final and its script's dry run removes 1,528 files, not 1,529. The check of D196 was rebuilt under one standard and has 134 rows (71 registered laws, 44 kernels of the
+catalogues and 19 that live models import), not 133: 44 of the 71 declare a test, and all 44 are collected after the deletion. Four, not three, lost their only direct check: three are closed and one is open (the flux of the standalone
+reaction-transport model). The list's open rows and their owners are being settled.
+
+## D388: GJ-N1 is judged: the "neither" threshold passes on the line and on the 2D field
+
+2026-11-25, about 17:34 UTC. Registered verdict of `docs/GJ_NEITHER_REGISTRATION.md` (tag `gj-neither-registered-2026-11-23`, amendments 1 and 2). It agrees with a code-blind integration of one preprint's model, on the 1 x 1 x 25 line and the
+1 x 25 x 25 field. It is an indication for that model, on those geometries, and no more.
+
+- **The field's search** ended at 17:23 UTC, from the frozen snapshot of 750076a7 on a gate lane: exit 0, 48 points, none refused, monotone, converged, and the two half-step reruns keep their outcomes. Its tables were hashed
+  (`field-01/SHA256SUMS`) before any reference was read. The line's were hashed on 23 November.
+- **The verdict:** passed on both geometries (R, C and A true for each). The line's interval is [7.1696e-15, 7.1798e-15] and the field's [1.8870e-15, 1.8876e-15] (D, in m²/s); each overlaps the code-blind reference's bracket, and the ratio of thresholds is 1.0 for both.
+- **BITSEY is reported, never judged:** its historical log and the pinned run at b2cb370 give brackets that overlap Cells' on both geometries.
+- **How it was judged:** from a clean execution snapshot of a local merge of main 322c91f6 with the tagged references (`gj-neither-references-2026-11-23`), the commit 575af4cc, kept as tag `gj-n1-judged-2026-11-25`. The judge, its rule and its log reader are unchanged since
+  amendment 2's tag, the hash of the interface file equals the references' tag, and the script rechecks the tables' hashes. Verdict: `/mnt/workspaces/Cells/gap-junction-20261123/judged/neither-01-verdict/verdict.json` (sha256 9dcab368...).
+- **What it does not show:** the 3D field was not run; a model of one preprint; the agreement of numbers at the registered tolerance, not the biology. The references land with the next landing.
+- **Disclosed.** The lead read the run's raw points, and so its values, while estimating when it would end, before the judge ran. Nothing was changed after that. The judge ran from a local merge and not from a landed main, as the references were to stay out of main until
+  both tables were hashed.
+
+## D389: the ensemble's re-expression: Part 1 judged and passes; Part 2 run and sealed by the user's decision; the test review moves before the gate
+
+2026-11-25, written at 23:18 UTC (the events of 19:51 to 23:16 UTC). The registered qualification `ensemble-reexpression-v1` (`docs/ENSEMBLE_REEXPRESSION_PROTOCOL.md`, D383) on branch `legacy-cleanup`.
+It is a port check: it shows that the live engine computes legacy's written equations at the steps run. It validates no physics (the protocol's §9, item 18), and legacy was never itself validated.
+
+- **Part 1 passes** (`jupiter`, `cell`, `base` in both of its sets, `integrated`). Its 214 registered runs were made from the frozen snapshot of the registration tag
+  `ensemble-reexpression-registered-2026-11-25` (8f8099cf), 22:07 to 22:24 UTC, cold, one thread each, on lanes A and B under their locks and CPUs 6, 7, 22 and 23. None was refused or stopped.
+  - **Tags, in order:** criteria `ensemble-reexpression-criteria-part1-2026-11-25` (77680d9e), amendment 1 (8833f749), amendment 2 (c8fdf306); the registration (8f8099cf); the strings note
+    `ensemble-reexpression-strings-2026-11-25` (78331c58; note sha256 4f0dbb7a...).
+  - **Before the first run:** the judge's C0 on the captures, its self-test and the format sample passed at the registration head; the trial merge with main was clean; D147's floor guard with constants passed on the
+    registered snapshot for all ten definitions that declare the floor variant (`jaxprs` and `bindings`, every program equal, constants equal).
+  - **The tables** were hashed by the lead at 22:25:00 (`table_base` 15c86db3..., `table_cell` ab149302..., `table_integrated` 138e7c65..., `table_jupiter` c86fe0b6...; `SHA256SUMS` 986d98f2...).
+  - **The judge** (its code at 7896e5cc): `power.json` c545a38c... was recorded by the lead before stage 2. The first pass held `jupiter`, `cell` and `base` pending on one "restart to confirm" each, and owed no retry
+    (`retry_owed.json` 917f3f53..., recorded).
+  - **The independent checker** scored the same tables with its own code, saved and hashed before it opened the judge's record. It confirmed the three restarts and its record duties from the run records, and settled the
+    three flags `by the rule` (settlements 2d2b79fa...). The judge's settled record (273a2145..., verdict 2f9341df...): all four consumers pass, final; 4,559 of 4,592 entries pass and 33 are reported.
+    The checker's comparison agrees entry by entry, with every class S number bit for bit (91a48c96...). The largest ratio of an S entry to its band is 6.6 × 10⁻⁴.
+  - **The rehearsal before it:** three sets of the 94 invented runs. The third, from the registered code, was scored by the judge and the checker together through the same settlement loop: as designed, `integrated` fails
+    by its planted stop and the other three pass.
+- **Part 2 is run and sealed, not judged.** The user was offered: full as registered; "run and seal"; drop. The user's answer, verbatim: "2." Part 2's Amendment 1 (`ensemble-reexpression-criteria-part2-amendment-1-2026-11-25`,
+  c4ddfedd) writes it down and says what is weaker. The lead confirmed PART2.md §3's nine conditions, the captured forms against the live ones (the calcium channel's constants read in both codes): no consumer is a changed model.
+  - **Tags:** the registration `ensemble-reexpression-registered-part2-2026-11-25` (7bfa656a), the strings note `ensemble-reexpression-strings-part2-2026-11-25` (bbe32742; `registered_strings_part2.json` cb885f08...).
+  - **Before the runs:** the floor guard with constants passed on its snapshot for all 33 distinct definitions, the retry runs' among them.
+  - **The runs,** 22:42 to 23:01 UTC: all 127 registered runs and all 36 retry runs completed, none refused or stopped, so the engine's own checks held in every run. The tables were exported, checked against the note,
+    hashed by the lead at 23:02:35 (`SHA256SUMS` f47a411a...) and sealed: nobody has opened them. Every file of the retry runs' records is hashed (500 files, list sha256 0147cd11...).
+  - **What is weaker:** no verdict; after the deletion nothing compares a live calcium cluster with anything outside the engine. The captures, the independent scalar reference and the pre-cleanup tag stay. A later scoring is a new
+    decision of the user's.
+- **The user's words on the scope,** verbatim: "just wondering if we are overengeering this", "but we never really proofed the old legacy code gave anything useful", "we're jsut starting real validation", "and we have the Lean tracks",
+  "this would be different if we were already "live" we are but we are pre-alpha an im the only user and we haven't really calirated Cells yet".
+- **The test review moves before the gate** (the user: "then look into moving the 11k test review before running the whole suite"). With the adviser: removals only before the one full gate (a row whose planted slip another staying row
+  catches by an assertion, code gone, a cheaper row proving the same, or exact numbers of an uncalibrated model with no reference behind them), as the last commit before the gate, after the user's yes on its list. Merging, slimming and
+  moves to nightly come after the landing, so that the final gate tests the code as it lands. Sized from the tier record: after the cleanup 619 test files stay (1,003 now); 194 files over 40 s hold 248 of 309 CPU-minutes.
+- **Found and fixed on the way:**
+  - The run records now say what was raised, the definition's check options, the path taken and the engine's own counts (fix5), so that the checker can confirm that no check was off. It was narrowed from a list of every engine
+    call, which AGENTS.md bars as a per-call attestation layer.
+  - A species-sum guard failed on the branch since calcium step 5. The new sum runs over the law's rows, an entity axis, and is added to the frozen allow-list (01ab9503).
+  - The fresh reader of the retiring tests found no live claim that only a retiring row holds. Live claims that no row held got four small rows (a closed patch or junction and abundance 0 carry nothing; a pool-driven store
+    world and its restart; a mapped batch keeps each world's kind numbers; the neighbour row's bound at 10⁻⁶). Four rows need not retire, so 193 retire.
+  - The independent scalar reference agrees with the eight captured driven calcium cluster worlds within 1.2 × 10⁻⁵ of its bound (3 × 10⁻⁹ relative, 3 × 10⁻¹² absolute).
+  - The 94 invented Part 1 runs, made again from Part 2's registration snapshot, give tables equal leaf by leaf to the registered code's but for provenance: Part 2's rewrite leaves Part 1's outputs unchanged.
+- **Disclosed:**
+  - The judge's tag (the protocol's §5, step 5) was missed at the registration and put on 7896e5cc at 23:07 UTC (`ensemble-reexpression-judge-2026-11-25`). That commit is an ancestor of the registration tag, pushed before the
+    first run, and no verdict changes.
+  - The checker found the third rehearsal set's folder before the lead's message, after its tables were hashed.
+- **Next:** the user's yes on the 193 retirements and the deletion; the deletion and the retirements; the ID move with a third trial; the step-13 repeats on the final head (Part 1's by the protocol, Part 2's by its amendment, equal
+  or not by program); the review's removals; the one full gate; the landing.
+
+## D390: the legacy cleanup is landed; what the one gate found first; the user's answers of 26 November
+
+2026-11-26, written at 15:16 UTC. Main 805c48a4 (tag `legacy-cleanup-landed-2026-11-26`), then the post-landing records 67c0de27 (tag `post-landing-records-2026-11-26`).
+
+- **The user's yes** (26 November, verbatim "yes") to retiring the 193 test rows and the deletion: 1,704 files removed and 48 edited; 11,131 tests collect, none fails to import. The deletion, the retirements, the
+  removal list, the user's page, the step-13 comparator, the ID move (M, strict, W, D) and the test review's last commit were merged on `legacy-cleanup` in that order.
+- **The ID move** needed one line of engine code beyond its textual conflicts: the declarations manifest spells a host that no model table names as its laws spell it (the assembly pool's observable law). Metadata
+  only; the labels of every registered run are identical before the move and after strict.
+- **Step 13** (the protocol's §5, and Part 2's Amendment 1): on the landing tree 66970801, Part 1's six named runs equal their registered tables and Part 2's twelve equal their sealed tables, compared by program
+  through the move's map (repeat.py). The same held at 9bab3698. The two snapshots' tags (`ensemble-reexpression-step13-2026-11-26`, `-step13-final-2026-11-26`) are local and not pushed.
+- **The one full gate** ran on 2e3a0bfc against main 11d6b953 (scratch `/mnt/workspaces/Cells/final-gate-20261126`):
+  - gate.sh passed: crossrev 8 sets identical and 3 as declared; tiers 1 and 2, 520 files, none changed; G1 113 of 113 identical to c1.
+  - **What failed first:** tier 3, in two files (23 rows), defects of the ID move that only tier 3 reaches (code that read a law ID by character position, and a test that looked for a planted kind's old name);
+    a third of the same kind and a comment in an old spelling were fixed with them, tests and validation only. Before the gate, the measurement found three more test rows that the move's grammar or a frozen
+    snapshot broke, fixed the same way.
+  - FR's bitwise set failed on its definitions' hashes alone (the move re-spelled them); every record was bitwise identical. Its frozen baselines were renewed (each definition built at main, read through the
+    move's table, equals the landed one); they live in `/mnt/workspaces/Cells/final-gate-20261126/fr-baselines-805c48a4`, which is load-bearing and is not to be deleted.
+  - R1 differed in nine host-side worlds, attributed to the cleanup's commits (empty ExperimentSpec fields, a module out of legacy, refusal texts), and is equal with them declared.
+  - The D148 rounds of step 0 and of steps 2 and 6 were clean but for step 0's by-design programs.
+  - Tiers 1 and 2 ran again in full on the landing tree (none changed), with the corrected tier-3 files. tests/tier3_record.json was frozen anew (74 files, 1,105 tests).
+- **Corrections, dated:**
+  - **D387's count:** step 0's charge rule changes eight checked_step programs, not seven: `reactions_face_free` (a face-free node of the reactions set, which step 0's builder did not trace) is the eighth. Its
+    runs are physically identical before and after; the vector and batch programs of the eight were not rerun.
+  - **D276:** its first condition ("no tier verdict depends on the moved values") did not hold for two tier-3 rows that no gate ran (the gates-equivalence identity of ARS(2,2,2) and the dispatch comparison
+    of the release world); its second ("existing test bodies stay as they are") is lifted for those two rows, which now compare with fix (A)'s switch off on the one crossing world and assert that it is on by
+    default.
+  - **D172 and D176:** the bitwise equality of the declared dispatch and of @3 with @2 now holds with fix (A)'s switch off on worlds where a junction crosses a floating capacitor component. The structure-free
+    module step cannot take fix (A); `validation/tissue/excitable_probe.py` uses it, and is not known to have run since 22 November.
+  - A third tier-3 row was a stale pin: the sparse field solver's node bound (D317).
+- **The test review** (the user, 25 November: before the full suite): 594 files reviewed; 5 rows removed by the plant rule with one 0.5 s row added (about 107 s a full run); the slow time is in the science checks
+  (identities, restarts, references, ledgers), and slimming them after the landing would save about 2 CPU-hours a full run.
+- **The user's answers, 26 November** (verbatim "1. agreed 2. agreed 3. agreed 4. agreed 5. on hold for today 6. sounds good 7. yes", and "yes, and no lets wait on jupiter"):
+  - FR-43 part 3's co-writers are qualified as tagged (judge, rehearsal and an independent checker), after their engine build.
+  - FR-65 is built alongside, and one agent slims the heavy tests after the landing.
+  - The parked decodability and re-hosting assays' tests move to tier 3.
+  - Tier 3 runs weekly on idle cores.
+  - The viewer stays on hold today; CPUs 12 to 15 and 28 to 31 return to it when it resumes.
+  - AGENTS.md's gate sentence gains D358's map refresh.
+  - FR-47's ledger limit stays and its alternative is not built; FR-55 is not built, and is reopened on one lab's paired low-dose record (its retitle and a request to the Lean track follow).
+  - The scratch trees of the cleanup are deleted; the JUPITER check's rebuild waits.
+
+## D391: FR-51's two-potassium registration stops by its own §3; FR-64's build is free
+
+2026-11-26, written at 15:48 UTC. The user's choice (verbatim "a"), between stopping as registered and a tagged erratum that would read 20 mM alone.
+
+- **Why it stops.** The registration (`validation/fr51_two_potassium/REGISTRATION.md`, tag `fr51-two-potassium-registered-2026-11-25`) says in §3: "If it cannot say which traces are which, the
+  registration stops." The reader's sheet (831ed099, branch `fr51-reader-sheet`) found that the panel's legend does not settle which of two lines at the circled 10 in Panama and Lopatin (2006), Fig. 3E, is
+  the 10 mM trace. The Lean track and its search, reading the original figure, found the same: two strokes below the circled 10 and no key in the legend (relayed by the user, 26 November).
+- **What was read:** nothing of the held-out curves. Neither reader was started; neither the 10 nor the 20 mM curve was read or scored. The lead has not opened the figure, and
+  `kir_spermine_potassium.json` stays unopened, so both levels stay reserved for any later registration.
+- **What it leaves:** the composition keeps its development-only label for changes of external potassium; no law changes; the stop is recorded under D351. The engine check of §2 passed
+  (09b718d3) and stands. The internal arm (§6) was never a test and is unchanged. The drafted erratum (`fr51-two-k-erratum-1`, bdfc9e3e) stays untagged and is not used.
+- **Not chosen:** an erratum to read 20 mM alone. The 10 mM level could only block a pass, so dropping it would make a pass easier, in a registration whose rule was written knowing the study's 60 mM
+  result (D382).
+- **FR-64:** its build was to follow FR-51's follow-up and the rename (D361). Both are now done, so FR-64 (a declared voltage shift on a channel population, with FR-63 re-formed as a pH shift) is free to
+  build at normal priority.
+
+## D392: an external review of the landing, checked; a correction of D390's test count
+
+2026-11-26, written at 15:56 UTC. A review of main at c52d0998, relayed by the user and checked with the adviser.
+
+- **It agrees with the record** on the landing, the re-expression's two parts, the rename's step 13, what tier 3 caught, and the gate's scope rule.
+- **Where it was wrong, by the record:**
+  - The three loose ends it puts under fix (A) (D273) are two of step 0's charge rule (D387: a face with no charged conductance beside a conducting patch, admitted at a step it cannot take; the vector and
+    batch programs of the eight changed checked_step programs, not rerun) and one of fix (A)'s (the structure-free step of `validation/tissue/excitable_probe.py`).
+  - 1,704 files are 1,693 by the deletion and 11 by the retirements' commit; the 193 retirements are test rows, not files.
+  - FR's renewed baselines are read by three gate scripts (`fr_landing_holder.sh`, `fr_landing_set.sh`, `cache_qualify.sh`); no test reads them.
+  - It predates D391.
+- **Correction of D390, dated:** the 11,131 tests that collect is the count before the ID move; at the landed head 11,144 collect (the final gate's ID step).
+- **Adopted:**
+  - The folder of FR's renewed baselines is marked load-bearing, and the baselines move to a dated permanent folder (as D307's were), with the three scripts repointed, in the next landing that touches
+    `scripts/gates`.
+  - Step 0's two follow-ups (the neutral-face gap, and a vector and batch-window check of the changed programs) come before any multi-cell store run of record.
+  - The calcium laws re-expressed in Part 2 are ported and regression-sealed, not calibrated against data (D389, D390).
+- **To the user:** the order of the queue, and any new requests, which the user logs.
+
+## D393: the user's answers on the review's seven calls; Protocol D's development label lifted; FR-67 and FR-68 logged; ten cache folders removed
+
+2026-11-26, written at 16:32 UTC. The user: "sounds good on the calls but get adviser in on those as well if not already". The adviser was in on each call.
+
+- **The queue is kept:** FR-43 part 3 and FR-65 now; then FR-52, liquid routing (FR-54, FR-57) and FR-64. FR-61 and FR-62 follow them and still need the
+  user's answers to their note's Q4 and Q6. No third engine build starts before the co-writers land.
+- **Two requests are logged,** design first, with no build scheduled: FR-67 (pressure-driven flow on a network of compliant tubes) and FR-68 (a consistency
+  check on standard potentials). The commit checks stay as they are.
+- **Protocol D's development label is lifted** on D368's evidence: Protocol D v2 passed its independent check at its registered tag
+  `ol6-protocol-d-v2-registered-2026-11-24`. No earlier entry said so. The run record's wording changes with FR-47's (lifted by D373) and with the GPU
+  refusal message's (owed by D380, missed by the cleanup's landing), on one small branch that lands stacked with the next engine landing.
+- **The ten tier-1 and tier-2 failures,** none an engine fault:
+  - the five assembly command-line tests write under /tmp, which the command's output guard (there since 11 October) refuses. They are fixed on that
+    branch, keeping a check that the guard refuses;
+  - three tests of BETSE references (the calcium and sodium leak references, the native multi-cell environment) assert that the engine is not loaded in
+    their process, but `tests/conftest.py` imports it into every test process (its present import since D188's move of 18 November). The references
+    import clean in a fresh process. The fourth, the voltage-domain reference, fails because its catalogue no longer refuses one calcium channel at
+    0.2 V. All four are held for a keep-or-remove question on the BETSE modules they test;
+  - the unstimulated diagnostic differs from its field by 1.7e-10 relative where it asserts equality. It is looked at first.
+- **Ten cache-only folders** under `src/cells` (no tracked file in any) are removed from the main checkout, so `import cells.legacy` fails there as it does
+  in a snapshot.
+- **FR-45's judge** is briefed after the co-writers builder's host sweep covers FR-45's and FR-49's registered worlds, since sites on a listed row now refuse
+  (the build's L1).
+- **FR-43 part 3's judge:** C0 passes at the judge's head 3e8523dc with the lead's hash record of the eight registered files. The record was made on
+  26 November from the references tag, after the judge's first pass. Readings 4 and 13 are settled by published values; the other readings are ruled from
+  the criteria's text before any table exists.
+
+## D394: the user's answers on FR-55, the BETSE files and FR-45; a correction of D393 on FR-45's judge; FR-43 part 3's readings ruled
+
+2026-11-26, written at 17:16 UTC. The user: "Yes as you suggest", to five calls the lead put with the adviser's view.
+
+- **A correction of D393.** D393 said FR-45's judge would be briefed after the co-writers' host sweep. FR-45's registration makes the judge the
+  builder's own (its protocol §5, "`validation/fr45/judge.py`, the build's"; amendment 1 §2.2), with no separate blind judge and no C0. The judge
+  briefed today saw this and stopped before writing anything. Its reading notes go to FR-45's builder; its scripts do not.
+- **FR-45's build** (planned in D327; no engine code on main, D377) starts when the co-writers land. Before any builder runs, the lead rules from
+  the record which tag binds the registration (6e92d0ec, or a later protocol tag its text proposes), P5 on W7, and the open readings.
+- **FR-55 stays closed.** The Lean track's search found:
+  - one lab's closing after a low and a high calcium pulse (Pedarzani et al.: about 40 and 32 ms, read from a figure to about 5 ms, not stated to
+    be one patch);
+  - one patch's openings at three calcium levels (Hirschberg et al.: the share of long openings rises; the closing times do not trend).
+
+  Neither is a same-patch closing record at two calcium levels (D351's condition). A single study is an indication only.
+- **The BETSE files.** 397 files under `validation/` and their tests were checked. None came from the engine, none imports it, and no decision after
+  D131 keeps them, except where named below.
+  - Removed: 307 files that nothing runs, with the three tests that read only them (the native capture budget, comparison runtime and prefix payload
+    tests). Among them is `validation/geometry/betse_geometry_native.py`, which the removal of 8 November kept: it was the only BETSE import outside
+    `validation/betse/`.
+  - Removed: the ECM and material references (18 files), with the six tests that read only them: the calcium-leak, sodium-leak and voltage-domain
+    references, the ECM failure test and the two material tests. They compare BETSE with a re-derivation of BETSE, not with Cells (D131). The
+    voltage-domain failure was a stale test: d61f8875 (31 October) admits the constant calcium leak at any voltage, on purpose.
+  - Renamed: `betse_normal_channel_join_runtime.py`, which a test kept on 8 November imports. After the batch, no `betse_normal_*` or
+    `betse_native_*` file remains, so AGENTS.md's sentence holds as written.
+  - Kept: 46 files by decisions or live use (D211's seven channel captures, compared with the engine; D374's and D386's spatial drivers and their
+    hooks; the extraction tools), and 23 that the user kept on 25 November (none of which compares with the engine).
+  - The work runs as one batch on its own branch after the test-slimming landing. Its proof is all three tiers collected, before and after.
+  - **A finding:** the two largest tests that read the spatial drivers have been skipped since 8 November ("awaits re-hosting on a Cells physical
+    model"), so the comparison those files are kept for does not run in the gate today.
+- **The ten tier-1 and tier-2 failures** (D393) are settled.
+  - The five assembly tests are fixed.
+  - Three BETSE-reference failures go with their references.
+  - The native multi-cell environment test now checks its import in a fresh process.
+  - The unstimulated diagnostic compares with a stated tolerance (relative 1e-9, absolute 1e-12 V). The frozen run of 12 October predates the
+    compensated charge summation (296af182, 18 October), and changing the diagnostic's order instead broke all 280 of its replays.
+- **FR-43 part 3's judge readings are ruled** before any table or format sample exists. A reader who read the criteria tag alone gathered the
+  governing sentences, and the judge quoted the registered inputs.
+  - Of 19 readings, 6 were changed, each to the reading that cannot make a pass easier: a missing recorded-only key, a null `definition`, a null
+    extra echo key, CRITERIA:321 for plants with an unscorable entry, C0's own recomputations (now findings for the lead, not faults), and
+    provenance.
+  - Two are settled by published values (S in an event's bound; the planted reference's "also has").
+  - One open ruling takes the easier reading, and is disclosed: R compares numerically, so −0.0 is zero. The judge lists every −0.0 it accepts.
+  - The rulings file is committed on the judge's branch, and the judge's tag follows the protocol's own order: the format sample, hashed by the
+    lead, is read for structure only, then any dated change to the contract, then the tag.
+
+## D395: FR-43 part 3's co-writers engine build is landed; the lead's rulings on its three open items; crossrev's record gains one world
+
+2026-11-26, written at 17:29 UTC.
+
+- **Landed** at 4be34f74 (tag `fr43-part3-cowriters-landed-2026-11-26`), from the head d4da1931. Its last two commits change only the design note,
+  which no test reads; every gate result below ran on 34928328. The landing's trial merge ran the seven changed tier-1 and tier-2 files and the guard
+  set: 605 passed.
+- **What it builds** (155293d0):
+  - the contract's row moves, `written_rows`, `sole_rows` and `SHARED_ROW_POTENTIAL` (Q1 (a));
+  - `check_row_writers` in the three guards;
+  - the row moves of the eleven split writers;
+  - `production_bound` declared by turnover, the reactions, exchange, the population and the producer;
+  - the population's hazard bound summed over its conversions;
+  - the gene unit's rows claimed by `sole_rows`;
+  - one volume rule for the producers' bounds.
+
+  The co-writer worlds are newly admitted, and sites on a listed row are now refused (L1).
+- **The D148 round** at 34928328, against c52d0998:
+  - crossrev: 10 of 11 sets are identical. In reactions, the 8 existing worlds are identical, and the listing adds exactly the new world's nine files. The
+    lead checked that listing.
+  - G1: 113 of 113 identical.
+  - FR's set passes before and after.
+  - The judges' derivative programs: 257 files identical. The worlds outside crossrev: 56 files identical.
+  - The host sweep of 238 definitions and FR-49's worlds shows only the designed changes. R1 keeps its 65 keys.
+  - Tiers 1 and 2: 520 files, none changed. Tier 3's statistics file passes 12 of 12.
+  - The 21 new refusal rows each fail with their check planted away.
+  - Test IDs: 53 added in 8 files and 1 removed, all declared.
+- **Crossrev's record** (`record-cda5dc82`) gains the new world `reactions_integer_source`. Its nine files were copied byte for byte from the builder's
+  run, which was set beside the record (the lead's L4 (c)). The addition is dated in the record's `ADDED-20261126-reactions-cowriters.txt`. Changing the
+  gate's verdict to accept declared additions is a separate tooling item for later, never inside the landing it judges.
+- **The lead's rulings on the note's three open items (§10):**
+  1. A gene unit with no pool, chain, degradation, transfer or export no longer asks the shared-row question. Accepted: no definition has one.
+  2. The gene unit's and the producer's branches read rows, not species. An operator that declares a listed species or the precursor without writing
+     it is now admitted, where it was refused before. Accepted as designed: no swept definition has one.
+  3. The two new refusals by name are accepted: the producer refuses site occupancy on its precursor, and the gene unit refuses a transfer of a listed
+     row at a compartment's node.
+- **Process:** two of the builder's privacy scans ran just after their commits instead of before. All printed zeros.
+- **Next:** the registered comparison's second part, up to the format sample. The sample goes to the lead, then the judge reads it for structure only,
+  then the judge's tag and the registration tag. FR-65 runs its D148 round on main with the small fixes stacked.
+
+## D396: the test slimming is landed; the weekly tier 3 is installed; FR's baselines have a permanent folder
+
+2026-11-26, written at 17:39 UTC.
+
+- **Landed** at 033bde25 (tag `test-slimming-landed-2026-11-26`), merged from 62e63e69. It changes no src file.
+  - The tier record is merged three ways with `scripts/test_tiers.py merge` (base c52d0998, the branch's, main's), so main's six rows from the
+    co-writers' fold stay.
+  - `tests/tier3_record.json` is the branch's; main's is unchanged since the base.
+  - The scoped gate, run on a trial merge onto 663edb44, covered the guard set and the six files the change reaches: 294 passed.
+- **What it moves:**
+  - The thirteen parked assays' tests and the three reference regenerations go to tier 3. Their fast integrity checks stay in tier 1.
+  - The frozen=composite rows now check all 16 worlds at the definition (`validation/tissue/one_computation.py`), comparing execution blocks and
+    parameters bit for bit. Each of the seven replacement worlds compiles once, and the lineage is read through both summaries.
+  - On the 13 changed rows the plants catch everything the old rows caught, plus one they missed (rc1).
+  - `test_site_occupancy_idle_empty.py` is merged into `test_site_occupancy_idle.py`.
+- **The savings:**
+  - per gate, about 97 s in tiers 1 and 2 (the assays), 302 s in tier 2 (the regenerations) and 15 s (the merge);
+  - per weekly tier-3 run, about 527 s (the frozen=composite rows).
+- **Slimming found little elsewhere.**
+  - Most split pairs share no compiled program, so merging them saves only import time.
+  - The restart and identity families cost one compile per run length.
+  - An engine-side idea goes to the backlog: bucketed scan lengths with masked steps, so that resumes and horizons reuse one compile.
+- **The weekly tier 3** runs on Sundays at 04:00 UTC (`cells-weekly-tier3.timer`, installed by the lead today; first run 29 November). Its verdict
+  goes to `/mnt/workspaces/Cells/weekly/DATE/verdict.json`.
+- **FR's baselines** (D392) are copied byte for byte to `/mnt/workspaces/Cells/fr-baselines/805c48a4-20261126`. The three gate scripts that read
+  them now point there, and the old folder is left as it was.
+
+## D397: the BETSE file removal is landed; the user's answers on the rest of the cleanup; the per-event counts go into the engine
+
+2026-11-26, written at 18:06 UTC.
+
+- **Landed** at fc94f893 (tag `betse-cleanup-landed-2026-11-26`), from 3554c7eb. It changes no src file.
+  - Removed: 331 files, 322 of them validation files and 9 tests, and 132,008 lines. One module is renamed
+    (`betse_normal_channel_join_runtime.py` becomes `loaded_module_inventory.py`, for a test kept on 8 November).
+  - **Against D394's figures:**
+    - the files nothing runs are 302, not 307. One L3 module stays, because kept modules import it. Two protocol files moved to the
+      second commit. The geometry replay and its driver went, since nothing runs them;
+    - the ECM and material references are 20 files, not 18, with those two protocol files.
+    - The removal list's one "kept as a record" file was restored, and one orphaned geometry module was removed.
+  - Test IDs fall from 11,197 to 10,859 across all three tiers. Exactly the 338 declared IDs differ, all in tier 1.
+  - No `betse_normal_*` or `betse_native_*` file remains, so AGENTS.md's sentence holds as written. Nothing imports BETSE outside
+    `validation/betse/`.
+  - The rename tool's check gives 69 problems before and after. Those 69 predate the batch: the ID move's record lags the tree, and that is
+    a cleanup item of its own.
+  - The scoped gate ran on a trial merge onto a4646968: 102 passed.
+- **The user's answers on the rest of the cleanup** (verbatim "1. yes 2. as you suggest 3. yes 4. as you suggest 5. as you suggest"):
+  1. A list of branches and worktrees is prepared first, read-only. Anything a record cites stays, and nothing is deleted before the user
+     sees the list.
+  2. The re-hosting of the short decodability assays on Cells physics stays planned, so their nine switched-off tests stay. That is the
+     lead's reading of "as you suggest".
+  3. The docs are refreshed after FR-65 lands: the README, FR-55's retitle, the feature index, and D380's two owed labels. The README diff
+     is shown to the user before it is pushed.
+  4. After FR-65, the lead checks what uses the older major of each of the seven pieces that have two. Only what nothing uses is retired.
+  5. AGENTS.md's gate sentence now says that tier 3 runs weekly (Sundays 04:00 UTC, D396), and deliberately when a change needs it.
+- **FR-43 part 3's event counts** (the user, "1. sounds good"; the adviser agrees). The engine's trace records each event's time and channel
+  but not its counts, so an exporter would have had to derive them, and the registered check of counts against channel would hold by
+  construction. `integer_unit_population@1` gains a write-only trace field, `integer_trace_counts`.
+  - It stays in place under @1 (MODULE_SYSTEM §2.3).
+  - The field is written from the counts the loop carries after each event, never as counts before plus the jump.
+  - A plant row proves that a wrong but balanced jump breaks the channel rule.
+  - It gets its own round after FR-65, and every existing field must stay bit for bit. Crossrev's and G1's records for the co-writer world
+    are renewed.
+  - The rehearsal and the registration tag wait for it.
+
+## D398: FR-65 is landed, with the small fixes stacked; tier 3's record refrozen for four files
+
+2026-11-26, written at 19:14 UTC.
+
+- **Landed** at ae349721 (tag `fr65-landed-2026-11-26`), from e69b618f.
+  - e69b618f adds only the design note's section 10 to the gated head b4372df9, which is main 4be34f74 merged with `small-fixes-20261126`
+    (c574cc41).
+  - The landing's trial ran the twelve changed tier-1 and tier-2 files with the guard set: 649 passed, 1 skipped.
+- **FR-65** (D375): turnover reads the current volume and its masks beside water, partition and insertion.
+  - The occupant hook, its tables and the founder rule move to the definition.
+  - `scheduled_cell_replacement@2` gives no hook, so the volume rule refuses it beside turnover.
+  - Exactly the design note's 19 of 5,559 sequences newly parse, and nothing that parsed before is lost.
+- **The small fixes** (D393, D394):
+  - FR-47's and Protocol D v2's run-record status follows D373 and D393, and the GPU refusal message follows D380.
+  - The assembly command-line and pool tests run under `CELLS_OUTPUT_ROOT`, with the guard still tested.
+  - The native environment test checks its import in a fresh process.
+  - The unstimulated diagnostic compares at a stated tolerance.
+  - Of the ten failures D393 found, these settle the last seven. The other three left with the BETSE references (D397).
+- **The D148 round** on b4372df9, against 4be34f74:
+  - crossrev: 11 of 11 sets identical;
+  - G1: 113 of 113, identical for base and head;
+  - FR's set passes (quick 9, windowed T and R);
+  - the judges' derivative programs: 257 files identical;
+  - turnover's pair check: 24 of 24 program texts, constants and bindings identical;
+  - tiers 1 and 2: 516 of 520 files as recorded. The other four are the small fixes' files, which now pass.
+  - The small fixes' text changes surfaced in none of the compared sets.
+- **Tier 3, run on a trial merge onto 4f4a4c34** (frozen as `snap-trial-67e96e21`; its worktree is kept because the record cites it):
+  - FR-65's three files pass: shared inventory, 9 tests in 380.0 s; partition, 16 in 493.7 s; insertion, 13 in 448.9 s;
+  - the two slimmed frozen=composite files pass on this code: 258.5 and 538.5 s;
+  - `test_unstimulated_diagnostic.py`, which the slimming moved to tier 3, passes, 7 of 7.
+- **`tests/tier3_record.json` is refrozen for those four files** (D398 in its `refrozen` header). It was built from main's runs plus the two new run
+  folders under `/mnt/workspaces/Cells/tier3-records/fr65-20261126/`, and changes nothing else.
+- **Next:** the per-event counts fix's D148 round starts on main ae349721.
+
+## D399: FR-63 is checked by a calibration report, not a registered comparison (the user); FR-64's new design note
+
+2026-11-26, written at 19:44 UTC. The user: "sounds good as you suggest".
+
+- **FR-64's new design note.** It is `docs/FR64_VOLTAGE_SHIFT_DESIGN.md`, on branch `fr64-design-20261126`.
+  - It builds on the note D361 decided (`docs/VOLTAGE_SHIFT_DESIGN.md` on `fr64-design`, 377a1b34) and on the lead's rulings at fc899d3d, and
+    changes none of them.
+  - The lead's brief for it was written from a stale index row and missed the earlier note; the error is the lead's.
+  - **Its three gaps are not live defects.** In the stage path, the stored against free amounts, and the domain check, the new note found
+    places the shift must reach. No world on main reaches them today, FR-51's landed block included. The earlier note had already listed all
+    three.
+  - The designer did not open FR-51's reserved material (D391).
+- **FR-63, the user's decision.** FR-63 becomes a declared pH shift on Kv1.5's activation gate. Each preparation's shift per pH unit is a two-point
+  secant through that preparation's own points, so judging the engine against those points would be circular.
+  - FR-63 gets a calibration report: the shift each study implies, with its sources. There is no registered comparison.
+  - A registered comparison follows only if a held-out quantity exists. The lead asks the Lean track whether any of the three studies holds an
+    unscored third pH level, or another unscored readout.
+  - D361 labelled the pH gate pair "claimed". It stays an indication, unjudged, until such a quantity is found.
+- **Still the lead's to rule, before FR-64's build is briefed:** the new note's questions 1, 4 and 5, its options O1 to O4, and the retired 20-row
+  fallback. FR-64's build keeps its place in the queue (D393).
+
+## D400: the per-event counts in `integer_unit_population@1` are landed; crossrev's record renewed for the co-writer world
+
+2026-11-26, written at 20:19 UTC.
+
+- **Landed** at 7f98d838 (tag `fr43-trace-counts-landed-2026-11-26`), from bec67c3f. The landing's trial ran the guard set and the changed test
+  file: 136 passed.
+- **What it builds** (the user's choice in D397):
+  - `integer_trace_counts`, a write-only trace field, in place under @1 (MODULE_SYSTEM §2.3). It holds the counts the event loop carries after
+    each event, never the counts before plus the declared jump.
+  - A planted lost jump is recorded as carried and breaks the channel rule.
+  - No rate, draw or ledger reads the field. The composite's finiteness check over owned fields covers it, and is always true for an integer
+    field.
+  - Every world of the operator changes its state layout and program text, so checkpoints from before do not load.
+  - Trace storage grows by sites × trace length × states. Part 3's many-site world now runs its statistics in windows of 10 steps, beside the 2^31
+    cap, with statistics byte-identical to the evidence's.
+- **The D148 round** on b926d62c (main ae349721 merged), against ae349721:
+  - crossrev: 10 of 11 sets identical. In reactions, only `reactions_integer_source`'s four program texts and its bindings differ.
+  - G1: 113 of 113, base equal to head.
+  - FR's set passes.
+  - The judges' derivative programs: 257 files identical.
+  - The pair check over the operator's nine worlds: every existing field is equal at every step, and the new field equals the carried counts in
+    2,622 checks.
+  - Tiers 1 and 2: 495 files, none changed.
+  - Part 3's evidence is reproduced. Its 11 traces and verdict equal evidence-52935908's, its statistics are byte-identical, and the tier-3
+    statistics file passes 12 of 12.
+- **Crossrev's record** (`record-cda5dc82`): the world's five changed files are renewed, with the old five kept in `reactions-superseded-20261126/`.
+  The renewal is dated in `RENEWAL-20261126-reactions-trace-counts.txt`. The renewed G1 save of that world stays beside G1's record.
+- **Next:** the co-writers' exporter copies the field, and the final format sample is made from it. Then come the judge's structure read and its
+  tag, the registration tag, the rehearsal and the registered comparison.
+
+## D401: the docs refresh and two record tidy-ups are landed; FR-43 part 3's judge is tagged; the two-version check; FR-52 and FR-65's coupling start
+
+2026-11-26, written at 20:50 UTC. The user: "1. push 2. yes and as you and adviser see fit".
+
+- **Landed, with no src change:**
+  - **The docs refresh** (4b2ee019, tag `docs-refresh-landed-2026-11-26`):
+    - The README's status sections are brought up to 26 November from PROGRESS and DECISIONS only. They keep every failure and caveat, so
+      they are about a quarter longer, as the user saw in the diff.
+    - FR-55 is retitled as closed until a same-patch record exists.
+    - Seven feature-index rows are brought up to date, with a dated correction of D347's GPU label in D380's words.
+    - `docs/README.md`'s regulation entry is updated.
+  - **The rename record's tidy-up** (8b93b968, tag `id-record-tidy-landed-2026-11-26`). The move's records lagged the tree, so `id_moves.py check` had
+    69 problems; it now has 0.
+    - Removed: the 59 plant rows that the move rewrote, and the four re-spell pin rows whose pins went stale by decision.
+    - `verify` still holds, and the landing's trial passed (76).
+    - The tool's `choices_problems` lacks a guard for a completed move. That is a tooling note for later.
+  - **The tier records' run folders** (d5ec298f, tag `tier3-folders-landed-2026-11-26`):
+    - They are copied byte for byte to `/mnt/workspaces/Cells/tier3-records/slimming-20261126/`, and both records are repointed by exact string
+      replacement.
+    - The landing's trial passed (109).
+    - Four `measured_provenance` roots still name the slimming's snapshots, as records of where the measurements ran.
+- **FR-43 part 3's judge is tagged:** `fr43-part3-cowriters-judge-2026-11-26`, on 995e6222. The tag covers:
+  - the rulings of D394;
+  - the scorer that implements them;
+  - the lead's three dated notes of the format samples;
+  - the final sample's structure read, with no departure;
+  - the rehearsal's planter (53 of CRITERIA §4's faults) and its perturbed coarsest rung, which the protocol makes the judge's;
+  - 152 self-tests;
+  - C0 with no fault.
+
+  No contract change was needed. No criterion reads a refusal's message, only its kind. The rehearsal's engine runs have started.
+- **The two-version check** (D397 item 4): all seven older majors are still live, so none is retired. Their uses include judged worlds, G1 and
+  crossrev, FR's set, the replacement model and the GARD default. Retiring any of them waits on a move the user would decide:
+  - FR-50's held-fuel worlds to the transporter's @2;
+  - S3's egg after S5's Q7(b);
+  - the availability law's judged worlds requalified on @2;
+  - GARD's default to @2.
+
+  The check's agent was refused writing its report as a file. The lead did not write it on its behalf.
+- **FR-52's build starts** (the user's yes). A fresh builder first amends its note for D400, then builds on its own branch. It lands only after the
+  co-writers' registration tag, because it changes the operator that comparison runs.
+- **FR-65's coupling step** (D375 Q1 (b)) shares `contract.py` and the composition table with FR-52, so for now it is a design section only. Its code
+  starts once FR-52 lands.
+
+## D402: FR-43 part 3's co-writers comparison is registered; a late build tag disclosed; a run-view defect in FR-51's block; FR-45's first rulings and contract; FR-52, FR-50 phase 2 and FR-65's coupling decided
+
+2026-11-26, written at 21:41 UTC, before any registered table of FR-43 part 3 exists.
+
+- **FR-43 part 3, the co-writers' registration** (its protocol's §5 and §6):
+  - **The judge's tag** `fr43-part3-cowriters-judge-2026-11-26` (995e6222) covers:
+    - the lead's rulings of D394;
+    - the scorer;
+    - the lead's three dated notes of the format samples, the last from the exporter after D400;
+    - the final sample's structure read, with no departure;
+    - the rehearsal's tools;
+    - 152 self-tests;
+    - C0 with no fault.
+  - **The build tag** `fr43-part3-cowriters-build-2026-11-26` (458302ba) was made after the judge's tag, against the protocol's order (step 4
+    before step 5). Its commit predates the judge's tag, and its sample was hashed and read before it. The slip is the lead's.
+  - **The rehearsal** (CRITERIA §10) ran all 132 invented runs from a clean snapshot of 458302ba. The lead hashed the tables before the judge
+    opened them.
+    - 2,646 of 2,646 honest entries pass, as do all 6 families and all 3 arms.
+    - 20 of 20 plants are caught, and 53 of 53 planted faults are flagged as §4 says.
+    - The perturbed coarsest rung owes the retry, and passes after it.
+  - **The registration tag** `fr43-part3-cowriters-registered-2026-11-26` is on 2421e9e9, the lead's merge of the build and judge tags.
+    - All four tags are its ancestors.
+    - Nothing differs from the build tag under src, tests, scripts or the builder's files.
+    - The spec is the criteria tag's plus the three notes, and the references are their tag's.
+    - Its message carries five disclosures made before any table: the late build tag; the lead's hash record made after the judge's first C0
+      pass; the trace counts added after the criteria tag (D397, D400); the builder's reading of the two invented files; the rehearsal's result.
+    - The runs' snapshot is the lead's (`snap-2421e9e9`, clean, empty patch). Its SNAPSHOT.json records 2421e9e9.
+  - **The strings note** (c6549cd1, tag `fr43-part3-cowriters-strings-2026-11-26`) follows the registration tag.
+    - It was parsed from the snapshot first: 282 runs, none refused.
+    - It equals the rehearsal's list, and the protocol's §3 models through the rename map.
+  - The 250 registered runs are running from the snapshot. No retry run is made before the judge's `retry_owed.json` exists and the lead has hashed
+    it.
+  - A fresh, independent checker is building its own recomputation (step 9).
+- **A defect in FR-51's landed block, metadata only.** `run_view.prepare` refuses to write a run view for any blocked world that declares no kind:
+  "declares no axes, unit or layer for its field channel_unblocked_fraction". `InnerImplementation` folds `view_declarations()` only where kinds are
+  declared.
+  - No program, number or record is touched, and FR-51's judged result stands.
+  - FR-50 phase 2 found it by a probe and confirmed it by running the writer. The fix lands with that build, with one row.
+  - FR-30's series-gate refusal is by design (D262).
+- **FR-45, the lead's first rulings** (`/mnt/workspaces/Cells/fr45-readings-20261126/RULINGS-1-2026-11-26.md`):
+  - **Q7:** the registration binds at the protocol's own tag, still to be made at a head that merges the amendment-3 spec, references v2 and
+    main's `agreement.py`. The 23 November tag 6e92d0ec is a waypoint.
+  - **Q8:** P5 on W7 is scored on C6 and C4a (CRITERIA:125, D371). The references hold both.
+  - **Reading 2:** P5 and P7 are caught only when both their named criteria fail; P3 and P6 are caught by either.
+  - **The engine-table contract** the registration lacked is written as `validation/fr45/spec/TABLE.md` on branch `fr45-contract`. Its author, who
+    is not the builder, printed reference values from four files once by mistake. That is disclosed in the contract's §15.
+    - The authorship stands, because only the references agent is bound to blindness, the contract fixes formats, and no number in it comes from
+      those values.
+    - A fresh reviewer who has seen no value reads it before the binding tag.
+  - The remaining readings and the contract's eight decisions come before that tag.
+- **FR-52's build** started at the user's word. Its note gains §9 for D400.
+  - The qualification world joins crossrev's `qualification` set.
+  - At a division, the partition's finiteness check reads the cohort record. That is stated, and it refuses only after an engine fault.
+  - It lands after the co-writers' registered comparison.
+- **FR-50 phase 2's plan is approved:** one-way records for @3's routes, faces and channels, the channel split built from `channel_rates`' own factors.
+  - No new registration is needed: `fr50-one-way-records-v1` §3 and the tagged judge's `--phase 2` cover it.
+  - The kinds' records are refused under `execution.projective`.
+  - The price is 3.25 to 3.75 agent-days. FR-64 waits for it.
+- **FR-65's coupling step** is designed (§11 of its note, branch `fr65-coupling`). The user left its two questions to the lead and the adviser.
+  - **Every read site,** each with a row planted at the starting volume; a site with no such row stays refused.
+  - **Both versions,** with @1's program unchanged as a claim until the round's pair check.
+  - D244's Q2 was the user's, so the site source's concentration beside water stays as declared, and refused.
+  - The price is 2.1 to 3.05 agent-days, against D375's 2 to 2.5. Its code waits for FR-52's landing, since the two share `contract.py`.
+- **Five stale watcher shells,** left by agents of 25 November and polling for files that will never appear, were stopped.
+
+## D403: FR-43 part 3's co-writers registered comparison passes; the judge and the independent checker agree
+
+2026-11-26, written at 22:22 UTC.
+
+- **The verdict: pass.** The registration is `fr43-part3-cowriters-registered-2026-11-26` (2421e9e9), with its strings note
+  `fr43-part3-cowriters-strings-2026-11-26`.
+  - All three arms pass: W5, second order beside the reactions; W5-exact, exact event times at constant rates; W6, second order beside the gene unit.
+  - All six families pass, in both declared orders of each arm.
+  - All 20 plants are caught, and no retry was owed.
+  - The judge's first pass (from the registration snapshot, `fr43-cowriters-judge-20261126/registered-2421e9e9/first/record.json`, sha256
+    f93041e6…) scores 5,230 entries, all passing, with no flag.
+  - C0 finds no fault in the references.
+- **The independent checker agrees.** Its own code was frozen before it read the table (`fr43-checker-20261126/MANIFEST-before-table.json`), and it
+  recomputed from the hashed table and the references alone. It then compared entry by entry with the judge's record, with no disagreement.
+  - The judge's 5,230 entries cover the checker's 5,206 one to one. The other 24 are the Lie runs' D entries, which the checker applies as P3's
+    scorability condition (ruling 6d), with the same outcome.
+  - The S entries, pairs, rungs, R entries and plant statistics are equal to the last bit.
+  - Two differences decide nothing. P4's recorded planted distance differs by about 2e-10 relative: the published shift against an RMS of the
+    shifted times, both caught. Identity residuals differ at rounding level: rationals against floats, with a worst ratio of 0.0024 of the bound.
+- **The order of work kept** (D394, D401, D402):
+  - the lead hashed the references, every format sample and the table before the judge opened them, and hashed `retry_owed.json`;
+  - the 250 runs ran cold and one-threaded from the lead's clean snapshot of the registration commit, 21:33–22:08 UTC;
+  - every record names that commit;
+  - the strings note was parsed from the snapshot before it was committed.
+- **Disclosed:**
+  - the build tag was made after the judge's tag (D402);
+  - the lead's references hash record was made after the judge's first C0 pass;
+  - the trace counts were added to the engine after the criteria tag (D397, D400), so the counts check tests the engine's own record;
+  - the builder read the two invented input files that its SPEC requires;
+  - the lead's hash file showed the checker the judge's empty retry list before its run, and it opened neither file.
+- **What this pass does not show** (CRITERIA §11, protocol §9):
+  - the choice of a channel, since each site's two subunits alternate;
+  - a timing or amount error below τ;
+  - the order of `made` and `exits`, judged by size alone;
+  - books formed from rows;
+  - the order of W5's reactions' own half-step;
+  - an engine's error above the registered ladder, or at λ·dt of order one;
+  - W5-exact's amounts;
+  - anything the engine records but the table does not.
+
+  The claim holds for the registered worlds and ladders on CPU.
+- **A follow-up for the exporter, which decided nothing here.** A row-check failure is classed `check` only when a frame named `check_values` is in
+  the traceback; otherwise it becomes `domain`, a refusal instead of a D fail. No run was refused. The builder fixes it before the exporter is reused.
+- **Landed with this entry:** the registration branch, which carries the builder's worlds, exporter and Lie patch, the judge's reader and scorer
+  with the lead's rulings, the references, the spec with the lead's three dated notes, and the strings note, under `validation/fr43_part3_cowriters/`.
+  It changes no src file.
+- **Next:** FR-52 may land after its own D148 round, now that this comparison is judged (D401).
+
+## D404: FR-52 is landed; crossrev's record renewed for it
+
+2026-11-27, written at 00:13 UTC.
+
+- **Landed** at ab8b599c (tag `fr52-landed-2026-11-27`), from 56502459, after the co-writers' registered comparison was judged (D403, D401). The
+  landing's trial ran the three changed test files and the guard set: 292 passed.
+- **What it builds** (D371, D375, D377; the note `docs/PASSIVE_COHORT_DESIGN.md` with its §9 for D400 and §10 as built):
+  - `cells.operator.integer_unit_population@1` gains, in place, an optional `cohorts` key. Its engine record, kept at each event, holds the expected
+    surviving initial and newly assembled units per label, and a host readout reads it.
+  - The kernel is `src/cells/numerics/unit_cohorts.py`.
+  - The independent reference, `validation/fr52_cohorts/`, never imports the kernel. It rebuilds counts from the declared stoichiometry and
+    checks them against `integer_trace_counts` at every event.
+  - The world `FR52_cohorts` joins crossrev's qualification set.
+  - D400's pair check is now a committed tool, `validation/fr43_part3/pair_check.py`.
+  - Where no cohort is declared, the record is zero-size and every value is unchanged. At a division, the partition's finiteness check reads the
+    record; that is stated, and it refuses only after an engine fault.
+- **The D148 round** on 56502459 (main 10225759 merged), against 10225759:
+  - the derivative programs: every program file identical;
+  - the pair check: every field equal at every step in D400's nine worlds, and the eliminated programs identical in eight. The dividing world's
+    step adds only that finiteness test;
+  - FR's set passes;
+  - crossrev: identical apart from the co-writer world's four program texts and bindings, and `FR52_cohorts`'s nine new files;
+  - G1: 113 of 113;
+  - tiers 1 and 2: 495 files, none changed;
+  - FR-43 part 3's evidence is byte-identical, the twins hold, and the tier-3 statistics file passes;
+  - test IDs: 79 added, none removed.
+- **The builder stopped one of its own lane-A units.** At 23:23 the unit was running tiers on a tier record that would have skipped FR-52's two
+  test files, so its result could not have been used. The lead rules the stop right: it ended a gate run with a wrong record, not a science run.
+  The correct run followed at once.
+- **Crossrev's record** (`record-cda5dc82`): the co-writer world's five changed files are renewed, with the old ones kept in
+  `reactions-superseded-20261127/`, and `FR52_cohorts` adds nine files to `qualification/`. The renewal is dated in
+  `RENEWAL-20261127-fr52-cohorts.txt`. The renewal's 18 files are byte-identical to the round's own crossrev output, as the lead checked. The renewed
+  G1 saves stay beside G1's record.
+- **Next:** FR-65's coupling step, whose code is built, reruns D327's sequence probe with FR-52 landed, then takes its D148 round. FR-50 phase 2's
+  round is running.
+
+## D405: FR-50 phase 2 is landed, its judged comparison passing; FR-45's second rulings, after a fresh review of the contract
+
+2026-11-27, written at 01:47 UTC.
+
+- **FR-50 phase 2 landed** at d92403cc (tag `fr50-phase2-landed-2026-11-27`), from aede3147. The landing's trial passed 239 tests.
+  - **What it builds:** an optional `one_way_records` key on `cells.model.resolved_pump_tissue@3`, for membrane routes, junctions, uncharged faces
+    and channels. The channel split comes from `channel_rates`' own factors. D402's plan and rulings 1 to 7 apply.
+  - **D402's run-view fix:** wherever the run-view declarations add something, they are folded in.
+  - **Disclosed:** two water spec files each carry the new model field, so that water worlds parse.
+  - **The D148 round** at 42d9719c, against 10225759, passes: crossrev 11 of 11 identical, G1 113 of 113, tiers 1 and 2 with 0 changed, and
+    tier 3's water and replacement files.
+  - **Stacked on main with FR-52** (D229 rule 2), at 070720ac:
+    - crossrev and G1 identical;
+    - tiers 1 and 2 had one failure: the old-spelling guard caught a bare ID in the new D327 rows;
+    - the test-only fix, aede3147, passes that guard, its file and the guard set;
+    - beside `cohorts`, the new records are refused by name: they stand next to `cells.operator.integer_unit_population@1` until a world
+      qualifies the pair (D327).
+  - **The judged run** of `fr50-one-way-records-v1 --phase 2` ran once, at aede3147, from a clean snapshot, on the timed cores, in phase 1's
+    form (D363). It used the tagged judge and erratum 1, and took the references by `git archive`. It **passes**: E1 to E6 are inside their
+    bands, all four plants are caught, and all four E5 refusals pass. The verdict's sha256 is ad6f2505…, as the lead hashed it.
+  - **Next:** FR-64's build follows, once the lead has ruled its new note's questions (D399). FR-65's coupling step merges main and reruns
+    D327's probe against the new records. Its D148 round runs after tonight's nightly.
+- **FR-45's contract had a fresh review** by an agent that has seen no reference value (`/mnt/workspaces/Cells/fr45-contract-review-20261127/`).
+  It found 7 blocking problems, 14 should-fix and 14 wording points, and it confirmed that it never saw a draft of the rulings.
+- **FR-45's second rulings** are `/mnt/workspaces/Cells/fr45-readings-20261126/RULINGS-2-2026-11-27.md`, hashed with their census at
+  01:08 UTC.
+  - **Coverage:** the remaining readings, the contract's eight open items, and every review finding. 34 of the 35 findings are accepted; S1
+    is not needed.
+  - **A census** of the tagged reference files records keys, types, counts and words, never a result. It shows:
+    - no compared pair or heat is above the convergence threshold;
+    - every catching plant entry is sized above one bound (P4 is caught by its verdict);
+    - the invented sample shares no result with the registered files.
+  - **The two rules:** on an honest run, a missing or faulty entry fails its criterion. On a plant run, it is not caught.
+  - **Plants:** each registered entry, and each variant, must fail. Only a named `check` refusal catches. The honest run's same entry must
+    pass.
+  - **New for the user to know:** a registered world first runs in the judged run itself. The builder develops and tests on invented worlds
+    only.
+  - **Next:**
+    - an editor that has seen no value applies the rulings to the contract, and writes the format sample and the expected-inputs file;
+    - the reviewer then reads the whole final contract;
+    - then come the binding tag and the build.
+
+## D406: FR-64's rulings and its note on main, its build held for the queue; FR-45's contract after three reads and a source check; questions for the user
+
+2026-11-27, written at 03:00 UTC.
+
+- **FR-64.** The lead's rulings are `/mnt/workspaces/Cells/d172-restructure-20261115-01/fr64-rulings-20261127.md`.
+  - **The note's rulings:** questions 1, 4 and 5, options O1 to O4 and the retired fallback are ruled as the note recommends.
+  - **Added by the lead:** a D327 check for FR-50 phase 2's channel records on a shifted population, and port checks of FR-51's and FR-50's
+    judges on the translated drivers. Those port checks compare rows byte for byte, base against head; the registered verdicts stay D363, D377 and
+    D405.
+  - **The plan step** re-read the note against main 7149f90a. Its seven questions are ruled.
+  - **The note is on main** (9664c46f, `docs/FR64_VOLTAGE_SHIFT_DESIGN.md` §17), replacing the earlier one.
+  - **The price** moves to 5.45 to 6.7 agent-days, for the pair's check, the port-check harness and the shared matrix files.
+  - **The build is held before any code.** D393's queue puts liquid routing before FR-64.
+- **FR-45's contract** (branch `fr45-contract`) had three reads by an agent that has seen no reference value. Each finding is ruled in RULINGS-2 §7
+  and §8 (`/mnt/workspaces/Cells/fr45-readings-20261126/`).
+  - **A source check** confirmed from `src/` that the engine holds SPEC's units natively. It was made by a reviewer who is not the builder.
+  - **It found what the contract lacked:**
+    - every world needs host entities: a held bath, a walled cell and contact patches, the form main's wash fixtures run;
+    - three declarable keys move a check's bound (the material tolerance, the solver, `energy_check`), so the run's execution record is fixed and
+      compared;
+    - two one-population set names need a fixed map.
+  - **The lead's cross-check** compared the expected-inputs file with the references' own echo of the inputs, printing key paths only: 444
+    comparisons, no real problem. The reviewer typed SPEC's inputs again independently: no difference.
+  - **The binding tag** waits for the third round of edits and its read. It is not made tonight.
+- **The first-run rule (RULINGS-2, Who c):** a registered world first runs in the judged run itself. The builder develops and tests on invented
+  worlds, and a parse-only pass is not a run.
+- **For the user:**
+  1. **FR-64's question 2.** Keep `cells.model.resolved_pump_tissue@3` and the block law's @1 when FR-51's `reference` key moves, refusing the old
+     key by name? The lead recommends yes: it changes a spelling, not a meaning, as the rename did. The landing waits for the answer.
+  2. **The queue.** May FR-64 build in parallel with liquid routing, which is ahead of it (D393) and not yet started? Or should it wait?
+  3. **X2 (D224).** D224 makes X2 a check that registered and judged runs must select, each with its own cap.
+     - Since D224, only FR-8's and XC0's runs selected it; ten other registrations did not.
+     - On FR-45's path X2 would count nothing, since the ligand bookings are exact.
+     - The choice: amend FR-45 with a cap and re-tag it before any registered run, or waive X2 for it. Then there is the wider question of the
+       other registrations.
+     - X2 blocks FR-45's judged run, not its tag.
+  4. **A refused write.** The harness refused a subagent's report file ("subagents should return findings as text"). The lead did not write it
+     for the agent; its findings came back as text and are in the lead's log. The lead holds this for the user's word.
+
+## D407: FR-65's coupling step is landed; tier 3's record refrozen for its four files; FR-45's contract nears its tag
+
+2026-11-27, written at 04:09 UTC.
+
+- **The coupling step landed** at 00cfbda1 (tag `fr65-coupling-landed-2026-11-27`), from ae26d6e6. The landing's trial passed 318 tests.
+  - **What it builds** (D375, D402): R2′ in the operator contract, and the coupling's version 1.1 in both versions. These read the current cell
+    volume beside water, with their refusals by name. Every read site has a row planted at the starting volume.
+  - **Sequences:** 32 are newly admitted, and none is lost.
+  - **D327, as the change that lands second:**
+    - nothing newly parses beside FR-52's `cohorts`;
+    - beside FR-50 phase 2's records, the coupling with water and @3's own records is refused by name.
+  - **The D148 round** at 7cce9790, against 7149f90a, ran after tonight's nightly passed:
+    - crossrev 11 of 11;
+    - G1 113 of 113;
+    - tiers 1 and 2: 497 files, none changed;
+    - FR's set passes;
+    - tier 3: 13 files exit 0;
+    - the derivative programs are identical;
+    - the pair check of 21 coupling worlds is identical against main and against 10225759;
+    - the planted controls are caught as recorded, with records bit for bit those of 10225759.
+  - **Disclosed:**
+    - the controls file's signature change under R2′;
+    - the timed cores' idle-check sample. Contention only adds time, and every file stays in tier 1;
+    - a docs commit after the round;
+    - tier 3's record refrozen for the step's four files (this decision): one renamed ID, six added, seconds under lane load, and 4 of 90
+      entries changed. The evidence is in `/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/`.
+- **FR-45's contract** (`fr45-contract`) had a fifth read with no blocking finding. RULINGS-2 §10 settles its six should-fix points, from the
+  source check's answers:
+  - the execution record compares declared keys only, never the engine's computed allowances, which follow each run's state;
+  - every ion's permeability is fixed at 0.0 on every patch. The source check ran this bath form at every registered size, and W2's shape
+    through a wash keeps every ion amount exactly constant;
+  - the solver is spelled `cells.solver.imex_ars222_face_electromigration@1`, as `definition` records it.
+
+  The editor applies §10, and the binding tag follows its read.
+
+## D408: FR-45 is bound by its protocol's tag
+
+2026-11-27, written at 04:27 UTC.
+
+- **The tag:** `fr45-protocol-registered-2026-11-27`, an annotated tag (object 8e26dff4) on f30b1512. It is pushed with branch `fr45-contract`.
+- **What it binds:**
+  - the amendment-3 spec (98cd33db);
+  - references v2 (b62ce23c);
+  - main's `agreement.py` (blob c29f2771);
+  - the engine-table contract `validation/fr45/spec/TABLE.md` (dated 26 November and changed seven times on 27 November), with its
+    expected-inputs file, an engine-table format sample written by an agent that is not the builder, and byte copies of the lead's rulings in
+    `validation/fr45/spec/rulings/`.
+- **The tag of 23 November** (6e92d0ec) was a waypoint (RULINGS-1, Q7).
+- **Before the tag:**
+  - **Six reads** of the contract were made by a reviewer who has seen no reference value. Each finding was ruled in RULINGS-2 §7 to §11. The
+    reviewer twice typed SPEC's inputs again independently, with no difference.
+  - **A source check** was made against `src/` by a reviewer who is not the builder (D406, D407).
+  - **The lead's census and cross-check** printed no value.
+  - **A trial merge onto main** e008df81 was clean, and its guards, `test_model_table.py` and `test_declarations.py` passed (81).
+  - **The lead's hash record** is `/mnt/workspaces/Cells/d172-restructure-20261115-01/fr45-binding-tag-hashes-20261127.json`.
+- **What follows:**
+  - **The build.** A registered world first runs in the judged run; the builder works on invented worlds. The build's tree holds none of
+    `validation/fr45/references/`.
+  - **The registration reaches main** by the lead's merge of this tag after the build lands, before the judged run.
+  - **Before any registered run,** the contract's addenda: the refusal mapping, the list of checks, the execution record, the plants' changes, and
+    the host-entity values. Each is confirmed where the contract says so, and hashed.
+  - **The judged run.**
+  - **X2** (D224) is the user's to settle before the judged run: a cap and a re-tag, or a waiver.
+
+## D409: FR-45's build: the plan's questions ruled, the engine built and its D148 round passing; a stale crossrev record renewed; a gap in results_baseline
+
+2026-11-27, written at 09:14 UTC.
+
+- **FR-45's build plan** (`/mnt/workspaces/Cells/fr45-build-20261127/PLAN.md`) re-read the design note after three landings.
+  - **The lead's rulings** are `/mnt/workspaces/Cells/d172-restructure-20261115-01/fr45-build-rulings-20261127.md`.
+    - θ on a shared set takes the note's form. It differs from B_b/S_s only by the moiety residual, which C9 carries.
+    - D327's admissions are the note's §15 partners, each with its check. Everything else beside site sets is refused by name, internalisation
+      anywhere in the world included.
+    - The stage name is host-side, with the stricter verdict.
+    - The host values are the wash fixtures' form.
+    - There is a dress rehearsal before the addenda.
+  - **The price** is about 10.25 to 12.75 agent-days, against the design's "about 4". Most of the difference is the registered comparison's
+    tooling. It is reported to the user.
+- **The engine part** is built on branch `fr45-build` (a225d106; the round ran on c968a22f).
+  - **It adds:** shared site sets in `cells.operator.site_occupancy@1`, widened in place behind a static switch, with the first-stage step report,
+    the stage identification and a per-set free-site readout.
+  - **X2 beside sets** is refused at binding. The user's open X2 question (D406) may reverse that.
+  - **Three new compiled files:**
+    - `test_site_competition_runs.py`, in tier 2 (42 s);
+    - the batch file (70 s) and the partners file (82 s), placed in tier 3 by the lead's ruling, to keep the routine gate's cost down (D224).
+  - **Its D148 round passes,** main c7ba9fd8 against the head:
+    - the first probe: all 31 site worlds have identical programs after dead-code elimination, and equal fields at every step;
+    - crossrev: exactly the 10 declared files of FR-3's two site worlds differ (the bindings' four zero-size leaves);
+    - G1: 113 of 113;
+    - tiers 1 and 2: 498 files, none changed;
+    - FR's set passes;
+    - the 31 site worlds' run paths are identical at both revisions;
+    - the invented set world's five paths agree;
+    - the two tier-3 files pass;
+    - test IDs: 46 added, none removed.
+  - **The judges' derivative programs step,** which D327 asks for before the renewal, is held. The plan step's one search for the tool was refused,
+    and that is with the user (D406). The engine's landing waits for it.
+- **A stale crossrev record, renewed by the lead.** `record-cda5dc82`'s acceptances held two checked-step files from before the cleanup's charge
+  rule (e7871b95; D387 step 0; D390's eight programs): `fr1_load_and_degrade` and `fr1_load_and_react`.
+  - They are renewed from main c7ba9fd8's own crossrev output, with the superseded files kept. The note is `RENEWAL-20261127-acceptances-charge-rule.txt`.
+  - Every other file of the two worlds already equalled the record.
+- **A gap in `validation/results_baseline.py`.** Its `flatten` saves nothing for checkpoints held as jax arrays.
+  - **What was never compared:** `runner.run`'s, `run_windowed`'s and `run_batch`'s final states, in every run-paths comparison it makes, G1's
+    included.
+  - **What still covers those paths:** their histories are saved and compared, and the pair check's full-recording windows cover `run_windowed`.
+  - **The fix:** save jax arrays as arrays, then renew G1's c1 at a known revision. It is proposed to the user.
+
+## D410: the user's answers on the seven questions (D406, D409), with the adviser; the crossrev record re-baselined
+
+2026-11-27, written at 10:53 UTC. The user: "Sounds good on your suggestions for all 7 but please get adviser also in on it". The adviser was in.
+
+1. **FR-64's question 2:** keep `cells.model.resolved_pump_tissue@3` and the block law's @1, and refuse FR-51's old `reference` key by name. FR-64's
+   note (§17.1) and its index row now say so.
+2. **The queue:** FR-64 builds now, in parallel. Liquid routing's proposal is still owed, and this does not start it.
+   - FR-45's engine lands first and also changes the matrix files, so FR-64 takes `pump_composite.py`, `composition_matrix.py` and
+     `PUMP_COMPOSITE.md` only after it.
+   - FR-64's D327 list gains "a declared shift beside site sets".
+3. **X2 (D224) had no suggestion to approve, so it is asked again with one.**
+   - **The recommendation:** waive X2 for FR-45. It fits what is tagged and built: the contract fixes "no `energy_check`", and the engine refuses X2
+     beside sets. On FR-45's path X2 counts nothing.
+   - **The alternative:** select X2. That needs a cap, a contract change, a re-tag and X2 qualified beside sets.
+   - **The ten other registrations** that did not select X2 are a separate question. They are being listed with their solvers and judged dates,
+     since X2 covers ARS(2,2,2) only.
+   - X2 blocks only FR-45's judged run.
+4. **Refused actions.**
+   - **(a)** A subagent's report file refused by the harness: its findings as text are enough, as the user agreed.
+   - **(b)** The derivative-program tool: the lead read its path from FR-65's round scripts (`final-gate-20261126/tools/derivative_programs.py`,
+     through `derivative_side.sh`). It traces only through the stationary analysis, which refuses composite worlds. And no file of FR-3's judges
+     (`validation/fr3/`) uses the stationary analysis or a derivative program. So D327's clause "whether FR-3's judges take derivative programs" is
+     answered no, and D148's derivative criterion holds with nothing of FR-45's to compare. The step runs for the record.
+5. **FR-45's price:** continue at about 10.25 to 12.75 agent-days. The tooling reaches the contract's §12.3 step 5 early, where contract errors
+   surface while an erratum is still allowed.
+6. **FR-64's price:** 5.45 to 6.7 agent-days.
+7. **`results_baseline`'s gap:** fixed and landed on its own, after FR-45's engine.
+   - Checkpoints held as jax arrays are saved as arrays, with a planted row in the existing test.
+   - G1's c1 is renewed additively: every existing array byte-identical, with new keys only.
+   - The lead confirmed the gap on c1: a world's `final` holds only `final.time` and `final.step_index`.
+- **The crossrev record, re-baselined** (`record-cda5dc82`, `RENEWAL-20261127-full-rebaseline.txt`).
+  - **Why:** the adviser asked for the whole record to be compared with main's own output. It had fallen behind in about 222 files across ten
+    sets: device-check and step-program texts, rhs texts, and one layout key. Earlier renewals patched only each landing's changed worlds.
+  - **No value changed:** in the four differing replication npz files, all 153 arrays are bit-identical, and one layout key is added.
+  - **Done:** 195 files in ten sets now equal main c7ba9fd8's output, with the whole previous record kept in
+    `record-cda5dc82-superseded-20261127-full/`.
+  - **What the gate uses:** only the record's listing, which is unchanged. Rounds compare main against the head afresh.
+  - **Not done:** `replication/` (27 files) is read-only since 18 November and was left untouched. Whether to renew it is the user's.
+  - **A correction:** D409's two-file renewal and its attribution to e7871b95 rested on the builder's reading. The whole-record comparison
+    supersedes both, and no file-by-landing attribution is claimed.
+
+## D411: FR-45's engine is landed
+
+2026-11-27, written at 11:02 UTC.
+
+- **The landing:** de72e530 (tag `fr45-engine-landed-2026-11-27`), from 465cc836. The landing's trial passed 384 tests.
+- **What it builds** (the design note approved in D327; the build rulings, D409):
+  - shared site sets in `cells.operator.site_occupancy@1`, widened in place under D148 behind a static switch;
+  - one free-site count per set as state, the stage condition summed per set, heat booked once per set at each facing node, and a moiety ledger
+    per set;
+  - W5's first-stage report, the stage identification and a free-site readout.
+- **The D148 round passes** (D409, and the derivative step since):
+  - the judges' derivative programs: 261 files identical. FR-3's site worlds are refused by the stationary analysis at both revisions, and FR-3's
+    judges take no derivative program (D410).
+- **Crossrev's record:** FR-3's two site worlds are renewed (10 files) at this landing, with the superseded files kept.
+- **Tier 3:** its record gains the two qualifying compiled files, placed there by the lead's ruling. Tiers 1 and 2 fold the four other files.
+- **Next:**
+  - FR-45's registered-comparison tooling, on a new branch from main, reaching the contract's §12.3 step 5 first.
+  - FR-64 may now merge main and take the matrix files.
+  - The `results_baseline` fix lands on its own.
+
+## D412: X2 is waived for FR-45, and D224's X2 rule is narrowed; the crossrev record's replication set is renewed
+
+2026-11-27, written at 11:09 UTC. The user: "1. As yoiu suggest 2. as you suggest".
+
+1. **X2 (D224).**
+   - **FR-45 waives X2.**
+     - This fits what is tagged and built: the contract fixes "no `energy_check`", and the engine refuses X2 beside sets.
+     - On FR-45's path X2 would count nothing, since the site heat is booked exactly and no ion moves.
+     - No re-tag is needed, and FR-45's judged run is no longer blocked by X2.
+   - **D224 is narrowed from here.** A registration must select X2 only when its criteria judge energy readouts (heat, free energy or an energy
+     identity) on ARS(2,2,2) worlds; elsewhere X2 is optional.
+   - **The listing behind it:** of the ten registrations since D224 that did not select X2, only FR-25 (inconclusive), FR-38's first comparison
+     (failed), FR-38 v2 (passed, D381) and FR-43 part 2 (passed, D324) judge energy readouts on ARS(2,2,2). The rest judge none, or run on other
+     solvers.
+   - **A confirmation for the two that passed:** FR-38 v2's and FR-43 part 2's judged worlds run once with X2 on, as development runs, not a
+     re-judging, against X2 off at the same revision.
+2. **The replication set.** Crossrev's record's `replication/` is renewed from main's own output: 27 files, with the previous ones kept.
+   - The folder was made writable for the copy, then read-only again.
+   - Its four npz files differ only by one added layout key, and all their arrays are bit-identical.
+   - Every set of the record now equals main's crossrev output, FR-45's landing renewal included.
+
+## D413: the results_baseline fix is landed, and G1's c1 is renewed additively
+
+2026-11-27, written at 12:55 UTC.
+
+- **Landed** at 8381f54f (tag `results-baseline-final-state-landed-2026-11-27`), from 3961cafb. The landing's trial passed 307 tests.
+- **The fix** (D410): `validation/results_baseline.py` now saves a checkpoint held as jax arrays.
+  - Every G1 world had lost its final state, as had run-paths' `run`, `run_windowed` and `run_batch`. Histories were saved and compared all along.
+  - A planted row fails before the fix and passes after.
+- **G1's c1 is renewed** by D307's sequence on lane A: `global-charge-bound-20261122/c1-813dd072/`, read-only, with a renewal record.
+  - Rule A: all 13,902 old arrays are byte-identical. Rule B: all 3,733 added final states equal their run's last history row, bit for bit.
+    Rule C: the scalar paths are equal. No exception.
+  - `gate.sh` and `cache_qualify.sh` point to it.
+  - The additive check enters the checkout as `scripts/gates/c1_additive_check.py`, with a row of five planted faults.
+- **The final gate** at the pointer commit: G1 113 of 113, with final states compared, and the full tiers (498 files, none changed).
+- **Noted:**
+  - `channel_activity` is now filled. No gate passes `--padding`.
+  - `legacy_port`'s compare takes the union of keys, so across tool versions compare only the old keys.
+  - `cache_qualify`'s default trees predate D305 (pre-existing).
+  - The workspace tool `final-gate-20261126/tools/g1_run.sh` still names the old c1. Rounds copy it with the new path; the original is cited
+    evidence and stays.
+  - `test_results_baseline.py`'s row (11 to 13 tests) is folded by the next measurement.
+  - The scope map is refreshed by the nightly, and heads in flight merge main before their gate.
+
+## D414: the X2 confirmation of FR-38 v2 and FR-43 part 2; a refinement of D412's X2 rule for the user
+
+2026-11-27, written at 13:17 UTC.
+
+- **The confirmation** (D412): FR-38 v2's and FR-43 part 2's judged worlds were run with X2 on and off, at one revision (a clean snapshot of main
+  4fd3d042), as development runs.
+  - The cap was 2e-3, FR-8's. Nothing was tagged or re-judged.
+  - The evidence is in `/mnt/workspaces/Cells/x2-confirmation-20261127/`.
+- **No honest result changes.**
+  - Every honest value is bit-identical with X2 on, and every honest criterion's verdict is unchanged.
+  - No run is refused by the cap. The largest Σ|a|/F on an admitted run is 2.67e-7, and on most runs X2 counts no step at all.
+  - The X2-off runs reproduce D381 and D324 in every number.
+- **X2 refuses planted runs.** Six plant runs are refused by its whole-run order condition, because a plant breaks the integrator's error order.
+  - **FR-38 v2:** P9 is caught by that refusal instead of in amounts, and the verdict is unchanged. Its judge leaves the refusal to the checker to
+    confirm.
+  - **FR-43 part 2:** C2.8's rule requires the V0 plants' miss to show in amounts, not only in energy. X2's refusal pre-empts that, so C2.8 would
+    turn from pass to fail on plant scoring alone. With X2 on the honest runs only, it would pass.
+- **For the user, a refinement of D412's rule:** where a registration must select X2, it applies to the honest runs. Plant runs follow the
+  registration's own plant rule, unless the registration states otherwise.
+- **A separate finding:** FR-38 v2's frozen builder no longer runs on main as registered.
+  - The ID move rewrote its shared helper, so its definitions mix spellings, and main refuses the old ones (D345).
+  - The confirmation translated them at the parse (D371 Q7) and restored the registered spelling in the records. All 86 equal the registered
+    definitions.
+  - D381 stands at its own revision.
+
+## D415: FR-45's tooling is landed, and its registration is merged into main
+
+2026-11-27, written at 13:23 UTC.
+
+- **The tooling landed** at 60b276ef (tag `fr45-tooling-landed-2026-11-27`), from d09b6544, with no `src/` change. The landing's trial passed 140
+  tests.
+  - **What it adds:** `validation/fr45/`'s worlds, driver, exporter, plants and judge, built to the contract.
+  - **The contract's §12.3 step 5:** the exporter's output matches the format sample in structure, and the plant rule finds no departure.
+  - **The dress rehearsal,** on 23 invented runs: all 15 criteria pass and all nine plants are caught, and a damaged copy fails as it should.
+  - **The lead's readings for the edge cases** are in `fr45-build-rulings-20261127.md`, among them G's call form. The lead smoke-tested it as a
+    non-builder, with invented amounts.
+  - **Tests:** `test_fr45_judge.py` in tier 1 (0.62 s), and `test_fr45_driver.py` in tier 2 (37.9 s), both measured cold on the timed cores.
+- **The registration is merged** into main at b3a5ec0b, from the tag `fr45-protocol-registered-2026-11-27`: 44 files, each equal to the tag's
+  blob. The build's tree held none of them until both landings were in (D408).
+- **Next:**
+  1. the parse-only passes, for the execution record and the host-entity values, never of W1eq;
+  2. the contract's addenda: the refusal mapping, the checks list, the execution record, the plants' changes and patches, the host values and
+     the floors;
+  3. their confirmation by a reviewer who is not the builder (N1, N2, B4);
+  4. the lead's hashes;
+  5. the judged run.
+
+## D416: FR-45 v1's judged run passes
+
+2026-11-27, written at 14:57 UTC.
+
+**FR-45 v1, several ligands competing for one shared, wash-retained site capacity, passes its registered comparison.**
+All 15 criteria pass on their 904 entries, and all nine plants are caught. The verdict's total of 1,024 entries also
+counts 120 baseline-only entries, which serve the plants and are not tallied by the criteria. Every one of them passed.
+No entry failed, was unformed, was faulted or was inconclusive, and the judge found no fault. X2 was waived for this registration (D412).
+
+- **The addenda** landed at 0c888d9a (tag `fr45-addenda-landed-2026-11-27`), after the parse-only passes of twelve
+  registered worlds (W1eq never). There are six: the refusal mapping, the checks list, the execution record, the plants'
+  changes and patches, the host-entity values and the species floors.
+  - A reviewer who is not the builder confirmed them against `src/` (N1, N2, B4).
+  - The review found one driver bug: a failure was named by message prefix, so `electrode_work`'s was named
+    `electrode`. Failures are now named by the engine's exact message, with a planted row. It also corrected two
+    sentences.
+  - The same reviewer then re-confirmed the landed state: the diff, the plant runs through the landed driver, and the
+    judge's three literals (the refusal mapping, the operators list and P2's path).
+- **The job command** landed at 3e4635cb (tag `fr45-jobs-landed-2026-11-27`). It moved the building of the judged jobs
+  into the checkout before any run, so the run's snapshot holds it, and the launcher only queues.
+- **The lead's checks before launch,** made as a non-builder with no world stepped:
+  - **Timing:** invented worlds at the registered sizes took about 4.3 minutes and under 1 GB. Each run had 4G and no
+    time limit.
+  - **G:** the references' G, called through the judge's own path for every world and heat node, returns.
+  - **Names:** every amount name the references hold is formed by the engine from the registered inputs.
+  - **Run table:** the judge's built-in run table equals the 23 job files in world, dt, saved steps, horizon and wash
+    time.
+  - **W1eq's start:** the driver reads it at the contract's paths.
+  - **Registered names:** every invented-name branch in the driver, exporter and judge takes the registered path.
+  - **Job files:** checked against the parse passes, and hashed.
+  - **The lead's table reader:** an independent copy of the contract editor's reader, adapted to registered names.
+  - **Launch note version 3** fixed what every outcome would mean before the run.
+- **The run:**
+  - **Snapshot:** `fr45-registered-runs-20261127/source-3e4635cb` (`freeze_snapshot.py --scope full
+    --require-clean`, 3,988 files).
+  - **Runs:** 23, from 14:40 to 14:54 UTC, two at a time on CPUs 6 and 7. Every driver exited 0, and no run was
+    refused by the harness.
+  - **Unchanged afterwards:** the snapshot and the job files.
+- **Outcomes:**
+  - Every honest run completed except W5, which the stage condition refused at its first step, as C7 requires.
+  - Six plant runs were refused, all by named checks.
+  - P2, P3, P9 and W5-P4 completed and were judged on their entries.
+- **The table** (sha256 b7651cd6…), hashed by the lead before any judge step:
+  - the lead's reader finds no fault;
+  - the judge's structure pass finds no fault, and its plant rule no departure;
+  - against the format sample it shows no extra pattern. It lacks only the sample's missing run and its
+    externally installed module.
+- **The verdict** (`fr45-judge-run-20261127/judgement/verdict.json`, sha256 57df599d…), by criterion:
+
+  | Criterion | Entries |
+  | --- | --- |
+  | C1 | 321 |
+  | C2a | 37 |
+  | C2b | 25 |
+  | C3a | 57 |
+  | C3b | 57 |
+  | C3c | 59 |
+  | C4a | 42 |
+  | C4b | 18 |
+  | C4c | 8 |
+  | C5 | 120 |
+  | C6 | 9 |
+  | C7 | 1 |
+  | C8 | 14 |
+  | C9 | 124 |
+  | C10 | 12 |
+
+  These 904 entries all pass. The 120 baseline-only entries (`BASELINE_ONLY`) are W1p's C1 (30), C3b (6) and C9 (14),
+  and W3p's C1 (70). Each passed as its plant's baseline, with no baseline failure.
+- **How each plant was caught:**
+  - in the amounts: P1 and P2 (C1), and P9 (C9);
+  - in the heat: P3 (C3b);
+  - by W5-P4's admission: P4 (C7);
+  - by its own check's refusal:
+    - P1, by its dissipation check as well;
+    - P6, by its energy ledger;
+    - P8, by its moiety ledger;
+    - P5 in W2 and W7, by their energy ledger after the wash, with C6 also catching it;
+    - P7, by its moiety ledger at step 1, as the lead's step-5 reading foresaw.
+- **What follows:**
+  - FR-45's washed worlds W2 and W7 have now run, so the wash's retirement (D364) waits only on FR-49's World B and C1,
+    or on pinning them.
+  - FR-49's site pairing follows FR-45 (D327).
+  - FR-64's D148 round is under way.
+- **Records:**
+  - the runs: `/mnt/workspaces/Cells/fr45-registered-runs-20261127/`, with `LAUNCH-NOTE.md` (version 3, versions 1 and
+    2 kept), the snapshot, the job files, the runs, the records and the table;
+  - the judge and the lead's tools: `/mnt/workspaces/Cells/fr45-judge-run-20261127/`;
+  - the lead's hash records: `/mnt/workspaces/Cells/d172-restructure-20261115-01/fr45-judged-run-inputs-hashes-20261127-3e4635cb.json`,
+    `fr45-judged-jobs-hashes-20261127.json` and `fr45-table-sha256-20261127.json`.
+
+  The annotated tag `fr45-judged-2026-11-27` marks 3e4635cb, the commit from which the runs and the judge ran.
+- **Corrected after the push,** in a follow-up commit. As first pushed, D416:
+  - gave 1,024 entries without the split above;
+  - said seven plant runs were refused (it is six; the seventh refusal was W5, an honest run);
+  - listed P1 under its refusal only;
+  - gave a typed time.
+
+  The pushed commit message of f073086e and the tag's message keep "1,024 entries", the verdict's total with the
+  baselines.
+
+## D417: the user's answer on D414: X2 applies to a registration's honest runs, and its plant runs follow its own plant rule
+
+2026-11-27, written at 15:29 UTC.
+
+- **The user's answer to D414's question is yes.** Where a registration must select X2 (D412: its criteria judge energy
+  readouts on ARS(2,2,2) worlds), X2 applies to its honest runs. Its plant runs follow the registration's own plant
+  rule, unless the registration states otherwise.
+  - **The adviser agrees,** at the user's request:
+    - X2 is a requirement on the runs a claim rests on;
+    - a plant is a control whose detection path the registration fixes in advance;
+    - D414 measured that X2 changes no honest value, so on plant runs it could only change how they are scored.
+- **Readings** by the lead and the adviser, so that the rule can be applied without a further question:
+  1. **A plant run carries no `energy_check`** unless its registration says otherwise. A registration that turns X2
+     on for its plants also says whether X2's refusal catches a plant.
+  2. **"Honest" means every run that is not a plant run,** a plant's baseline twin and any convergence runs included.
+  3. **A plant run then differs from its honest twin in `execution.energy_check`.**
+     - A contract that takes a plant run's execution record as its honest run's names `energy_check` as the one
+       allowed difference.
+     - Its judge checks both sides: the honest runs carry X2 at the registered cap, and the plant runs carry none.
+       Otherwise the difference would score as a departure, and the plant would escape.
+  4. **It holds from D417 on, and nothing judged is re-scored.** D381 (FR-38 v2) and D324 (FR-43 part 2) stand, and
+     D414's confirmation is closed.
+  5. **D414's "FR-43 part 2 would pass with X2 on its honest runs only" was derived, not run.** It follows from two
+     measured facts: the honest values are bit-identical with X2 on, and the X2-off runs reproduce D324.
+- **A check follows, and does not block:** each registration tagged but not yet judged (liquid routing's, and FR-49's
+  World B and C1 and C2) is checked for two things:
+  - whether D412 makes it select X2;
+  - whether its plant-twin comparison reads `execution`.
+
+  Where both hold, it is amended before its run.
+
+## D418: FR-64, a declared voltage shift on a channel population, is landed
+
+2026-11-27, written at 15:54 UTC.
+
+- **Landed** at ff5c5fdc (tag `fr64-landed-2026-11-27`), from e90e6e1e. The landing's trial passed 370 tests, the
+  tier-3 record's test among them.
+  - **What it adds:** one optional key on a channel population of `cells.model.resolved_pump_tissue@3`.
+    - The population's gates and its open-channel block read V − ΔV, where ΔV is an ion's reversal or a declared shift
+      per pH unit of the local free protons.
+    - Permeation, its heat and its charge still read the membrane voltage.
+    - The set of shifts is closed.
+  - **FR-51's block `reference` key** moves into the declaration with no alias, and is refused by name at its old
+    place. @3 keeps its major (D410). The Lean lane's drivers that declare the old key reach that lane through the
+    user, as FR-64's rulings say.
+  - **D327:** each newly admitted pairing has a check, or a refusal by name:
+    - FR-50's one-way records on a shifted population: compiled, with three plants;
+    - six host rows for the operators that reach a reader's inputs;
+    - the sparse field solver: a twin row.
+
+    FR-45's site sets and X2 are refused by name beside a shift until qualified.
+    - The site-set refusal is the disclosed edit of `src/cells/operators/site_occupancy.py`.
+    - That file's docstring still calls the X2 question open. It is left as is, so that the landed head is the gated
+      one, and is corrected at the file's next change.
+- **The D148 round passes 9 of 9** (`/mnt/workspaces/Cells/fr64-build-20261127/round/verdict.json`):
+  - **The measurement,** cold, one file per core: `test_voltage_shift_compiled.py` enters tier 2 at 78.56 s.
+  - **The port checks:** 44 groups byte for byte, and FR-51's and FR-50 phase 2's verdicts at the head equal D377's and
+    D405's.
+  - **The judges' derivative programs:** 261 files identical.
+  - **`gate.sh`,** at 2167b327 against 3e4635cb:
+    - IDs: 75 added and 2 removed, each renamed or moved and covered;
+    - crossrev: 11 of 11 sets identical;
+    - tiers 1+2: 501 files, none changed;
+    - G1: 113 of 113 worlds equal to the renewed c1.
+  - **FR's bitwise set** passes.
+  - **After the gate:**
+    - only docs lie between the gated head and the landing head: the note's §17.11 sentence and main's D416 and D417
+      records;
+    - the measured head, 12e58d36, differs from the landing head in no `src/` or test file.
+- **Disclosed:**
+  - **Costs at the frozen head:**
+    - a shifted world costs 7.9 % more a step than its unshifted twin, and the composed world 6.7 % more;
+    - an unshifted world's cost is covered by the identical derivative programs, not by a timing;
+    - O2(b)'s saving is within noise, and O2(b) stands for its clarity.
+  - **Departures:** six in the note's §17.9. Among them is the calcium-store pH row's small margin; if it moves, the row
+    is re-derived from theory, never re-tuned.
+- **The tier record:** main's equals the record the gate ran against, and tier 3 is unchanged.
+  - Four rows are stale. They are main's, not FR-64's: each count is the same at base 3e4635cb.
+
+    | File | Recorded | Now |
+    | --- | --- | --- |
+    | `test_cell_owned_compartments.py` | 235 | 241 |
+    | `test_field_solver_enforcement.py` | 76 | 78 |
+    | `test_fr45_judge.py` | 58 | 60 |
+    | `test_results_baseline.py` | 11 | 13 |
+
+  - They are folded at the next measurement.
+- **Next:** FR-63's calibration report (D399).
+
+## D419: FR-63's registered comparison is left to the lead; the rule is fixed before its calibration report lands
+
+2026-11-27, written at 16:26 UTC. The user: "lets go on the decision as you see fit".
+
+- **The decision delegated:** whether FR-63 gets a registered comparison against held-out quantities (D399), after the
+  Lean track's audit found candidates. The delegation covers this decision only. The adviser's view is taken, at the
+  user's standing request. The rule is fixed now and applied when the calibration report lands.
+- **The rule:**
+  1. **A held-out quantity must lie inside its preparation's declared pH window.**
+     - FR-64's pH shift requires a closed `ph_window`, and refuses a world whose pH leaves it. A wider window is an
+       extrapolation that a registration would own (`docs/FR64_VOLTAGE_SHIFT_DESIGN.md` §3.5).
+     - Each preparation's window is its two calibration levels.
+     - So the extra pH levels lie outside: Trapani's 6.2, 8.0 and 8.5, Longobardo's 5.5 and 10.0, and Kehl's 5.9. They
+       are evidence about the range, reported as indications, not held-out tests.
+  2. **In-window kinetics test the base law `kv1p5_mh@1` and the shift together:** Longobardo's activation time
+     constant at +60 mV, and its tail-decay times at pH 7.4 and 6.5.
+     - A comparison is fair only if the base law reproduces that readout at control pH in that preparation.
+     - That is a registered gate: if it fails, the result is inconclusive, not a fail.
+  3. **Kehl's conductance across pH:** the shift moves no conductance, so it stays with the K–pH interaction as an
+     indication.
+  4. **One study:** a verdict on one preparation's quantity is an indication, and a fail changes no law form.
+  5. **Bands:** set by a stated rule on the reported errors. No engine output at a candidate readout is computed before
+     a tag.
+  6. **The outcome:**
+     - **If the rule gives yes:** the first step is a short design note with its price, reported to the user at FR-63's
+       normal priority.
+     - **If no:** the calibration report is FR-63's check (D399), and the candidates stay listed as indications.
+- **A disclosure.** While weighing rule 2, the lead evaluated `kv1p5_mh@1`'s activation time-constant formula, from
+  FR-64's note, at +60 mV and at the tail voltage of −40 mV.
+  - So the lead is not blind to the model's side of those two readouts.
+  - Any registration using them is written and banded by an agent who has not seen it, under rule 5, and states this
+    exposure.
+  - The report agent was told to save no kinetics from the engine.
+
+## D420: FR-63's calibration report is landed; D419's rule gives no registered comparison now; the Kv1.5 midpoint gap is put to the user
+
+2026-11-27, written at 16:44 UTC.
+
+- **The report landed** at 03d96f54 (tag `fr63-calibration-report-landed-2026-11-27`), from a2fda668: `docs/FR63_CALIBRATION_REPORT.md`
+  and `validation/fr63/calibration_check.py`, with no `src/` change.
+  - The trial merge's ID guard found the law's bare old spelling in a comment of the check. The lead wrote it in full
+    (a2fda668). So the landed driver differs from check-02's (5b95145d) by that one comment.
+  - **Each preparation's shift per pH unit,** a secant with one SE:
+
+    | Preparation | Shift per pH unit |
+    | --- | --- |
+    | Trapani and Korn (HEK293) | −23.4 ± 5.1 mV |
+    | Longobardo et al. (Ltk−) | −19.2 ± 2.5 mV |
+    | Kehl et al. (HEK293) | −7.8 ± 2.2 mV |
+
+    Each carries FR-64's declaration and a closed window over its two levels.
+  - **The development check** shows the engine's steady-state midpoint moving by exactly the declared shift. That is
+    circular, and calibrates nothing.
+  - **The held-out quantities** are listed, and none was computed.
+- **D419's rule, applied: no registered comparison now.** The calibration report is FR-63's check (D399).
+  - **Rows 1 to 3** are the extra pH levels. They lie outside their windows, so they are indications.
+  - **Row 6,** Kehl et al.'s conductance, is an indication. Its pH levels are not in the Lean files, which is a relay to
+    the Lean track.
+  - **Rows 4 and 5,** Longobardo et al.'s kinetics at the calibration levels: not now. They reopen if the law is aligned
+    with that preparation.
+    - The law's control midpoint sits 8.2 mV above that preparation's, and its slope factor is 6.4 mV against the
+      fitted 4.9 and 5.2 mV.
+    - So a control-pH gate would test a law already off that preparation's steady state.
+    - D419's exposure stands: the lead has evaluated the law's time-constant formula at those readouts' voltages.
+- **The Kv1.5 control-midpoint gap, under the user's rule** that two or more independent studies confirming something
+  Cells does not reproduce must be explained and fixed.
+  - **The gap:** three studies put the control midpoint at −14.2 to −18.3 mV. The law's m∞ midpoint is −6.0 mV.
+  - **Only its direction and rough size are established.** The labs' midpoints are fits to tail currents after
+    prepulses (Trapani and Korn's fit form is unprinted), and the engine's is m∞'s.
+  - **Why:** `cells.channel.kv1p5_mh@1` is a parity law. Its coefficients are BETSE v1.5.0's Kv1p5 model (SPEC-006).
+    That model cites Philipson et al. 1991 (Kv1.5 in oocytes), but nothing ties −6.0 mV to that paper. The law was
+    never fit to these cells. This corrects the lead's earlier "oocytes, so expected", which was an inference.
+  - **Options for the user:**
+    - **(a) A declared constant shift.** It is a new kind, so a new request: the FR-64 note's closed set admits
+      `reversal_of` and `ph` only.
+      - It aligns a preparation's steady-state midpoint, and nothing else.
+      - It moves the whole gate, and the gate's domain check reads the shifted voltage (−120 to +60 mV). So each
+        offset lowers the highest admitted voltage by 8 to 12 mV, below the preparations' own +60, +65 and +100 mV
+        protocol steps.
+      - It also re-fits a parity law from the world's side.
+    - **(b) A sourced Kv1.5 law fit to mammalian cells, beside the parity law.** A design note comes first, with its
+      price.
+      - It starts from a source survey, with two or more studies per parameter. The midpoint has three studies; the
+        slope and the kinetics are Longobardo et al.'s alone, so an indication.
+      - It names the fit data before any fit, and keeps rows 4 and 5 out.
+    - **(c) Document only.** The parity law reproduces its reference simulator by design. Whether the two-studies rule
+      covers a parity law is the user's call.
+  - **The question for the user:** must Kv1.5 reproduce these cells' steady-state midpoints only, or their currents and
+    kinetics too?
+- **Disclosed:** the report agent read `lean/PROGRESS.md` lines 1 to 80, FR-51's progress sections included. It
+  opened neither FR-51's figure nor `kir_spermine_potassium.json`.
+- **From now on,** builders' briefs ask for the guard set and `test_model_table.py` before hand-back.
+
+## D421: the Kv1.5 midpoint gap: a sourced law for mammalian cells, gated on a like-for-like count of the studies
+
+2026-11-27, written at 17:02 UTC. The user: "lets go adviser you and you dccide on this".
+
+- **The choice, by the lead and the adviser under the user's delegation:** option (b) of D420, gated.
+  - **(b)** is a sourced Kv1.5 law for mammalian cells, beside the parity law.
+  - **(a),** a constant shift, is dropped. It would align the midpoint only, and it lowers the admitted voltage below the
+    studies' own protocol steps.
+  - **(c),** document only, is taken only if the gate below closes the gap. Exempting a parity law would narrow the
+    user's two-studies rule.
+  - The delegation covers the choice, not the build. The design note's price goes to the user before any build.
+- **The gate, written before any run.** It counts the studies like for like.
+  1. **A study counts** only if all three hold:
+     - its control midpoint's fit form, error type and n are known, from the paper or the Lean files;
+     - its control protocol runs inside the parity law's declared domain, −120 to +60 mV;
+     - it is independent of the other counted studies.
+
+     A missing item goes to the Lean relay, and the study is not counted meanwhile.
+  2. **For each counted study,** a fresh agent runs the lab's own control protocol (its prepulses, tail voltage, control
+     pH and external K) on the unshifted parity law. It fits the law's tail currents with the lab's own fit form, and
+     saves the fitted midpoint only:
+     - no decay time;
+     - no activation time constant;
+     - nothing at acid pH.
+
+     The same protocol produces row 4's decay, which stays unscored.
+  3. **A study shows a gap** when |V½(lab) − V½(law, lab's protocol and fit)| exceeds twice the lab's standard error of
+     the control midpoint (the SEM, or the SD over √n).
+  4. **Two or more counted studies with a gap in the same direction:** a source survey and a design note follow, by a
+     fresh agent.
+     - Every parameter the law fixes needs two or more independent studies, looking beyond FR-63's three.
+     - A one-study parameter is carried from the old form and labelled an indication. If only the midpoint qualifies,
+       the note says plainly that the result is the old form with a sourced midpoint, and that the +60 mV ceiling
+       stays.
+     - The note names the fit data before any fit, and keeps Longobardo et al.'s kinetics (rows 4 and 5) out of it.
+       Once the law is tagged, those rows become the comparison D420 left open.
+     - The note answers four more questions:
+       - who else on main would use the law (never build for one experiment);
+       - a fixed-number law against a general gate with declared parameters;
+       - the provenance class, which is not parity;
+       - that the parity law stays untouched, and that no code or coefficients are taken from another simulator.
+  5. **Fewer than two:** (c). The gap is recorded as an indication in FR-63's records. The gate reopens if new studies
+     appear.
+
+## D422: the Kv1.5 like-for-like gate (D421) is open: no study is countable yet, for missing information, and the relay goes to the Lean track
+
+2026-11-27, written at 17:35 UTC.
+
+- **The result:** the gate agent counted no study.
+  - Every "no" is "not established", read from the Lean files alone, and no item is an "established no".
+  - No engine run was made, no like-for-like midpoint formed, and no 2 SE test applied.
+
+  | Study | Established | Not established |
+  | --- | --- | --- |
+  | Trapani and Korn | — | the fit form (a "modified Boltzmann" with its exponent unprinted); the prepulse range and durations |
+  | Longobardo et al. | — | the fitted equation (and whether its maximum was fixed); the holding potential and the prepulse range; independence from Kehl et al. |
+  | Kehl et al. | the protocol, inside the law's domain | the error type, n and the fit form of the control midpoint; independence from Longobardo et al. |
+- **Reading D421,** whose own two sentences conflict: "(c) only if the gate closes the gap", against "fewer than two:
+  (c)". The lead and the adviser read it so:
+  - rule 5 applies once each study is either compared, or established as uncountable;
+  - an item the paper does not print is an "established no";
+  - until then the gate is open, nothing is built, and the gap stays D420's indication.
+
+  The 2 SE test and "midpoint only" stand.
+- **The refusals,** reported to the user as they are:
+  - Longobardo et al.'s and Trapani and Korn's publisher pages returned HTTP 403;
+  - the tool refused an archived copy of Kehl et al.'s former journal site (web.archive.org).
+
+  None was retried, and no further fetch is sent; the Lean track reads these papers.
+- **The engine, corrected.** The agent's "no voltage clamp" rested on a name search.
+  - The engine has no voltage-clamp operator, but a peak tail may need none.
+  - The gates can be held at a prepulse voltage by the charge anchor, with the population closed, as check-01 did
+    through a compiled run.
+  - The clamped entry point (`clamped_channel_flux`, FR-34) gives the instantaneous current at a tail voltage, from the
+    state's gates.
+  - Whether a lab's tail needs a step inside a run is settled when a run is in sight. If a step is truly missing, it is
+    a general feature with a price for the user, and no clamp is written in `validation/`.
+- **The relay to the Lean track,** through the user, asks for rule 1's items only:
+  - per study: the fit form as printed, the error type and n of the control midpoint, and the control prepulse range;
+  - whether Longobardo et al. and Kehl et al. share authors;
+  - how the Lean track's own replay held and stepped the voltage.
+
+  The replay's fitted midpoints were not read: they are the parity law under near-lab protocols, which is the gate's
+  answer.
+- **The gate's driver** (`validation/fr63/like_for_like.py`, branch `fr63-like-for-like`, ee9d503d) runs no engine
+  model. AGENTS.md makes landing such tooling the user's approval, so it is not landed. Its record (43 citations and 4
+  absence checks) is in `/mnt/workspaces/Cells/kv15-gate-20261127/`.
+- **Disclosed:**
+  - some of the agent's reads ran outside a memory scope, unpinned;
+  - listings showed other Lean sections' headings and file names, FR-51's among them, never their content;
+  - the FR-51 figure and `kir_spermine_potassium.json` were not opened.
+
+## D423: the Kv1.5 like-for-like gate closes at (c): one countable study, so the midpoint gap is an indication
+
+2026-11-27, written at 20:18 UTC. The Lean track answered D422's relay, through the user.
+
+- **Countability, by D421 rule 1** and D422's reading that an item the paper does not print is an "established no":
+  - **Longobardo et al. 2001: counts.**
+    - Its fit form is printed: Equation 1, y = 1/[1 + exp(−(E − Eₕ)/s)], with the normalized maximum fixed at 1, Eₕ being
+      the 50 % activation voltage.
+    - Error type and n: SEM, n = 38, for the control midpoint.
+    - Its control protocol is inside the law's domain: held at −80 mV, prepulses −80 to +60 mV in 10 mV steps of 250 ms
+      each, then a −40 mV tail at pH 7.4.
+  - **Trapani and Korn 2003: established uncountable.** The Methods name a "modified Boltzmann" but print no activation
+    equation, so the fit form is not printed. Its −15.3 ± 0.8 mV (SE, n = 5) is the fitted quantity the authors call
+    half-activation, and its relation to the 50 % crossing cannot be checked.
+  - **Kehl et al. 2002: established uncountable.**
+    - The midpoint's own n is unreported; the caption's n = 6 belongs to the relative maximal conductance.
+    - The paper does not say whether the 1.9 in −18.3 ± 1.9 mV is the SD across cells or a pooled fit's parameter
+      uncertainty.
+  - **Independence:** the authors do not overlap. Longobardo et al. are a Madrid group, and Kehl et al. a British
+    Columbia group.
+- **The outcome, by D421 rule 5: (c).** One countable study cannot make the rule's two, so Longobardo et al.'s
+  like-for-like midpoint is not computed: it could not change the outcome.
+  - The Kv1.5 control-midpoint gap is recorded as an indication in FR-63's records, and nothing is built.
+  - The parity law stays as it is.
+  - The gate reopens if a study with the rule's items appears, or if the missing items are found in a source.
+- **The engine question of D422 is answered** by the Lean track's own replay: a peak-tail protocol needs no voltage
+  clamp.
+  - The replay advanced the native gate kinetics at a constant prepulse voltage, with the engine's exponential update.
+  - It then passed the gate state and the tail voltage to `clamped_channel_flux`, which reads the instantaneous tail
+    current.
+
+  The replay's fitted midpoints were not read.
+- **Not landed:** the gate's driver (`validation/fr63/like_for_like.py`, branch `fr63-like-for-like`). It is tooling, and
+  the Lean track's answers supersede its countability record.
+
+## D424: three plans read together: FR-44's admission by species, FR-49's pairing and narrowing, and liquid routing's proposal
+
+2026-11-27, written at 23:24 UTC. The user: "lets go", and "use up to 5 agents". The adviser's view is taken.
+
+- **The plans:**
+  - `/mnt/workspaces/Cells/fr44-admission-plan-20261127/PLAN.md`;
+  - `/mnt/workspaces/Cells/fr49-pairing-plan-20261127/PLAN.md`;
+  - `/mnt/workspaces/Cells/liquid-routing-plan-20261127/PLAN.md`.
+
+  All three were read-only, and their parse probes ran only on the CPUs they were given.
+- **The order,** which all three plans give:
+  1. FR-44's admission by species;
+  2. FR-49's site pairing and wash narrowing, landing together, with World B, C1 and C2 judged on the wash before FR-49
+     merges;
+  3. liquid routing's shared edits and landing;
+  4. C4 on the wash;
+  5. liquid routing's phase 1, the lift landing, and phase 2;
+  6. the wash's retirement.
+
+  The router's compartments entry waits for the retirement, with a C1 takeover check.
+- **FR-44's rulings,** on its plan's questions:
+  - `ROW_MOVES` and `written_rows` serve the step: D327's `written_species` hook was replaced by FR-43 part 3.
+  - `cells.operator.site_occupancy@1` alone is admitted by species. The six other writers keep today's message.
+  - The partners are the wash, the reactions, turnover and exchange, shown by one compiled labelled/unlabelled twin in
+    a new tier-2 file. Every other law, and the inner model's five later options, are refused by name.
+  - **C4's four-way form has one home:** a refusal by name in the partner rule in `species_labels.py`. A parse row
+    with FR-49's two list entries patched in shows that it holds, and FR-49 adds no clause of its own.
+  - **An internalising population is refused by name.** No registered world needs it.
+  - It lands first. Its price is about 0.95 agent-day, against D327's 0.5.
+- **FR-49's rulings,** on its plan's twelve questions:
+  - It lands together, with one World B twin at 0.1 s, the literal reading.
+  - The facing refusal is a new name in `site_occupancy.REFUSALS`, not a prefix of any other.
+  - The wash's compartment refusal sits in `wash_schedule.py`, through the helper `compartment_nodes`.
+  - World B is a compiled test in a new file. C1 and C2 are covered by parse rows.
+  - No FR-49 criterion selects X2, since none judges an energy readout.
+  - The refusal in `templated_polymerisation` stays, and is reworded.
+  - C4's amendment is written against the wash.
+  - **Two more items need a check:** `cells.operator.species_regulated_availability@2` reading a lumen-facing population,
+    and sets with a wash elsewhere. Each gets a host row, or a refusal by name, not "inherited, with no world".
+  - **Plants (b) and (d)** are what the new refusals refuse. So they are in-process patches below the checks, reviewed
+    by an agent who is not the builder before the judge's tag, as FR-45's were (N1).
+  - **Part H's Matrix row** (REGISTRATION §2) is a landing host row, not a judged criterion, so it takes a dated
+    reading before the landing, not an erratum.
+    - Its marks are read against today's numbering.
+    - The trafficking-first rule that FR-52 later extended survives for `cells.operator.integer_unit_population@1`
+      only.
+    - The regenerated block must equal the committed one.
+  - **The judge,** `judge_bc.py`, imports `LABELS_ONLY` from `judge_l.py`. Its reader is checked on invented
+    format samples and tagged before any result is read (D308).
+  - **The runs** follow FR-45's pre-launch list: jobs built in the checkout and checked, the registered names, the
+    judge's literals against the jobs, and a launch note. The lead runs the judge.
+  - Its price is about 3.25 to 4.0 agent-days, with its D148 round and twelve judged runs.
+- **Both builders** run FR-64's D327 sequence probe, head against base. Each newly parsing set gets a check or a refusal
+  by name, and the probe covers the inner model's later options, X2 among them. Both run the guard set and
+  `test_model_table.py` before handing back.
+- **Liquid routing is held for the user.** Nothing of it starts, its judge and its new files included, until the user
+  has answered:
+  - **The price:** 15.5 to 21.5 agent-days, against the note's 8.25 to 10.5, calibrated on FR-45's overrun (D409).
+  - **X2,** whose reach the plan corrects to arms 1 to 6, all of which judge a heat on ARS(2,2,2). The planner
+    recommends a reasoned waiver, with the engine refusing X2 by name beside the router.
+    - **For the waiver:** X2 would count only the default face heat's step error, in arms 1 and 2. T4 already bounds
+      that error at every judged default run: by class R, equal to the declared closed form to rounding, and by
+      class B, within the law's Taylor remainder. Elsewhere, events are held steps and flow heats are exact per
+      portion.
+    - **The blindness cuts both ways.** A cap chosen now is not blind, since the dt study's residuals were seen. But
+      FR-8's 2e-3 predates that study, and the seen residuals inform a waiver just as much.
+    - **The fallback** is amendment 7: about 1 to 1.5 days and a re-tag, with a 2e-3 cap, exempting the expected stops,
+      the recorded runs and P8.
+  - **Two builders,** if elapsed time matters.
+- **Corrections:**
+  - the note of record is `docs/LIQUID_ROUTING_DESIGN.md` at 968bd182, whose five commits after f66a4828 hold the 25
+    November rulings that the tagged spec uses;
+  - D417's check said arms 5 and 6, and it is arms 1 to 6.
+- **For the router, later:** FR-45's driver will need a delimited message head, not a prefix match, which is what
+  misnamed `electrode_work`.
+
+## D425: FR-44 step 3, admission by species, is landed
+
+2026-11-28, written at 01:41 UTC.
+
+- **Landed** at c9ab3207 (tag `fr44-admission-landed-2026-11-28`), from 754ee7ef. The trial passed 98 tests.
+  - Beside the label owner, `cells.operator.site_occupancy@1` is admitted where none of its `written_rows` is a labelled
+    species.
+  - Its partners are the wash, the reactions, turnover and exchange.
+  - **Refused by name:**
+    - every other law, FR-49's C4 included (its one home, D424);
+    - the inner model's five later options;
+    - an internalising population;
+    - a population facing a cell, which goes beyond D424 and is disclosed.
+  - Only `species_labels.py` changes in `src/`.
+- **The D148 round,** on the gated head 03dea4de:
+  - IDs: 31 additions only;
+  - crossrev: 11 of 11 sets identical;
+  - tiers 1+2: 501 files, none changed;
+  - G1: 113 of 113;
+  - FR's set passes.
+
+  The derivative programs were not run, since the change is host-only.
+- **Tiers:**
+  - the compiled twin (`test_neutral_labels_sites.py`) measured 90.14 s, over the cap, so it is in tier 3, gated by the
+    host rows, and its tier-3 record is frozen;
+  - the labels file is in tier 2 at 80.81 s, measured beside the twin's compile; its 30 new rows take about 3 s.
+
+  The landing folded the labels file's row only, since tier-3 files are never folded.
+- **Next:** FR-49 merges main and regenerates the matrix block. C4's four-way form now meets this step's partner rule.
+
+## D426: FR-49's site-occupancy pairing and wash narrowing are landed, and World B, C1 and C2 pass their registered judgement
+
+2026-11-28, written at 04:32 UTC.
+
+- **Landed** at f2cca425 (tag `fr49-bc-landed-2026-11-28`), from 4ce7d5d1. The trial passed 175 tests.
+  - **The pairing:** `cells.operator.site_occupancy@1` joins `cells.operator.cell_owned_compartments@1`'s admitted list.
+    - A population or set facing the compartment, or owned by its node, is admitted.
+    - An inward one on a bounding patch is refused by name.
+    - The compartments join the site sets' partners.
+  - **The narrowing:** `cells.operator.scheduled_compartment_wash@1` joins the list. A compartment's node among the washed
+    nodes is refused by name.
+  - **Also refused by name:** the inner model's later options in such worlds, by the builder's `refuse_later_options`,
+    kept and disclosed.
+  - **C4's four-way form** is refused by FR-44's partner rule, its one home (D424, D425).
+- **The registered judgement passes:**
+  - the judge was tagged `fr49-compartment-compositions-v1-judge-bc-2026-11-28` on 4ce7d5d1, before any registered run;
+  - the judged revision is marked by `fr49-bc-judged-2026-11-28`;
+  - the verdict is `/mnt/workspaces/Cells/fr49-judge-bc-run-20261128/judgement/verdict.json`, sha256 50c1446d….
+  - **World B:**
+    - B1, every host check on every row;
+    - B2, conservation, with a relative gap of 1.4e-16 against a 1e-10 bound;
+    - B3, the transient's order ratio, 8.20 in [7.2, 8.8];
+    - B4, the equilibrium, within 4.4e-14;
+    - B5, the wash elsewhere: no array differs from the twin, the well was washed once and lys never, and the twin had no
+      event;
+    - B6, the node-owned variant's layout, bit for bit.
+  - **C1:**
+    - C1-1: 53 arrays of O, C and their non-W patches, bit for bit the twin's;
+    - C1-2: W's amounts at 902 s are LAWS.md §4's, within 1e-13;
+    - C1-3: every host check passes, with the label closure at 1.42e-16 against 64 ε.
+  - **C2:**
+    - C2-1, conservation, within 1.1e-16;
+    - C2-2, the order ratio, 8.21;
+    - C2-3, the equilibrium, within 8.8e-13.
+  - **The plants, each caught by its registered criterion:**
+    - (a) by B4 (2.9 %);
+    - (b) by B2 and B4;
+    - (c) by B4 (1.3 %);
+    - (d) by B2, B4 and B5;
+    - C1's plant by C1-2;
+    - C2's plant by C2-3 (2.9 % and 6.1 %).
+  - **The runs:** 12, from a clean snapshot of 4ce7d5d1, each in its own process, 03:47 to 03:53 UTC, all completed.
+    - Before the judge ran, the snapshot and job files were unchanged, the records were hashed
+      (`fr49-bc-records-hashes-20261128.json`), and the references equalled their tag's blobs.
+    - The lead read the real references by structure only before the runs, with no value printed. That settled C1's
+      well-check key.
+- **The readings,** each dated before the tag:
+  - READING-1: Part H's Matrix row, read against today's numbering;
+  - READING-2: the judge's seven readings and the review's four fixes;
+  - READING-3: C1-1's entity rule, the well list and the first-run rules.
+- **The non-builder review,** four passes, by a reviewer who is not the builder: the plants, the driver and the judge.
+  - Each finding was ruled, and every ruling made the judge stricter.
+  - **Disclosed:** its first pass ran registered worlds at their registered horizons before the judge's tag. The lead's
+    brief did not forbid it, and FR-49's registration has no first-run rule. Those runs are review evidence, not
+    results, and the builder never opened them.
+- **The D148 round, 5 of 5:**
+  - IDs: 117 added and 2 removed, as declared;
+  - crossrev: 11 of 11 sets identical;
+  - tiers 1+2: 503 files, none changed;
+  - G1: 113 of 113;
+  - FR's bitwise set passes;
+  - the judges' derivative programs: 261 files identical.
+
+  Tiers: `test_fr49_world_b.py` enters tier 2 at 27 s, and `test_fr49_judge_bc.py` tier 1 at 6.7 s.
+- **What follows:**
+  - FR-49's C4, by amendment, written against the wash (D424), now that admission by species has landed;
+  - the wash's retirement (D364): FR-45's W2 and W7 and FR-49's World B and C1 have all run, so it waits only on liquid
+    routing's takeover, which is held for the user's answer on its price and X2 (D424).
+
+## D427: the user's answers: liquid routing builds at its price, with X2 waived and two builders; FR-49's C4 plan starts
+
+2026-11-28, written at 10:41 UTC. The user: "1. yes. 2. yes".
+
+- **Liquid routing (FR-54 and FR-57) builds at its plan's price,** 15.5 to 21.5 agent-days (D424).
+  - **X2 is waived for its registration,** by the reasoned waiver D424 recommended.
+    - X2 would count only the default face heat's step error, in arms 1 and 2.
+    - T4 already bounds that error at every judged default run: by class R, equal to the declared closed form, and by
+      class B, within the law's Taylor remainder.
+    - Elsewhere, events are held steps and flow heats are exact per portion.
+
+    No amendment is made, and the engine refuses X2 beside the router by name, as beside site sets and a shift.
+  - **Two builders,** the lead's reading of "yes" to that part. They split the protocol's Builder role:
+    - one takes the operator and the lift branch;
+    - the other takes `validation/liquid_routing/worlds.py`, the exporter, the format sample, `takeover_map.json` and
+      `takeover_pairs.json` with its script.
+  - **The order is the protocol's own** (`docs/LIQUID_ROUTING_PROTOCOL.md` §5, at `liquid-routing-amendment-6-2026-11-25`).
+    - The judge writes its rules from the spec, untagged, before any engine code exists (D308's order).
+    - The builders start once those rules are committed.
+  - **The note of record,** `docs/LIQUID_ROUTING_DESIGN.md` at 968bd182 (D424), lands on main first, docs only.
+- **FR-49's C4 begins with a plan step:** the amendment, the code-blind references, the judge and the engine's lifting of
+  C4's refusal, written against the wash before it retires (D424, D426).
+
+## D428: FR-49's Amendment 2 (C4) is tagged and landed; C4's build and liquid routing's two builders start, after the judge's rules
+
+2026-11-28, written at 12:11 UTC.
+
+- **FR-49's Amendment 2** is tagged `fr49-compartment-compositions-v1-amendment-2-2026-11-28` (on 9273259d) and landed on
+  main (c536bf77). The adviser's view was taken.
+  - **The step:** C4 runs at 0.5 s. At C1's 2 s, World B's sites fail the site operator's stage condition at the first
+    step.
+  - **The lift:** C4's refusal is lifted for qualified sets anchored on the compartments, not by a flat partner-list
+    addition. That admits 8 new law sets, against 48 for the flat form, and each of the seven proper subsets gets a
+    host row or a refusal by name.
+  - **References: none new (R1).** C4's values are pointers into `cases.json`'s L, C1 and B entries, judged against
+    `fr49-references-2026-11-24`. Registered values and decoupling gates refuse to judge any run whose definition
+    breaks them. The registration never promised C4 a reference, so this corrects D427's line, which said "the
+    code-blind references".
+  - **The remedy:** if development shows a bitwise claim (C4-1, C4-4 or C4-7) failing, it is a dated further amendment
+    before any registered run, never a narrowed reading.
+  - **A refusal:** the planner's recursive search for a frozen list that might hold `REGISTRATION.md` was refused by
+    the permission classifier, since the walk would have entered `lean/`. No one retried it.
+    - The question was settled by the enforcement itself instead: tier 1 at the amendment's commit (314 files, none
+      changed against the record) and FR-49's tier-2 files (7 passed).
+    - The lead read L.json by structure only: its 61 sample times all lie on the 0.5 s grid.
+- **C4's build** starts on branch `fr49-c4`, by FR-49's builder. A non-builder reviews plants (d) and (e) before the
+  judge's tag. C4 holds `species_labels.py`, `composition_matrix.py`, `PUMP_COMPOSITE.md` and the labels docs until it
+  lands.
+- **Liquid routing:**
+  - **The judge's rules** are written and committed untagged (`lr-judge` at e04e16ce, 101 of 101 synthetic checks),
+    before any engine code, as the protocol's §5 step 5 requires. Its open readings and four TABLE layout gaps are the
+    lead's to rule before the judge's tag.
+  - **Builder A** builds the operator and the lift branch (`lr-engine`). **Builder B** builds the worlds, the exporter,
+    the format sample and the takeover files (`lr-tooling`).
+  - Each reads only what the protocol's Builder row allows, and edits C4's shared files only after C4 lands.
+
+## D429: liquid routing's amendment 7 and the lead's reading note are committed; its judge's agent is stopped by a safeguard; C4's plant (e) takes a horizon of its own; more agents for the backlog
+
+2026-11-28, written at 14:06 UTC.
+
+- **Liquid routing's judge readings, ruled with the adviser:**
+  - **J10 is off.** CRITERIA §3.4 is explicit that an unresolved pair is reported, not judged, and V7 names §3.5 alone.
+    It is the one ruling that removes an inconclusive outcome. The judge's selftest is 101 of 101 at `lr-judge` 29514bd3.
+  - **J12 is kept,** as the text: "An event adds 8 u s, once" (CRITERIA §1).
+  - **A correction of the lead's own:** a relay to builder B of the judge's reading of TABLE broke the protocol's
+    independence (the exporter is written from TABLE alone) and was withdrawn. Builder B found most of it binding in the
+    tagged text anyway.
+- **Amendment 7 and the lead's reading note** are committed on `lr-amendment-7` (head 1bba5faf, docs only, four paths;
+  274 citations checked against their lines). An author agent sorted the judge's 39 readings (12 the text, 15 silences
+  filled strictly, 12 to the amendment) and builder B's 34 points (14, 18 and 2). The spec auditor re-runs on that head
+  before its tag. The lead's rulings in it:
+  - the author's stricter proposals over the judge's readings on a duplicate key, a run named twice, τ's accuracy and
+    the step test (no tolerance enters);
+  - a P8 run that completes with a provenance fault is unscorable (V2, R10);
+  - J12's term counts per event, deliveries included: looser than once per run by at most 16 u s, disclosed;
+  - a ledger's error counts as an amount in arm 7's map, so the router maps the wash's ion-ledger error as a ninth
+    meaning (builder A, A-FORMS);
+  - an error nothing names is kind `harness`, never `domain`;
+  - an invented world differs from every registered one by a factor of at least 2 in one group its outputs depend on.
+  - **Item 10(b), the user's to overrule before the registration tag:** a retry's finer step is not a plant place. That
+    reads §6.1's "every exact step" on the registered grid, against its literal words, because no plant's power was
+    stated there before any run. The tagged references hold a plants row at every place §6.1 names (the lead's check by
+    name, no value read), so they need no change.
+  - Builder B may read `references/out/inputs_invented.json` alone, as protocol §5 step 9 needs.
+- **The builds:**
+  - Builder A's c1 to c3 are on `lr-engine` (658fafd1, 020afd4e, 626fb785), and the lift branch is at 7df37889. An
+    invented wash pair runs compiled with every shared state field and all nine mapped records bit for bit.
+  - Builder B's tooling without the router is at `lr-tooling` 2905f5b5. Its first smoke batch reused folder numbers; that
+    is disclosed, and the batch was rerun on its own numbers.
+- **The judge's agent was stopped by Anthropic's safeguards** (a flagged message, "reasoning_extraction") while it
+  answered the lead's question on ten unused reading numbers. Its committed work stands. The lead did not take up its
+  work and asked the user how to continue; the lead and the adviser recommend a fresh judge agent in the same role after
+  amendment 7's tag.
+- **FR-49's C4:**
+  - The gate-free K leak beside C4's set is refused by name (`CHANNEL`, acfb3d54), after a parse check found no
+    registered world declaring it. The judge (`judge_c4`) and its tier-1 test (33 rows, about 7 s) are written
+    (08139131). The lead's reader check on the references tag's invented samples passes. Reading 4 (6858da3c) records
+    plant (e)'s layout check, and that a plant record that does not complete forms no catch.
+  - **The plant review:** (d) passes. On C4's own declared values, (e) is caught to 1260 s, but its site load rises
+    toward five times θ and would most likely be refused near 2862 s of 3600 s, so it would not be a catch.
+  - **The ruling, with the adviser, the user's to overrule before the launch:** a dated Amendment 3, by A2.7's
+    further-amendment route, gives (e) its own registered horizon of 1800 s, with its mechanism unchanged. C4-8 for (e)
+    is then read at 31 of L's 61 sample times, a registered change. The amendment discloses that the horizon was chosen
+    from the plant's predicted trajectory, the reviewer's out-of-engine integration of a reduced model to 3600 s, and
+    every development run of (e).
+  - **The launch is held** until the reviewer bounds every other registered run's load over the whole horizon, host-only.
+    The truncation premise is tested by a development pair of the unbound twin, and the launcher is rehearsed on a
+    development job.
+  - The reviewer's first pass used an invented stand-in for `references/spec/cases.json`, which the lead's brief had
+    barred; leave to read that file alone followed.
+- **The backlog,** on the user's word ("we can use more agents if we need if we can speed up the backlog"), up to the cap
+  of seven:
+  - a digest of the design notes' questions, now with the user;
+  - a scout's next steps;
+  - FR-39's Phase B laws sheet and plan, a measurement plan for the cost of long runs (D299 item 3), and FR-40's
+    metadata-only source search, all docs or workspace only.
+
+## D430: the user's answers of 28 November: a fresh judge for liquid routing, the three small builds first, and the lead's rulings on the rest
+
+2026-11-28, written at 15:41 UTC. The user answered the lead's list: "1. Agreed / 2. All agreed as you see fit /
+3. you decide / 4. as you suggests / 5. as you suggest / 6. sounds good". The recommendations were the lead's and the
+adviser's.
+
+1. **Liquid routing's judge:** a fresh judge agent in the same role (protocol §3) continues from its predecessor's
+   committed code (`lr-judge` 29514bd3), the spec at amendment 7's tag and the reading note. Every self-test outcome it
+   changes traces to a named item of amendment 7. The record discloses that two agents held the role. The question on
+   ten unused reading numbers is dropped: none appears in the committed code or its history (amendment 7's note).
+2. **The three small builds go first,** ahead of FR-61/62 and the high items (a change to D365's and D393's order), as
+   one stack:
+   - **FR-56:** 1a 2a 3a 4a 5a. A preparation's measured (temperature, area) rows are read at parse into the footprint,
+     as an optional key of the bilayer geometry, with no new ID, refused outside the rows, and with no registered
+     comparison. It guards only worlds that declare rows; FR-68's design covers the rest.
+   - **FR-60:** 2a, and the rest as its note recommends. Its price must include an independent acceptance of the
+     work's closed form.
+   - **FR-66:** 1b 2a 3b 4a 5a. Its approval as tooling (AGENTS.md) is the user's, given here.
+   - **A general rule:** a claim that is an identity or a closed form needs no registered comparison, provided an agent
+     who is not the builder evaluates it as an independent acceptance, and a plant shows the check can fail. Where the
+     energy ledger itself becomes an identity (FR-59's case), an outside reference is still needed.
+3. **The lead's rulings, delegated** (with the adviser): FR-59 1a 3a 4a, its Q2 after landing 1. FR-58 1a 3a 4a, with
+   no row fuel now and a fresh price at its plan step. FR-61/62 Q4 (a) and Q6 (a), each deferring part of FR-62's
+   request, and 1a 2a 3a 5a, selecting X2 rather than waiving it, its build decided at the plan's price. FR-53 is parked
+   until a world near 10⁴ cells or a GPU qualification is wanted; its Q5 is answered with D380's GPU question after the
+   cost plan reports. These build after liquid routing.
+4. **The cost of long runs (D299 item 3):** the minimum scope first: P0 (the old 52 ms rerun under the timing lock),
+   the cache-key fix and the core timing table, about 4 to 5 agent-days and 9 timed-core hours. Accuracy is labelled by
+   its class where no independent reference exists. Figures taken while the sibling CPUs were busy are voided. The
+   composite's GPU figures require XLA's deterministic flag. A cheaper X2 gets a note of options after the campaign. The
+   two million-step runs go side by side in one night; D307's grounded allowance already closed D305's charge refusal.
+   The GPU planner and GH200 wait for the CPU table. Builder B moves off CPUs 20-21 before P0.
+5. **FR-39's three citations** of the two comparison papers stay unverified, after the permission system refused
+   their fetch. The laws' equations are taken from independent sources. No one fetches those papers.
+6. **On record, unchanged:** liquid routing's item 10(b) (a retry's step is no plant place) stands, overrulable by the
+   user before the registration tag. FR-49's Amendment 3 has already been applied in C4's passing judged run.
+
+## D431: FR-49's C4 passes its judged run and is landed: the four-way form is admitted
+
+2026-11-28, written at 16:23 UTC.
+
+- **The judged run.** C4's judge is tagged `fr49-compartment-compositions-v1-judge-c4-2026-11-28` (3fa360da), after a
+  non-builder review in four passes and the lead's reader check on the references tag's invented samples (record
+  byte-equal at 08139131 and 3fa360da). The eight jobs, written from a clean frozen snapshot of 3fa360da and byte-equal
+  to the reviewer's, ran detached on lane B, after a rehearsal of the launcher on a development job of the honest world.
+  All eight completed. The lead hashed the records, then ran the tagged judge with the references archived from
+  `fr49-references-2026-11-24`. **Verdict: passed** (verdict.json sha256 e0abe6af…).
+  - C4-1 to C4-8 pass, and none is inconclusive.
+  - Every plant is caught: (a) by C4-6; (c) by C4-6; (d) by C4-1 and C4-5; (c1) by C4-2; (e) by C4-7 and C4-8, at its
+    own 1800 s (Amendment 3, D429).
+- **The landing** (03f217e2, tag `fr49-c4-landed-2026-11-28`). The builder's D148 round, on the landing head against
+  ccb953b7, gave crossrev 11 of 11 sets identical; tiers 1 and 2 on 504 files with no outcome or count changed; G1's
+  113 of 113 worlds equal to c1 bit for bit; FR-49's set passing; and the derivative programs identical. So the
+  qualified worlds' physical values are bit for bit through the lift, and nothing needed renewal. The fold adds
+  `test_fr49_judge_c4.py` to tier 1 (8.29 s) and re-measures `test_neutral_arrival_labels.py` (58.53 s, tier 2). By
+  Amendment 2's A2.7 and D327, the qualified sets' lift lands with the pass.
+- **Disclosed** (as in D429): the lead's first brief barred the declared-inputs file, so the reviewer's first pass ran
+  on an invented stand-in; the reviewer integrated a reduced model of plant (e)'s system outside the engine; every
+  development run of (e) is in Amendment 3's A3.7.
+- **Next:** liquid routing's label path (builder A's c8) now proceeds, and the wash's retirement waits only on liquid
+  routing's arm 7.
+
+## D432: liquid routing's amendment 7 and judge are tagged, and its rehearsal runs; the three small builds are accepted and re-gated; the mitochondria world's step limit moved
+
+2026-11-28, written at 23:07 UTC.
+
+- **Liquid routing:**
+  - **Amendment 7** is tagged `liquid-routing-amendment-7-2026-11-28` (3d05aadb). The spec auditor re-ran on the amended
+    head and confirmed the fixes to the places where its first pass found the text hiding a fail: item 8's bound pairs,
+    item 11's named entries, J16 (the lead's own ruling, reversed) and an arm whose reference C0 refuses (item 17).
+  - **The judge** is tagged `liquid-routing-judge-2026-11-28` (cd5e5b51), after step 7. Its self-test passes 156 of 156.
+    C0 passes on every reference file, 837 of 837. The format sample's 45 files recompute against the lead's dated note
+    of their sha256s. Its structure, and L1's and L3's layout samples, parse with no fault. Two agents held the role,
+    which the tag discloses.
+  - **The lead's C0 dry run** (step 8), from the tagged judge on the tagged references, printing names only: every file
+    passes, 837 PASS and 0 FAIL.
+  - **The builds:** builder A's label path and shared docs (c8, c9; `lr-engine` 2218c8e2, `lr-lift` 9f5dc09c) keep all
+    17 label worlds identical, with crossrev identical. Labels beside a flow at a faced node are refused by name,
+    since no registered world declares labels and a face together. Builder B's format sample covers every kind.
+  - **The rehearsal (step 9) runs,** on the lead's strings note for it (`lr-spec-notes` c4b748d3). Builder B drafted the
+    note; the lead verified it by its own derivation from the 72 definitions and its own canonical hash of the pair.
+  - **A refusal, with the user's leave:** Claude Code's safety check refused a compound command of the judge's, because
+    of an `rm -rf` on a variable path. Nothing ran. The user gave leave, and only the merge and the archive were run,
+    into a new folder, with no removal.
+- **FR-56, FR-60 and FR-66** were each accepted by an independent reviewer who is not their builder. FR-56 and FR-60
+  were each first rejected narrowly, for a check that could not fail: `pytest.approx` with only `rel` keeps an
+  absolute tolerance of 1e-12, and a planted cache fault went unseen. FR-66's three findings were fixed.
+  - **The stacked gate** (D229), with the X2 cache-key fix, found one real fault: three old-spelling IDs in FR-60's new
+    code, caught by the rename's guard, now fixed (e90f23e8). Its other refusals were files killed at the 300 s cap under
+    load. The re-gate is queued to start when the machine is quiet.
+  - The lead's first declaration omitted each head's `additions_from`, so the IDs check refused it first.
+- **The cost of long runs (D299 item 3):**
+  - **P0:** the old 52 ms was load; the doubled step costs 15.2 to 15.6 ms.
+  - **The mitochondria world's step limit moved.** The material term of 25 November (78c6184c, 4edf35c3) lowered MT-1b
+    Step 0's admissible step from at least 16 µs to 14 µs, and no gate held that world. At 14 µs its error stays far
+    inside the bands, so the rule binds on stability, not accuracy; whether the synthase's term should bind is a separate
+    engine question. The user agreed a host row against a stated ceiling (branch `mt1b-step-row`). MT-1b's world parses
+    only with the same development lift of the closure-lag budget that every MT-1b figure since D302 used.
+  - **State 3** passes at 4 µs.
+  - **The sparse field solver** is not bit for bit @2 on the 825-node tissue. D330's equality was shown on its own field
+    world only, and the design note says the sparse solver is not bitwise in general.
+- **A correction:** the gates' load was not only external. The lead's own agents ran on lane A CPUs in scopes without
+  the lane lock, and `lane_busy` counts `cells-*` units only. An outside workload, which is not a Cells unit, also loaded
+  every CPU from about 22:40. Pinning or pausing it is the user's.
+- **The user's answers, 28 November:** leave for the judge's rerun; FR-39's Phase B as recommended, with the adviser's
+  view taken; the MT-1b row; FR-40 waits for a better-matched study.
+- **FR-39's Phase B** is redrafted under the adviser's conditions. The revised price is 8.25 to 12.0 agent-days. Version 1
+  is a linear stretch law on a measured modulus; the comparison papers are uncited; an independent acceptance covers
+  both the relaxation and the opening statistics. One home for the water flux law is the user's choice.
+
+## D433: liquid routing's engine lands and c1 is renewed; FR-39's laws sheet gains four amendments before its acceptance; FR-61/62's protocol is audited and revised
+
+2026-11-29, written at 03:58 UTC.
+
+- **Liquid routing's engine is landed** at 15790e80 (tag `liquid-routing-engine-landed-2026-11-29`), from `lr-engine`
+  769682a7.
+  - Its D148 round ran at 9a372d80 and carries over to 769682a7 by D229, since the two later commits change test files
+    only. The round record is `/mnt/workspaces/Cells/liquid-routing-build-20261128/round/SUMMARY.md`.
+  - FR's bitwise landing set passed on lane B at 03:15 UTC: every windowed run bitwise, and nothing unexpected.
+  - The trial merge onto main 9708e408 passed 533 tests: the changed test files, FR-38 v2's build test (main's only
+    non-docs change since the round's base) and the guard set. The quiet measurement's seconds are folded.
+  - **c1 is renewed** for G1's one declared difference. `crossrev-base/replacement_steady` is refused at both revisions
+    by the same check, and the head's message gains FR-54 item 2's M1 tail. The new c1
+    (`round/c1-769682a7/merged`, now read-only) is the old one copied as real files with that world's record replaced.
+    The additive check names that one exception, and G1 at 769682a7 against it is 113 of 113 equal. `gate.sh` and
+    `cache_qualify.sh` now default to it; the old c1 is kept read-only.
+  - **Next:** step 10's registration tag, then step 11's strings tag and phase 1's runs. The stack of FR-56, FR-60,
+    FR-66 and the X2 cache-key fix was gated on the earlier base, so its landing first checks the combination with this
+    engine by D229.
+- **FR-39's Phase B laws sheet** gains amendments 1 to 4, each tagged before any acceptance run and each only appending
+  (`fr39-phase-b-laws-amendment-1` to `-4-2026-11-29`).
+  - The code-blind references found that A2 as first written would fail a correct engine. An opening's allowed timing
+    error moved every later value far outside the episode's bands. Amendment 2 conditions each episode's reference on
+    the engine's recorded opening state, so the opening's error is judged once, at the opening.
+  - Amendment 3 judges event rows as events. Amendment 4 judges the clock H in a swelling at its declared accuracy
+    (D309's bound), not at the solver's tolerance, which the sheet says does not control it.
+  - Landing 1 is conformed (77098910), and its D148 round passes. Landing 2's eight design decisions are accepted. One is
+    the builder's recorded reading of a silence in the sheet: a σ_max lysis while a pore is open releases from the open
+    state.
+  - **A1's acceptance** is run by a non-builder. Its seeds and specs were hashed before any run and recorded by the lead.
+    The lead's first brief left out the sheet's swelling comparison; that was corrected before any run.
+  - **The slot count moved from 32 to 4** by the sheet's own remedy. At 32 slots the builder's development seeds reached
+    0.913 of the clock bound, after openings re-step the population, and a refused honest run would fail A1. At 4 slots
+    every seed stayed at 0.26, so A1 runs 384 populations, N = 1,536.
+- **FR-61/62's registered protocol** is audited by a spec auditor at 609af8ef.
+  - The audit found four points that would change what the references publish: P21's weak place at G6b, check 3 against
+    LAWS §0's reading of N_A, an undefined scale s_R, and a missing plant key. It also found many smaller points.
+  - The author's dated round (ceb63590) resolves them under ten strict-side rulings of the lead. Every published entry
+    is now judged, and every criterion and sub-rule has a plant or a judge self-test.
+  - The builder answered fourteen engine questions from the code. **The lead's ruling 3 is withdrawn:** a root
+    residual above its bound stays a `domain` refusal, because naming a stage's residual needs a core change, logged as
+    a follow-up. A root defect therefore leaves its arm inconclusive, never passed.
+  - Four more rulings fold into a short follow-up round: the argument domain, the lock's integer parser, the end-of-run
+    pairs, and P7's ledgers. The auditor re-runs before any tag.
+- **Also landed:**
+  - FR-61/62's design note of record (tag `fr61-62-note-landed-2026-11-29`);
+  - FR-38 v2's live driver (tag `fr38-v2-live-landed-2026-11-29`);
+  - FR-61/62 marked as designed, with FR-62's two deferred parts logged as waiting (9708e408).
+- **The cost of long runs:**
+  - The 14 µs step held to 12.6 s with no refusal.
+  - The timed long runs use 12 µs, because 14 s was not reached before the deadline.
+  - The timed block is quiet-gated from 03:15 UTC.
+- **Found, not caused by this work:**
+  - The origin-of-life invariance gate's frozen probe sets predate the law-ID hierarchy of 25 November, so the gate
+    fails identically at main and at FR-39's head.
+  - OL5's stored probe world predates the founder rule and is refused on main.
+  - Both are reported to the user with a proposal.
+
+## D434: liquid routing is registered and FR-54 passes its judged run; FR-39's landing 1 is accepted and landed; FR-66, FR-56, FR-60 and the X2 cache fix land
+
+2026-11-29, written at 07:05 UTC.
+
+- **Liquid routing (FR-54, FR-57):**
+  - The tooling landed at 307d2f97, with no `src/` change. Its first format sample named a home-folder worktree as each
+    record's snapshot, which the privacy scan caught before anything was pushed. The sample was regenerated from frozen
+    `/mnt` snapshots on a clean branch whose history never held the path. The lead's second dated hash note was
+    recomputed independently of the builder's list, and the judge's tagged reader re-parsed the sample with no fault.
+  - **Registered** at 004c008d (tag `liquid-routing-registered-2026-11-29`), by fast-forwarding main to the exact commit
+    the lead's step-10 checks ran on. Those checks:
+    - the builder's checks;
+    - the judge's 156 self-tests and C0's 837 passes;
+    - the sample regenerated equal under the masks, with the restart manifest's source hash read as a source-identity
+      hash;
+    - the guard set and 46 readers.
+  - Main moved during the first pass (FR-66), so step 10 was repeated at the moved head, and main was held still until
+    both tags.
+  - The strings note followed as the next commit (7da377de, tag `liquid-routing-strings-2026-11-29`). It was checked by
+    parse at the registration head: the 129 definitions, strings, ledgers and 21 retries are identical to the verified
+    draft.
+  - **Phase 1** ran 129 runs in 8 minutes from the tag's clean snapshot, with no driver failure. The lead recorded the
+    tables' hashes before the judge opened them.
+  - **FR-54 passes**, not provisionally. Arm 1 passes on all 521 entries and arm 2 on all 3,219, the stopped-run report
+    passes, and all six of FR-54's plants are caught. No retry is owed.
+  - **FR-57's phase-1 lines pass:** flow alone (arms 3 to 5) and the takeover (arm 7), with all ten of their plants caught.
+    FR-57 stays inconclusive until arm 6 runs in phase 2.
+  - **A regression the round missed:** the weekly tier 3 found three tests in `test_secreted_species_guards.py` reading
+    a refusal by its exact ending, which FR-54 item 2's M1 tail changed. They are fixed to read the message head (test
+    only, 8a7ccb82), and a search finds no other such reader.
+  - The lift's gated landing for phase 2 is in its gate.
+- **FR-39's Phase B, landing 1, is accepted and landed** at cccd3ccf (tag `fr39-phase-b-landing-1-landed-2026-11-29`).
+  - **A1**, by a non-builder against the code-blind references, accepted 77098910:
+    - all 19 counts of 1,536 vesicles in their pass bands;
+    - every opening within the clock's declared accuracy;
+    - the swelling within its bands;
+    - P1 to P3 caught as the sheet names them;
+    - the decade check not admitted, as the sheet provides.
+  - The slot count moved from 32 to 4 by the sheet's own remedy. At 32, development seeds reached 0.913 of the clock
+    bound after openings re-step the population; at 4, every seed stayed at the pre-opening floor of 0.26.
+  - The laws sheet gained amendments 1 to 4, each tagged before any run:
+    - inputs defined exactly;
+    - A2 conditioned on the engine's recorded opening state, since as first written it would fail a correct engine;
+    - event rows judged as events;
+    - the clock judged at its declared accuracy (D309), not at the solver's tolerance.
+  - Landing 1's merge with main reproduces A1's runs bit for bit, and its gate passed.
+  - **Landing 2 (pore episodes)** is built. Two engine faults were found by development runs and fixed. Amendment 5 is
+    being drafted from the build's evidence that the episode books' drift is rounding, not a leak; its bands are tested
+    on seven development records before any tag. A2 does not start before the user's choice between rtol 10⁻¹³ with
+    rounding-derived bands, and the named clock change.
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a) and FR-66 (e7252d96).
+  - The stacked gate of 28 November was invalid, because its unit had a 6 GB memory cap and 19 test files were killed
+    for memory; that was the lead's error. The re-gate on today's main blamed FR-66 alone, for a test stand-in lacking
+    an attribute that liquid routing's engine reads. Its fixture was fixed (test only), and FR-66 passed its own gate.
+- **FR-61/62's protocol:**
+  - Two spec-audit rounds and fifteen engine questions answered by the builder from the code.
+  - The lead's root-stop ruling was withdrawn: a root defect stays a `domain` refusal, inconclusive, never a pass.
+  - The ω-start ruling was replaced by a stricter one: the anchors are declared as ±C·V₀, so the start voltage is exact
+    by construction.
+  - Part 4 is under the auditor's check before the criteria tag.
+
+## D435: liquid routing's registered comparison passes: FR-54 and FR-57, confirmed by the independent checker
+
+2026-11-29, written at 08:50 UTC.
+
+- **`liquid-routing-v1` passes for both requests.**
+  - **FR-54** passes on all three lines in phase 1: the first step (arm 1), the exchange (arm 2) and the stopped-run
+    report. All of its plants are caught.
+  - **FR-57** passes on all three lines: flow alone (arms 3 to 5) and the takeover (arm 7) in phase 1, and flow beside
+    diffusion (arm 6) in phase 2. Every plant is caught.
+  - No retry was owed in either phase.
+  - **Phase 1** ran 129 runs from the registration tag's clean snapshot (004c008d). **Phase 2** ran 5 runs from the lift's
+    gated landing (9017859a, tag `liquid-routing-phase2-registered-2026-11-29`), with its strings note the next commit.
+  - The tagged judge (cd5e5b51) was unchanged throughout. C0 ran before each table was opened, and the lead's hashes of
+    each table predate the judge's reading.
+- **Phase 2's departure from the protocol's letter, and its remedy.** Phase 2's `src` differs from phase 1's by the lift
+  and by FR-39's landing 1, which landed between the two phases. A trace of arm 6's runs found three executed files that
+  differ from the rehearsed lift branch, none in arm 6's physics: the energy check, the mechanics interfaces and the ID
+  checks. By protocol §5 step 13, arm 6's rehearsal was repeated at the landing before its tag, and it passed with no
+  miss. The rehearsal's strings note took the landing's revision as `lift_revision` in a dated copy.
+- **The independent checker** (protocol §5 step 14) confirms all six of its duties:
+  - provenance of all 134 runs, with snapshots equal to their tags' trees and tables equal to the lead's hashes;
+  - the exporter's refusal kinds, against the engine's own refusals;
+  - the strings notes against every run;
+  - the judge's scoring, re-run from its own archive and byte-identical in both phases;
+  - the three recorded flags on `F7 h=1.0`, as CRITERIA §3.1's expected difference from its no-router twin;
+  - the first-run rule: no registered world was stepped before its tag, and the rehearsals used invented worlds only.
+
+  It names three departures of letter, none touching a verdict: phase 2's wider `src` difference (above); the second
+  format-sample note's name, which is not amendment 7 item 9's form; and a cosmetic log line. The record is in
+  `/mnt/workspaces/Cells/lr-checker-20261129/`.
+- **Next:** the wash's retirement landing (protocol §3.3), once FR-49's B and C1 have run; and the collector's opening as
+  a node, later.

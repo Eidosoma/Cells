@@ -1,4 +1,4 @@
-"""cells.transporter@1: the inner model's transporter kind (B5), seam A's membrane-cycle kind.
+"""cells.kind.transporter@1: the inner model's transporter kind (B5), seam A's membrane-cycle kind.
 
 **Two layouts in one kind** (docs/CORE_SEAMS_DESIGN.md §3.5 and §14 ruling 1, A3; the kinds owner's
 design statement 1, confirmed 18 November 2026). A declaration whose every entry is in version 1's
@@ -31,6 +31,23 @@ through the closure's derivative (cells.modules.free_log_sensitivity, the read's
 stored totals at the node), summed over the population's rows and a monomial form's other free
 slots there, sum_m |nu_mk| sum_i |dJ_m/d ln c_i| |D_ik|: not through the free amount, which is too
 tight by about total over free (10^5 for a buffered proton row).
+
+**A population's own material rate** (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §6.3 and §8.2, step
+5): where a population's law declares `material_term`, every row it moves is bounded, charged or
+neutral, crossing or not, protons included. A mode's material block is nu g^T, with g_k = dJ/dn_k
+over the rows it moves at both ends, so its one rate is the sum over all of them, and no one
+species' share of it. The population gives
+
+    lambda = sum over its modes m and moved rows k of |nu_mk dJ_m/dn_k|   (1/s)
+
+to every row it moves; the populations add at a row, and a node's rate is its largest row sum. Near
+a steady state a population's block is, scaled by its rows' amounts, u u^T with |u|^2 = lambda, so
+the largest row sum bounds the block of all of them. Held rows and rows at held baths are left out:
+they do not relax. A row that a general closure holds takes its slope through the closure's
+derivative, as above. A row that version 1's proton buffer holds has no derivative, so a law with
+the term that moves one is refused by name. A population whose law declares none keeps the rule of
+its neutral rows and of K3b. The field cycle_material and the structure entry's flag exist only
+where a declared law has the term, so every other definition keeps its fields and programs.
 
 **Availability schedules on the population axis** (D228 item 5; the core's gap-6 schedules, §7.4
 (l)): the experiment key `transporter_controls`, optional, each population at most once, an
@@ -77,29 +94,77 @@ A population that does not ask keeps zeros. The fields, the masks (`transporter_
 definition without the key keeps today's structure entry, fields and programs. A population whose
 law runs the net-flow form is refused: it has no one-way cycle rates.
 
+**The rotor axis** (FR-61, FR-62; docs/ROTARY_LOAD_DESIGN.md §13 and §14). A declaration written as
+an object declares rotors on their own entity axis, `cycle_rotor`, beside its populations:
+
+    {"populations": [...], "rotors": [{"id": "shaft", "host": "membrane_0", "count": 1,
+        "drag": {"value": 0.01, "per": "Hz"}, "turned_by": "motor", "external_source": "hand"}]}
+
+Each entry is `count` identical rotors on one membrane patch, with drag γ (pN·nm·s/rad; a drag per
+Hz is converted once at the parse, γ = value / 2π) and two optional keys: `turned_by`, the
+population whose law's turning mode steps it (a law with a rotation, laws/cycles/forms.Rotation:
+cells.cycle.ion_rotary_step@1), and `external_source`, the agent whose torque τ_x does work on it,
+scheduled by the experiment key `rotor_controls`, which also locks a rotor:
+
+    [{"rotor_id": "shaft", "torque": [{"time": 0.0, "torque_pN_nm": -1.0}],
+      "lock": [{"time": 0.0, "locked": 0}, {"time": 2.0, "locked": 1}]}]
+
+each series right-continuous and piecewise constant from time 0, a lock's values the integers 0
+and 1 alone (a real is refused), and an omitted series 0 throughout. A torque needs a declared
+external source, a free rotor a nonzero drag, a turning population `"one_way": true` (its records
+bound the solve's share, below), a rotating law's population exactly one rotor to turn, on its own
+patch, and a rotor at most one population. The physics is laws/mechanics/overdamped_rotor.py's,
+with no inertia and no thermal motion: γω = τ_u + τ_x. A free rotor's ω is τ_x / γ. A turned
+rotor's ω is Θ j, with Θ = 2π / c its step and j its population's rate per rotor (cycles/s), solved
+at every stage from f(j) = j − j+(j) + j−(j) = 0, each one-way rate at the load w = Θ (γω − τ_x) /
+k_BT that the step does on the rotor: J+ = k a S e^(ζ q ψ) e^(−λ w) and J− = J+ e^X, X = x + w. A
+locked rotor, an absent one (`rotor_present`, Q2's presence) and one on an inactive patch have ω = 0
+and hold their population's turning mode at zero.
+
+The turning mode's slopes (both step terms, at the loaded X) are each divided by the loop's f′ ≥ 1,
+its kinetic heat is −RT J X, and the guard reads Σ J X. The rotor's own records [W] are its angle
+(`rotor_angle_rad`), its drag heat N_r γ ω² (`rotor_dissipated_energy_pJ`, a heat), its external
+agent's work N_r τ_x ω (`rotor_external_work_pJ`, a work), its population's work on it RT J w
+(`rotor_population_energy_pJ`), and two running scales, booked at each step's end (book); its
+readouts are `rotor_speed_rad_s` and `rotor_population_torque_pN_nm` (τ_u, 0 for a free or held
+rotor). Its two ledgers (ledgers, ledger_bounds), per rotor:
+- `rotor_energy` = W_p + W_x − D (pJ), and `rotor_turns` = θ − Θ (N_PER_FMOL / N_r) n (rad), n its
+  turning mode's booked net cycles (fmol; 0 for a free rotor);
+- each bounded by 2.5 ε k M, M its terms' running sum of absolute increments, plus the solve's
+  share: the rotor module's SOLVE_SHARE times the turning mode's one-way turnover (its forward and
+  backward records), times Θ N_PER_FMOL / N_r for the angle and 1e-3 RT LOAD_BOUND for the energy.
+The stage's domain adds, for a turning mode: the root's check (overdamped_rotor.root_admitted), and
+each exponential's argument at most ARGUMENT_BOUND (60) in the absolute sum of its parts, ψ's parts
+counted as (F/RT)(|φ_N| + |φ_P|) (B10, B15), which holds |x|, |w| and |X| within it (two-sided). The controls'
+domain (control_domain) replaces the [0, 1] rule: availabilities in [0, 1], torques finite, locks
+0 or 1. Refused by name in version 1: labels on a row a turning population moves (label_refusals),
+the trapezoid booking beside a rotor (_check_population_axis), and the general binding closure's
+rows (the law declares no base forms). Every field, hook and column of the axis exists only where
+rotors are declared (ROTOR_HOOKS in declared_fields' without), so a definition without them keeps
+its structure entry, fields and programs (D148).
+
 Version 1's layout:
 
 docs/INNER_MODEL_V4_DESIGN.md §7.4 (g) 2 and (k); docs/COMPARTMENT_PH_TRANSFER_DESIGN.md §5–6
 (FR-4's pump). The kind's hooks are the core's seams (`cells.registry.kind_registry.Kind`); its laws
 are the kernels of processes/: per cycle a population hydrolyses one ATP to ADP + Pi at its
 patch's inside cell and moves n of its role from the patch's inside to its outside.
-- `atp_driven_transporter_mass_action_positive@1` (laws/pumps/atp_transporter.py): a neutral role;
-- `proton_atp_mass_action_positive@1` (laws/pumps/proton_pump.py): FR-4's proton pump, a charged
+- `cells.cycle.atp_driven_transporter_mass_action_positive@1` (laws/pumps/atp_transporter.py): a neutral role;
+- `cells.cycle.proton_atp_mass_action_positive@1` (laws/pumps/proton_pump.py): FR-4's proton pump, a charged
   role (valence +1) on held fuel, read through the stage's read (free h at buffered nodes).
 
 The declaration (model key `transporters`, absent unless declared), one entry per population:
 
-    {"id": "pump_0", "patch": "bounding_0", "law": "cells.proton_atp_mass_action_positive@1",
+    {"id": "pump_0", "patch": "bounding_0", "law": "cells.cycle.proton_atp_mass_action_positive@1",
      "capacity_fmol_s": 8.3027e-3, "stoichiometry": 2, "km_role_mM": 1e-4, "km_atp_mM": 0.1,
-     "role": "H", "fuel": {"kind": "maintained_held_rows@1", "node": "cell_0",
+     "role": "H", "fuel": {"kind": "cells.fuel_kind.maintained_held_rows@1", "node": "cell_0",
                            "rows": ["ATP", "ADP", "Pi"], "ph_ref": 7.2, "ph_band": 0.05}}
 
-- **law:** a namespaced law ID (a bare ID resolves to `cells.`); stored namespaced. The kind finds
-  its laws in the active law registry: the cycle laws it hosts (registry/laws.py; §8.3 of
-  docs/CORE_SEAMS_DESIGN.md), never a module tuple. Its two laws are declared here, on the law
-  template, until each moves to its own module (§8.2). Version 1's layout runs each of the two by
-  name (VERSION_1_LAWS), so it refuses any other cycle law it hosts, until the cycle kind's
-  general layout (§3.5).
+- **law:** a law ID (registry/ids.py). The kind finds its laws in the active law registry: the cycle
+  laws it hosts (registry/laws.py; §8.3 of docs/CORE_SEAMS_DESIGN.md), never a module tuple. Its two
+  laws are declared here, on the law template, until each moves to its own module (§8.2). Version
+  1's layout runs each of the two by name (VERSION_1_LAWS), so it refuses any other cycle law it
+  hosts, until the cycle kind's general layout (§3.5).
 - **capacity_fmol_s** k (fmol cycles/s: N x the per-member value for a lumped node), the
   **stoichiometry** n (an integer 1..4), the role's and ATP's half-saturations K and K_ATP (mM).
 - **role:** the moved species row: valence 0 under the neutral law, +1 under the proton law.
@@ -107,11 +172,11 @@ The declaration (model key `transporters`, absent unless declared), one entry pe
   at `node`, which version 1 fixes to the patch's inside cell. Δ_rG'° comes from the species
   registry's potentials only, μ°'(ADP) + μ°'(Pi) − μ°'(ATP) at its standard concentration c0;
   never from the declaration. `kind`:
-  - `maintained_held_rows@1`: the rows are read at every stage and never moved. The maintenance
+  - `cells.fuel_kind.maintained_held_rows@1`: the rows are read at every stage and never moved. The maintenance
     supplies the work −Δ_rG'_ATP per cycle, booked as the kind's work, and its material, +1 ATP,
     −1 ADP and −1 Pi per cycle, recorded in `transporter_fuel_supplied_fmol` (an observation:
     the held rows do not change, so no material ledger moves);
-  - `finite_fuel_rows@1`: the pump moves its fuel rows, and the kind books their standard term
+  - `cells.fuel_kind.finite_fuel_rows@1`: the pump moves its fuel rows, and the kind books their standard term
     Σ μ°' Δn as stored_pJ. Refused in this round: the stage energy-rate observation's
     standard-potential term waits for the landing (gap 2).
   `ph_ref` and `ph_band` are the fuel node's transformed-potential band (§5.2): required under the
@@ -141,7 +206,17 @@ What the hooks do:
   (a > 0) counts its e^a, at a face-free compartment's node as at the cell. Called without
   potentials it takes the static head, the forward regime's maximum (a <= 0 while the pump runs
   forward or stalls). **bound_rate:** B7's definition-time term, the slope bounded with the role's
-  saturation and e^a at 1, over each free node's capacitance.
+  saturation and e^a at 1, over the capacitance of the cell's held patches or of the loose patch
+  it sits on (surface_pump.explicit_rate_bound's rows).
+- **No material slope in version 1's layout** (its limit): the rows that its two laws move at both
+  ends have none, since a term there would change the programs of FR-4's, FR-5's and FR-50's judged
+  worlds. A proton row's relaxation is held by its charge slope where its node has a charge row and
+  n_eff >= n_C / z^2, with n_C = R T C 1e15 / F^2 in fmol (C the capacitance in the node's charge
+  row: the lumen's one patch, and for the cell its held patches') and n_eff = dn_total / d ln
+  c_free, the buffer's. In FR-4's declared world the charge rule is 67 times tighter than the
+  proton's material rate at the lumen and 15,000 times at the cytosol; without the buffer it would
+  be 527 and 13 times looser (n_eff / n_C at its start, with the plasma patch's C at the cytosol).
+  A neutral role's row has no bound there.
 - **held_rows** (gap 8): held fuel's rows at its node, which binding refuses any other writer of.
 - **ledger_terms:** the role's cumulative transfers (n x cycles at its two nodes), the heat and
   the held fuel's work, folded into @3's ledgers by role (rule (a)).
@@ -165,6 +240,7 @@ import numpy as np
 
 from cells.laws.cycles import forms
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
+from cells.laws.mechanics import overdamped_rotor as rotor
 from cells.laws.pumps import atp_transporter as neutral
 from cells.laws.pumps import proton_pump as proton
 from cells.modules import (
@@ -192,14 +268,14 @@ from cells.modules import (
 from cells.registry import species_registry
 from cells.registry.kind_registry import BUILTIN
 
-KIND_ID = "cells.transporter@1"
+KIND_ID = "cells.kind.transporter@1"
 MODEL_KEY = "transporters"
 NEUTRAL_LAW = qualified(neutral.LAW_ID)
 PROTON_LAW = qualified(proton.LAW_ID)
 # The laws version 1's layout runs, each by name through its own slots' mask (the static dispatch).
 VERSION_1_LAWS = (NEUTRAL_LAW, PROTON_LAW)
-HELD = "maintained_held_rows@1"
-FINITE = "finite_fuel_rows@1"
+HELD = "cells.fuel_kind.maintained_held_rows@1"
+FINITE = "cells.fuel_kind.finite_fuel_rows@1"
 FUEL_KINDS = (HELD, FINITE)
 # The kind's two laws, each declared in its own module (CORE_SEAMS §8.2; the model table's law
 # homes), where the law registry's loader registers them for the kind to find by interface and host.
@@ -249,7 +325,8 @@ READOUT_COLUMNS = (
     "transporter_chemical_drive_J_mol",
 )
 GAP_FINITE_FUEL = (
-    "finite fuel (finite_fuel_rows@1) is refused in this round: the stage energy-rate "
+    "finite fuel (cells.fuel_kind.finite_fuel_rows@1) is refused in this round: the stage "
+    "energy-rate "
     "observation's standard-potential term waits for the landing (gap 2)"
 )
 # FR-50's one-way records (the module docstring): a population asks with its optional key, and the
@@ -346,7 +423,10 @@ def _fuel(raw, where, law, patch, role, valence):
 
 def parse(entries, base):
     """The declaration (design statement 1, §1): today's tuple of Populations where every entry is
-    in version 1's form, else the population axis (PopulationAxis)."""
+    in version 1's form, else the population axis (PopulationAxis); the dict form, populations and
+    rotors, is the population axis with its rotor axis (RotorDeclaration; FR-61, FR-62)."""
+    if isinstance(entries, dict):
+        return _parse_rotor_declaration(entries, base)
     if isinstance(entries, list) and entries:
         if not all(map(_today_keys, entries)) or _diverts(entries):
             return _parse_population_axis(entries, base)
@@ -372,7 +452,7 @@ def _parse_version_1(entries, base):
             raise ConfigError(f"transporter ID {name!r} must be unique among the model's IDs")
         ids.add(name)
         where = f"transporter {name!r}"
-        law = qualified(raw["law"]) if isinstance(raw["law"], str) and raw["law"] else None
+        law = qualified(raw["law"], f"{where}: law")
         hosted = hosted_laws()
         if law not in hosted:
             raise ConfigError(f"{where}: law is one of {', '.join(hosted)}")
@@ -434,6 +514,11 @@ def _one_way(raw, where):
 
 
 def to_dict(declaration):
+    if isinstance(declaration, RotorDeclaration):
+        return {
+            POPULATIONS_KEY: [_population_dict(t) for t in declaration],
+            ROTORS_KEY: [_rotor_dict(r) for r in declaration.rotors],
+        }
     if isinstance(declaration, PopulationAxis):
         return [_population_dict(t) for t in declaration]
     out = []
@@ -469,7 +554,10 @@ def structure_entry(declaration):
         asks = any(t.proton_readout is not None for t in declaration)
         ends = any(_end_chemistry_rows(t).any() for t in declaration)
         current = any(t.current_readout for t in declaration)
-        entry = CycleAxis(tuple(sorted({t.law for t in declaration})), asks, ends, current)
+        laws = tuple(sorted({t.law for t in declaration}))
+        entry = CycleAxis(laws, asks, ends, current, any(map(_bounds_material, declaration)))
+        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62: only where rotors are.
+            entry = RotorEntry(entry, any(r.turned for r in declaration.rotors))
     else:
         entry = (
             tuple(sorted({t.law for t in declaration})),
@@ -570,10 +658,84 @@ def series_name(population_id):
 
 def parse_schedule(raw, base, declaration):
     """The population axis's availability schedules from `transporter_controls` (module
-    docstring), or None without the key: the kind declares no schedule, so the definition keeps
-    today's change records and every availability is 1 (the lead's ruling (A))."""
-    if SCHEDULE_KEY not in raw:
+    docstring), and the rotor axis's torque and lock schedules from `rotor_controls`; or None
+    without either key: the kind declares no schedule, so the definition keeps today's change
+    records, every availability is 1, every torque 0 and no rotor locked (the lead's ruling (A)).
+    A series exists only for a key the definition gives, so it writes back as declared."""
+    if SCHEDULE_KEY not in raw and ROTOR_SCHEDULE_KEY not in raw:
         return None
+    series = ()
+    if SCHEDULE_KEY in raw:
+        series += _availability_series(raw, declaration)
+    if ROTOR_SCHEDULE_KEY in raw:
+        series += _rotor_series(raw[ROTOR_SCHEDULE_KEY], declaration)
+    return Schedule(series)
+
+
+TORQUE_VALUE, LOCK_VALUE = "torque_pN_nm", "locked"
+
+
+def torque_series(rotor_id):
+    return f"{rotor_id}.torque"
+
+
+def lock_series(rotor_id):
+    return f"{rotor_id}.lock"
+
+
+def _lock_points(entries, name):
+    """A lock's ((time, value), ...): the integer-only parser (the integers 0 and 1, never a real
+    or a boolean), its times from 0 and strictly increasing, as every series'."""
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(f"{name} is a non-empty list of {{time, {LOCK_VALUE}}} entries")
+    points = []
+    for entry in entries:
+        require_fields(entry, {"time", LOCK_VALUE}, f"an entry of {name}")
+        held = entry[LOCK_VALUE]
+        if type(held) is not int or held not in (0, 1):
+            raise ConfigError(f"{name}: {LOCK_VALUE} is the integer 0 (free) or 1 (locked)")
+        points.append((finite_number(entry["time"], f"{name}: time"), float(held)))
+    return Schedule(((name, tuple(points)),)).series[0][1]  # The shared rule for times.
+
+
+def _rotor_series(entries, declaration):
+    """The rotor axis's series from `rotor_controls`: [{"rotor_id", "torque"?, "lock"?}], each
+    rotor at most once; a torque needs its rotor's external_source, a lock is 0 or 1."""
+    if not isinstance(declaration, RotorDeclaration):
+        raise ConfigError(f"{ROTOR_SCHEDULE_KEY} schedules a declaration's rotors; it declares none")
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(f"{ROTOR_SCHEDULE_KEY} is a non-empty list of rotor schedules")
+    rotors = {r.id: r for r in declaration.rotors}
+    out, seen = [], set()
+    for entry in entries:
+        optional = set(ROTOR_SCHEDULE_OPTIONAL) & set(entry) if isinstance(entry, dict) else set()
+        require_fields(entry, set(ROTOR_SCHEDULE_FIELDS) | optional, f"an entry of {ROTOR_SCHEDULE_KEY}")
+        name = entry["rotor_id"]
+        if name not in rotors:
+            raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: unknown rotor {name!r}")
+        if name in seen:
+            raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} is scheduled twice")
+        seen.add(name)
+        if not optional:
+            raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: rotor {name!r}'s entry schedules a torque, a lock or both")
+        if "torque" in entry:
+            if rotors[name].external_source is None:
+                raise ConfigError(
+                    f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} has a torque schedule but no "
+                    "external_source: a torque's supplier is named"
+                )
+            points = parse_series(
+                entry["torque"], f"{ROTOR_SCHEDULE_KEY} {name} torque", value=TORQUE_VALUE,
+                unit_interval=False,
+            )  # fmt: skip
+            out.append((torque_series(name), points))
+        if "lock" in entry:
+            out.append((lock_series(name), _lock_points(entry["lock"], f"{ROTOR_SCHEDULE_KEY} {name} lock")))
+    return tuple(out)
+
+
+def _availability_series(raw, declaration):
+    """The population axis's availability series from `transporter_controls`."""
     if not isinstance(declaration, PopulationAxis):
         raise ConfigError(
             f"{SCHEDULE_KEY} schedules the population axis's availabilities; version 1's layout "
@@ -596,22 +758,38 @@ def parse_schedule(raw, base, declaration):
         given[name] = parse_series(
             entry["schedule"], f"{SCHEDULE_KEY} {name}", value="availability"
         )
-    return Schedule(tuple((series_name(i), given.get(i, DEFAULT_SERIES)) for i in ids))
+    return tuple((series_name(i), given.get(i, DEFAULT_SERIES)) for i in ids)
 
 
 def schedule_to_dict(schedule, declaration):
-    """parse_schedule's inverse: every population's series under the key (a schedule exists only
-    where the definition gave the key)."""
+    """parse_schedule's inverse: every population's series under its key where the definition
+    gave that key (a series exists only then), and each scheduled rotor's torque and lock as
+    declared, the lock's values written back as integers."""
     series = dict(schedule.series)
-    return {
-        SCHEDULE_KEY: [
+    out = {}
+    if any(series_name(t.id) in series for t in declaration):
+        out[SCHEDULE_KEY] = [
             dict(
                 transporter_id=t.id,
                 schedule=series_to_dict(series[series_name(t.id)], value="availability"),
             )
             for t in declaration
         ]
-    }
+    rotors = getattr(declaration, "rotors", ())
+    entries = []
+    for r in rotors:
+        entry = {}
+        if torque_series(r.id) in series:
+            entry["torque"] = series_to_dict(series[torque_series(r.id)], value=TORQUE_VALUE)
+        if lock_series(r.id) in series:
+            entry["lock"] = [
+                {"time": time, LOCK_VALUE: int(held)} for time, held in series[lock_series(r.id)]
+            ]
+        if entry:
+            entries.append(dict(rotor_id=r.id, **entry))
+    if entries:
+        out[ROTOR_SCHEDULE_KEY] = entries
+    return out
 
 
 def control_values(spec, declaration, times):
@@ -620,10 +798,23 @@ def control_values(spec, declaration, times):
     population's patch, constant over the run."""
     if isinstance(declaration, PopulationAxis):
         schedule = declared_schedule(spec, KIND_ID)
-        if schedule is None:
-            return dict(cycle_availability=np.ones((len(times), len(declaration))))
-        columns = [schedule.values(series_name(t.id), times) for t in declaration]
-        return dict(cycle_availability=np.stack(columns, axis=-1))
+        names = set() if schedule is None else set(schedule.names)
+        T = len(times)
+
+        def column(name, default):
+            if name in names:
+                return np.asarray(schedule.values(name, times), dtype=float)
+            return np.full(T, default)
+
+        populations = [column(series_name(t.id), 1.0) for t in declaration]
+        out = dict(
+            cycle_availability=np.stack(populations, axis=-1) if populations else np.ones((T, 0))
+        )
+        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62.
+            rotors = declaration.rotors
+            out["rotor_torque_pN_nm"] = np.stack([column(torque_series(r.id), 0.0) for r in rotors], axis=-1)
+            out["rotor_lock"] = np.stack([column(lock_series(r.id), 0.0) for r in rotors], axis=-1)
+        return out
     patches = [p.id for p in spec.model.membranes]
     present = np.zeros(spec.execution.membrane_capacity)
     for t in declaration:
@@ -689,11 +880,11 @@ def held_rows(declaration):
 
 
 def bound_rate(spec, declaration):
-    """B7's definition-time term (1/s, gap 5): at each free node a charged population charges, the
-    populations' slopes over the node's capacitance, the largest. A pump's slope is bounded by
-    k S_ATP n² e F/(RT): the role's saturation and e^a at most 1 (forward or stalled), S_ATP at
-    the held fuel's declared amount. A node's capacitance sums its patches'. Held baths and nodes
-    that faces join are not free nodes (as in B7's own term)."""
+    """B7's definition-time term (1/s, gap 5) by the charge rule's rows (_charge_bound): the
+    charged populations' slopes on a cell's held patches over those patches' capacitance, and on a
+    loose patch over its own; the largest. A pump's slope is bounded by k S_ATP n² e F/(RT): the
+    role's saturation and e^a at most 1 (forward or stalled), S_ATP at the held fuel's declared
+    amount."""
     if isinstance(declaration, PopulationAxis):
         return _population_bound_rate(spec, declaration)
     m = spec.model
@@ -702,21 +893,33 @@ def bound_rate(spec, declaration):
         return 0.0
     ids = list(m.species_ids)
     nodes = {node.id: node for node in (*m.cells, *m.extracellular)}
-    held_bath = {o.id for o in m.extracellular if o.reservoir}
-    faced = {f.sender for f in m.faces} | {f.receiver for f in m.faces}
-    capacitance, conductance = {}, {}
-    for patch in m.membranes:
-        for node in (patch.inside, patch.outside):
-            capacitance[node] = capacitance.get(node, 0.0) + patch.capacitance_F
+    slopes = []
     for t in charged:
         fuel = nodes[t.fuel_node]
         atp = fuel.initial_amount_fmol[ids.index(t.fuel_rows[0])] / fuel.volume_pL
         cycles = t.capacity_fmol_s * atp / (atp + t.km_atp_mM)
         slope = t.stoichiometry**2 * F / (R * m.temperature_K) * CHARGE_PER_FMOL * cycles
-        for node in (t.inside, t.outside):
-            if node not in held_bath and node not in faced:
-                conductance[node] = conductance.get(node, 0.0) + slope
-    return max((g / capacitance[node] for node, g in conductance.items()), default=0.0)
+        slopes.append((t.patch, slope))
+    return _charge_bound(m, slopes)
+
+
+def _charge_bound(m, slopes):
+    """The charge rule's largest row (1/s; surface_pump.explicit_rate_bound) from `slopes`,
+    ((patch ID, S), ...) per population: a cell's held patches' slopes over the capacitance of all
+    its held patches, and a loose patch's, one that faces a floating node, over its own. No other
+    outside node has a row: a held bath, the gauge and a node that a face names are held."""
+    from cells.modules import floating_nodes
+
+    floating = floating_nodes(m)
+    row_of, capacitance, conductance = {}, {}, {}
+    for patch in m.membranes:
+        row = ("patch", patch.id) if patch.outside in floating else ("cell", patch.inside)
+        row_of[patch.id] = row
+        capacitance[row] = capacitance.get(row, 0.0) + patch.capacitance_F
+    for patch_id, slope in slopes:
+        row = row_of[patch_id]
+        conductance[row] = conductance.get(row, 0.0) + slope
+    return max((g / capacitance[row] for row, g in conductance.items()), default=0.0)
 
 
 # ---------------------------------------------------------------------------- the stage
@@ -981,7 +1184,7 @@ ENDS = ("a", "b")  # A host's ends: a patch's cell (a) and its outside node (b).
 FORM_CODES = MappingProxyType({"factored": 0, "diagram": 1, "net_flow": 2, "monomial": 3})
 # Seam D's non-negative heat booking (CORE_SEAMS §6.1), which the kind admits beyond the tableau
 # (K2): the core books a picked kind's heat fields as dt (q_start + q_end) / 2.
-TRAPEZOID_BOOKING = "trapezoid_nonnegative@1"
+TRAPEZOID_BOOKING = "cells.heat.trapezoid_nonnegative@1"
 MAX_ABS_AFFINITY_OVER_RT = 80.0  # Per mode, as version 1's laws (§3.2).
 # Version 1's keys read on the population axis (statement 1, §1): the role's name in each law's form.
 VERSION_1_ROLE = MappingProxyType({PROTON_LAW: "proton", NEUTRAL_LAW: "role"})
@@ -1083,6 +1286,9 @@ PROTON_READOUT_FIELDS = (
 # other (chemistry at that end), only where a population declares such a mode (declared_fields):
 # the material term bounds them though charged.
 END_CHEMISTRY_FIELDS = ("cycle_row_end_chemistry",)  # [K, P]
+# A law's own material bound (module docstring): the populations whose law declares a material term,
+# only where one does (declared_fields), so every other world keeps its fields and programs.
+MATERIAL_FIELDS = ("cycle_material",)  # [P]
 # FR-34's current readout (D251, D252): a population asks with its optional key current_readout
 # (true), and the field and column exist only where one does, as K4's (declared_fields).
 CURRENT_READOUT_KEY = "current_readout"
@@ -1108,18 +1314,57 @@ PROTON_READOUT_COLUMNS = (
 POPULATION_HOOKS = ("material_term", "view_sets", "standard_free_energies")
 INV_LN10 = 1.0 / math.log(10.0)
 LN_PH_STANDARD = math.log(1000.0)  # pH = -log10(c / 1000 mM)
+# The rotor axis (FR-61, FR-62; the module docstring's section): the model key's dict form, its rotors'
+# fields and keys, their state, layout, controls and readouts, and the hooks only a declaration with
+# rotors has (absent elsewhere, so every rotorless definition keeps its fields and programs).
+POPULATIONS_KEY, ROTORS_KEY = "populations", "rotors"
+ROTOR_FIELDS = ("id", "host", "count", "drag")
+ROTOR_OPTIONAL = ("turned_by", "external_source")
+DRAG_FIELDS = ("value", "per")
+ROTOR_AXIS = "cycle_rotor"
+ROTOR_STATE_AXES = (
+    ("rotor_angle_rad", (ROTOR_AXIS,)),  # θ, each rotor's unwrapped angle.
+    ("rotor_dissipated_energy_pJ", (ROTOR_AXIS,)),  # The entity's drag heat.
+    ("rotor_external_work_pJ", (ROTOR_AXIS,)),  # The external agent's work on it, signed.
+    ("rotor_population_energy_pJ", (ROTOR_AXIS,)),  # The turning population's work on it.
+    ("rotor_energy_scale_pJ", (ROTOR_AXIS,)),  # rotor_energy's running scale (book).
+    ("rotor_angle_scale_rad", (ROTOR_AXIS,)),  # rotor_turns' running scale (book).
+)
+ROTOR_LAYOUT_FIELDS = (
+    "rotor_host",  # [W]: its patch's slot
+    "rotor_present",  # [W]: Q2's presence, anded with its patch's activity
+    "rotor_count",  # [W]: N_r
+    "rotor_gamma",  # [W]: the drag (pN·nm·s/rad)
+    "rotor_turned",  # [W]
+    "rotor_population",  # [W]: the turning population's index (0 for a free rotor)
+    "cycle_turns",  # [P]: the population turns a rotor
+    "cycle_rotor_index",  # [P]: the rotor it turns (0 where none)
+    "cycle_turning_mode",  # [P]: its turning mode's index
+    "cycle_step_angle",  # [P]: Θ, its rotor's angle per cycle (rad)
+    "cycle_load_share",  # [P]: λ
+    "cycle_voltage_share",  # [P]: ζ
+    "cycle_rotor_scale",  # [P]: N_PER_FMOL / N_r of its rotor
+)
+ROTOR_CONTROL_FIELDS = ("rotor_torque_pN_nm", "rotor_lock")  # [W]
+ROTOR_READOUT_COLUMNS = ("rotor_speed_rad_s", "rotor_population_torque_pN_nm")  # [W]
+ROTOR_LEDGERS = (("rotor_energy", "rotor_energy_error_pJ"), ("rotor_turns", "rotor_turns_error_rad"))
+ROTOR_HOOKS = ("control_domain", "book", "ledgers", "ledger_bounds")
+ROTOR_SCHEDULE_KEY = "rotor_controls"
+ROTOR_SCHEDULE_FIELDS = ("rotor_id",)
+ROTOR_SCHEDULE_OPTIONAL = ("torque", "lock")
 
 
 class CycleAxis(NamedTuple):
     """The population axis's structure entry: its declared laws, sorted (value-free), whether a
     population asks for the proton readouts (K4), whether a mode changes a charged species at one
-    end without changing it at the other (K3b), and whether a population asks for its current
-    (FR-34)."""
+    end without changing it at the other (K3b), whether a population asks for its current (FR-34),
+    and whether a declared law has a material term."""
 
     laws: tuple
     proton_readout: bool = False
     end_chemistry: bool = False
     current_readout: bool = False
+    material: bool = False
 
 
 class OneWayEntry(NamedTuple):
@@ -1154,6 +1399,65 @@ class PopulationAxis(tuple):
     """The population axis's declaration: CyclePopulations in declared order."""
 
     __slots__ = ()
+
+
+class Rotor(NamedTuple):
+    """One entity of the rotor axis (FR-61, FR-62): its declared count of identical rotors, its
+    drag as declared (value and per) and as used (gamma, pN·nm·s/rad, converted once at parse),
+    and who supplies its torque: the population that turns it, an outside agent, or both."""
+
+    id: str
+    host: str
+    count: int
+    drag_value: float
+    drag_per: str
+    gamma: float
+    turned_by: str | None = None
+    external_source: str | None = None
+
+    @property
+    def turned(self):
+        return self.turned_by is not None
+
+
+class RotorDeclaration(PopulationAxis):
+    """The population axis with its rotors (the dict form of the model key): iterating gives the
+    populations, as every population-axis hook reads them, and `rotors` the rotor axis. Equality and
+    hashing include the rotors, so two declarations that differ only in a rotor are never equal."""
+
+    def __new__(cls, populations, rotors):
+        out = super().__new__(cls, populations)
+        out.rotors = tuple(rotors)
+        return out
+
+    def __eq__(self, other):
+        return (
+            isinstance(other, RotorDeclaration)
+            and tuple.__eq__(self, other)
+            and self.rotors == other.rotors
+        )
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash((tuple(self), self.rotors))
+
+    def __reduce__(self):
+        return (RotorDeclaration, (tuple(self), self.rotors))
+
+    def __repr__(self):
+        return f"RotorDeclaration({tuple(self)!r}, {self.rotors!r})"
+
+
+class RotorEntry(NamedTuple):
+    """The structure entry of a declaration with rotors: the population axis's entry inside it,
+    and whether any rotor is turned (the loop's static switch). The marker keeps it distinct from
+    every entry of today's, so a rotorless declaration keeps its entry, fields and programs."""
+
+    entry: object  # A CycleAxis.
+    turned: bool
+    marker: str = ROTORS_KEY
 
 
 def _today_keys(raw):
@@ -1228,7 +1532,7 @@ def _parse_general(raw, base, patches, valence, taken):
     if not isinstance(name, str) or not name or name in taken:
         raise ConfigError(f"transporter ID {name!r} must be unique among the model's IDs")
     where = f"transporter {name!r}"
-    law = qualified(raw["law"]) if isinstance(raw["law"], str) and raw["law"] else None
+    law = qualified(raw["law"], f"{where}: law")
     hosted = hosted_laws()
     if law not in hosted:
         raise ConfigError(f"{where}: law is one of {', '.join(hosted)}")
@@ -1272,7 +1576,7 @@ def _parse_general(raw, base, patches, valence, taken):
         raise ConfigError(f"{where}: held_rows lists distinct rows of the law, each [role, N or P]")
     held = tuple(tuple(r) for r in held)
     proton = raw.get(PROTON_READOUT_KEY)
-    readout = optional - {ONE_WAY_KEY}  # Today's two keys, read as before (FR-50's aside).
+    readout = PROTON_READOUT_KEY in optional  # The current's readout needs no proton row.
     if readout and not (isinstance(proton, str) and valence.get(proton) == 1):
         raise ConfigError(
             f"{where}: {PROTON_READOUT_KEY} names the model's free-proton species row (valence "
@@ -1306,8 +1610,8 @@ def _parse_general(raw, base, patches, valence, taken):
 
 
 def _check_population(t, form, law, valence, where):
-    """A population's rows and modes against the pass's rules (statement 1, §2; Q3, Q4), and FR-50's
-    refusal of one-way records on a net-flow form."""
+    """A population's rows and modes against the pass's rules (statement 1, §2; Q3, Q4), FR-50's
+    refusal of one-way records on a net-flow form, and an electroneutral law's own statement."""
     if t.one_way and form.kinetics == "net_flow":
         raise ConfigError(
             f"{where}: {ONE_WAY_KEY} records are refused on {t.law}, whose modes run the net-flow "
@@ -1337,16 +1641,37 @@ def _check_population(t, form, law, valence, where):
         charge = sum(int(valence[roles[r]]) * int(n) for (r, _), n in zip(form.rows, row_counts))
         if charge != 0:
             raise ConfigError(f"{where}: mode {mode} moves charge {charge:+d}: every mode conserves charge")
+        rows = zip(form.rows, row_counts, strict=True)
+        at_p = [(roles[r], int(n)) for (r, end), n in rows if end == "P" and n]
+        moved = sum(int(valence[species]) * n for species, n in at_p)
+        if law.electroneutral and moved != 0:  # Its rate has no voltage term to follow.
+            bound = " and ".join(f"{abs(n)} {species}" for species, n in at_p)
+            raise ConfigError(
+                f"{where}: {t.law} is electroneutral; {bound} move charge {moved:+d} from N to P "
+                f"per cycle (mode {mode})"
+            )
 
 
 def _parse_population_axis(entries, base):
     """The population axis's declaration (statement 1, §1): entries in the general form, and
     entries in today's keys read through the map, each checked by today's code for its own keys."""
+    return PopulationAxis(_populations(entries, base, todays_keys=True))
+
+
+def _populations(entries, base, *, todays_keys):
+    """The populations of the population axis, in declared order, each checked; entries in today's
+    keys are read through the map only where todays_keys (the dict form takes none)."""
     m = base.model
     patches = {p.id: p for p in m.membranes}
     valence = dict(zip(m.species_ids, m.valence, strict=True))
     taken, ids, out = _taken_ids(m), set(), []
     for raw in entries:
+        if _today_keys(raw) and not todays_keys:
+            raise ConfigError(
+                f"a declaration with {ROTORS_KEY} takes its {POPULATIONS_KEY} in the general form "
+                "(keys id, host, law, orientation, capacity_fmol_s, roles, parameters, held_rows): "
+                "an entry in version 1's keys turns no rotor"
+            )
         if _today_keys(raw):
             (version_1,) = _parse_version_1([raw], base)
             population = _mapped(version_1)
@@ -1371,7 +1696,96 @@ def _parse_population_axis(entries, base):
                     f"transporter {t.id!r} holds {row[0]} at {row[1]}, which another population "
                     "moves: a held row is moved by nothing (one writer)"
                 )
-    return PopulationAxis(out)
+    return tuple(out)
+
+
+def _parse_rotor_declaration(raw, base):
+    """The dict form (FR-61, FR-62): {"populations": [...], "rotors": [...]}, the population axis
+    and its rotors (the module docstring's rotor axis), each refusal naming its reason."""
+    require_fields(raw, {POPULATIONS_KEY, ROTORS_KEY}, f"the {MODEL_KEY} declaration with rotors")
+    entries, rotors_raw = raw[POPULATIONS_KEY], raw[ROTORS_KEY]
+    if not isinstance(entries, list):
+        raise ConfigError(f"{MODEL_KEY}.{POPULATIONS_KEY} is a list (empty for free rotors alone)")
+    if not isinstance(rotors_raw, list) or not rotors_raw:
+        raise ConfigError(f"{MODEL_KEY}.{ROTORS_KEY} is a non-empty list of rotors")
+    populations = _populations(entries, base, todays_keys=False)
+    m = base.model
+    patches = {p.id for p in m.membranes}
+    taken = _taken_ids(m) | {t.id for t in populations}
+    by_id = {t.id: t for t in populations}
+    rotors, ids, turned = [], set(), {}
+    for item in rotors_raw:
+        optional = set(ROTOR_OPTIONAL) & set(item) if isinstance(item, dict) else set()
+        require_fields(item, set(ROTOR_FIELDS) | optional, "a rotor")
+        name = item["id"]
+        if not isinstance(name, str) or not name or name in taken or name in ids:
+            raise ConfigError(f"rotor ID {name!r} must be unique among the model's IDs")
+        ids.add(name)
+        where = f"rotor {name!r}"
+        host = item["host"]
+        if host not in patches:
+            raise ConfigError(f"{where}: unknown host {host!r}: a rotor sits on a membrane patch")
+        count = bounded_integer(item["count"], f"{where}: count", minimum=1, maximum=2**53)
+        drag = require_fields(item["drag"], set(DRAG_FIELDS), f"{where}: drag")
+        if drag["per"] not in rotor.DRAG_CONVENTIONS:
+            raise ConfigError(
+                f"{where}: drag.per is {' or '.join(map(repr, rotor.DRAG_CONVENTIONS))} (the drag's "
+                "convention: torque per rad/s, or per revolution per second)"
+            )
+        value = finite_number(drag["value"], f"{where}: drag.value")
+        source, by = item.get("external_source"), item.get("turned_by")
+        if source is not None and not (isinstance(source, str) and source):
+            raise ConfigError(f"{where}: external_source names the agent that applies its torque")
+        if by is not None and not (isinstance(by, str) and by):
+            raise ConfigError(f"{where}: turned_by names the population that turns it")
+        if source is None and by is None:
+            raise ConfigError(
+                f"{where}: names its torque's supplier: turned_by (a population), "
+                "external_source (an agent), or both"
+            )
+        if by is None and value == 0.0:
+            raise ConfigError(f"{where}: a free rotor's drag is positive (its speed is τ/γ)")
+        if by is not None:
+            t = by_id.get(by)
+            if t is None:
+                raise ConfigError(f"{where}: turned_by names a population of {POPULATIONS_KEY}")
+            if by in turned:
+                raise ConfigError(
+                    f"{where}: population {by!r} already turns rotor {turned[by]!r}; a population "
+                    "turns one rotor and a rotor is turned by one population in version 1"
+                )
+            if t.host != host:
+                raise ConfigError(f"{where}: its host {host!r} is not its population's {t.host!r}")
+            if cycle_form(t.law).rotation is None:
+                raise ConfigError(
+                    f"{where}: population {by!r} runs {t.law}, whose form declares no rotation"
+                )
+            if not t.one_way:
+                raise ConfigError(
+                    f"{where}: population {by!r} keeps its one-way records ({ONE_WAY_KEY}: true), "
+                    "whose turnover bounds the solve's share of the rotor's two ledgers"
+                )
+            turned[by] = name
+        rotors.append(
+            Rotor(name, host, count, value, drag["per"], rotor.drag_per_rad(value, drag["per"]), by,
+                  source)  # fmt: skip
+        )
+    for t in populations:
+        if cycle_form(t.law).rotation is not None and t.id not in turned:
+            raise ConfigError(
+                f"transporter {t.id!r}: {t.law}'s form declares a rotation, so the population turns "
+                "exactly one rotor (turned_by)"
+            )
+    return RotorDeclaration(populations, rotors)
+
+
+def _rotor_dict(r):
+    out = dict(id=r.id, host=r.host, count=r.count, drag=dict(value=r.drag_value, per=r.drag_per))
+    if r.turned_by is not None:
+        out["turned_by"] = r.turned_by
+    if r.external_source is not None:
+        out["external_source"] = r.external_source
+    return out
 
 
 def _end_node(t, end):
@@ -1422,13 +1836,21 @@ def declared_fields(entry):
     OneWayEntry its entry's, with the layout's one-way records, their mask and hooks (FR-50)."""
     if isinstance(entry, OneWayEntry):
         fields = declared_fields(entry.entry)
-        axis = isinstance(entry.entry, CycleAxis)
+        axis = isinstance(entry.entry, (CycleAxis, RotorEntry))
         return fields._replace(
             state_axes=fields.state_axes
             + (GENERAL_ONE_WAY_STATE_AXES if axis else V1_ONE_WAY_STATE_AXES),
             layout_fields=fields.layout_fields
             + (GENERAL_ONE_WAY_FIELDS if axis else V1_ONE_WAY_FIELDS),
             one_way_records=(GENERAL_ONE_WAY_RECORD if axis else V1_ONE_WAY_RECORD,),
+        )
+    if isinstance(entry, RotorEntry):  # FR-61, FR-62: the rotor axis and its hooks.
+        fields = declared_fields(entry.entry)
+        return KindFields(
+            fields.state_axes + ROTOR_STATE_AXES,
+            fields.layout_fields + ROTOR_LAYOUT_FIELDS,
+            fields.control_fields + ROTOR_CONTROL_FIELDS,
+            fields.readout_columns + ROTOR_READOUT_COLUMNS,
         )
     if isinstance(entry, CycleAxis):
         layout = GENERAL_LAYOUT_FIELDS + (MONOMIAL_FIELDS if _declares_monomial(entry) else ())
@@ -1439,8 +1861,12 @@ def declared_fields(entry):
             layout = layout + END_CHEMISTRY_FIELDS
         if entry.current_readout:  # FR-34: only where a population asks.
             layout, columns = layout + CURRENT_READOUT_FIELDS, columns + CURRENT_READOUT_COLUMNS
-        return KindFields(GENERAL_STATE_AXES, layout, GENERAL_CONTROL_FIELDS, columns)
-    return KindFields(STATE_AXES, LAYOUT_FIELDS, CONTROL_FIELDS, READOUT_COLUMNS, POPULATION_HOOKS)
+        if entry.material:  # Only where a declared law has a material term.
+            layout = layout + MATERIAL_FIELDS
+        return KindFields(GENERAL_STATE_AXES, layout, GENERAL_CONTROL_FIELDS, columns, ROTOR_HOOKS)
+    return KindFields(
+        STATE_AXES, LAYOUT_FIELDS, CONTROL_FIELDS, READOUT_COLUMNS, POPULATION_HOOKS + ROTOR_HOOKS
+    )
 
 
 def _end_chemistry_rows(t):
@@ -1459,6 +1885,11 @@ def _end_chemistry_rows(t):
             if n and ends[role] == {end} and role in charged and (role, end) not in t.held_rows:
                 out[k] = True
     return out
+
+
+def _bounds_material(t):
+    """Whether population t's law declares a material term (module docstring)."""
+    return getattr(hosted_laws().get(t.law), "material_term", None) is not None
 
 
 def _declares_monomial(entry):
@@ -1510,8 +1941,8 @@ def _population_initial(spec, declaration):
         for law, t in zip(laws, declaration, strict=True)
     ]
     P = len(declaration)
-    K = max(len(f.rows) for f in all_forms)
-    M = max(len(f.modes) for f in all_forms)
+    K = max((len(f.rows) for f in all_forms), default=1)  # A free rotor's axis has no population.
+    M = max((len(f.modes) for f in all_forms), default=1)
     v = dict(
         cycle_host=np.zeros(P, dtype=np.int64),
         cycle_present=np.ones(P, dtype=bool),
@@ -1599,6 +2030,8 @@ def _population_initial(spec, declaration):
         v["cycle_pmf_present"] = np.array([t.proton_readout is not None for t in declaration])
     if any(t.current_readout for t in declaration):  # Its test (FR-34).
         v["cycle_current_present"] = np.array([t.current_readout for t in declaration])
+    if any(map(_bounds_material, declaration)):  # structure_entry's test.
+        v["cycle_material"] = np.array([_bounds_material(t) for t in declaration])
     state = dict(
         cycle_count=np.zeros((M, P)),
         cycle_dissipated_energy_pJ=np.zeros(P),
@@ -1608,6 +2041,51 @@ def _population_initial(spec, declaration):
     if any(t.one_way for t in declaration):  # Its test (FR-50).
         v["cycle_one_way"] = np.array([t.one_way for t in declaration])
         state |= {name: np.zeros((M, P)) for name, _ in GENERAL_ONE_WAY_STATE_AXES}
+    if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62: the rotor axis.
+        rotor_state, rotor_layout = _rotor_initial(spec, declaration)
+        state |= rotor_state
+        v |= rotor_layout
+    return state, v
+
+
+def _rotor_initial(spec, declaration):
+    """The rotor axis's state (zeros) and layout (ROTOR_LAYOUT_FIELDS): each rotor's patch, count,
+    drag and turning population, and each population's rotor, turning mode, step angle, shares and
+    per-rotor scale (zero where it turns none)."""
+    m = spec.model
+    patches = [p.id for p in m.membranes]
+    rotors, P = declaration.rotors, len(declaration)
+    W = len(rotors)
+    index = {t.id: j for j, t in enumerate(declaration)}
+    v = dict(
+        rotor_host=np.array([patches.index(r.host) for r in rotors], dtype=np.int64),
+        rotor_present=np.ones(W, dtype=bool),
+        rotor_count=np.array([float(r.count) for r in rotors]),
+        rotor_gamma=np.array([r.gamma for r in rotors]),
+        rotor_turned=np.array([r.turned for r in rotors], dtype=bool),
+        rotor_population=np.array([index.get(r.turned_by, 0) for r in rotors], dtype=np.int64),
+        cycle_turns=np.zeros(P, dtype=bool),
+        cycle_rotor_index=np.zeros(P, dtype=np.int64),
+        cycle_turning_mode=np.zeros(P, dtype=np.int64),
+        cycle_step_angle=np.zeros(P),
+        cycle_load_share=np.zeros(P),
+        cycle_voltage_share=np.zeros(P),
+        cycle_rotor_scale=np.zeros(P),
+    )
+    for w, r in enumerate(rotors):
+        if not r.turned:
+            continue
+        j = index[r.turned_by]
+        t = declaration[j]
+        turn = forms.rotation_values(cycle_form(t.law), dict(t.parameters))
+        v["cycle_turns"][j] = True
+        v["cycle_rotor_index"][j] = w
+        v["cycle_turning_mode"][j] = turn.mode
+        v["cycle_step_angle"][j] = rotor.step_angle(turn.steps, turn.steps_per_turn)
+        v["cycle_load_share"][j] = turn.load_share
+        v["cycle_voltage_share"][j] = turn.voltage_share
+        v["cycle_rotor_scale"][j] = rotor.N_PER_FMOL / float(r.count)
+    state = {name: np.zeros(W) for name, _ in ROTOR_STATE_AXES}
     return state, v
 
 
@@ -1914,6 +2392,32 @@ class Evaluation(NamedTuple):
     # K3b: a monomial form's slopes over its free slots [M, R, P] and each slot's node [R, P], for
     # the closure's derivative through slots that are no row; None without a monomial form.
     mono_slots: object = None
+    # FR-61, FR-62: the turning modes at the stage (a Turning), or None without rotors.
+    turning: object = None
+
+
+class Turning(NamedTuple):
+    """The turning modes at one stage (FR-61, FR-62; the module docstring's rotor axis), each [P]
+    but `mask` [M, P] (each population's turning mode) and `d_j_d_ln_c` [K, P]: whether it runs
+    (it turns a rotor, is enabled and present, and its rotor is not locked); its flux at the solved
+    load, J = J+ − J− (fmol/s), and J+ and J−; its load w (k_BT per cycle); its affinity x and the
+    loaded X = x + w; the solved rate of one rotor j (cycles/s); the loop's f′; its slopes at the
+    loaded state, each over f′; w's parts (|w₀| + r |j|); and the stage's validity of each."""
+
+    mask: object
+    running: object
+    j: object
+    j_plus: object
+    j_minus: object
+    w: object
+    x: object
+    loaded: object
+    solved: object
+    f_prime: object
+    d_j_d_psi: object
+    d_j_d_ln_c: object
+    load_parts: object
+    valid: object
 
 
 def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
@@ -1980,6 +2484,9 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
         d_log_s_psi = xp.where(is_diagram, diagram.d_log_s_d_psi, d_log_s_psi)
     slots_ok = True
     mono_slots = None
+    rotating = ROTOR_LAYOUT_FIELDS[0] in type(p)._fields  # Static (FR-61, FR-62): rotors declared.
+    # [M, P]: each mode's ln S as a sum of parts (B10), for rotors; no array without them (D148).
+    rate_parts = xp.zeros(x.shape) if rotating else None
     if _mono(p):  # Static: a monomial form is declared (K6).
         slot_node = xp.where(p.cycle_mono_slot_at_n, n_node[None, :], p_node[None, :])
         c_slot = conc[p.cycle_mono_slot_species, slot_node]  # [R, P], free (the stage's read)
@@ -2000,6 +2507,13 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
         d_log_s_psi = xp.where(is_mono, mono.d_psi - q * mono.d_x, d_log_s_psi)  # dx/dpsi = -q
         slots_ok = xp.all(xp.where(live, slot_positive, True), axis=0)
         mono_slots = (mono.d_ln_a, slot_node)
+        if rotating:  # Static: the parts of a monomial ln S (a turning mode's: no factors).
+            magnitude = xp.where(live, xp.abs(ln_c_slot) + xp.abs(p.cycle_mono_ln_standard)[None, :], 0.0)
+            rate_parts = (
+                xp.abs(p.cycle_mono_log_k)
+                + entity_sum(xp.abs(p.cycle_mono_orders) * magnitude[None], axis=1, xp=xp)
+                + xp.abs(p.cycle_mono_zeta) * _psi_parts(potentials, voltage_ab, n_node, p_node, p, xp=xp)[None, :]
+            )
     on = modes & enabled[None, :]
     log_plus = log_ka[None, :] + log_s
     j_fd = xp.where(on, forms.sign_exact_flux(log_plus, x, xp=xp), 0.0)
@@ -2046,6 +2560,28 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
         terms_count = xp.where(flow, counted, terms_count)
         j_plus = xp.where(flow, xp.nan, j_plus)
         j_minus = xp.where(flow, xp.nan, j_minus)
+    turning, loaded = None, x
+    if rotating:  # Static (FR-61, FR-62): each turning mode at its loaded and solved state.
+        psi_parts = _psi_parts(potentials, voltage_ab, n_node, p_node, p, xp=xp)
+        x_parts = (
+            xp.abs(p.cycle_standard_RT)
+            + entity_sum(xp.abs(nu) * xp.abs(ln_c[None]), axis=1, xp=xp)
+            + xp.abs(q) * psi_parts[None, :]
+        )
+        ka_parts = xp.where(enabled, xp.abs(xp.log(xp.where(enabled, k, 1.0))) + xp.abs(xp.log(xp.where(enabled, a, 1.0))), 0.0)
+        turning = _turning(
+            p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_s_psi, nu, on, ka_parts,
+            rate_parts, x_parts, xp=xp,
+        )  # fmt: skip
+        mask = turning.mask
+        j_plus = xp.where(mask, turning.j_plus[None, :], j_plus)
+        j_minus = xp.where(mask, turning.j_minus[None, :], j_minus)
+        j = xp.where(mask, turning.j[None, :], j)
+        scale = xp.where(mask, (turning.j_plus + turning.j_minus)[None, :], scale)
+        d_j_d_psi = xp.where(mask, turning.d_j_d_psi[None, :], d_j_d_psi)
+        d_j_d_ln_c = xp.where(mask[:, None, :], turning.d_j_d_ln_c[None], d_j_d_ln_c)
+        x_terms = xp.where(mask, x_terms + turning.load_parts[None, :], x_terms)
+        loaded = xp.where(mask, turning.loaded[None, :], x)
     # The domain at the stage: positive finite reads, |x| <= 80, the declared pH bands, finite
     # kinetics; only where the population's host is active (an inactive host moves nothing).
     rows_ok = xp.all(xp.where(present, positive, True), axis=0)
@@ -2064,14 +2600,18 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
     ok = rows_ok & x_ok & finite & bands_ok
     if _mono(p):  # Static: a world without the monomial form keeps today's program.
         ok = ok & slots_ok
+    if rotating:  # Static: each turning mode's loop and its arguments' bound.
+        ok = ok & turning.valid
     valid = xp.where(active, ok, True)
-    # The guard (statement 1, §5.2; amendment 2): G = sum_m J x <= A.
+    # The guard (statement 1, §5.2; amendment 2): G = sum_m J x <= A, at the loaded X (FR-62).
     guard = entity_sum(j * x, axis=0, xp=xp)
+    if rotating:  # Static: sum_m J X = sum_m J x + J w over each turning mode.
+        guard = guard + turning.j * turning.w
     rows_count = entity_sum(present, axis=0, xp=xp)[None, :]
     mode_count = entity_sum(modes, axis=0, xp=xp)[None, :]
     coefficient = (rows_count + 10.0) * x_terms + (
         terms_count + mode_count + 12.0 + (rows_count + 11.0) * y_terms
-    ) * xp.abs(x)
+    ) * xp.abs(loaded)
     allowance = forms.UNIT_ROUNDOFF * entity_sum(
         xp.where(on, scale * coefficient, 0.0), axis=0, xp=xp
     )
@@ -2079,7 +2619,118 @@ def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
     return Evaluation(
         ln_c, c, row_node, psi, x, x_terms, held_x, log_s, j_plus, j_minus, j, scale, y_terms,
         d_j_d_psi, d_j_d_ln_c, diagram, active, enabled, valid, guard, allowance, mono_slots,
+        turning,
     )  # fmt: skip
+
+
+def _psi_parts(potentials, voltage_ab, n_node, p_node, p, *, xp):
+    """[P] the parts of ψ as an argument sums them (B15): (F/RT)(|φ_N| + |φ_P|), since ψ is formed
+    as a difference of two potentials; a clamped voltage's (F/RT)|V| (FR-34); 0 without potentials."""
+    if voltage_ab is not None:
+        return (F / (R * p.temperature)) * xp.abs(xp.broadcast_to(voltage_ab, p.cycle_host.shape))
+    if potentials is None:
+        return xp.zeros(p.cycle_host.shape)
+    return rotor.psi_parts(potentials[n_node], potentials[p_node], p.temperature, xp=xp)
+
+
+def _take(values, mode, *, xp):
+    """values [M, ...rest, P] at each population's mode [P]: [...rest, P] (an index, no sum)."""
+    index = xp.broadcast_to(mode.reshape((1,) + (1,) * (values.ndim - 2) + mode.shape),
+                            (1,) + values.shape[1:])  # fmt: skip
+    return xp.take_along_axis(values, index, axis=0)[0]
+
+
+def _turning(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_s_psi, nu, on, ka_parts,
+             rate_parts, x_parts, *, xp):  # fmt: skip
+    """The turning modes at the stage (Turning): each population's turning mode, loaded by its
+    rotor's drag and torque, solved with the rotor (laws/mechanics/overdamped_rotor.solve), and its
+    validity: the root's check, and each argument's absolute sum of parts at most the rotor
+    module's ARGUMENT_BOUND (B10, B15), which holds |x| and |X| within it."""
+    M = x.shape[0]
+    mode = p.cycle_turning_mode
+    mask = (xp.arange(M)[:, None] == mode[None, :]) & p.cycle_turns[None, :]
+    index = p.cycle_rotor_index
+    if p.rotor_count.shape[0]:  # Static: an empty rotor axis has nothing to read.
+        torque = control.rotor_torque_pN_nm[index]
+        locked = (control.rotor_lock > 0.5)[index] | ~_rotor_active(p, xp=xp)[index]
+        gamma = p.rotor_gamma[index]
+    else:
+        torque = gamma = xp.zeros(mode.shape)
+        locked = xp.zeros(mode.shape, dtype=bool)
+    theta, share, zeta = p.cycle_step_angle, p.cycle_load_share, p.cycle_voltage_share
+    kbt = rotor.kbt_pn_nm(p.temperature)
+    w0, r = -theta * torque / kbt, theta * theta * gamma / kbt
+    q_t, x_t = _take(q, mode, xp=xp), _take(x, mode, xp=xp)
+    log0 = _take(log_plus, mode, xp=xp) + zeta * q_t * psi  # The voltage share's term.
+    running = p.cycle_turns & _take(on, mode, xp=xp) & ~locked
+    scale = xp.where(running, p.cycle_rotor_scale, 1.0)
+    root = rotor.solve(
+        xp.where(running, log0, 0.0), xp.where(running, x_t, 0.0), xp.where(running, w0, 0.0),
+        xp.where(running, r, 0.0), share, scale, xp=xp,
+    )  # fmt: skip
+    w = xp.where(running, root.w, 0.0)
+    loaded = x_t + w
+    log_loaded = log0 - share * w
+    plus = xp.where(running, xp.exp(log_loaded), 0.0)
+    minus = xp.where(running, xp.exp(log_loaded + loaded), 0.0)
+    net = xp.where(running, forms.sign_exact_flux(log_loaded, loaded, xp=xp), 0.0)
+    slope = xp.where(running, root.f_prime, 1.0)
+    d_psi = (net * (_take(d_log_s_psi, mode, xp=xp) + zeta * q_t) + q_t * minus) / slope
+    d_ln_c = (net[None, :] * _take(d_log_s, mode, xp=xp) - minus[None, :] * _take(nu, mode, xp=xp)) / slope[None, :]
+    solved = xp.where(running, root.j, 0.0)
+    load_parts = xp.where(running, xp.abs(w0) + xp.abs(r * solved), 0.0)
+    plus_parts = (ka_parts + _take(rate_parts, mode, xp=xp) + xp.abs(zeta * q_t) * psi_parts
+                  + share * load_parts)  # fmt: skip
+    minus_parts = plus_parts + _take(x_parts, mode, xp=xp) + load_parts
+    # The argument bound holds |x|, |w| and |X| within it too: each is a part of ln J-'s sum.
+    bounded = (plus_parts <= rotor.ARGUMENT_BOUND) & (minus_parts <= rotor.ARGUMENT_BOUND)
+    ok = rotor.root_admitted(root, xp=xp) & bounded
+    return Turning(
+        mask, running, net, plus, minus, w, x_t, loaded, solved, slope, d_psi, d_ln_c, load_parts,
+        xp.where(running, ok, True),
+    )  # fmt: skip
+
+
+def _rotor_active(p, *, xp):
+    """[W] each rotor present (Q2) on an active patch."""
+    from cells.modules import host_table
+
+    return host_table(p, xp=xp).active[p.rotor_host] & p.rotor_present
+
+
+class RotorValues(NamedTuple):
+    """The rotor axis at one stage, each [W]: its speed ω (rad/s), the turning population's torque
+    on it τ_u (pN·nm; 0 for a free or locked rotor), and the rates of its drag heat, of its external
+    agent's work and of its population's work on it (pJ/s)."""
+
+    omega: object
+    torque: object
+    drag_heat: object
+    external_work: object
+    population_work: object
+
+
+def _rotor_values(e, control, p, *, xp):
+    """The rotor axis's RotorValues at the evaluation e (the module docstring's rotor axis): a
+    turned rotor's ω is Θ times its population's solved rate, a free rotor's τ_x/γ, a locked
+    rotor's 0."""
+    torque, locked = control.rotor_torque_pN_nm, control.rotor_lock > 0.5
+    gamma, count, turned = p.rotor_gamma, p.rotor_count, p.rotor_turned
+    locked = locked | ~_rotor_active(p, xp=xp)  # An absent rotor, or one on a closed patch, is held.
+    free = torque / xp.where(gamma > 0, gamma, 1.0)
+    if p.cycle_turns.shape[0]:  # Static: an empty population axis turns nothing.
+        pop = p.rotor_population
+        t = e.turning
+        turned_omega = p.cycle_step_angle[pop] * t.solved[pop]
+        work = 1e-3 * R * p.temperature * t.j[pop] * t.w[pop]
+    else:
+        turned_omega = work = xp.zeros(gamma.shape)
+    omega = xp.where(locked, 0.0, xp.where(turned, turned_omega, free))
+    torque_u = xp.where(turned & ~locked, gamma * omega - torque, 0.0)
+    drag = rotor.PJ_PER_PN_NM * count * gamma * omega * omega
+    external = rotor.PJ_PER_PN_NM * count * torque * omega
+    population = xp.where(turned & ~locked, work, 0.0)
+    return RotorValues(omega, torque_u, drag, external, population)
 
 
 def _flat_scatter(values, species, nodes, shape, *, xp):
@@ -2111,17 +2762,37 @@ def _population_rates(state, potentials, control, p, *, xp):
     flux = scatter(
         crossing, xp.zeros((species, p.membrane_active.size)), (p.cycle_row_species, hosts), xp=xp
     )
+    derivatives = dict(
+        cycle_count=e.j,
+        cycle_dissipated_energy_pJ=heat,
+        cycle_metabolic_work_pJ=work,
+        cycle_supplied_fmol=supply,
+    )
+    heat_rate, work_rate = heat, work
+    if e.turning is not None:  # Static (FR-61, FR-62): the loaded heat and the rotor axis.
+        t = e.turning
+        # The kinetic heat is -RT J X = -RT J x - RT J w: the free energy drawn less the
+        # population's work on its rotor, which the rotor axis books.
+        heat = heat - 1e-3 * rt * t.j * t.w
+        derivatives["cycle_dissipated_energy_pJ"] = heat
+        values = _rotor_values(e, control, p, xp=xp)
+        zero = xp.zeros(values.omega.shape)
+        derivatives |= dict(
+            rotor_angle_rad=values.omega,
+            rotor_dissipated_energy_pJ=values.drag_heat,
+            rotor_external_work_pJ=values.external_work,
+            rotor_population_energy_pJ=values.population_work,
+            rotor_energy_scale_pJ=zero,  # The two scales are booked at each step's end (book).
+            rotor_angle_scale_rad=zero,
+        )
+        heat_rate = xp.concatenate((heat, values.drag_heat))
+        work_rate = xp.concatenate((work, values.external_work))
     return KindRates(
         cell=nodes[:, :n],
         outside=nodes[:, n:],
-        derivatives=dict(
-            cycle_count=e.j,
-            cycle_dissipated_energy_pJ=heat,
-            cycle_metabolic_work_pJ=work,
-            cycle_supplied_fmol=supply,
-        ),
-        heat_pJ_s=heat,
-        work_pJ_s=work,
+        derivatives=derivatives,
+        heat_pJ_s=heat_rate,
+        work_pJ_s=work_rate,
         membrane_flux=flux,
         valid=xp.all(e.valid),
         stored_pJ_s=stored,
@@ -2141,6 +2812,9 @@ def _population_readouts(read, potentials, control, p, *, xp):
         out += _proton_readouts(read, potentials, e, p, xp=xp)
     if "cycle_current_present" in type(p)._fields:  # Static: a population asks (FR-34).
         out += (xp.where(p.cycle_current_present, _charge_current(e, p, xp=xp), 0.0),)
+    if e.turning is not None:  # Static (FR-61, FR-62): each rotor's speed and its torque.
+        values = _rotor_values(e, control, p, xp=xp)
+        out += (values.omega, values.torque)
     return out
 
 
@@ -2224,12 +2898,14 @@ def _population_stage_term(read, potentials, control, p, *, xp):
 
 def material_term(read, potentials, control, p, *, xp):
     """[cells, then outside nodes] the kind's material slope (1/s; D4): per node, the largest over
-    the neutral moved rows there of sum over populations and modes of |nu dJ/dn| (statement 1, §2:
-    an upper bound of the row's own slope even where modes add). Where a mode changes a charged
-    species at one end only (K3b), its rows count too: a redox pool or a fuel row turns over
-    without a crossing charge, so the charge rule does not bound it; where a general closure holds
-    such a row, its slope runs through the closure's derivative (module docstring). Version 1's
-    entry has none."""
+    the bounded rows there of their sum over the populations. A population whose law declares a
+    material term gives its own rate, sum over its modes and its moved rows at both ends of |nu
+    dJ/dn|, to every row it moves (module docstring). Any other gives each neutral row it moves the
+    row's own slope, sum over modes of |nu dJ/dn| (statement 1, §2: an upper bound of it even where
+    modes add), and where a mode changes a charged species at one end only (K3b) those rows too: a
+    redox pool or a fuel row turns over without a crossing charge, so the charge rule does not bound
+    it. Where a general closure holds such a row, its slope runs through the closure's derivative.
+    Version 1's entry has none."""
     slope, row_node = _material_slopes(read, potentials, control, p, xp=xp)
     n, o = p.active.size, p.outside_active.size
     species = read.amount_increment.shape[0]
@@ -2246,18 +2922,29 @@ def _material_slopes(read, potentials, control, p, *, xp):
     ends = END_CHEMISTRY_FIELDS[0] in type(p)._fields  # Static (K3b): only where declared.
     if ends:
         neutral = neutral | p.cycle_row_end_chemistry
+    own = MATERIAL_FIELDS[0] in type(p)._fields  # Static: only where a law declares the term.
+    bounded = through = neutral
+    if own:  # Every row such a population moves, but at a held bath, whose rows do not relax.
+        moved = p.cycle_row_present & ~p.cycle_row_held & xp.any(p.cycle_nu != 0, axis=0)
+        bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
+        moved = moved & ~bath & p.cycle_material[None, :]
+        bounded = neutral | moved
+        through = bounded if ends else moved  # Any other population's rows stay as they were.
     per_row = entity_sum(xp.abs(p.cycle_nu * e.d_j_d_ln_c), axis=0, xp=xp)  # [K, P] fmol/s per ln c
-    slope = xp.where(neutral & (amount > 0), per_row / xp.where(amount > 0, amount, 1.0), 0.0)
-    if ends:
+    slope = xp.where(bounded & (amount > 0), per_row / xp.where(amount > 0, amount, 1.0), 0.0)
+    if ends or own:
         from cells.modules import free_log_sensitivity
 
         sensitivity = free_log_sensitivity(read, p, xp=xp)
         if sensitivity is not None:  # Static: a general closure is declared (K3b).
             held_slope, on_closure = _closure_slopes(e, sensitivity, p, xp=xp)
-            slope = xp.where(neutral & on_closure, held_slope, slope)
+            slope = xp.where(through & on_closure, held_slope, slope)
     if potentials is None and _mono(p):  # Static (K6): S reads psi, so no bound without it.
-        bare = (p.cycle_form == FORM_CODES["monomial"])[None, :] & neutral & e.active[None, :]
+        bare = (p.cycle_form == FORM_CODES["monomial"])[None, :] & bounded & e.active[None, :]
         slope = xp.where(bare, xp.inf, slope)
+    if own:  # The population's own rate (1/s), on every row it moves.
+        rate = entity_sum(xp.where(moved, slope, 0.0), axis=0, xp=xp)
+        slope = xp.where(p.cycle_material[None, :], xp.where(moved, rate[None, :], 0.0), slope)
     return slope, e.row_node
 
 
@@ -2302,13 +2989,105 @@ def _population_ledger_terms(state, p, *, xp):
     produced = entity_sum(nodes, axis=1, xp=xp)
     rt = R * p.temperature
     stored = 1e-3 * rt * entity_sum(state.cycle_count * p.cycle_moved_standard_RT, axis=0, xp=xp)
-    return dict(
+    terms = dict(
         cell=nodes[:, :n],
         outside=nodes[:, n:],
         produced=produced,
         heat_pJ=state.cycle_dissipated_energy_pJ,
         work_pJ=state.cycle_metabolic_work_pJ,
         stored_pJ=stored,
+    )
+    if ROTOR_LAYOUT_FIELDS[0] in type(p)._fields:  # Static (FR-61, FR-62): the rotor axis.
+        terms["heat_pJ"] = xp.concatenate((terms["heat_pJ"], state.rotor_dissipated_energy_pJ))
+        terms["work_pJ"] = xp.concatenate((terms["work_pJ"], state.rotor_external_work_pJ))
+        terms["rotor_energy"] = (
+            state.rotor_population_energy_pJ
+            + state.rotor_external_work_pJ
+            - state.rotor_dissipated_energy_pJ
+        )
+        angle, cycles = _turned_cycles(state, p, xp=xp)
+        terms["rotor_turns"] = xp.where(p.rotor_turned, state.rotor_angle_rad - angle * cycles, 0.0)
+    return terms
+
+
+def _turned_cycles(state, p, *, xp):
+    """([W], [W]): each turned rotor's angle per fmol of its population's cycles, Θ N_PER_FMOL /
+    N_r, and those booked net cycles (its turning mode's cycle_count, fmol); 0 for a free rotor."""
+    if not p.cycle_turns.shape[0]:  # Static: no population, so every rotor is free.
+        zero = xp.zeros(p.rotor_count.shape)
+        return zero, zero
+    pop = p.rotor_population
+    cycles = _take(state.cycle_count, p.cycle_turning_mode, xp=xp)[pop]
+    angle = p.cycle_step_angle[pop] * p.cycle_rotor_scale[pop]
+    return xp.where(p.rotor_turned, angle, 0.0), xp.where(p.rotor_turned, cycles, 0.0)
+
+
+def _turned_turnover(state, p, *, xp):
+    """[W] each turned rotor's population's cumulative one-way turnover on its turning mode,
+    forward plus backward (fmol of cycles; FR-50's records, which a turning population keeps); 0
+    for a free rotor."""
+    if not p.cycle_turns.shape[0] or "cycle_forward_fmol" not in type(state)._fields:  # Static:
+        return xp.zeros(p.rotor_count.shape)  # no population, or none keeps records (none turns).
+    pop, mode = p.rotor_population, p.cycle_turning_mode
+    total = _take(state.cycle_forward_fmol, mode, xp=xp) + _take(state.cycle_backward_fmol, mode, xp=xp)
+    return xp.where(p.rotor_turned, total[pop], 0.0)
+
+
+def ledgers(declaration):
+    """The rotor axis's two ledgers (FR-61, FR-62; CORE_SEAMS §7.3's hook), only where a declaration
+    has rotors: rotor_energy, the population's and the external agent's works less the drag heat
+    (pJ), and rotor_turns, each turned rotor's angle less Θ N_PER_FMOL / N_r times its turning
+    mode's booked net cycles (rad)."""
+    return ROTOR_LEDGERS if isinstance(declaration, RotorDeclaration) else ()
+
+
+def ledger_bounds(row, p, tol, steps, *, xp):
+    """The two ledgers' bounds at a checked row (the module docstring's rotor axis): rounding,
+    2.5 eps k M with M each ledger's running sum of its terms' absolute increments (booked at each
+    step's end), plus the solve's share, the rotor module's SOLVE_SHARE times each turned rotor's
+    one-way turnover, in rad for rotor_turns and, with |w| at most LOAD_BOUND, in pJ for
+    rotor_energy."""
+    del tol
+    rounding = 2.5 * float(np.finfo(np.float64).eps) * steps
+    turnover = _turned_turnover(row, p, xp=xp)
+    angle, _ = _turned_cycles(row, p, xp=xp)
+    rt = R * p.temperature
+    energy = rounding * row.rotor_energy_scale_pJ + (
+        1e-3 * rt * rotor.LOAD_BOUND * rotor.SOLVE_SHARE * turnover
+    )
+    turns = rounding * row.rotor_angle_scale_rad + angle * rotor.SOLVE_SHARE * turnover
+    return energy, turns
+
+
+def book(applied, start, end, control, p, dt, *, xp):
+    """The two ledgers' running scales at each step's end (the kind contract's book hook): each adds
+    its terms' absolute increments over the step, so a signed work that cancels cannot shrink the
+    bound."""
+    del applied, control, dt
+    increment = (
+        xp.abs(end.rotor_population_energy_pJ - start.rotor_population_energy_pJ)
+        + xp.abs(end.rotor_external_work_pJ - start.rotor_external_work_pJ)
+        + xp.abs(end.rotor_dissipated_energy_pJ - start.rotor_dissipated_energy_pJ)
+    )
+    angle, cycles_end = _turned_cycles(end, p, xp=xp)
+    _, cycles_start = _turned_cycles(start, p, xp=xp)
+    turned = xp.abs(end.rotor_angle_rad - start.rotor_angle_rad) + angle * xp.abs(cycles_end - cycles_start)
+    return dict(
+        rotor_energy_scale_pJ=start.rotor_energy_scale_pJ + increment,
+        rotor_angle_scale_rad=start.rotor_angle_scale_rad + turned,
+    ), True
+
+
+def control_domain(control, p, *, xp):
+    """The kind's controls' domain where rotors are declared (the kind contract's control_domain, in
+    place of the [0, 1] rule for all of them): each availability in [0, 1], each torque finite and
+    each lock 0 or 1."""
+    a = control.cycle_availability
+    lock = control.rotor_lock
+    return (
+        xp.all(xp.isfinite(a) & (a >= 0) & (a <= 1))
+        & xp.all(xp.isfinite(control.rotor_torque_pN_nm))
+        & xp.all((lock == 0) | (lock == 1))
     )
 
 
@@ -2324,26 +3103,25 @@ def _population_domain(state, p, *, xp):
     rows = xp.arange(record.shape[0])[:, None, None]
     held = (rows == p.cycle_row_species[None]) & (p.cycle_row_present & p.cycle_row_held)[None]
     held = xp.any(held, axis=1)  # [S, P]
-    return valid & xp.all(xp.isfinite(record)) & xp.all(xp.where(held, True, record == 0))
+    valid = valid & xp.all(xp.isfinite(record)) & xp.all(xp.where(held, True, record == 0))
+    if ROTOR_LAYOUT_FIELDS[0] in type(p)._fields:  # Static (FR-61, FR-62): the rotor axis's own.
+        for name, _ in ROTOR_STATE_AXES:
+            valid = valid & xp.all(xp.isfinite(getattr(state, name)))
+    return valid
 
 
 def _population_bound_rate(spec, declaration):
     """B7's definition-time term on the population axis: as version 1's, for each factored
-    population with a charged mode, (F/RT) CHARGE sum_m q_m^2 k S_max_m at the free nodes among its
-    host's ends, over each node's capacitance; S_max takes a held row's saturation at its declared
-    amount and every other factor at 1, availability and e^x at most 1. Each saturation is taken
-    in log space, -log(1 + e^(h ln(K/c))), so a steep factor's (K/c)^h never overflows: where it
-    would, the population's term is e^(-huge) = 0."""
+    population with a charged mode, (F/RT) CHARGE sum_m q_m^2 k S_max_m on its host, by the charge
+    rule's rows (_charge_bound); S_max takes a held row's saturation at its declared amount and
+    every other factor at 1, availability and e^x at most 1. Each saturation is taken in log space,
+    -log(1 + e^(h ln(K/c))), so a steep factor's (K/c)^h never overflows: where it would, the
+    population's term is e^(-huge) = 0."""
     m = spec.model
     ids = list(m.species_ids)
     valence = dict(zip(m.species_ids, m.valence, strict=True))
     nodes = {node.id: node for node in (*m.cells, *m.extracellular)}
-    held_bath = {o.id for o in m.extracellular if o.reservoir}
-    faced = {f.sender for f in m.faces} | {f.receiver for f in m.faces}
-    capacitance, conductance = {}, {}
-    for patch in m.membranes:
-        for node in (patch.inside, patch.outside):
-            capacitance[node] = capacitance.get(node, 0.0) + patch.capacitance_F
+    slopes = []
     for t in declaration:
         form = cycle_form(t.law)
         if form.kinetics != "factored":
@@ -2364,10 +3142,9 @@ def _population_bound_rate(spec, declaration):
                     # In log space, as the rate path (probe) is: (K/c)^h can overflow a float.
                     log_s -= float(np.logaddexp(0.0, hill * (math.log(k_mM) - math.log(c))))
             slope += q * q * F / (R * m.temperature_K) * CHARGE_PER_FMOL * t.capacity_fmol_s * math.exp(log_s)
-        for node in (t.inside, t.outside):
-            if slope and node not in held_bath and node not in faced:
-                conductance[node] = conductance.get(node, 0.0) + slope
-    return max((g / capacitance[node] for node, g in conductance.items()), default=0.0)
+        if slope:
+            slopes.append((t.host, slope))
+    return _charge_bound(m, slopes)
 
 
 # ---------------------------------------------------------------------------- its checks
@@ -2411,20 +3188,29 @@ def _check_population_axis(spec, declaration):
     """The population axis's refusals at the definition: a registry potential for every species a
     mode converts, the form's temperature domain, §5.2's boundary for moved fuel (with its one
     exception, a law in base forms at a node where a general binding closure holds the proton
-    row: K1, _general_closure_nodes), Wegscheider's condition on every diagram cycle (statement 1,
-    §5.1), and every monomial reference resolving under the binding owner's three conditions (K6),
-    each naming the population."""
+    row: K1, _general_closure_nodes), a law's material term on a row that version 1's proton buffer
+    holds, whose derivative is not defined, Wegscheider's condition on every diagram cycle
+    (statement 1, §5.1), and every monomial reference resolving under the binding owner's three
+    conditions (K6), each naming the population."""
     m = spec.model
     from cells.modules import moved_nodes
 
     movers = moved_nodes(m)
     kinds = dict(m.kinds)
-    closure = kinds.get("cells.rapid_proton_buffer@1")
+    closure = kinds.get("cells.kind.rapid_proton_buffer@1")
     proton = getattr(closure, "proton", None)  # The closure's declared proton row, if any; else
     if proton is None:  # the row named H, as in a world with no closure (never skipped).
         proton = "H" if "H" in m.species_ids else None
     held_protons = _general_closure_nodes(m, proton)  # §5.2's one exception, by row (K1).
+    buffers = getattr(closure, "buffers", ())  # Version 1's proton buffer's, by node.
+    buffered = {(row, node) for node, rows in buffers for row in (proton, *rows)}
     picked = dict(getattr(m, "heat_bookings", ())).get(KIND_ID)
+    if picked == TRAPEZOID_BOOKING and isinstance(declaration, RotorDeclaration):
+        raise ConfigError(
+            f"{TRAPEZOID_BOOKING} is refused beside a rotor in version 1: it books the kind's heat "
+            "fields alone, so the rotor's drag heat would leave its works on the tableau and "
+            "rotor_energy would carry the step's truncation (docs/ROTARY_LOAD_DESIGN.md §14.1)"
+        )
     if picked == TRAPEZOID_BOOKING:  # K2: the booking's contract, a non-negative power per state.
         for t in declaration:
             if cycle_form(t.law).kinetics == "net_flow":
@@ -2468,6 +3254,31 @@ def _check_population_axis(spec, declaration):
                     "(§5.2's boundary), unless a general binding closure holds that proton row "
                     "there and the law declares its moves in base forms"
                 )
+        if _bounds_material(t):
+            for species, node in _rows(t, held=False):
+                if (species, node) in buffered:
+                    raise ConfigError(
+                        f"{where}: {t.law} declares a material term and moves {species} at {node}, "
+                        "a row that version 1's proton buffer holds: its read has no derivative "
+                        "for the term, so nothing would bound the row (a general closure's has)"
+                    )
+    # One law moves a species by ATP on a patch (D175). Version 2 of the ATP-driven law is the
+    # equation of @3's own calcium pump and of version 1's two laws (docs/
+    # CALCIUM_STORE_AND_CHANNELS_DESIGN.md §6.3): one of those beside it, for the same species, is
+    # refused. Another population of version 2 is not, since it is the same law.
+    from cells.laws.pumps.atp_transporter_v2 import DECLARED_ID as version_2
+
+    pumps = [p for p in m.membranes if getattr(p, "calcium_pump", None) is not None]
+    beside = {(p.id, p.calcium_pump.role): p.calcium_pump for p in pumps}
+    version_1 = [t for t in declaration if t.law in VERSION_1_ROLE]
+    beside |= {(t.host, dict(t.roles)[VERSION_1_ROLE[t.law]]): t for t in version_1}
+    for t in declaration:
+        other = beside.get((t.host, dict(t.roles)["role"])) if t.law == version_2 else None
+        if other is not None:
+            raise ConfigError(
+                f"transporter {t.id!r}: {t.law} moves {dict(t.roles)['role']} on {t.host} beside "
+                f"{other.id!r} ({qualified(other.law)}): one law moves a species by ATP on a patch"
+            )
     laws = {t.id: t.law for t in declaration}
     for check in cycle_checks(spec):
         if not check.admitted:
@@ -2485,7 +3296,7 @@ def _check_population_axis(spec, declaration):
 
 
 def _general_closure_nodes(model, proton):
-    """The nodes where a general binding closure (rapid_binding@1) holds `proton` as its declared
+    """The nodes where a general binding closure (cells.binding.rapid_binding@1) holds `proton` as its declared
     proton row, among its closure_rows: §5.2's one exception (K1; CORE_SEAMS §3.4), where finite
     fuel may move while protons move, for a population whose law declares its moves in base forms
     (forms "base"; the check's caller asks it). There the closure's read gives free h and each
@@ -2583,8 +3394,13 @@ def probe(read, potentials, control, p, *, xp=np):
         max_mode_slope=xp.where(moved, xp.max(xp.abs(per_mode), axis=0), 0.0),
     )  # fmt: skip
     charge = entity_sum(p.cycle_charge_moved * e.j, axis=0, xp=xp) * sign
+    heat = -1e-3 * rt * entity_sum(e.j * e.x, axis=0, xp=xp)
+    modes.loaded_x = e.x
+    if e.turning is not None:  # FR-61, FR-62: a turning mode's heat is -RT J X, X = x + w.
+        heat = heat - 1e-3 * rt * e.turning.j * e.turning.w
+        modes.loaded_x = xp.where(e.turning.mask, e.turning.loaded[None, :], e.x)
     populations = SimpleNamespace(
-        heat_pJ_s=-1e-3 * rt * entity_sum(e.j * e.x, axis=0, xp=xp),
+        heat_pJ_s=heat,
         work_pJ_s=-1e-3 * rt * entity_sum(e.j * e.held_x, axis=0, xp=xp),
         stored_pJ_s=1e-3 * rt * entity_sum(e.j * p.cycle_moved_standard_RT, axis=0, xp=xp),
         charge_a_to_b_fmol_s=charge, current_a_to_b_pA=1e12 * CHARGE_PER_FMOL * charge,
@@ -2779,9 +3595,19 @@ def label_refusals(declaration, species):
     else:
         populations = tuple(_mapped(t) for t in declaration)
     out = []
+    turning = {r.turned_by for r in getattr(declaration, "rotors", ()) if r.turned}
     for t in populations:
         form, roles = cycle_form(t.law), dict(t.roles)
         counts = _counts(form, dict(t.parameters))  # [mode, row]
+        if t.id in turning:  # FR-61, FR-62: refused by name in version 1.
+            moved = {roles[r] for k, (r, _) in enumerate(form.rows) if np.any(counts[:, k] != 0)}
+            out += [
+                f"{t.id} turns a rotor and moves the labelled {name}: labels on a row a turning "
+                "population moves are refused in version 1"
+                for name in species
+                if name in moved
+            ]
+            continue
         for name in species:
             changed = [
                 k
@@ -2846,7 +3672,7 @@ def view_sets(spec, declaration):
             ]
         )
         populations.append(t)
-    modes = max(len(cycle_form(t.law).modes) for t in declaration)
+    modes = max((len(cycle_form(t.law).modes) for t in declaration), default=1)
     roles = {
         "N": "the population's N end, at its host's end a or b (orientation)",
         "P": "its P end, the host's other end",
@@ -2871,6 +3697,27 @@ def view_sets(spec, declaration):
             "id": "cycle_mode",
             "ids": [f"mode_{k}" for k in range(modes)],
         },
+    } | _rotor_view_set(declaration)
+
+
+def _rotor_view_set(declaration):
+    """The rotor axis's view set (FR-61, FR-62): its rotors, each with its patch, count, drag as
+    declared and its torque's suppliers; none without rotors."""
+    rotors = getattr(declaration, "rotors", ())
+    if not rotors:
+        return {}
+    return {
+        ROTOR_AXIS: {
+            "id": ROTOR_AXIS,
+            "ids": [r.id for r in rotors],
+            "roles": {"host": "the membrane patch the rotor sits on"},
+            "kinds": ["rotor" for _ in rotors],
+            "at": [{"membrane": r.host} for r in rotors],
+            "count": [r.count for r in rotors],
+            "drag": [{"value": r.drag_value, "per": r.drag_per} for r in rotors],
+            "turned_by": [r.turned_by for r in rotors],
+            "external_source": [r.external_source for r in rotors],
+        }
     }
 
 
@@ -2957,6 +3804,15 @@ VIEW = KindView(
             "cycle_forward_fmol": "fmol",
             "cycle_backward_fmol": "fmol",
             "cycle_one_way_gap_relative": "1",
+            # The rotor axis's (FR-61, FR-62; each only where rotors are declared).
+            "rotor_angle_rad": "rad",
+            "rotor_dissipated_energy_pJ": "pJ",
+            "rotor_external_work_pJ": "pJ",
+            "rotor_population_energy_pJ": "pJ",
+            "rotor_energy_scale_pJ": "pJ",
+            "rotor_angle_scale_rad": "rad",
+            "rotor_speed_rad_s": "rad/s",
+            "rotor_population_torque_pN_nm": "pN nm",
         }
     ),
     observation_axes=MappingProxyType(
@@ -2964,6 +3820,7 @@ VIEW = KindView(
         | {c: ("cycle_mode", "cycle_population") for c in GENERAL_READOUT_COLUMNS}
         | {c: ("cycle_population",) for c in PROTON_READOUT_COLUMNS}
         | {c: ("cycle_population",) for c in CURRENT_READOUT_COLUMNS}
+        | {c: (ROTOR_AXIS,) for c in ROTOR_READOUT_COLUMNS}
     ),
     record_kinds=MappingProxyType(
         {
@@ -2990,6 +3847,14 @@ VIEW = KindView(
             "cycle_forward_fmol": "cumulative",
             "cycle_backward_fmol": "cumulative",
             "cycle_one_way_gap_relative": "level",
+            "rotor_angle_rad": "cumulative",
+            "rotor_dissipated_energy_pJ": "cumulative",
+            "rotor_external_work_pJ": "cumulative",
+            "rotor_population_energy_pJ": "cumulative",
+            "rotor_energy_scale_pJ": "cumulative",
+            "rotor_angle_scale_rad": "cumulative",
+            "rotor_speed_rad_s": "rate",
+            "rotor_population_torque_pN_nm": "level",
         }
     ),
     orientation=MappingProxyType(
@@ -3027,6 +3892,8 @@ VIEW = KindView(
                 *GENERAL_READOUT_COLUMNS,
                 *PROTON_READOUT_COLUMNS,
                 *CURRENT_READOUT_COLUMNS,
+                *(f for f, _ in ROTOR_STATE_AXES),
+                *ROTOR_READOUT_COLUMNS,
             ),
             "pumps",
         )
@@ -3088,18 +3955,32 @@ _STRUCTURAL = {
     "cycle_pmf_present": False,
     "cycle_row_end_chemistry": False,
     "cycle_current_present": False,
+    "cycle_material": False,
     "transporter_one_way": False,  # FR-50's masks.
     "cycle_one_way": False,
+    # The rotor axis's (FR-61, FR-62): its indices and masks. The rotor axis declares no presence in
+    # version 1, so a closer refuses it at the lifecycle's presence step.
+    "rotor_host": 0,
+    "rotor_present": False,
+    "rotor_turned": False,
+    "rotor_population": 0,
+    "cycle_turns": False,
+    "cycle_rotor_index": 0,
+    "cycle_turning_mode": 0,
 }
 _EXTENSIVE = ("transporter_capacity_fmol_s", "cycle_capacity_fmol_s")
 _PER_ENTITY = (
     *LAYOUT_FIELDS, *CONTROL_FIELDS, *GENERAL_LAYOUT_FIELDS, *MONOMIAL_FIELDS,
     *PROTON_READOUT_FIELDS, *END_CHEMISTRY_FIELDS, *CURRENT_READOUT_FIELDS, *GENERAL_CONTROL_FIELDS,
-    *V1_ONE_WAY_FIELDS, *GENERAL_ONE_WAY_FIELDS,
+    *V1_ONE_WAY_FIELDS, *GENERAL_ONE_WAY_FIELDS, *MATERIAL_FIELDS, *ROTOR_LAYOUT_FIELDS,
+    *ROTOR_CONTROL_FIELDS,
 )  # fmt: skip
 # Each one-way record takes its net record's role (history), as the design note's §2.3 says; version
 # 1 refuses records beside a slot changer all the same (pump_composite's structure errors).
-_HISTORY = (*STATE_AXES, *GENERAL_STATE_AXES, *V1_ONE_WAY_STATE_AXES, *GENERAL_ONE_WAY_STATE_AXES)
+_HISTORY = (
+    *STATE_AXES, *GENERAL_STATE_AXES, *V1_ONE_WAY_STATE_AXES, *GENERAL_ONE_WAY_STATE_AXES,
+    *ROTOR_STATE_AXES,
+)  # fmt: skip
 PARTITION_ROLES = MappingProxyType(
     {
         **{name: PartitionRole("history") for name, _ in _HISTORY},
@@ -3133,6 +4014,7 @@ _AXIS = MappingProxyType(  # The population axis's shapes' letters (GENERAL_LAYO
         "R": "cycle_read",  # The monomial form's free slots (K6).
         "Q": "cycle_mono_factor",
         "G": "cycle_mono_term",
+        "W": ROTOR_AXIS,  # The rotor axis's entities (FR-61, FR-62), not internal.
     }
 )
 _SHAPES = {
@@ -3159,7 +4041,11 @@ _SHAPES = {
     "cycle_mono_term_q": "MQGRP", "cycle_mono_term_eta": "MQGP", "cycle_mono_term_present": "MQGP",
     "cycle_mono_share": "MP", "cycle_mono_ln_standard": "P",
     "cycle_pmf_species": "P", "cycle_pmf_present": "P", "cycle_row_end_chemistry": "KP",
-    "cycle_current_present": "P", "cycle_one_way": "P",
+    "cycle_current_present": "P", "cycle_one_way": "P", "cycle_material": "P",
+    "rotor_host": "W", "rotor_present": "W", "rotor_count": "W", "rotor_gamma": "W", "rotor_turned": "W",
+    "rotor_population": "W", "rotor_torque_pN_nm": "W", "rotor_lock": "W",
+    "cycle_turns": "P", "cycle_rotor_index": "P", "cycle_turning_mode": "P", "cycle_step_angle": "P",
+    "cycle_load_share": "P", "cycle_voltage_share": "P", "cycle_rotor_scale": "P",
 }  # fmt: skip
 FIELD_AXES = MappingProxyType(
     {
@@ -3172,10 +4058,15 @@ FIELD_AXES = MappingProxyType(
         **{name: tuple(_AXIS[c] for c in letters) for name, letters in _SHAPES.items()},
     }
 )
-AXIS_HOSTS = MappingProxyType({POPULATION_AXIS: AxisHost("patch", MARK)})
+AXIS_HOSTS = MappingProxyType(
+    {POPULATION_AXIS: AxisHost("patch", MARK), ROTOR_AXIS: AxisHost("patch", "rotor_host")}
+)
 # The laws' internal axes (F's internal_axes; the lead's Q5 answer): version 1's fuel roles and the
 # population axis's own (every _AXIS letter but P), copied whole at a split and never hosted.
-INTERNAL_AXES = ("transporter_fuel_role", *(axis for letter, axis in _AXIS.items() if letter != "P"))
+INTERNAL_AXES = (
+    "transporter_fuel_role",
+    *(axis for letter, axis in _AXIS.items() if letter not in ("P", "W")),  # P and W are entities.
+)
 # Q2's presence (F's presence; CORE_SEAMS §18): each entity axis's masks, every one its rates,
 # readouts and stage terms read. Version 1's slots: its population's mask and its two law masks
 # (each of size 0 where its law is undeclared). The population axis: each population's presence,
@@ -3184,6 +4075,7 @@ PRESENCE = MappingProxyType(
     {
         "membrane_slot": ("transporter_present", "transporter_neutral", "transporter_proton"),
         POPULATION_AXIS: ("cycle_present",),
+        ROTOR_AXIS: ("rotor_present",),  # FR-61, FR-62: anded with its patch's activity.
     }
 )
 
@@ -3255,7 +4147,7 @@ TRANSPORTER = BUILTIN.register(
         structure_entry=structure_entry,
         initial=initial,
         control_values=control_values,
-        experiment_keys=(SCHEDULE_KEY,),
+        experiment_keys=(SCHEDULE_KEY, ROTOR_SCHEDULE_KEY),
         parse_schedule=parse_schedule,
         schedule_to_dict=schedule_to_dict,
         rates=rates,
@@ -3269,6 +4161,12 @@ TRANSPORTER = BUILTIN.register(
         check_definition=check_definition,
         declared_fields=declared_fields,
         material_term=material_term,
+        # The rotor axis's hooks (FR-61, FR-62), absent on every entry without rotors (ROTOR_HOOKS
+        # in declared_fields' without), so no rotorless program changes.
+        control_domain=control_domain,
+        book=book,
+        ledgers=ledgers,
+        ledger_bounds=ledger_bounds,
         view=VIEW,
         view_sets=view_sets,
         partition_roles=PARTITION_ROLES,
@@ -3284,7 +4182,7 @@ TRANSPORTER = BUILTIN.register(
         # (the static dispatch), which F's array-axes check admits for these alone.
         dispatch_masks=("transporter_neutral", "transporter_proton"),
         # Seam D (K2): the core's trapezoid books this kind's heat fields where a definition picks
-        # it ({"cells.transporter@1": "trapezoid_nonnegative@1"} under heat_bookings).
+        # it ({"cells.kind.transporter@1": "cells.heat.trapezoid_nonnegative@1"} under heat_bookings).
         heat_bookings=(TRAPEZOID_BOOKING,),
         # FR-42's hook (D303 item 6), both layouts: traced only where rows are labelled.
         label_refusals=label_refusals,

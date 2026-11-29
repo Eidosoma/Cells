@@ -1,4 +1,4 @@
-"""scheduled_compartment_wash@1 (FR-27, D246) in NumPy and a compiled kernel, no world compiled.
+"""cells.operator.scheduled_compartment_wash@1 (FR-27, D246) in NumPy and a compiled kernel, no world compiled.
 
 docs/COMPARTMENT_WASH_DESIGN.md. Rows, each a claim: every refusal fires with its reason; the event
 map on the review's well (60 fmol free, 30 on the specimen's sites and 10 on the wall's, half
@@ -10,9 +10,12 @@ node keep their own fractions and buffers. FR-44 (D327): the label owner beside 
 either order; with labels= the event reports its own sample and supply, in NumPy and compiled;
 a whole wash after an earlier one leaves no label behind, where the cumulative gain (plant 5)
 would; a labelled gene unit's export and a labelled exchange route at the washed node are refused,
-each parsing beside a wash of another node; and FR-49's C1 world, labels beside a compartment with
-a wash at another node, is refused by the compartments' admitted list until FR-49's wash
-narrowing. About 10 s together.
+each parsing beside a wash of another node. FR-49's wash narrowing (D327;
+validation/fr49/REGISTRATION.md, Part H's Wash row): a compartment's node among the washed nodes is
+refused by name, before the surface rule, whether or not an event names it; a wash of another
+finite node beside a compartment parses: FR-49's C1 world (labels beside a compartment and a wash
+at another node, also the inherited three-way composition) and World B, each judged by its
+registered run. About 10 s together.
 """
 
 import copy
@@ -74,13 +77,15 @@ def _route(raw):
 
 def _kind_route(raw):
     raw["model"]["passive_routes"] = [
-        dict(id="s_route", patch="specimen_face", law="passive_neutral_permeation@1", species=S,
+        dict(id="s_route", patch="specimen_face", law="cells.route.passive_neutral_permeation@1", species=S,
              permeability_m_per_s=1e-12)
     ]  # fmt: skip
 
 
 def _internalising(raw):
-    sites = next(o for o in raw["model"]["operators"] if o["law"] == "site_occupancy@1")
+    sites = next(
+        o for o in raw["model"]["operators"] if o["law"] == "cells.operator.site_occupancy@1"
+    )
     population = next(q for q in sites["populations"] if q["id"] == "specimen_sites")
     population["internalisation"] = dict(rate_per_s=0.01, destination="cell")
     raw["experiment"]["site_controls"].append(
@@ -119,7 +124,7 @@ def _gene_unit(*, outside=True, other_node=False):
 def _labelled(raw, species):
     """raw with the label owner labelling `species` (base and cohort, every node at the base)."""
     out = copy.deepcopy(raw)
-    out["model"]["operators"].append(dict(law="neutral_arrival_labels@1", species=[
+    out["model"]["operators"].append(dict(law="cells.operator.neutral_arrival_labels@1", species=[
         dict(id=s, labels=["base", "cohort"], initial=[]) for s in species
     ]))  # fmt: skip
     out["experiment"]["label_arrivals"] = []
@@ -145,14 +150,15 @@ def _second_well(raw):
 
 def _c1_world():
     """FR-49's C1 shape (validation/fr49/REGISTRATION.md §5; D327), which is also the inherited
-    three-way composition (cell_owned_compartments@1, neutral_arrival_labels@1, and the wash at an
+    three-way composition (cells.operator.cell_owned_compartments@1, cells.operator.neutral_arrival_labels@1, and the wash at an
     external node). It is World L, a compartment with labelled S (validation/fr49/worlds.py), plus
     a well joined to cell_0 by a copy of the bounding patch, which carries no S route. The well's S
     is labelled x 0.6 and base 0.4, and the well is washed by half at 900 s for a buffer with S at
     1e-9 mM."""
+    from validation import id_table
     from validation.fr49 import worlds as fr49
 
-    raw = fr49.world_l()
+    raw = id_table.translate(fr49.world_l())
     m, e, x = raw["model"], raw["experiment"], raw["execution"]
     node = copy.deepcopy(next(n for n in m["extracellular"] if n["id"] == fr49.NODE))
     node["id"] = "well"
@@ -164,11 +170,19 @@ def _c1_world():
     x["membrane_capacity"] = len(m["membranes"])
     control = next(c for c in e["membrane_controls"] if c["membrane_id"] == fr49.PATCH)
     e["membrane_controls"].append(dict(copy.deepcopy(control), membrane_id=patch["id"]))
-    owner = next(o for o in m["operators"] if o["law"] == fr49.LABELS)
+    owner = next(o for o in m["operators"] if o["law"] == id_table.translate(fr49.LABELS))
     owner["species"][0]["initial"].append(dict(node="well", shares={"x": 0.6, "base": 0.4}))
     neutral = [s["id"] for s in m["species"] if s["valence"] == 0]
     buffer = {s: node["initial_amount_fmol"][s] / node["volume_pL"] for s in neutral}
     return wfx.with_wash(raw, ["well"], [(900.0, "well", 0.5, buffer | {fr49.S: 1e-9})])
+
+
+def _world_b_lys_declared():
+    """FR-49's World B with the compartment's node lys among the wash's nodes, its event at the
+    well only: the narrowing reads the declaration's nodes, not only the events."""
+    from validation.fr49 import worlds_bc
+
+    return worlds_bc.world_b(nodes=("well", worlds_bc.LYS))
 
 
 def _washed_at(raw, node):
@@ -216,51 +230,53 @@ REFUSALS = {
     # D263 finding 2 (a second review): the same crossing by a registered route was admitted.
     "a neutral species across the surface by an exchange route": (
         lambda: washed(_route(wfx.well(sites=False))),
-        "S may cross node well's surface by scheduled_species_exchange@1's route uptake",
+        "S may cross node well's surface by cells.operator.scheduled_species_exchange@1's route "
+        "uptake",
     ),
     "a neutral species across the surface by a kind's route": (
         lambda: washed(changed(wfx.well(sites=False), _kind_route)),
-        "by cells.passive_routes@1 \\(passive_neutral_permeation@1\\)",
+        "by cells.kind.passive_routes@1 \\(cells.route.passive_neutral_permeation@1\\)",
     ),
     "a ligand internalised across the surface": (
         lambda: washed(changed(wfx.well(), _internalising)),
-        "by site_occupancy@1's internalisation specimen_sites",
+        "by cells.operator.site_occupancy@1's internalisation specimen_sites",
     ),
     # D327, the fail-open fix: amendment T's export and outside degradation, each by name.
     "a gene unit's export into the node": (
         lambda: _washed_at(_gene_unit(outside=False), "space_0"),
-        "R may cross node space_0's surface by templated_polymerisation@1's export export_R",
+        "R may cross node space_0's surface by cells.operator.templated_polymerisation@1's export "
+        "export_R",
     ),
     "a gene unit's outside degradation at the node": (
         lambda: _washed_at(_gene_unit(), "space_0"),
-        "by templated_polymerisation@1's outside degradation deg_R_space_0",
+        "by cells.operator.templated_polymerisation@1's outside degradation deg_R_space_0",
     ),
     "a buffer below a site ligand's trace": (
         lambda: washed(events=[_event(buffer={S: 1e-13})]),
         "below its declared trace",
     ),
-    # Off the compartments' admitted list, which fails closed (compartments.check_definition).
+    # FR-49's wash narrowing (ruling 5): a compartment's node is refused by name, before the
+    # surface rule that its load route would meet (the plant row below).
     "beside the compartments": (
         lambda: wfx.with_wash(
             cfx.loaded_compartment(), ["ecs_0"], [(0.01, "ecs_0", 0.5, {S: 1e-6})]
         ),
-        "scheduled_compartment_wash@1 is not on its admitted list",
+        f"{ws.COMPARTMENT_NODE}: 'ecs_0' is compartment 'lys_0' of 'cell_0'",
+    ),
+    "a compartment's node among the nodes, with no event there": (
+        _world_b_lys_declared,
+        f"{ws.COMPARTMENT_NODE}: 'lys' is compartment 'lys_0' of 'specimen'",
     ),
     # FR-44 (D327): the paths that FR-44's labels would follow unmeasured stay refused by name.
     "a labelled gene unit's export into the node": (
         lambda: _washed_at(_labelled(_gene_unit(outside=False), ["R", "R_s"]), "space_0"),
-        "R may cross node space_0's surface by templated_polymerisation@1's export export_R",
+        "R may cross node space_0's surface by cells.operator.templated_polymerisation@1's export "
+        "export_R",
     ),
     "a labelled exchange route through a patch facing the node": (
         lambda: washed(_labelled(_route(wfx.well(sites=False)), [S])),
-        "S may cross node well's surface by scheduled_species_exchange@1's route uptake",
-    ),
-    # D327, FR-44 landing second (FR-49's parts H and L first): FR-49's C1 world, also the
-    # inherited three-way composition, is refused by name until FR-49's wash narrowing and its C1
-    # judgement.
-    "FR-49's C1 world: labels beside a compartment and a wash at another node": (
-        _c1_world,
-        "scheduled_compartment_wash@1 is not on its admitted list",
+        "S may cross node well's surface by cells.operator.scheduled_species_exchange@1's route "
+        "uptake",
     ),
 }
 
@@ -269,6 +285,46 @@ REFUSALS = {
 def test_each_refusal_fires_with_its_reason(name):
     build, message = REFUSALS[name]
     with pytest.raises(ConfigError, match=message):
+        parse_spec(build())
+
+
+def _fr49(name, **kwargs):
+    from validation.fr49 import worlds_bc
+
+    return lambda: getattr(worlds_bc, name)(**kwargs)
+
+
+# FR-49's wash narrowing (D327): a wash of another finite node beside a compartment parses, each
+# composition judged by its registered run (validation/fr49/REGISTRATION.md §4 and §5).
+FR49_ADMITTED = {
+    "FR-49's C1 world: labels beside a compartment and a wash at another node (FR-44's shape)": (
+        _c1_world
+    ),
+    "C1, as registered": _fr49("world_c1"),
+    "C1's twin, the wash declared with no event": _fr49("world_c1", event=False),
+    "World B, lumen sites and the well washed": _fr49("world_b"),
+    "World B's twin, the wash declared with no event": _fr49("world_b", event=False),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FR49_ADMITTED))
+def test_fr49_a_wash_elsewhere_beside_a_compartment_parses(name):
+    """Part H's Wash row, its admitted half: a wash of another finite node in a compartment world
+    parses, the inherited three-way composition (C1's world) included."""
+    parse_spec(FR49_ADMITTED[name]())
+
+
+def test_fr49_the_compartment_node_refusal_names_the_reason(monkeypatch):
+    """Part H's Wash plant: without the narrowing's check, the case 'beside the compartments' meets
+    the surface rule instead (its load route crosses ecs_0's surface), so the compartment's reason
+    comes from the check alone."""
+    monkeypatch.setattr(ws, "refuse_compartment_nodes", lambda spec, declaration: None)
+    build, _ = REFUSALS["beside the compartments"]
+    with pytest.raises(
+        ConfigError,
+        match="may cross node ecs_0's surface by "
+        "cells.operator.scheduled_species_exchange@1's route load",
+    ):
         parse_spec(build())
 
 
@@ -295,9 +351,15 @@ def test_every_path_across_a_washed_surface_is_classified(monkeypatch):
         [("make", "specimen", [(0.0, 1e-6)])],
     )
     parse_spec(washed(raw))
-    shown = {k: v for k, v in wash.SHOWN_LOCAL.items() if k != "scheduled_species_turnover@1"}
+    shown = {
+        k: v
+        for k, v in wash.SHOWN_LOCAL.items()
+        if k != "cells.operator.scheduled_species_turnover@1"
+    }
     monkeypatch.setattr(wash, "SHOWN_LOCAL", shown)
-    with pytest.raises(ConfigError, match="scheduled_species_turnover@1, which is not classified"):
+    with pytest.raises(
+        ConfigError, match="cells.operator.scheduled_species_turnover@1, which is not classified"
+    ):
         parse_spec(washed(raw))
 
 
@@ -323,7 +385,7 @@ def test_admitted_beside_the_label_owner_in_either_order(owner_first):
     first. The owner is shown local to the wash, and it admits the wash's exchanging event. Its
     record of what left is then sized [labelled species, label, outside node]."""
     raw = washed(wfx.well(sites=False))
-    block = dict(law="neutral_arrival_labels@1", species=[dict(
+    block = dict(law="cells.operator.neutral_arrival_labels@1", species=[dict(
         id=S, labels=["base", "cohort"], initial=[dict(node="well", shares={"cohort": 1.0})]
     )])  # fmt: skip
     operators = raw["model"]["operators"]
@@ -331,7 +393,9 @@ def test_admitted_beside_the_label_owner_in_either_order(owner_first):
     raw["experiment"]["label_arrivals"] = []
     spec = parse_spec(raw)
     laws = [op.LAW_ID for op, _, _ in cs.entries(spec)]
-    assert (laws.index("neutral_arrival_labels@1") < laws.index(ws.LAW_ID)) == owner_first
+    assert (
+        laws.index("cells.operator.neutral_arrival_labels@1") < laws.index(ws.LAW_ID)
+    ) == owner_first
     state, _ = get_model(spec.model).initial_values(spec)
     shape = (1, 2, spec.execution.extracellular_capacity)
     assert np.shape(state.label_outside_removed_fmol) == shape
@@ -657,7 +721,7 @@ def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, 
         states.append(state)
         reports.append(report)
     n0 = (p.extracellular_amount_reference + states[1].extracellular_amount_increment)[rows]
-    removed, supplied = reports[1]
+    removed, supplied = reports[1].removed, reports[1].supplied  # FR-57: carried, collected ().
     assert removed[0, w] == n0[0, w] and n0[0, w] - removed[0, w] == 0.0
     shares = np.zeros((1, 2, n0.shape[1]))
     shares[0, 0] = 1.0
