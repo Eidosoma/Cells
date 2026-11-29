@@ -106,6 +106,13 @@ bilayer geometry declares `lumen_volume: permeating` and its `mechanics`, a list
   under the osmotic lumen), a founder beyond σ_max, α_max or 0.25 M, an empty lumen, and the
   mechanics under any other lumen token. FR-60's schedule kind, a size division, FR-47's washes and
   E2, and the event-level readouts stay refused by their own names.
+- **Each vesicle's opening** (pore worlds; the lead's note of 29 November 2026).
+  `representation.statistics.pores.vesicles` lists, in draw order, each vesicle's `key`,
+  `counter` (0 in landing 1), `threshold_E`, `drawn_s`, `fate` (`opened` at its pore's opening,
+  `lysed` at σ_max, `split` at a shear, or `alive` at the run's end), `time_s` and `clock_H` then.
+  A σ_max lysis records `threshold_E` and `clock_H` too, and a split its parent's
+  `parent_threshold_E` and `parent_clock_H`. The opening times are the located crossings H = E,
+  not the observation grid.
 - **The pore clock's margin.** H stays out of step selection (S3), so a pore world takes exactly
   its pore-free twin's steps until its opening. Water's own time scale sets long steps while k_v
   e-folds within a fraction of a second near an opening, so R1's swelling with the pore law needs

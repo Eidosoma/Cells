@@ -341,6 +341,10 @@ def test_the_pore_law_reads_the_elastic_tension_and_its_twin_s_steps(swelling):
     assert abs(opening["time_s"] - planted.t_events[1][0]) > 100 * 1e-6
     pores = run.statistics["pores"]
     assert 0.0 < pores["largest_clock_error_fraction"] <= 1.0
+    # Each vesicle's threshold and fate, with its time and H (the acceptance's openings).
+    assert pores["vesicles"] == [{"key": 0, "counter": 0, "threshold_E": energy, "drawn_s": 0.0,
+                                  "fate": "opened", "time_s": opening["time_s"],
+                                  "clock_H": opening["clock_H"]}]  # fmt: skip
     assert run.ledger["closes"] and run.volume["closes"] and run.dissipation["holds"]
 
 
@@ -490,6 +494,9 @@ def test_identical_founders_on_32_slots_open_each_at_its_own_draw(population, sw
     for e in openings:
         assert e["threshold_E"] == draws[e["key"]]
         assert abs(_crossing(ref, e["threshold_E"]) - e["time_s"]) <= 1e-6
+    fates = {v["key"]: v for v in run.statistics["pores"]["vesicles"]}
+    assert {k: (v["fate"], v["time_s"], v["threshold_E"]) for k, v in fates.items()} == {
+        e["key"]: ("opened", e["time_s"], e["threshold_E"]) for e in openings}
     # The count opened by t_j, where the solve's p_j = 1 − exp(−H(t_j)) is 0.1, 0.5 and 0.9, in a
     # Binomial(32, p_j) band at 1e-5 (FR-60's band); planted: one reused draw for every slot, so
     # all open at once, 0 or 32 by t_0.5, outside the fail band at 1e-9.

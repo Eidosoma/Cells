@@ -2324,6 +2324,8 @@ class _Run:
             self.booked["heat"] += q
             record |= {"sigma_N_per_m": sigma, "sigma_max_N_per_m": getattr(self.p, "sigma_max",
                                                                              None)}  # fmt: skip
+            if self.p.permeating and self.p.pores:  # FR-39 Phase B: the vesicle's E and its H
+                record |= {"threshold_E": float(self.E[slot]), "clock_H": float(self.H[slot])}
         else:
             q = -(self.world_f() - (before + opening["delta_F_kT"])) + w
             self.booked["heat"] += opening["opening_heat_kT"] + q
@@ -2402,6 +2404,7 @@ class _Run:
         critical = world.division["critical_stress_Pa"]
         for slot, n in self.shape.assemblies(self.y, self.alive):
             parent = int(self.keys[slot])
+            parent_clock = (float(self.H[slot]), float(self.E[slot]))  # before a daughter draws
             record = {"kind": "fission", "time_s": time, "schedule": index, "k": k,
                       "slot": slot, "parent": parent,
                       "parent_counts": n[: len(world.places)].tolist()}  # fmt: skip
@@ -2495,6 +2498,9 @@ class _Run:
             if p.permeating:  # FR-39 Phase B: the parent's and the daughters' volumes (m³)
                 split |= {"parent_volume_m3": x / p.rho0,
                           "daughter_volumes_m3": [v / p.rho0 for v in volumes]}  # fmt: skip
+                if p.pores:  # and the parent's clock, which ends here
+                    split |= {"parent_threshold_E": parent_clock[1],
+                              "parent_clock_H": parent_clock[0]}  # fmt: skip
             self.events.append(record | split)
             self.row("shear")
             living = homes if shape.population else [0]
@@ -2702,7 +2708,9 @@ def run(spec):
                                   "largest_clock_error": state.clock_error,
                                   "largest_clock_error_fraction": state.clock_fraction,
                                   "clock_error_bound": H_ERROR,
-                                  "clock_error_relative": H_RELATIVE}} if state.p.pores else {}),
+                                  "clock_error_relative": H_RELATIVE,
+                                  **({"vesicles": _vesicles(state)} if state.p.permeating
+                                     else {})}} if state.p.pores else {}),
                     **({"e2": {"places": [pl.name for pl, on in zip(
                         state.world.places, state.p.e2, strict=False) if on],
                                "zero_starts": state.zero_starts,
@@ -2761,6 +2769,29 @@ def _arrays(state):
         out["slot_counts"] = slots[:, :, :places]
     else:
         out["counts"] = ys[:, :places]
+    return out
+
+
+def _vesicles(state):
+    """FR-39 Phase B (the lead's note of 29 November 2026): each vesicle's threshold E and its fate,
+    in draw order: `opened` at its pore's opening (Phase A's rupture, landing 1), `lysed` at
+    σ_max (cause threshold), `split` at a shear, or `alive` at the run's end, each with its time
+    and its clock H then. Written in a permeating pore world's statistics only."""
+    fates = {}
+    for e in state.events:
+        if e["kind"] == "lysis":
+            fate = "opened" if e["cause"] == "pore" else "lysed"
+            fates[e["key"]] = (fate, e["time_s"], e.get("clock_H"))
+        elif e["kind"] == "fission" and e.get("outcome") == "split":
+            fates[e["parent"]] = ("split", e["time_s"], e.get("parent_clock_H"))
+    out = []
+    living = {int(k): int(s) for s, k in enumerate(state.keys) if state.alive[s]}
+    for key, counter, _, energy, drawn in state.draws:
+        fate, time, clock = fates.get(key, ("alive", state.t, None))
+        if fate == "alive":
+            clock = float(state.H[living[key]]) if key in living else None
+        out.append({"key": int(key), "counter": int(counter), "threshold_E": energy,
+                    "drawn_s": drawn, "fate": fate, "time_s": time, "clock_H": clock})  # fmt: skip
     return out
 
 
