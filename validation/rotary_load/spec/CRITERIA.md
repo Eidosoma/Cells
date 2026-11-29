@@ -38,7 +38,7 @@ of §11, under ceilings fixed here, and every plant's power is stated at those c
 - **C3.1 (R).** Every series of READOUTS.md §1 that the world carries, at every output, at both steps:
   |y_run(t) − y_ref(t)| ≤ e_y(t), and `omega` at every output but t = 0. An entry whose reference class is E is C3.2's.
 - **C3.2 (E, zero).** At t = 0, `theta` and every accumulated series are zero, of either sign. In a world whose torque
-  schedule holds only 0.0, `external_work` is zero at every output.
+  schedule holds only 0.0, `external_work` is zero at every output, and in a world with zero drag, `drag_heat` is.
 - **C3.3 (D).** Every judged run completes (§3.7).
 
 ### 3.2 Arm 4: finite pools with the capacitor
@@ -147,9 +147,9 @@ readout.
 
 | Fault | What follows |
 | --- | --- |
-| **A departing echo:** `inputs` (key for key at every level, the world's block without `outputs_s`, `compare_s` and `execution`; numbers to 10⁻¹² relative, `start_voltage_mV` to 10⁻⁶ mV absolute, exact zeros, strings and integers exact, lists in order), `ids` (exactly the strings note's), `step_s` (bit for bit), `seed`, or `execution` (its `energy_check` and `material_tolerance_fmol`, §12) departs from the registered run. A plant differs only by its declared change and by `execution.energy_check` | The run is not the registered one. It is **refused, and nothing of it is judged** |
+| **A departing echo:** `inputs` (key for key at every level, the world's block without `outputs_s`, `compare_s` and `execution`; numbers to 10⁻¹² relative, `start_voltage_mV` to 10⁻⁶ mV absolute, exact zeros, strings and integers exact, lists in order), `ids` (exactly the strings note's), `step_s` (bit for bit) or `seed` departs from the registered run. A plant differs only by its declared change (TABLE.md §4) | The run is not the registered one. It is **refused, and nothing of it is judged** |
 | A judged leaf is missing, mistyped or non-finite | That readout is **refused**; the rest of the run is judged |
-| **A provenance fault:** `source` incomplete, `checkout_dirty` true, a missing `record_sha256` or snapshot, an `engine_revision` other than the registration tag's (the rehearsal's: its strings note's `revision`), a `snapshot_patch_sha256` other than an empty file's, two runs of the tables with one `record_sha256`, a `host_patch` present outside role `plant` (one absent on a plant run is §6.3's), `world`, `variant`, `plant`, `steps` (the registered grid's count) or `restart` departing from the registered run, a `t` that does not strictly increase, a completed run with a `refusal` or a refused one without, one run name in two places of the tables, or a table's `kind`, `arm` or `units` departing | The run is **refused, but its readouts are judged** and a fail stands |
+| **A provenance fault:** `source` incomplete, `checkout_dirty` true, a missing `record_sha256` or snapshot, an `engine_revision` other than the registration tag's (the rehearsal's: its strings note's `revision`), a `snapshot_patch_sha256` other than an empty file's, two runs of the tables with one `record_sha256`, a `host_patch` present outside role `plant` (one absent on a plant run is §6.3's), `world`, `variant`, `plant`, `steps` (the registered grid's count) or `restart` departing from the registered run, a `t` that does not strictly increase, a completed run with a `refusal` or a refused one without, one run name in two places of the tables, a table's `kind`, `arm` or `units` departing, or **an honest run's `execution` departing** from the registered one (§12) | The run is **refused, but its readouts are judged** and a fail stands |
 | A recorded-only leaf is missing, mistyped or non-finite | Flagged to the checker. Refuses nothing |
 | A `refused` entry of kind `domain`, `definition` or `harness` | **Refused** |
 | A `refused` entry of kind `check` | **A stop** (§3.7) |
@@ -202,7 +202,7 @@ or the honest runs it reads (record and mapping).
 | P6 | A drag declared per Hz taken as per rad/s | engine, `P6 H h=0.00390625` and `P6 T5f h=0.00390625` | at H, C3.1 on `omega`, `theta`, `drag_heat`, `population_work`, `kinetic_heat`, `forward`, `reverse`; at T5f, C5.1 on `omega`, `theta`, `drag_heat`, `external_work` | FR-61 |
 | P7 | The reverse step's ion not moved | engine, `P7 W4a h=0.0078125` | C4.1 on `n_P`, `n_N`, `V_PN`, and C4.2's turns; or a stop by the local material, the charge or the energy ledger with M1 | FR-62 |
 | P8 | The angle advanced per fmol of cycles, not per rotor | engine, `P8 L3-1 h=0.00390625` | a stop by `rotor_turns` with M1 and M2 (R₈); if it completes, C3.1 on `theta` | FR-61 |
-| P9 | The drag torque lagged one step | engine, `P9 L2-0 h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₉); if it completes, C3.1 on `omega` and `theta` | FR-61 |
+| P9 | The drag torque lagged one step | engine, `P9 L2-0 h=0.00390625` | a stop by `rotor_energy` with M1 and M2 (R₉); if it completes, C3.1 on `theta` (its lag decays within a few steps, so the speed at the first output is already honest, and the angle keeps the offset) | FR-61 |
 | P10 | The rows read one output late | mapping, `L1-0 h=0.00390625` | C3.2 on `theta` and `drag_heat` | FR-62 |
 | P11 | The source pool never debited | record, `W4a h=0.0078125` | C4.2's material; C4.1 on `n_P` | FR-62 |
 | P12 | The angle from the forward record alone | record, `W4a h=0.0078125` | C4.2's turns; C4.1 on `theta` | FR-62 |
@@ -248,10 +248,14 @@ or the honest runs it reads (record and mapping).
 - **Not caught:** an engine plant that completes with a named series passing at every entry of a place; one stopped by
   a named ledger whose M1 or M2 fails; a record or mapping plant with a named series passing at every entry. A plant not
   caught fails its request.
+- **A plant on a class-S check at one step** (P7, P11, P12 and P13, at `W4a h=0.0078125`) fails that check where
+  max over the compared times of |y_p − y_ref| exceeds the honest triple's τ at h₃ (the retry's where one was owed). No
+  order is formed for it. **P14,** at three steps, fails where its error at h₃ exceeds the honest τ and its own order,
+  formed by §3.3 from its three series, lies outside [1.5, 2.5].
 - **Unscorable:** a plant whose honest run is refused by any route, stopped or missing; an engine plant run that is
-  missing, refused for another reason, stopped by a check its row does not name, or has a departing echo or a null
-  `host_patch`; one whose named entries are not formed. It is neither caught nor "not caught", and leaves its request at
-  best inconclusive.
+  missing, refused for another reason, stopped by a check its row does not name, or has a departing echo, a null
+  `host_patch`, an energy check, or another material tolerance; one whose named entries are not formed. It is neither
+  caught nor "not caught", and leaves its request at best inconclusive.
 - **A plant run with a provenance fault** is scored as it ran: a "not caught" stands, and a catch is unscorable.
 - **The judge's self-tests,** before its tag, must flag: one value of one E series moved by one unit in the last place;
   a stop's message with its digits removed; a swapped twin; one lane's hold off by one; a Z sample shifted by seven of
@@ -389,8 +393,12 @@ written before the code (D308).
   confirmation and of D424's fallback. It is fixed here before any run and is read from no residual.
 - **Plant runs carry no energy check** (D417, reading 1). No plant here is aimed at X2, so each is caught by its named
   check. **Arm 6 carries none:** X2 runs on ARS(2,2,2) alone, and the register is exact events.
-- **The judge checks both sides** (D417, reading 3): an honest run of arms 3 to 5 whose `execution.energy_check` is not
-  X2 at the registered cap, or a plant or arm 6 run that carries one, is a departing echo. `energy_check` is the one
-  allowed difference between a plant run's execution and its honest run's.
+- **The judge checks both sides** (D417, reading 3). `energy_check` is the one allowed difference between a plant run's
+  execution and its honest run's.
+  - **An honest run whose `execution` departs** (X2 missing or at another cap in arms 3 to 5, any energy check in arm 6,
+    another material tolerance) has a provenance fault (§4): it is refused, its readouts are judged, and a fail stands.
+    It is still the registered world: D414 found every honest value bit-identical with X2 on and off.
+  - **A plant run that carries an energy check,** or another material tolerance, is unscorable (§6.3), so that no
+    plant escapes by a difference of execution.
 - **An honest run that X2 stops or refuses,** by its per-row cap or its whole-run conditions, fails (§3.7), as any
   engine energy check's stop does; the entries formed from its rows are judged.

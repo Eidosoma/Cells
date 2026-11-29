@@ -27,6 +27,10 @@ order window, **E** equal, **Z** an ensemble's z within agreement.py's bands, **
 | 5 | FR-61, FR-62 | Three worlds, each at two steps, with a torque switching between two levels at 18 times: a free rotor per Hz with a zero level, a free rotor with a reversing torque, and a turned rotor | Every series against the exact sums over the residences, R; zero-torque segments and zeros, E; D |
 | 6 | FR-62 | The register on the exact-event family: forward, stall and reversed worlds of 2,048 lanes, with about 100 events in the smaller direction | Per lane, the holds against the signed steps and the final state, E, and the books against (A − w) times the net steps, R; the one-way and net counts' means and spreads and the ratio against A − w, Z; D |
 
+**Arm 6's size departs from the relay's sizing** of about 40 events each way: it takes about 100 in the smaller
+direction, so that its stall world is less likely to repeat the note's probes (§8), and the ratio's power rises (a load
+error of 0.05 k_BT stands about fifteen standard errors out, against the note's ten).
+
 **Arms 1 and 2 are not registered.** FR-61's free-rotor rows and FR-62's detailed-balance table (λ = 0, ½ and 1, for a
 neutral and a charged ion) are identities and closed forms. D430's general rule sends them to an independent acceptance,
 by an agent who is not the builder, with plants (the lead's relay).
@@ -103,6 +107,12 @@ folder, by a dated change, before the registration tag and never after a run.
   variable-torque row), so each is re-aimed at an arm registered here: the units at a drag declared per Hz (arms 3 and
   5), the mean-speed shortcut at arm 5's many residences, the sign of the load and the broken affinity at arm 3's
   closed forms, the slip at arm 3's stall, the reverse ion at arm 4's pools. They take 11 runs.
+- **`LAWS.md` §11 governs the patches.** The builder reads both the note and the spec folder, and where the note's words
+  and §11 differ, §11's law is the one to patch. Several plants are sharpened beyond the note's words, so that the
+  references can size them: P9 is lagged one **step**, where the note says one stage (§12, item 11); P2 reverses the
+  load's sign in the rates and the kinetic heat both; P5 books the drag heat from the mean speed since t = 0; P7 moves the
+  ion rows by J⁺ and leaves the rotor, the records and the books on J; P8 advances the angle per fmol of cycles; and P3's
+  slip mode has a twentieth of the capacity and no load.
 - **P10 to P21 are added,** as record and mapping plants that the judge forms from honest rows, so that every criterion
   has a plant (`CRITERIA.md` §6.4). They take no run.
 - The author's desk check on neighbouring inputs (§13) found every plant it sized clear of 10 by at least a factor of
@@ -183,6 +193,9 @@ folder, by a dated change, before the registration tag and never after a run.
   named check; no plant here is aimed at X2. `energy_check` is the one allowed difference between a plant's execution
   and its honest run's, and the judge checks both sides (D417, reading 3).
 - **An honest run that X2 stops or refuses fails,** as any energy check's stop of an honest run does.
+- **A departing execution:** an honest run without X2, with another cap or with another material tolerance is refused,
+  its readouts judged and a fail standing, since it is still the registered world (D414: X2 changes no honest value). A
+  plant run that carries an energy check is unscorable.
 
 ## 8. The first-run rule, and the step smoke
 
@@ -191,11 +204,17 @@ folder, by a dated change, before the registration tag and never after a run.
   engine before the registered run. Development, the patches' tests, the format sample, the smoke and the rehearsal run
   invented worlds only, by `TABLE.md` §7's definition. A parse-only pass of a registered declaration, with no step taken,
   is not a run: the lead's strings check and the builder's echo check may parse the registered worlds.
-- **The registered worlds differ from every worked example** printed in the design note and the requests (the note's
-  ladder, its stall and its probes of the register; FR-61's and FR-62's acceptance examples) by a factor of at least 2
-  in a dimensionless group their outputs depend on, or by their schedule: arm 3 has three steps per turn against the
-  note's ten, arm 5 has 18 switches and its own levels, and arm 6 a drive of 4 k_BT and mean counts near 100. So the
-  builder's own rows, which use those examples, run no registered world.
+- **The registered worlds differ from the worked examples** printed in the design note and the requests, by a factor of
+  at least 2 in a dimensionless group their outputs depend on, or by their schedule, so that the builder's own rows,
+  which use those examples, run no registered world:
+  - **arm 3's ladder** differs from the note's in its drag group r b⁺ (near 0.005, 1.3 and 20, against the note's 0.029,
+    2.9 and 290), at A = ln 200 against 6. Its steps per turn (three against ten) only rescale the outputs, so they are
+    not counted. Its other worlds differ by a torque, a load share other than 0, or the drive's sign;
+  - **arm 5** has 18 switches and its own levels and drags: its free rotors' τ/γ differ from FR-61's example by a factor
+    above 4;
+  - **arm 6's** forward and reversed worlds differ from the note's register probes by a factor of 2 in A − w. Its stall
+    world differs in its drive (4 against 3 k_BT), which no stall statistic reads, and in its mean counts, which the note
+    does not print. **That one is unverified,** and goes to the lead (§12, item 10).
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds that keep the groups a refusal depends on
   (each registered step against its world's rates, and X2's step group) at every registered step, with X2 on at the
   registered cap, so that a step that the engine or X2 refuses is found and changed by a dated commit before the tag.
@@ -295,6 +314,14 @@ CPU-hours, one thread each.
    existing family. If the lead wants an in-process patch of the family, it is a dated change.
 9. **The material tolerance** of 10⁻¹¹ fmol is registered for every world of arms 3 to 5. Whether every hold keeps its
    stored amounts small enough for it is the builder's to confirm at the smoke.
+10. **The register's stall world against the note's probes.** The note does not print its probes' mean counts, so this
+    author cannot show that `G6b` (A = w = 4, mean counts near 100 each way, 2,048 lanes) differs from them by a factor of
+    2. The lead is asked to confirm it from the probes' folder, which this author may not read. If it does not differ, a
+    dated change moves `G6b`'s horizon before the references' tag.
+11. **P9 is lagged one step, not one stage** as the note words it. A step's lag has a size the references can compute
+    without the engine's stage structure; a stage's lag would leave the plant's distance depending on how many times a
+    step evaluates the rotor. Both are first-order defects of the same kind. The lead rules whether the step's form
+    stands.
 
 ## 13. Disclosures (29 November 2026)
 
@@ -307,6 +334,10 @@ to 7, and the reading note of 28 November).
 - FR-61 and FR-62 in `docs/FEATURE_REQUESTS.md`, with their index rows.
 - D224 (X2's adoption, with its amendment of that day), the lines of D424 that name X2, the passage of D406 that holds
   FR-45's first-run rule and its X2 question, and the lines of D426 that name its first-run rules.
+- **D414, used:** it was printed by the range that holds D412 and D417, and its confirmation is cited for the cap's
+  reason and for the rule that a departing execution leaves an honest run the registered world (§7).
+- **Cited through liquid routing's text, not read:** D143, D148, D271, D345, D346, D366 and D370, as that protocol and
+  its spec folder state them.
 - **Printed in passing** by the ranges read: D188, D189 and the start of D190; D309, D310 and the start of D311; D328,
   D329 and the start of D330; D413, D414, D415, D416 and the start of D418; the starts of D225, D226 and D407; D431; and
   the heading lines of D143, D148, D175, D271, D339, D366, D370, D424 and D426.
@@ -331,15 +362,24 @@ main, any reference, the judge's or the builders' code, and `lean/`.
 **The author's desk check,** on neighbouring inputs only (other concentrations, capacities, capacitances, torques and
 voltages than the registered ones), with this author's own decimal, NumPy and SciPy code and no engine, on 29 November,
 in `/mnt/workspaces/Cells/fr61-62-protocol-20261129/author-scripts/` (its scripts and outputs):
-- **It found:** the three rungs' drag shares near 0.4%, 47% and 95%; the lag plant's map contracting on the middle rung;
-  the kinetic heat's sign kept under P4 at its places; arm 4's dynamics, a forward relaxation, a reversal past stall and a
+- **It found:** the three rungs' drag shares near 0.1%, 25% and 95% at λ = 0; the lag plant's map contracting so fast on
+  the middle rung that its speed is honest again by the first output while its angle keeps an offset of order 10⁻² rad
+  (so P9 names the angle); the kinetic heat's sign kept under P4 at its places; arm 4's dynamics, a forward
+  relaxation, a reversal past stall and a
   lock, with step-halving at order 2.00 to 2.01, the error at a third of 3 est, and differences hundreds of times
   10 e_round; every engine plant's distance at least 10⁵ times its tolerance at the ceilings, and the first-order map
   (P14) 140 to 250 times 3 est with its order near 1.0. The other record and mapping plants were sized by hand from their
   definitions, far above 10; the references compute every margin.
-- **What it changed:** arm 3's steps per turn, from 8 to 3, since the first choice lay within a factor of 2 of the note's
-  ladder in every group; `W4b`, redrawn as `W4a`'s mirror, since its first form moved too little to resolve its
-  differences; and arm 4's horizon, steps, capacitance and count of rotors.
+- **The criterion formulas, run:** a float64 honest stand-in of this author's own (a 60-halving bisection for the root,
+  the two-stage pair's combination, the bookings), on five neighbouring arm 3 worlds (four at 1/256 s, one at 1/16 s;
+  their middle rung at the drag group's earlier 2.6), used at most 0.20 of
+  any R bound with c± = 4 and at most 0.009 at the ceilings; P4's planted series, through the same bounds, exceeded them
+  by 10¹⁰ or more.
+- **What it changed:** arm 3's steps per turn, from 8 to 3, and then, at the advisor's check that steps per turn only
+  rescale the outputs, its two lower rungs from 2⁻¹⁴ and 2⁻⁷ to 2⁻¹⁶ and 2⁻⁸ pN·nm·s/rad, since they lay within a
+  factor of 2 of the note's two lower rungs in every group; P9's named series, from the speed and the angle to the angle
+  alone; `W4b`, redrawn as `W4a`'s mirror, since its first form moved too little to resolve its differences; and arm
+  4's horizon, steps, capacitance and count of rotors.
 - **Computed on registered inputs, which are inputs only:** the stall torque, from the declared levels and T's double;
   the switching times by their stated rule; the output grids; and the groups r b⁺, for placement. No reference value of a
   registered world was computed.

@@ -1171,7 +1171,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 6.103515625e-05
+     "value": 1.52587890625e-05
     },
     "turned": true
    },
@@ -1234,7 +1234,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 6.103515625e-05
+     "value": 1.52587890625e-05
     },
     "turned": true
    },
@@ -1297,7 +1297,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 6.103515625e-05
+     "value": 1.52587890625e-05
     },
     "turned": true
    },
@@ -1360,7 +1360,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 0.0078125
+     "value": 0.00390625
     },
     "turned": true
    },
@@ -1423,7 +1423,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 0.0078125
+     "value": 0.00390625
     },
     "turned": true
    },
@@ -1486,7 +1486,7 @@
     "count": 1,
     "drag": {
      "per": "rad_per_s",
-     "value": 0.0078125
+     "value": 0.00390625
     },
     "turned": true
    },

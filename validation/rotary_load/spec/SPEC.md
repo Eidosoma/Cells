@@ -25,8 +25,8 @@ that its rounding stays below the registered material tolerance.
 
 | Worlds | Drag | Torque | λ | Rotors | Why |
 | --- | --- | --- | --- | --- | --- |
-| `L1-0`, `L1-h`, `L1-1` | 2⁻¹⁴ pN·nm·s/rad | none | 0, ½, 1 | 1 | r b⁺ near 0.02: the drag takes a small share of the drive |
-| `L2-0`, `L2-h`, `L2-1` | 2⁻⁷ | none | 0, ½, 1 | 1 | r b⁺ near 2.5: a large share |
+| `L1-0`, `L1-h`, `L1-1` | 2⁻¹⁶ pN·nm·s/rad | none | 0, ½, 1 | 1 | r b⁺ near 0.005: the drag takes a small share of the drive |
+| `L2-0`, `L2-h`, `L2-1` | 2⁻⁸ | none | 0, ½, 1 | 1 | r b⁺ near 1.3: a large share |
 | `L3-0`, `L3-h`, `L3-1` | 2⁻⁴ | none | 0, ½, 1 | 1 | r b⁺ near 20: most of the drive |
 | `T-0`, `T-h`, `T-1` | 2⁻⁷ | −5 pN·nm | 0, ½, 1 | 1000, κ = 10⁻⁵ | an opposing torque in the loop, about half the stall torque; a count other than one, at the same per-rotor rates |
 | `Z-0`, `Z-h`, `Z-1` | 0 | −5 | 0, ½, 1 | 1 | the declared-torque limit: a closed form at every λ |
@@ -111,7 +111,9 @@ value carries `accuracy`, its absolute bound, to three digits, rounded up.
 
 Every (world, series, time) entry carries a class, fixed before any engine run:
 - **E** (zero, of either sign): at t = 0, `theta` and every accumulated series, in arms 3 to 5; `external_work` at
-  every output of a world whose torque schedule holds only 0.0 (the `L` worlds, `R`, `H`, `W4b`).
+  every output of a world whose torque schedule holds only 0.0 (the `L` worlds, `R`, `H`, `W4b`); and `drag_heat` at
+  every output of a world with zero drag (the `Z` worlds). Each is an entry whose rate bound, scale and accuracy are all
+  zero.
 - **N** (published, not judged): `omega` at t = 0 and at a time of the world's torque or lock schedule; arm 4's entries
   at outputs that are not compare times; `n_P`, `n_N` and `V_PN` at t = 0.
 - **R:** every other entry of arms 3 and 5. **S:** every other entry of arm 4, at its compare times.

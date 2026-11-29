@@ -1,8 +1,9 @@
 # The engine table: the contract
 
 This is the contract between the builder, whose exporter writes the table, and the judge, whose reader parses it.
-**Each reads only this folder, and never the other's code.** The contract is what this file says, and it carries every
-binding of the exporter: nothing the exporter must do stands only in another file. A key the judge needs that is not
+**Each reads only this folder, and never the other's code.** The contract is what this file says. It carries every
+binding of the exporter but two, which it names: the series' names, units and definitions are READOUTS.md's, and a
+check's message form is CRITERIA.md §3.6's, restated in §5. Nothing else the exporter must do stands in another file. A key the judge needs that is not
 here is asked for through the lead and added by a dated change to this file, never taken from the other side's code.
 Outside `inputs`, `execution` and `ids`, extra keys are allowed and ignored.
 

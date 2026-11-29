@@ -42,7 +42,7 @@ The net ν = `forward` − `reverse` and the angle (2π/3) ν are formed by the 
 
 | Arm | R (rounding) | S (step-halving) | E (equal) | Other |
 | --- | --- | --- | --- | --- |
-| 3 | every series of §1, at every output, at both steps | – | zero at t = 0: `theta` and every accumulated series; `external_work` at every output of a world with no torque | D |
+| 3 | every series of §1, at every output, at both steps | – | zero at t = 0: `theta` and every accumulated series; `external_work` at every output of a world with no torque; `drag_heat` at every output of a world with zero drag | D |
 | 4 | the run's own identities (CRITERIA.md §3.2): material, turns, the rotor's energy, at every output | every series of §1 at the world's `compare_s` | zero at t = 0, as arm 3; inside the lock, every row equal to the lock's first row; the restart equal to its twin; `external_work` in a world with no torque | D |
 | 5 | every series of the world, at every output, at both steps | – | zero at t = 0; inside a free rotor's zero-torque segment, every row equal to the segment's first row | D |
 | 6 | each lane's `reservoir_work` and `heat` against (A − w) ν | – | each lane's `start`, `final` and four holds | Z: the counts' means and spreads, and the ratio; D |
