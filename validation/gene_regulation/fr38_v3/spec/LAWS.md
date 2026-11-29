@@ -108,7 +108,7 @@ X_q its amount at place q and s_X,q = X_q / n_f,q its share:
 | Class (label) | Its members | in_X,q |
 | --- | --- | --- |
 | `pool0` | present at t = 0 | 0 |
-| `resyn`, the species' label in force, the base | re-synthesised by any loss route at any place, or supplied with a newcomer's rows (§5) | Σ_(r at q) k_r n_f,q e^(y_r); the supply at an event |
+| `resyn`, the species' label in force, the base | re-synthesised by any loss route at any place, or supplied with a newcomer's rows (§5) | Σ_(r at q) k_r n_f,q e^(y_r); the supply at an event. The label in force is the species' own arrival label, from its own schedule, one per species at every place; no chain's producer schedule applies to it (the builder's B4) |
 | `<cell>-g<g>-<chain>-<w>` | released by generation g of the chain during window w | Q_f while g lives and t is in w, at g's cell |
 | `<cell>-g<g>-<chain>` | released by generation g outside every window | Q_f while g lives and t is in no window, at g's cell |
 
@@ -153,7 +153,9 @@ Each counter is cumulative from t = 0 and never reset (§9.7, §9.16 item 3):
   and the hold removed, each a sum over events.
 
 **A generation's own counter** (family A, cell_0's routes `tx_a`, `rel_a`, `deg_R_a`, `deg_R_s_a` and
-`exp_a`), for each cumulative counter X above but the removal counters:
+`exp_a`), for each cumulative counter X above but the removal counters and the export's net. The
+operator holds birth values for the export's two one-way parts, not for its net, so the net's own
+counter is the forward part's less the backward part's (the builder's B7):
 - **before its birth:** exactly 0;
 - **during its life:** X(t) − X(t_b), where t_b is its birth (0 for g0, t_e for g1);
 - **after its death:** its total at death, X(t_d) − X(t_b), constant.
@@ -215,7 +217,10 @@ loss and outgoing transfer rates; off-diagonal: the transfer rates):
 
     x(t_(i+1)) = exp(K_i h_i) x(t_i) + [ ∫_0^h_i exp(K_i s) ds ] u_i e_c,   x(t1) = 0
 
-- **At a replacement of cell c at t_e,** x_c(t_e) is set to 0 (the members there are removed).
+- **At a replacement of cell c at t_e** the form follows the rows: its value at t_e is the state before
+  the event, and a readout at ts = t_e reads it so. The removal acts after that readout: the interval
+  leaving t_e starts from x_c(t_e⁺) = 0, the members there removed, and every other place's amount as it
+  was.
 - **Its readouts:** x_q(ts) at each place, and their sum Σ_q x_q(ts), at each sample time ts.
 - **Reductions.** At one place with no export it is the known-rate form,
   x(ts) = Σ_i ΔA_i e^(−K (ts − t_(i+1))) (1 − e^(−K h_i)) / (K h_i). At K = 0 that factor is 1.
@@ -224,17 +229,27 @@ loss and outgoing transfer rates; off-diagonal: the transfer rates):
   them.
 - **Exactness.** It is exact for constant per-molecule rates and uniform releases within each interval,
   in well-mixed places. Its error is its grid error.
-- **A structural zero:** where the generation's release counter is exactly 0 at every output of w, the
-  form is exactly 0 by rule.
+- **A structural zero:** where every increment ΔA_i of the generation's own release counter over the
+  intervals inside w is exactly 0 (a generation unborn during w, or dead before it, whose counter is
+  then constant), the form is exactly 0 by rule, at every place and sample.
 
 ## 10. The analytic bounds, the registration's own
 
 No domain refusal can occur at the registered inputs. These are bounds from the laws and the inputs,
 not trajectories; every quantity they use is an input or a bound on one.
 
-- **The fate row's floor.** Every place's R and R_s start at or above the trace and lose at most at
-  the sum of their gross loss and forward export rates, at most 3 × 10⁻³ s⁻¹. So no concentration of R
-  or R_s falls below 10⁻³⁰ M within any horizon, and the term −ln(c_f/c°)/L adds at most 0.064 to any y.
+- **The fate row's floor.** Every place's R and R_s start at or above the trace, 10⁻¹⁵ M, and no route
+  adds a negative amount. A molecule departs a cell only by a loss route's forward part or an export's
+  forward part, and a node only by its loss's forward part or an export's backward part. So
+  c(t) ≥ 10⁻¹⁵ e^(−K_max t) M, with K_max the largest summed per-molecule departure rate at any place of
+  the family, taken at its bound (φ ≤ 1, and a_e at its largest for the backward part):
+  - family A: K_max = 1/1000 s⁻¹ (R_s at cell_1), so c ≥ 10⁻¹⁵ e^(−12) M over 12,000 s;
+  - family C: K_max = k_o + k_E e^(a_max) V_c/V_o < 2.81 × 10⁻³ s⁻¹ (R at the node), so
+    c ≥ 10⁻¹⁵ e^(−30.4) M over 10,800 s;
+  - family D: K_max = k_a + k_b = 1/2000 s⁻¹ (R), so c ≥ 10⁻¹⁵ e^(−4.8) M over 9600 s.
+
+  Each floor lies above 10⁻³⁰ M, so the term −ln(c_f/c°)/L adds at most ln(10³⁰)/1080 < 0.064 to any y.
+  A replaced cell's rows restart at the supplied amounts, above the trace.
 - **The monomers.** Even if every RNA molecule ever present degraded at one place, M and M2 rise there
   by at most L times that amount over the place's volume. That amount is bounded by every start, every
   hold and every initiation at k_I c_T M_pol over the horizon.
@@ -251,7 +266,8 @@ not trajectories; every quantity they use is an input or a bound on one.
 - **Family A's export from cell_0** (the NTP drive), the founder's and the newcomer's from its supplied
   start: x_E ≤ −28.
 - **The losses' affinities:** y ≤ −16.9 at every place of family A; y ≤ −1.72 (cell) and −1.87 (node)
-  in family C; y ≤ −1.46 (route a) and −2.39 (route b) in family D.
+  in family C; y ≤ −1.46 (route a) and −2.39 (route b) in family D. Plant `Pd1`'s leak on R_s at 2⁻⁴⁰ s⁻¹
+  returns M at cell_0 and reads the same M as route a, so its y is bounded as route a's, y ≤ −1.46.
 - **Transcription** is far inside its domain in every family (x_tx ≤ −20.8), and c_R stays below
   10⁻⁸ M.
 

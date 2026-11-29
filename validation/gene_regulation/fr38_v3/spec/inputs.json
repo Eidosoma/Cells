@@ -459,9 +459,25 @@
      "inside": "cell_1",
      "outside": "space_0",
      "permeability": 0.0
+    },
+    "patch_b0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "bath_0",
+     "permeability": 0.0
+    },
+    "patch_b1": {
+     "area_m2": 2e-10,
+     "inside": "cell_1",
+     "outside": "bath_0",
+     "permeability": 0.0
     }
    },
    "places": {
+    "bath_0": {
+     "kind": "held bath",
+     "volume_pL": 2.0
+    },
     "cell_0": {
      "kind": "cell",
      "volume_pL": 1.25
@@ -580,6 +596,62 @@
     }
    },
    "starts": {
+    "bath_0": {
+     "K": {
+      "fmol": 300.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 300.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 2e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    },
     "cell_0": {
      "K": {
       "fmol": 187.5,
@@ -1009,9 +1081,19 @@
      "inside": "cell_0",
      "outside": "space_0",
      "permeability": 0.0
+    },
+    "patch_b0": {
+     "area_m2": 2e-10,
+     "inside": "cell_0",
+     "outside": "bath_0",
+     "permeability": 0.0
     }
    },
    "places": {
+    "bath_0": {
+     "kind": "held bath",
+     "volume_pL": 1.0
+    },
     "cell_0": {
      "kind": "cell",
      "volume_pL": 1.4
@@ -1106,6 +1188,62 @@
     }
    },
    "starts": {
+    "bath_0": {
+     "K": {
+      "fmol": 150.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "M": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "N": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Pi": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "R_s": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Y": {
+      "fmol": 150.0,
+      "from": {
+       "mM": 150.0
+      }
+     },
+     "Z": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     },
+     "Zp": {
+      "fmol": 1e-12,
+      "from": {
+       "mM": 1e-12
+      }
+     }
+    },
     "cell_0": {
      "K": {
       "fmol": 210.0,
@@ -1792,7 +1930,23 @@
   },
   {
    "change": {
-    "labels": "tx_a is declared without `producer`; the species R and R_s list the honest run's eleven labels by hand, and tx_a's source schedule is hand-written",
+    "declared": [
+     "resyn",
+     "pool0",
+     "cell_0-g0-tx_a",
+     "cell_0-g0-tx_a-w1",
+     "cell_0-g0-tx_a-w2",
+     "cell_0-g1-tx_a",
+     "cell_0-g1-tx_a-w1",
+     "cell_0-g1-tx_a-w2"
+    ],
+    "labels": "tx_a is declared without `producer`; R and R_s list by hand the eight labels not derived for tx_b (resyn, pool0, cell_0-g0-tx_a, cell_0-g0-tx_a-w1, cell_0-g0-tx_a-w2, cell_0-g1-tx_a, cell_0-g1-tx_a-w1, cell_0-g1-tx_a-w2), the label owner derives tx_b's three, and tx_a's source schedule is hand-written on R, as the source entry {species: R, source: tx_a, schedule} (the builder's B6: the same eleven names, in the honest run's order)",
+    "producers": {
+     "tx_b": [
+      "w1",
+      "w2"
+     ]
+    },
     "schedule": [
      {
       "label": "cell_0-g0-tx_a",
@@ -1814,7 +1968,11 @@
       "label": "cell_0-g0-tx_a",
       "time": 9600.0
      }
-    ]
+    ],
+    "source_entry": {
+     "source": "tx_a",
+     "species": "R"
+    }
    },
    "energy_check": null,
    "family": "A",
@@ -1888,13 +2046,14 @@
    "family": "A",
    "judged_as": "A restart",
    "keys": [
-    "0.5"
+    "part 1",
+    "part 2"
    ],
    "labelled": true,
    "name": "Pa5",
    "plant_kind": "in-process patch",
    "role": "plant",
-   "variant": null
+   "variant": "its own part 1, as A restart's with no energy check, writes the checkpoint; its part 2 loads that checkpoint with the patch"
   },
   {
    "change": {

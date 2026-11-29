@@ -21,11 +21,11 @@ ID in `inputs.json`. A label is written after a `/`.
 | `int_Q@<release>/durable`, `int_Q@<release>/short_lived` | fmol | Cumulative releases into R and into R_s |
 | `int_D@<route>` | fmol | A loss route's cumulative **net** loss, ∫ J_r (LAWS.md §2) |
 | `int_D_row@<row>@<place>` | fmol | The row's summed net loss at the place, over its routes: exactly +0.0 at a row with none |
-| `int_E@<export>` | fmol | The export's cumulative net transfer, ∫ J_E |
+| `int_E@<export>` | fmol | The export's cumulative net transfer, ∫ J_E: the forward part's counter less the backward part's, formed within the row (TABLE.md §4) |
 | `int_E_fwd@<export>`, `int_E_bwd@<export>` | fmol | Its cumulative forward and backward one-way parts, ∫ J⁺ and ∫ J⁻ |
 | `rem_C@<chain>`, `rem_W@<chain>`, `rem_H@<release>` | fmol (rem_W: of residues) | The chains, residues and hold removed at replacements, cumulative from t = 0 |
 | `replaced_removed_<row>@<cell>`, `replaced_supplied_<row>@<cell>` | fmol | The replacement's removed and supplied amounts of each row of the replaced cell, cumulative |
-| `<counter>/g<k>` | fmol | Generation k's own counter (LAWS.md §6) for each of `int_J_I@tx_a`, `int_S@tx_a`, `int_Q@tx_a`, `int_Q@rel_a/durable`, `int_Q@rel_a/short_lived`, `int_D@deg_R_a`, `int_D@deg_R_s_a` and `int_E@exp_a` |
+| `<counter>/g<k>` | fmol | Generation k's own counter (LAWS.md §6) for each of `int_J_I@tx_a`, `int_S@tx_a`, `int_Q@tx_a`, `int_Q@rel_a/durable`, `int_Q@rel_a/short_lived`, `int_D@deg_R_a`, `int_D@deg_R_s_a`, `int_E_fwd@exp_a` and `int_E_bwd@exp_a`, the counters the operator holds birth values for (the builder's B7); and `int_E@exp_a/g<k>`, formed within the row from the last two |
 | `removed_<row>@<cell>/<label>` | fmol | The departing material recorded by label at replacements: each row's pre-event amount times its share, cumulative |
 | `removed_H@<release>/<label>` | fmol | The emptied hold, recorded by label (at the base label, erratum E), cumulative |
 | `label_<row>@<place>/<label>` | fmol | The membership class of that label at that place (LAWS.md §4) |
@@ -87,7 +87,8 @@ A cohort's label is `<cell>-g<g>-<chain>-<w>`, and its places are LAWS.md §9's.
 
 | Quantity | s_y |
 | --- | --- |
-| An amount, the hold, an occupancy, a counter, a removal counter, a replacement record, a generation's own counter | max over the outputs of \|y\| |
+| An amount, the hold, an occupancy, a counter, a removal counter, a replacement record | max over the outputs of \|y\| |
+| A generation's own counter `<counter>/g<k>` | max over the outputs of \|X\|, the cumulative counter it is formed from (with its birth value, the terms of LAWS.md §6) |
 | A label, or a removal record by label, at a place | max over the outputs of its row's amount at that place (for `removed_H`, of the hold) |
 | A survival count | max over the outputs of its row's amount summed over the cohort's places |
 | `route2` of a cohort, per place and total | max over the outputs of the generation's own release counter into the cohort's fate |
@@ -100,15 +101,27 @@ A row's term moves when a route in use in that run moves it, decided from the wo
 
 ## 5. Judged, reported, not compared
 
-**Judged,** in every family: every published row, hold, free and engaged machines, every counter, the
-summed losses, family A's removal counters, replacement records, generations' counters and removal
-records by label, every label, `survival` and `route2`.
+**Judged,** in every family: every published row, the holds, every counter but those reported below
+(each loss route's net loss, the summed losses, the completions, the releases and the exports' counters
+among them), family A's removal counters, replacement records, generations' counters and removal records
+by label, every label, `survival` and `route2`.
 
 **Reported,** with their gaps, tolerances as CRITERIA.md §3 would form them, and observed orders:
 - the stage complexes `C@<chain>/<j>` and the residues in transit `W@<chain>`: their resolved orders have
   left D271's window at these steps before (D334), and no control reads them;
+- **the sums over a chain's stages:** the engaged machines `E@<chain>`, the free machines `F@<pool>`, the
+  stage exits `int_S@<chain>` and the initiations `int_J_I@<chain>` (λ F integrated), with their
+  generations' counters. Each sums the stage complexes' errors, whose signs differ by stage, so its
+  observed order can leave the window as theirs can, and no reason keeps it inside. The machines identity
+  (CRITERIA.md §3.4), which closes at rounding, still judges them, and C1 judges their `constant` entries;
 - every heat class, `G_minus_G0`, `G_out`, `G_in`, `G_rem@<chain>`, and the energy identities (CRITERIA.md
   §3.6): no energy readout is judged (the lead's ruling on the plan's Q6).
+
+**Why the rest stays judged** (the spec audit's F13): the completions `int_Q@<chain>`, the holds, the
+releases, the fate rows, the losses, the exports and the labels are driven by the last stage's flux alone,
+through the hold's first-order filter, with no sum across stages whose errors could cancel. In FR-38 v2's
+arm A every such readout resolved at order 3.00 (amounts) or 2.00 to 2.74 (labels), inside the window (its
+protocol's disclosures, on made-up values).
 
 **A reported series' `constant` entries are still judged bit for bit** (CRITERIA.md §3.1): "reported"
 exempts a series from §3.2 and §3.3 only.

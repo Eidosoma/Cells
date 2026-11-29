@@ -32,8 +32,8 @@ R = fl(N_A k_B); T = 310.15 K; RT = fl(R T)/1000 kJ/mol, the double in `inputs.j
 - **The trace** is 1.0 × 10⁻¹² mM: the start of every row at every place that `inputs.json` gives no
   other value. No start is zero.
 
-**Names.** Places are cells `cell_0`, `cell_1`, the finite node `space_0`, and in family D the held bath
-`bath_0`. A place-qualified quantity is written `<name>@<place>` (READOUTS.md).
+**Names.** Places are cells `cell_0`, `cell_1`, the finite node `space_0`, and in every family the held
+bath `bath_0`. A place-qualified quantity is written `<name>@<place>` (READOUTS.md).
 
 **The grid rule.** Every window bound, event, restart, sample and output time is a multiple of the
 coarsest step of every rung, the retry's included (2 s). Every t1, t2, t_e and ts is an output of even
@@ -75,8 +75,11 @@ each stage exit draws N (one per residue) and releases Pi (two per residue); N's
 
 ## 2. Family A: two producers, one replaced, one shared node (control (a))
 
-**Places.** `cell_0` (1.25 pL), `cell_1` (0.75 pL), and the finite node `space_0` (2.5 pL). `patch_0`
-joins cell_0 to space_0, and `patch_1` joins cell_1 to space_0.
+**Places.** `cell_0` (1.25 pL), `cell_1` (0.75 pL), the finite node `space_0` (2.5 pL), and the held bath
+`bath_0` (2.0 pL). `patch_0` joins cell_0 to space_0, and `patch_1` joins cell_1 to space_0: the exports'
+patches. `patch_b0` and `patch_b1` join cell_0 and cell_1 to bath_0, at zero permeability like every patch,
+because the field's closure needs a held node in the replaced cell's capacitor component (the builder's
+B12). No route reaches the bath; its rows are K and Y at 150 mM and every other row at the trace.
 
 **Starts** (every other row at every place is at the trace):
 
@@ -130,7 +133,10 @@ that the loss routes' re-synthesis is material at both places, and its export is
 the export's backward part is material while x_E stays at or below −1.51 throughout (LAWS.md §10). It
 claims no biology.
 
-**Places.** `cell_0` (1.4 pL) and the finite node `space_0` (0.7 pL), joined by `patch_0`.
+**Places.** `cell_0` (1.4 pL), the finite node `space_0` (0.7 pL), joined by `patch_0`, the export's patch,
+and the held bath `bath_0` (1.0 pL), joined to cell_0 by `patch_b0` at zero permeability, as family A's
+closure is (the builder's B12). No route reaches the bath; its rows are K and Y at 150 mM and every other
+row at the trace.
 
 **Starts:**
 
@@ -298,18 +304,23 @@ from the node), and the survival ratio of 1 at a zero-loss row.
 
 ## 9. Your own checks
 
-Report each check's largest residual, per run:
-- the classes' sum against the row, at every place;
-- §9.7's and §9.16's identities: the hold; per producer and per generation, with the exports
-  (§9.17.3); each fate row at each cell; the node's balance; the machines; the residues; the moieties,
-  changing only at the event by what it supplies less what it removes;
-- the removal records by label against the removed amounts;
-- G's identity (LAWS.md §7), and across the event in family A;
-- **closed forms in 50-digit decimal:** family D's `pool0` class of R, P(0) e^(−(k_a + k_b) t); its
-  window class after t2, C(t2) e^(−(k_a + k_b)(t − t2)); and R_s's `pool0`, constant. Family A's `pool0`
-  class of R_s at each cell, P(0) e^(−k t), and 0 at cell_0 after t_e. Report each largest difference
-  from your integrated class;
-- the largest x_E of each export and the largest y of each loss route (LAWS.md §10), each below −1.
+Report each check's largest residual, per run, under its name in `checks`:
+
+| Name | The check | Families |
+| --- | --- | --- |
+| `membership_sum` | the classes' sum against the row, at every place, relative to the row | A, C, D |
+| `hold_identity` | §9.7's hold, with the removed hold | A, C, D |
+| `per_producer_identity` | per producer and per generation, with the exports (§9.16 item 4, §9.17.3) | A, C, D |
+| `fate_row_identity` | each fate row at each cell | A, C, D |
+| `node_identity` | the node's balance, n_o = n_o(0) + Σ ∫(E⁺ − E⁻) − ∫D_o | A, C |
+| `machines_identity`, `residues_identity` | §4.8's machines and residues, with the removal counters | A, C, D |
+| `moieties_identity` | each moiety's total, changing only at the event by what it supplies less what it removes | A, C, D |
+| `removal_records_sum` | the removal records by label against the removed amounts | A |
+| `G_identity` | LAWS.md §7's identity; in family A, across the event | A, C, D |
+| `closed_form_pool0_R_s` | in 50-digit decimal: R_s's `pool0` class at each cell, P(0) e^(−k t), and 0 at cell_0 after t_e (A); constant (D) | A, D |
+| `closed_form_pool0_R`, `closed_form_window_R` | in 50-digit decimal: R's `pool0` class, P(0) e^(−(k_a + k_b) t), and its window class after t2, C(t2) e^(−(k_a + k_b)(t − t2)) | D |
+| `largest_x_E` | an object: the largest x_E of each export, by ID, each below −1 (LAWS.md §10) | A, C |
+| `largest_y` | an object: the largest y of each loss route, by ID, each below −1 | A, C, D |
 
 ## 10. The plants' predicted effects, before any run
 
@@ -333,8 +344,9 @@ quantity its named check compares, as the plant would change it.
 | Pd6 | `D`'s survival of `tx/g0/win/durable` read from the stock, n_R(ts)/n_R(t2), against the honest ratio |
 
 For each entry report the honest and planted values at the quantity's largest distance, that distance
-relative to the quantity's scale, and the scale. Pa5 and Pd2 are not yours to size: one is an
-engine-only restart check, the other a judge's record check.
+relative to the quantity's scale, and the scale. For `Pc3` and `Pd3`, also report route 2's grid error
+g(ts) on your own counters at each entry (LAWS.md §9), which sizes them (CRITERIA.md §6.4). Pa5 and Pd2
+are not yours to size: one is an engine-only restart check, the other a judge's record check.
 
 ## 11. The writer and its file
 
@@ -365,7 +377,7 @@ engine-only restart check, the other a judge's record check.
                  "ratio": {"class": "stepped", "value": 0.0, "accuracy": 0.0}, "scale": 0.0}],
    "route2": [{"cohort": "tx_a/g0/w1/durable", "ts_s": 4800.0, "place": "space_0", "class": "stepped",
                "value": 0.0, "accuracy": 0.0, "scale": 0.0}],
-   "checks": {"membership_sum_largest_relative": 0.0, "...": "every check of §9"}
+   "checks": {"membership_sum": 0.0, "largest_x_E": {"exp_a": 0.0, "exp_b": 0.0}, "...": "every check of §9"}
   }
  },
  "plants": [{"plant": "Pa1", "run": "A", "quantity": "label_R@cell_0/cell_0-g0-tx_a-w2", "time_s": 9600.0,
@@ -388,8 +400,13 @@ Every number in the sample is a placeholder, 0.0, of the right type, not a value
   undefined; where only the count at ts is, the ratio is a constant entry, +0.0. Elsewhere the ratio is a
   stepped entry.
 - **Route 2:** one entry per cohort, sample time and place, and one with `"place": "total"` for the sum.
-- `checks` holds every check of §9 by name, each its largest residual.
-- **Floats** are written with `repr`, which round-trips exactly; times are the inputs' doubles.
+- `checks` holds every check of §9 that applies to the family, by its name, each its largest residual:
+  `membership_sum`, `hold_identity`, `per_producer_identity`, `fate_row_identity`, `node_identity` (A, C),
+  `machines_identity`, `residues_identity`, `moieties_identity`, `removal_records_sum` (A), `G_identity`,
+  `closed_form_pool0_R_s` (A, D), `closed_form_pool0_R` and `closed_form_window_R` (D), `largest_x_E`
+  (A, C) and `largest_y`, the last two as objects by route ID.
+- **Floats** are written with `repr`, which round-trips exactly (−0.0 as `-0.0`); times are the inputs'
+  doubles. `inputs_sha256` is the sha256 of the bytes of `inputs.json` as you read it.
 - Keys are sorted, with fixed separators, so the bytes depend only on the values.
 - Extra keys are allowed, and the judge ignores them; a missing registered key is a fault.
 

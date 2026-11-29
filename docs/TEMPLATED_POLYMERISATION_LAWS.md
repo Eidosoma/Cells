@@ -2050,14 +2050,17 @@ FR-42's label owner already follows. Where it and erratum I differ, it governs.*
      loss. The departing generation's own totals are booked through the operator's counters (§9.16,
      item 3).
    - Each hold that the operator empties is recorded at the base label (erratum E).
-   - The newcomer's supplied rows at c enter B, the species' label in force (§9.20.3).
+   - The newcomer's supplied rows at c enter B, the species' label in force (§9.20.3). That label is the
+     species' own arrival label, from its own schedule, one per species at every place; a chain's
+     producer schedule never applies to re-synthesis or to supplied rows.
    - Nothing at a node changes. The departed generation's exported RNA keeps its labels (§9.17.3), and
      can return into c by the newcomer's export, still in its class.
 6. **The cohort and its survival** (§9.8, erratum F). This replaces §9.17.5, item 2's "applies at o".
    - FR-38's cohort of generation g and window w is C(g, w), and its count is its total over the world's
      places, Σ_q C_q(g, w).
    - **The survival readout** is that count at the window's end t2 and at a later ts, and their ratio,
-     undefined at a zero denominator. Members removed at a replacement are no longer counted.
+     undefined at a zero denominator. Members removed at a replacement are no longer counted after it; a
+     count at ts = t_e reads the row at t_e, the state before the event (item 5).
    - A place's own class amount is read as an amount at every output, and never as survival. Members
      move between places, so the amount at ts is not a count of the same molecules as at t2.
 7. **Route 2 at the gross rates** (§9.8; erratum F, item 3; erratum H, item 2).

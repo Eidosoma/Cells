@@ -32,6 +32,10 @@ at h. **The retry,** once, for inconclusive runs only: 1, 0.5 and 0.25 s with th
 - **The restart.** Part 1 runs `A` at h from 0 to 9600 s and writes the checkpoint through snapshot files,
   with X2's run-level record. Part 2 loads it in a second process, on the same machine and snapshot with
   one thread, and runs to 12,000 s.
+- **The retry re-makes a judged run with its support runs:** for `A`, `A reordered` and `A unlabelled` at
+  1, 0.5 and 0.25 s, and `A restart` at 0.25 s, part 1 to 9600 s and part 2 from it, where E2 then compares
+  against `A` at 0.25 s; for C and D, their twins at the three retry steps. The first triple's equalities
+  at their own steps stay judged.
 - Every run is registered by name in `inputs.json`. A run under any other name is refused.
 
 ## 2. The entry classes
@@ -54,12 +58,21 @@ forms each class from SPEC.md §8's rules, never from the file, and refuses a fi
 Before any engine run, and again at judgement:
 - **The references.** The reader parses the three invented files first, then each reference file, by
   SPEC.md §11. It checks every unit; every class against SPEC.md §8's rules; the `inputs` block against
-  `inputs.json`'s family block, value for value; each scale against READOUTS.md §4's formula; every judged
-  entry's accuracy ≤ 10⁻¹¹ s_y; and every check of SPEC.md §9, present by name.
-- **The table** (TABLE.md). Every pinned key with its type; each run's `inputs` against `inputs.json`
-  (reals to 10⁻¹² relative; integers, strings and booleans exactly; a declared zero as exactly zero); a
-  plant's `inputs` against its honest run's, except its registered change; `energy_check` (§1); `source`
-  (TABLE.md §3); the output times; every readout READOUTS.md lists for the family; and every number finite.
+  `inputs.json`'s family block, value for value, and `inputs_sha256` against the sha256 of the bytes of
+  `inputs.json` at the registration's revision; each scale against READOUTS.md §4's formula; every judged
+  entry's accuracy ≤ 10⁻¹¹ s_y; and every check of SPEC.md §9, present by its name of SPEC.md §11.
+  - **Why 10⁻¹¹:** the smallest honest relative tolerance this registration expects is 10⁻⁸ (§6.4), and
+    e_ref must stay three decades below it, so that the reference never sets a band.
+- **The table** (TABLE.md). Every pinned key with its type; each run's `inputs` against its role's echo of
+  `inputs.json` (TABLE.md §3.1): reals to 10⁻¹² relative, integers, strings and booleans exactly, a declared
+  zero as exactly zero; `events` against the registered replacements (family A: exactly one, cell_0 at
+  6000 s from `T_a`, generation 1; none elsewhere), since the engine binds a second event on one slot
+  (the builder's B17); `energy_check` (§1); `source` (TABLE.md §3); the output times; every readout that
+  TABLE.md §4.1 lists for the run's role; and every number finite.
+  - **Why 10⁻¹²:** a declared double read back through the engine's unit conversions (mM × V, copies ×
+    COPY_FMOL) moves by at most a few units in the last place, near 10⁻¹⁵, and 10⁻¹² is a thousand times
+    that. No registered plant changes a nonzero declared real at all: `Pd1` changes a declared zero, which
+    the echo compares exactly.
 - **It refuses on any fault, naming it,** and a refusal is never read as a gap. §4.1 says what a refusal can
   and cannot hide.
 
@@ -85,8 +98,8 @@ and `route2`):
 
 | Readouts | p | Why |
 | --- | --- | --- |
-| Amounts at every place, the holds, the occupancies, every cumulative counter (each route's net loss, the summed losses and the exports' net transfers among them), the generations' own counters, the removal counters and the replacement records | 3 | The gene unit's own variables, at every place it writes (the node included), with no other writer: its three-stage update, as in FR-38 v2's arm A |
-| The exports' one-way counters `int_E_fwd`, `int_E_bwd` | 3 or 2, by §7's rule | 3 if they are updated with the gene unit's state by its three-stage update; 2 if they are booked from the half-step's one-way split |
+| Amounts at every place, the holds, every judged cumulative counter (the completions, the releases, each route's net loss, the summed losses and the exports' net transfers among them), their generations' own counters, the removal counters and the replacement records | 3 | The gene unit's own variables, at every place it writes (the node included), with no other writer: its three-stage update, as in FR-38 v2's arm A |
+| The exports' one-way counters `int_E_fwd`, `int_E_bwd` | 3, by §7's note; 2 if the note is missing or refused | The builder's B8: each half-step's extents h (J₁ + J₂ + 4 J₃)/6 of every route's flux, the one-way parts among them, the same three-stage combination as the state (observed q from 2.99 to 3.06 on invented worlds). Where no note settles it, p falls back to 2 (the lead's ruling on F10) |
 | Labels, removal records by label, survival counts | 2 | The share update's split (erratum C) |
 | A survival ratio, through its counts | 2 | – |
 
@@ -107,7 +120,11 @@ Anywhere else a ratio reported as undefined fails.
 - g(ts) is the form's grid error, which the judge forms itself from the engine's records at h.
 - est is the step estimate of the form computed on each rung's records, at the lowest p among the counters
   it reads.
-- N_out is the number of outputs; the term 64 ε N_out covers the host form's own arithmetic.
+- N_out is the number of outputs. **Why 64 ε N_out:** each interval's update forms a matrix exponential
+  of at most three places with its inflow (scaling and squaring), and one product with the state. It
+  rounds its result by at most 64 ε of s_y (an itemized count: 16 for the exponential's entries, 3 × 8 for
+  the product and the inflow's sum, and 24 for the trapezoids and the rates' quotients), and the intervals'
+  roundings add.
 - C3 is reported for route 2, not judged.
 - Where g(ts) cannot be formed, because the window holds no output to drop, the entry is refused
   (insufficient resolution), never passed. The registered grids hold 40 (A, w1 and w2), 60 (C) and 60 (D)
@@ -117,6 +134,8 @@ Anywhere else a ratio reported as undefined fails.
 
 - Where d₁ and d₂ both exceed 10 e_round, the readout is resolved. Its observed order q = log₂(d₂ / d₁)
   must lie in [p − 0.5, 3.5], D271's window. Otherwise the run is inconclusive and takes the retry.
+- **Why 10 e_round:** a difference within ten times the rounding term can be rounding alone, and the ratio
+  of two such differences says nothing about the order (D271; FR-38 v2's C3).
 - Where either difference is at most 10 e_round, q is reported, not judged.
 
 ### 3.4 C4, the engine-only identities
@@ -127,8 +146,8 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
 
 | Identity | Where |
 | --- | --- |
-| **The membership sum:** \|Σ_labels `label_<row>@q/<label>` − `n_<row>@q`\| ≤ κ_M ε `n_<row>@q` | every labelled row at every published place |
-| **The removal records' sums:** \|Σ_labels `removed_<row>@cell_0/<label>` − `replaced_removed_<row>@cell_0`\| ≤ κ_M ε `replaced_removed_<row>@cell_0`, and the same for `removed_H@rel_a` against `rem_H@rel_a` | A |
+| **The membership sum:** \|Σ_labels `label_<row>@q/<label>` − `n_<row>@q`\| ≤ (κ_M + N_ℓ + 1) ε `n_<row>@q` | every labelled row at every published place |
+| **The removal records' sums:** \|Σ_labels `removed_<row>@cell_0/<label>` − `replaced_removed_<row>@cell_0`\| ≤ (κ_M + N_ℓ + 1) ε `replaced_removed_<row>@cell_0`, and the same for `removed_H@rel_a` against `rem_H@rel_a` | A |
 | **The hold:** H(0) + `int_Q@<chain>` = H + Σ_f `int_Q@<release>/<f>` + `rem_H@<release>` | every release |
 | **Each fate row at its cell:** n(t) = n(0) + `int_Q@<release>/<f>` − `int_D_row` − Σ_e `int_E@<e>` + Σ_events (supplied − removed) | R and R_s at every cell |
 | **The node:** `n_R@<node>`(t) = `n_R@<node>`(0) + Σ_e (`int_E_fwd@<e>` − `int_E_bwd@<e>`) − `int_D@<node's route>` | A, C |
@@ -138,6 +157,18 @@ FLOOR and κ_I from §7, and max|terms| the largest magnitude among the identity
 | **The machines:** `F@<pool>` + `E@<chain>` − M_pool = 0 | every pool |
 | **The residues:** r `int_S@<chain>` = `W@<chain>` + L `int_Q@<chain>` + `rem_W@<chain>` | every chain |
 | **The moieties:** each moiety's total over every row at every place, the transit and the holds changes only by Σ_rows weight × (supplied − removed) − residue weight × (`rem_W` + L `rem_H`) | every family |
+
+**The two sums' bound, derived.** N_ℓ is the row's number of labels (eleven in A, four in C and D).
+- The engine's share update holds each row's shares within |Σ_ℓ s_ℓ − 1| ≤ κ_M ε after every update (§7:
+  κ_M = N_ℓ / 2, from the builder's B11, since Σ x takes N_ℓ − 1 roundings and the divisions one each, and
+  events and the declared initial shares are exact). The engine's own check, at 128 ulps
+  (`SHARE_ULPS`), is a fail-safe beyond it that a run never approaches.
+- Each label in the table is fl(n s_ℓ), one rounding of at most ε/2 of n s_ℓ: at most ε/2 of n in all.
+- The judge sums the N_ℓ labels in binary64, left to right, in the order SPEC.md lists them (`resyn`,
+  `pool0`, then each producer's labels in SPEC.md's order), which adds at most (N_ℓ − 1) ε/2 of the running
+  sums, each at most n (1 + κ_M ε): under N_ℓ ε/2 of n.
+- So the residual is at most (κ_M + N_ℓ/2 + 1/2) ε n, and the bound (κ_M + N_ℓ + 1) ε n holds it with room.
+  A filed κ_M that an honest run can exceed is not allowed (§7).
 
 ### 3.5 E1 to E4, the engine-only equalities
 
@@ -149,7 +180,7 @@ checker and reported beside the verdict, and fails nothing by itself.
 | --- | --- |
 | **E1, a labelled run and its unlabelled twin** (`A`, `C`, `D` with their twins) | **The physical series:** every series of the table but the labels and the removal records by label, that is rows at every place (the unpublished ones included), books, counters, generations' counters, removal counters, replacement records, heats, G and its event terms. And `checks`, the twin's being a bit-equal subset of its run's: both carry X2 |
 | **E2, the restart** (`A restart` against `A` at h) | Every series of the table, the labels, removal records by label and generations' counters included: part 1's at every output to 9600 s, and part 2's from 9600 s to 12,000 s. And `checks` at the end, which rests on the checkpoint carrying X2's run-level record (the protocol's B18) |
-| **E3, the reorder** (`A reordered` against `A`, by ID) | E1's physical series bit for bit. Every label and removal record by label within ρ_R = κ_R ε S_h s_y, at each output, with s_y the label's scale: where two exports' backward parts mix a node's labels, the summation order of the share update can move a share by rounding (the builder's probe, round.json). Not `checks`, whose ledgers sum over cells in declaration order |
+| **E3, the reorder** (`A reordered` against `A`, by ID) | E1's physical series bit for bit. **This holds because family A has two exporters into `space_0`:** the node's R gains the exports' nets as a two-term sum, which commutes, and its loss is subtracted after it (the builder's B19). With three or more exporters into one node the sum's association would follow the declaration, and the node's rows would be equal only to rounding; no world here has three. Every label and removal record by label within ρ_R = κ_R ε S_h s_y, at each output, with s_y the label's scale: the compiled share update's arithmetic on reordered operands moves shares by rounding (the builder's round.json and B11). Not `checks`, whose ledgers sum over cells in declaration order |
 | **E4, the zero-loss forms** (`D rate0` against `D`) | Every series of `D`, the labels included. The rate-0 route's own series are C1 entries (SPEC.md §8). Not `checks` |
 
 ### 3.6 Reported, not judged
@@ -161,7 +192,7 @@ checker and reported beside the verdict, and fails nothing by itself.
 - The stage complexes and the residues in transit, and every energy readout, with their gaps, tolerances
   as C2 would form them, and orders. **The energy identities** (LAWS.md §7: G's, and in family A the
   account across the event), with each residual over the bound 8 ε S (E + Σ the moving rows' G terms), E
-  the bookings' magnitude.
+  the bookings' magnitude: FR-38 v2's form, reported only, so its constant decides nothing.
 
 ### 3.7 Engine stops and refusals
 
@@ -176,6 +207,11 @@ TABLE.md §5 gives the kinds.
 - **A departing execution:** an honest run without X2, with another cap, or with an execution key that
   differs from its family's honest runs is refused, its readouts still judged and a fail standing, since it
   is still the registered world (D414: X2 changes no honest value).
+- **The execution keys the builder sets** before the registration tag, among them the trace-storage cap
+  `max_trace_bytes` or the windows path, are one per family, the same for its honest runs and its plants
+  (whose one allowed difference is `energy_check`), and recorded in `definition`. Family A needs about
+  2.6 GiB of trace storage at h and 5.2 GiB at the retry's 0.25 s (the builder's B13, whose invented A
+  completed at 0.25 s under a raised cap); C and D need at most 0.88 GiB.
 - No refused run is repeated at another step, and a refused run takes no retry.
 
 ## 4. Verdicts
@@ -189,15 +225,23 @@ TABLE.md §5 gives the kinds.
    inside its window or unresolved), whatever else of it, or of its support runs, is refused or missing. A
    stop by an engine check fails it (§3.7).
 3. **With no failing entry, a run any of whose rungs is refused or missing is refused.** A C0 refusal of a
-   rung's entry is a refusal of that rung. A refusal never hides a fail, with one exception that C0's text
-   makes: an entry refused for a malformed or missing leaf forms no judged entry at its rung, and the
-   checker sees the refusal and its cause.
+   rung's entry is a refusal of that rung, and that entry's numbers are not read, so it forms no judged
+   entry at that rung. That is the one place a fail can sit unseen behind a refusal; the checker sees the
+   refusal and its cause (FR-38 v2's amendment 6, §1). Every other refusal leaves the run's formed entries
+   judged, and a fail among them stands.
 4. **Otherwise it is inconclusive** if any judged readout's resolved order is outside its window. Its
    estimate is then not trusted, and it takes the retry.
 5. **Otherwise it passes.**
 
+- **A support run's verdict** (`A reordered`, `A unlabelled`, `A restart`, `C unlabelled`, `D unlabelled`)
+  is decided by its own entries: its equality with its judged run (E1, E2 or E3), its C4 identities, and
+  the C1 entries of SPEC.md §8 that its series carry. It is never compared with the reference. It passes
+  when they all pass, fails when one fails, and is refused when its rungs are, by item 3. It cannot be
+  inconclusive: it carries no order.
 - **A support run** that is refused or missing leaves its control at best inconclusive, and an equality
   with it is formed only when both runs are present. It does not refuse the judged run.
+- **`D rate0` is a judged run:** every series it shares with `D` is compared with the reference's `D` run,
+  by name, and its rate-0 route's own two series with the reference's `D rate0` entry (SPEC.md §5).
 - **The retry** replaces the first triple's outcome for each run it re-makes: a fail there fails, and an
   inconclusive retry leaves the run inconclusive.
 
@@ -260,7 +304,7 @@ routes' re-synthesis and the export's return large enough to show the defects th
 
 | Plant | Mechanism | Kind | Must be caught in | By |
 | --- | --- | --- | --- | --- |
-| `Pa1` | **The producer label never switches at the replacement:** `tx_a`'s source is declared without `producer`, with a hand-written schedule over the honest run's eleven labels that names g0's labels throughout (its own, then `-w1` in w1, `-w2` in w2) and never g1's | world data | `A` | C2 on the labels of R and R_s |
+| `Pa1` | **The producer label never switches at the replacement:** `tx_a` is declared without `producer`; R and R_s list by hand the eight labels not derived for `tx_b` (`resyn`, `pool0`, the six `cell_0-g*-tx_a*`), the label owner derives `tx_b`'s three, and `tx_a`'s source schedule, hand-written on R, names g0's labels throughout (its own, then `-w1` in w1, `-w2` in w2) and never g1's. The same eleven names, in the honest run's order (the builder's B6) | world data | `A` | C2 on the labels of R and R_s |
 | `Pa2` | **Generations keyed by position, not by ID:** the label owner pairs each producer's derived schedule with the chains in declaration order, so in the reordered run each chain's releases take the other cell's labels | in-process patch, on `A reordered` | `A reordered` | E3 on the labels |
 | `Pa3` | **The removal booked to the newcomer:** the label owner records each departing row's whole pre-event amount at `cell_0-g1-tx_a` | in-process patch | `A` | C2 on `removed_<row>@cell_0/<label>` |
 | `Pa4` | **The newcomer's birth values ignored:** the operator's event part leaves each counter's birth value at the founder's, so g1's own counters read cumulative from t = 0 | in-process patch | `A` | C2 on `<counter>/g1` |
@@ -269,7 +313,7 @@ routes' re-synthesis and the export's return large enough to show the defects th
 | `Pc2` | **The return booked as new:** the backward part enters the cell at the species' label in force, `resyn`, its node shares dropped | in-process patch | `C` | C2 on the labels at both places |
 | `Pc3` | **Route 2 without the return:** LAWS.md §9's form with every β = 0 | host form, the judge's | `C` | C2 on `route2` |
 | `Pc4` | **The node's re-synthesis at the window's label:** the outside degradation's re-synthesis enters at `cell_0-g0-tx-win`, not `resyn` | in-process patch | `C` | C2 on the labels at space_0 |
-| `Pd1` | **A tiny leak on the zero-loss row:** `D rate0` with `deg_R_s` at 2⁻⁴⁰ s⁻¹ | world data | `D rate0` | C1 on `int_D@deg_R_s`, `H_deg@deg_R_s` and `label_R_s@cell_0/resyn` |
+| `Pd1` | **A tiny leak on the zero-loss row:** `D rate0` with `deg_R_s` at 2⁻⁴⁰ s⁻¹. **Why 2⁻⁴⁰:** an exact double, so the planted rate carries no rounding; about 10⁻⁸ of R_s over the horizon (2⁻⁴⁰ × 9600 s), below every physical band, so that only the structural zeros can catch it, as FR-38 v2's P2 (p = 1 − 2⁻³⁰) was; and any nonzero rate breaks C1, so it needs no sizing | world data | `D rate0` | C1 on `int_D@deg_R_s`, `H_deg@deg_R_s` and `label_R_s@cell_0/resyn` |
 | `Pd2` | **The exporter omits the zero-loss row's loss series:** a copy of `D`'s honest entry at h without `int_D_row@R_s@cell_0` | record, the judge's | `D` | C0: the missing series is named |
 | `Pd3` | **Route 2 at one route's rate:** the form for `tx/g0/win/durable` with K = k_a | host form | `D` | C2 on `route2` |
 | `Pd4` | **The exporter sums one route:** a copy of `D`'s entry at h with `int_D_row@R@cell_0` replaced by `int_D@deg_R_a` | record | `D` | C2 on `int_D_row@R@cell_0`, and C4's summed loss |
@@ -285,22 +329,37 @@ unscorable: its patch did more than its registered change.
 ### 6.2 How they run
 
 - **World-data plants and in-process patches** run in their own process, from the registration's snapshot,
-  at h only, with no energy check. `Pa5` loads part 1's honest checkpoint.
+  at h only, with no energy check.
+- **`Pa5` runs its own two parts,** neither with an energy check: its part 1 is `A restart`'s part 1 with no
+  X2, and writes a checkpoint that so carries no X2 record; its part 2 loads that checkpoint with the patch
+  and runs to 12,000 s. Its E2 compares series only, part 1's and part 2's against `A` at h, never
+  `checks`: a plant run carries no X2 and `A` does (the lead's ruling on F02; the builder's B18 shows the
+  honest checkpoint carries X2's record).
 - **Patches** live under `validation/gene_regulation/fr38_v3/plants/`, never in `src/`, each named in its
   run's `host_patch` with its target and its change. The non-builder reviewer checks each against `src/`
   before the registration tag.
 - **Host-form and record plants** are formed by the judge from the honest records at h, by this folder's
-  definitions. A table entry that presents itself as one of them is ignored and recorded.
+  definitions. A table entry under one of their names (`Pc3`, `Pd2`, `Pd3`, `Pd4`, `Pd6`, `inputs.json`'s
+  `judge_plants`) is ignored and recorded, and refuses nothing; an entry under any other name that
+  `inputs.json` does not register is refused (TABLE.md §2).
 - **A plant's definition** equals its honest run's except its registered change (`inputs.json`'s runs);
   otherwise C0 refuses it, and it is unscorable.
 
 ### 6.3 Scoring
 
 - **A plant is caught only by its named check:** when that criterion fails at a compared entry of its
-  must-catch run. A C2 catch counts only where the honest tolerance at h is at most the reference's planted
-  distance for that run and quantity (SPEC.md §10). C1, C0 and E2 catches need no sizing.
-- **The honest tolerance** is the honest run's at h: its first triple's, or the retry's where that entry
-  owed one.
+  must-catch run.
+  - **A C2 catch, with one step:** the plant's value at h against y_ref, |y_plant,h − y_ref| > τ_h, with
+    τ_h the honest run's tolerance for that readout at h. It counts only where τ_h is at most the
+    reference's planted distance for that run and quantity (SPEC.md §10).
+  - **An E3 catch (`Pa2`):** a label of the planted reordered run departs from `A`'s by more than ρ_R at
+    some output. Its sizing is the references' planted distance for that label against ρ_R at §7's
+    ceiling.
+  - **C1, C0 and E2 catches** need no sizing: any departure catches.
+- **The honest tolerance** is the honest run's first triple's at h, the plant's own step, never the
+  retry's, even where the honest entry owed one: a plant that changes nothing must never be caught by step
+  error.
+- **A plant whose honest run is refused** is unscorable.
 - **A plant run that the engine refuses,** by its books, its checks or its domain, is **unscorable:**
   neither caught nor "not caught", and FR-38 v3 is then at best inconclusive. It never counts as caught by
   the refusal (the third lesson the lead carried over; D414). The plant smoke (§9) exists to prevent it.
@@ -315,9 +374,15 @@ unscorable: its patch did more than its registered change.
 - **The rule:** a must-catch plant's relative distance, |planted − honest| / s_y at its largest, must be at
   least 10 times the honest relative tolerance expected for the readout that catches it, and at least 10
   times its rounding term at §7's ceilings.
-- **The expectations** (stated now, for sizing only): amounts, holds, counters, generations' counters and
-  removal counters 10⁻⁸; labels, removal records by label and survival counts 10⁻⁷; route 2 10⁻³ of its
-  scale; a survival ratio 10⁻⁶.
+- **The expectations** (stated now, for sizing only), each with its reason:
+  - amounts, holds, counters, generations' counters and removal counters 10⁻⁸, and labels, removal records
+    by label and survival counts 10⁻⁷: ten times FR-38 v2's arm-A probe at the same h (10⁻⁹ and 2 × 10⁻⁸,
+    its protocol's disclosures), for the new shapes;
+  - **route 2:** 3 g(ts) at each entry, the form's grid error on the references' own counters (SPEC.md §10),
+    plus the rounding at §7's ceilings: its band's largest term, taken from the form itself (the lead's
+    ruling on F08);
+  - a survival ratio 10⁻⁶: the counts' 10⁻⁷ through τ (1 + ratio)/alive_t2, with alive_t2 above a tenth
+    of its scale.
 - **A plant below its 10×** is enlarged or replaced by a dated amendment before the registration tag, with
   the reason, never after a run.
 
@@ -330,15 +395,31 @@ symbols, because it is written before the code.
 | --- | --- | --- |
 | κ_A | the roundings an amount, a book or a counter takes per step | 64 |
 | κ_L | the same for a label (a share times an amount) and a removal record by label | 64 |
-| κ_M | the membership sum, the shares' declared domain: \|Σ s − 1\| ≤ κ_M ε | 256 |
+| κ_M | the shares' sum after every update: \|Σ s − 1\| ≤ κ_M ε, per family | 256 |
 | κ_I, FLOOR | the identities: the operator's ledger floor and its roundings per step | 64; 10⁻²⁰ fmol |
 | κ_R | a label's departure under reordering, per step | 64 |
-| p of `int_E_fwd`, `int_E_bwd` | the scheme that books the one-way export counters (§3.2) | – |
+| p of `int_E_fwd`, `int_E_bwd` | the scheme that books the one-way export counters (§3.2) | –; 2 where no note settles it |
+
+**The filed values** are in `spec/ENGINE-CONSTANTS-2026-11-29.json`, from the builder's derivation of 29
+November on main 95e1f4c2 (B11): κ_A 4, κ_L 5, κ_M N_ℓ/2 (5.5 in A, 2 in C and D), κ_I 8, FLOOR 10⁻²² fmol
+(`FLOOR_FMOL`), κ_R 7, and p = 3 for the one-way counters. Each lies within its ceiling. The non-builder
+reviewer confirms them against `src/` before the judge's tag; a value that review changes is a new dated
+note.
+
+**The ceilings' reasons,** fixed now from the laws' structure, not from the code:
+- **64 per step** (κ_A, κ_L, κ_I, κ_R): a step takes two half-steps of the gene unit's three-stage update.
+  A fate row receives at most six routes' increments per stage here (its release, two losses, the export's
+  two parts and an event), so at most 2 × 3 × 6 = 36 additions; the share update adds at most 4 roundings
+  per half-step, 8 in all; 44, rounded up to the next power of two. FR-38 v2's 8 carried no derivation.
+- **κ_M ≤ 256:** twice FR-38 v2's shares' domain of 128 ε.
+- **FLOOR ≤ 10⁻²⁰ fmol:** a hundred times FR-38 v2's ledger floor of 10⁻²² fmol, and still below 10⁻¹¹ of
+  one copy (1.66 × 10⁻⁹ fmol), the smallest amount any identity here books.
 
 - **The builder derives each value from its code,** never from a registered world and never by a fit, with
-  the scheme each counts. The author files them in a dated note, `spec/ENGINE-CONSTANTS-<date>.json`, with
-  the derivation, before the judge's tag. The non-builder reviewer confirms them against `src/`, and the
-  checker against the registered snapshot.
+  the scheme each counts. A filed value that an honest run can exceed is not allowed (the lead's ruling on
+  F07): κ_M bounds what the share update holds after every update, never less. The author files them in a
+  dated note, `spec/ENGINE-CONSTANTS-<date>.json`, with the derivation, before the judge's tag. The
+  non-builder reviewer confirms them against `src/`, and the checker against the registered snapshot.
 - **The filed value is the derivation's,** never raised toward a ceiling. A value above its ceiling stops
   the registration until a dated amendment re-derives the band, before the tag.
 - **Every plant margin is formed at the ceilings,** so no margin rests on the filed values.
@@ -349,10 +430,13 @@ symbols, because it is written before the code.
 ## 8. The judge's self-tests
 
 Each criterion and sub-rule has a self-test with its stated outcome, written before the judge's tag:
-1. **C0:** a wrong unit; a class against SPEC.md §8; an echo off by 10⁻¹¹ relative; an integer echoed as
-   a real at an integer-typed key; a missing output, run, readout or check; a non-finite value; an accuracy
-   above its requirement; a table whose hash departs from `SHA256SUMS`; a format sample's table; an
-   unregistered run name: each refused and named.
+1. **C0:** a wrong unit; a class against SPEC.md §8; a stated scale that departs from READOUTS.md §4's
+   formula; an echo off by 10⁻¹¹ relative; an integer echoed as a real at an integer-typed key (TABLE.md
+   §3.1); a missing output, run, readout or check; a readout its role does not carry, absent, and not
+   refused (an unlabelled twin without labels); a non-finite value; an accuracy above its requirement;
+   `source` lacking a key, of another type at one, or with `checkout_dirty` true; a table whose hash departs
+   from `SHA256SUMS`, and an absent `SHA256SUMS`; a format sample's table; an unregistered run name: each
+   refused and named. An entry under a judge plant's name is ignored and recorded, not refused.
 2. **C1:** +0.0 written −0.0 fails; one unit in the last place fails.
 3. **C2:** an entry at τ passes and at 1.01 τ fails, with est from either pair.
 4. **C3:** orders of p − 0.6 and 3.6 are inconclusive, p − 0.4 and 3.4 pass, and a difference at 10 e_round
@@ -362,16 +446,21 @@ Each criterion and sub-rule has a self-test with its stated outcome, written bef
    constant fails, and undefined there passes; where only the count at ts is constant, +0.0 passes and any
    other ratio fails; the ratio's tolerance stays finite at a zero count at ts.
 7. **Route 2:** at K = 0 it is the window's release sum; at one place without export it equals the
-   known-rate form; a zero cohort is +0.0 by rule; the coarse grid keeps every even-index output.
+   known-rate form; a zero cohort (increments all 0) is +0.0 by rule; the coarse grid keeps every even-index
+   output; a readout at ts = t_e reads the state before the removal; an entry at its τ passes and at 1.01 τ
+   fails; a window with no output to drop is refused for insufficient resolution.
 8. **C4:** each identity with a residual at twice its bound fails, at half passes.
-9. **E1 to E4:** one unit in the last place in a named physical series fails; an E3 label at ρ_R passes and
-   at 2 ρ_R fails; a difference in a recorded-only key is flagged and fails nothing.
+9. **E1 to E4:** one unit in the last place in a named physical series fails; a twin's `checks` one unit
+   off fails E1, and a resumed run's fails E2; an E3 or E4 `checks` difference, and a difference in a
+   recorded-only key, are flagged and fail nothing; an E3 label at ρ_R passes and at 2 ρ_R fails.
 10. **Refusals:** a failing entry beside a refused rung fails the run; a refused support run leaves its
     control inconclusive; an honest run stopped by a check fails; a domain refusal refuses; a departing
     execution is refused with its fail standing.
 11. **Plants:** a plant run with an energy check, a definition differing beyond its change, a refused plant
-    run and a failed negative control are each unscorable; a planted distance below the honest tolerance is
-    not caught; a C0-named missing series catches `Pd2`.
+    run, a refused honest run and a failed negative control are each unscorable; a planted distance below
+    the honest tolerance is not caught; a C0-named missing series catches `Pd2`; a plant whose honest entry
+    owed a retry is scored with the first triple's τ at h, so a plant that changes nothing is not caught;
+    `Pa2`'s E3 catch fires on one label beyond ρ_R.
 12. **Verdicts:** each sub-control of (d), each control, and FR-38 v3's aggregation.
 
 ## 9. The first-run rule, the smokes and the rehearsal

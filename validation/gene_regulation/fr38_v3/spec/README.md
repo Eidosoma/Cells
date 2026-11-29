@@ -41,9 +41,10 @@ Where a table and `inputs.json` differ, `inputs.json` governs.
 - Show the check before you report a head.
 
 **Invented inputs first.**
-- Your writer's own test writes `reference_invented.json`, in the same layout, for worlds of your own
-  invention (SPEC.md §8).
-- The judge reads that file first, before any engine run, and the builder's rehearsal runs its inputs.
+- Your writer's own test writes `reference_invented_A.json`, `reference_invented_C.json` and
+  `reference_invented_D.json`, in the same layout, for worlds of your own invention (SPEC.md §12).
+- The judge reads those files first, before any engine run, and the builder's rehearsal runs their
+  inputs.
 
 **Questions.** Ask the lead in writing, and keep the answers with your references. An answer that
 changes an input, a definition, a class or a band becomes a dated amendment to this folder, never a
@@ -54,11 +55,13 @@ silent change.
 | File | What it holds |
 | --- | --- |
 | `inputs.json` | Every world's inputs, the run list and the plants' runs. It governs every number |
-| `SPEC.md` | The units, the worlds in words and tables, what to compute, the accuracy required, the entry classes by structure, the plants' predicted effects, and the writer's file with its sample |
+| `SPEC.md` | The units, the worlds in words and tables (§1 to §4), your runs (§5), what to compute (§6), the accuracy required (§7), the entry classes by structure (§8), your checks (§9), the plants' predicted effects (§10), the writer's file with its sample (§11) and the invented files (§12) |
 | `LAWS.md` | The sheet sections to read, and the laws quoted: the export and its coupling, the loss routes, the membership classes at every place, the replacement, the counters and their birth values, G, route 2's host form and the analytic bounds |
 | `READOUTS.md` | Every published quantity: its name, unit, definition and scale, and whether each family judges, reports or does not compare it |
 | `CRITERIA.md` | The criteria, bands, engine constants, plants and verdicts, fixed before any reference exists |
 | `TABLE.md` | The engine export contract: the table that the builder's exporter writes and the judge's reader parses |
+| `ENGINE-CONSTANTS-2026-11-29.json` | The engine constants of CRITERIA.md §7, filed from the builder's derivation from the code, for the non-builder reviewer's confirmation before the judge's tag |
+| `CHANGES-2026-11-29.md` | The dated round of 29 November: the spec audit's findings and the builder's answers, folded in before the criteria tag, each change with its reason |
 
 ## Where your work goes
 
