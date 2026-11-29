@@ -592,14 +592,14 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
         from cells.execution import runner
         from cells.registry.models import get_model
 
-        if run_["plant_kind"] == "in-process patch":
-            from validation.gene_regulation.fr38_v3 import plants
-
-            record["host_patch"] = plants.apply(name, part)
         raw = worlds.definition(inputs, name, step, part)
         spec = parse_spec(raw)
         model = get_model(spec.model)
         model.initial_values(spec)
+        if run_["plant_kind"] == "in-process patch":  # After the parse, before the first compile.
+            from validation.gene_regulation.fr38_v3 import plants
+
+            record["host_patch"] = plants.apply(name, part, spec)
         record["definition"] = _definition(spec)
         record["events"] = events_of(spec)
         record["energy_check"] = energy_declaration(spec)
