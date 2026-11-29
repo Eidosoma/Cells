@@ -14,6 +14,7 @@ validation/gene_regulation/worlds.py for a few seconds of model time.
 
 import copy
 import json
+import re
 from decimal import Decimal
 
 import numpy as np
@@ -23,6 +24,7 @@ from cells.definitions import pump_composite_spec as cs
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.operators import templated_polymerisation as polymerisation
 from cells.registry import kind_registry
+from cells.registry.inventory_species import add_inventory_species
 from cells.registry.models import get_model
 from validation.gene_regulation import cohort, engine_run, kernel, release_check, worlds
 
@@ -351,7 +353,29 @@ RELEASE_REFUSALS = [
         lambda raw: kernel.block(_export(raw))["outside_degradations"][0].update(polymer="R_s"),
         "is carried into",
     ),
+    pytest.param(  # Rows only its coupling names are used; a row no route names is not.
+        lambda raw: _export(
+            _with_rows(raw, "Z", "Zp", "W"), coupling={"Z": -1, "Zp": 1}, saturation_mM={"Z": 1.0}
+        ),
+        re.escape("listed species ['W'] are unused"),
+        id="_with_rows-listed species ['W'] are unused",
+    ),
 ]
+
+
+def _with_rows(raw, *rows):
+    """raw, in place, with listed rows at 1 mM in its cell (the trace elsewhere), mu°/RT 0."""
+    for row in rows:
+        raw.update(add_inventory_species(raw, row, trace_mM=worlds.TRACE_mM,
+                                         diffusivity_m2_per_s=worlds.DIFFUSIVITY,
+                                         floor_fmol=worlds.FLOOR_FMOL,
+                                         concentrations_mM={worlds.CELL: 1.0}))  # fmt: skip
+        raw["execution"]["material_balance_atol_fmol"][row] = 1e-16
+        next(s for s in raw["model"]["species"] if s["id"] == row)["standard_mu_RT"] = 0.0
+        kernel.block(raw)["species"].append(
+            dict(id=row, catalogue=None, evidence=None, standard_mu_RT=0.0)
+        )
+    return raw
 
 
 def _export(raw, k_E=None, **changes):
