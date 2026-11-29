@@ -820,11 +820,18 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
   options, a host row each (about 5 s); and a row each in the closure and the proton-buffer refusals.
 - `tests/unit/test_step_doubled_energy_windows.py`: one host row, X2's stop clause in M1's form, planted on the host's
   decision with no compile (under 0.1 s).
-- `tests/unit/test_rotary_load_runs.py` (tier 2): world A (23 s) and world B (49 s), each one window program and the
-  device's row checks.
+- `tests/unit/test_rotary_load_free_rotors.py` (tier 2): world A (23 s), one window program and the device's row
+  checks. `tests/unit/test_rotary_load_runs.py` (tier 2): world B (49 s), likewise, with both worlds' builders. The two
+  were one file until the lead's cold measurement, 134 s, split them.
 - `tests/unit/test_rotary_load_restart.py` (tier 3, the lead's ruling of 29 November): the restart across two processes
   under X2 on world B's rotor and pool on @3 alone, the protocol's owed tier row (B3), about 370 to 430 s, nearly all of
   it X2's compile in each process.
+
+**The naming hook** (29 November, with the tooling): `transporter.turning_refusals(read, potentials, control, p)`
+names a stage that the rotor axis's validity refuses, "the argument bound" or "the root's check", from the evaluation's
+own two parts (`Turning.bounded`, `Turning.rooted`), so that the registered comparison's naming pass (its TABLE.md §5)
+runs the engine's own condition on a refused step's start state. Host only: no step calls it, and no program changes
+but by two unread outputs, which dead-code elimination removes.
 
 **The engine constants** (the protocol's CRITERIA §11), from the code alone: L_br = 52, c₊ = 906, c₋ = 966 and a_max =
 60, with the derivation that `laws/mechanics/overdamped_rotor.py`'s docstring states, for the author to file through the

@@ -430,7 +430,11 @@
   "/mnt/workspaces/Cells/fr66-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/fr39-land1-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/lr-lift-land-20261129/measure/measured.json",
-  "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json"
+  "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json",
+  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json",
+  "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
+  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json",
+  "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3683,6 +3687,34 @@
    "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/out-10/snap-m1",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T13:25:04+00:00"
+  },
+  {
+   "git_revision": "9bb34a09d73e0174cdb3ffc3158b492f788bf22f",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T14:44:57+00:00"
+  },
+  {
+   "git_revision": "9bb34a09d73e0174cdb3ffc3158b492f788bf22f",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T14:44:57+00:00"
+  },
+  {
+   "git_revision": "161303ffb123be70283fd4354a27203cae83c206",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T16:45:14+00:00"
+  },
+  {
+   "git_revision": "fa540b73f33ec69f01e2f309cd4d27d9d365248b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T17:45:37+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -3843,7 +3875,7 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_spec.py",
-    "seconds": 9.33,
+    "seconds": 10.8,
     "exit_code": 0,
     "counts": {
      "passed": 110
@@ -5812,6 +5844,14 @@
     }
    },
    {
+    "file": "tests/unit/test_rotary_load_tooling.py",
+    "seconds": 2.62,
+    "exit_code": 0,
+    "counts": {
+     "passed": 17
+    }
+   },
+   {
     "file": "tests/unit/test_row_checks_program.py",
     "seconds": 9.9,
     "exit_code": 0,
@@ -6210,14 +6250,6 @@
     "counts": {
      "passed": 2
     }
-   },
-   {
-    "file": "tests/unit/test_xenopus_xc0_references.py",
-    "seconds": 6.03,
-    "exit_code": 0,
-    "counts": {
-     "passed": 5
-    }
    }
   ],
   "2": [
@@ -6367,10 +6399,18 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py",
-    "seconds": 108.14,
+    "seconds": 73.15,
     "exit_code": 0,
     "counts": {
-     "passed": 12
+     "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen_worlds.py",
+    "seconds": 89.46,
+    "exit_code": 0,
+    "counts": {
+     "passed": 9
     }
    },
    {
@@ -6642,10 +6682,10 @@
    },
    {
     "file": "tests/unit/test_cycle_kind.py",
-    "seconds": 70.44,
+    "seconds": 74.82,
     "exit_code": 0,
     "counts": {
-     "passed": 207
+     "passed": 208
     }
    },
    {
@@ -6754,10 +6794,10 @@
    },
    {
     "file": "tests/unit/test_fr38_v2_build.py",
-    "seconds": 50.73,
+    "seconds": 58.88,
     "exit_code": 0,
     "counts": {
-     "passed": 8
+     "passed": 10
     }
    },
    {
@@ -7369,11 +7409,19 @@
     }
    },
    {
-    "file": "tests/unit/test_rotary_load_runs.py",
-    "seconds": 134.3,
+    "file": "tests/unit/test_rotary_load_free_rotors.py",
+    "seconds": 31.65,
     "exit_code": 0,
     "counts": {
-     "passed": 2
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_rotary_load_runs.py",
+    "seconds": 80.18,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
     }
    },
    {
@@ -7809,6 +7857,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_xenopus_xc0_references.py",
+    "seconds": 26.08,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
     }
    }
   ],
