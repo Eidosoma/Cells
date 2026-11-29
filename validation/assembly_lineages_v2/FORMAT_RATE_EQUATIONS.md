@@ -205,12 +205,13 @@ mechanics law, after the other two:
   threshold drawn, (key, counter) in draw order, with its fate (`opened`, `lysed` while pending,
   `split`, `alive` pending at the end, the horizon's included).
 - **The books.** The volume book adds ∫Q: Σ V(t) + V released + ∫Q − Σ V(0) = ∫J_w at every row;
-  the dissipation's margin adds each open pore's three channels. The volume book holds to rounding
-  (the sheet's §9): each accepted step rounds each of its components once, so its tolerance is the
-  larger of 1e-12 and 2ε·N·S (`rate_equations.rounding_tolerance`: N the accepted steps, S the
-  components' largest total over the scale). A run of a few hundred steps keeps 1e-12; an
-  episode's 5·10⁴ steps at rtol 1e-13 do not (a development run of four episodes reached 1.2e-12,
-  some 3e-13 per episode, against 2ε·N·S = 1e-10).
+  the dissipation's margin adds each open pore's three channels. In an episode world the volume
+  book holds to rounding (the sheet's §9): each accepted step rounds each of its components once,
+  so its tolerance is the larger of 1e-12 and 2ε·N·S (`rate_equations.rounding_tolerance`: N the
+  accepted steps, S the components' largest total over the scale), since an episode's 5·10⁴ steps
+  at rtol 1e-13 pass a fixed 1e-12 within a few episodes (a development run of four reached
+  1.2e-12, some 3e-13 per episode, against 2ε·N·S = 1e-10). Every other permeating world keeps
+  1e-12 (static dispatch).
 - **The world's own check** adds `episode`: at drawn open states about the founder, the radius law
   against −k_BT ∂F_cont/∂r, and the three channels' heats against the pore's flows' release of
   F_cont (Σ_s (μ_s − μ_bath,s)·J_s + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt) by differentiation, each to
@@ -242,7 +243,7 @@ mechanics law, after the other two:
 | `rows` | The row count, their kinds and the world's place names |
 | `pores` | Pore worlds only: the exact run's block (pore_clock.block: the law, its parameters, units and derived constants, the ruptures and the lyses counted by cause), with `reads` stating this representation's event fields |
 | `tension_hold` | Worlds with a hold only: each hold with its interval and payer, as for exact events |
-| `mechanics` | Permeating worlds only (FR-39 Phase B): each mechanics law's declared values, their units, the derived constants (ρ0, c_ext/c0, k_BT, σ_max, v₀), the domains (α_max, the dilute bound) and `volume`, the volume book: Σ V(t) + V released − Σ V(0) = ∫J_w dt at every row, its largest gap relative to max(1, Σ x(0)) against its rounding tolerance (the larger of 1e-12 and 2ε·N·S, below) and `closes` (a run whose volume book does not close is refused); the book also holds `founder_volume_m3`, each founder's V₀ = v₀·A_ref^(3/2)/(6√π) in founder order, exactly (the start row's V is x₀/ρ0, within two roundings of it). `representation.formulas` adds `permeating`; each lysis records `volume_released_m3`, V at the event, and `counts`, every place's count at the event before the release, in the world's place order, at full precision (a rupture's opening state, amendment 2's §A2.1); each split records `parent_volume_m3` and `daughter_volumes_m3`; the world's own check adds `drive`, `drive_difference` and `water_margin` (the drive against −k_BT ∂F_cont/∂V by differentiation and by differences, and J_w·drive ≥ 0, at states on both sides of α = 0) |
+| `mechanics` | Permeating worlds only (FR-39 Phase B): each mechanics law's declared values, their units, the derived constants (ρ0, c_ext/c0, k_BT, σ_max, v₀), the domains (α_max, the dilute bound) and `volume`, the volume book: Σ V(t) + V released − Σ V(0) = ∫J_w dt at every row, its largest gap relative to max(1, Σ x(0)) against 1e-12 (in an episode world its rounding tolerance, below) and `closes` (a run whose volume book does not close is refused); the book also holds `founder_volume_m3`, each founder's V₀ = v₀·A_ref^(3/2)/(6√π) in founder order, exactly (the start row's V is x₀/ρ0, within two roundings of it). `representation.formulas` adds `permeating`; each lysis records `volume_released_m3`, V at the event, and `counts`, every place's count at the event before the release, in the world's place order, at full precision (a rupture's opening state, amendment 2's §A2.1); each split records `parent_volume_m3` and `daughter_volumes_m3`; the world's own check adds `drive`, `drive_difference` and `water_margin` (the drive against −k_BT ∂F_cont/∂V by differentiation and by differences, and J_w·drive ≥ 0, at states on both sides of α = 0) |
 
 In `representation.statistics`, a pore world adds `pores`: each threshold draw (key, counter, u, E,
 the time drawn: a founder at 0, a daughter at its birth), the largest embedded estimate of the

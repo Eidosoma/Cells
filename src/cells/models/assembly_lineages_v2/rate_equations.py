@@ -3649,8 +3649,8 @@ def rounding_tolerance(state, magnitude):
 def _volume_book(state):
     """FR-39 Phase B: Σ_living V(t) + V released − Σ V(0) = ∫J_w dt at every row (and, in an episode
     world, + ∫Q dt), a linear invariant that the exact Jacobian keeps to rounding: its largest gap
-    relative to max(1, Σ V(0)) in the volume count, against rounding_tolerance (1e-12, the
-    moieties' tolerance, in a short run)."""
+    relative to max(1, Σ V(0)) in the volume count, against 1e-12, the moieties' tolerance, and in
+    an episode world against rounding_tolerance (static dispatch: no other world's book moves)."""
     shape, p = state.shape, state.p
     totals, flows, sizes = [], [], []
     for _, _, y, alive, _, _, _, extra in state.rows:
@@ -3667,7 +3667,8 @@ def _volume_book(state):
     totals, flows = np.asarray(totals), np.asarray(flows)
     scale = max(1.0, abs(totals[0]))
     gap = np.abs((totals - totals[0]) - flows) / scale
-    tolerance = rounding_tolerance(state, max(sizes, default=0.0) / scale)
+    tolerance = (rounding_tolerance(state, max(sizes, default=0.0) / scale) if p.episodes
+                 else 1e-12)  # fmt: skip
     identity = "sum of the living V(t) + V released - sum of V(0) = the integral of J_w"
     if p.episodes:  # landing 2: with what left through the pores, the integral of Q
         identity = ("sum of the living V(t) + V released + the integral of Q - sum of V(0) = the "
