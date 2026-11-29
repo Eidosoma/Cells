@@ -123,9 +123,22 @@ def cmd_judge(args):
             fh.write(jsonio.dumps_record(rec))
         print("stopped: reference_invented.json is refused")
         return 2
+    # The lead's format-sample notes, before any table is read: a line outside SHA256SUMS' text form stops the
+    # judgement, naming the file and the line (the lead's strict guard).
+    try:
+        note_files, fs = notes.format_sample_notes(spec)
+    except notes.NoteRefused as exc:
+        rec = {"kind": "rotary-load judge record, version 1", "c0": c0,
+               "stopped": "a format-sample note departs from SHA256SUMS' text form: the judge stops before any "
+                          "table is read",
+               "notes": [{"file": f, "line": n, "reason": r} for f, n, r in exc.problems]}
+        with open(os.path.join(args.out, "judge_record.json"), "wb") as fh:
+            fh.write(jsonio.dumps_record(rec))
+        for f, n, r in exc.problems:
+            print("stopped: %s line %d: %s" % (f, n, r))
+        return 2
     strings = notes.read_strings_note(strings_path)
     constants = notes.read_constants_note(spec, strings)
-    fs = notes.format_sample_hashes(spec)
     layout = T.Layout(args.tables, rehearsal=args.rehearsal)
     owed_path = args.retry_owed or os.path.join(args.tables, layout.retry, "retry_owed.json")
     owed = {}
@@ -139,7 +152,8 @@ def cmd_judge(args):
     ts = T.read_tables(layout, registry, strings, owed, fs)
     J = Judgement(registry, refs, constants, strings, ts, "rehearsal" if args.rehearsal else "registered",
                   owed=owed, retry_pass=args.final).score()
-    extra = {"c0": c0, "retry_owed_sha256": owed_sha, "pass": "final" if args.final else "first"}
+    extra = {"c0": c0, "retry_owed_sha256": owed_sha, "pass": "final" if args.final else "first",
+             "format_sample_notes": [{"file": f, "lines": n} for f, n in note_files]}
     if args.final:
         # The registered retry names are retry_owed.json's; a file that disagrees with what the first tables owe
         # is flagged to the checker (CRITERIA.md section 7).

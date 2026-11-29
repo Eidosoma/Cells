@@ -1366,7 +1366,89 @@ def t0i(tmp):
     return c
 
 
-TESTS = [("T0", t0), ("T0s", t0s), ("T0d", t0d), ("T0r", t0r), ("T0a", t0a), ("T0i", t0i), ("T1", t1), ("T2", t2), ("T3", t3), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
+def t0n(tmp):
+    from . import __main__ as CLI
+    c = Case("T0n the format-sample notes: every note's lines refused, and a malformed line stops the judgement")
+    spec_reg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "spec")
+    first = os.path.join(spec_reg, "FORMAT-SAMPLE-SHA256SUMS-2026-11-29")
+    with open(first, "rb") as fh:
+        first_raw = fh.read()
+    good2 = "".join("%s  table/table_arm%d.json\n" % (hashlib.sha256(("x%d" % k).encode()).hexdigest(), k)
+                    for k in (3, 4))
+
+    def spec_with(second, name="FORMAT-SAMPLE-SHA256SUMS-2026-11-29-2"):
+        d = os.path.join(tmp, "spec-%d" % len(os.listdir(tmp)) if os.path.isdir(tmp) else "spec-0")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "FORMAT-SAMPLE-SHA256SUMS-2026-11-29"), "wb") as fh:
+            fh.write(first_raw)
+        if second is not None:
+            with open(os.path.join(d, name), "wb") as fh:
+                fh.write(second if isinstance(second, bytes) else second.encode())
+        return d
+
+    os.makedirs(tmp, exist_ok=True)
+    files, shas = notes.format_sample_notes(spec_reg)
+    c.expect("the branch's note is read, every line", files == [("FORMAT-SAMPLE-SHA256SUMS-2026-11-29", 21)]
+             and len(shas) == 21, files)
+    files, shas2 = notes.format_sample_notes(spec_with(good2))
+    c.expect("a second note of the same date is read beside the first, and both notes' lines are refused",
+             [f for f, _ in files] == ["FORMAT-SAMPLE-SHA256SUMS-2026-11-29", "FORMAT-SAMPLE-SHA256SUMS-2026-11-29-2"]
+             and shas <= shas2 and len(shas2) == len(shas) + 2, files)
+    files, _ = notes.format_sample_notes(spec_with(good2, "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-30"))
+    c.expect("the regenerated sample's note is read", "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-30" in
+             [f for f, _ in files], files)
+    h = hashlib.sha256(b"y").hexdigest()
+    bad = {
+        "one space": (good2 + "%s table/table_arm5.json\n" % h, 3),
+        "uppercase hex": ("%s  table/table_arm5.json\n" % h.upper() + good2, 1),
+        "sha256sum -b's '*'": (good2 + "%s *table/table_arm5.json\n" % h, 3),
+        "a blank line": (good2.replace("\n", "\n\n", 1), 2),
+        "a trailing space": (good2 + "%s  table/table_arm5.json \n" % h, 3),
+        "not utf-8": (b"\xff\xfe" + good2.encode(), 0),
+    }
+    for desc, (text, line) in bad.items():
+        try:
+            notes.format_sample_notes(spec_with(text))
+            got = None
+        except notes.NoteRefused as exc:
+            got = exc.problems
+        c.expect("%s: refused, naming the file and line %d" % (desc, line),
+                 got == [("FORMAT-SAMPLE-SHA256SUMS-2026-11-29-2", line, got[0][2])] if got else False, got)
+    files, _ = notes.format_sample_notes(spec_with("not a line\n", "FORMAT-SAMPLE-2-SHA256SUMS-2026-11-29"))
+    c.expect("a file outside the two patterns is not read", [f for f, _ in files] ==
+             ["FORMAT-SAMPLE-SHA256SUMS-2026-11-29"], files)
+    # The judgement stops before any table is read, and records the file and the line.
+    fab, ents = base(tmp)
+    refs = os.path.join(tmp, "refs")
+    os.makedirs(refs, exist_ok=True)
+    shutil.copy(fab.inputs_path, os.path.join(refs, "inputs_invented.json"))
+    shutil.copy(fab.ref_path, os.path.join(refs, "reference_invented.json"))
+    spec = spec_with(good2 + "%s table/table_arm5.json\n" % h)
+    shutil.copy(os.path.join(fab.spec, F.CONST_NAME), os.path.join(spec, F.CONST_NAME))
+    root = write_set(run_dir(tmp, "t0n-tables"), fab, ents, rehearsal=True)
+    out = os.path.join(tmp, "t0n-out")
+    called = []
+    real = CLI.T.read_tables
+
+    def trap(*a, **k):
+        called.append(True)
+        return real(*a, **k)
+    CLI.T.read_tables = trap
+    try:
+        rc = CLI.main(["judge", "--rehearsal", "--references", refs, "--spec", spec, "--strings", fab.strings_path,
+                       "--tables", root, "--out", out])
+    finally:
+        CLI.T.read_tables = real
+    with open(os.path.join(out, "judge_record.json")) as fh:
+        rec = json.load(fh)
+    c.expect("the judgement stops (exit 2) before any table is read", rc == 2 and not called, (rc, called))
+    c.expect("the record names the file and the line", rec.get("notes") == [
+        {"file": "FORMAT-SAMPLE-SHA256SUMS-2026-11-29-2", "line": 3, "reason": rec["notes"][0]["reason"]}]
+             if rec.get("notes") else False, rec.get("notes"))
+    return c
+
+
+TESTS = [("T0", t0), ("T0s", t0s), ("T0n", t0n), ("T0d", t0d), ("T0r", t0r), ("T0a", t0a), ("T0i", t0i), ("T1", t1), ("T2", t2), ("T3", t3), ("T4", t4), ("T5", t5), ("T6", t6), ("T7", t7),
          ("T8", t8), ("T9", t9), ("T10", t10), ("T11", t11), ("T12", t12), ("T13", t13), ("T14", t14), ("T15", t15),
          ("T16", t16), ("T17", t17), ("T18", t18)]
 

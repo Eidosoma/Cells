@@ -237,14 +237,49 @@ def read_constants_note(spec_dir, strings):
     return out
 
 
+NOTE_PATTERNS = ("FORMAT-SAMPLE-SHA256SUMS-*", "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-*")
+
+
+class NoteRefused(Exception):
+    """A format-sample note with a line outside SHA256SUMS' text form. A note is the lead's: a malformed one stops
+    the judgement before any table is read, rather than weaken a refusal (the lead's strict guard, 29 November)."""
+
+    def __init__(self, problems):
+        Exception.__init__(self, "; ".join("%s line %d: %s" % p for p in problems))
+        self.problems = problems  # [(file name, line number, reason)]
+
+
+def format_sample_notes(spec_dir):
+    """The lead's format-sample notes (TABLE.md section 7): every file directly in the spec folder named
+    FORMAT-SAMPLE-SHA256SUMS-* or FORMAT-SAMPLE-REGENERATED-SHA256SUMS-*. Every line of each must be
+    `<64 lowercase hex>  <path>` (sha256sum's text form); any other line, a blank one among them, raises
+    NoteRefused naming the file and the line. Returns ([(file name, lines)], the union of the sha256s)."""
+    paths = []
+    for pat in NOTE_PATTERNS:
+        paths.extend(sorted(glob.glob(os.path.join(spec_dir, pat))))
+    shas, read, problems = set(), [], []
+    for p in paths:
+        name = os.path.basename(p)
+        with open(p, "rb") as fh:
+            raw = fh.read()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            problems.append((name, 0, "not utf-8"))
+            continue
+        lines = text.splitlines()
+        for i, line in enumerate(lines, 1):
+            m = jsonio.SUMS_LINE.match(line)
+            if not m:
+                problems.append((name, i, "not a line of the form <64 lowercase hex>  <path>"))
+                continue
+            shas.add(m.group(1))
+        read.append((name, len(lines)))
+    if problems:
+        raise NoteRefused(problems)
+    return read, shas
+
+
 def format_sample_hashes(spec_dir):
-    """Every sha256 listed in the lead's format-sample notes (TABLE.md section 7)."""
-    out = set()
-    pats = ("FORMAT-SAMPLE-SHA256SUMS-*", "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-*")
-    for pat in pats:
-        for p in sorted(glob.glob(os.path.join(spec_dir, pat))):
-            with open(p, "rb") as fh:
-                sums, _ = jsonio.parse_sha256sums(fh.read())
-            for shas in sums.values():
-                out.update(shas)
-    return out
+    """Every sha256 listed in the lead's format-sample notes; raises NoteRefused on a malformed line."""
+    return format_sample_notes(spec_dir)[1]

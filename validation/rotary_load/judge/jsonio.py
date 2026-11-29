@@ -82,6 +82,7 @@ def sha256_file(path):
 EMPTY_SHA256 = sha256_bytes(b"")  # an empty file's sha256, computed (no literal hash in code)
 
 _SUMS_LINE = re.compile(r"^([0-9a-f]{64})  (\S(?:.*\S)?)$")
+SUMS_LINE = _SUMS_LINE  # one line of SHA256SUMS' text form: 64 lowercase hex, two spaces, a path
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 
