@@ -260,6 +260,17 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
 - **Held baths.** A patch to a held bath is booked with the bath's own potential, RT ln c_b + z F φ_b. Probe F is the
   evidence, at φ_b = 0; a nonzero φ_b is this note's derivation (S) and has its row in landing 1, which depends on it,
   since most pump worlds on main face held baths. A scheduled bath (FR-10) is refused.
+  - **Corrected 29 November 2026,** at the build's plan, with the lead's adoption.
+    - **The fault.** Paired with the patch's mean voltage V̄, the added z F φ_b counts φ_b twice. At a bath patch, V̄
+      is already φ_cell − φ_b.
+    - **The form.** The booking is the general one: each end's divided potential and the patch's mean voltage, with
+      no case of its own for a bath. At a held node, whose amount the supply holds, that potential is exactly
+      RT ln c_b.
+    - **The evidence.** On the engine's own rows at φ_b = 0, +20 and −30 mV, the general form closes @3's ledger within
+      2.4 eps of the flows. With z F φ_b added, it misses by 9.2 to 9.8% of the flows. The probes are 1 and 3 in
+      `/mnt/workspaces/Cells/fr59-build-20261129/plan/`.
+    - **What follows.** The added z F φ_b is a plant for landing 1's independent acceptance. A held bath at +20 mV
+      joins the registered comparison as arm 3, its outside reference.
 - **The picks** are `heat_bookings: {"membranes": …, "channels": …, "pumps": …}` (and `calcium_pumps`), each
   `exact_free_energy_heat@1`: no new booking ID. A row that a tableau mover also moves is refused, as D280 rules for
   faces. A listed row's movers must all be under it.
