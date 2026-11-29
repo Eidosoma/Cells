@@ -1036,3 +1036,165 @@ enters no rate and only the release's w_r, and the booking closes for any value.
 - A1's runs end each vesicle with a release, and their books close by the engine's own check
   (§A1.3).
 - A2 compares a release's time and booking if one occurs.
+
+## Amendment 2 (29 November 2026)
+
+**Why.** The code-blind references were redone at amendment 1. They found one blocking gap (A-F1),
+ten smaller ones (A-G1–A-G4 and A-G6–A-G10), and a wording to correct.
+
+**How it reads.** As amendment 1: requirements only, no value that a reference computes, the strict
+side wherever there is a choice. It overrides amendment 1 and the sheet wherever they contradict it.
+
+| Item | Ruling | Reason | Acceptance may depend on it |
+| --- | --- | --- | --- |
+| A-F1 | A2's comparison is conditioned: each episode's reference starts from the engine's recorded opening state (§A2.1) | Each opening may be off by up to D309's bound, which moves every in-episode quantity beyond A2's bands. Conditioning leaves in-episode error only, with no engine change | Yes: it is A2's rule |
+| A-G1 | Comparison is at the engine's own row times, with the reference evaluated there (§A2.1) | A binary64 time t_open + τ is placed only to within half an ulp | Yes |
+| A-G2 | Each band scale is stated (§A2.2) | Several were unstated | Yes |
+| A-G3 | δt*'s \|t\| is stated for each use (§A2.2) | It was ambiguous | Yes |
+| A-G4 | ρ enters Re, which serves both the domain stop and the recorded largest Re that A2 compares. The declared ρ = 1024 kg/m³ is an input, and its derivation used sucrose's molar mass, 342.30 g/mol (§A2.2) | Re is recorded and compared, not only used as a stop | Through Re's comparison only. Both sides use the declared ρ, so the check tests Re's arithmetic and extremum, not ρ's value |
+| A-G6 | The convective heat is stated in its general form (§A2.3) | B3 makes c_ext larger than the leaking solutes' Σc_out | Yes: A2's heat by channel |
+| A-G7 | The band shape is stated (§A2.2) | FR-60's wording was ambiguous | Yes |
+| A-G8 | OL6 §2.2's energy-closure tolerance is stated (§A2.2) | It was cited, not given | Yes |
+| A-G9 | Resolved by A-F1's conditioning. Each episode starts from the engine's own state, so no opening error carries into the counts after it | — | Yes |
+| A-G10 | A landing-1 rupture's two-part booking is defined (§A2.3) | It was named, not defined | Yes: A1's books, by the engine's own check |
+| r_0 | An opening starts below r_min for most openings, not all (§A2.3) | Amendment 1's rule covers both cases | No |
+
+### A2.1 A2's conditioned comparison (A-F1, A-G1, A-G9)
+
+This replaces §A1.2's rules for event times, for quantities within an episode, between episodes
+and near the horizon. §A1.2's world, horizon, inputs, books, re-armed draws, plants and plant power
+stand.
+
+**Segments.** Each run splits at the engine's recorded openings into segments [t_k, t_k+1). Segment
+k begins at the k-th opening, with these recorded values (§A1.4):
+- its time t_k and its threshold E_k;
+- V, and every vesicle place's count, at that opening.
+
+The first segment begins at t = 0, from the founder.
+
+**The reference for segment k:**
+- It starts from the engine's recorded state at the engine's recorded time.
+- It computes σ_open from that state: the closed state, with r = 0, by §3. From σ_open it takes
+  r_c, δr and r_0 (§5.3).
+- It solves the episode to its end, and the swelling after it, until the next recorded opening or
+  the horizon.
+- After the reseal, H runs from 0, with the next recorded threshold E_k+1.
+
+**The comparison points** are the engine's own row times, as recorded in binary64. The reference is
+evaluated at exactly those times, and the time since the opening is t_row − t_k, in binary64.
+
+**The bands.**
+- At each row, |y_engine − y_ref| ≤ 10·(rtol·|y_ref| + atol_y) + e_y. This holds within an episode
+  and after it alike, with the scales of §A2.2.
+- After an episode's end, the band adds |dy/dt|·δt*_end, where δt*_end is the δt* of that end.
+
+**The events:**
+- **An episode's end and its refined peak** are compared in time since its opening, within δt*.
+- **A state event in the swelling segment** (a σ_max lysis or a domain stop) is compared in time
+  since that segment's start, within δt*.
+- **The next opening** is compared with the reference's crossing, from its own continued state,
+  within §A1.1's per-vesicle band δt_H + e_t.
+
+**The opening's bookings,** q_open and q_settle, are compared at the recorded opening state. F6's
+closed form stands.
+
+**Near the horizon:**
+- Comparison stops at T_h − δt*, with |t| = T_h − t_s, where t_s is the start of the current
+  segment.
+- An opening that either side places within its own δt_H + e_t of the horizon is not compared, and
+  neither is anything after it.
+
+**Withdrawn from amendment 1:**
+- "absolute times after an opening inherit its δt_H";
+- the between-episode term |dy/dt|·(δt_H + δt*).
+
+**Why this is the rule.**
+- Each episode's comparison carries in-episode error only.
+- The count shift between episodes that an opening error would cause is gone (A-G9), since every
+  episode begins from the engine's own state.
+- The opening's own error is judged once, at the opening, by the per-vesicle band.
+
+### A2.2 Scales, |t|, the band shape, ρ and the closure (A-G2, A-G3, A-G4, A-G7, A-G8)
+
+**Band scales.** atol_y = rtol × scale_y:
+
+| Quantity | scale_y |
+| --- | --- |
+| V | V_0 |
+| α | α_max |
+| r | r_min |
+| r/R | 1/2 (that is, r_term/R) |
+| σ | σ_max |
+| Re | Re_max |
+| H | max(1, E) of the current threshold |
+| A count | the founder's count of that place |
+| A leaked count, by channel | the founder's lumen count of that species |
+| ∫J_w, ∫Q (over an episode, or since t = 0) | V_0 |
+| A heat, by channel, or an event's booking | max(1, \|q_open\|) k_BT |
+
+**δt* = 10·(rtol·max(1 s, |t|) + e_t).** |t| for each use:
+- **An episode's end and its refined peak:** the time since that episode's opening, t_k.
+- **A state event in a swelling segment:** the time since that segment's start.
+- **δt*_end in the after-end band:** the episode's duration.
+- **The horizon's stop:** T_h − t_s.
+
+**The band shape** (it replaces "largest central"). For a count K ~ Bin(n, p) at the level ℓ, the
+band is [a, b], where:
+- a = max{k : P(K < k) ≤ ℓ/2};
+- b = min{k : P(K > k) ≤ ℓ/2};
+- each probability is computed exactly, with no normal approximation.
+
+This is the narrowest band whose two tails each hold at most half the level.
+- **Pass:** a ≤ K ≤ b at ℓ = 10⁻⁵.
+- **A plant lands outside** when K < a or K > b at ℓ = 10⁻⁹.
+
+**ρ.** The declared ρ = 1024 kg/m³ is the input.
+- It enters Re, which is read by the domain stop and by the recorded largest Re. A2 compares the
+  latter at scale Re_max.
+- **Its derivation:** w = c·M/ρ by fixed point, interpolated linearly between Nain et al. 2013's
+  densities (§A1.5). It uses M = 342.30 g/mol for sucrose, C₁₂H₂₂O₁₁, from the conventional
+  standard atomic weights of C, H and O. Those weights are standard values not read for this sheet.
+- No acceptance depends on the derivation.
+
+**The energy-closure tolerance** (OL6 §2.2, as the engine implements it). At every row:
+
+    |(F_cont(t) − F_cont(0)) − (W − Q − S)| ≤ 100·rtol·max(1, |Q_c| + |W_c| + B) + 64·ε·(|F_cont(t)| + |F_cont(0)| + B)
+
+- Q_c and W_c are the continuous heat and reservoir work, the integrated components.
+- B is the sum of the event bookings' magnitudes up to that row: heat, reservoir work, shear,
+  transfer, sink and hold.
+- ε = 2⁻⁵², binary64's epsilon.
+
+### A2.3 The convective heat, a landing-1 rupture's booking, and r_0 (A-G6, A-G10)
+
+**The convective heat, general form** (the law; it replaces §7.3's printed form):
+
+    q̇_conv = (Q/(k_B·T))·[Δp_L + R_gas·T·Σ_s(c_s,in·ln(c_s,in/c_s,out) − c_s,in + c_s,out) + R_gas·T·(c_ext − Σ_s c_s,out)]
+
+- **Units:** q̇_conv is in k_BT per second, and the concentrations are in mol/m³. The sums run over
+  the species that cross the pore.
+- **§7.3's form** is the special case c_ext = Σ_s c_s,out.
+- **Where it comes from (derived).** The convective outflow of dV of lumen solution, booked against
+  F_cont with F_lumen's bath term N_A·c_ext·V and the held places' reservoir work, gives
+  dV·[Δp_L − R_gas·T·(Σ_s c_s,in − c_ext) + R_gas·T·Σ_s c_s,in·ln(c_s,in/c_s,out)], which is the
+  bracket above.
+- **The second law still holds.** c_ext ≥ Σ_s c_s,out (§0.2c rule 6, and B3), so for Q ≥ 0 every
+  term is ≥ 0, and the channel's margin stays ≥ 0.
+
+**A landing-1 rupture's two-part booking,** as OL6 books it. It is one event:
+- **The opening:** q_open = −ΔF_open + w. Here w = 0 with σ from F, and ΔF_open = σ_β/σ − ln(A_ref·n_s)
+  (§5.1).
+- **The release from the open state** (§A1.7): q_release = −(F_cont(after) − [F_cont(before) +
+  ΔF_open]) + w_r.
+- **The event's total** is q_open + q_release = −(F_cont(after) − F_cont(before)) + w_r, so ΔF_open
+  cancels.
+- **Records:** both parts are kept, as `opening_heat_kT` and `release_heat_kT`, with w_r as
+  `release_reservoir_work_kT`.
+
+**r_0 and r_min.**
+- An opening starts below r_min only when Γ/σ_open + δr < r_min. That holds for most openings, not
+  all.
+- No line of the sheet or its amendments is to be read as saying that every opening starts below
+  r_min.
+- Amendment 1's rule covers both cases: arming by the upward crossing, or at the start when
+  r_0 ≥ r_min.
