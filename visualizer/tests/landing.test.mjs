@@ -346,10 +346,13 @@ test("the page's code types no card, band, level, standing or count of the recor
   assert.doesNotMatch(literals, /\bexamples?\b(?![=_.])/i, "no word the code types calls anything an example");
 });
 
-test("no card that opens the gap-junction work says of it replicated, reproduces, agrees or matches, on its face or in its detail", () => {
+test("the gap-junction card reserves comparison claims for its sourced section", () => {
   for (const card of cards.cards.filter((item) => item.standing?.part === "exp.gap_junction" || (item.replay?.experiments || []).some((id) => id.startsWith("gap-junction-")))) {
-    const detail = detailOf(card);
-    const words = JSON.stringify([faceOf(card), detail.label, detail.plain, detail.note, detail.facts, detail.sections]);
+    const sourceUrl = ({ path, line }) => "https://example.test/" + path + "#L" + line;
+    const detail = detailOf(card, { sourceUrl });
+    const comparison = detail.sections.find((section) => section.title === card.comparison?.title);
+    assert.deepEqual(comparison?.items.map(({ label, lines, links }) => [label, lines[0], links[0]?.url]), card.comparison?.items.map(({ label, says, source }) => [label, says, sourceUrl(source)]));
+    const words = JSON.stringify([faceOf(card), detail.label, detail.plain, detail.note, detail.facts, detail.sections.filter((section) => section !== comparison)]);
     assert.doesNotMatch(words, /replicated|reproduc|\bagree|\bmatches\b/i, card.id);
     assert.equal(detail.note, card.standing.first, `${card.id}: its first words in the detailed record`);
   }

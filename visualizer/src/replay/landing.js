@@ -283,6 +283,13 @@ export function detailOf(card, { band = null, sourceUrl = () => null, door = () 
   if (text(standing.as_of)) chips.push({ label: `As of ${formatDate(standing.as_of)}`, title: "The date of this standing, as the record gives it." });
   const facts = [];
   const sections = [];
+  if (card.comparison?.items?.length) {
+    sections.push({
+      title: card.comparison.title,
+      count: false,
+      items: card.comparison.items.map(({ label, says, source }) => ({ label, lines: [says], links: [link(source)].filter(Boolean) })),
+    });
+  }
   // The standing in the record's words, whole: its level's own words under it, where it has a level.
   const said = words.first ? words.rest : words.whole;
   if (said || level) sections.push({ title: "Its standing", count: false, items: [{ label: level ? level.label : "", lines: [said, level?.says ? `${level.label}: ${level.says}` : null].filter(Boolean), note: text(standing.level_withheld) }] });

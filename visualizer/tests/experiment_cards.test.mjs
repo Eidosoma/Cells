@@ -76,8 +76,8 @@ function shown(value, found = []) {
   return found;
 }
 
-/** What a card says that the gap-junction work may never say: each string a visitor reads that does. */
-const agreementWords = (card) => shown(card).filter((words) => AGREEMENT.test(words) || /replicat/i.test(words));
+/** Claims of agreement belong in the sourced comparison section. */
+const agreementWords = ({ comparison, ...card }) => shown(card).filter((words) => AGREEMENT.test(words) || /replicat/i.test(words));
 /** Whether a card puts "example" and "invented numbers" on one card, in any of their forms ("the numbers are invented"). */
 const mixesExample = (card) => {
   const words = [...shown(card), ...sourcesIn(card).map((item) => item.where || "")].join(" ");
@@ -306,6 +306,11 @@ test("the gap-junction card distinguishes development replays from the two recor
     }
     for (const part of card.replay.parts) assert.match(part.status, /^Development work, not judged/);
     assert.deepEqual(agreementWords(card), []);
+    assert.match(card.title, /Cells’ 9×9 extension/);
+    assert.match(card.asks, /epithelial state/);
+    assert.deepEqual(card.comparison, catalogue.experiments[card.cite.from.catalogue].comparison);
+    assert.match(card.comparison.items[1].says, /7\.18 × 10⁻¹⁵ m²\/s.*1\.89 × 10⁻¹⁵ m²\/s.*BITSEY/);
+    assert.match(card.comparison.items[3].says, /25×25×25.*outside these comparisons/);
     assert.ok(catalogue.experiments[card.cite.from.catalogue].plain.includes(card.cite.says));
     assert.match(card.cite.says, /^J\. Grodstein, J\. Mathews and M\. Levin, .*doi:10\.64898\/2026\.09\.02\.748840 \(v1, CC BY 4\.0\)$/);
     const paper = catalogue.experiments[card.cite.from.catalogue].paper;

@@ -248,7 +248,7 @@ test("the page's overlay and selection hold the tissue line as a part of the exa
     "Development work, not judged.",
     "Four runs: D = 0, and three fixed before they ran at half, once and twice the threshold the search reported (x2/2 below, x2 near, 2 x2 above), recorded densely; none was refused.",
     "Its threshold, from the search rerun after an engine fix (FR-19): 7.1777e-15 m²/s. The search was a comparison with BITSEY's log saved at b2cb370, written by an earlier revision of its code: Cells' threshold is 0.99968 of the logged value, inside the band fixed before the run; development, not judged.",
-    "BITSEY is the preprint's authors' public code and logs: it was not run, and its code is never copied into Cells.",
+    "This development replay uses a saved log from the authors’ BITSEY simulator as its reference.",
   ]);
   assert.deepEqual(entry.tissue.ends, { "neither-d0": "6 M, 19 E: the tumor holds", "neither-d3.58887e-15": "6 M, 19 E: the tumor holds", "neither-d7.17773e-15": "25 E: normalized", "neither-d1.43555e-14": "25 E: normalized" }, "the end states are the note's tables (sections 7.4 and 7.5; the dense runs end in the same states, section 7.6), for the four arms");
   for (const source of [...entry.sources, ...entry.tissue.sources, ...entry.outcome.sources]) assert.match(source.revision, /^[0-9a-f]{40}$/);
@@ -275,7 +275,7 @@ test("a newcomer's block says what the tissue is in the record's own sentences, 
     const intro = overlay.experiments[id].tissue.intro;
     assert.equal(intro.title, "What you are looking at");
     assert.match(intro.first, /^Press play/);
-    assert.equal(intro.items[0].says, "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?", "the note's own question first");
+    assert.equal(intro.items[0].says, "In this model, how much gap-junction coupling switches tumour-seeded cells to the epithelial state?", "the question names the model's epithelial state");
     for (const item of intro.items) {
       assert.equal(item.source.path, "docs/GAP_JUNCTION_CANCER_REPLICATION.md", item.says);
       assert.match(item.source.revision, /^a4ec17a2[0-9a-f]{32}$/, item.says);
@@ -306,9 +306,9 @@ test("the sheet is Cells' extension, said in full with its own bracket, with the
   const extension = "The sheet is an extension beyond the replication, not part of it. Its coupled horizon is 2,000 s, a tenth of the line's, so each outcome is the state at 2,000 s.";
   assert.equal(sheet.part_of, "gap-junction-linear-network");
   assert.deepEqual(selection["gap-junction-tissue-sheet"].within, ["runs", "sheet-01", "viewer"]);
-  // The note's sentence, word for word, on the card and on the picture beside "Development work, not judged." (its caption).
+  // The caption gives the extension's scope and model time. The info keeps the note's full sentence.
   assert.deepEqual(sheet.tissue.says.slice(0, 2), ["Development work, not judged.", extension]);
-  assert.equal(sheet.tissue.caption, `Development work, not judged. ${extension}`);
+  assert.equal(sheet.tissue.caption, "Development work, not judged. Cells’ 9×9 extension of the diffusion-only model, shown through 2,000 s of coupled model time.");
   // Its own bracket in the note's words (section 7.6), and x2 named as the line's wherever an arm's place is.
   assert.match(sheet.tissue.says[2], /^So, at 2,000 s, the sheet's threshold lies between x2\/8 and x2\/4 \(9\.0e-16 to 1\.8e-15 m²\/s\), four to eight times below the line's x2\./);
   assert.deepEqual(sheet.tissue.bracket.between, ["sheet9-d8.97217e-16", "sheet9-d1.79443e-15"]);

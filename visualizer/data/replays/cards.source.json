@@ -40,7 +40,7 @@
       "id": "tumour-tissue",
       "band": "examples",
       "kind": "replay",
-      "title": "The tumour tissue",
+      "title": "Tumour tissue · Cells’ 9×9 extension",
       "asks": {
         "catalogue": "gap-junction-tissue-line",
         "path": ["tissue", "intro", "items", 0, "says"]

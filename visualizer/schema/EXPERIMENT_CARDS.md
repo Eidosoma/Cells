@@ -184,7 +184,8 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
 
   Optional on any card: `answer`; `cite` (`{says, from}`, the catalogue's own citation of a paper,
   word for word); `paper` (`{title, venue, doi, byline?, licence?}`, copied from the same experiment
-  for the citation on the card and replay); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
+  for the citation on the card and replay); `comparison` (`{title, items: [{label, says, source}]}`,
+  copied from the cited experiment for the card’s detailed record and replay info); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
   and found the same at the record's).
 - **`still`** is the landing's, typed in the source file (`replay.still`): `{light, dark, width, height}`, the stills of
   the card's opening view for each theme, as paths beside the page (`stills/<card>.<theme>.jpg`), and their size in
@@ -196,8 +197,8 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
   it is `{revision, says, replay}`: a rerun at a named revision of main, saying so in its own words.
   It is never called the judged run, which stays the verdict beside it.
 
-A source anywhere is `{path, where?, revision}`: a path inside the engine's repository (the viewer's
-own files under `visualizer/`), a place in its words, and a revision of main in full.
+A source identifies a repository path, a place in its words, and a full revision of main
+(`{path, where?, revision}`). A comparison source can also give a `line` for a direct link.
 
 ## Rules the tests hold (`tests/experiment_cards.test.mjs`)
 

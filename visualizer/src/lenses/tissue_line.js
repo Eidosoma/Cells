@@ -1488,6 +1488,7 @@ export class TissueLineLens {
       typeof this.back === "function" && whole ? h("button", { class: "tissue-back tissue-way-back", type: "button", onclick: () => this.back() }, "The example's networks and sweeps") : null,
       // What a newcomer is looking at, in the record's own sentences, each with its source; what to do first.
       this.introParts(line),
+      this.comparisonParts(whole?.comparison),
       // The walk: the line's couplings and its ladder's, each a point to press.
       this.runs.length ? this.walkFigure() : null,
       // The switch of the chosen cell, else of the entry's own: its records in the plane of its two stated concentrations.
@@ -1752,6 +1753,14 @@ export class TissueLineLens {
       intro.first ? h("p", { class: "tissue-intro-first" }, h("span", { class: "tissue-intro-play", "aria-hidden": "true" }), intro.first) : null,
       ...intro.items.slice(0, shown).map(said),
       intro.items.length > shown ? h("details", { class: "tissue-intro-more" }, h("summary", {}, intro.more || "More"), ...intro.items.slice(shown).map(said)) : null
+    );
+  }
+
+  comparisonParts(comparison) {
+    if (!comparison?.items?.length) return null;
+    return h("details", { class: "tissue-comparison tissue-intro-more" },
+      h("summary", {}, comparison.title),
+      comparison.items.map((item) => h("p", { class: "tissue-intro-says" }, h("strong", {}, item.label), " · ", item.says, " ", this.sourceLink(item)))
     );
   }
 

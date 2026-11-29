@@ -1058,6 +1058,8 @@ def build(source, readings, tracked: Tracked):
             if start < 0 or end < 0:
                 raise Breach(f"{where}: the catalogue's words hold no citation from {card['cite']['starts']!r} to {card['cite']['ends']!r}")
             out["cite"] = {"says": text[start:end + len(card["cite"]["ends"])], "from": {"catalogue": card["cite"]["catalogue"], "field": "plain"}}
+            if experiment.get("comparison"):
+                out["comparison"] = experiment["comparison"]
             paper = experiment.get("paper")
             if paper is not None:
                 if not isinstance(paper, dict) or any(not isinstance(paper.get(key), str) or not paper[key].strip() for key in ("title", "venue", "doi")):

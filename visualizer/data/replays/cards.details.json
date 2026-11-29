@@ -15,8 +15,8 @@
    "id": "tumour-tissue",
    "band": "examples",
    "kind": "replay",
-   "title": "The tumour tissue",
-   "asks": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?",
+   "title": "Tumour tissue · Cells’ 9×9 extension",
+   "asks": "In this model, how much gap-junction coupling switches tumour-seeded cells to the epithelial state?",
    "standing": {
     "from": "map",
     "part": "exp.gap_junction",
@@ -58,6 +58,51 @@
      "catalogue": "gap-junction-linear-network",
      "field": "plain"
     }
+   },
+   "comparison": {
+    "title": "How this compares with the preprint",
+    "items": [
+     {
+      "label": "Linear model · Figures 3b and 5",
+      "says": "The two-cell model gives about 6.67 and 8.33 at the Figure 3b comparison point. With strong coupling, the unequal-cell model approaches the Figure 5 value of about 7.15 in the preprint’s scaled units. A separate benchmark passed 57 of 57 checks against independently derived calculations.",
+      "source": {
+       "path": "docs/DECISIONS.md",
+       "where": "D325, linear-model verdict",
+       "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+       "line": 10279
+      }
+     },
+     {
+      "label": "Diffusion-only tissue",
+      "says": "With uniform voltage and baseline connexin expression, Cells found thresholds of about 7.18 × 10⁻¹⁵ m²/s on the 25-cell line and 1.89 × 10⁻¹⁵ m²/s on the 25×25 field. Both agreed with an independent calculation, and their threshold ranges overlapped those from the authors’ BITSEY simulator.",
+      "source": {
+       "path": "docs/DECISIONS.md",
+       "where": "D388, diffusion-only tissue verdict",
+       "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+       "line": 13151
+      }
+     },
+     {
+      "label": "Straight chains · Figure 8",
+      "says": "Cells derives the conductance of straight chains at a chosen coupling. The preprint plots concentration against outflow.",
+      "source": {
+       "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
+       "where": "Section 4, Figure 8 comparison",
+       "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
+       "line": 374
+      }
+     },
+     {
+      "label": "Scope of the tissue replay",
+      "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarization, connexin expression, and invasion are outside these comparisons.",
+      "source": {
+       "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
+       "where": "Section 7.6, the sheet",
+       "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
+       "line": 818
+      }
+     }
+    ]
    },
    "paper": {
     "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",

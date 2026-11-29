@@ -119,8 +119,8 @@
    "id": "tumour-tissue",
    "band": "examples",
    "kind": "replay",
-   "title": "The tumour tissue",
-   "asks": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?",
+   "title": "Tumour tissue · Cells’ 9×9 extension",
+   "asks": "In this model, how much gap-junction coupling switches tumour-seeded cells to the epithelial state?",
    "paper": {
     "title": "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer",
     "venue": "bioRxiv preprint",

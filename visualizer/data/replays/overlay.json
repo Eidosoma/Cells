@@ -27,7 +27,52 @@
         "byline": "Grodstein, Mathews & Levin (2026)",
         "licence": "CC BY 4.0"
       },
-      "plain": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state, and how do the tumor's membrane voltage and connexin expression change that? The preprint's linear model of cells joined by gap junctions (its equations 1-2 and Figures 3, 5 and 8) run on Cells' engine: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, 2026, doi:10.64898/2026.09.02.748840 (v1, CC BY 4.0). Each arm is one network of the figures: two cells, Figure 5a's seven, or a chain, at one coupling.",
+      "comparison": {
+        "title": "How this compares with the preprint",
+        "items": [
+          {
+            "label": "Linear model · Figures 3b and 5",
+            "says": "The two-cell model gives about 6.67 and 8.33 at the Figure 3b comparison point. With strong coupling, the unequal-cell model approaches the Figure 5 value of about 7.15 in the preprint’s scaled units. A separate benchmark passed 57 of 57 checks against independently derived calculations.",
+            "source": {
+              "path": "docs/DECISIONS.md",
+              "where": "D325, linear-model verdict",
+              "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+              "line": 10279
+            }
+          },
+          {
+            "label": "Diffusion-only tissue",
+            "says": "With uniform voltage and baseline connexin expression, Cells found thresholds of about 7.18 × 10⁻¹⁵ m²/s on the 25-cell line and 1.89 × 10⁻¹⁵ m²/s on the 25×25 field. Both agreed with an independent calculation, and their threshold ranges overlapped those from the authors’ BITSEY simulator.",
+            "source": {
+              "path": "docs/DECISIONS.md",
+              "where": "D388, diffusion-only tissue verdict",
+              "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+              "line": 13151
+            }
+          },
+          {
+            "label": "Straight chains · Figure 8",
+            "says": "Cells derives the conductance of straight chains at a chosen coupling. The preprint plots concentration against outflow.",
+            "source": {
+              "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
+              "where": "Section 4, Figure 8 comparison",
+              "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
+              "line": 374
+            }
+          },
+          {
+            "label": "Scope of the tissue replay",
+            "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarization, connexin expression, and invasion are outside these comparisons.",
+            "source": {
+              "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
+              "where": "Section 7.6, the sheet",
+              "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
+              "line": 818
+            }
+          }
+        ]
+      },
+      "plain": "How does gap-junction coupling change concentrations in the simplified linear model? The preprint's linear model of cells joined by gap junctions (its equations 1-2 and Figures 3, 5 and 8) run on Cells' engine: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, 2026, doi:10.64898/2026.09.02.748840 (v1, CC BY 4.0). Each arm is one network of the figures: two cells, Figure 5a's seven, or a chain, at one coupling.",
       "sources": [
         {
           "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
@@ -89,7 +134,7 @@
           "Development work, not judged.",
           "Four runs: D = 0, and three fixed before they ran at half, once and twice the threshold the search reported (x2/2 below, x2 near, 2 x2 above), recorded densely; none was refused.",
           "Its threshold, from the search rerun after an engine fix (FR-19): 7.1777e-15 m²/s. The search was a comparison with BITSEY's log saved at b2cb370, written by an earlier revision of its code: Cells' threshold is 0.99968 of the logged value, inside the band fixed before the run; development, not judged.",
-          "BITSEY is the preprint's authors' public code and logs: it was not run, and its code is never copied into Cells."
+          "This development replay uses a saved log from the authors’ BITSEY simulator as its reference."
         ],
         "ends": {
           "neither-d0": "6 M, 19 E: the tumor holds",
@@ -118,10 +163,10 @@
           "first": "Press play: the clock stops at each stated change of a cell, and the hours between pass quickly.",
           "items": [
             {
-              "says": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?",
+              "says": "In this model, how much gap-junction coupling switches tumour-seeded cells to the epithelial state?",
               "source": {
                 "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-                "where": "In short (its question)",
+                "where": "Section 7.2, coupling and outcome criterion",
                 "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06"
               }
             },
@@ -439,7 +484,7 @@
           "sheet9-d7.17773e-15"
         ],
         "front_says": "Three of the sheet's six arms stand in view as the page opens (the picture's choice: x2/8 and x2/4, the two its threshold at 2,000 s lies between, and x2, the line's threshold); the card brings in all six.",
-        "caption": "Development work, not judged. The sheet is an extension beyond the replication, not part of it. Its coupled horizon is 2,000 s, a tenth of the line's, so each outcome is the state at 2,000 s.",
+        "caption": "Development work, not judged. Cells’ 9×9 extension of the diffusion-only model, shown through 2,000 s of coupled model time.",
         "place_says": "with x2 the line's threshold",
         "bracket": {
           "between": [
@@ -467,10 +512,10 @@
           "first": "Press play: the clock stops at each stated change of a cell, and the hours between pass quickly.",
           "items": [
             {
-              "says": "How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state?",
+              "says": "In this model, how much gap-junction coupling switches tumour-seeded cells to the epithelial state?",
               "source": {
                 "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-                "where": "In short (its question)",
+                "where": "Section 7.2, coupling and outcome criterion",
                 "revision": "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06"
               }
             },
