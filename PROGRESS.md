@@ -12,8 +12,8 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 ## 29 November 2026 (night)
 
 - **Liquid routing (FR-54, FR-57) is registered** (004c008d, tag `liquid-routing-registered-2026-11-29`; strings note
-  7da377de). **FR-54 passes** its judged run; FR-57's phase-1 lines pass, its arm 6 waits for phase 2 (D434). Engine
-  15790e80, tooling 307d2f97.
+  7da377de). **FR-54 and FR-57 both pass** their registered comparison, phase 2's arm 6 included, and the independent
+  checker confirms (D435). Engine 15790e80, tooling 307d2f97, lift 9017859a.
 - **FR-39 Phase B landing 1** accepted by A1 (1,536 vesicles) and landed at cccd3ccf; landing 2 built, its amendment 5
   and A2 pending the user's tolerance choice (D433, D434).
 - **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a), FR-66 (e7252d96), a tier-3 readers fix
