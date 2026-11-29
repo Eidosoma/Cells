@@ -272,6 +272,12 @@ def test_an_episode_opens_leaks_and_reseals_as_the_independent_solve(episode, tm
         assert run.rows["volume_m3"][i, 0] == pytest.approx(ref[0], rel=1e-9, abs=0.0)
         assert counts[i, s_at] == pytest.approx(ref[2], rel=1e-8, abs=0.0)
         assert counts[i, g_at] == pytest.approx(ref[3], rel=1e-8, abs=0.0)
+    # Each row's counts (amendment 5, §A5.6's n and n_x): the run's, and a peak row's its re-step's
+    steps, located = run.rows["accepted_steps"], run.rows["crossings"]
+    assert np.all(np.diff(steps) >= 0) and steps[-1] == run.statistics["accepted"]
+    assert located[-1] == run.statistics["crossings"]
+    peak = kinds.index("peak")
+    assert steps[peak] > steps[peak - 1] and located[peak] > located[peak - 1]
     # The episode's books, at the engine's reseal: ∫Q, the leaks and the heats by channel
     ref = at((first, second), t_end)
     assert record["pore_out_m3"] == pytest.approx(ref[4], rel=1e-6, abs=0.0)
@@ -434,13 +440,14 @@ def test_an_episode_world_s_book_refuses_a_defect_of_twice_its_bound(episode, bo
     (opening,) = [e for e in run.events if e["kind"] == "opening"]
     first = next(i for i, (k, t) in enumerate(zip(kinds, times, strict=True))
                  if k == "observed" and t > opening["time_s"])  # fmt: skip
-    assert run.statistics["accepted"] == state.accepted
+    (episode,) = run.statistics["pores"]["episodes"]
+    assert times[first] < episode["end"]["time_s"] and run.statistics["accepted"] == state.accepted
     planted = copy.copy(state)
     if book == "volume":
         honest = run.volume
         bound = rate_equations.rounding_tolerance(state, honest["magnitude"], honest["terms"])
         assert honest["tolerance"] == bound and honest["largest_relative_gap"] <= bound
-        defect = 2.0 * bound * honest["initial_m3"] * state.p.rho0
+        defect = 2.0 * bound * max(1.0, honest["initial_m3"] * state.p.rho0)  # the book's scale
         planted.rows = [r if i < first else (*r[:7], r[7] | {"volume_out": r[7]["volume_out"]
                                                              + defect})
                         for i, r in enumerate(state.rows)]  # fmt: skip

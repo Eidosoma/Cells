@@ -2358,14 +2358,16 @@ class _Run:
         self.H[slot], self.E[slot] = 0.0, np.inf
 
     # -- rows and books
-    def row(self, kind, *, time=None, y=None, clock=None):
+    def row(self, kind, *, time=None, y=None, clock=None, counts=None):
         extra = {"H": (self.H if clock is None else clock).copy(),
                  "hold": [self.booked["hold"][h.index] for h in self.holds],
                  "volume_out": self.volume_out}  # fmt: skip
         if self.p.episodes:  # landing 2: each slot's counter and whether its pore is open, and the
-            # run's accepted steps and located crossings so far (amendment 5, §A5.6's n and n_x)
+            # steps and located crossings the row's state and time carry (amendment 5, §A5.6's n
+            # and n_x): the run's so far, or a peak row's own `counts`
+            steps, crossings = (self.accepted, self.located) if counts is None else counts
             extra |= {"counter": self.counter.copy(), "open": self.open.copy(),
-                      "accepted": self.accepted, "crossings": self.located}  # fmt: skip
+                      "accepted": steps, "crossings": crossings}  # fmt: skip
         self.rows.append((kind, self.t if time is None else time,
                           np.asarray(self.y if y is None else y, dtype=np.float64).copy(),
                           self.alive.copy(), self.keys.copy(), self._booked_total(),
@@ -3110,7 +3112,10 @@ class _Run:
             self._record_extremum(entry, name, value, time)
             if name == "peak":  # the refined peak's own row, its state the re-step's
                 clock = self._frozen(_dense_clock(self.H, self.carried, [theta])[0])
-                self.row("peak", time=time, y=again, clock=clock)
+                # its state is a step from the step's start, and its time t + θh, as a
+                # crossing's: one step and one crossing more than the run's before its step
+                self.row("peak", time=time, y=again, clock=clock,
+                         counts=(self.accepted + 1, self.located + 1))  # fmt: skip
 
     def hold_in_force(self):
         """The hold whose interval [start_s, end_s) holds the segment in progress, or None."""
@@ -3676,16 +3681,17 @@ def _volume_book(state):
     totals, flows = np.asarray(totals), np.asarray(flows)
     scale = max(1.0, abs(totals[0]))
     gap = np.abs((totals - totals[0]) - flows) / scale
-    # amendment 5, §A5.1: n_c is the record's terms of the total at a row, each slot's V, the
-    # volume released, ∫Q summed over the slots and ∫J_w
-    tolerance = (rounding_tolerance(state, max(sizes, default=0.0) / scale, shape.K + 3)
-                 if p.episodes else 1e-12)  # fmt: skip
     identity = "sum of the living V(t) + V released - sum of V(0) = the integral of J_w"
+    extra, tolerance = {}, 1e-12
     if p.episodes:  # landing 2: with what left through the pores, the integral of Q
         identity = ("sum of the living V(t) + V released + the integral of Q - sum of V(0) = the "
                     "integral of J_w")  # fmt: skip
-    extra = ({"magnitude": max(sizes, default=0.0) / scale, "terms": shape.K + 3,
-              "accepted_steps": int(state.accepted)} if p.episodes else {})  # fmt: skip
+        # amendment 5, §A5.1: n_c the terms of the total as the records give them, at the row
+        # with the most: each living vesicle's V, the volume released, ∫Q summed over the slots
+        # and ∫J_w
+        extra = {"magnitude": max(sizes, default=0.0) / scale, "terms": _living(state) + 3,
+                 "accepted_steps": int(state.accepted)}  # fmt: skip
+        tolerance = rounding_tolerance(state, extra["magnitude"], extra["terms"])
     return {
         **extra,
         "identity": identity,
@@ -3748,17 +3754,23 @@ def _books(state):
     return ledger, moiety
 
 
+def _living(state):
+    """The most vesicles living at any row: a total's terms over the living vesicles, at the row
+    with the most (amendment 5, §A5.1's n_c)."""
+    return max((int(np.count_nonzero(r[3])) for r in state.rows), default=0)
+
+
 def _episode_moieties(state, totals, drift, sizes):
     """Amendment 5, §A5.1's moiety book of an episode world: each moiety m held at every row to
     rounding_tolerance, with S_m the largest of Σ|a_m,i n_i| + Σ|a_m,i supplied_i| + |out_m| over
-    the rows, over max(1, |T_m(0)|), and n_c the terms of its total as the records give them: every
-    place of the pool and of each slot's vesicle (a single lineage's every place), each held place's
-    supply and the sinks' loss. `tolerance` is then the smallest of the moieties' tolerances, and
-    `closes` each moiety's own."""
+    the rows, over max(1, |T_m(0)|), and n_c the terms of its total as the records give them, at
+    the row with the most: every pool place and every living vesicle's places (a single lineage's
+    every place), each held place's supply and the sinks' loss. `tolerance` is then the smallest of
+    the moieties' tolerances, and `closes` each moiety's own."""
     p, shape = state.p, state.shape
     places = len(p.world.places)
-    terms = ((int(shape.pool_place[:places].sum()) + shape.K * shape.V) if shape.population
-             else places) + int(np.asarray(p.held[:places]).sum()) + 1  # fmt: skip
+    vesicles = int(shape.pool_place[:places].sum()) + _living(state) * shape.V
+    terms = (vesicles if shape.population else places) + int(np.asarray(p.held[:places]).sum()) + 1
     scale = np.maximum(1.0, np.abs(totals[0]))
     by_moiety, closes = [], True
     for m, name in enumerate(p.moiety_names):

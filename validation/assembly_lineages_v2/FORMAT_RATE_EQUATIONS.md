@@ -214,10 +214,11 @@ mechanics law, after the other two:
   half an ulp of its partial sum; an episode takes about 5·10⁴ steps at rtol 1e-13, whose rounding
   passes a fixed 1e-12 within a few episodes (development runs: 3e-13 per episode in the volume,
   1.6e-13 in the moieties; R1-episode reached 1.01e-12 in the moieties at 300 s). The volume book's
-  n_c is K + 3 (each slot's V, the volume released, ∫Q summed over the slots, ∫J_w) and its record
-  adds `magnitude` (S), `terms` and `accepted_steps`; the moieties' record adds `by_moiety`, each
-  moiety's `largest_relative_drift`, `magnitude`, `terms` (every place of the pool and of each
-  slot's vesicle, a single lineage's every place, each held place's supply and the sinks' loss) and
+  n_c, at the row with the most terms, is the living vesicles' count + 3 (each living vesicle's V,
+  the volume released, ∫Q summed over the slots, ∫J_w), and its record adds `magnitude` (S), `terms`
+  and `accepted_steps`; the moieties' record adds `by_moiety`, each moiety's
+  `largest_relative_drift`, `magnitude`, `terms` (every pool place and every living vesicle's
+  places, a single lineage's every place, each held place's supply and the sinks' loss) and
   `tolerance`, with `tolerance` the smallest of them and `closes` each moiety's own. Every other
   world keeps the fixed 1e-12 for both books (static dispatch), its records unchanged.
 - **The world's own check** adds `episode`: at drawn open states about the founder, the radius law
@@ -225,8 +226,11 @@ mechanics law, after the other two:
   F_cont (Σ_s (μ_s − μ_bath,s)·J_s + ρ0·Q·∂F_cont/∂x − ∂F_cont/∂r·dr/dt) by differentiation, each to
   1e-9 of its terms' scale, and each channel ≥ 0.
 - **Rows** in an episode world add `pore_radius_m` [K] (NaN while closed), `pore_counter` [K], and
-  `accepted_steps` and `crossings`, the run's accepted steps and located crossings when the row is
-  written (amendment 5, §A5.6's n and n_x; a peak row's are those before its step),
+  `accepted_steps` and `crossings`, the steps and located crossings the row's state and time carry
+  (amendment 5, §A5.6's n and n_x, as differences between rows): the run's accepted steps and
+  located crossings when the row is written, an event row's including its own crossing step; a
+  peak row's state is its own re-step from its step's start and its time t + θh, as a crossing's,
+  so its counts are one more each than the run's before that step,
   and, cumulative over the slots, `pore_out_m3`, `friction_heat_kT`, `convection_heat_kT`,
   `diffusion_heat_kT` (inside `heat_kT` and `continuous_heat_kT`), `leaked_convective` and
   `leaked_diffusive` [by lumen place]. `pore_clock_H` holds E_k while a slot's pore is open.
