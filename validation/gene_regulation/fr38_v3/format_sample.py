@@ -20,7 +20,8 @@ regenerates it at the registration's head):
   - `definition`: an unknown key in the polymerisation's first chain, refused at parse;
   - `domain`: family D's M2 start at cell_0 raised to 0.1 mM, so that `deg_R_b`'s affinity y lies
     above −1, which the engine's stepper refuses;
-  - `check`: R's material-balance tolerance at 10⁻⁴⁰, which the engine's ledger check stops;
+  - `check`: the polymerisation's own ledgers at a zero bound, which the engine's ledger check
+    stops at the first row whose residual is not exactly zero;
   - `harness`: the exporter raising after the run.
 
   Their names are registered runs' at keys the sample does not otherwise fill: `D unlabelled` at
@@ -79,7 +80,6 @@ QUEUES = (tuple(range(FIRST_OF_SECOND_QUEUE)), tuple(range(FIRST_OF_SECOND_QUEUE
 SHORT = dict(horizon_s=1200.0, output_every_s=60.0, event_s=600.0, checkpoint_s=960.0)
 A_WINDOWS = {"w1": (120.0, 360.0), "w2": (720.0, 960.0)}
 DOMAIN_M2_MM = 0.1  # D's M2 at cell_0: deg_R_b's y about +1.4, above the domain's −1.
-CHECK_ATOL_FMOL = 1e-40
 INT_BASE = 10**12
 FLOAT_BASE = 2.0e12 + 0.5
 LITERAL = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w.])")
@@ -112,12 +112,18 @@ def _fault(fault):
             cell = next(c for c in raw["model"]["cells"] if c["id"] == "cell_0")
             cell["initial_amount_fmol"]["M2"] = DOMAIN_M2_MM * float(cell["volume_pL"])
         elif fault == "check":
-            raw["execution"]["material_balance_atol_fmol"]["R"] = CHECK_ATOL_FMOL
+            pass  # The check's change is the operator's ledger bound, installed below.
         else:
             raise ValueError(f"no fault {fault!r}")
         return raw
 
     worlds.definition = definition
+    if fault == "check":  # The polymerisation's own ledgers at a zero bound: the engine stops the
+        # first row whose residual is not exactly zero, by its own ledger check.
+        from cells.operators import OPERATORS
+
+        kind = type(OPERATORS[worlds.POLY])
+        kind.own_bounds = lambda self, magnitudes, steps: tuple(0.0 * m for m in magnitudes)
 
 
 def short_inputs(invented, out):
@@ -370,7 +376,7 @@ The refused entries, one of each kind (TABLE.md §5), each made by one change in
   refused at parse; its form is reading 4's, below);
 - `D unlabelled` at `1.0`: `domain` (a loss route's affinity above −1, refused by the engine's
   domain);
-- `C unlabelled` at `2.0`: `check` (the engine's material ledger, at a tolerance of 10⁻⁴⁰);
+- `C unlabelled` at `2.0`: `check` (the polymerisation's own ledger check, its bound set to zero);
 - `C unlabelled` at `1.0`: `harness` (the exporter raised after the run).
 
 ## Notes for the reader
