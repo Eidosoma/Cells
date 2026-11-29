@@ -24,7 +24,8 @@ The landing adds no leaf to such a world, so `compare` runs with no `--new` fiel
 **The worlds,** one per path the landing touched, none picking the booking:
 - `heredity_default`, `heredity_trapezoid` and `heredity_n2_trapezoid`: the booking probe's world
   (tests/unit/test_heat_bookings.py), by the tableau, by the trapezoid on channels, and by the
-  trapezoid under N2. These reach the restructured end-state evaluation.
+  trapezoid under N2, which runs only under X2 (at 2e-3). These reach the restructured end-state
+  evaluation.
 - `faces_default` and `faces_exact`: the faces' world, by the tableau at 0.1 mM (it refuses the
   trace start, by design) and by D280's exact booking at the trace.
 - `pool_default`, `bath_default` and `bath_trapezoid`: FR-59's invented worlds
@@ -68,6 +69,7 @@ from pathlib import Path
 TRAPEZOID = "cells.heat.trapezoid_nonnegative@1"
 EXACT = "cells.heat.exact_free_energy_heat@1"
 N2 = "cells.solver.imex_ars222_implicit_conductances@1"
+X2 = {"check": "cells.execution.step_doubled_energy@1", "integration_error_cap": 2e-3}
 
 
 def _n2_trapezoid():
@@ -75,6 +77,7 @@ def _n2_trapezoid():
 
     raw = hb.probe_world(hb.CROSSING, bookings={"channels": TRAPEZOID}, steps=8)
     raw["execution"]["solver"] = N2
+    raw["execution"]["energy_check"] = dict(X2)  # N2 runs only under X2.
     return raw
 
 
@@ -126,6 +129,7 @@ def defs(out):
     that failed with its error (DEFS-worlds.json: the trace reads every JSON file in DEFS); exit 1
     when any failed."""
     from cells.definitions.specs import parse_spec
+    from cells.execution.windows import WindowPolicy, plan_windows
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -134,7 +138,9 @@ def defs(out):
         try:
             raw = copy.deepcopy(build())
             text = json.dumps(raw, sort_keys=True)
-            spec = parse_spec(json.loads(text))  # The definition as the trace reads it parses.
+            spec = parse_spec(json.loads(text))  # The definition as the trace reads it parses,
+            steps = round(spec.experiment.end_time / spec.execution.dt)
+            plan_windows(spec, WindowPolicy(steps, "full"))  # and its windows plan.
             bookings = dict(getattr(spec.model, "heat_bookings", ()))
             picks = {mover for mover, booking in bookings.items() if booking == EXACT}
             if picks & {"channels", "membranes", "pumps"}:
