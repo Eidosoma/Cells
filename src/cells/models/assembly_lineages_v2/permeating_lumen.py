@@ -71,7 +71,7 @@ KEYS = ("outside_osmolarity_mM", "hydraulic_permeability_m_per_Pa_s", "founder_r
 UNITS = {"outside_osmolarity_mM": "mM", "hydraulic_permeability_m_per_Pa_s": "m/(Pa s)",
          "founder_reduced_volume": "1"}  # fmt: skip
 DILUTE_BOUND_M = 0.25  # the sheet's §4.4 and §12: Σ_s c_s,in ≤ 0.25 M (mol/L)
-SPHERE = 1.0 / (6.0 * math.sqrt(math.pi))  # V_sph = A^(3/2) / (6 √π)
+SIX_ROOT_PI = 6.0 * math.sqrt(math.pi)  # V_sph = A^(3/2) / (6 √π)
 
 
 def parse_data(raw, world):
@@ -167,9 +167,11 @@ def concentration_M(n_lumen, x, world):
 
 
 def founder_volume_m3(world, area_ref_m2):
-    """V₀ = v₀·V_sph(A_ref) (m³) of a founder vesicle of reference area A_ref (m²)."""
+    """V₀ = v₀·A_ref^(3/2)/(6√π) (m³) of a founder vesicle of reference area A_ref (m²), in
+    binary64 in that order (the sheet's amendment 1, §A1.5), so a reference that recomputes it by
+    the written rule finds the same bits."""
     v0 = declared(world)["founder_reduced_volume"][0]
-    return v0 * area_ref_m2**1.5 * SPHERE
+    return v0 * area_ref_m2**1.5 / SIX_ROOT_PI
 
 
 FORMULAS = {

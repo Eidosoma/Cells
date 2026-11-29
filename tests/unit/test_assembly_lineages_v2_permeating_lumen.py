@@ -68,15 +68,24 @@ from validation.assembly_lineages_v2 import binomial_band
 
 jax.config.update("jax_enable_x64", True)
 
-# R1's values (the sheet's §11.3): egg PC at 298.15 K.
+# R1's values (the sheet's §11.3; amendment 1, §A1.5): egg PC at 298.15 K. The derived inputs are
+# their formulas in binary64, in the order written (§A1.5); the printed values are roundings.
 T_K, C0_MM = 298.15, 1000.0
-Q, R0 = 0.683e-18, 1e-5  # one quantum per lipid; the founder's radius at α = 0
-K, GAMMA, NU_A, E_A, ETA = 0.140, 14.2e-12, 9.27e37, 27e3, 3e-10
-SIGMA_MAX, L_P, CLOSE = 6e-3, 2.551e-13, 250.0
+Q, R0 = 0.683e-18, 1e-5  # one quantum per lipid; R_nom, which sets the lipid count
+K, GAMMA, E_A, ETA = 0.140, 14.2e-12, 27e3, 3e-10
+SIGMA_MAX, CLOSE = 6e-3, 250.0
 LUMEN_MM = {"S": 200.0, "G": 1.0}  # sucrose and glucose inside
 BATH_MM, TRACE_MM = 151.0, 1e-6  # sucrose held outside; glucose (and the scaffold lipid) at a trace
 NA, KB = 6.02214076e23, 1.380649e-23
+R_GAS = NA * KB
+V_W = 18.0153e-3 / 997.0476  # M_w/ρ_w (NIST Chemistry WebBook, water at 298.15 K, 0.101325 MPa)
+L_P = 3.5e-5 * V_W / (R_GAS * T_K)  # P_f v_w/(R_gas T), P_f = 3.5e-5 m/s
+SIGMA_STAR = 3.5e-3  # N/m: ν_A sets k_v = 2/s there, on the founder's A_ref
 U = "test (R1's value, the sheet's §11.3)"
+L_P_PROVENANCE = ("L_p = P_f v_w/(R_gas T), P_f = 3.5e-5 m/s (Olbrich et al. 2000's 30-40 um/s, "
+                  "a proxy), v_w = M_w/rho_w at 298.15 K, T = 298.15 K (amendment 1, A1.5)")
+NU_A_PROVENANCE = ("nu_A = (2/s)/[A_ref sigma_*^(1/2) T^(-3/2) exp(-E_A/(R_gas T)) "
+                   "exp(-sigma_beta/sigma_*)], sigma_* = 3.5e-3 N/m (amendment 1, A1.5)")
 TIGHT = {"rtol": 1e-13, "atol_count": 1e-6}  # the floor of RTOL_RANGE: D309's clock bound needs it
 LOOSE = {"rtol": 1e-10, "atol_count": 1e-6}
 OBSERVED = (1.0, 2.0, 3.0, 4.0, 5.0)
@@ -90,8 +99,20 @@ def species(name, moieties, **mu):
 
 
 def lipids(radius=R0):
-    """The lipid count whose reference area is the sphere of `radius`: A_ref = q N / 2 = 4πR²."""
+    """N_lipid = round(8·π·R²/q), half to even (amendment 1, §A1.5), so A_ref = q·N_lipid/2 is not
+    exactly 4πR²."""
     return int(round(8.0 * math.pi * radius**2 / Q))
+
+
+def nu_a(n_lipid):
+    """ν_A by its formula (amendment 1, §A1.5), at the founder's A_ref = q·N_lipid/2."""
+    area_ref = Q * n_lipid / 2.0
+    sigma_beta = math.pi * GAMMA**2 / (KB * T_K)
+    return 2.0 / (area_ref * SIGMA_STAR**0.5 * T_K**-1.5 * math.exp(-E_A / (R_GAS * T_K))
+                  * math.exp(-sigma_beta / SIGMA_STAR))  # fmt: skip
+
+
+NU_A = nu_a(lipids())
 
 
 def lumen_counts(n_lipid, v0, millimolar):
@@ -145,7 +166,7 @@ def r1_world(*, pores=False, k=K, bath=BATH_MM, v0=1.0, millimolar=None, divisio
         "mechanics": [
             {"law": PERMEATING_LUMEN,
              "outside_osmolarity_mM": {"value": c_ext(bath), "provenance": U},
-             "hydraulic_permeability_m_per_Pa_s": {"value": L_P, "provenance": U},
+             "hydraulic_permeability_m_per_Pa_s": {"value": L_P, "provenance": L_P_PROVENANCE},
              "founder_reduced_volume": {"value": v0, "provenance": U}},
             {"law": AREA_ELASTICITY, "area_modulus_N_per_m": {"value": k, "provenance": U}}],
     }  # fmt: skip
@@ -154,6 +175,7 @@ def r1_world(*, pores=False, k=K, bath=BATH_MM, v0=1.0, millimolar=None, divisio
             name: {"value": value, "provenance": U} for name, value in (
                 ("nu_A", NU_A), ("gamma_N", GAMMA), ("E_A_J_per_mol", E_A),
                 ("eta_298_Pa_s_m", ETA))}}  # fmt: skip
+        w["hazard"]["nu_A"]["provenance"] = NU_A_PROVENANCE
     if division:
         w["division"] = {"law": SHEAR_FISSION, "continuation": "uniform"}
     return w
@@ -433,7 +455,8 @@ def test_a_floppy_vesicle_splits_by_its_mean_with_its_volume_and_stops_at_the_di
     # The mean split of V, and a floppy parent's work: (k − 1) C_close, F_v being homogeneous.
     daughters = fission["daughter_volumes_m3"]
     assert daughters[0] == parent / 2 and daughters[0] + daughters[1] == parent
-    scale = 1e-14 * abs(run.ledger["free_energy_kT"][0])  # F_v's rounding, at its size
+    # F_v's rounding: six evaluations of F_cont at about |F(0)|, each to about 64 eps of it
+    scale = 1e-13 * abs(run.ledger["free_energy_kT"][0])
     assert abs(fission["shear_work_kT"] - CLOSE) <= scale
     assert abs(fission["shear_work_kT"] - (CLOSE + 1.0)) > scale  # planted: 1 k_BT more
     assert fission["lysed_at_birth"] == [False, False]
@@ -584,7 +607,7 @@ def composed_world():
                      "sigma_max_N_per_m": {"value": 0.01, "provenance": U}},
         "mechanics": [
             {"law": PERMEATING_LUMEN, "outside_osmolarity_mM": {"value": 120.0, "provenance": U},
-             "hydraulic_permeability_m_per_Pa_s": {"value": L_P, "provenance": U},
+             "hydraulic_permeability_m_per_Pa_s": {"value": L_P, "provenance": L_P_PROVENANCE},
              "founder_reduced_volume": {"value": 0.95, "provenance": U}},
             {"law": AREA_ELASTICITY, "area_modulus_N_per_m": {"value": K, "provenance": U}}],
     }  # fmt: skip
@@ -673,7 +696,7 @@ def test_a_shear_in_a_population_splits_the_floppy_slot_and_refuses_the_tense_on
     assert run.rows["volume_m3"][row, 1] == daughters[0]
     assert run.rows["volume_m3"][row, 2] == daughters[1]
     assert run.rows["alive"][row].tolist() == [True, True, True]
-    scale = 1e-14 * abs(run.ledger["free_energy_kT"][0])
+    scale = 1e-13 * abs(run.ledger["free_energy_kT"][0])  # F_v's rounding, as the split row's
     assert abs(floppy["shear_work_kT"] - CLOSE) <= scale
     assert abs(floppy["shear_work_kT"] - (CLOSE + 1.0)) > scale  # planted: 1 k_BT more
     assert run.rows["tension_N_per_m"][row, 0] > 0.0 == run.rows["tension_N_per_m"][row, 1]
