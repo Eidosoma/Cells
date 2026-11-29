@@ -425,7 +425,8 @@
   "/mnt/workspaces/Cells/fr49-pairing-build-20261127/d148/measure/measured.json",
   "/mnt/workspaces/Cells/fr49-c4-d148-20261128/d148/measure/measured.json",
   "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/measure/run/measured.json",
-  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json"
+  "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/at-769682a7/measure/measured.json",
+  "/mnt/workspaces/Cells/lr-tooling-20261129/measure-land/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3642,6 +3643,13 @@
    "root": "/mnt/workspaces/Cells/liquid-routing-build-20261128/round/snap-head-769682a7",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T00:53:10+00:00"
+  },
+  {
+   "git_revision": "701bcaa25622ab9af8776499a1e5ed446bb6d2d4",
+   "dirty": false,
+   "root": ".claude/worktrees/lr-tooling-land",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T05:13:23+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5143,6 +5151,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 57
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_tooling.py",
+    "seconds": 0.52,
+    "exit_code": 0,
+    "counts": {
+     "passed": 7
     }
    },
    {
