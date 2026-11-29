@@ -1,8 +1,13 @@
 # A rotary load, and ion transfer coupled to a rotary step (FR-61, FR-62): design note
 
 **Status: a design, written 25 November 2026 at main 0767867f on branch `fr61-62-design`. Nothing is built.**
+- **Answered on 28 November 2026** (D430; §13).
+- **Read again at main 618efdb4 on 29 November, for the build's plan, and ruled by the lead** (§14), on branch
+  `fr61-62-build`. Where §13 and §14 differ from §1 to §12, they hold.
+- **No engine code is written** until the registered protocol's judge has committed its rules (D308; §14.3).
+
 Integration grants no acceptance (D143). **S** marks this note's own derivation, reading or estimate. Paths and IDs
-are those before the rename (D345, D346); §9 gives the ones it would mint.
+in §1 to §12 are those before the rename (D345, D346); §9 gives the ones it would mint, and §14 today's.
 
 **The requests:** FR-61 and FR-62 in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md), normal priority (the user, D365), in
 one note, as the index asks.
@@ -456,3 +461,290 @@ Without the drag in the loop: 4.25–6. FR-61's free rotor alone: about 1.75–2
 
 **For the lead:** λ is declared with no default; `count` is one per entity and one unit turns each rotor; rotors are
 refused beside slot changers in version 1.
+
+## 13. Answers (28 November 2026, D430)
+
+The user delegated the six questions to the lead, who ruled with the adviser (D430, item 3): Q4 (a) and Q6 (a), each
+deferring part of FR-62's request, and 1a, 2a, 3a and 5a, selecting X2 rather than waiving it, with the build decided at
+the plan's price.
+
+1. **Q1, the mechanical ledger: (a).**
+   - The cycle kind declares two ledgers of its own, `rotor_energy` and `rotor_turns`, through the hook that exists.
+   - Heat and external work also fold into the shared energy ledger by role.
+   - There is no momentum ledger. MODULE_SYSTEM's row is corrected with the build.
+2. **Q2, where a rotor lives: (a).** A rotor axis on the cycle kind, with one owner and one ledger.
+   - The fallback §10 named for a free rotor, Q2 (b), is closed.
+   - A free rotor runs on a population axis of length zero (§14.1, item 11).
+3. **Q3, drag on a chemical rotor: (a).** It is in the first build: the scalar solve, in the smooth-torque limit.
+4. **Q4, how discrete: (a).**
+   - The engine runs the mean flux, and the discrete check is the exact-event register, with no engine change there.
+   - FR-62's finite-reservoir version, with the capacitor's charge changed at each event, is deferred. The lead logs it
+     as waiting.
+5. **Q5, a registered comparison: (a).** One small registered protocol for both requests, with code-blind references.
+   - X2 (`cells.execution.step_doubled_energy@1`) is selected on its honest runs, not waived (§14.3).
+   - Its arms are the ones §14.3 lists.
+6. **Q6, the force-table readout: (a).** It is logged as waiting for the first rate law that reads a measured table,
+   with that law's request. The lead logs it.
+
+**The build** is decided at the plan's price (§14.6), which the lead accepted under D430's delegation.
+
+**§12's three points for the lead** stand as proposed:
+- λ is declared, with no default;
+- `count` is one per entity, and one unit turns each rotor;
+- rotors are refused beside slot changers in version 1, by the allow-list of §14.3.
+
+## 14. At main 618efdb4, 29 November: read again, and ruled
+
+**Why this section.** The build's plan read this note again at main 618efdb4. The branch `fr61-62-build` holds this
+note, merged at e433ef3a. The plan read it against the code, and against read-only probes on CPUs 28 and 29, which also
+carried an outside workload (§14.8).
+- **Where this section differs from §1 to §12, it holds.**
+- The probes' figures are development evidence that this author has seen, not registered runs.
+- Paths are under `src/cells` unless they name another root.
+
+### 14.1 What changed since 0767867f
+
+1. **The IDs.** The rename has landed. Today's spellings of the IDs §1 to §12 use:
+   - `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1`;
+   - `cells.kind.transporter@1`;
+   - `cells.model.assembly_lineages@2`, `cells.reaction.stochastic_mass_action@1` and
+     `cells.operator.integer_unit_population@1`;
+   - `cells.heat.trapezoid_nonnegative@1` and `cells.model.apical_vertex_mechanics@1`.
+
+   §9's new IDs stand: `cells.cycle.ion_rotary_step@1`, on `cells.cycle_law@1` in the family `cycle`.
+2. **The register (§7) still parses and runs.** At 64 lanes on main 618efdb4, `probe_register` gives its output of 25
+   November bit for bit, and §7's counts and books.
+   - The net counts' z is −1.626, −0.936 and 0.244 at w = 2, 3 and 4.
+   - The one-way ratios are 2.528, 0.974 and 0.371.
+   - The supplies equal the net steps in every lane, and the heat equals the reservoir work within 7.1e-15 k_BT.
+   - FR-60's build changes `models/assembly_lineages_v2`, so the register is probed again after FR-60 lands.
+3. **There are 19 cycle laws, 17 of them on the cycle kind** (§1 counted 15 and 13). The new ones are:
+   - `cells.cycle.atp_driven_transporter_mass_action_positive@2`;
+   - `cells.cycle.electroneutral_symport_reversible_tanh@1` and `cells.cycle.na_k_2anion_symport_reversible_tanh@1`;
+   - `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`.
+
+   No law changes one ion's two ends alone, so the rotary step is still the first.
+4. **A law's own material term, and D387's condition.** The term landed in 78c6184c and 4edf35c3. D387's condition is
+   that a law declares a step term only where its bound exists. §3.3 named only the stage rule, so §14.2 decides the
+   rest.
+5. **`CycleLaw.electroneutral`** (3c3ec55e). The rotary step is not electroneutral: its role takes any valence, with ζ
+   declared.
+6. **Six built-in kinds** (§1 counted five).
+   - `cells.kind.species_condition@1` has joined.
+   - None declares ledgers of its own, a `control_domain` or ledger bounds. The cycle kind becomes the first with its
+     own ledgers and with a control domain.
+   - It declares no `routed_controls`, so no routed factor reaches a rotor's population or its torque.
+7. **X2** (fd894b91; D224, D417) is new to this note, and selected (§13).
+   - It binds and runs beside a kind's own ledgers, on @3 alone and under the composite.
+   - `tests/unit/test_kind_ledgers.py`'s producer world closes its ledger under X2.
+   - That world's planted off-by-one is refused by the producer's own ledger ("accounting failed: adenine"), so
+     `execution/energy_check.py` needs no change.
+   - What X2 adds on the rotor's plants is to be measured on invented worlds. A misbooking that scales with dt puts its
+     step out of band. X2 holds such a step, and judges it against today's bound and by the run's count of held steps,
+     not at its own floor.
+8. **The trapezoid booking conflicts with `rotor_energy`'s rounding class** (§6's row).
+   - `trapezoid_fields` books only a kind's heat fields, so the two works stay on the tableau.
+   - The ledger then carries dt [δ D_s + (1 − δ) D_γ − (D_s + D_e)/2] per step.
+     - D is the drag heat's rate at the step's start, at stage γ and at its end.
+     - δ = 1 − 1/(2γ) ≈ −0.707 for ARS(2,2,2).
+   - That is zero only at a constant speed. The trapezoid is refused by name beside a rotor in version 1.
+9. **The tableau's weight δ ≈ −0.707.**
+   - The drag heat's increment is non-negative only where its rate at stage γ is at least −δ/(1 − δ) ≈ 0.41 of its
+     rate at the step's start.
+   - §4.1's "never decreasing" holds for a free rotor, whose speed is constant within a step.
+   - Elsewhere the dissipation check refuses such a step, since the heat suffix's role is monotone. It does so for
+     today's cycle heat too.
+10. **Structure entries (D148).**
+    - `CycleAxis` gained `material` (78c6184c). Rotors take a wrapper entry of their own, in `OneWayEntry`'s pattern, so
+      every rotorless entry keeps its value.
+    - Each new hook (`control_domain`, `book`, `ledger_bounds`) is absent on rotorless entries (`without`).
+    - `ledgers(declaration)` returns () for them, since `_kind_ledgers` reads the unbound kind.
+11. **The free rotor (§10's first step) is settled for the evaluation.** The monomial test world was sliced to a
+    population axis of length zero.
+    - Every population-axis hook runs, and @3's IMEX step gives a valid step, in NumPy and once under `jax.jit`.
+    - The parse, the initial layout, the structure entry and the view sets need defaults: each takes a `max` over the
+      populations today.
+12. **The entity-sum allow-list** (`tests/species_sum_entity_sums.json`, read by
+    `tests/unit/test_species_sum_sites.py`) lists every `entity_sum` call in the kinds by its expression text.
+    - The rotor's new calls need entries, each reviewed once.
+    - The existing expression texts are kept.
+13. **Liquid routing lands first** (D430), so this build carries the rotor's pair with
+    `cells.operator.liquid_routing@1` (§14.4).
+14. **D430's general rule.** A closed form or an identity needs no registered comparison where an agent who is not the
+    builder evaluates it as an independent acceptance, with a plant. It applies to arms 1 and 2 (§14.3).
+15. **The manifest.**
+    - The form's new `rotation` writes `null` in every other cycle form.
+    - The library's format page lists the key (its C5).
+    - The generated blocks of the cycle-law pages and of the kind's page are rendered again (C2).
+    - The viewer's copy of the manifest and the Lean project's reader are told before the landing.
+
+### 14.2 The step bound (decided)
+
+- **The rotary step declares both step terms,** `stage_term="stage_term"` and `material_term="material_term"`. These
+  are the kind's hooks, as for `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`.
+  - Both bounds exist in the kind and read the step's one evaluation, so D387's condition holds.
+  - Refusal 4 of `cells.operator.cell_owned_compartments@1` then admits the law's moves at a compartment's node.
+- **The material rate** is the population's own: the sum over its modes and its moved rows, at both ends, of |ν dJ/dn|.
+  - It is given to every row the population moves. For the first law, these are the ion's two rows.
+  - The step holds dt times it within the explicit bound at every explicit stage.
+  - A charged ion is also held by the charge rule.
+- **With drag, the turning mode's slopes are the exact derivatives of the solved flux.** Each is the drag-free slope at
+  the loaded X divided by f′ = 1 + r(λj⁺ + (1 − λ)j⁻) ≥ 1 (§3.3), inside the one evaluation.
+  - Drag therefore only relaxes the bound.
+  - A slip mode's slopes are unchanged.
+- **The rotor adds no term.** It has no torque against angle and no inertia, and its torque balance is solved, not
+  integrated, so it has no time scale of its own. A free rotor's step is exact at any dt.
+- **There is no definition-time term.** The law is monomial, and a charged monomial population's bare stage term is +inf
+  (K6). A moved row that version 1's proton buffer holds is refused by name, by the material term's existing refusal.
+- **Before the protocol's run tag,** every registered dt is smoked on invented worlds: a material term once moved a
+  world's step limit unnoticed (D432).
+
+### 14.3 Ruled
+
+**The lead's rulings of 29 November,** on the plan step's report. The decision entry is the lead's.
+- **The order (D308).** No engine code until the protocol's judge has committed its rules, as liquid routing's builders
+  waited. This note lands on main, docs only, before the build starts.
+- **X2.**
+  - It is on for the honest runs of the registered ARS(2,2,2) arms.
+  - The exact-event register takes none, since X2 needs @3's step.
+  - Plant runs follow the protocol's own plant rule (D417). The lead recommends X2 off there, unless a plant is aimed at
+    X2, so that each plant is caught by its named check.
+- **Composite operators.** An allow-list in the composite's structure check, after liquid routing lands.
+  - `cells.operator.cell_owned_compartments@1` is admitted, with world B as its check (§14.7).
+  - Every other operator is refused by name beside a rotor, until a world qualifies the pair.
+- **Closures and labels** are refused by name in version 1.
+- **The arms.** Arms 1 and 2 go to a non-builder's independent acceptance with plants, by D430's general rule. These are
+  FR-61's free rotor and FR-62's detailed-balance table, §8's first two groups. The protocol registers arms 3 to 6:
+  3. the drag ladder, against Lambert's W and 50-digit roots;
+  4. finite pools with the capacitor, in an order window, p = 2;
+  5. a torque switching between two levels at the register's event times;
+  6. the register.
+- **FR-62's two deferred parts** (§13, Q4 and Q6) are logged as waiting by the lead.
+- **The price** (§14.6) is accepted.
+
+### 14.4 The combinations the build newly admits (D327)
+
+Each admitted combination has a check, and each other one is refused by name.
+
+**Within the cycle kind:**
+
+| Combination | In version 1 | Its check, or the refusal |
+| --- | --- | --- |
+| One-way records (FR-50) on a turning population | Admitted | World B: the records close to the booked cycles. A host row at stall, where J⁺ = J⁻ ≠ 0 |
+| The current readout (FR-34) and clamped rates | Admitted | Host rows: F q J at the loaded rate, and zero at the stall voltage |
+| The proton readout (K4) | Admitted | A host row: the load leaves it unchanged |
+| The availability schedule | Admitted | A host row: at zero a turned rotor is held. World B's schedule |
+| The torque and lock schedules (new) | Admitted | Worlds A and B. Refused: a lock outside {0, 1}, a torque that is not finite, and a torque schedule with no external source |
+| Both step terms at the loaded X | Admitted | Host rows against finite differences, with drag. Refusal 4 in world B |
+| A free rotor, with no population | Admitted | World A |
+| Labels (FR-42) on a row a turning population moves | Refused by name | – |
+| The trapezoid booking beside a rotor | Refused by name | §14.1, item 8 |
+| Rotation on a diagram or net-flow form, or on a monomial affinity share above 1 | Refused by the form's errors, at the law's registration | – |
+| Rotation on a factored form | Refused by name | No rotating factored law exists |
+| Version 1's keys turning a rotor; a rotor turned by two populations; a population turning two rotors; two turning modes or none; a rotating law's population that turns no rotor; a rotor on another patch than its population; §5's other refusals | Refused by name | – |
+| A row that version 1's proton buffer holds | Refused by name | The material term's existing refusal |
+| A general binding closure's row | Refused by name | The law declares no base forms in version 1. A row confirms the refusal |
+
+**The inner model's options:** each is parsed and bound by a D327 probe on frozen snapshots of the head and its base.
+
+| Option | In version 1 | Its check, or the refusal |
+| --- | --- | --- |
+| X2 | Admitted | The protocol's honest runs, after a development run |
+| RK4 | Refused | Existing: no kind runs under RK4 |
+| Device row checks, windows and restarts | Admitted | Worlds A and B, with a restart at a breakpoint, bit for bit |
+| N2's solvers, the sparse field solver | The probe decides | A host row of a few steps each, or a refusal by name in the kind's definition check |
+| The batch and vector paths | The probe decides | One compiled row equal to the scalar run, or a refusal by name |
+| The projective mode | Refused by name | – |
+| @3's own one-way records, FR-51's block, FR-64's shift | The probe decides | A host row each |
+
+**Composite operators:**
+
+| Operator | In version 1 | Its check, or the refusal |
+| --- | --- | --- |
+| `cells.operator.cell_owned_compartments@1` | Admitted | World B |
+| Every other registered operator, and `cells.operator.liquid_routing@1` | Refused by name | The allow-list (§14.3). The closers also stop at the rotor axis's missing presence, `cells.kind.patch_damage@1`'s precedent. The fixed-field operators stop at today's refusal beside any kind |
+
+### 14.5 Ownership
+
+- **Free of every running branch:**
+  - `kinds/transporter.py`;
+  - `laws/cycles/forms.py`, and the new `laws/cycles/ion_rotary_step.py`;
+  - the new `laws/mechanics/overdamped_rotor.py`, and the two packages' `__init__.py` files;
+  - `tests/unit/test_cycle_kind.py`, and a new `tests/unit/test_rotary_load_runs.py`;
+  - a new `validation/rotary_load/`;
+  - this note, MODULE_SYSTEM's and MOLECULAR_MACHINES' rows, and the library's pages.
+- **Shared:**
+  - `registry/model_table.py`: one law home. FR-60's build and FR-39's Phase B add one line each, elsewhere in the
+    file.
+  - The composite's `models/pump_composite.py` and `tests/species_sum_entity_sums.json`: liquid routing's three
+    branches hold both. They are taken by merging main after liquid routing lands.
+  - `tests/test_tiers.json`: the lead's, at the landing.
+- **Untouched:** `models/surface_pump_v3.py`, `execution/energy_check.py` and `execution/batch.py`.
+
+### 14.6 Size and order (S)
+
+**Size, in agent-days:**
+
+| Work | §10 | At 618efdb4 |
+| --- | --- | --- |
+| A population axis of length zero, for a free rotor | – | 0.25 |
+| The law-side module, the form's rotation and the law, with its cited source read | 0.5 to 0.75 | 0.6 to 0.9 |
+| The rotor axis: parse, layout, state, schedules, control domain, the wrapper entry, readouts, view and refusals | 1 to 1.25 | 1.1 to 1.4 |
+| Bookings and the two ledgers, with the running scales booked at each step's end | 0.5 to 0.75 | 0.6 to 0.85 |
+| Drag in the loop, and both step terms at the loaded X | 0.75 to 1 | 1.0 to 1.25 |
+| Rows, plants, two compiled worlds and their restarts | 0.75 to 1 | 0.75 to 1.0 |
+| The D327 probe and its listing | – | 0.5 to 0.75 |
+| The D148 round | – | 0.25 to 0.5 |
+| X2's development runs: what it sees, the caps from invented worlds, the dt smoke | – | 0.25 to 0.5 |
+| Documents | 0.25 to 0.5 | 0.3 to 0.5 |
+| The builder's part of the protocol: worlds, exporter, format sample, rehearsal and plant patches | in 1.25 to 1.75 | 0.75 to 1.0 |
+| **The builder, in all** | | **6.35 to 8.9** |
+| The protocol's other agents: author, references, spec auditor, judge, plant reviewer and checker | in 1.25 to 1.75 | 2.25 to 3.0 |
+| **In all** | **5 to 7** | **8.6 to 11.9** |
+
+- **The cited source** must be fetched and read. If the fetch is refused, the builder stops and reports.
+- **X2's cost (S).**
+  - Each honest run costs about three times the step's work, plus a second compiled program.
+  - There is one compile per world only once `x2-cache-key` has landed. Before that it is one per run length: 78 to 100
+    s each on MT-1b's world.
+  - For 10 to 20 honest runs, about 0.5 to 1.5 CPU-hours.
+
+**The order:**
+1. This note lands on main, docs only.
+2. The protocol's author, references and auditor go first, and then the judge's rules.
+3. Engine code begins only after the judge's rules are committed (§14.3).
+4. The zero-length axis comes first, then the law's pieces, the rotor axis, the drag, the ledgers and the rows.
+5. After liquid routing lands:
+   - merge main;
+   - write the allow-list and the entity-sum entries;
+   - run the probe;
+   - `--write` the library pages.
+6. The D148 round and the tiers.
+7. The protocol's runs.
+
+### 14.7 Tests (D224)
+
+All seconds are estimates, since the CPUs carried an outside workload.
+- **Host rows in `tests/unit/test_cycle_kind.py`:** about 12 to 15 s more on its 53.8 s.
+- **The rotation form's errors:** about 0.5 s, in the forms' or the law registry's test.
+- **One new tier-2 file, `tests/unit/test_rotary_load_runs.py`:** about 55 to 70 s.
+  - World A: FR-61's free rotors in one compile, with a restart.
+  - World B: a composite world with a compartment's pool, a K⁺ leak, a turned rotor with drag, torque and lock
+    schedules, and one-way records. Every ledger closes on the host's and the device's checks, and it restarts at a
+    breakpoint.
+  - Its reason: the first rotor axis, and the first built-in kind's own ledgers, run compiled.
+- **No rows go in:**
+  - `tests/unit/test_cycle_kind_runs.py` (25.5 s), which would reach about 85 to 95 s;
+  - `tests/unit/test_cycle_kind_compiled.py` (82.5 s) and `tests/unit/test_kind_ledgers.py` (83.9 s), which are at the
+    cap.
+
+### 14.8 The probes
+
+The probes are in `/mnt/workspaces/Cells/fr61-62-build-20261128/plan/`, and each `.out` is its `.py`'s output. The
+engine is main 618efdb4's tree. The build branch differs from it in this note only.
+- `probe_registry`: the cycle laws, their step terms, and the kinds' hooks.
+- `probe_register`: §7's register at 64 lanes.
+- `probe_operators`: the registered composite operators, and the flags the structure check reads beside kinds.
+- `probe_x2_kind_ledgers`: X2 beside the producer's ledger, on @3 and under the composite, honest and planted, at 55 to
+  60 s each, compile included.
+- `probe_zero_populations`: the hooks and @3's step on a population axis of length zero.
