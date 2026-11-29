@@ -1949,7 +1949,7 @@
   },
   {
    "change": {
-    "degradations.deg_R_s.k_per_s": {
+    "zero_rate_route.deg_R_s.k_per_s": {
      "stated": "2^-40",
      "value": 9.094947017729282e-13
     }
