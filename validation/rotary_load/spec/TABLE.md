@@ -191,9 +191,10 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
   ledger a plant's row names by its role, the engine's name for it. **`ledgers` names every ledger that a clause can
   name, with its unit:** the engine's ten shared ledgers, `local`, `outside` and `total` (fmol), `charge`, `electrode`
   and `global_charge` (C), and `energy`, `reservoir_work`, `electrode_work` and `metabolic_work` (pJ); the rotor's
-  `rotor_energy` (pJ) and `rotor_turns` (rad); and the dissipation check's `dissipation` (pJ). **The rule governs:**
-  the note lists every ledger that the registered build's stop can name, and these thirteen are the builder's list (B4,
-  B12), so a ledger that the build adds or renames is a correction to the note by its dated route, never a silent miss.
+  `rotor_energy` (pJ) and `rotor_turns` (rad); and the dissipation check's `dissipation` (pJ). **The thirteen are a
+  floor,** the builder's list (B4, B12): a note that lacks one is refused (CRITERIA.md §4). The note may name more,
+  since the rule governs: it lists every ledger that the registered build's stop can name. A ledger that the build
+  renames changes this list first, by a dated change to this file, and the note follows it.
   The material role is the engine's `local`: a stop's head names the first failing ledger in the engine's order,
   `local` before `outside`, and `outside`, which carries the same residual under P7, has a clause of its own, recorded
   (CRITERIA.md §3.6). **A note with a key repeated at any level is refused,** as a table with a duplicate key is

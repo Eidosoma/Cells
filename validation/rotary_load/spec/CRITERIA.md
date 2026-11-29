@@ -66,9 +66,10 @@ has a plant, or a judge self-test on a fabricated set, that can fail it (§6.4).
 
   with K₄ = 64 + c₊ + c₋; s_θ, s_Wp, s_Wx and s_D the published scales at that output; s_m the total variation of the
   reference's m over the run (`cases`, `max`, `m_variation`); and e_j,max formed by LAWS.md §9.1 from the reference's
-  maxima over the trajectory (`cases`, `max`): of |j_free| f′*, |j*|, j⁺* and j⁻*; w_max = max |w*|. **The factor 2**
-  in the turns' and the energy's last terms: each identity's two sides may use two evaluations of a stage's rate (the
-  solved j on one side, J⁺ − J⁻ at the solved state on the other), each within e_j of the root.
+  maxima over the trajectory outside the lock (`cases`, `max`; inside it no root is solved and every rate is zero): of
+  |j_free| f′*, |j*|, j⁺* and j⁻*; w_max = max |w*|. **The factor 2** in the turns' and the energy's last terms: each
+  identity's two sides may use two evaluations of a stage's rate (the solved j on one side, J⁺ − J⁻ at the solved state
+  on the other), each within e_j of the root.
 - **C4.3 (E).**
   - **Zero, of either sign:** at t = 0, as C3.2; `external_work` at every output up to a world's first non-zero torque
     (all of `W4b`, and `W4a` to 2 s); and `omega` at every output t with t_lock ≤ t < t_unlock (the lock is in force from
@@ -220,7 +221,7 @@ readout.
 | A table whose sha256 is missing from or departs from its folder's `SHA256SUMS`; a folder with no `SHA256SUMS`; or a table that holds a duplicate key | Every run in it is **refused**, and every entry that can be formed is judged, a fail standing; an entry that a repeated key reaches is formed from every occurrence |
 | A table that does not parse | Every run in it is refused, and none can be formed; they count as missing |
 | A table whose sha256 is a line of a format-sample note (TABLE.md §7) | Every run in it is refused, and **nothing of it is judged**: its numbers are no run's |
-| The strings note with a duplicate key, a key repeated at any level, or departing from its layout | The note is refused, as a duplicate key refuses a table: every run it binds is refused, and their readouts are judged, a fail standing |
+| The strings note with a duplicate key, a key repeated at any level, departing from its layout, or lacking one of TABLE.md §6's thirteen ledgers | The note is refused, as a duplicate key refuses a table: every run it binds is refused, and their readouts are judged, a fail standing |
 | The engine constants note missing, with a duplicate key, outside a ceiling, departing from its layout, or with a sha256 other than the strings note's `constants_sha256` | §11: every entry is formed at the ceilings, a fail stands, and arms 3, 4 and 5 are at best inconclusive |
 
 - **A refused run cannot pass.** With no failing entry it is at best inconclusive, and so is its arm.
@@ -247,6 +248,19 @@ readout.
     quantities are correct to 40 significant digits, with accuracies at most 10⁻³⁸ of their scales (SPEC.md §3), so a
     correct coefficient, a short formula of them, lies many orders within it, while a wrong formula departs by order
     one of the coefficient;
+  - in arm 4, carries a `start` other than the root of LAWS.md §3 gives at the declared start state (from the inputs
+    alone: the pools' declared amounts and volumes, V₀, and the controls in force at t = 0), beyond the coefficients'
+    tolerance; a root term of `max` other than the root gives at its `max_state` (its state m, under its segment's
+    controls), beyond the same tolerance; a `max_state` that names a segment inside the lock, or whose m lies outside its
+    segment's range, between m's values at the segment's two end outputs (from `n_P`, ends included, within their
+    accuracies); a term of `max` below any value of it that the file gives outside the lock: `start`'s, and, at every
+    output outside the lock, |j*| = |ω*|/Θ and |w*| = Θ |γ ω* − τ_x|/k_BT from `omega` and the torque in force (a
+    lock's outputs, where ω is zero, are not formed);
+    or an `m_variation` other than Σ over the segments of |n_P(t_(k+1)) − n_P(t_k)|, from `n_P` at the segments' ends,
+    beyond the values' accuracies. **Why this suffices:** arm 4's state is the single number m (LAWS.md §6), monotone
+    on each segment (SPEC.md §8, check 4), so an m inside a segment's range is a state the trajectory visits, and a term
+    recomputed there cannot exceed its true maximum. An inflated `max` is therefore refused, and one understated above
+    every value that C0 can form narrows a bound, never widens one;
   - lacks a check that SPEC.md §8 asks of its arm and worlds, or holds one whose `passes` disagrees with its own
     residual and bound, or that fails;
   - lacks a plant place (§6.1), or holds a plant row whose margin, recomputed from its distance and expected
@@ -415,11 +429,19 @@ The self-tests, each on a fabricated set of the registered forms:
   whose unit in the last digit is 10⁻¹⁴): a residual whose distance from R_p exceeds M2's other terms by 0.4 of that unit
   holds M2, and one that exceeds them by 0.6 of it fails M2.
 - **T13:** one fabricated entry for each row of §4's table, scored as the row says, and within the provenance fault's
-  row one for each fault it lists, since each is its own check in the reader and one entry shows only its own; among
-  them a lock value written as a real and an `ion.valence` of `true` (each a provenance fault), an `ion.valence` of 1.0
-  (no fault: a real-valued key), an `energy_check.other` holding one key (an honest run's execution departing: a
-  provenance fault), a strings note with a key repeated (the note refused, every run it binds refused, their readouts
-  judged), and a P6 echo holding the converted value with `"per": "rad_per_s"`, a third form (a departing echo).
+  row one entry for each fault it lists, since each is its own check in the reader and one entry shows only its own:
+  an incomplete `source`; `checkout_dirty` true; a missing `record_sha256`; a missing snapshot; another
+  `engine_revision`; a `snapshot_patch_sha256` other than an empty file's; two runs sharing one `record_sha256`; a
+  `host_patch` on an honest run; a departing `world`, `variant`, `plant`, `steps` and `restart`, one each; departing
+  `ids`, `step_s` and `seed`, one each; each type-only departure (an integer for a boolean, a boolean for an integer, a
+  boolean for a real-valued key such as `ion.valence: true`, and a real for an integer-typed key such as a lock value);
+  a missing key of TABLE.md §3; a `t` that does not strictly increase; a completed run with a `refusal`, and a refused
+  one without; one run name in two places; a retry run outside `table-retry/`; a departing `kind`, `arm` and `units`,
+  one each; an absent strings note, and one with no entry for the run; and an honest run's `execution` departing,
+  among them an `energy_check.other` that holds one key. Among the other rows: an `ion.valence` of 1.0 (no fault: a
+  real-valued key); a strings note with a key repeated, and one that lacks one of the thirteen ledgers (each note
+  refused, every run it binds refused, their readouts judged); and a P6 echo holding the converted value with
+  `"per": "rad_per_s"`, a third form (a departing echo).
 - **T14:** a constants note above a ceiling, and one whose sha256 departs from the strings note's: refused, and the
   entries formed at the ceilings.
 - **T15:** one value of one E series moved by one unit in the last place, and a swapped twin: each fails.
@@ -428,13 +450,19 @@ The self-tests, each on a fabricated set of the registered forms:
   published off its formula by 10⁻²⁰ of its terms' magnitude (refused) and by 10⁻⁴⁰ of it (accepted); a key
   of SPEC.md §6 removed; a duplicate key; another `inputs_sha256`; one check removed; one `passes` set true over a
   failing residual; one check that fails, its `passes` false; a plant place removed; one margin restated above 10 over a
-  smaller ratio; an E plant row with a zero distance; an `accuracy` above its bound; and a constant other than LAWS.md
-  §0's literal: C0 refuses each but the one stated as accepted.
+  smaller ratio; an E plant row with a zero distance; an `accuracy` above its bound; a constant other than LAWS.md §0's
+  literal; and, in arm 4, a `start` value raised by 10⁻²⁰ of its terms' magnitude, a root term of `max` raised by
+  10⁻²⁰ of its terms' magnitude against its recomputation at `max_state`, a `max_state` naming a segment inside the
+  lock, one whose m lies outside its segment's range, a `max.w` below the |w*| formed at an unlocked output, an
+  `m_variation` raised by a tenth, and (accepted) a `max.w` below the |w| that a lock output would give: C0 refuses
+  each but the two stated as accepted.
 - **T17:** a world's lanes drawn with one count's z_mean placed in (4.5, 6]: inconclusive, the retry owed; a second set
   of lanes drawn honestly: every Z entry formed again over the 2M lanes, and passed.
 - **T18:** §6.3's scoring, one fabricated plant for each of its outcomes: caught by a named series; caught by a stop
   with M1 and M2; not caught, completing with every named entry passing; not caught, a Z plant at |z| ≤ 6; a one-step S
-  plant scored with the retry's τ′ where its entry owed the retry, and with the first triple's τ otherwise; P14 failing
+  plant whose distance lies strictly between the retry's τ′ and the first triple's τ, scored once where its entry owed
+  the retry (with τ′) and once where it did not (with τ), so that the two scorings differ: caught by the smaller of the
+  two, and not caught by the larger; P14 failing
   by its error and by its order outside [1.5, 2.5]; unscorable, its honest run refused; unscorable, its run refused
   `harness` with no clause; and a plant run with a provenance fault, its "not caught" standing and its catch
   unscorable. Each is scored as §6.3 says, and a plant not caught fails its request.

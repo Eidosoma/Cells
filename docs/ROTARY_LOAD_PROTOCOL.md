@@ -101,9 +101,9 @@ Each is a different agent, and its work goes through the lead.
 - **The checker also confirms** that each run's `inputs` is what its `definition` says, that each plant's patch was on
   and is the reviewed one (by its sha256), that a refused or stopped run is the engine's own, the exporter's mapping of
   refusal kinds, the restart's checkpoint from its record and its registered path (loaded in a second process, on its
-  twin's machine and snapshot, with one thread in each: `TABLE.md` §3), arm 4's charge anchors under `definition`
-  (±C·V₀, signed so that V_PN(0) = V₀: `SPEC.md` §1), and that the engine constants note matches the snapshot's
-  source.
+  twin's machine and snapshot, with one thread in each: `TABLE.md` §3), arm 4's charge anchors and counter-ion amounts
+  under `definition` (the anchors ±C·V₀, signed so that V_PN(0) = V₀, and the amounts written at full precision:
+  `SPEC.md` §1), and that the engine constants note matches the snapshot's source.
 
 ## 4. Power, before any run (D366)
 
@@ -312,6 +312,8 @@ code.
 - **how far the filed constants widen the bounds:** c± enter the R tolerances, through e_j, and K₄, so filed values
   above what an engine needs also widen class S's τ and its order threshold of 10 e_round, and can change which retry is
   owed; every plant is sized at the ceilings, so no plant's power rests on the filed values;
+- **an understated `max`** in arm 4 above every value that C0 can form from the file: it narrows a bound and never
+  widens one (an inflated `max` is refused, `CRITERIA.md` §4);
 - any difference below a stated tolerance or τ;
 - that a restart was a restart, and that a patch was the reviewed one: the checker's;
 - a coarse run that a retry drops, below `CRITERIA.md` §3.3's bound for it: its claim is dropped, not passed;
@@ -501,6 +503,14 @@ start voltage declared through anchors of ±C·V₀ came back exactly V₀; and 
 that this round re-ran (`enumerate_classes_v2.py` and its output, in the author's scratch folder) reads `inputs.json`
 alone: under the old wording it found one entry, `T5f`'s `omega` at the horizon, a structural zero outside class E,
 and under part 4's none.
+
+**Read for part 5 of 29 November, as text, whole:** the spec auditor's third round at d2edd4d6 with the lead's rulings
+(`AUDITOR-ROUND3-RELAY.md`, beside the others), which reports its battery of 170 cases and holds no figure of a
+registered world. The author's desk check of part 5's rule for arm 4's `max` (`desk_c0_max_state.py` and its output,
+in the author's scratch folder), on a neighbouring world with a forward relaxation, a torque reversal and a lock, found
+that m moves monotonically on every segment; that each root term's maximum outside the lock lies at a state inside its
+segment's range, where its recomputation agrees; that every unlocked output's |j*| and |w*| lies at or below `max`;
+and that a lock output's |w| would exceed `max.w`, so the lower bound skips the lock's outputs.
 
 **Not read:** engine source, tests, run output, the builder's plan folder and branch (its probe among them), the design
 note's sections of faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, the auditor's

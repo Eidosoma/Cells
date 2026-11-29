@@ -59,9 +59,13 @@ moved by 256 rotors of twelve steps per turn, κ = 8 × 10⁻⁶ fmol/s, with a 
   world at parse. The gauge fixes the potentials' reference alone and is not echoed (TABLE.md §4).
 - **The start voltage is declared through the anchors.** Each node's charge anchor (`initial_charge_C`) is declared as
   ±C V₀, signed so that V_PN(0) = V₀. At t = 0 the engine's field solve reads the declared anchors alone (the builder's
-  answer B15), so V(0) is that solve of ±C V₀, never a sum of the pools' cancelling charges. The impermeant
-  counter-ion's amounts are set so that each node's inventory charge agrees with its anchor within the parse's own
-  allowance. The anchors are recorded under `definition` and not echoed; the checker confirms them there.
+  answer B15), so V(0) is that solve of ±C V₀, never a sum of the pools' cancelling charges. **After t = 0** each
+  node's potential is the field solve of its declared anchor plus z F times its stored increments (B15), so the
+  counter-ion's inventories enter no voltage, and an inventory's distance from its anchor moves no potential; LAWS.md
+  §9.3's count of the voltage from the charge, in K₄, stands on this. The impermeant counter-ion's amounts are set so
+  that each node's inventory charge equals its anchor, and are written at full precision, each as the decimal that
+  round-trips its double, so that the two agree to rounding (the strict side, at no cost). The anchors and the amounts
+  are recorded under `definition` and not echoed; the checker confirms them there.
 - **Steps** 1/32, 1/64 and 1/128 s (the retry 1/256); horizon 8 s; outputs every 1/32 s; compared at every output
   after t = 0 (`compare_s`), so that no registered row of arm 4 goes unjudged.
 
@@ -114,8 +118,9 @@ and seed.
    j_free, j⁺*, j⁻*, f′*, ω*, w*, X*, ē_j; for a free rotor, ω on each segment. Then every series at every output, its
    scale s_y(t) (LAWS.md §9.3), and for each series the coefficients of its rate-error bound (§6).
 2. **Arm 4:** m(t) by two methods of different kinds (LAWS.md §6); every series at every output, with its scale
-   (READOUTS.md §4); the maxima over the trajectory of |j_free| f′*, |j*|, j⁺*, j⁻* and |w*|; the first four of these at
-   t = 0, for the start's e_j; and m's total variation over the run.
+   (READOUTS.md §4); the maxima over the trajectory outside the lock of |j_free| f′*, |j*|, j⁺*, j⁻* and |w*|, with the
+   state and segment at which each is attained; the first four of these at t = 0, for the start's e_j; and m's total
+   variation over the run.
 3. **Arm 6:** μ⁺ and μ⁻, A − w, each count's mean, variance and fourth central moment (LAWS.md §8), and the ratio's
    standard error.
 4. **The plants:** §5.
@@ -174,7 +179,8 @@ fixed separators, no timestamps):
    "series": {"theta": {"class": ["E", "R"], "value": ["0", "..."], "accuracy": ["0", "..."], "scale": ["0", "..."]}}}},
  "cases": {"L2-h": {"segments": [{"from_s": 0.0, "to_s": 1.0, "j_star": "...", "j_free": "...", "j_plus": "...",
    "j_minus": "...", "f_prime": "...", "e_bar": "...", "omega": "...", "w": "...", "X": "...",
-   "rate_error": {"theta": {"alpha": "...", "beta_plus": "0", "beta_minus": "0"}}}], "max": null, "start": null}},
+   "rate_error": {"theta": {"alpha": "...", "beta_plus": "0", "beta_minus": "0"}}}], "max": null,
+   "max_state": null, "start": null}},
  "register": {},
  "plants": [{"plant": "P4", "check": "C3.1", "series": "omega", "class": "R", "world": "L2-h", "step_s": 0.00390625,
    "time_s": 0.0625, "honest": "...", "planted": "...", "distance": "...", "expected_tolerance": "...",
@@ -195,10 +201,15 @@ fixed separators, no timestamps):
 - **`cases`:** for each turned world of arms 3 and 5, one segment for each torque segment, with the root's quantities
   and, for each series y, the coefficients of E_y = α e_j + (β⁺ c₊ + β⁻ c₋) u (LAWS.md §9.2, with ē_j in α where the
   table puts it). A free rotor's segments hold `omega` and nulls for the root's keys. **Arm 4's** `cases` hold `max`:
-  `{"j_free_fprime", "j_star", "j_plus", "j_minus", "w", "m_variation"}`, the maxima over the trajectory of
-  |j_free| f′*, |j*|, j⁺*, j⁻* and |w*|, and the total variation of m over the run; `start`:
+  `{"j_free_fprime", "j_star", "j_plus", "j_minus", "w", "m_variation"}`, the maxima of |j_free| f′*, |j*|, j⁺*, j⁻*
+  and |w*| over the trajectory outside the lock (inside it the turning mode is off, no root is solved, and every rate is
+  zero), and the total variation of m over the run; `max_state`: for each of the five root terms,
+  `{"m": "...", "segment": k}`, the state m (fmol) at which its maximum is attained and the index k of the segment whose
+  controls hold there (arm 4's segments are its torque and lock schedules' together, §0, numbered from 0; a maximum
+  reached at a segment's end is that segment's limit, under its own controls); `start`:
   `{"j_free_fprime", "j_star", "j_plus", "j_minus"}`, the same four magnitudes at t = 0, from which the judge forms the
-  start's e_j (CRITERIA.md §1); and `segments` null. Arms 3 and 5 hold `"max": null` and `"start": null`.
+  start's e_j (CRITERIA.md §1); and `segments` null. C0 recomputes `start`, and each root term of `max` at its
+  `max_state` (CRITERIA.md §4). Arms 3 and 5 hold `"max": null`, `"max_state": null` and `"start": null`.
 - **`register`** (arm 6): `{"<world>": {"mu_plus", "mu_minus", "affinity", "forward": {"mean", "var", "mu4"},
   "reverse": {...}, "net": {...}, "ratio_se"}}`, each a decimal string.
 - **`plants`:** one row for each place that CRITERIA.md §6.1 names, by plant, world and step, at its best entry, and one
@@ -219,7 +230,7 @@ fixed separators, no timestamps):
 `reference_invented.json` (with `"arm": 0`) and **`inputs_invented.json`** (in `inputs.json`'s schema): a small world of
 each kind, with your own drags, torques, rates, pools, schedules, times and seeds, none of this folder's, and each
 differing from every registered world by TABLE.md §7's rule. Every invented world with a start voltage declares its
-anchors as §1 does for arm 4. Every world and run name takes the prefix `inv-`.
+anchors, and writes its counter-ion's amounts, as §1 does for arm 4. Every world and run name takes the prefix `inv-`.
 - **Kinds:** a held-drive turned rotor with drag at each λ; a zero-drag rung; a stall; a past stall; a per-Hz rung; a
   finite-pool world with a torque, a lock and a restart; a second finite-pool world with the other shares and drive; a
   free rotor with a zero level, a free rotor with a reversing torque, and a turned rotor, each on a two-level schedule;
