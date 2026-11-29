@@ -178,25 +178,28 @@ def first_run_rule(job):
 # ------------------------------------------------------------------ the entry
 
 
-def ids_of(spec):
-    """TABLE §3 `ids`: the model and solver the engine ran, and the kinds, laws and operators it declares (the
-    README's rule: the cycle laws of the declared populations; the reaction laws of the register's steps)."""
-    if getattr(spec.model, "world", None) is not None:  # The register.
-        steps = spec.to_dict()["model"]["world"]["steps"]
-        return dict(model=worlds.REGISTER_MODEL, solver="", kinds=[], laws=sorted({s["law"] for s in steps}),
+def ids_of(raw):
+    """TABLE §3 `ids` of a definition (the engine's spec.to_dict(), or the declaration submitted where the parse
+    refused it): the model and solver, and the kinds, laws and operators it declares (the README's rule: the cycle
+    laws of the declared populations; the reaction laws of the register's steps)."""
+    raw = raw.to_dict() if hasattr(raw, "to_dict") else raw
+    if "world" in raw["model"]:  # The register.
+        steps = raw["model"]["world"]["steps"]
+        return dict(model=raw["model"]["id"], solver="", kinds=[], laws=sorted({s["law"] for s in steps}),
                     operators=[])  # fmt: skip
-    raw = spec.to_dict()
     declared = raw["model"].get("transporters") or {"populations": []}
     laws = sorted({p["law"] for p in declared.get("populations", [])})
-    kinds = sorted(kind_id for kind_id, _ in getattr(spec.model, "kinds", ()))
+    kinds = [worlds.KIND] if "transporters" in raw["model"] else []
     operators = sorted(op["law"] for op in raw["model"].get("operators", []))
-    return dict(model=raw["model"]["id"], solver=spec.execution.solver, kinds=kinds, laws=laws, operators=operators)
+    return dict(model=raw["model"]["id"], solver=raw["execution"]["solver"], kinds=kinds, laws=laws,
+                operators=operators)  # fmt: skip
 
 
-def execution_of(spec):
-    """TABLE §3 `execution`, read back from the execution the engine ran: X2's block as {id, cap, other}, `other`
-    every key of X2's declared block but its two (so exactly {}), and the material tolerance."""
-    raw = spec.to_dict()["execution"]
+def execution_of(raw):
+    """TABLE §3 `execution`, read back from the execution the engine ran (or the one submitted where the parse
+    refused it): X2's block as {id, cap, other}, `other` every key of X2's declared block but its two (so exactly
+    {}), and the material tolerance."""
+    raw = (raw.to_dict() if hasattr(raw, "to_dict") else raw)["execution"]
     if "material_balance_atol_fmol" not in raw:  # The register: no X2, no material tolerance.
         return dict(energy_check=None, material_tolerance_fmol=None)
     block = raw.get("energy_check")
@@ -404,6 +407,7 @@ def run(job, out, *, leg=None):
     except worlds.WorldError as error:  # The tooling's: no engine refusal.
         return _refused(record, "harness", str(error), dict(name="the worlds' builder"), started, out)
     entry["definition"] = definition
+    entry["ids"], entry["execution"] = ids_of(definition), execution_of(definition)
     try:
         spec = parse_spec(copy.deepcopy(definition))
         model = get_model(spec.model)
@@ -537,6 +541,7 @@ def run_register(job, out, started):
     entry["definition"] = dict(lanes=count, lane_0=definitions[0],
                                lanes_differ_in="execution.stream.lineage = the lane, model.world.founder's state "
                                                "the lane mod 3")  # fmt: skip
+    entry["ids"], entry["execution"] = ids_of(definitions[0]), execution_of(definitions[0])
     try:
         specs = [parse_spec(copy.deepcopy(d)) for d in definitions]
     except Exception as error:  # noqa: BLE001
