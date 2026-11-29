@@ -6,7 +6,7 @@ from fractions import Fraction
 from rl_core import (U, N_F, s40, acc3, dec_frac, segment_index_at, e_j_bar, round40, K_4, K_OMEGA, POOL_PREC,
                      ACC_FLOOR)
 from rl_pools import PoolWorld, SERIES_POOL, ACCUMULATED, COMP
-from build_held import chk, plant_row, divides
+from build_held import chk, chk_ge, plant_row, divides
 import rl_b64
 
 ONE = D(1)
@@ -226,6 +226,8 @@ class PoolRef:
                 s = self.scale[y][t]
                 if s == 0:
                     raise ValueError("a non-E entry of zero scale: %s %s %s" % (self.w.name, y, t))
+                if v == 0:
+                    raise ValueError("an exact zero outside class E (reading 1, item 2): %s %s %s" % (self.w.name, y, t))
                 cl.append(k); va.append(s40(v)); ac.append(acc3(self.acc[y][t])); sc.append(s40(s))
             series[y] = {"class": cl, "value": va, "accuracy": ac, "scale": sc}
         return {"times_s": [float(t) for t in self.w.outputs], "series": series}
@@ -353,7 +355,6 @@ class PoolRef:
         w = self.w
         ga = 1 - 1 / D(2).sqrt()
         fine = min(steps)
-        worst = D(0)
         smallest = None
         outs = w.outputs
         with localcontext() as ctx:
@@ -378,15 +379,11 @@ class PoolRef:
                         for r0, r2 in ((rD0, rD2), (rQ0, rQ2)):
                             if r0 == 0:
                                 continue
-                            if r2 <= 0:
-                                worst = max(worst, D(10) ** 10)
-                                continue
-                            ratio = r2 / r0
+                            ratio = r2 / r0          # a stage rate at or below zero gives a ratio <= 0, a fail
                             smallest = ratio if smallest is None else min(smallest, ratio)
-                            worst = max(worst, (r0 / r2) / 2)
                     m = w.rk4_m(m, k, dec_frac(fine), 2)
                     t = t + fine
-        return chk("12 " + w.name, worst, ONE), smallest
+        return chk_ge("12 " + w.name, smallest, D(1) / 2), smallest
 
     def _heat_rates(self, s, k):
         w = self.w
@@ -485,8 +482,8 @@ def plants_arm4(R, steps, restart, p7_run, log=print):
     model = w.stepped(h3, "pair", mode="P7")
     iR7e = len(COMP)
     iJb = len(COMP) + 1
-    mat_res, mat_sc, mat_tr = [], [], []
-    en_res, en_sc, en_tr = [], [], []
+    mat_res, mat_sc, mat_tr = ["0"], ["0"], ["0"]          # t = 0, every step time present (reading 1)
+    en_res, en_sc, en_tr = ["0"], ["0"], ["0"]
     tv_mat = D(0)
     tv_en = D(0)
     prev = G[Fraction(0)]
@@ -508,7 +505,7 @@ def plants_arm4(R, steps, restart, p7_run, log=print):
         en_tr.append(s40(3 * abs(model[t][iR7e] - r7e)))
         prev = Y
         F_prev = F_now
-    ts_f = [float(t) for t in st_times[1:]]
+    ts_f = [float(t) for t in st_times]
     reported.append({"plant": "P7", "run": p7_run, "ledger": "material", "times_s": ts_f,
                      "residual": mat_res, "scale": mat_sc, "truncation": mat_tr})
     reported.append({"plant": "P7", "run": p7_run, "ledger": "energy", "times_s": ts_f,

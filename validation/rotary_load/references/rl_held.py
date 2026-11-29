@@ -176,12 +176,15 @@ class HeldWorld:
         return None
 
     def klass(self, y, t):
+        """SPEC.md 4, with reading 1's item 2: an entry whose exact value is 0 by the world's structure is E."""
         if t == 0 and y in ACCUMULATED:
             return "E"
+        tnz = self.first_nonzero_torque_time()
         if y == "external_work":
-            tnz = self.first_nonzero_torque_time()
             if tnz is None or t <= tnz:
                 return "E"
+        if not self.turned and y in ("theta", "drag_heat") and (tnz is None or t <= tnz):
+            return "E"          # a free rotor inside a leading zero-torque segment has not moved
         if y == "drag_heat" and self.gamma == 0:
             return "E"
         if y == "omega":

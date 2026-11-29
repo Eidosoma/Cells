@@ -4,7 +4,9 @@ The code-blind references of the registered comparison `rotary-load-v1` (FR-61 a
 `validation/rotary_load/spec/` alone, at the criteria tag `rotary-load-criteria-2026-11-29` (0d9cbbf2). Nothing else
 of the repository was read: no engine code, test, other validation folder, design note, decision text or build
 branch. The spec folder's README asks the references agent not to read the protocol, so it was not read, although
-the lead's brief allowed it. Nothing was fetched from the web. No engine was run and no engine output was read.
+the lead's brief allowed it. The one later text read is the spec folder's dated reading
+`READING-1-2026-11-29.md` (at 132d194f, by `git show`, at the lead's direction); the judge's notes that its item 10
+names were not read. Nothing was fetched from the web. No engine was run and no engine output was read.
 
 **These files hold the values the engine is judged against. Keep them from anyone who builds or judges** until the
 protocol releases them. `out/inputs_invented.json` holds inputs only (no reference value); it is the builder's file
@@ -63,12 +65,12 @@ whose own rounding is up to 5 × 10⁻⁴⁰ of each string; the computation's o
 lock's segments hold every rate at zero). Two methods of different kinds:
 - **A, the quadrature inverted:** on each output interval, t − t_k = ∫ dm/g(m) by 20-point Gauss–Legendre in m,
   solved for m by Newton's method from an RK4 predictor; each readout's increment is ∫ ẏ(m)/g(m) dm on the same
-  nodes. A was checked against 16 and 32 nodes: the same to 10⁻⁶⁹.
+  nodes. On `W4a`'s first output intervals A at 16 and at 32 nodes agreed with A at 20 to 10⁻⁶⁹.
 - **B, extrapolation in t:** Gragg–Bulirsch–Stoer (the modified midpoint rule with n = 2, 4, …, 24, extrapolated in
   h²) on the augmented state (m and every accumulated readout), over each output interval.
 
 Every root inside both is solved to working precision at each state. The published values are A's; B agrees with A to
-the recorded `4 <world> methods A and B` value in `reported` (about 10⁻⁵⁴ of each series' scale). A value's
+the recorded `4 <world> methods A and B` value in `reported` (10⁻⁵⁰ of each series' scale or closer). A value's
 `accuracy` is its 40-digit rounding error, plus ten times |A − B|, plus the same floor, 5 × 10⁻³⁹ of the larger of
 its scale and |value|, far inside SPEC.md 3's 10⁻³⁰ of the scale.
 Scales are LAWS.md 9.3's and READOUTS.md 4's, formed from A's values at the segments' ends.
@@ -83,9 +85,9 @@ segments of |m(t_(k+1)) − m(t_k)|.
 
 ## SPEC.md 8's checks: what each residual and bound is
 
-Every check is recorded as `residual ≤ bound`, `passes` being that comparison. Where a check has several parts, the
-residual is the largest part over its own bound and the bound is 1 (a part that is a condition contributes 0 when it
-holds and 2 when it fails).
+By reading 1's item 1, checks 11 and 12 record a statistic that passes where it is at least its bound; every other
+check passes where |residual| ≤ bound. Where one of the others has several parts, the residual is the largest part
+over its own bound and the bound is 1 (a part that is a condition contributes 0 when it holds and 2 when it fails).
 
 | Check | Residual | Bound |
 | --- | --- | --- |
@@ -95,12 +97,12 @@ holds and 2 when it fails).
 | 4 | max of: A against B over each series' scale, over 10⁻³⁰; F(0) − F(t) + W_x − Q_k − D over the sum of the four terms' scales, over 10⁻³⁰; θ − Θ (n_f/N_r) m over s_θ + Θ (n_f/N_r) s_m, over 10⁻³⁰; m outside (−n_N0, n_P0); a segment on which g changes sign (on a 65-state grid of its range) or m does not move monotonically | 1 |
 | 5 | max over outputs t > 0 of: θ and D against LAWS.md 7's sums formed apart (Σ τ_k Δt_k/γ; N_r Σ τ_k² Δt_k/γ × 10⁻⁹), over their scales, over 10⁻⁴⁰; the shortcut above D | 1 |
 | 6 | max of: \|κ⁺/κ⁻ − e^(A−w)\|/e^(A−w) over 10⁻⁴⁵; each moment against the same moment summed directly from the Poisson pmf (the net's from the two counts' central moments), over the terms' magnitude, over 10⁻⁴⁰ | 1 |
-| 7 | \|X*\| in the stall world | 10⁻¹⁴ |
+| 7 | \|X*\| in the stall world; in the invented file also the register at stall, `inv-Gb`, as \|A − w\| (reading 1, item 7: every world a stall by its structure) | 10⁻¹⁴ |
 | 8 | the number of published times off their grid: outputs, segment ends and plant times on the world's coarsest step, step times and planted series on their run's step, all in [0, end_s], in exact rational arithmetic | 0 |
 | 9 | max over segments of r ē_j (arm 4: r times e_j at the `max` magnitudes) | 2⁻²⁰ |
 | 10 | the binary64 emulation's largest \|emulated − reference\| over its bound at the ceilings: every R entry of arms 3 and 5 at every registered step; arm 4's three identities at every output and its four starts, at the three steps and the retry's | 1 |
-| 11 | max of 10/margin over every non-E plant row, P14's planted order over 1.25, and 2 for an E row of zero distance | 1 |
-| 12 | max over steps h (the three and the retry's), step starts t_n outside the lock and both heats of ½ rate(t_n)/rate(t_n + γ_a h), along the reference trajectory (RK4 at 40 digits from A's outputs) | 1 |
+| 11 | the smallest margin over the file's non-E plant rows, passing at or above its bound; beside it the writer stops on a P14 planted order above 1.25 or an E row of zero distance or count, and `reported` records each P14 order | 10 |
+| 12 | the smallest ratio rate(t_n + γ_a h)/rate(t_n) over steps h (the three and the retry's), step starts t_n outside the lock and both heats, along the reference trajectory (RK4 at 40 digits from A's outputs), passing at or above its bound | ½ |
 
 `reported` holds what the checks ask to record and read nothing from: check 10's largest fraction per world and
 step, check 12's smallest ratio, A against B, P7's planted trajectory by both methods, the step-error model's orders
@@ -115,7 +117,7 @@ with S = t/h of the plant's run and the reference's own accuracy; the identity r
 S rows use τ = 3 est + a_min + e_round from LAWS.md 10's explicit pair at the world's three steps, with the distance
 the largest |y_p − y_ref| over the compared times; Z rows hold the planted |z| and "6"; E rows hold their distance
 and expected count. Engine plants are sized on their completing path; their residuals R_p go in `plants_reported` at
-every step time of their run, t = h to the horizon.
+every step time n·h of their run, n = 0 to N (reading 1, item 6; R_p(0) = 0).
 
 ## Readings where the spec leaves a choice (each on the strict side, or stated for the lead)
 
@@ -135,8 +137,8 @@ every step time of their run, t = h to the horizon.
 7. **P17's count** takes "inside each zero-torque residence" by SPEC.md 0's segments (t_k ≤ t < t_(k+1), the last
    segment to the horizon), so a row at t_(k+1), which C5.2's equality range also reads, is not planted. With the
    residence closed at t_(k+1) the count is one more in `T5f` (the row at 1.3125 s).
-8. **P9's planted series** are at the step times t₁ … t_N (θ_p(t_n), ω_p(t_n) = Θ j_n); t = 0 is left out, since the
-   law's j₀ = 0 is the speed before the first step, not a row's.
+8. **P9's planted series** are at every step time t₀ … t_N (θ_p(t_n), ω_p(t_n) = Θ j_n), t₀ = 0 included with the
+   law's j₀ = 0 (so ω_p(0) = 0, which no row of P9 names: its row is C3.1 on `theta`).
 9. **Arm 6's E rows** (P18, P19) are expectations per lane: `distance` is μ⁻ for each hold, and the probability that
    a lane's final state departs (n⁻ mod 3 ≠ 0) for `final`; `expected_count` is M times the probability that a lane
    departs. P20's row is at the expected counts. P21's |z| is at the ratio's expected value, A − w of the lanes' own
@@ -146,7 +148,12 @@ every step time of their run, t = h to the horizon.
 11. **`expected_count`** is a decimal string: an integer where it is exact, 40 digits where it is an expectation.
 12. **The invented file's record and mapping places** are the kinds' counterparts of CRITERIA.md 6.1's places
     (`write_references.py`, `INVENTED_PLACES`); each plant P1 to P21 has one place, P21 its cycle of three.
-13. **The invented arm 4 anchors.** `inputs.json`'s schema has no key for the charge anchors or the counter-ion's
+13. **Structural zeros (reading 1, item 2).** A free rotor's `theta` and `drag_heat` inside a leading zero-torque
+    segment are E, and the writer refuses to publish any non-E entry whose value is exactly 0. No registered output
+    falls in such a segment. `inv-Tr`'s reversing levels are unequal (+1.75 and −1.3 pN·nm) so that no output's angle
+    cancels to an exact zero: with equal levels its angle at 0.46875 s would have been exactly 0 by its schedule,
+    a zero that a rounded engine sum need not reproduce.
+14. **The invented arm 4 anchors.** `inputs.json`'s schema has no key for the charge anchors or the counter-ion's
     amounts (TABLE.md 4: recorded under `definition`, not echoed), so `inputs_invented.json` states none; the builder
     declares them by SPEC.md 1's rule, ±C V₀, as for `W4a`.
 

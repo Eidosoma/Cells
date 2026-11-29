@@ -29,6 +29,13 @@ def bad(msg):
     PROBLEMS.append(msg)
 
 
+def s40_(x):
+    if x == 0:
+        return "0"
+    from decimal import Context, ROUND_HALF_EVEN
+    return format(Context(prec=40, rounding=ROUND_HALF_EVEN).plus(x), '.39e')
+
+
 def no_dupes(pairs):
     keys = [k for k, _ in pairs]
     if len(keys) != len(set(keys)):
@@ -90,10 +97,13 @@ def expected_class(arm, block, y, t):
     gamma = gamma_of(block["rotor"])
     if t == 0 and y in ACC:
         return "E"
+    nz = [Fraction(tt) for tt, v in block["torque_pN_nm"] if v != 0]
     if y == "external_work":
-        nz = [Fraction(tt) for tt, v in block["torque_pN_nm"] if v != 0]
         if not nz or t <= nz[0]:
             return "E"
+    # reading 1, item 2: a free rotor has not moved inside a leading zero-torque segment
+    if not block["rotor"]["turned"] and y in ("theta", "drag_heat") and (not nz or t <= nz[0]):
+        return "E"
     if y == "drag_heat" and gamma == 0:
         return "E"
     if y == "omega":
@@ -205,6 +215,8 @@ def check_file(path, inputs, inputs_sha, arm, registered):
                     if (s["value"][i], s["accuracy"][i], s["scale"][i]) != ("0", "0", "0"):
                         bad("%s %s %s t=%s: an E entry not 0" % (name, wn, y, t))
                     continue
+                if D(s["value"][i]) == 0:
+                    bad("%s %s %s t=%s: an exact zero outside class E (reading 1, item 2)" % (name, wn, y, t))
                 sc = D(s["scale"][i])
                 acc = D(s["accuracy"][i])
                 if sc <= 0:
@@ -232,7 +244,7 @@ def check_file(path, inputs, inputs_sha, arm, registered):
     for gn in doc["register"]:
         want.add("6 %s" % gn)
     for sw in registered["stall"]:
-        if sw in doc["worlds"]:
+        if sw in doc["worlds"] or sw in doc["register"]:
             want.add("7 %s" % sw)
     want |= {"8", "11"}
     have = [c["name"] for c in doc["checks"]]
@@ -241,9 +253,35 @@ def check_file(path, inputs, inputs_sha, arm, registered):
     if set(have) != want:
         bad("%s: checks %s missing, %s extra" % (name, sorted(want - set(have)), sorted(set(have) - want)))
     for c in doc["checks"]:
-        p = D(c["residual"]) <= D(c["bound"])
+        # reading 1, item 1: 11 and 12 pass where the statistic is at least its bound, the others |r| <= bound
+        if c["name"].split()[0] in ("11", "12"):
+            p = D(c["residual"]) >= D(c["bound"])
+        else:
+            p = abs(D(c["residual"])) <= D(c["bound"])
         if p != c["passes"] or not p:
             bad("%s: check %s does not pass (%s, %s)" % (name, c["name"], c["residual"], c["bound"]))
+    if any(c["name"] == "11" for c in doc["checks"]):
+        c11 = [c for c in doc["checks"] if c["name"] == "11"][0]
+        ms = [D(r["margin"]) for r in doc["plants"] if r["class"] != "E"]
+        if ms and D(c11["residual"]) != D(s40_(min(ms))):
+            bad("%s: check 11's statistic is not the smallest margin" % name)
+    # reading 1, item 6: planted_series keys <world>|<step>, each holding every series its plant's rows name
+    for r in doc["plants"]:
+        if r["plant"] in ("P2", "P4", "P6", "P7", "P9", "P14") and r["series"] not in ("turns", "material",
+                                                                                         "rotor_energy"):
+            keys = [k for k in doc["planted_series"].get(r["plant"], {}) if k.split("|")[0] == r["world"]]
+            if not keys or any(r["series"] not in doc["planted_series"][r["plant"]][k] for k in keys):
+                bad("%s: planted_series %s %s lacks %s" % (name, r["plant"], r["world"], r["series"]))
+    # reading 1, item 6: every step time n h present in plants_reported, the lists parallel
+    for e in doc["plants_reported"]:
+        run = [r for r in inputs["runs"] if r["name"] == e["run"]][0]
+        h = Fraction(run["step"]["s"])
+        n = Fraction(inputs["worlds"][run["world"]]["end_s"]) / h
+        want_t = [float(h * i) for i in range(0, n.numerator + 1)]
+        if e["times_s"] != want_t:
+            bad("%s: plants_reported %s %s lacks a step time" % (name, e["plant"], e["ledger"]))
+        if not (len(e["residual"]) == len(e["scale"]) == len(e["truncation"]) == len(e["times_s"])):
+            bad("%s: plants_reported %s %s lists differ in length" % (name, e["plant"], e["ledger"]))
     # ---- plants: places, margins
     check_plants(name, doc, inputs, registered)
     return n_entries, doc

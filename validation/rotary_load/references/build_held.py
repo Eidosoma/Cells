@@ -11,7 +11,13 @@ ONE = D(1)
 
 
 def chk(name, residual, bound):
-    return {"name": name, "residual": s40(residual), "bound": s40(bound), "passes": bool(residual <= bound)}
+    """A check that passes where |residual| <= bound (reading 1, item 1: every check but 11 and 12)."""
+    return {"name": name, "residual": s40(residual), "bound": s40(bound), "passes": bool(abs(residual) <= bound)}
+
+
+def chk_ge(name, statistic, bound):
+    """Checks 11 and 12 (reading 1, item 1): they pass where the statistic is at least its bound."""
+    return {"name": name, "residual": s40(statistic), "bound": s40(bound), "passes": bool(statistic >= bound)}
 
 
 def count_str(c):
@@ -71,6 +77,8 @@ def world_doc(w):
                 s = w.scale(y, t)
                 if s == 0:
                     raise ValueError("a non-E entry of zero scale: %s %s %s" % (w.name, y, t))
+                if v == 0:
+                    raise ValueError("an exact zero outside class E (reading 1, item 2): %s %s %s" % (w.name, y, t))
                 cl.append(k); va.append(s40(v)); ac.append(acc3(w.accuracy(y, t))); sc.append(s40(s))
         series[y] = {"class": cl, "value": va, "accuracy": ac, "scale": sc}
     return {"times_s": list(w.outputs_f), "series": series}
@@ -275,9 +283,10 @@ def series_block(fn, names, times):
 
 
 def step_times(w, h):
+    """Every step time n h of a run, n = 0 to N (reading 1, item 6: every step time is present)."""
     n = (w.end / h)
     assert n.denominator == 1
-    return [h * i for i in range(1, n.numerator + 1)]
+    return [h * i for i in range(0, n.numerator + 1)]
 
 
 def plant_P1(w, h, step_s, name_run):
@@ -432,12 +441,13 @@ def plant_P9(w, h, step_s, name_run):
     Th, r, lam, w0 = w.Theta, w.r, w.lam, c["w0"]
     ts = step_times(w, h)
     js = [D(0)]
-    theta_p, omega_p, R9, sR = {}, {}, [], []
+    # t = 0: no step has run; the law's j_0 = 0 gives omega_p(0) = Theta j_0 = 0
+    theta_p, omega_p, R9, sR = {ts[0]: D(0)}, {ts[0]: D(0)}, ["0"], ["0"]
     sum_j = D(0)
     sum_r = D(0)
     sum_wp = D(0)
     sum_d = D(0)
-    for i, t in enumerate(ts, start=1):
+    for i, t in enumerate(ts[1:], start=1):
         u = w0 + r * js[-1]
         jp = w.bp * (-lam * u).exp()
         jm = w.bm * ((1 - lam) * u).exp()

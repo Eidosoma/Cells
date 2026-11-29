@@ -114,7 +114,8 @@ def make():
     worlds["inv-P"] = held_world(0.045, "rad_per_s", [[0.0, -45.0]], 0.5)
     worlds["inv-H"] = held_world(0.3, "Hz", [[0.0, 0.0]], 0.5)
     worlds["inv-Tf"] = free_world(25.0, "Hz", two_level(0.0, 4.5))
-    worlds["inv-Tr"] = free_world(2.5, "rad_per_s", two_level(1.75, -1.75))
+    # unequal reversing levels, so that no output's angle cancels to an exact zero (reading 1, item 2)
+    worlds["inv-Tr"] = free_world(2.5, "rad_per_s", two_level(1.75, -1.3))
     worlds["inv-Tc"] = held_world(0.045, "rad_per_s", two_level(-8.5, -21.0), 0.5, end=3.0, outputs=grid(3, 32, 32))
     worlds["inv-Fa"] = pool_world((0.125, 40.0), (0.0025, 0.5), 30.0, 0.5, 0.5, [[0.0, 0.0], [1.5, -70.0]],
                                   [[0.0, 0], [3.0, 1], [3.75, 0]])

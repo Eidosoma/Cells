@@ -40,7 +40,7 @@ REGISTERED_PLACES = {
 }
 # the invented file's places, one world of each kind (SPEC.md 7)
 INVENTED_PLACES = {
-    "stall": ["inv-S"],
+    "stall": ["inv-S", "inv-Gb"],                   # reading 1, item 7: every world a stall by its structure
     "P10": ("inv-La-0", Fraction(3, 512)),
     "S_record": ("inv-Fa", Fraction(3, 256)),
     "P14": "inv-Fa",
@@ -202,6 +202,8 @@ def build_reg_arm(doc, inputs, names, places, log):
         gs[name] = g
         doc["register"][name] = g.doc()
         doc["checks"].append(BR.check6(g))
+        if name in places["stall"]:
+            doc["checks"].append(BH.chk("7 " + name, abs(g.aff), D("1e-14")))      # the register's A - w
     if places["register_e"] in gs:
         doc["plants"] += BR.plants_arm6(gs, places["P21"], places["register_e"])
 
@@ -260,24 +262,32 @@ def check8(doc, inputs):
 
 
 def check11(doc):
-    worst = D(0)
+    """Reading 1, item 1: the statistic is the smallest margin over the file's non-E rows, at least 10. P14's
+    planted order (at most 1.25) and every E row's non-zero distance are checked here too, outside the entry."""
+    smallest = None
+    extra = []
     for row in doc["plants"]:
         if row["class"] == "E":
-            if D(row["distance"]) == 0:
-                worst = max(worst, D(2))
+            if D(row["distance"]) == 0 or D(row["expected_count"]) < 1:
+                extra.append("11 (an E row of zero distance or count: %s)" % row["plant"])
             continue
         m = D(row["margin"])
-        worst = max(worst, D(10) / m)
+        smallest = m if smallest is None else min(smallest, m)
         if row["plant"] == "P14":
-            worst = max(worst, D(row["planted_order"]) / D("1.25"))
-    return BH.chk("11", worst, D(1))
+            q = D(row["planted_order"])
+            rep(doc, "11 P14 %s %s planted order at the registered steps (at most 1.25)" % (row["world"], row["series"]), q)
+            if q > D("1.25"):
+                extra.append("11 (P14's planted order above 1.25: %s)" % row["series"])
+    rep(doc, "11 the smallest margin of the file's non-E plant rows (at least 10)", smallest)
+    return BH.chk_ge("11", smallest, D(10)), extra
 
 
 def finish(doc, inputs):
     doc["checks"].append(check8(doc, inputs))
     doc["plants"] = strip_private(doc["plants"])
-    doc["checks"].append(check11(doc))
-    failing = [c["name"] for c in doc["checks"] if not c["passes"]]
+    c11, extra = check11(doc)
+    doc["checks"].append(c11)
+    failing = [c["name"] for c in doc["checks"] if not c["passes"]] + extra
     return failing
 
 
