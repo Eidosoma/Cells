@@ -1276,3 +1276,100 @@ change.
 - The acceptance's spec fixes the compared founder, by its run and slot, before any run.
 - Every observation time before that founder's own recorded opening is compared. Its V and σ keep
   §A2.2's bands, and its H takes rule 1's.
+
+## Amendment 5 (29 November 2026)
+
+**Why.** The sheet holds every moiety to a fixed 10⁻¹² (§9). §9 also reads the volume book "to
+rounding" and gives no form for it.
+- In an episode world over R1-episode's horizon, an honest engine's moiety book passes the fixed
+  10⁻¹², and its volume book reaches it. So the engine would refuse its own honest A2 runs.
+- **The drift is the integrator's rounding, not a leak.** The build's development runs show this:
+  - it grows only inside episodes, where the steps are, and stays flat across every swelling;
+  - no opening or reseal changes the volume total or any moiety total;
+  - on an rtol ladder of one episode it falls with the step count, which a per-molecule leak would
+    not do.
+
+**How it reads.** As before: requirements only, no value that a reference computes, the strict side.
+The energy ledger keeps OL6 §2.2's tolerance (§A2.2), and nothing else changes.
+
+### A5.1 The rounding bound, in episode worlds only
+
+**Scope.** This applies in a world that declares `cells.assembly_mechanics.pore_episode@1`. Every
+other world keeps the fixed 10⁻¹² for both books, landing 1's permeating worlds included.
+
+**The bound.** At every row, each linear book's relative residual holds to
+
+    max(10⁻¹², 2ε·N·S)
+
+- **ε** = 2⁻⁵², binary64's epsilon.
+- **N** is the run's accepted steps since t = 0: the record's `statistics.accepted`, the run's total.
+  One N serves every row of the run, as the engine applies it.
+- **S** is the book's components' largest total over its scale, formed below.
+
+**Why this form.** Each accepted step rounds each component of a linear invariant once, by at most
+half an ulp. So rounding alone keeps the residual within N·(ε/2)·S, and the bound allows four times
+that. Rounding alone can therefore never trip it. The fixed 10⁻¹² stays as its floor, so a short
+run is judged as before.
+
+**The moiety book.** For each moiety m, the total at a row is
+
+    T_m(t) = Σ_i a_m,i·n_i(t) − Σ_i a_m,i·supplied_i(t) + out_m(t)
+
+- **The terms:**
+  - the first sum runs over the pool's places and every living vesicle's places;
+  - a_m,i is the moiety count of place i's species, from the world's declaration;
+  - supplied_i is a held place's net supply;
+  - out_m is the moiety's net loss to the sinks. That is 0 in every acceptance world, since no sink
+    acts there (G16). A world with a sink must record out_m per row before this bound can be formed
+    from its records.
+- **The residual** is |T_m(t) − T_m(0)| / max(1, |T_m(0)|).
+- **S_m** is the maximum over the rows of
+  [Σ_i |a_m,i·n_i(t)| + Σ_i |a_m,i·supplied_i(t)| + |out_m(t)|] / max(1, |T_m(0)|).
+- **Record fields:**
+  - `counts` (a single lineage), or `pool_counts` and `slot_counts` (a population), with `alive`;
+  - `supplied`;
+  - the world's species moieties.
+
+**The volume book.** The identity at a row is
+
+    Σ_living V(t) + V_released(t) + ∫Q dt − Σ V(0) = ∫J_w dt
+
+- **The terms:**
+  - ∫Q dt is summed over the slots, and is what left through the pores;
+  - V_released is the volume of the vesicles released.
+- **The residual** is |(Σ_living V(t) + V_released(t) + ∫Q(t)) − Σ V(0) − ∫J_w(t)| / Σ V(0).
+- **S_V** is the maximum over the rows of [Σ_living V(t) + V_released(t) + ∫Q(t) + |∫J_w(t)|] /
+  Σ V(0).
+  - The engine keeps this book in a volume count and floors its scale at one unit of that count.
+    No reference world comes near that floor, so the form in m³ is exact for them.
+- **Record fields:**
+  - `volume_m3` (each slot's, 0 when empty);
+  - `volume_released_m3`;
+  - `water_in_m3` (∫J_w);
+  - `pore_out_m3` (∫Q, summed over the slots);
+  - the volume book's `founder_volume_m3`, each founder's V(0).
+
+**The acceptance forms each tolerance itself,** from these records, never from a tolerance field the
+engine writes. The engine's own book must agree with it.
+
+### A5.2 Power, and its plant
+
+**What the bound can catch.** It refuses an accounting defect whose relative size exceeds
+2ε·N·S. A smaller defect passes.
+- The bound sits far above the drift an honest engine shows. That gap is the price of a bound that
+  rounding alone can never trip.
+- It is the engine's declared accuracy for these books, as D309's is for the clock.
+
+**A plant must be refused** (D430). In an episode world, each in the engine only, each injected once
+inside an episode:
+- a moiety defect of twice the bound;
+- a volume defect of twice the bound.
+
+Each is sized from the honest run's own N and S. The plant run's own books must refuse it, at the
+plant run's own bound.
+
+### A5.3 A clock refusal in A2
+
+A refusal by D309's clock bound in A2's honest set fails A2. It is reported as an engine gap under
+§A1.3. §A1.2's fail list gains it, beside runs that stop `stalled`, `step_limit` or
+`outside_domain` and runs refused for a tie.
