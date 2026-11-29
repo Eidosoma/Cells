@@ -45,10 +45,11 @@ species' supply, molecules), `reservoir_work` (the engine's `work`, k_BT) and `h
   operators (none). All sorted.
 - `execution`: X2's block read back as `{"id", "cap", "other"}`, `other` every key beside its two, so exactly `{}`;
   `material_tolerance_fmol` the one material tolerance every species is declared with (null in arm 6).
-- `inputs`: worlds.echo, TABLE §4's projections included; a run refused before it parses echoes its block as
-  registered with `step_s`.
+- `inputs`: worlds.echo, TABLE §4's projections included; a run refused before it parses echoes its world's block as
+  registered with `step_s`, whatever it submitted, and the exporter refuses an arm 3 to 5 entry with no row that
+  departs from it.
 - `definition`: the engine's `spec.to_dict()` (arm 6: lane 0's, and how the lanes differ); the declaration submitted
-  where the parse refused it.
+  where the parse refused it, with the job's `submitted` edits (the format sample's refusals) made to it alone.
 - `checks`: cells.execution.ledger_pairs.end_pairs at the last row (X2's pair for the energy ledger under X2); `{}` in
   arm 6, whose books (each lane's closure) are recorded under the record's `extra`.
 - `restart`: `{"time_s", "step_index", "through"}`, `through` naming the registered path: the checkpoint and X2's record

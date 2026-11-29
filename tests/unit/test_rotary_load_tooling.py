@@ -3,7 +3,9 @@
 - **The worlds** parse, and each echo is its block's projection read back from the definition the engine parsed:
   a held drive, a free rotor under a two-level torque and a lock, finite pools whose anchors give V_PN(0) = V₀ and whose
   counter-ion holds each node's inventory charge to its anchor, and the register, whose block is read back from a
-  lane's definition.
+  lane's definition. A run refused at parse (a drag submitted per "rpm") echoes its world's block as registered, its
+  `definition` holds the declaration submitted, and the exporter refuses the departing echo that 983f16bf's format
+  sample held (TABLE §4).
 - **The first-run rule** recognises a registered world by value, refuses its job unless it is the registered run at
   the strings note's revision, and fails closed with no registered inputs.
 - **The refusal kinds** follow the README's mapping, the naming pass's names included.
@@ -11,7 +13,7 @@
   and keeps every string; the constants note is the code's, and a departure is named.
 
 Its reason: the registered comparison's tooling, checked before the format sample and the rehearsal run it. Its
-seconds: about 3 (four parses, no step, no compile).
+seconds: about 4 (five parses and one driver run refused at parse: no step, no compile).
 """
 
 import copy
@@ -66,8 +68,30 @@ def close(a, b):
     return a == b
 
 
-@pytest.mark.parametrize("block", [HELD, FREE, POOLS], ids=["held drive", "free rotor", "finite pools"])
-def test_a_worlds_definition_parses_and_echoes_its_block(block):
+@pytest.mark.parametrize(
+    ("block", "submitted"),
+    [(HELD, None), (FREE, None), (POOLS, None), (HELD, [sample.DEFINITION])],
+    ids=["held drive", "free rotor", "finite pools", "held drive refused at parse"],
+)  # fmt: skip
+def test_a_worlds_definition_parses_and_echoes_its_block(block, submitted, tmp_path, monkeypatch):
+    if submitted is not None:  # TABLE §4: the world's block as registered, the declaration submitted under definition.
+        monkeypatch.setattr(worlds, "HERE", tmp_path)
+        (tmp_path / "inputs.json").write_text(json.dumps({"worlds": {}, "runs": []}))
+        monkeypatch.setenv("ROTARY_LOAD_INPUTS", str(tmp_path / "inputs.json"))  # The first-run rule: unregistered.
+        job = dict(run="W h=0.0625", arm=3, world="W", block=block, step_s=0.0625, energy_check={"cap": 2e-3},
+                   submitted=submitted)  # fmt: skip
+        record = driver.run(job, tmp_path / "record.json")
+        entry = record["entry"]
+        assert (entry["status"], entry["refusal"]["kind"], entry["t"]) == ("refused", "definition", [])
+        assert entry["inputs"] == worlds.expected_echo(block, 0.0625) and entry["inputs"]["rotor"]["drag"]["per"] == "Hz"
+        assert entry["definition"]["model"]["transporters"]["rotors"][0]["drag"]["per"] == "rpm"
+        inputs = {"worlds": {"W": block}, "runs": [dict(name=job["run"], arm=3, world="W")]}
+        exporter.export(inputs, {job["run"]: record}, tmp_path / "table")
+        old = copy.deepcopy(record)  # 983f16bf's sample echoed the declaration submitted.
+        old["entry"]["inputs"]["rotor"]["drag"]["per"] = "rpm"
+        with pytest.raises(exporter.ExportError, match="echoes its world's block as registered"):
+            exporter.export(inputs, {job["run"]: old}, tmp_path / "old")
+        return
     spec = parse_spec(worlds.definition(block, 0.0625, energy_check={"cap": 2e-3}))
     echo = worlds.echo(spec.to_dict(), block)
     assert close(echo, worlds.expected_echo(block, 0.0625)), echo
@@ -141,9 +165,11 @@ def test_a_refusal_takes_its_kind(error, condition, kind):
 
 
 def test_the_exporter_binds_its_records_and_lists_the_missing(tmp_path):
-    entry = {key: None for key in exporter.ENTRY_KEYS} | dict(status="completed", t=[0.0], series={}, lanes={})
+    entry = {key: None for key in exporter.ENTRY_KEYS} | dict(status="completed", world="a", t=[0.0], series={},
+                                                               lanes={})  # fmt: skip
     records = {"a h=0.5": dict(kind=driver.RECORD_KIND, run="a h=0.5", arm=3, entry=entry, extra={})}
-    inputs = {"runs": [dict(name="a h=0.5", arm=3), dict(name="b h=0.5", arm=3)]}
+    inputs = {"worlds": {"a": HELD, "b": HELD},
+              "runs": [dict(name="a h=0.5", arm=3, world="a"), dict(name="b h=0.5", arm=3, world="b")]}  # fmt: skip
     sums = exporter.export(inputs, records, tmp_path)
     table = json.loads((tmp_path / "table_arm3.json").read_text())
     assert table["kind"] == exporter.TABLE_KIND and table["missing"] == ["b h=0.5"] and table["units"] == exporter.UNITS
