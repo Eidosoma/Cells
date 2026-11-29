@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-tumour-scope",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-credit",
+          "viewer_revision": "d010f1eef276f7be3f515838faa66d5f51167eb7",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-scope",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-scope/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-scope/release.json",
+          "note": "The tumour card and replay identify the 9×9 sheet as a Cells diffusion-only extension. The card details and replay info link to the linear and BITSEY comparisons and explain their scope. All 47 targeted tests passed, and desktop and phone checks verified both explanations. All 326 published replay files match the previous release byte for byte."
+        },
+        {
           "id": "v60-tumour-credit",
           "date": "2026-11-29",
           "previous": "v60-tumour-paper",
