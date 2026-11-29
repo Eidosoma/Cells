@@ -1,5 +1,17 @@
 # A timed partial wash of a finite compartment (FR-27): design note
 
+**Retired (D437, 29 November 2026).** `cells.operator.scheduled_compartment_wash@1` is refused at
+parse: `cells.operator.liquid_routing@1` takes its place, each wash one of its portion events (a
+sample to a sink and the buffer from an inlet, at the wash's fraction), computed by this note's
+kernel (`wash_terms`, moved verbatim into `src/cells/operators/liquid_routing.py`, with the
+surface classification of §5). The takeover (`validation/liquid_routing/takeover.py`) and the
+retirement's harness (`validation/liquid_routing/retirement.py`) show every washed world the
+checkout builds bit for bit against the router at one revision in its state, every registered
+pair bit for bit in every field, and a few records within 5 ulps where XLA contracts a product
+into a sum differently in the two programs (/mnt/workspaces/Cells/wash-retirement-20261129/
+README.md lists each, with its no-FMA attribution). The note below is kept as the wash's record,
+at its tags.
+
 **Status: decided in D246 (20 November 2026) and built on branch `operators-fr27`, in development,
 by the operators owner.** Integration grants no acceptance (D143). §2 and §4 to §8 describe the
 operator as built. The options (§3) and the price (§9) are kept as the desk note proposed them.

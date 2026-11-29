@@ -23,6 +23,14 @@ of which changes a declared value:
   1e-6 K_2); no wash.
 C1 is built from World L's definition translated to today's IDs (validation/id_table), so every
 definition this module returns is in today's IDs.
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): it
+builds Worlds B, C1 and C2 with the wash as registered (fr49-compartment-compositions-v1). Main
+refuses the wash at parse since the retirement, so run this module from a snapshot of main at
+96e9e318, the retirement's parent revision, which holds the wash (scripts/gates/freeze_snapshot.py).
+Its tests on main re-declare its worlds on cells.operator.liquid_routing@1 through the takeover
+(validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the
+retirement's README).
 """
 
 import copy

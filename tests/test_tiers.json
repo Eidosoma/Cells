@@ -5219,6 +5219,14 @@
     }
    },
    {
+    "file": "tests/unit/test_liquid_routing_wash_form.py",
+    "seconds": 8.73,
+    "exit_code": 0,
+    "counts": {
+     "passed": 49
+    }
+   },
+   {
     "file": "tests/unit/test_long_duration_harness.py",
     "seconds": 0.97,
     "exit_code": 0,
@@ -6236,14 +6244,6 @@
     }
    },
    {
-    "file": "tests/unit/test_wash_schedule.py",
-    "seconds": 8.73,
-    "exit_code": 0,
-    "counts": {
-     "passed": 51
-    }
-   },
-   {
     "file": "tests/unit/test_window_key.py",
     "seconds": 3.93,
     "exit_code": 0,
@@ -6801,14 +6801,6 @@
     }
    },
    {
-    "file": "tests/unit/test_fr45_driver.py",
-    "seconds": 37.88,
-    "exit_code": 0,
-    "counts": {
-     "passed": 1
-    }
-   },
-   {
     "file": "tests/unit/test_fr45_reference_stage.py",
     "seconds": 28.01,
     "exit_code": 0,
@@ -7049,8 +7041,8 @@
     }
    },
    {
-    "file": "tests/unit/test_liquid_routing_labelled_wash.py",
-    "seconds": 44.21,
+    "file": "tests/unit/test_liquid_routing_labelled_resume.py",
+    "seconds": 59.01,
     "exit_code": 0,
     "counts": {
      "passed": 1
@@ -7085,7 +7077,7 @@
     "seconds": 54.76,
     "exit_code": 0,
     "counts": {
-     "passed": 2
+     "passed": 1
     }
    },
    {
@@ -7094,6 +7086,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_wash_runs.py",
+    "seconds": 76.17,
+    "exit_code": 0,
+    "counts": {
+     "passed": 4
     }
    },
    {
@@ -7817,22 +7817,6 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
-    }
-   },
-   {
-    "file": "tests/unit/test_wash_schedule_resume.py",
-    "seconds": 59.01,
-    "exit_code": 0,
-    "counts": {
-     "passed": 1
-    }
-   },
-   {
-    "file": "tests/unit/test_wash_schedule_runs.py",
-    "seconds": 76.17,
-    "exit_code": 0,
-    "counts": {
-     "passed": 4
     }
    },
    {
