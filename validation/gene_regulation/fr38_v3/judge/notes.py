@@ -56,6 +56,45 @@ def latest_note(spec_dir):
 EXEC_KIND = "cells.fr38_v3.execution_keys@1"
 EXEC_NAME = re.compile(r"^EXECUTION-KEYS-(\d{4}-\d{2}-\d{2})\.json$")
 EXEC_TOP = ("kind", "date", "filed_by", "engine_revision", "families")
+# Amendment 1, item 1 (engine fact E1): the parsed definition's execution block, less dt and energy_check
+E1_INTEGERS = ("capacity", "extracellular_capacity", "membrane_capacity", "edge_capacity", "face_capacity",
+               "channel_capacity", "max_steps", "max_trace_bytes")
+E1_BOOLEANS = ("jit",)
+E1_STRINGS = ("backend", "precision", "solver", "field_solver")
+E1_SPECIES_MAP = ("material_balance_atol_fmol",)
+E1_KEYS = E1_INTEGERS + E1_BOOLEANS + E1_STRINGS + E1_SPECIES_MAP
+
+
+def e1_schema_faults(family, execution, species):
+    """E1's fourteen keys and their types in one family's filed execution block. `species` are the family's
+    declared species, the keys that `material_balance_atol_fmol` maps to numbers."""
+    out = []
+    for k in E1_KEYS:
+        if k not in execution:
+            out.append(f"family {family}'s execution lacks {k}")
+    for k in execution:
+        if k not in E1_KEYS:
+            out.append(f"family {family}'s execution holds {k}, which is not one of E1's fourteen keys")
+    for k in E1_INTEGERS:
+        if k in execution and type(execution[k]) is not int:
+            out.append(f"family {family}'s {k} is not a JSON integer")
+    for k in E1_BOOLEANS:
+        if k in execution and type(execution[k]) is not bool:
+            out.append(f"family {family}'s {k} is not a boolean")
+    for k in E1_STRINGS:
+        if k in execution and not isinstance(execution[k], str):
+            out.append(f"family {family}'s {k} is not a string")
+    for k in E1_SPECIES_MAP:
+        m = execution.get(k)
+        if k in execution and not isinstance(m, dict):
+            out.append(f"family {family}'s {k} is not an object")
+        elif isinstance(m, dict):
+            for sp, v in m.items():
+                if species is not None and sp not in species:
+                    out.append(f"family {family}'s {k} names {sp}, which is not a declared species")
+                if not is_number(v) or isinstance(v, bool):
+                    out.append(f"family {family}'s {k}.{sp} is not a number")
+    return out
 
 
 class ExecutionKeys:
@@ -75,11 +114,12 @@ class ExecutionKeys:
         return None if self.refused else self.families[family]["execution"]
 
 
-def read_execution_keys(spec_dir, families):
-    """`families` maps each family to (horizon_s, n_out). A note missing, malformed or of another kind leaves no
-    comparison, and FR-38 v3 at best inconclusive. The checker's two confirmations, max_steps covering the
-    retry (ceil(horizon / 0.25 s) + 8) and max_trace_bytes covering R06's estimate at 0.25 s from W, are
-    recorded as flags, never as a fault."""
+def read_execution_keys(spec_dir, families, species=None):
+    """`families` maps each family to (horizon_s, n_out), and `species` to its declared species. A note missing,
+    malformed (unparseable, a duplicate key, a key or family missing, or an execution block departing from E1's
+    fourteen keys and their types) or of another kind leaves no comparison, and FR-38 v3 at best inconclusive.
+    The checker's two confirmations, max_steps covering the retry (ceil(horizon / 0.25 s) + 8) and
+    max_trace_bytes covering R06's estimate at 0.25 s from W, are recorded as flags, never as a fault."""
     out = ExecutionKeys()
     path = None
     if spec_dir and os.path.isdir(spec_dir):
@@ -109,6 +149,11 @@ def read_execution_keys(spec_dir, families):
         if not isinstance(e, dict) or not isinstance(e.get("execution"), dict) or type(e.get("W")) is not int:
             out.faults.append(f"the EXECUTION-KEYS note is malformed: family {f} lacks an execution object "
                               f"and an integer W")
+            continue
+        if e["W"] <= 0:
+            out.faults.append(f"the EXECUTION-KEYS note is malformed: family {f}'s W is not positive")
+        for fault in e1_schema_faults(f, e["execution"], (species or {}).get(f)):
+            out.faults.append(f"the EXECUTION-KEYS note is malformed: {fault}")
     if out.faults:
         return out
     out.families = fams

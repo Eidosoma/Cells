@@ -526,8 +526,18 @@ catches the plant, and a check over several readouts catches at any one of them 
 - **The note:** `spec/EXECUTION-KEYS-<date>.json`, the latest. Its keys are `kind`
   (`cells.fr38_v3.execution_keys@1`), `date`, `filed_by`, `engine_revision` and `families`. `families` maps each
   family to `{"execution": {…}, "W": <integer>}`.
-- **A note missing, malformed (unparseable, a duplicate key, a key or family missing) or of another kind**
-  leaves no comparison, and FR-38 v3 is at best inconclusive.
+- **Each family's `execution` is E1's block less `dt` and `energy_check`,** exactly fourteen keys:
+  - the integers `capacity`, `extracellular_capacity`, `membrane_capacity`, `edge_capacity`, `face_capacity`,
+    `channel_capacity`, `max_steps` and `max_trace_bytes`;
+  - the boolean `jit`;
+  - the strings `backend`, `precision`, `solver` and `field_solver`;
+  - `material_balance_atol_fmol`, an object from the family's declared species to numbers.
+
+  `W` is a positive integer.
+- **A note is refused** where it is missing, malformed or of another kind. Malformed covers a note that is
+  unparseable, holds a duplicate key (named), lacks a key or a family, holds an `execution` block that departs
+  from the fourteen keys and their types, or has a non-positive W. A refused note leaves no comparison, and
+  FR-38 v3 is at best inconclusive.
 - **Two confirmations, recorded as flags for the checker** and never as faults: `max_steps` against
   ⌈horizon / 0.25 s⌉ + 8, and `max_trace_bytes` against R06's estimate at 0.25 s from W.
 
@@ -628,5 +638,7 @@ to them. Each states its outcome as the texts do.
   invented files first;
 - `python judge.py sample --spec ../spec --sample DIR`: the format sample, structure-only, against the lead's
   pre-tag note;
+- `python judge.py execution-keys --spec ../spec`: the EXECUTION-KEYS note read, with its sha256, its schema and
+  the checker's two confirmations per family;
 - `python judge.py judge --spec ../spec --references ../references/out --tables DIR/table [--retry
   DIR/table-retry] [--invented]`: the judgement, or with `--invented` the rehearsal against the invented files.

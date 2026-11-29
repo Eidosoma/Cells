@@ -740,6 +740,45 @@ def test_refusals(w):
     bad_note = dict(note, kind="cells.other@1")
     cases = (("a missing note", None), ("a malformed note", '{"kind": "cells.fr38_v3.execution_keys@1", "kind": 1}'),
              ("a note of another kind", json.dumps(bad_note)))
+    species = {f: set(w.fam[f].block["species"]) for f in "ACD"}
+    schema = []
+    v = copy.deepcopy(note)
+    del v["families"]["C"]["execution"]["jit"]
+    schema.append(("a family's execution lacking one of E1's fourteen keys", json.dumps(v), "lacks jit"))
+    v = copy.deepcopy(note)
+    v["families"]["D"]["execution"]["max_steps"] = float(v["families"]["D"]["execution"]["max_steps"])
+    schema.append(("an integer key written as a real", json.dumps(v), "max_steps is not a JSON integer"))
+    v = copy.deepcopy(note)
+    v["families"]["A"]["execution"]["dt"] = 0.5
+    schema.append(("dt left in the execution block", json.dumps(v), "holds dt"))
+    v = copy.deepcopy(note)
+    v["families"]["D"]["execution"]["material_balance_atol_fmol"]["Q"] = 1e-16
+    schema.append(("an atol for an undeclared species", json.dumps(v), "names Q"))
+    text = json.dumps(note)
+    schema.append(("a duplicate key", text.replace('"backend": "invented",', '"backend": "invented", "backend": "x",', 1),
+                   "duplicate key 'backend' at families/A/execution/backend"))
+    for label, text_, want in schema:
+        dd = os.path.join(w.tmp, f"exec_schema_{len(label)}")
+        os.makedirs(dd, exist_ok=True)
+        with open(os.path.join(dd, "EXECUTION-KEYS-2026-11-29.json"), "w") as h_:
+            h_.write(text_)
+        nt = notes.read_execution_keys(dd, fams, species)
+        check(10, f"the EXECUTION-KEYS note: {label} refuses it, named (E1's keys and types)",
+              nt.refused and faults_have(nt.faults, want), nt.faults[:2])
+    nt = notes.read_execution_keys(d, fams, species)
+    check(10, "the EXECUTION-KEYS note: an invented note in E1's form reads with no flag",
+          not nt.refused and not nt.flags, (nt.faults, nt.flags))
+    v = copy.deepcopy(note)
+    v["families"]["C"]["execution"]["max_steps"] -= 1
+    v["families"]["C"]["W"] = 2 ** 40
+    dd = os.path.join(w.tmp, "exec_flags")
+    os.makedirs(dd, exist_ok=True)
+    with open(os.path.join(dd, "EXECUTION-KEYS-2026-11-29.json"), "w") as h_:
+        json.dump(v, h_)
+    nt = notes.read_execution_keys(dd, fams, species)
+    check(10, "the EXECUTION-KEYS note: max_steps short of the retry and max_trace_bytes short of R06's estimate "
+              "are flagged, never refused", not nt.refused and len(nt.flags) == 2
+          and any("max_steps" in x for x in nt.flags) and any("max_trace_bytes" in x for x in nt.flags), nt.flags)
     for label, text in cases:
         dd = os.path.join(w.tmp, f"exec_{label.replace(' ', '_')}")
         os.makedirs(dd, exist_ok=True)

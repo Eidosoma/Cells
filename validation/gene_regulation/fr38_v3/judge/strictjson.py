@@ -100,7 +100,7 @@ def _find_path(text, token):
             i = j + 1
             if stack and stack[-1][0] == "obj" and expect_key:
                 if s in stack[-1][2] and s == token:
-                    return _fmt(stack) + "/" + s
+                    return _fmt(stack[:-1] + [["obj", None, set()]]) + "/" + s
                 stack[-1][2].add(s)
                 stack[-1][1] = s
                 expect_key = False

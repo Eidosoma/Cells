@@ -2,6 +2,7 @@
 
     judge.py c0-references --spec DIR --references DIR [--out FILE]
     judge.py sample --spec DIR --sample DIR [--out FILE]
+    judge.py execution-keys --spec DIR [--out FILE]
     judge.py judge --spec DIR --references DIR --tables DIR [--retry DIR] [--invented] [--out FILE]
 
 `c0-references` parses the three invented files first, against `invented_inputs.json`, then the registered
@@ -12,6 +13,7 @@ retry (CRITERIA.md sections 3 to 6); with `--invented` it judges the rehearsal a
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -132,6 +134,32 @@ def sample_check(spec_dir, sample_dir):
                                      "ignored": folder_out.ignored}
     report["ok"] = not report["faults"]
     return report
+
+
+# ---------------------------------------------------------------------- the execution keys note
+def execution_keys_check(spec_dir):
+    """Amendment 1, item 1: the EXECUTION-KEYS note read with the judge's reader. Its schema, E1's fourteen keys
+    and their types in each family, and the checker's two confirmations, recorded as flags."""
+    import hashlib
+    inputs, _ = load_inputs(os.path.join(spec_dir, "inputs.json"))
+    fams = {f: Family(f, inputs) for f in FAMILIES}
+    note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams.items()},
+                                     {f: set(x.block["species"]) for f, x in fams.items()})
+    out = {"note": os.path.basename(note.path) if note.path else None, "faults": note.faults, "flags": note.flags,
+           "verdict": "refused" if note.refused else "passes", "families": {}}
+    if note.path:
+        with open(note.path, "rb") as h:
+            out["sha256"] = hashlib.sha256(h.read()).hexdigest()
+    if not note.refused:
+        for f, x in fams.items():
+            ex, W = note.families[f]["execution"], note.families[f]["W"]
+            S = math.ceil(x.horizon / 0.25)
+            est = 8 * (W * (S + 1 + x.n_out) + 4 * (S + 1)) + 80 * (S + 1)
+            out["families"][f] = {"keys": len(ex), "W": W, "max_steps": ex["max_steps"], "steps_at_0.25_s": S,
+                                  "max_steps_covers_retry": ex["max_steps"] == S + 8,
+                                  "max_trace_bytes": ex["max_trace_bytes"], "R06_estimate_at_0.25_s": est,
+                                  "max_trace_bytes_covers": ex["max_trace_bytes"] >= est}
+    return out
 
 
 # ---------------------------------------------------------------------- judging
@@ -295,7 +323,8 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
     inputs, raw = load_inputs(inp_path)
     consts_note = notes.read_constants(spec_dir)
     fams0 = {f: Family(f, inputs) for f in FAMILIES}
-    exec_note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams0.items()})
+    exec_note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams0.items()},
+                                          {f: set(x.block["species"]) for f, x in fams0.items()})
     exec_keys = None if exec_note.refused else {f: exec_note.keys_for(f) for f in FAMILIES}
     record = {"inputs": os.path.basename(inp_path), "constants": {"note": consts_note.path,
                                                                  "faults": consts_note.faults},
@@ -380,6 +409,9 @@ def main(argv=None):
     b.add_argument("--spec", required=True)
     b.add_argument("--sample", required=True)
     b.add_argument("--out")
+    x = sub.add_parser("execution-keys")
+    x.add_argument("--spec", required=True)
+    x.add_argument("--out")
     c = sub.add_parser("judge")
     c.add_argument("--spec", required=True)
     c.add_argument("--references", required=True)
@@ -390,6 +422,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.cmd == "c0-references":
         out = c0_references(args.spec, args.references, values=args.values)
+    elif args.cmd == "execution-keys":
+        out = execution_keys_check(args.spec)
     elif args.cmd == "sample":
         out = sample_check(args.spec, args.sample)
     else:
