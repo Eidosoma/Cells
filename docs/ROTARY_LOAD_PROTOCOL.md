@@ -2,8 +2,9 @@
 
 **Status: written 29 November 2026 for the lead's tags, before the build** (D430, D432). Docs and spec only, with no
 `src/` change and no code. Its author does not write references, build, judge, review plants or check. Branch
-`fr61-62-protocol`, from main 836d0ccb. **Changed the same day** after the lead's answers and a reading of the design
-note's §13 and §14 at faa0bb6b (`spec/CHANGES-2026-11-29.md` lists every change).
+`fr61-62-protocol`, from main 836d0ccb. **Changed the same day, twice:** after the lead's answers and a reading of the
+design note's §13 and §14 at faa0bb6b, and then in one dated round after the builder's answers and the spec auditor's
+findings on 609af8ef, under the lead's ten rulings (`spec/CHANGES-2026-11-29.md` lists every change of both).
 
 **What it registers.** This document and `validation/rotary_load/spec/`: `README.md`, `SPEC.md`, `LAWS.md`,
 `READOUTS.md`, `CRITERIA.md`, `TABLE.md` and `inputs.json`. With the code-blind references, the engine constants note,
@@ -23,14 +24,15 @@ order window, **E** equal, **Z** an ensemble's z within agreement.py's bands, **
 
 | Arm | Requests | What runs | What is judged, and its class |
 | --- | --- | --- | --- |
-| 3 | FR-61, FR-62 | Nineteen worlds at a held drive, each at two steps: a turned rotor across a ladder of three drags at load shares 0, ½ and 1; an opposing torque with a thousand rotors; zero drag; stall; past stall; a reversed drive; a drag declared per Hz | Every series (angle, speed, drag heat, external and population work, kinetic heat, both one-way records) against a closed form (Lambert's W at λ = 0 and 1, and at zero drag) or a 50-digit root (λ = ½), class R; structural zeros, E; D |
-| 4 | FR-61, FR-62 | Two worlds of finite pools with a capacitor, each at three halved steps: one relaxes forward, is pushed past stall by a torque so that its flow reverses, and is locked for a second, with a restart at the torque's breakpoint; the other relaxes the other way with the other shares | Every series and the pools and voltage against a 50-digit solution, S in [1.5, 2.5]; the run's own books at rounding (material, angle against the ions moved, the rotor's energy), R; the lock and the restart, E; D |
+| 3 | FR-61, FR-62 | Nineteen worlds at a held drive: a turned rotor across a ladder of three drags at load shares 0, ½ and 1, each at two steps; and, each at one step, an opposing torque with a thousand rotors, zero drag, stall, past stall, a reversed drive and a drag declared per Hz | Every series (angle, speed, drag heat, external and population work, kinetic heat, both one-way records) against a closed form (Lambert's W at λ = 0 and 1, and at zero drag) or a 50-digit root (λ = ½), class R; structural zeros, E; D |
+| 4 | FR-61, FR-62 | Two worlds of finite pools with a capacitor, each at three halved steps: one relaxes forward, is pushed past stall by a torque so that its flow reverses, and is locked for a second, with a restart at the torque's breakpoint; the other relaxes the other way with the other shares | Every series and the pools and voltage, at every output, against a solution correct to 10⁻³⁰ of its scale, S in [1.5, 2.5]; the run's own books at rounding (material, angle against the ions moved, the rotor's energy) and its starts, R; the lock and the restart, E; D |
 | 5 | FR-61, FR-62 | Three worlds, each at two steps, with a torque switching between two levels at 18 times: a free rotor per Hz with a zero level, a free rotor with a reversing torque, and a turned rotor | Every series against the exact sums over the residences, R; zero-torque segments and zeros, E; D |
 | 6 | FR-62 | The register on the exact-event family: forward, stall and reversed worlds of 2,048 lanes, with about 100 events in the smaller direction | Per lane, the holds against the signed steps and the final state, E, and the books against (A − w) times the net steps, R; the one-way and net counts' means and spreads and the ratio against A − w, Z; D |
 
 **Arm 6's size departs from the relay's sizing** of about 40 events each way: it takes about 100 in the smaller
 direction, so that its stall world is less likely to repeat the note's probes (§8), and the ratio's power rises (a load
-error of 0.05 k_BT stands about fifteen standard errors out, against the note's ten).
+error of 0.05 k_BT stands about 16 standard errors out at `G6b` and about 21 at `G6a` and `G6c`, against the note's
+ten).
 
 **Arms 1 and 2 are not registered.** FR-61's free-rotor rows and FR-62's detailed-balance table (λ = 0, ½ and 1, for a
 neutral and a charged ion) are identities and closed forms. D430's general rule sends them to an independent acceptance,
@@ -50,8 +52,8 @@ by an agent who is not the builder, with plants (the lead's relay).
   readout.
 
 **The claim.** A pass says that the engine's overdamped rotor, turned by an ion's rotary step or by an applied torque,
-gives angles, speeds, works, heats and one-way counts that agree with independent closed forms and 50-digit solutions
-within derived bounds at the registered inputs: at a held drive across drags, torques, load shares, counts and units, to
+gives angles, speeds, works, heats and one-way counts that agree with independent closed forms, 50-digit roots and
+high-precision solutions within derived bounds at the registered inputs: at a held drive across drags, torques, load shares, counts and units, to
 rounding; with finite pools and a capacitor under a torque and a lock, at the scheme's order; under a torque that
 switches many times, to rounding. It also says that the exact-event register's counts, books and statistics agree with
 their exact laws.
@@ -62,15 +64,16 @@ integration (D143): only the verdict does.
 
 ## 2. The engine models it runs
 
-- `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3`, solved by
-  `cells.solver.imex_ars222_face_electromigration@1` (arms 3 to 5);
+- `cells.model.resolved_pump_tissue@3`, alone or under `cells.model.resolved_pump_composite@1` with no operator (the
+  strings note records which, run by run), solved by `cells.solver.imex_ars222_face_electromigration@1` (arms 3 to 5);
 - the cycle kind, `cells.kind.transporter@1`, with its rotor axis, and the law `cells.cycle.ion_rotary_step@1`, on the
   interface `cells.cycle_law@1` in the family `cycle` (the turned rotors). A free rotor runs on a population axis of
   length zero (the design note's §13 and §14.1, item 11);
-- `cells.operator.cell_owned_compartments@1`, the one composite operator admitted beside a rotor in version 1 (the
-  note's §14.3), for arm 4's pools where the builder realises them as a cell and a compartment it owns;
-  `cells.kind.passive_routes@1`, which the builder's structure names (the leak of its tier world B, the note's §14.7),
-  declared in a registered run only where it moves nothing that this folder's laws see;
+- **no composite operator.** A registered run uses @3 alone, or the composite with an empty operator list, and the
+  strings note records which (the builder's answer to §12, item 2). `cells.operator.cell_owned_compartments@1`, the one
+  composite operator admitted beside a rotor in version 1 (the note's §14.3), and `cells.kind.passive_routes@1`, the
+  leak of the builder's tier world B (§14.7), belong to tier rows only. Arm 4's two pools are one cell and one finite
+  outside node, whose capacitor component the compartments operator would refuse;
 - `cells.execution.step_doubled_energy@1`, X2, on every honest run of arms 3 to 5 (§7);
 - for the register (arm 6), `cells.model.assembly_lineages@2` with `cells.reaction.stochastic_mass_action@1`.
 
@@ -114,12 +117,18 @@ folder, by a dated change, before the registration tag and never after a run.
   closed forms, the slip at arm 3's stall, the reverse ion at arm 4's pools. They take 11 runs.
 - **`LAWS.md` §11 governs the patches.** The builder reads both the note and the spec folder, and where the note's words
   and §11 differ, §11's law is the one to patch. Several plants are sharpened beyond the note's words, so that the
-  references can size them: P9 is lagged one **step**, where the note says one stage (§12, item 11); P2 reverses the
-  load's sign in the rates and the kinetic heat both; P5 books the drag heat from the mean speed since t = 0; P7 moves the
-  ion rows by J⁺ and leaves the rotor, the records and the books on J; P8 advances the angle per fmol of cycles; and P3's
-  slip mode has a twentieth of the capacity and no load.
-- **P10 to P21 are added,** as record and mapping plants that the judge forms from honest rows, so that every criterion
-  has a plant (`CRITERIA.md` §6.4). They take no run.
+  references can size them: P9 is lagged one **step**, where the note says one stage (ruled to stand: the stage's form has
+  no kind-local form and is ill-defined, the builder's answer to §12, item 11); P2 reverses the load's sign in the rates
+  and the kinetic heat both; P5 books the drag heat from the mean speed since t = 0; P7 moves the ion rows by J⁺ and
+  leaves the rotor, the records and the books on J; P8 advances the angle per fmol of cycles; and P3's slip mode has a
+  twentieth of the capacity and no load.
+- **No stop catches a plant on its message's form alone:** every stop path takes M1 and M2, P2's and P7's included, with
+  their planted residuals (`LAWS.md` §11).
+- **P10 to P21 are added,** as record and mapping plants that the judge forms from honest rows (P14's series are the
+  references'), so that every criterion has a plant. They take no run. **Every other sub-rule** has a judge self-test on a
+  fabricated set, T1 to T17 (`CRITERIA.md` §6.4), where no plant can reach it.
+- **P21 reads the ratio** at all three places: `G6b`'s and `G6c`'s forward means both lie near 100 by design, so a
+  forward count's z would not catch it at `G6b` (the builder's answer to §12, item 10).
 - The author's desk check on neighbouring inputs (§13) found every plant it sized clear of 10 by at least a factor of
   14.
 
@@ -145,15 +154,16 @@ folder, by a dated change, before the registration tag and never after a run.
    constants against `src/`. The lead records each patch's sha256.
 7. **The judge's reader** parses `reference_invented.json`, then runs C0 on the references, reads the constants note,
    parses the format sample (`TABLE.md` §7) and a meaningless sample of the strings note's layout, and passes its
-   self-tests (`CRITERIA.md` §6.3). Tag: **`rotary-load-judge-<date>`**. A registration names a reader that exists
-   (D308).
+   self-tests T1 to T17, each with its stated outcome (`CRITERIA.md` §6.4). Tag: **`rotary-load-judge-<date>`**. A
+   registration names a reader that exists (D308).
 8. **The lead's C0 dry run:** the tagged judge's C0 on the tagged references, printing names and pass or fail only, so
    that a fault has a remedy. At judgement it is repeated.
 9. **The rehearsal** (`CRITERIA.md` §10): the builder runs `inputs_invented.json`'s worlds through the registered
    exporter, as labelled development runs, honest and with the patches, X2 on the honest ones, with the lead's
-   `registered_strings_rehearsal.json`. The judge scores the table end to end against `reference_invented.json`. An
-   honest miss is a defect to fix, or a bound to correct by §10's route, before any registered run. A plant caught by a
-   path its row does not name is renamed there, by a dated change, and never after a run.
+   `registered_strings_rehearsal.json`. The judge scores the table end to end against `reference_invented.json`. Its
+   worlds include a stall, so that filed constants too small for the engine are found there. An honest miss is a defect
+   to fix, or a bound to correct by §10's route, before any registered run. A plant caught by a path its row does not
+   name is renamed there, by a dated change, and never after a run.
 10. **The registration tag `rotary-load-registered-<date>`,** at the head that merges main, the spec, the references, the
     build, the patches and the judge, before any registered run. At that head the lead re-runs the builder's checks, the
     judge's tests and C0, regenerates the format sample and compares it, and makes a trial merge.
@@ -198,7 +208,12 @@ folder, by a dated change, before the registration tag and never after a run.
 - **The plant rule for X2:** plant runs carry no energy check (D417, reading 1), so that each plant is caught by its
   named check; no plant here is aimed at X2. `energy_check` is the one allowed difference between a plant's execution
   and its honest run's, and the judge checks both sides (D417, reading 3).
-- **An honest run that X2 stops or refuses fails,** as any energy check's stop of an honest run does.
+- **An honest run that X2 stops or refuses, by its per-row cap or its whole-run conditions, fails,** as any energy
+  check's stop of an honest run does. **A refusal of a step at admission** by X2's step group is kind `domain`: refused,
+  not failed, and the step smoke exists to prevent it.
+- **Exact-step worlds** (arms 3 and 5): X2 counts no step there, its order condition is then skipped and its held-step
+  cap not reached, but its per-row check still binds, with its floor alone (the builder's answer to §12, item 5). The step
+  smoke must show it at every registered step.
 - **A departing execution:** an honest run without X2, with another cap or with another material tolerance is refused,
   its readouts judged and a fail standing, since it is still the registered world (D414: X2 changes no honest value). A
   plant run that carries an energy check is unscorable.
@@ -220,7 +235,7 @@ folder, by a dated change, before the registration tag and never after a run.
     above 4;
   - **arm 6's** forward and reversed worlds differ from the note's register probes by a factor of 2 in A − w. Its stall
     world differs in its drive (4 against 3 k_BT), which no stall statistic reads, and in its mean counts, which the note
-    does not print. **That one is unverified,** and goes to the lead (§12, item 10).
+    does not print: the builder confirmed from the probes that it fits this rule (§12, item 10).
 - **The builder's own rows are bound too.** Its host rows (the note's §14.4, the row at stall among them) and its tier
   worlds A and B (§14.7) each differ from every registered world by `TABLE.md` §7's rule before they run: world B's leak
   gives it another network than arm 4's, and world A's free rotors are checked against arm 5's.
@@ -231,7 +246,9 @@ folder, by a dated change, before the registration tag and never after a run.
   neighbouring arm 4 worlds.
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds that keep the groups a refusal depends on
   (each registered step against its world's rates, and X2's step group) at every registered step, with X2 on at the
-  registered cap, so that a step that the engine or X2 refuses is found and changed by a dated commit before the tag.
+  registered cap, so that a step that the engine or X2 refuses is found and changed by a dated commit before the tag. In
+  the exact-step worlds of arms 3 and 5 it also shows that the energy ledger's residual stays within X2's floor at every
+  row, and in arm 4 that the material ledger stays within 10⁻¹¹ fmol.
 - **A registered step that the engine refuses in the registered run:** a refusal of kind `domain` leaves the run refused
   and its arm at best inconclusive, and a stop by a check, X2's included, fails it (`CRITERIA.md` §3.7). No run is
   repeated at another step.
@@ -247,6 +264,10 @@ code.
   them in a dated note (`spec/ENGINE-CONSTANTS-<date>.json`, with its derivation) before the judge's tag; the plant
   reviewer confirms them against `src/`, and the checker against the registered snapshot; the strings note names the note
   and its sha256.
+- **c± are derived over a declared domain** of the exponentials' arguments, whose bound the note states with the
+  engine's refusal outside it, since an argument's rounding grows with its size. The filed value is the derivation's,
+  never raised toward a ceiling. A stage inside the domain whose root's residual is above its bound is a stop, and an
+  honest run with it fails; a stage outside the domain is refused.
 - **A note missing or refused** leaves every entry formed at the ceilings, a fail standing, and arms 3 to 5 at best
   inconclusive.
 - **A change** before the registration tag is a new dated note, re-derived and disclosed, with the criteria and the judge
@@ -277,9 +298,12 @@ code.
 - the split of heat between the kinetic step and the drag, or the one-way counts under drag, beyond the model's terms;
 - that the engine's solve meets its own residual bound at a stage that no output shows;
 - any difference below a stated tolerance or τ;
-- what a row's speed is at a schedule's time (not judged there);
 - that a restart was a restart, and that a patch was the reviewed one: the checker's;
-- a wrong coarse run that a retry drops;
+- a coarse run that a retry drops, below `CRITERIA.md` §3.3's bound for it: its claim is dropped, not passed;
+- a load error in the register below the Z statistics' reach: a shift δ in one rate's exponent fails that count's z_mean
+  only above about 6/√(μM), near 0.013 at `G6b`'s means, and z_L only above six of the ratio's standard errors, near
+  0.019 at `G6b` and 0.014 at `G6a` and `G6c` (LAWS.md §8, at the registered means);
+- the exporter's mapping of refusal kinds, beyond what a message's M1 form shows: the checker's;
 - the register's family with finite inventories or with charge;
 - how a hold is realised: only that the drive stayed constant within the bounds.
 
@@ -304,56 +328,63 @@ references, and the checker.
 The note's §14.6 prices the protocol's agents other than the builder at 2.25 to 3.0 agent-days, and the builder's part
 at 0.75 to 1.0. This table is higher, by the same items.
 
-**CPU:** 65 registered runs (arm 3: 45; arm 4: 8; arm 5: 9; arm 6: 3) and at most 5 retry runs. 51 of them are honest
+**CPU:** 55 registered runs (arm 3: 35; arm 4: 8; arm 5: 9; arm 6: 3) and at most 5 retry runs. 41 of them are honest
 runs of arms 3 to 5, which carry X2. By the note's §14.6, each such run costs about three times its step's work and a
 second compiled program, and until `x2-cache-key` lands each run length takes its own compile, of 78 to 100 s on
-MT-1b's world. Each register world is about 1.7 million events over 2,048 lanes. **About 2 to 4 CPU-hours,** one thread
-each. The first version of this line said 1 to 1.5, before X2's cost was read.
+MT-1b's world. Each register world is about 1.7 million events over 2,048 lanes. **About 2 to 3 CPU-hours,** one thread
+each. Earlier versions of this line said 1 to 1.5, before X2's cost was read, and 2 to 4, before arm 3's ten worlds
+outside the ladder went to one step.
 
-## 12. Open questions for the lead
+## 12. Open questions, their answers, and the questions for the builder
 
-**The lead's answers of 29 November.** Item 3: the stated rule's literals stand, with no second phase. Item 4: the note's
-§13 and §14 are read and folded in (`spec/CHANGES-2026-11-29.md`). Item 6: the strings note names P3's test law. Item 7:
-liquid routing's engine, which makes M1 the engine's form, lands on main before this build starts, and `TABLE.md` §5
-cites it so. Item 8: P18, a record plant, stands. **Items 1, 2, 5, 9, 10 and 11 go to the builder,** who reads the code,
-and the lead relays its facts as text. With the spec auditor's findings, they make one dated round of changes to this
-folder. Item 12 is new.
+**Answered on 29 November,** by the lead or by the builder from the code, and folded in (`spec/CHANGES-2026-11-29.md`):
+1. **Holding the moved ion** (arms 3 and 5): yes, for a neutral ion, by declaring both of the law's ion rows held
+   (the builder). `SPEC.md` §1.
+2. **The two operators:** no registered run declares `cell_owned_compartments@1` or `passive_routes@1`; both are tier
+   rows only (the builder). §2.
+3. **Arm 5's switching times:** the stated rule's literals stand, with no second phase (the lead).
+4. **The note's §13 and §14:** read and folded in, at the lead's direction.
+5. **X2 on exact-step worlds:** accepted; its per-row check binds there with its floor alone, and the step smoke shows it
+   (the builder). §7, §8.
+6. **P3's test law:** the strings note names its ID (the lead).
+7. **M1:** the engine's own form, from liquid routing's landing (the lead). `TABLE.md` §5.
+8. **P18 as a record plant** stands (the lead).
+9. **The material tolerance** of 10⁻¹¹ fmol is met (the builder); its reason is `SPEC.md` §2's formula.
+10. **`G6b`** fits the first-run rule (the builder). P21 reads the ratio at every place (the lead's ruling).
+11. **P9's step lag** stands (the lead, on the builder's reading that the stage's form has no kind-local form).
+12. **Arm 3's ten worlds outside the ladder** run at one step, 1/16 s (the lead).
 
-1. **Holding both sides of a moved ion** (arm 3, and arm 5's turned rotor). Can @3 hold a population's moved ion at fixed
-   levels on both sides? If not, arm 3's rounding class needs another construction: a pool large enough to drift the
-   drive by less than rounding is too large for its amounts to resolve one step.
-2. **`cells.operator.cell_owned_compartments@1` and `cells.kind.passive_routes@1`** are in the relay's list with no arm.
-   This folder's physics needs neither. The note's §14.3 and §14.7 answer part of it: the first is the one composite
-   operator admitted beside a rotor, and the second is the leak of the builder's tier world B. Which registered runs
-   declare them, and are they inert there? The strings note will record the answer per run.
-3. **Arm 5's switching times** are a stated rule's literals, not a register run's saved times, as the relay's words have
-   it: a registered input cannot come from a run. If the lead wants the register's own times, arm 5 must wait for arm 6's
-   run and becomes a second phase.
-4. **The design note on main is a later version** (its §13 and §14, merged at faa0bb6b) than the one this author read
-   (6fd4dd85). This folder rests on 6fd4dd85 and the relay. If those sections change anything here (their subject lines
-   name the step bound, the moved run count and X2's ruling), the lead's ruling comes as a dated change.
-5. **X2 on worlds whose every step is exact** (arms 3 and 5): its whole-run order condition sees only rounding there. The
-   step smoke must show that X2 admits such a world. If it refuses one, the lead rules before the tag.
-6. **P3's test law,** with a slip mode at a twentieth of the capacity, is registered by its patch in-process; the strings
-   note must name its ID for P3's run.
-7. **M1's form** for the rotor ledgers and the shared ones is a deliverable of this build wherever liquid routing's
-   landing has not already made it the engine's.
-8. **The register's plants are record plants.** P7's register form (P18) is formed by the judge, not patched into the
-   existing family. If the lead wants an in-process patch of the family, it is a dated change.
-9. **The material tolerance** of 10⁻¹¹ fmol is registered for every world of arms 3 to 5. Whether every hold keeps its
-   stored amounts small enough for it is the builder's to confirm at the smoke.
-10. **The register's stall world against the note's probes.** The note does not print its probes' mean counts, so this
-    author cannot show that `G6b` (A = w = 4, mean counts near 100 each way, 2,048 lanes) differs from them by a factor of
-    2. The lead is asked to confirm it from the probes' folder, which this author may not read. If it does not differ, a
-    dated change moves `G6b`'s horizon before the references' tag.
-11. **P9 is lagged one step, not one stage** as the note words it. A step's lag has a size the references can compute
-    without the engine's stage structure; a stage's lag would leave the plant's distance depending on how many times a
-    step evaluates the rotor. Both are first-order defects of the same kind. The lead rules whether the step's form
-    stands.
-12. **The count of X2 runs.** This registration has 51 honest runs that carry X2, where the plan's figure in the note's
-    §14.6 was 10 to 20. Arm 3's ten worlds outside the ladder could run at one step instead of two (every rate there is
-    constant, so the second step shows only that the step does not matter), which would save ten X2 runs. The lead rules
-    whether the two steps stay.
+**Questions for the builder,** engine facts on which this round's strict readings rest. The lead relays them, and an
+answer that changes a class or a formula comes as a dated change before the references' tag:
+- **B1.** Is the drag heat booked as N_r γ ω² (exactly zero at γ = 0), or formed another way, for example as W_p + W_x?
+  The `Z` worlds' `drag_heat` is class E on the first reading, and becomes R on the second.
+- **B2.** Inside a lock, is every series held bit for bit, the membrane voltage among them (recomputed from unchanged
+  charges, or updated by the implicit stage)? C4.3's lock is class E on the first.
+- **B3.** Is the restart through the registered path (a checkpoint written at 2.0 s and loaded in a second process,
+  with X2 on) bit for bit against the uninterrupted run, X2's run-level sums included?
+- **B4.** The engine's names and units for the shared energy, material and charge ledgers, for the strings note's
+  `roles`; and each residual's form, cumulative from t = 0 and of which terms. R₂ and P7's R₇m, R₇c and R₇e (`LAWS.md`
+  §11) rest on the forms stated there.
+- **B5.** That `rotor_energy` compares W_p + W_x − D, and `rotor_turns` compares θ with Θ (n_f/N_r) times the turning
+  mode's booked net cycles, both cumulative (`LAWS.md` §4). Were `rotor_turns` to compare the angle with the ions moved,
+  P7 would stop there, by a ledger its row does not name.
+- **B6.** X2's configuration keys other than its cap, with their defaults, and its ID as `execution.energy_check.id`
+  gives it.
+- **B7.** Whether the exact-event family takes a material tolerance (arm 6 registers none, and echoes null).
+- **B8.** How a held ion's definition reads back (for the echo's levels and `volumes_pL: null`), and whether a per-Hz
+  drag is converted at parse (the echo converts it back).
+- **B9.** Whether the engine's readout of `omega` at a row is the speed at the row's state, with a schedule's new value
+  in force at its own time; where it is not, the exporter evaluates the engine's speed function there (`TABLE.md` §3).
+- **B10.** The declared domain of the exponentials' arguments for c± (the bound at an admitted stage, and the refusal
+  that enforces it).
+- **B11.** Whether the definition keeps booleans as booleans (`TABLE.md` §4).
+- **B12.** Whether every message of kind `check` names its ledger in M1's form, the dissipation check's and the root's
+  residual's included, so that a stop's message decides it (`CRITERIA.md` §3.6).
+- **B13.** Which residual and tolerance pair the engine exports for each ledger at a run's end, for `checks`, with X2 on
+  (the energy ledger's pair is then X2's form) and with it off; `CRITERIA.md` §3.7 fails a completed honest run whose
+  pair is out of bound.
+- **B14.** How a start voltage is realised: from which charges, and whether the voltage read back at t = 0 lies within
+  10⁻⁶ mV of the declared one, which `CRITERIA.md` §3.2 now judges.
 
 ## 13. Disclosures (29 November 2026)
 
@@ -404,8 +435,24 @@ step's development evidence:
 
 None sets a number here. §14.8 names the plan's probe folder, which this author did not open.
 
+**Read for the dated round of 29 November, as text, whole:** the builder's answers, relayed by the lead
+(`/mnt/workspaces/Cells/fr61-62-protocol-20261129/BUILDER-ANSWERS-RELAY.md`), and the spec auditor's findings on 609af8ef
+with the lead's ten rulings (`AUDITOR-FINDINGS-RELAY.md` there). Not read: the auditor's folder or its `out/`, which
+holds its reference values. The figures seen there:
+- the builder's, from the code and from the registered inputs' expected means: X2 counting a step above 1000 ε M, its
+  per-row floor of 2.5 ε k M, and P21 on the forward count's z at `G6b` near 3, with a margin near 0.5;
+- the auditor's, from its float64 stand-in (an implementation of its own, not the engine), described here by kind only:
+  the stall world's bounds failing at small evaluation constants and passing at larger ones; a root error above the
+  stall's bound passing at a larger filed constant; a planted offset of a coarse run's voltage that a retry drops; and a
+  small shift in a rate's exponent that passes every Z statistic. From the text: counts of arm 4's unjudged rows as
+  written, the honest set's outcomes, and the ratio's standard errors.
+
+None of the auditor's stand-in figures enters the spec or this document, which names them by kind. The figures this
+round states (16 and 21 standard errors, and the Z statistics' reach near 0.013 to 0.019) are this author's own, from
+the registered inputs and LAWS.md §8.
+
 **Not read:** engine source, tests, run output, the builder's plan folder and branch, the design note's sections of
-faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, and `lean/`.
+faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, the auditor's folder, and `lean/`.
 
 **The author's desk check,** on neighbouring inputs only (other concentrations, capacities, capacitances, torques and
 voltages than the registered ones), with this author's own decimal, NumPy and SciPy code and no engine, on 29 November,

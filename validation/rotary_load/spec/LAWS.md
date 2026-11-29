@@ -9,10 +9,14 @@ registration compares the engine with, written so that they can be evaluated fro
 - **Units.** Time s; angle rad; speed rad/s; torque pN·nm; drag pN·nm·s/rad, or pN·nm per Hz (pN·nm·s per
   revolution); energy pJ, with 1 pN·nm = 10⁻⁹ pJ; amount fmol; volume pL; concentration mM (= fmol/pL), c° = 1 mM;
   voltage mV; capacitance pF; temperature K. The register (§8) counts molecules and books energy in k_BT.
-- **Constants,** read as the exact values of their nearest doubles, like every declared number:
-  N_A = 6.02214076 × 10²³ mol⁻¹, k_B = 1.380649 × 10⁻²³ J/K, e = 1.602176634 × 10⁻¹⁹ C, n_f = 602214076 (rotors in
-  a fmol of rotors, N_A × 10⁻¹⁵). Derived: k_BT = k_B T × 10²¹ (pN·nm), RT = N_A k_B T × 10⁻³ (pJ/fmol), F = N_A e
-  (C/mol). In exact arithmetic k_BT × 10⁻⁹ × n_f = RT, so a per-rotor energy and a per-fmol one are the same law.
+- **Constants, read as their literal decimals:** N_A = 6.02214076 × 10²³ mol⁻¹, k_B = 1.380649 × 10⁻²³ J/K and
+  e = 1.602176634 × 10⁻¹⁹ C, the SI defining constants, exact by definition; and n_f = 602214076 (rotors in a fmol of
+  rotors, N_A × 10⁻¹⁵). Every declared number of `inputs.json` is still read as its nearest double's exact value, T
+  among them.
+- **Derived constants, by formula from those:** k_BT = k_B T × 10²¹ (pN·nm); RT = k_BT × 10⁻⁹ × n_f (pJ/fmol), which
+  equals N_A k_B T × 10⁻³ exactly; F = N_A e (C/mol). So a per-rotor energy and a per-fmol one are the same law, and the
+  identities of §4 close exactly in decimal. The engine's doubles of these constants differ from them by a few u
+  relative, inside the counts of §9.
 - **u = 2⁻⁵³,** binary64's unit roundoff.
 - **Sides.** The ion's forward step moves one ion from side P to side N. V_PN = φ_P − φ_N, in mV.
 - **Signs.** A turned rotor's positive sense is its population's forward sense. A free rotor's positive sense is that of
@@ -88,6 +92,10 @@ w₀ = −Θ τ_x/k_BT, the load is w = w₀ + r j and j solves
   - together, FR-62's: −RT J x + W_x = Q_k + D.
 - **The angle and the steps.** With one ion per step and no slip, θ advances by Θ (n_f/N_r) for each fmol of net
   cycles: dθ/dt = Θ (n_f/N_r)(J⁺ − J⁻).
+- **The rotor's two ledgers,** as this registration reads them, each cumulative from t = 0: `rotor_energy`'s residual is
+  W_p + W_x − D (pJ), and `rotor_turns`'s is θ − Θ (n_f/N_r) × the turning mode's booked net cycles (rad), the cycles in
+  fmol. Both are zero in exact arithmetic. The builder confirms that the engine's ledgers compare these (the protocol's
+  §12, builder questions), and §11's planted residuals rest on them.
 
 ## 5. A held drive (arms 3 and 5)
 
@@ -185,14 +193,43 @@ On a segment where the root errs by at most e_j, each readout's rate errs by at 
 
 ### 9.3 The counts of accumulation, and the scales
 
-- **Arms 3 and 5:** K = 32 for an accumulated readout (θ, D, W_x, W_p, Q_k, n⁺, n⁻): the stage combination of a
-  two-stage pair (whose weights sum in magnitude to 1 + √2), the products and unit conversions, and the store; and 8
-  for ω, a root and a product.
-- **Arm 4:** K₄ = 64 + c₊ + c₋, for step-halving's rounding term and for the identities on a run's own rows: two stages
-  each step, a root at each, the capacitor's voltage and the store.
-- **Arm 6:** 16 roundings per event for a lane's books: the event's potentials, their sum and the accumulation.
-- **The scale** s_y(t) of an accumulated readout is the total variation of the reference's y from 0 to t. For a
-  readout that only grows it is |y(t)|.
+Each count is a sum of roundings per step, each relative to the larger of the step's increment and the running sum,
+which are at most the scale s_y.
+- **K = 32, an accumulated readout of arms 3 and 5** (θ, D, W_x, W_p, Q_k, n⁺, n⁻):
+  - each of the step's two stage rates, 7: the root's value read (1), the readout's rate formed by at most four
+    products (4), and its conversion to pJ, fmol or rad (2); 14 for both;
+  - the stage combination, 10: two products by δ and 1 − δ, their sum and the product by h (4), each error scaled by
+    |δ| + |1 − δ| = 1 + √2 < 2.5;
+  - the store into the running sum, 1; the export's read-back and conversion, 2;
+  - a second booking path, 5: an implementation that books a readout as the sum of two booked parts, each with its own
+    combination and store.
+
+  14 + 10 + 1 + 2 + 5 = 32.
+- **K = 8, `omega` at a row:** the root's value read (1); Θ = 2π/c formed (2) and its product (1); the conversion and
+  read-back (2); and a speed formed as Θ (J⁺ − J⁻) n_f/N_r, whose two further products are 2 (its subtraction is inside
+  e_j). 1 + 2 + 1 + 2 + 2 = 8.
+- **K₄ = 64 + c₊ + c₋, arm 4,** for step-halving's rounding term and for the identities on a run's own rows. c₊ and c₋
+  carry the exponentials' terms (§9.4). The 64, per step:
+  - each of two stages, 15: the voltage from the charge and ψ from it (3), the two concentrations from their amounts (2),
+    the readout's rate (7), and the amounts' and charge's increments (3); 30 for both;
+  - the stage combination, 10, as above;
+  - the implicit stage's solve of the capacitor's voltage and its update of the state, 12: three state components, each
+    a product, a sum and a division, and their stores;
+  - the store, 1; the export's read-back and conversion, 2;
+  - a second booking path, 5, as above;
+  - the identities' own forming by the judge from the rows, 4: two subtractions and two products, for the turns and the
+    rotor's energy.
+
+  30 + 10 + 12 + 1 + 2 + 5 + 4 = 64.
+- **16 roundings per event, arm 6's books:** the event's four held potentials, each a logarithm and a sum (8); their
+  signed sum (3); the accumulation into the lane's books (1); the drive's and the load's parts booked apart and summed
+  (2); the conversion to k_BT at export, at most 2 per event. 8 + 3 + 1 + 2 + 2 = 16.
+- **The scale** s_y(t) of an accumulated readout is the total variation of the reference's y from 0 to t. On each
+  torque or lock segment every series of arms 3 to 5 is monotone (arm 3 and 5's rates are constant there, and arm 4's
+  state moves monotonically, §6), so s_y(t) = Σ over segments of |y(min(t, t_(k+1))) − y(t_k)| exactly, and in arms 3
+  and 5 it is Σ_k |ẏ_k| Δt_k.
+- **The scale of a pool's amount,** `n_P` or `n_N`, is the largest |n| of the reference to t, since a stored amount
+  rounds relative to itself; of `V_PN`, its total variation to t; of `omega`, |ω*| at the row.
 
 ### 9.4 The engine constants, and their ceilings
 
@@ -201,6 +238,12 @@ On a segment where the root errs by at most e_j, each readout's rate errs by at 
 - **c₊, c₋:** bounds on the evaluation errors of f's forward and reverse terms from the stage's inputs (the
   exponentials' errors in ulps added to their arguments' rounding), in units of u times the term. Ceilings: c₊ ≤ 1024
   and c₋ ≤ 1024.
+- **Over a declared domain.** An argument's rounding grows with its magnitude, so c± are derived over a declared
+  domain of the exponentials' arguments, |argument| ≤ a_max, which the engine constants note states with its reason:
+  the engine's own refusal of a stage outside it (for example of |X| above 80, where that bounds the arguments). A stage
+  outside the declared domain is refused by name (kind `domain`). A stage inside it whose root's residual is above its
+  bound is a stop (kind `check`, CRITERIA.md §3.7).
+- **The filed value is the derivation's,** never raised above it toward a ceiling.
 - Their values come from the build, by the dated route of CRITERIA.md §11. The references use the ceilings.
 
 ## 10. A step-error model, for sizing plants only
@@ -220,16 +263,17 @@ with CRITERIA.md §3.3's est. The model's τ_expected = 3 est. No honest toleran
 | Plant | The planted law |
 | --- | --- |
 | P1 | W_p is booked as 0. The `rotor_energy` residual at t is −D*(t) (its place has τ_x = 0): R₁(t) = −D*(t) |
-| P2 | X = x − w in the rates and in the kinetic heat: J⁺ = κ (c_P/c°) e^(ζ z ψ) e^(+λ w), J⁻ = κ (c_N/c°) e^(−(1 − ζ) z ψ) e^(−(1 − λ) w), and Q_k = −RT J (x − w); W_p, W_x and D by §4 at the planted rates. At its place γ = 0, so j_p = b⁺ e^(λ w₀) − b⁻ e^(−(1 − λ) w₀) |
+| P2 | X = x − w in the rates and in the kinetic heat: J⁺ = κ (c_P/c°) e^(ζ z ψ) e^(+λ w), J⁻ = κ (c_N/c°) e^(−(1 − ζ) z ψ) e^(−(1 − λ) w), and Q_k = −RT J (x − w); W_p, W_x and D by §4 at the planted rates. At its place γ = 0, so j_p = b⁺ e^(λ w₀) − b⁻ e^(−(1 − λ) w₀). The shared energy ledger's residual (free energy drawn, plus external work, less the heats, cumulative) is R₂(t) = 2 W_x,p(t) |
 | P3 | The law gains a slip mode, J_s = (κ/20)(c_P/c°)(1 − e^x) (zero steps, no load), and the angle advances by Θ (j + j_s), j_s = J_s n_f/N_r. The `rotor_turns` residual is R₃(t) = Θ j_s t |
 | P4 | J⁻ = J⁺ e^x, with no load in the reverse rate. At a held neutral drive the root solves j = (b⁺ − b⁻) e^(−λ (w₀ + r j)); every readout follows §4 at the planted root, with X = x + w |
 | P5 | D is booked as N_r γ θ(t)²/t × 10⁻⁹ at the end of every step (t > 0). The `rotor_energy` residual is R₅(t) = D*(t) − N_r γ θ*(t)²/t × 10⁻⁹ |
 | P6 | A drag declared per Hz is taken as per rad/s: γ_p = the declared value. A free rotor's readouts are the honest ones divided by 2π; a turned rotor's follow the root at r_p = 2π r |
-| P7 | The population's ion rows move by J⁺ in place of J. The planted trajectory: dm/dt = J⁺ (fmol/s) at the state of m, while unlocked; θ, the books and the one-way records follow the root at that state; n_P, n_N and V_PN follow m by §6 |
+| P7 | The population's ion rows move by J⁺ in place of J. The planted trajectory: dm/dt = J⁺ (fmol/s) at the state of m, while unlocked; θ, the books and the one-way records follow the root at that state; n_P, n_N and V_PN follow m by §6. Its residuals, each cumulative: the local material ledger's (the rows' change less the booked transfer) R₇m(t) = ∫ J⁻ dt along the planted trajectory, in fmol; the charge ledger's R₇c(t) = z F R₇m(t) × 10⁻¹⁵ C; the energy ledger's R₇e(t) = ∫ RT x J⁻ dt, in pJ |
 | P8 | The angle advances by Θ J (fmol/s), per fmol of cycles: θ_p = θ* N_r/n_f. The `rotor_turns` residual is R₈(t) = θ*(t)(N_r/n_f − 1) |
 | P9 | The drag torque of step n is γ times the speed at the end of step n − 1, and 0 in the first: j_n = j⁺(w₀ + r j_(n−1)) − j⁻(w₀ + r j_(n−1)), j_0 = 0, with no root. θ_p(t_n) = Θ h Σ over i ≤ n of j_i and ω_p(t_n) = Θ j_n. The `rotor_energy` residual is R₉(t_n) = N_r γ Θ² h Σ over i ≤ n of j_i (j_(i−1) − j_i) × 10⁻⁹ |
 
-**Record and mapping plants** (the judge forms each from the honest run it reads; the references size it):
+**Record and mapping plants** (the judge forms each from the honest run it reads, but P14, whose series the
+references compute; the references size every one):
 
 | Plant | The planted series |
 | --- | --- |
@@ -248,4 +292,10 @@ with CRITERIA.md §3.3's est. The model's τ_expected = 3 est. No honest toleran
 
 - **P7's register form is P18:** an exact count that misses every reverse step.
 - **P2, P4, P6 and P9** are formed by the references at their places' steps and outputs; P9 at every step time of its
-  run. R₁, R₃, R₅, R₈ and R₉ are published at every step time of their runs (SPEC.md §6, `plants_reported`).
+  run. R₁, R₂, R₃, R₅, R₇m, R₇c, R₇e, R₈ and R₉ are published at every step time of their runs (SPEC.md §6,
+  `plants_reported`), each with its scale s_R.
+- **s_R(t),** a planted residual's scale, is the sum over the terms that its ledger sums, as the planted run books them,
+  of each term's total variation from 0 to t: for `rotor_energy`, s_Wp + s_Wx + s_D; for `rotor_turns`, s_θ plus Θ
+  (n_f/N_r) times the booked cycles' total variation; for the material ledger, the rows' and the transfer's; for the
+  charge ledger, z F × 10⁻¹⁵ times the material ledger's; for the energy ledger, the free energy drawn's and each
+  heat's and work's.
