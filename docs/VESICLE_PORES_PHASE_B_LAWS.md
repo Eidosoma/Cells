@@ -1198,3 +1198,41 @@ This is the narrowest band whose two tails each hold at most half the level.
   r_min.
 - Amendment 1's rule covers both cases: arming by the upward crossing, or at the start when
   r_0 ≥ r_min.
+
+## Amendment 3 (29 November 2026)
+
+**Why.** Under amendment 2's conditioned rule, the references accept an honest engine and catch
+every plant. They found two small gaps, which this amendment closes.
+
+**How it reads.** As before: requirements only, no value that a reference computes, the strict side.
+Nothing else in the sheet or its amendments changes. How the records map onto these quantities
+(A2-G2) is the acceptance's to fix, not the sheet's.
+
+**A2-G1: event rows are judged as events.**
+- **The problem.** At an engine's event row, r and the other fast quantities cannot be judged by
+  §A2.1's row band alone. The event rows are an opening, a refined peak, a reseal, or an episode's
+  other end (a rupture, a σ_max lysis or a domain stop). A pore that closes fast moves r by many
+  bands within the event's own time error, and even within the binary64 placement of the event.
+- **The event's time** is judged in time since the episode's opening, within δt*, with |t| as in
+  §A2.2. At the opening row itself that time is 0 on both sides, by the conditioning.
+- **The quantities an event row judges:**
+  - V and α;
+  - σ;
+  - r, where a pore is open;
+  - H and the counter;
+  - every count;
+  - ∫J_w and ∫Q;
+  - the leaked counts by channel;
+  - the heat by channel.
+
+  Each gets §A2.1's row band plus |dy/dt|·(δt* + e_t), where dy/dt is the reference's derivative at
+  its own event time.
+- **The event's own booking** (q_open and q_settle at an opening, q_reseal at a reseal, the release
+  at a rupture or a lysis) is booked by each side at its own event. It gets the heat band of §A2.2,
+  plus the change of its value along the reference's trajectory over δt* + e_t.
+- **Rows that are not event rows** keep §A2.1's band unchanged.
+
+**A2-G3: H while the pore is open.** H is frozen at the opening's threshold E_k from the opening to
+the episode's end (§5.3).
+- The next threshold, E_k+1, is drawn only at the reseal, and H restarts from 0 then.
+- While the pore is open, H's band scale is max(1, E_k).
