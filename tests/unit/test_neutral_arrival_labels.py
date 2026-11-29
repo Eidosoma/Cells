@@ -114,6 +114,7 @@ def same_physics(labelled, plain):
         "label_removed_fmol",  # Erratum E's records: zero-size without a replacing event.
         "label_pool_removed_fmol",
         "label_outside_removed_fmol",  # FR-44's: zero-size without an exchanging event.
+        "label_collected_fmol",  # FR-57's: zero-size without a collector of routed liquid.
     }
 
 
@@ -454,6 +455,32 @@ def test_an_exchange_dilutes_each_label_exactly(row, plant):
     if not (f or buffer):  # Nothing exchanged: the start's bits.
         holds &= bits(new) == bits(shares)
     assert holds == (plant is None)
+
+
+def test_routed_liquid_keeps_each_portions_shares_exactly():
+    """FR-57's exact map (label_shares.routed_exchange; docs/
+    LIQUID_ROUTING_DESIGN.md §3.5), in NumPy: node 0 (60 fmol at 2/3 and 1/3) sends 10 to node 1
+    and loses 5 to a collector; node 1 (30 fmol, base only) keeps its own, takes node 0's 10 at
+    node 0's shares and 4 from an inlet at the base. Each label's material is kept s_k + carried
+    s_source,k + supplied [k = 0], within 4 ulps of the new amount; a node nothing reaches keeps its
+    bits."""
+    shares = np.array([[[2 / 3, 1.0, 0.5], [1 / 3, 0.0, 0.5]]])
+    n0 = np.array([[60.0, 30.0, 8.0]])
+    present = np.ones((1, 2), dtype=bool)
+    transfers = ((np.array([[10.0]]), np.array([0]), np.array([1])),)
+    lost = np.array([[5.0, 0.0, 0.0]])
+    supplied = np.array([[0.0, 4.0, 0.0]])
+    new = ls.routed_exchange(shares, n0, 0.0 * n0, supplied, present, transfers, lost, xp=np)
+    after = (45.0, 44.0)  # The engine's new amounts: 60 - 10 - 5, and 30 + 10 + 4.
+    exact = (
+        (45 * Fraction(2, 3), 45 * Fraction(1, 3)),
+        (30 + 10 * Fraction(2, 3) + 4, 10 * Fraction(1, 3)),
+    )
+    for node, (amount, want) in enumerate(zip(after, exact, strict=True)):
+        material = [Fraction(amount) * Fraction(float(x)) for x in new[0, :, node]]
+        bound = 4 * Fraction(float(np.spacing(amount)))
+        assert all(abs(m - e) <= bound for m, e in zip(material, want, strict=True)), node
+    assert bits(new[:, :, 2]) == bits(shares[:, :, 2])  # Nothing reached node 2.
 
 
 def replaced_and_washed(wash_first):
@@ -1060,7 +1087,8 @@ def _part(law, **over):
     base = dict(
         LAW_ID=law, LABEL_OWNER=False, LABEL_POOLS=False, EVENT=False, SPLIT=False,
         RETIRES=False, CLOSES=False, EVENT_REPLACES={}, STATE_RESETS=(), ENTITY_WRITES=(),
-        VIEW_FIELDS=(), LABEL_EVENT=None, event=lambda state, control, p, *, xp: None,
+        VIEW_FIELDS=(), LABEL_EVENT=None, LABEL_HALF_STEP=None,
+        event=lambda state, control, p, *, xp: None,
     )  # fmt: skip
     return SimpleNamespace(**(base | over))
 

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import parse_spec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.models import surface_pump, surface_pump_v2
 from cells.numerics import surface_imex as imex
@@ -62,7 +62,7 @@ def host_first_failure(model, spec, history):
                 type(history)(*(v[: j + 1] for v in history)), spec, steps=np.arange(j + 1)
             )
         except NumericalError as error:
-            return j, str(error)
+            return j, message_head(str(error))  # Its head: M1's clauses follow (FR-54).
     return None, None
 
 

@@ -17,7 +17,7 @@ import pytest
 from cells.definitions.specs import parse_spec
 from cells.ensemble import ionic as ensemble
 from cells.execution.batch import BatchSpec, WorldSpec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.execution.vector_windows import run_vector_windowed
 from cells.execution.windows import WindowPolicy, run_windowed
@@ -113,7 +113,7 @@ def test_water_faults_fail_the_same_checks_on_host_and_device(trajectory, slow_t
     bad = model.STATE_TYPE(*(np.asarray(v) for v in change(history, row)))
     with pytest.raises(NumericalError) as error:
         model.check_values(bad, spec, steps=np.arange(len(result.times)))
-    assert str(error.value) == message
+    assert message_head(str(error.value)) == message  # M1's clauses follow (FR-54).
     failed, _ = device(bad, spec, row)
     assert failed == checks
     if fault == "water_transfer":
