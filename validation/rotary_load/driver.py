@@ -10,9 +10,10 @@ job's `energy_check` is, and the job's `submitted` edits, where it has any, made
 (`declaration`: the format sample's refusals, TABLE §7). It is parsed and bound, then stepped in windows of one step
 with full recording and host row checks (`iter_windows(spec, WindowPolicy(1, "full"))`), so that a refused or stopped
 run keeps every row before the one that failed, and that row's time is exact.
-- **The echo** (TABLE §4): read back from the parsed definition, projected onto the block's keys. A run refused
-  before any step echoes its world's block as registered, with its step_s (`worlds.expected_echo`), whatever it
-  submitted: the declaration submitted is its `definition`.
+- **The echo** (TABLE §4): read back from the parsed definition, projected onto the block's keys; a plant whose
+  patch declares a change there (P3's slip) gives it by its module's `echoed`. A run refused before any step echoes
+  its world's block as registered, with its step_s (`worlds.expected_echo`), whatever it submitted: the declaration
+  submitted is its `definition`.
 - **Rows:** t = 0 and every registered output the step divides (`worlds.output_times`).
 - **Series** (READOUTS.md §1), each from the engine's own field of the row's saved state, or its readout at the row:
   `theta` rotor_angle_rad, `drag_heat` rotor_dissipated_energy_pJ, `external_work` rotor_external_work_pJ,
@@ -26,8 +27,9 @@ run keeps every row before the one that failed, and that row's time is exact.
 - **A restart** (variant "restart at <t> s"): the first leg runs to t and writes its checkpoint, X2's record with it
   (cells.records.io.write_snapshot); a second process (`resume`) loads it (load_snapshot) and runs to the end. The
   entry is the second leg's: its rows from t on, t's row first (reading 2's P16), and `restart`.
-- **A plant:** its patch, validation/rotary_load/plants/<id>.py, is applied in the run's own process (each leg's)
-  before the world is built, and named in `host_patch` with its sha256.
+- **A plant:** its patch, validation/rotary_load/plants/<id>.py, whose ID and CHANGE are the job's plant and
+  variant, is applied in the run's own process (each leg's) before the world is built, and named in `host_patch`
+  with its sha256.
 
 **A run of arm 6,** the register: `worlds.register_definition` for each of the block's lanes, each parsed, and run
 as lanes of one program (cells.models.assembly_lineages_v2.runner.run_lanes). `t` is [end_s], `series` is {}, and
@@ -269,6 +271,8 @@ def _plant(job):
     if plant is None:
         return None
     module = importlib.import_module(f"validation.rotary_load.plants.{plant.lower()}")
+    if (module.ID, module.CHANGE) != (plant, job.get("variant")):
+        raise RuntimeError(f"the patch {module.__name__} is {module.ID!r}, {module.CHANGE!r}, not the job's plant and variant")
     module.apply()
     return module
 
@@ -443,6 +447,8 @@ def run(job, out, *, leg=None):
         return _refused(record, kind, str(error), details, started, out)
     entry["definition"] = spec.to_dict()
     entry["inputs"] = worlds.echo(entry["definition"], job["block"])
+    if plant is not None and hasattr(plant, "echoed"):  # The plant's declared change of the echo alone (TABLE §4).
+        entry["inputs"] = plant.echoed(entry["inputs"], entry["definition"])
     entry["ids"] = ids_of(spec)
     entry["execution"] = execution_of(spec)
     reader = Reader(spec, model, p, job["block"])

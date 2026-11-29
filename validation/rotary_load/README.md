@@ -13,7 +13,7 @@ constants' note and the engine probes. Nothing here holds physics the engine lac
 | `sample.py`, `format_sample/` | The format sample (TABLE §7) |
 | `smoke.py` | Invented worlds at every registered step, X2 on (the protocol's §8) |
 | `constants.py` | The engine constants' note, formed from the code and checked against it (CRITERIA §11) |
-| `plants/` | The plants' patches, each applied in the run's own process |
+| `plants/` | The engine plants' patches, P1 to P9, each applied in the run's own process (`plants/__init__.py` lists what each replaces) |
 | `d327_probe.py`, `d148_round.py` | The build's probes (the design note's §15) |
 
 ## How each engine quantity maps to each name (TABLE §3)
