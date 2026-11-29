@@ -131,8 +131,8 @@ With ν = `forward` − `reverse` in each lane, M = `lanes`, A = `drive_kBT`, w 
 
 ### 3.7 D: a stopped honest run
 
-- **A stop** is a run whose `refusal.kind` is `check`: the engine's own energy, material, charge or rotor check, or X2,
-  failed a completed row or the whole run (TABLE.md §4).
+- **A stop** is a run whose `refusal.kind` is `check`: the engine's own energy, material, charge or rotor check, its
+  dissipation check, or X2, failed a completed row or the whole run (TABLE.md §5).
 - **An honest run** (every role but `plant`: judged, support, retry) **that stops fails.** The check's residual above its
   tolerance is the evidence the comparison would have formed, and every entry formed from its rows before the stop is
   judged. A stopped support run fails the judged run that owns its entries (§8).
@@ -156,7 +156,7 @@ readout.
 | A run in `missing`, or in neither list | **Refused** |
 | A run name that neither `inputs.json` nor §7 registers | Ignored and recorded |
 | A table whose sha256 is missing from or departs from its folder's `SHA256SUMS`, or that holds a duplicate key | Every run in it is **refused**, and every entry that can be formed is judged, a fail standing; an entry that a repeated key reaches is formed from every occurrence |
-| A table whose sha256 is a line of a format-sample note (TABLE.md §5) | Every run in it is refused, and **nothing of it is judged**: its numbers are no run's |
+| A table whose sha256 is a line of a format-sample note (TABLE.md §7) | Every run in it is refused, and **nothing of it is judged**: its numbers are no run's |
 | The strings note with a duplicate key or departing from its layout | Every run it binds is refused; their readouts are judged, a fail standing |
 | The engine constants note missing, with a duplicate key, outside a ceiling, or departing from its layout | §11: every entry is formed at the ceilings, a fail stands, and arms 3, 4 and 5 are at best inconclusive |
 

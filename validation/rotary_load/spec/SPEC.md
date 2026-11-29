@@ -214,3 +214,9 @@ Every one is computed in decimal, and its residual and bound are recorded in `ch
     largest fraction recorded. A fraction above 1 stops the work and goes to the lead. It is never used to set a bound.
 11. **Power.** Every plant's margin is at least 10 at every place (CRITERIA.md §6.2), and P14's planted order is at most
     1.25.
+12. **No heat's rate falls by half within a step** (arm 4). At every registered step h of `W4a` and `W4b` (and the
+    retry's), and at every step start t_n, each of the drag heat's and the kinetic heat's rates at t_n + γ_a h, along the
+    reference trajectory, is at least half its rate at t_n wherever that is not zero, with γ_a = 1 − 1/√2. Why: the
+    explicit pair of LAWS.md §10 weights a step's two rates by δ ≈ −0.707 and 1 − δ, so a non-negative rate that falls
+    below −δ/(1 − δ) ≈ 0.41 of its start value within a step books a negative increment of heat. Record the smallest ratio
+    found. A ratio below one half stops the work and goes to the lead, and a dated change moves the step or the world.

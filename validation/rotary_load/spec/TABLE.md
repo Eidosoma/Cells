@@ -68,6 +68,10 @@ Every entry holds all of these keys, whatever its arm, role or status.
   allowed and recorded.
 - **`t` holds t = 0 and every registered output** that the run's step divides (CRITERIA.md §1); extra rows are allowed
   and recorded. A refused run keeps the rows it has, and holds no row at or after the row that failed.
+- **`omega` at a row** is the speed solved at that row's saved state, with the torque and lock in force there
+  (READOUTS.md §1). A step may take its rates at its start and at an inner stage, so a stage's speed is not a row's.
+  Where the engine's own readout is a stage's speed, the exporter evaluates the engine's own speed function at the row's
+  saved state, and its README says how.
 - **The restart run** (`W4a h=0.015625 restart`): `restart.time_s` is its variant's time, and `restart.step_index` that
   time over its step; its `t` starts there. `restart` is null in every other run.
 - **Arm 6's entries:** `t` is `[end_s]`, `series` is `{}`, `step_s` and `steps` are null, and `lanes` holds every array
@@ -86,6 +90,9 @@ Every entry holds all of these keys, whatever its arm, role or status.
   `start_mM`, `volumes_pL` and the `register` block as declared. A key that the block lacks, or one that it holds and the
   echo lacks, is a departing echo (CRITERIA.md §4). The schedules are echoed as the engine holds them, each as
   `[time_s, value]`.
+- **Two projections.** A world whose torque schedule holds only 0.0 may be declared with no torque schedule and no
+  torque's supplier (the engine refuses a torque schedule with no supplier); its echo is then `[[0.0, 0.0]]`. A free
+  rotor's empty population is echoed as `"population": null`, whatever form the engine gives it.
 - **Numbers** compare to 10⁻¹² relative, exact zeros exactly, and `start_voltage_mV` to 10⁻⁶ mV absolute: a start voltage
   is realised from the pools' charges, whose sum cancels by a large factor, and 10⁻⁶ mV is far below every tolerance on
   `V_PN`. A JSON 4 equals 4.0.
@@ -105,7 +112,7 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
 | --- | --- |
 | `domain` | The engine refused, by name, a value outside a declared domain, at parse or at run time: a step its admission refuses, a load share or drag outside its range, a stage whose root's residual is above its bound |
 | `definition` | A declaration the engine could not read or does not support, at parse |
-| `check` | The engine's own energy, material, charge or rotor ledger, or X2, failed a completed row or the whole run |
+| `check` | The engine's own energy, material, charge or rotor ledger, its dissipation check, or X2, failed a completed row or the whole run |
 | `harness` | Anything the engine did not raise, or did not name: the exporter, the driver, memory, a crash, an unnamed numerical error |
 
 - **Naming at run time.** A run-time error is named by the engine's own refusal conditions, run on the refused step's
@@ -116,7 +123,8 @@ The exporter sets `refusal.kind` from what the engine raised. Its README lists t
 - **A check's message** (kind `check`) holds, for the ledger that failed, the form
   `<ledger> ledger: residual <num> <unit>, tolerance <num> <unit>` (CRITERIA.md §3.6, M1), with the ledger's name and
   unit as the strings note gives them: `rotor_energy` in pJ, `rotor_turns` in rad, and the shared ledgers in theirs.
-  Where the engine's messages for these ledgers do not yet hold this form, it is a deliverable of the build.
+  This is the engine's own form, which liquid routing's build makes it before this build starts (the lead's ruling of
+  29 November); the rotor's two ledgers write it too.
 - **`time_s`** is the time of the row that failed for kind `check` (a number), and null otherwise.
 - **A refusal at parse** has no rows: `t` is [], `series` and `lanes` are {}, and `time_s` is null.
 - **Every refused, restarted, retry, plant and support run** uses the one shape of §3. There are no special tables, and no

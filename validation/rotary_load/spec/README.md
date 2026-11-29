@@ -1,6 +1,8 @@
 # FR-61 and FR-62, a rotor in a viscous load and an ion step that turns it: the references' spec folder
 
-**Read any dated change in this folder with it: a later dated change governs over an earlier text** (Files, below).
+**How this folder changes.** Before the criteria tag it is edited in place, and each round's changes are listed in a
+dated `CHANGES-<yyyy-mm-dd>.md`. From the criteria tag on, a change is a dated amendment, which governs over the earlier
+text (Files, below).
 
 This folder is for the code-blind references agent of the registered comparison `rotary-load-v1`. That agent writes the
 references **from this folder alone**. The registration is `docs/ROTARY_LOAD_PROTOCOL.md`, which the references agent
@@ -44,6 +46,7 @@ torque (5) and the register (6). Arms 1 and 2 are not here.
 | `READOUTS.md` | Every compared series: its name, unit, definition, scale and class |
 | `CRITERIA.md` | Classes, tolerances, faults and refusals, plants and their power, the retry, verdicts, the rehearsal, the engine constants' dated route, X2 |
 | `TABLE.md` | The engine table's contract, for the builder's exporter and the judge's reader |
+| `CHANGES-2026-11-29.md` | The changes of 29 November since the first draft, 609af8ef: the lead's answers, and the design note's §13 and §14 folded in |
 | `ENGINE-CONSTANTS-<date>.json`, `.md` | The engine constants of the root's solve and their derivation, filed after the build and before the judge's tag (CRITERIA.md §11). Not present at the criteria tag |
 | `FORMAT-SAMPLE-SHA256SUMS-<date>`, `FORMAT-SAMPLE-REGENERATED-SHA256SUMS-<date>` | The lead's notes of the format sample's sha256s, before the judge's tag and at the registration tag (TABLE.md §7) |
 

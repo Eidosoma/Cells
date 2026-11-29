@@ -2,7 +2,8 @@
 
 **Status: written 29 November 2026 for the lead's tags, before the build** (D430, D432). Docs and spec only, with no
 `src/` change and no code. Its author does not write references, build, judge, review plants or check. Branch
-`fr61-62-protocol`, from main 836d0ccb.
+`fr61-62-protocol`, from main 836d0ccb. **Changed the same day** after the lead's answers and a reading of the design
+note's §13 and §14 at faa0bb6b (`spec/CHANGES-2026-11-29.md` lists every change).
 
 **What it registers.** This document and `validation/rotary_load/spec/`: `README.md`, `SPEC.md`, `LAWS.md`,
 `READOUTS.md`, `CRITERIA.md`, `TABLE.md` and `inputs.json`. With the code-blind references, the engine constants note,
@@ -63,9 +64,13 @@ integration (D143): only the verdict does.
 
 - `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3`, solved by
   `cells.solver.imex_ars222_face_electromigration@1` (arms 3 to 5);
-- the cycle kind, `cells.kind.transporter@1`, with its rotor axis, and the law `cells.cycle.ion_rotary_step@1` (the
-  turned rotors; a free rotor uses the axis alone);
-- `cells.operator.cell_owned_compartments@1` and `cells.kind.passive_routes@1`, as the builder's structure has them;
+- the cycle kind, `cells.kind.transporter@1`, with its rotor axis, and the law `cells.cycle.ion_rotary_step@1`, on the
+  interface `cells.cycle_law@1` in the family `cycle` (the turned rotors). A free rotor runs on a population axis of
+  length zero (the design note's §13 and §14.1, item 11);
+- `cells.operator.cell_owned_compartments@1`, the one composite operator admitted beside a rotor in version 1 (the
+  note's §14.3), for arm 4's pools where the builder realises them as a cell and a compartment it owns;
+  `cells.kind.passive_routes@1`, which the builder's structure names (the leak of its tier world B, the note's §14.7),
+  declared in a registered run only where it moves nothing that this folder's laws see;
 - `cells.execution.step_doubled_energy@1`, X2, on every honest run of arms 3 to 5 (§7);
 - for the register (arm 6), `cells.model.assembly_lineages@2` with `cells.reaction.stochastic_mass_action@1`.
 
@@ -180,8 +185,9 @@ folder, by a dated change, before the registration tag and never after a run.
   registration. Its diagnosis is non-blind and labelled, by someone other than the author, the judge and the checker,
   and any new run is a new registration.
 - **A pass lifts nothing that version 1 refuses:** labels on a row that a turning population moves, general binding
-  closures, the trapezoid heat booking beside a rotor, the other composite operators, a torque that depends on the angle,
-  and rotors beside an operator that opens, closes or retires slots.
+  closures, the trapezoid heat booking beside a rotor, every composite operator but `cell_owned_compartments@1`
+  (`cells.operator.liquid_routing@1` among them, the note's §14.4), a torque that depends on the angle, and rotors beside
+  an operator that opens, closes or retires slots.
 
 ## 7. X2 (D412, D417)
 
@@ -215,6 +221,14 @@ folder, by a dated change, before the registration tag and never after a run.
   - **arm 6's** forward and reversed worlds differ from the note's register probes by a factor of 2 in A − w. Its stall
     world differs in its drive (4 against 3 k_BT), which no stall statistic reads, and in its mean counts, which the note
     does not print. **That one is unverified,** and goes to the lead (§12, item 10).
+- **The builder's own rows are bound too.** Its host rows (the note's §14.4, the row at stall among them) and its tier
+  worlds A and B (§14.7) each differ from every registered world by `TABLE.md` §7's rule before they run: world B's leak
+  gives it another network than arm 4's, and world A's free rotors are checked against arm 5's.
+- **A step's heat must not fall by half.** The engine combines a kind's rates by the explicit pair's weights, δ ≈ −0.707
+  and 1 − δ, and its dissipation check refuses a step whose heat increment is negative (the note's §14.1, item 9); an
+  honest run so stopped would fail. `SPEC.md` §8, check 12, has the references confirm that no heat's rate falls below
+  half its start value within any registered step. The author's desk check found the smallest ratio 0.986 on
+  neighbouring arm 4 worlds.
 - **The step smoke.** Before the judge's tag, the builder runs invented worlds that keep the groups a refusal depends on
   (each registered step against its world's rates, and X2's step group) at every registered step, with X2 on at the
   registered cap, so that a step that the engine or X2 refuses is found and changed by a dated commit before the tag.
@@ -246,7 +260,8 @@ code.
   FR-62's finite reservoir is judged in the mean flux (arm 4).
 - **The force-table readout:** Q6 (a), logged as waiting for the first rate law that reads a measured table.
 - **Version 1's refusals,** each refused by name in tier rows: labels on a row a turning population moves, general
-  binding closures, the trapezoid heat booking beside a rotor, the other composite operators, a torque that depends on
+  binding closures, the trapezoid heat booking beside a rotor, every composite operator but `cell_owned_compartments@1`
+  (by the composite's allow-list, the note's §14.3), a torque schedule with no supplier, a torque that depends on
   the angle, rotors beside an operator that opens, closes or retires slots, and the declaration's own refusals (a drag
   that is negative, not finite, or zero on a free rotor; a missing convention; a rotor with no supplier of torque; two
   populations on one rotor; a load share outside [0, 1]; |X| above 80).
@@ -286,18 +301,31 @@ The design note's line for the protocol, the references, the judge and the regis
 (its §10). The difference is the spec audit, the plant review, the rehearsal, the constants' route, arm 4's two-method
 references, and the checker.
 
-**CPU:** 65 registered runs (arm 3: 45; arm 4: 8; arm 5: 9; arm 6: 3) and at most 5 retry runs. Each @3 run takes seconds
-after a compile of 30 to 45 s; each register world is about 1.7 million events over 2,048 lanes. About 1 to 1.5
-CPU-hours, one thread each.
+The note's §14.6 prices the protocol's agents other than the builder at 2.25 to 3.0 agent-days, and the builder's part
+at 0.75 to 1.0. This table is higher, by the same items.
+
+**CPU:** 65 registered runs (arm 3: 45; arm 4: 8; arm 5: 9; arm 6: 3) and at most 5 retry runs. 51 of them are honest
+runs of arms 3 to 5, which carry X2. By the note's §14.6, each such run costs about three times its step's work and a
+second compiled program, and until `x2-cache-key` lands each run length takes its own compile, of 78 to 100 s on
+MT-1b's world. Each register world is about 1.7 million events over 2,048 lanes. **About 2 to 4 CPU-hours,** one thread
+each. The first version of this line said 1 to 1.5, before X2's cost was read.
 
 ## 12. Open questions for the lead
+
+**The lead's answers of 29 November.** Item 3: the stated rule's literals stand, with no second phase. Item 4: the note's
+§13 and §14 are read and folded in (`spec/CHANGES-2026-11-29.md`). Item 6: the strings note names P3's test law. Item 7:
+liquid routing's engine, which makes M1 the engine's form, lands on main before this build starts, and `TABLE.md` §5
+cites it so. Item 8: P18, a record plant, stands. **Items 1, 2, 5, 9, 10 and 11 go to the builder,** who reads the code,
+and the lead relays its facts as text. With the spec auditor's findings, they make one dated round of changes to this
+folder. Item 12 is new.
 
 1. **Holding both sides of a moved ion** (arm 3, and arm 5's turned rotor). Can @3 hold a population's moved ion at fixed
    levels on both sides? If not, arm 3's rounding class needs another construction: a pool large enough to drift the
    drive by less than rounding is too large for its amounts to resolve one step.
 2. **`cells.operator.cell_owned_compartments@1` and `cells.kind.passive_routes@1`** are in the relay's list with no arm.
-   This folder's physics needs neither. Which registered runs declare them, and are they inert there? The strings note
-   will record the answer per run.
+   This folder's physics needs neither. The note's §14.3 and §14.7 answer part of it: the first is the one composite
+   operator admitted beside a rotor, and the second is the leak of the builder's tier world B. Which registered runs
+   declare them, and are they inert there? The strings note will record the answer per run.
 3. **Arm 5's switching times** are a stated rule's literals, not a register run's saved times, as the relay's words have
    it: a registered input cannot come from a run. If the lead wants the register's own times, arm 5 must wait for arm 6's
    run and becomes a second phase.
@@ -322,6 +350,10 @@ CPU-hours, one thread each.
     without the engine's stage structure; a stage's lag would leave the plant's distance depending on how many times a
     step evaluates the rotor. Both are first-order defects of the same kind. The lead rules whether the step's form
     stands.
+12. **The count of X2 runs.** This registration has 51 honest runs that carry X2, where the plan's figure in the note's
+    §14.6 was 10 to 20. Arm 3's ten worlds outside the ladder could run at one step instead of two (every rate there is
+    constant, so the second step shows only that the step does not matter), which would save ten X2 runs. The lead rules
+    whether the two steps stay.
 
 ## 13. Disclosures (29 November 2026)
 
@@ -344,7 +376,8 @@ to 7, and the reading note of 28 November).
 - `validation/assembly_lineages_v2/agreement.py` at main, whole, whose spread rule `CRITERIA.md` §3.5 states.
 - `/mnt/workspaces/Cells/lead-tools/privacy-scan.sh`.
 - The subject lines of main's commits from 618efdb4 to 836d0ccb, among them those of the design note's later version
-  (aa816fe2, 69685eec), whose text this author did not open, and git's worktree and branch listings.
+  (aa816fe2, 69685eec), whose §13 and §14 this author read later at the lead's direction (below), and git's worktree
+  and branch listings.
 
 **The design note's probe numbers, seen** (its author's development evidence of 25 November): the ladder's speeds 188.0,
 181.1 and 3.92 rad/s and drag shares 0.5%, 46% and 99.7% (A = 6 k_BT, ten steps per turn, b = 300/s, drags 0.001, 0.1
@@ -356,8 +389,23 @@ plants' sizes (24 against 1.4e-11; 148, 403 and 1097; 0.048 steps/s and 7.5%; 20
 fmol; and the tier file's 45, 28.9 and 25.5 s. **None sets a number here:** the registered worlds differ from those
 examples (§8), and every tolerance is a formula.
 
-**Not read:** engine source, tests, run output, the builder's plan folder and branch, the design note's later text on
-main, any reference, the judge's or the builders' code, and `lean/`.
+**Read after the first draft, at the lead's direction (29 November):** the design note's §13 and §14 at faa0bb6b, whole,
+and its section headings; nothing else of that version. The file was saved whole by `git show` to the author's scratch
+folder, and only those sections were opened. The figures seen there, the builder's plan
+step's development evidence:
+- the register at 64 lanes on main 618efdb4: its net counts' z of −1.626, −0.936 and 0.244 at w = 2, 3 and 4, its
+  one-way ratios 2.528, 0.974 and 0.371, its supplies equal to the net steps, and its heat within 7.1e-15 k_BT;
+- the cycle laws' count (19, 17 on the kind) and the kinds' (six);
+- the tableau's δ ≈ −0.707 and the ratio 0.41;
+- X2's cost (three times a step's work, a second program, a compile of 78 to 100 s) and its probe of 55 to 60 s;
+- the price (8.6 to 11.9 agent-days, the builder's 6.35 to 8.9, the other agents' 2.25 to 3.0, the builder's part of the
+  protocol 0.75 to 1.0) and X2's 0.5 to 1.5 CPU-hours for 10 to 20 honest runs;
+- the tests' seconds (53.8, 12 to 15, 55 to 70, 25.5, 82.5 and 83.9, and 85 to 95).
+
+None sets a number here. §14.8 names the plan's probe folder, which this author did not open.
+
+**Not read:** engine source, tests, run output, the builder's plan folder and branch, the design note's sections of
+faa0bb6b other than §13 and §14, any reference, the judge's or the builders' code, and `lean/`.
 
 **The author's desk check,** on neighbouring inputs only (other concentrations, capacities, capacitances, torques and
 voltages than the registered ones), with this author's own decimal, NumPy and SciPy code and no engine, on 29 November,
@@ -375,6 +423,8 @@ in `/mnt/workspaces/Cells/fr61-62-protocol-20261129/author-scripts/` (its script
   their middle rung at the drag group's earlier 2.6), used at most 0.20 of
   any R bound with c± = 4 and at most 0.009 at the ceilings; P4's planted series, through the same bounds, exceeded them
   by 10¹⁰ or more.
+- **Check 12, after §14 was read:** on neighbouring arm 4 worlds at all four of arm 4's steps, the smallest ratio of a
+  heat's rate at t_n + γ_a h to its rate at t_n was 0.986 (`check12_heat_ratio.py`).
 - **What it changed:** arm 3's steps per turn, from 8 to 3, and then, at the advisor's check that steps per turn only
   rescale the outputs, its two lower rungs from 2⁻¹⁴ and 2⁻⁷ to 2⁻¹⁶ and 2⁻⁸ pN·nm·s/rad, since they lay within a
   factor of 2 of the note's two lower rungs in every group; P9's named series, from the speed and the angle to the angle
