@@ -131,12 +131,14 @@ def test_the_writers_of_one_row(name, monkeypatch):
 
 
 def test_every_built_in_split_row_writer_declares():
-    """The eleven split row writers declare ROW_MOVES, the two transfers among them, and
-    replacement@1 and @2, which write amounts at their events only, are none (contract
-    .writes_rows: a predicate blind to EVENT_REPLACES would count them, and the gene unit, which
-    composes with replacement@1, would refuse it)."""
+    """The twelve split row writers declare ROW_MOVES (cells.operator.liquid_routing@1's flows, a
+    conversion, the twelfth), the two transfers among them, and replacement@1 and @2, which
+    write amounts at their events only, are none (contract.writes_rows: a predicate blind to
+    EVENT_REPLACES would count them, and the gene unit, which composes with replacement@1, would
+    refuse it)."""
     writers = {law: op.ROW_MOVES for law, op in OPERATORS.items() if writes_rows(op)}
-    assert len(writers) == 11 and None not in writers.values(), writers
+    assert len(writers) == 12 and None not in writers.values(), writers
+    assert writers["cells.operator.liquid_routing@1"] == "conversion"
     transfers = sorted(law for law, moves in writers.items() if moves == "transfer")
     assert transfers == [
         "cells.operator.integer_unit_population@1",

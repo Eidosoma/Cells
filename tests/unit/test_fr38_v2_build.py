@@ -1,9 +1,23 @@
 """FR-38's second registered comparison: the builder's tools in the tiers (protocol §5, D334).
 
-- **The registered worlds parse** (validation/gene_regulation/fr38_v2/worlds.check): AF, AN, B, C
-  and D at the three rungs, with their support runs and the plants' world data, each parsed with
-  its initial values built. Nothing is compiled or run (about 7 s), as the protocol asks of the
-  builder before the registration's tag.
+- **The registered worlds parse, as registered** (validation/gene_regulation/fr38_v2_live.check,
+  the frozen builder read by translation: D371 Q7, D414). For every job of the frozen campaign's
+  plan (AF, AN, B, C and D at the three rungs with their support runs, the restart's world and the
+  plants' world data), nothing compiled or run:
+  - its engine form parses, with its initial values built;
+  - its registered form's digest is the registered campaign's (fr38_v2_live_definitions.json,
+    from D381's records);
+  - the frozen judge's C0 echo finds no fault;
+  - the round trip holds.
+
+  Planted: the builder's own mixed-spelling definition of one job (D414's finding) fails both the
+  digest and the C0 echo. Then the frozen command line's parse-only mode, through the driver's
+  seams, for one run and one plant: each record holds the registered form. About 11 s, measured
+  on one loaded CPU; the two rows below take under 0.01 s each.
+- **The registered spelling's rule** (fr38_v2_live.registered_spelling), on a made-up table with no
+  engine: a moved ID takes its one old spelling with no prefix, and is refused with two or none.
+- **P9's host patch still fits:** the half-step it puts in place has the gene unit's own signature
+  (fr38_v2_live.p9_signatures; no world compiled).
 - **release_check's net agreement is scoped to e^(y_f) << 1** (release_check.net_scope), on
   synthetic counters (no world compiled). Re-synthesis makes the net reading depart from route 2's
   gross one:
@@ -21,25 +35,60 @@
   residual at second order). Reason: the exports are new code. Cost: about 40 s, one compile.
 """
 
+import json
 import math
+import re
 
 import numpy as np
 import pytest
 
 from cells.operators.templated_polymerisation import COPY_FMOL
 from validation import id_table
-from validation.gene_regulation import release_check
+from validation.gene_regulation import fr38_v2_live, release_check
 from validation.gene_regulation.fr38_v2 import campaign, worlds
 
 
-def test_every_registered_world_and_plant_parses(monkeypatch):
-    parse = worlds._parse  # The registered builder keeps its IDs (D345): read through the table.
-    monkeypatch.setattr(worlds, "_parse", lambda raw: parse(id_table.translate(raw)))
-    verdicts = worlds.check()
-    assert len(verdicts) == 3 * sum(len(worlds.runs(f)) for f in worlds.LABELLED) + len(
-        worlds.PLANTS
-    )
-    assert set(verdicts.values()) == {"parses"}
+def test_every_registered_world_and_plant_parses(tmp_path):
+    faults = fr38_v2_live.check()
+    runs = 3 * sum(len(worlds.runs(f)) for f in worlds.LABELLED)
+    assert len(faults) == runs + 1 + len(worlds.PLANTS)  # The restart's world, then the plants.
+    assert {job: found for job, found in faults.items() if found} == {}
+    registered = fr38_v2_live.digests()
+    # Planted: the builder's own mixed spelling (D414's finding) fails the digest and the C0 echo.
+    planted = dict(family="AN", run="p_sched returned", dt=2.0)
+    mixed = fr38_v2_live.mixed(planted)
+    assert fr38_v2_live.digest(mixed) != registered[fr38_v2_live.name(planted)]
+    assert fr38_v2_live.c0_faults(planted, mixed)
+    for job in (planted, dict(plant="P9")):
+        argv = [*campaign.job_args(job), "--out", str(tmp_path), "--parse-only"]
+        assert fr38_v2_live.main(argv) == 0
+        record = json.loads(campaign.job_path(tmp_path, job).read_text())
+        assert record["parsed_only"], job
+        assert fr38_v2_live.digest(record["definition"]) == registered[fr38_v2_live.name(job)]
+
+
+def test_the_registered_spelling_rule_refuses_ambiguity():
+    table = {
+        "alpha@1": "cells.kind.alpha@1",
+        "cells.alpha@1": "cells.kind.alpha@1",
+        "beta@2": "cells.kind.beta@2",
+        "gamma@1": "cells.kind.gamma@1",
+        "gamma_x@1": "cells.kind.gamma@1",  # Two old spellings with no prefix.
+        "cells.delta@1": "cells.kind.delta@1",  # None.
+    }
+    raw = {"model": {"id": "cells.kind.alpha@1", "operators": [{"law": "cells.kind.beta@2"},
+                                                               {"law": "kept@1"}]}}  # fmt: skip
+    assert fr38_v2_live.registered_form(raw, table) == {
+        "model": {"id": "alpha@1", "operators": [{"law": "beta@2"}, {"law": "kept@1"}]}
+    }
+    for moved in ("cells.kind.gamma@1", "cells.kind.delta@1"):
+        with pytest.raises(id_table.Ambiguous, match=re.escape(moved)):
+            fr38_v2_live.registered_form({"law": moved}, table)
+
+
+def test_p9_patch_matches_the_gene_units_half_step():
+    planted, own = fr38_v2_live.p9_signatures()
+    assert planted == own
 
 
 ROWS = {"R": ("durable", "k_d"), "R_s": ("short_lived", "k_s")}

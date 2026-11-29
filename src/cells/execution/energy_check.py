@@ -56,7 +56,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from cells.definitions.specs import ConfigError, digest
+from cells.definitions.specs import ConfigError
 from cells.execution.errors import NumericalError
 
 # The models this check reads (surface_tissue, surface_pump) are imported where it runs, so a
@@ -290,16 +290,30 @@ def _magnitude(value, *, xp):
     return 0.0 if value is None else xp.sum(xp.abs(value))
 
 
+def _reads(model, spec, layout):
+    """What the step's closures read beyond the model: the solver (its energy rtol), the material
+    floors, and whether the layout has a live retiring operator (static: a layout shape, as checks
+    read it). terms() builds its closures from these alone, and doubled_step keys on them, so the
+    key holds exactly what the closures read (D305)."""
+    base = _ledger_model(model)
+    floors = np.asarray(spec.execution.material_balance_atol_fmol, dtype=np.float64)
+    retiring = bool(base._live_retiring(layout)) if hasattr(base, "inner_balances") else False
+    return spec.execution.solver, floors, retiring
+
+
 def terms(model, spec, layout):
     """(terms, residual): device functions of a row and the layout. terms gives (R, F, M) at the
     row, as the registered recorder forms them (R the energy ledger as the device checks evaluate
     it; F its flows; M = F + T + O, T the stored terms, O the model's own energy magnitude and the
     kinds' |stored_pJ|); residual gives R alone (the half steps' end)."""
+    return _terms(model, *_reads(model, spec, layout))
+
+
+def _terms(model, solver, tol, retiring):
+    """terms() from what _reads() returns."""
     base = _ledger_model(model)
-    tol = np.asarray(spec.execution.material_balance_atol_fmol, dtype=np.float64)
-    rtol = float(base.ENERGY_RTOL[spec.execution.solver])
+    rtol = float(base.ENERGY_RTOL[solver])
     if hasattr(base, "inner_balances"):  # A composite: its inner ledgers with the operators.
-        retiring = bool(base._live_retiring(layout))  # Static: a layout shape, as checks read it.
         index = base.inner.LEDGERS.index("energy")
         structure = getattr(base.inner, "structure", None)
 
@@ -354,23 +368,25 @@ def doubled(checked_step, row_terms, residual):
     return step
 
 
-_STEPS = {}  # (id(model), the definition's digest, retiring) -> (model, its doubled step).
+# (id(model), the solver, the floors' shape and float64 bytes, retiring) -> (model, its doubled step).
+_STEPS = {}
 _STEPS_KEPT = 16
 
 
 def doubled_step(model, spec, layout):
-    """doubled() for this model, definition and layout, one object per definition: a run
-    restarted, or run again, in this process reuses its compiled rollout, as today's rollouts do
-    (their static arguments are the model's own functions). The key holds everything the step's
-    closures read: the model, the definition (its tolerances and solver) and whether the layout
-    has a live retiring operator."""
-    base = _ledger_model(model)
-    retiring = bool(base._live_retiring(layout)) if hasattr(base, "inner_balances") else False
-    key = (id(model), digest(spec.to_dict()), retiring)
+    """doubled() for this model and what its closures read, one object per such reading: a run
+    restarted, run again, or run to another end time in this process reuses its compiled rollout,
+    as today's rollouts do (their static arguments are the model's own functions). The key is the
+    model and _reads(): the solver, the material floors and whether the layout has a live retiring
+    operator. It once held the whole definition's digest, whose end time, observations and
+    max_steps change with a run's length, so each new length recompiled X2's rollout (D305: 78-100
+    s on MT-1b's Step 0 world)."""
+    solver, floors, retiring = _reads(model, spec, layout)
+    key = (id(model), solver, floors.shape, floors.tobytes(), retiring)
     kept = _STEPS.get(key)
     if kept is not None and kept[0] is model:
         return kept[1]
-    step = doubled(model.checked_step, *terms(model, spec, layout))
+    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring))
     if len(_STEPS) >= _STEPS_KEPT:
         _STEPS.pop(next(iter(_STEPS)))
     _STEPS[key] = (model, step)

@@ -62,10 +62,14 @@ def book(check):
 
 
 def failed_check(message, checks, failure_message):
-    """The check whose failure the engine raised: its message matched exactly, since the engine raises the bare
-    message (surface_pump, pump_composite); a prefix would name electrode_work's failure electrode. None for any
-    other message."""
-    return next((c for c in checks if message == failure_message(c)), None)
+    """The check whose failure the engine raised: its message's head matched whole
+    (cells.execution.errors.failed_check), never a prefix, which would name electrode_work's
+    failure electrode. The engine's stop keeps today's message as its head and adds M1's numbers
+    after " | " (FR-54, item 2; this driver's erratum of 28 November 2026,
+    addenda/refusal-mapping-erratum-2026-11-28.md). None for any other message."""
+    from cells.execution.errors import failed_check as engine_failed_check
+
+    return engine_failed_check(message, checks, failure_message)
 
 
 def numerical_refusal(message, checks, failure_message, stage):
