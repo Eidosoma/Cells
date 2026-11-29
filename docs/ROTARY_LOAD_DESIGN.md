@@ -820,8 +820,9 @@ engine is main 618efdb4's tree. The build branch differs from it in this note on
   options, a host row each (about 5 s); and a row each in the closure and the proton-buffer refusals.
 - `tests/unit/test_step_doubled_energy_windows.py`: one host row, X2's stop clause in M1's form, planted on the host's
   decision with no compile (under 0.1 s).
-- `tests/unit/test_rotary_load_runs.py` (tier 2): world A (23 s) and world B (49 s), each one window program and the
-  device's row checks.
+- `tests/unit/test_rotary_load_free_rotors.py` (tier 2): world A (23 s), one window program and the device's row
+  checks. `tests/unit/test_rotary_load_runs.py` (tier 2): world B (49 s), likewise, with both worlds' builders. The two
+  were one file until the lead's cold measurement, 134 s, split them.
 - `tests/unit/test_rotary_load_restart.py` (tier 3, the lead's ruling of 29 November): the restart across two processes
   under X2 on world B's rotor and pool on @3 alone, the protocol's owed tier row (B3), about 370 to 430 s, nearly all of
   it X2's compile in each process.

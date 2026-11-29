@@ -127,7 +127,8 @@ energy, the heat, the rotor's powers and the slopes over $f'$ are held to 2e-13 
 (the slopes to 1e-12), and its domain at its bound's edges. Six planted errors are each caught:
 the reverse rate without its load, the heat at the unloaded free energy, slopes not divided by
 $f'$, a short solve, no argument bound, and the voltage's parts counted as their
-difference. Compiled runs and restarts are in `tests/unit/test_rotary_load_runs.py`.
+difference. Compiled runs and restarts are in `tests/unit/test_rotary_load_runs.py`, `test_rotary_load_free_rotors.py`
+and `test_rotary_load_restart.py`.
 
 ## Status
 
