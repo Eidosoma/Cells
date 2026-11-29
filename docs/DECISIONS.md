@@ -15192,3 +15192,58 @@ the options you and adviser agree on".
   references agent. A fresh references agent works from the physics alone (D226), and the builder never receives the
   withheld numbers. The lane's agents run on Sonnet (D226).
 - **Capacity:** XC1 takes the next free agent slot and gate lane. FR-38 v3's work yields first.
+
+## D439: rotary-load-v1's registered judgement: FR-61 and FR-62 fail on arm 3's line; arms 4, 5 and 6 pass
+
+2026-11-29, written at about 22:30 UTC. The judge's first pass on the registered tables. It owes no retry, so it is the
+whole judgement. The independent checker confirms it next.
+- **The registration:** `rotary-load-registered-2026-11-29` (3aae7f44), with the strings note `rotary-load-strings-2026-11-29`
+  (a141b6ed).
+- **The runs:** all 55, from the tag's clean frozen snapshot. The lead recorded the four tables' sha256 values before any
+  judge read them. The judge ran from a clean extraction of its tag (009c3b9c), and C0 passed on every reference file.
+- **Arm 3 fails.** 13 C3.1 entries of the `reverse` series (the population's reverse one-way record) exceed their tolerance,
+  by 1.13 to 1.82 times, all at the finest step h = 1/256, in worlds L1-0 and L1-1.
+  - The same worlds pass at h = 1/16, L1-h passes at both steps, and every other series passes.
+  - The judge's separate recomputation of those 13 tolerances, from CRITERIA §1 and LAWS §9 without its own code, agrees
+    to six printed digits.
+- **Arms 4, 5 and 6 pass, and all 21 plants are caught** by their named paths.
+- **The verdicts:** FR-61 and FR-62 each fail on line 3, the loop with a chemical source at a held drive (protocol §6).
+  - **The fail is final** for this registration, and the fail stands on record beside any later pass.
+  - **No bound is corrected after a registered run** (CRITERIA §10). The rehearsal met this bound, with `reverse` at
+    0.50 of it, so CRITERIA §10's rule that no final fail rests on an unmet rounding bound does not apply.
+- **Next:**
+  - the independent checker (protocol §5 step 13);
+  - a diagnosis, non-blind and labelled post-verdict, by an agent who is not the author, the judge or the checker:
+    whether the cause is the engine's arithmetic for the reverse record, the bound's rounding count, the reference or the
+    scale. It changes no verdict.
+  - Any new run is a new registration, the user's decision.
+
+## D440: no request to any paper's authors; XC1 works around the missing data from published and independent sources
+
+2026-11-29, written at about 22:45 UTC. The user: "So we're not sending anything to authors in this resarch we must work
+around it get adviser in on it".
+- **No request to any paper's authors,** for raw counts, supplements, constructs or unpublished values. This replaces
+  D438's "writing to the 2013 authors … is the user's own choice". The plan's option 0 and the XC2 ranking proposed such
+  requests; both are superseded. The letter drafted in the lane folder is kept for the record, marked never to be sent.
+- **The adviser's constraint:** a test counts only if its scored numbers exceed its free parameters and its outcome is not
+  already known. The lane's agents have now seen every 2013 voltage and the closed-form results, so anything re-run on those
+  voltages is labelled analysis, not a registered test.
+- **The workaround, in order:**
+  1. **The one author-free comparison that can fail:** option B's qualification of the carrier and the inward rectifier
+     against independent oocyte electrophysiology.
+     - Each source's availability and licence is checked through Europe PMC's metadata, not inferred from a blocked fetch.
+     - The full texts pass D421's countability gate (fit form, error type, n). With lactate's 2:1 from two laboratories,
+       the two-studies rule then applies.
+     - What an oocyte current–voltage world needs (the charged-row material term, the parameter on every diagram edge, a
+       clamp or held-drive form) is probed by parse, and only those engine gaps are unheld.
+  2. **The 2014 counts as a held-out test.** They carry n, so intervals exist. The question is whether a model calibrated on
+     2013 predicts a 2014 arm blind: the same oncogene, readout and stage, and an arm that does not rest on the
+     unmeasured chloride. If the response observer's free parameters are at least the scored arms, these are projections
+     again.
+  3. **The 2013 voltages as projections over declared alternatives:** the recording bath, the balancing cation, and steady
+     state against transient. Only statements that hold in all of them are drawn.
+  4. **"No n" is verified** against the public record, Table 2's footnotes and the supplement's availability, before
+     anything rests on it.
+- **The note on main is corrected** (ac349e00). The published GlyR hyperpolarisation needs either a transporter at steady
+  state or an impalement within minutes of the bath change, since a passive cell shows a transient of about 12 to 16 mV.
+  The published data cannot choose between them.
