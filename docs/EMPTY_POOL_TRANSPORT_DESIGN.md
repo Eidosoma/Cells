@@ -573,6 +573,8 @@ before the build's plan.
   - a batch and vector windows, at their parse;
   - every composite operator (L3); the composite with no operator is admitted;
   - the water and replacement families, whose fixed fields drop the recorded excess;
+  - declared kinds and forms faces, whose closures and stage reads can make free amounts differ from the stored
+    totals the shares read (D327);
   - the pick on calcium pumps.
 - **X2** (`execution/energy_check.py`). A step whose recorded excess grows is held as an out-of-band step.
   - It is never counted.
@@ -607,7 +609,11 @@ The development runs are in `/mnt/workspaces/Cells/fr59-build-20261129/dev/`, ea
 `validation/empty_pool_transport/d327_probe.py`, host only, at the head's and the base's frozen snapshots.
 - **At the base** every option is refused at its parse, so each admission at the head is new. The records are in
   `/mnt/workspaces/Cells/fr59-build-20261129/d327/`.
-- **The world E:** a cell, a finite pool at a trace of 10⁻¹⁵ mM, and a held bath at +20 mV.
+- **The worlds:**
+  - E: a cell, a finite pool at a trace of 10⁻¹⁵ mM, and a held bath at +20 mV;
+  - C: E under the composite with no operator;
+  - K: a declared kind's world;
+  - F: a forms face's world.
 
 | Beside the booking | At the head | Its check |
 | --- | --- | --- |
@@ -623,15 +629,17 @@ The development runs are in `/mnt/workspaces/Cells/fr59-build-20261129/dev/`, ea
 | Every one of the 28 composite operators (L3) | Refused by name | The composite's refusal (`pump_composite.exact_patch_errors`) |
 | The water and replacement families | Refused by name | A row in `test_heat_bookings.py` (the water family; the replacement family shares the refusal) |
 | A junction, a face, an unpicked class or a calcium pump moving an exact row; the pick on calcium pumps | Refused by name | Rows in `test_heat_bookings.py` |
+| A declared kind (K, the passive routes' closed pair); a forms face (F, the rapid-binding world's) | Refused by name | A row each in `test_heat_bookings.py` |
 
 ### 16.4 D148's round
 
 - **The setup:**
   - the worlds: `validation/empty_pool_transport/d148_round.py` writes 16 that do not pick the booking;
   - the tool: `validation/fr43_part3/pair_check.py` reads them at frozen guards-scope snapshots of the head
-    (62b4237a) and of main 9a5f582c;
-  - the lane: lane A's CPUs 0 and 2, under its lock, from 16:34:53 to 16:42:41 UTC;
-  - the record: `/mnt/workspaces/Cells/fr59-build-20261129/d148-3/`.
+    (2e51f240) and of main 9a5f582c;
+  - the lane: lane A's CPUs 0 and 2, under its lock, from 16:51:48 to 17:08:34 UTC;
+  - the record: `/mnt/workspaces/Cells/fr59-build-20261129/d148-4/`.
+  - The later commits change the note alone.
 - **Verdict: pass, 16 of 16.** For each world:
   - the four traced programs (the checked step, the right-hand side, the device's row checks and their margins)
     are identical in full text and after dead-code elimination, with their constants;
@@ -650,11 +658,13 @@ The development runs are in `/mnt/workspaces/Cells/fr59-build-20261129/dev/`, ea
   - the water operator under the composite;
   - FR-51's block and FR-64's shift;
   - the cycle kind, by the trapezoid, with its records, and under X2.
-- **Two earlier passes** stopped at a world of the round's own making, not at a difference:
-  - the faces' default world at a trace start, which the tableau refuses by design;
-  - the N2 world without X2, which N2 requires.
+- **Earlier passes:**
+  - Two stopped at a world of the round's own making, not at a difference:
+    - the faces' default world at a trace start, which the tableau refuses by design;
+    - the N2 world without X2, which N2 requires.
 
-  Both are fixed, and each world now plans before it is written.
+    Both are fixed, and each world now plans before it is written.
+  - Round 3, at 62b4237a, passed in the same way, before the refusal of kinds and forms faces (`d148-3/`).
 
 ### 16.5 Tests (D224)
 
@@ -663,7 +673,7 @@ lead's cold measurement replaces them. A fix adds a row; there is one new file.
 
 | File (tier) | IDs, base to head | What it gains | Seconds, beside other jobs |
 | --- | --- | --- | --- |
-| `test_heat_bookings.py` (1) | 14 to 22 | The calcium pumps' refused pick (the renamed row), the scope's five refusals with their no-pick control, the composite with no operator and the water family, X2 binding beside the projective mode's and the batch paths' refusals, and the recorded excess only where picked | 15.4 wall (4.25 cold before) |
+| `test_heat_bookings.py` (1) | 14 to 24 | The calcium pumps' refused pick (the renamed row), the scope's five refusals with their no-pick control, declared kinds and forms faces refused, the composite with no operator and the water family, X2 binding beside the projective mode's and the batch paths' refusals, and the recorded excess only where picked | 15.4 wall (4.25 cold before) |
 | `test_kind_contract_hooks.py` (1) | 15 to 15 | Three plants flipped to admissions; the calcium pumps stay planted | 5.9 wall (4.47 cold before) |
 | `test_heat_bookings_formula.py` (2) | 11 to 24 | Four trace starts, default against exact; the floor, trapezoid and raw-sum plants; seven D327 admissions; the engine reversal | 81.5 wall (37.28 cold before; its two old compiled tests took 133 s of it under this load) |
 | **New** `test_exact_charged_heat_runs.py` (2) | 0 to 1 | One compiled world: host and device windows, a restart, bit for bit, the ledger to rounding | 50.5 wall, 42.9 in its call |
@@ -672,7 +682,29 @@ lead's cold measurement replaces them. A fix adds a row; there is one new file.
 **Why a new file:** it is the only compiled path through the booking and its recorded excess.
 `test_heat_bookings_probe.py`, at 67 s, could not take it under the 90 s cap.
 
-### 16.6 For the independent acceptance
+### 16.6 What rests on development evidence alone
+
+These items have no committed test. One tier-3 row would cover the first two: the reversal world under X2,
+through the windows. Adding it is the lead's choice.
+- **The trapezoid's values on the compiled path.** The compiled file sees a recorded excess of zero; the
+  reversal's values are host rows.
+- **The runner handing a booked world's history to X2.** X2's three rows call `check_segment` directly.
+  Development run 10 ran the whole path compiled from the worktree, not from a frozen snapshot.
+- **The composite's device row checks:** planned only.
+- **The replacement family's refusal.** It shares the water family's code, and only the water family has a row.
+
+Three limits of what is tested:
+- **The held cap's row** seeds a record with six held steps. It is not a world with nine.
+- **`held_out_of_band`** and its stop message now also count the steps held for a recorded excess.
+- **The round's X2 worlds are stand-ins** for the registered protocols': FR-18's own world, FR-61/62's D148
+  world and the N2 world. Rung 1, XC0 and X2's qualification harness are not among them. The hold is decided
+  on the host, and its mask is None wherever no recorded excess exists, so every X2 world's record goes through
+  today's arithmetic. The lead decides whether that suffices.
+
+**Blindness.** The committed worlds reuse the design probes' constants, so FR-59's registration must choose
+other inputs (§9).
+
+### 16.7 For the independent acceptance
 
 The claims below are identities. Each comes with its plants.
 - **The raw sum of the shares on every step:** a raw-sum miss (cycles that the amounts do not carry).
