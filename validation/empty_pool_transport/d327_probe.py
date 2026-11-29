@@ -9,6 +9,10 @@ definitions:
   Na/K pump, a Cl route and K and Na leak populations. It picks the exact booking for membranes,
   channels and pumps.
 - `C`: E under the composite, with no operator.
+- `K`: the passive routes' closed pair (tests/unit/test_passive_routes_kind.py), a declared kind,
+  picking the booking.
+- `F`: the rapid-binding world's forms face (tests/unit/test_rapid_binding_world.py), picking the
+  booking.
 
 **The options,** each applied to E as an edit of its JSON:
 - X2; RK4; IMEX Euler; N2 (implicit conductances); each field solver;
@@ -87,8 +91,10 @@ def identity(tree):
 
 
 def defs(directory):
-    """Write the two worlds (the module docstring) from the head's builders."""
+    """Write the four worlds (the module docstring) from the head's builders."""
     from cells.definitions import pump_composite_spec as cs
+    from tests.unit import test_rapid_binding_world as rapid
+    from tests.unit.test_passive_routes_kind import closed_pair
     from validation.empty_pool_transport import worlds
 
     picked = worlds.cell_pool(
@@ -96,7 +102,11 @@ def defs(directory):
     )
     out = Path(directory)
     out.mkdir(parents=True, exist_ok=True)
-    for name, raw in (("E", picked), ("C", cs.frozen_definition(picked))):
+    kinds, forms = closed_pair(), rapid.face_world(rapid.FORMS, floating=True)
+    for raw in (kinds, forms):
+        raw["model"]["heat_bookings"] = dict(worlds.EXACT_PICKS)
+    named = (("E", picked), ("C", cs.frozen_definition(picked)), ("K", kinds), ("F", forms))
+    for name, raw in named:
         (out / f"{name}.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
     print("wrote", sorted(p.name for p in out.iterdir()))
 
@@ -130,6 +140,8 @@ def options(name, raw):
 
     if name == "C":
         return {"as declared": (raw, "step"), "device row checks": (raw, "device")}
+    if name in ("K", "F"):
+        return {"as declared": (raw, "step")}
     out = {
         "as declared": (raw, "step"),
         "X2": (edit(lambda r: r["execution"].update(energy_check=copy.deepcopy(X2))), "step"),
