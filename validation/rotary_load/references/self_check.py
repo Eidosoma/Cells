@@ -267,8 +267,7 @@ def check_file(path, inputs, inputs_sha, arm, registered):
             bad("%s: check 11's statistic is not the smallest margin" % name)
     # reading 1, item 6: planted_series keys <world>|<step>, each holding every series its plant's rows name
     for r in doc["plants"]:
-        if r["plant"] in ("P2", "P4", "P6", "P7", "P9", "P14") and r["series"] not in ("turns", "material",
-                                                                                         "rotor_energy"):
+        if r["plant"] in ("P2", "P4", "P6", "P7", "P9", "P14"):
             keys = [k for k in doc["planted_series"].get(r["plant"], {}) if k.split("|")[0] == r["world"]]
             if not keys or any(r["series"] not in doc["planted_series"][r["plant"]][k] for k in keys):
                 bad("%s: planted_series %s %s lacks %s" % (name, r["plant"], r["world"], r["series"]))
@@ -360,7 +359,18 @@ def check_reported_residuals(name, doc, inputs):
                     bad("%s: P9 residual at %s" % (name, t))
                     break
         if e["plant"] == "P7" and e["ledger"] == "material":
-            ps = doc["planted_series"]["P7"]["%s|%r" % (wn, float(h))]["reverse"]
+            blk = doc["planted_series"]["P7"]["%s|%r" % (wn, float(h))]
+            ion = block["ion"]
+            nN0 = d(ion["volumes_pL"]["N"]) * d(ion["start_mM"]["N"])
+            Thnf = 2 * PI_ / d(block["population"]["steps_per_turn"]) * NF / d(block["rotor"]["count"])
+            for j, x in enumerate(blk["turns"]["times_s"]):
+                th_s, nN_s, tu_s = (D(blk[k]["value"][j]) for k in ("theta", "n_N", "turns"))
+                ex = th_s - Thnf * (nN_s - nN0)
+                # the strings' own resolution, one unit in the 40th digit of each, carried through the formula
+                tol = D("1e-39") * (abs(th_s) + Thnf * abs(nN_s) + abs(tu_s)) + D("1e-60")
+                if abs(tu_s - ex) > tol:
+                    bad("%s: P7's planted turns at %s" % (name, x))
+            ps = blk["reverse"]
             prev = D(0)
             for x, v in zip(ps["times_s"], ps["value"]):
                 t = Fraction(x)

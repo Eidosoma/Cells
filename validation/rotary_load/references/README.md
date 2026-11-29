@@ -127,7 +127,9 @@ every step time n·h of their run, n = 0 to N (reading 1, item 6; R_p(0) = 0).
 2. **R₇e's sign.** LAWS.md 11 gives R₇e = ∫ RT x J⁻ dt; with P2's convention (drawn, plus external work, less the
    heats) the ledger's residual comes to −∫ RT x J⁻ dt. LAWS.md 11's expression is published as written. M2 compares
    magnitudes, so no verdict depends on the sign.
-3. **The booked transfer** of P7's material ledger is the net cycles, ∫ J dt, along the planted trajectory.
+3. **The booked transfer** of P7's material ledger is the net cycles, ∫ J dt, along the planted trajectory. P7's
+   row on C4.2's `turns` names an identity; its planted series hold, beside every series, `turns`, the planted run's
+   θ − Θ (n_f/N_r)(n_N − n_N(0)) at each output (reading 1, item 6: every named series).
 4. **s_R "as the planted run books them"** is the sum over the run's steps of each booked term's |increment| over the
    step (so P5's booked shortcut, which is not monotone, counts every step's change).
 5. **P15's count** is the outputs with t_lock < t ≤ t_unlock (C4.3's range): the creep has run for a whole lock at

@@ -478,6 +478,11 @@ def plants_arm4(R, steps, restart, p7_run, log=print):
     rows.append(R_row("P7", "turns", lambda t: pv7[t]["theta"] - Th_nf * (pv7[t]["n_N"] - w.nN0), h3, float(h3)))
     planted["P7"] = {"%s|%r" % (name, float(h3)): {
         y: {"times_s": [float(t) for t in outs], "value": [s40(pv7[t][y]) for t in outs]} for y in SERIES_POOL}}
+    # its row names the identity `turns`; reading 1, item 6 asks every named series, so the planted run's turns
+    # residual, theta - Theta (n_f/N_r)(n_N - n_N(0)), is published beside the series it is formed from
+    planted["P7"]["%s|%r" % (name, float(h3))]["turns"] = {
+        "times_s": [float(t) for t in outs],
+        "value": [s40(pv7[t]["theta"] - Th_nf * (pv7[t]["n_N"] - w.nN0)) for t in outs]}
     # its residuals at every step time, with s_R and tau_R
     model = w.stepped(h3, "pair", mode="P7")
     iR7e = len(COMP)
