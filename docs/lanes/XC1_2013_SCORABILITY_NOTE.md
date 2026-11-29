@@ -77,7 +77,14 @@ from egg to 4-cell, about 30 mM by the 128-cell stage. No measurement at neurula
     about 25.6 mM for any hyperpolarisation, and at or below about 13.4 mM for the full shift.
   - The Methods name 0.1x MMR (about 10 mM chloride) as the recording solution. If the impalements were made in it (against
     the 0.1x MMR control, -22.6 mV): below about 4.1 mM, and at or below about 1.9 mM.
-  - In either reading, the cell needs a transporter that keeps its chloride away from its passive level.
+  - The low chloride needs an explanation, and the published data cannot choose between two:
+    - at steady state, a transporter holding the cell's chloride away from its passive level;
+    - an impalement made within minutes of the change to 70 mM, while chloride is still near its low passive level in
+      0.1x MMR. In the closed-form study's second part, a passive cell with no transporter, stepped from 0.1x MMR to
+      70 mM, shows a GlyR hyperpolarisation of about 12 to 16 mV that decays over about ten minutes, at a GlyR permeability
+      equal to P_K.
+    The impalements' timing and bath are not published. So the recording bath, the balancing cation, and steady state
+    against transient are declared alternatives, and only a statement that holds in every one of them is drawn.
   These are implications of the published numbers under the stated model, not measurements of the cells.
 
 ## 5. What the physics supports
@@ -90,6 +97,10 @@ raising P_Cl), the closed-form study's predicted value spans tens of millivolts 
 data it is not a scorable test.
 
 ## 6. Data that would make it testable
+
+No one is asked for these. The lane works from published and independent public sources alone (the user, 29 November
+2026; D440).
+
 
 Table S1; raw ITLS counts with n per arm and replicate; stage, tissue and recording bath of the impalements and the time in
 70 mM Cl- before recording; errors for Fig. S1; the GlyR construct's identity; intracellular chloride of the recorded cells;
