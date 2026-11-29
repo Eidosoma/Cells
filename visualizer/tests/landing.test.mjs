@@ -162,13 +162,14 @@ test("a card's first words come first, and its standing's words follow them with
   assert.ok(firsts.length >= 1, "the gap-junction work's card has its first words");
   for (const card of cards.cards) {
     const face = faceOf(card), words = standingWords(card);
-    assert.equal(face.first, card.standing.first || null, card.id);
+    const showStanding = card.show_standing_on_card !== false;
+    assert.equal(face.first, showStanding ? card.standing.first || null : null, card.id);
     if (card.standing.first) {
       assert.ok(!face.standing.text.startsWith(card.standing.first), `${card.id}: the first words are not said again`);
       assert.equal(detailOf(card).note, card.standing.first, `${card.id}: the detail's first note is the first words`);
     }
     // A level only where the card has one.
-    assert.equal(Boolean(face.level), Boolean(card.standing.level?.label), card.id);
+    assert.equal(Boolean(face.level), showStanding && Boolean(card.standing.level?.label), card.id);
     assert.ok(words.whole === (card.standing.says || card.standing.none || ""), card.id);
     // The card's own question is asked once on its face, though its standing's words go on with it; the detail keeps them whole.
     if (card.asks) assert.ok(!face.standing.text.startsWith(card.asks.trim()), `${card.id}: its question is not asked twice`);
@@ -193,7 +194,8 @@ test("words too long for a card's face are shortened at their end only, with \"�
     const face = faceOf(card), words = standingWords(card);
     // What the face shows is the start of the standing's words, after the card's own question where they open with it.
     assert.ok(words.rest.endsWith(words.face), card.id);
-    if (face.standing.cut) assert.ok(words.face.startsWith(face.standing.text.replace(/ ?…$/, "")), card.id);
+    if (card.show_standing_on_card === false) assert.deepEqual(face.standing, { text: "", cut: false }, card.id);
+    else if (face.standing.cut) assert.ok(words.face.startsWith(face.standing.text.replace(/ ?…$/, "")), card.id);
     else assert.equal(face.standing.text, words.face.trim(), card.id);
     const detail = detailOf(card);
     if (words.rest) assert.ok(detail.sections.find((section) => section.title === "Its standing").items[0].lines.includes(words.first ? words.rest : words.whole), `${card.id}: the whole standing in the detail`);
@@ -349,7 +351,7 @@ test("no card that opens the gap-junction work says of it replicated, reproduces
     const detail = detailOf(card);
     const words = JSON.stringify([faceOf(card), detail.label, detail.plain, detail.note, detail.facts, detail.sections]);
     assert.doesNotMatch(words, /replicated|reproduc|\bagree|\bmatches\b/i, card.id);
-    assert.equal(faceOf(card).first, card.standing.first, `${card.id}: its first words`);
+    assert.equal(detail.note, card.standing.first, `${card.id}: its first words in the detailed record`);
   }
 });
 
