@@ -69,14 +69,6 @@ PROJECTIVE = {  # execution.projective (definitions/projective_spec.py), a short
     },
     "row_checks": "host",
 }  # fmt: skip
-BLOCK = {  # FR-51's B1 (FR-64's probe's), on the gate-free K leak population.
-    "law": "cells.channel_block.open_channel_block_weighted_modes@1",
-    "blocker": {"id": "blocker", "valence": 4, "side": "inside", "concentration_mM": 5e-3},
-    "modes": [
-        {"weight": 0.6, "k0_mM": 1e-3, "electrical_distance": 0.85},
-        {"weight": 0.4, "k0_mM": 1e-1, "electrical_distance": 0.30},
-    ],
-}
 
 
 def git(tree, *args):
@@ -109,59 +101,6 @@ def defs(directory):
     print("wrote", sorted(p.name for p in out.iterdir()))
 
 
-def _leak(raw, *, block=False, shift=False, records=False):
-    """E's K leak population with an option: FR-51's block, FR-64's shift, @3's own records."""
-    m = raw["model"]
-    channel = next(c for c in m["channels"] if c["id"] == "k_leak")
-    if block:
-        channel["block"] = copy.deepcopy(BLOCK)
-    if shift:
-        channel["voltage_shift"] = {"block": {"reversal_of": "K"}}
-    if records:
-        m["one_way_records"] = [
-            dict(entity="membrane", id="wall", species=["Cl"]),
-            dict(entity="channel", id="k_leak", species=["K"]),
-        ]
-    return raw
-
-
-def _calcium(raw):
-    """A calcium pump on the patch, moving Ca that no exact mover moves."""
-    from validation.tissue import surface_pump_v2_fixtures as calcium
-
-    m = raw["model"]
-    m["species"].append(dict(id="Ca", valence=2))
-    for owner, mM in ((m["cells"][0], 1e-4), *((node, 2.0) for node in m["extracellular"])):
-        owner["initial_amount_fmol"]["Ca"] = mM  # 1 pL.
-        owner["fixed_charge_equivalent_fmol"] -= 2 * mM
-    for patch in m["membranes"]:
-        patch["permeability_m_per_s"]["Ca"] = 0.0
-    m["membranes"][0]["calcium_pump"] = calcium.calcium_pump(0)
-    raw["experiment"]["calcium_pump_controls"] = [
-        dict(pump_id="calcium_pump_0", schedule=[dict(time=0.0, availability=1.0)])
-    ]
-    raw["execution"]["material_balance_atol_fmol"]["Ca"] = 1e-10
-    return raw
-
-
-def _neutral_face(raw):
-    """A neutral species S at every node, carried by a face from the pool to the bath alone."""
-    m = raw["model"]
-    m["species"].append(dict(id="S", valence=0))
-    for owner in (*m["cells"], *m["extracellular"]):
-        owner["initial_amount_fmol"]["S"] = 0.5
-    for patch in m["membranes"]:
-        patch["permeability_m_per_s"]["S"] = 0.0
-    m["faces"] = [
-        dict(id="drain", sender="pool", receiver="bath", area_m2=1e-10, length_m=1e-5,
-             diffusivity_m2_per_s=dict(Na=0.0, K=0.0, Cl=0.0, S=1e-12),
-             law="cells.route.logmean_electrodiffusion@1")
-    ]  # fmt: skip
-    raw["execution"]["face_capacity"] = 1
-    raw["execution"]["material_balance_atol_fmol"]["S"] = 1e-10
-    return raw
-
-
 def _water(raw):
     from validation.tissue import pump_water_fixtures as water
 
@@ -170,6 +109,7 @@ def _water(raw):
 
 def options(name, raw):
     """{option: (the edited definition, how it is tried)} for one world."""
+    from validation.empty_pool_transport import worlds
 
     def edit(change):
         out = copy.deepcopy(raw)
@@ -191,11 +131,7 @@ def options(name, raw):
         "batch": (raw, "batch"),
         "vector windows": (raw, "vector"),
         "device row checks": (raw, "device"),
-        "FR-51's block": (edit(lambda r: _leak(r, block=True)), "step"),
-        "FR-64's shift": (edit(lambda r: _leak(r, block=True, shift=True)), "step"),
-        "@3's own one-way records": (edit(lambda r: _leak(r, records=True)), "step"),
-        "a calcium pump on other rows": (edit(_calcium), "step"),
-        "a neutral face on other rows": (edit(_neutral_face), "step"),
+        **{name: (edit(change), "step") for name, change in worlds.OPTIONS.items()},
         "the water family": (edit(_water), "step"),
     }
     for solver in FIELD_SOLVERS:

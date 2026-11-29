@@ -83,6 +83,7 @@ from cells.definitions.surface_pump_v3_spec import (
     projection,
     shifted_readers,
 )
+from cells.definitions.surface_pump_v3_spec import exact_patch_picks  # FR-59's landing 1.
 from cells.execution.errors import NumericalError
 from cells.laws.channels import open_channel_block as block_law
 from cells.laws.channels import voltage_shift as vshift
@@ -316,14 +317,19 @@ ONE_WAY_PROJECTIVE_REFUSAL = (
 # types, layouts or programs carry it (D148).
 EXACT_EXCESS = "exact_heat_excess_pJ"
 EXACT_STATE_AXES = {EXACT_EXCESS: ["membrane_slot"]}
-EXACT_PROJECTIVE_REFUSAL = (
-    f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs on the fine engine in "
-    "version 1: a projective jump extrapolates the booked heat and its recorded excess, which "
-    "then are no exact share's (FR-59; fails closed)"
-)
 EXACT_N2_REFUSAL = (
     f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs on the plain IMEX "
     "tableaux in version 1, not under N2's implicit conductances (FR-59)"
+)
+# X2 beside the booking (D327): a step whose full step books a reversing mover's trapezoid while
+# its two half steps book exactly is neither counted nor held by X2, whose a = 4/3 d then
+# over-corrects by d/3, four times its allowance whatever the excess (the build's development run
+# 7). So X2 is refused beside the booking until the lead rules how X2 treats a step with a
+# recorded excess. Raised at the binding, as SHIFT_X2_REFUSAL is.
+EXACT_X2_REFUSAL = (
+    "execution.energy_check (X2, D224) is refused beside "
+    f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps until the lead rules how X2 "
+    "treats a step with a recorded excess (FR-59, D327)"
 )
 EXACT_STRUCTURE_REFUSAL = (
     f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs in @3 through its "
@@ -471,6 +477,8 @@ def initial_values(spec, *, structure=None):
     exact = exact_patches(structure)  # FR-59's landing 1.
     if bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ()))) != exact:
         raise ConfigError(EXACT_STRUCTURE_REFUSAL)  # Fail closed, as the records are.
+    if exact and getattr(spec, "energy_check", None) is not None:
+        raise ConfigError(EXACT_X2_REFUSAL)  # D327: until the lead rules (EXACT_X2_REFUSAL).
     with forms_return_paths(spec.model):  # Left before anything else runs.
         state, layout = _todays_initial_values(spec)
     if (
@@ -5179,10 +5187,6 @@ class StepChecks(first.StepChecks):
         if getattr(spec.model, "forms_faces", ()):  # The forms law, version 1.
             if getattr(spec, "projective", None) is not None:
                 raise ConfigError(FORMS_PROJECTIVE_REFUSAL)
-        if getattr(spec, "projective", None) is not None and exact_patch_picks(
-            getattr(spec.model, "heat_bookings", ())
-        ):  # FR-59, version 1.
-            raise ConfigError(EXACT_PROJECTIVE_REFUSAL)
         if getattr(spec, "projective", None) is not None:  # FR-50, version 1: both phases'.
             owners = one_way_owners(spec.model)
             if owners:
@@ -5508,17 +5512,6 @@ def exact_face_heat(start, end, p, *, xp=jnp):
 # docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.2 and §15). Its floor's and raw sum's factor is the
 # faces'.
 EXACT_PATCH_RAW_SUM_FACTOR = EXACT_FACE_RAW_SUM_FACTOR
-
-
-def exact_patch_picks(bookings):
-    """The classes among @3's membranes, channels and pumps that heat_bookings pick
-    cells.heat.exact_free_energy_heat@1 for (FR-59's landing 1), in sorted order: from a parsed
-    model's heat_bookings or a structure's; () where none is."""
-    return tuple(
-        mover
-        for mover, booking in bookings
-        if booking == EXACT_FREE_ENERGY_HEAT and mover in inner_laws.EXACT_PATCH_CLASSES
-    )
 
 
 def _exact_picked(spec):

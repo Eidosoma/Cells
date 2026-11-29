@@ -479,6 +479,36 @@ def test_a_charged_share_below_its_floor_refuses_unless_its_mover_reverses_and_t
     assert not bool(booked(missed, turned)[2])
 
 
+ADMITTED = {  # D327: the probe's admissions (validation/empty_pool_transport/d327_probe.py).
+    **pool_worlds.OPTIONS,
+    **{
+        f"the field solver {solver.split('.')[-1]}": pool_worlds.with_field_solver(solver)
+        for solver in (
+            "cells.solver.capacitive_reduction_gauged_damped_newton@3",
+            "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1",
+        )
+    },
+}
+
+
+@pytest.mark.parametrize("option", sorted(ADMITTED))
+def test_each_option_the_exact_charged_booking_admits_passes_its_checks(option):
+    """D327's check for each admission (the build's probe): two host steps of the bath world with
+    the option pass the host's checks, and where exact-booked movers alone move every charged row
+    (no calcium pump, no face), the energy ledger closes to rounding."""
+    raw = ADMITTED[option](
+        pool_worlds.cell_pool(
+            1e-15, dt=CHARGED_DT, steps=2, bath=True, phi_b=0.02, bookings=pool_worlds.EXACT_PICKS
+        )
+    )
+    spec, model, rows, p = _host_steps(raw, 2)
+    model.check_values(_stacked(rows), spec, steps=np.arange(3))
+    if option in pool_worlds.EXACT_ALONE or option.startswith("the field solver"):
+        eps = np.finfo(float).eps
+        for row in rows[1:]:
+            assert abs(float(model.balances(row, p)["energy"])) <= 64 * eps * _flows(row)
+
+
 REVERSAL = dict(dt=0.05, leak=dict(K=1e-10, Cl=1e-10), capacity=10.0)  # The pump's stall crossed.
 
 

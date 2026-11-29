@@ -40,6 +40,7 @@ from cells.definitions.kinetic_pump_spec import METABOLISM_ID
 from cells.definitions.surface_pump_v3_spec import (
     DEFAULT_JUNCTION_HEAT,
     EXACT_FREE_ENERGY_HEAT,
+    EXACT_PATCH_CLASSES,
     MODEL_ID,
     ONE_WAY_ENTITIES,
     TRAPEZOID_JUNCTION_HEAT,
@@ -88,7 +89,6 @@ TABLEAU_HEAT_BOOKING = DEFAULT_JUNCTION_HEAT
 CHANNELS, JUNCTIONS = "channels", "junctions"
 MEMBRANES, PUMPS, CALCIUM_PUMPS = "membranes", "pumps", "calcium_pumps"
 FACES = "faces"
-EXACT_PATCH_CLASSES = (CHANNELS, MEMBRANES, PUMPS)  # Sorted, as heat_bookings are.
 OWN_HEAT_BOOKINGS = MappingProxyType(
     {
         **{

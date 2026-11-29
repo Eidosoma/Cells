@@ -331,6 +331,32 @@ def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family()
     assert parse_spec(alone).model.heat_bookings == tuple(sorted(pool_worlds.EXACT_PICKS.items()))
 
 
+def test_the_exact_charged_booking_refuses_x2_the_projective_mode_and_the_batch_paths():
+    """D327: X2 at the binding, until the lead rules how it treats a step with a recorded excess
+    (X2 is attached after the definition's checks, as for FR-64's shift); the projective mode at
+    its parse; a batch, vector windows included, at its parse."""
+    from cells.execution import batch
+    from validation.empty_pool_transport import d327_probe
+
+    raw = charged_world()
+    raw["execution"]["energy_check"] = copy.deepcopy(d327_probe.X2)
+    spec = parse_spec(raw)
+    with pytest.raises(ConfigError, match=r"X2, D224\) is refused beside cells.heat.exact_free"):
+        get_model(spec.model).initial_values(spec)
+    raw = charged_world()
+    raw["execution"]["projective"] = copy.deepcopy(d327_probe.PROJECTIVE)
+    with pytest.raises(ConfigError, match="execution.projective refuses cells.heat.exact_free"):
+        parse_spec(raw)
+    data = dict(
+        schema_version=1, kind="independent_worlds",
+        worlds=[dict(world_id=1, simulation=charged_world())],
+        execution=dict(mapping="lax_map", max_worlds=1, max_padded_steps=10**6,
+                       max_working_bytes=2**33),
+    )  # fmt: skip
+    with pytest.raises(ConfigError, match="runs on the scalar runner and its windows in version 1"):
+        batch.parse_batch(data)
+
+
 def test_the_exact_charged_booking_carries_its_recorded_excess_only_where_picked():
     spec = parse_spec(charged_world())
     model = get_model(spec.model)

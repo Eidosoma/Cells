@@ -121,6 +121,21 @@ TRAPEZOID_JUNCTION_HEAT = "cells.heat.trapezoid_nonnegative@1"
 JUNCTION_HEAT_BOOKINGS = (DEFAULT_JUNCTION_HEAT, TRAPEZOID_JUNCTION_HEAT)
 # Seam D's exact booking for @3's faces (D280; INNER_MODEL_V4_DESIGN §7.5's name and version 1).
 EXACT_FREE_ENERGY_HEAT = "cells.heat.exact_free_energy_heat@1"
+# FR-59's landing 1 (seam D's branch X, D430): @3's own classes that admit the exact booking beside
+# the trapezoid (models/inner_laws.OWN_HEAT_BOOKINGS), sorted as heat_bookings are.
+EXACT_PATCH_CLASSES = ("channels", "membranes", "pumps")
+
+
+def exact_patch_picks(bookings):
+    """The classes among @3's membranes, channels and pumps that heat_bookings pick
+    cells.heat.exact_free_energy_heat@1 for (FR-59's landing 1), in sorted order: from a parsed
+    model's heat_bookings or a structure's; () where none is."""
+    return tuple(
+        mover
+        for mover, booking in bookings
+        if booking == EXACT_FREE_ENERGY_HEAT and mover in EXACT_PATCH_CLASSES
+    )
+
 # Today's five channel laws, the full catalogue's (structure None), by name: codes 0-2 are those of
 # laws/channels/sodium_channels.LAW_CODES, whose dispatch that path reuses; 3 and 4 are gate-free
 # leaks. Padding slots are inactive, not a code. The full-catalogue dispatch, its domain and the

@@ -9,6 +9,7 @@ bath, at a declared potential, through a second patch with a Cl route and K and 
 exact booking for every class it serves.
 """
 
+import copy
 import math
 
 F = 6.02214076e23 * 1.602176634e-19
@@ -130,3 +131,90 @@ def cell_pool(k_out_mM, *, dt=1e-3, steps=4, leak=None, bath=False, phi_b=0.0, b
     if bookings:
         model["heat_bookings"] = dict(bookings)
     return dict(schema_version=1, model=model, experiment=experiment, execution=execution)
+
+
+# D327's options beside the exact charged booking (validation/empty_pool_transport/d327_probe.py and
+# tests/unit/test_heat_bookings_formula.py): edits of cell_pool's bath world, each returning it.
+BLOCK = {  # FR-51's B1 (FR-64's probe's), on the gate-free K leak population.
+    "law": "cells.channel_block.open_channel_block_weighted_modes@1",
+    "blocker": {"id": "blocker", "valence": 4, "side": "inside", "concentration_mM": 5e-3},
+    "modes": [
+        {"weight": 0.6, "k0_mM": 1e-3, "electrical_distance": 0.85},
+        {"weight": 0.4, "k0_mM": 1e-1, "electrical_distance": 0.30},
+    ],
+}
+
+
+def with_leak_options(raw, *, block=False, shift=False, records=False):
+    """The bath world's K leak population with an option: FR-51's block, FR-64's shift (on the
+    block), @3's own one-way records (on the wall's Cl route and the K leak)."""
+    m = raw["model"]
+    channel = next(c for c in m["channels"] if c["id"] == "k_leak")
+    if block:
+        channel["block"] = copy.deepcopy(BLOCK)
+    if shift:
+        channel["voltage_shift"] = {"block": {"reversal_of": "K"}}
+    if records:
+        m["one_way_records"] = [
+            dict(entity="membrane", id="wall", species=["Cl"]),
+            dict(entity="channel", id="k_leak", species=["K"]),
+        ]
+    return raw
+
+
+def with_calcium_pump(raw):
+    """A calcium pump on the patch, moving Ca that no exact mover moves."""
+    from validation.tissue import surface_pump_v2_fixtures as calcium
+
+    m = raw["model"]
+    m["species"].append(dict(id="Ca", valence=2))
+    for owner, mM in ((m["cells"][0], 1e-4), *((node, 2.0) for node in m["extracellular"])):
+        owner["initial_amount_fmol"]["Ca"] = mM  # 1 pL.
+        owner["fixed_charge_equivalent_fmol"] -= 2 * mM
+    for patch in m["membranes"]:
+        patch["permeability_m_per_s"]["Ca"] = 0.0
+    m["membranes"][0]["calcium_pump"] = calcium.calcium_pump(0)
+    raw["experiment"]["calcium_pump_controls"] = [
+        dict(pump_id="calcium_pump_0", schedule=[dict(time=0.0, availability=1.0)])
+    ]
+    raw["execution"]["material_balance_atol_fmol"]["Ca"] = 1e-10
+    return raw
+
+
+def with_neutral_face(raw):
+    """A neutral species S at every node, carried by a face from the pool to the bath alone."""
+    m = raw["model"]
+    m["species"].append(dict(id="S", valence=0))
+    for owner in (*m["cells"], *m["extracellular"]):
+        owner["initial_amount_fmol"]["S"] = 0.5
+    for patch in m["membranes"]:
+        patch["permeability_m_per_s"]["S"] = 0.0
+    m["faces"] = [
+        dict(id="drain", sender="pool", receiver="bath", area_m2=1e-10, length_m=1e-5,
+             diffusivity_m2_per_s=dict(Na=0.0, K=0.0, Cl=0.0, S=1e-12),
+             law="cells.route.logmean_electrodiffusion@1")
+    ]  # fmt: skip
+    raw["execution"]["face_capacity"] = 1
+    raw["execution"]["material_balance_atol_fmol"]["S"] = 1e-10
+    return raw
+
+
+def with_field_solver(solver):
+    def edit(raw):
+        raw["execution"]["field_solver"] = solver
+        return raw
+
+    return edit
+
+
+# {option: its edit}, the probe's admissions beside the booking.
+OPTIONS = {
+    "FR-51's block": lambda raw: with_leak_options(raw, block=True),
+    "FR-64's shift": lambda raw: with_leak_options(raw, block=True, shift=True),
+    "@3's own one-way records": lambda raw: with_leak_options(raw, records=True),
+    "a calcium pump on other rows": with_calcium_pump,
+    "a neutral face on other rows": with_neutral_face,
+}
+# The options whose every charge mover books exactly, so the energy ledger closes to rounding;
+# beside a tableau-booked mover it closes to that mover's quadrature instead.
+EXACT_ALONE = ("FR-51's block", "FR-64's shift", "@3's own one-way records")
