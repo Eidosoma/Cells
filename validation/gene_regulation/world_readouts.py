@@ -139,7 +139,9 @@ def readouts(spec, result, *, loss_order=None):
     outside = [e.id for e in model.extracellular]
     held = {e.id for e in model.extracellular if e.reservoir}
     finite = [e for e in outside if e not in held]
-    volume = {c.id: c.volume_pL for c in model.cells} | {e.id: e.volume_pL for e in model.extracellular}
+    volume = {c.id: c.volume_pL for c in model.cells} | {
+        e.id: e.volume_pL for e in model.extracellular
+    }
     releases = polymerisation.releases_of(block)
     a = {name: np.asarray(getattr(o, name)) for name in model_fields(o)}
     out = {}
@@ -172,7 +174,9 @@ def readouts(spec, result, *, loss_order=None):
                 engaged = engaged + hold[release.id]
         out[f"E@{chain.id}"] = engaged
         r_stage = chain.residues // chain.stages
-        out[f"W@{chain.id}"] = r_stage * _sum([(j * 1.0) * stages[:, j] for j in range(chain.stages)])
+        out[f"W@{chain.id}"] = r_stage * _sum(
+            [(j * 1.0) * stages[:, j] for j in range(chain.stages)]
+        )
         for counter, field in zip(COUNTERS, polymerisation.CHAIN_COUNTERS, strict=True):
             out[f"{counter}@{chain.id}"] = a[field][:, k]
         heat = "H_tx" if chain.template_copies is not None else "H_tl"
@@ -198,9 +202,13 @@ def readouts(spec, result, *, loss_order=None):
     order = list(routes) if loss_order is None else [r for r in loss_order if r in routes]
     if set(order) != set(routes):
         raise ValueError(f"loss_order {loss_order} does not name every route {sorted(routes)}")
-    rows = list(dict.fromkeys([c.product for c in block.chains]
-                              + [row for _, r in releases for row in r.rows()]
-                              + [polymer for polymer, _ in routes.values()]))  # fmt: skip
+    rows = list(
+        dict.fromkeys(
+            [c.product for c in block.chains]
+            + [row for _, r in releases for row in r.rows()]
+            + [polymer for polymer, _ in routes.values()]
+        )
+    )
     zero = np.zeros(len(a["amount"]))
     for row in rows:
         for where in (*cells, *finite):
@@ -212,10 +220,14 @@ def readouts(spec, result, *, loss_order=None):
     if replaced:
         applied = a["poly_rep_applied"]
         slot_of = {}
-        for kind, hot in (("chain", "poly_rep_chain_slot_hot"), ("release", "poly_rep_release_slot_hot"),
-                          ("degradation", "poly_rep_degradation_slot_hot"),
-                          ("transfer", "poly_rep_transfer_slot_hot"), ("export", "poly_rep_export_slot_hot")):
-            slot_of[kind] = _hot(p, hot)  # fmt: skip
+        for kind, hot in (
+            ("chain", "poly_rep_chain_slot_hot"),
+            ("release", "poly_rep_release_slot_hot"),
+            ("degradation", "poly_rep_degradation_slot_hot"),
+            ("transfer", "poly_rep_transfer_slot_hot"),
+            ("export", "poly_rep_export_slot_hot"),
+        ):
+            slot_of[kind] = _hot(p, hot)
         for rc, k in enumerate(_hot(p, "poly_rep_chain_hot")):
             chain = block.chains[k]
             g = applied[:, slot_of["chain"][rc]]
@@ -224,8 +236,13 @@ def readouts(spec, result, *, loss_order=None):
             out[f"G_rem@{chain.id}"] = a["poly_rep_removed_energy_pJ"][:, rc]
             for j, counter in enumerate(COUNTERS):
                 name = f"{counter}@{chain.id}"
-                out |= _generations(name, out[name], a["poly_rep_chain_birth_fmol"][:, rc, j],
-                                    a["poly_rep_chain_departed_fmol"][:, rc, j], g)  # fmt: skip
+                out |= _generations(
+                    name,
+                    out[name],
+                    a["poly_rep_chain_birth_fmol"][:, rc, j],
+                    a["poly_rep_chain_departed_fmol"][:, rc, j],
+                    g,
+                )
         for rr, k in enumerate(_hot(p, "poly_rep_release_hot")):
             release = releases[k][1]
             cls = _class(p, k)
@@ -233,31 +250,50 @@ def readouts(spec, result, *, loss_order=None):
             out[f"rem_H@{release.id}"] = a["poly_rep_hold_removed_fmol"][:, rr, cls]
             for f, fate in enumerate(polymerisation.FATES):
                 name = f"int_Q@{release.id}/{fate}"
-                out |= _generations(name, out[name], a["poly_rep_release_birth_fmol"][:, rr, cls, f],
-                                    a["poly_rep_release_departed_fmol"][:, rr, cls, f], g)  # fmt: skip
+                out |= _generations(
+                    name,
+                    out[name],
+                    a["poly_rep_release_birth_fmol"][:, rr, cls, f],
+                    a["poly_rep_release_departed_fmol"][:, rr, cls, f],
+                    g,
+                )
         for rd, k in enumerate(_hot(p, "poly_rep_degradation_hot")):
             name = f"int_D@{block.degradations[k].id}"
-            out |= _generations(name, out[name], a["poly_rep_degradation_birth_fmol"][:, rd],
-                                a["poly_rep_degradation_departed_fmol"][:, rd],
-                                applied[:, slot_of["degradation"][rd]])  # fmt: skip
+            out |= _generations(
+                name,
+                out[name],
+                a["poly_rep_degradation_birth_fmol"][:, rd],
+                a["poly_rep_degradation_departed_fmol"][:, rd],
+                applied[:, slot_of["degradation"][rd]],
+            )
         for rt, k in enumerate(_hot(p, "poly_rep_transfer_hot")):
             name = f"int_T@{block.transfers[k].id}"
-            out |= _generations(name, out[name], a["poly_rep_transfer_birth_fmol"][:, rt],
-                                a["poly_rep_transfer_departed_fmol"][:, rt],
-                                applied[:, slot_of["transfer"][rt]])  # fmt: skip
+            out |= _generations(
+                name,
+                out[name],
+                a["poly_rep_transfer_birth_fmol"][:, rt],
+                a["poly_rep_transfer_departed_fmol"][:, rt],
+                applied[:, slot_of["transfer"][rt]],
+            )
         for re_, k in enumerate(_hot(p, "poly_rep_export_hot")):
             export = block.exports[k]
             g = applied[:, slot_of["export"][re_]]
             own = {}
             for j, part in enumerate(polymerisation.EXPORT_PARTS):
                 name = f"{PARTS[part]}@{export.id}"
-                own[part] = _generations(name, out[name], a["poly_rep_export_birth_fmol"][:, re_, j],
-                                         a["poly_rep_export_departed_fmol"][:, re_, j], g)  # fmt: skip
+                own[part] = _generations(
+                    name,
+                    out[name],
+                    a["poly_rep_export_birth_fmol"][:, re_, j],
+                    a["poly_rep_export_departed_fmol"][:, re_, j],
+                    g,
+                )
                 out |= own[part]
             for key in own["forward"]:
                 gk = key.rsplit("/", 1)[1]
-                out[f"int_E@{export.id}/{gk}"] = (own["forward"][key]
-                                                  - own["backward"][f"int_E_bwd@{export.id}/{gk}"])  # fmt: skip
+                out[f"int_E@{export.id}/{gk}"] = (
+                    own["forward"][key] - own["backward"][f"int_E_bwd@{export.id}/{gk}"]
+                )
         for cell in dict.fromkeys(replaced):
             c = cells.index(cell)
             for i, row in enumerate(species):
@@ -271,12 +307,15 @@ def readouts(spec, result, *, loss_order=None):
             i = species.index(row)
             for c, cell in enumerate(cells):
                 for k, label in enumerate(labels):
-                    out[f"label_{row}@{cell}/{label}"] = a["amount"][:, i, c] * a["label_share"][:, m, k, c]
+                    out[f"label_{row}@{cell}/{label}"] = (
+                        a["amount"][:, i, c] * a["label_share"][:, m, k, c]
+                    )
             for where in finite:
                 e = outside.index(where)
                 for k, label in enumerate(labels):
-                    out[f"label_{row}@{where}/{label}"] = (a["extracellular_amount"][:, i, e]
-                                                           * a["label_outside_share"][:, m, k, e])  # fmt: skip
+                    out[f"label_{row}@{where}/{label}"] = (
+                        a["extracellular_amount"][:, i, e] * a["label_outside_share"][:, m, k, e]
+                    )
         if replaced and a["label_removed_fmol"].shape[1]:
             for m, (row, labels) in enumerate(labelled):
                 for cell in dict.fromkeys(replaced):
@@ -289,7 +328,9 @@ def readouts(spec, result, *, loss_order=None):
                 row_labels = dict(labelled)
                 for pool, (rid, durable, _) in enumerate(op.label_pools(block)):
                     for k, label in enumerate(row_labels.get(durable, ())):
-                        out[f"removed_H@{rid}/{label}"] = a["label_pool_removed_fmol"][:, q, k, pool]
+                        out[f"removed_H@{rid}/{label}"] = a["label_pool_removed_fmol"][
+                            :, q, k, pool
+                        ]
 
     # Free energy.
     out |= free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced)
@@ -313,7 +354,10 @@ def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced
     transit_of = {cell: [] for cell in cells}
     for chain in block.chains:
         transit_of[chain.cell].append(chain)
-    held_of = {c.id: [r for ch, r in polymerisation.releases_of(block) if ch.id == c.id] for c in block.chains}
+    held_of = {
+        c.id: [r for ch, r in polymerisation.releases_of(block) if ch.id == c.id]
+        for c in block.chains
+    }
     n = len(a["amount"])
     totals = []
     for t in range(n):
@@ -322,7 +366,10 @@ def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced
             amounts = {row: float(out[f"n_{row}@{where}"][t]) for row in rows}
             transit, res = {}, {}
             for chain in transit_of.get(where, ()):
-                transit[chain.id], res[chain.id] = float(out[f"W@{chain.id}"][t]), residue_mu[chain.id]
+                transit[chain.id], res[chain.id] = (
+                    float(out[f"W@{chain.id}"][t]),
+                    residue_mu[chain.id],
+                )
                 for r in held_of[chain.id]:
                     key = f"{chain.id}#{r.id}"
                     transit[key] = chain.residues * float(out[f"H@{r.id}"][t])
@@ -338,8 +385,11 @@ def free_energy_series(spec, block, op, a, out, cells, outside, volume, replaced
             run_out = run_in = 0
             for t in range(1, n):
                 for record, total in (("removed", "out"), ("supplied", "in")):
-                    step = {row: float(out[f"replaced_{record}_{row}@{cell}"][t])
-                            - float(out[f"replaced_{record}_{row}@{cell}"][t - 1]) for row in listed}  # fmt: skip
+                    step = {
+                        row: float(out[f"replaced_{record}_{row}@{cell}"][t])
+                        - float(out[f"replaced_{record}_{row}@{cell}"][t - 1])
+                        for row in listed
+                    }
                     step = {row: x for row, x in step.items() if x != 0.0}
                     if step:
                         value = free_energy(step, {}, mu, {}, volume[cell], block.c0_mM)
