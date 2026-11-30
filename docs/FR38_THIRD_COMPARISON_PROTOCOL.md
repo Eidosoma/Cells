@@ -10,16 +10,19 @@ spec audit's 22 findings, under the lead's rulings, and the builder's answers to
 **What it registers.**
 - This document.
 - **The sheet's erratum J** (`docs/TEMPLATED_POLYMERISATION_LAWS.md` §9.23), committed first, for its own
-  tag before the criteria (proposed `gr1-sheet-fr38-erratum-j-2026-11-29`).
+  tag before the criteria (tagged `gr1-sheet-fr38-erratum-j-2026-11-29`, at 65aec194).
 - **The spec folder,** `validation/gene_regulation/fr38_v3/spec/`: `README.md`, `SPEC.md`, `LAWS.md`,
   `READOUTS.md`, `CRITERIA.md`, `TABLE.md` (the engine export contract), `inputs.json`, which governs every
-  number, the engine constants' dated note `ENGINE-CONSTANTS-2026-11-29.json`, and `CHANGES-2026-11-29.md`.
+  number, the engine constants' dated notes and `CHANGES-2026-11-29.md`. The constants notes are
+  `ENGINE-CONSTANTS-2026-11-29.json` and, from 30 November, `ENGINE-CONSTANTS-2026-11-30.json`, which supersedes it
+  with κ_L 6 (reading 6).
   With this document it fixes the worlds, criteria, bands and plants before any reference exists
-  (proposed tag `fr38-v3-criteria-2026-11-2x`, after the spec audit).
-- **At the registration tag** (`fr38-v3-registered-2026-11-2x`), before any registered run: the references,
-  written afresh by a code-blind agent; the builder's worlds, exporter extensions, plants' data and patches;
-  the engine constants' dated note; the format sample's dated note; and the judge's reader, with its first
-  read of the invented files.
+  (tagged `fr38-v3-criteria-2026-11-29` after the spec audit, and re-tagged after amendment 1 as
+  `fr38-v3-criteria-amendment-1-2026-11-29`).
+- **At the registration tag** (`fr38-v3-registered-<date>`, its date named when it is made), before any
+  registered run: the references, written afresh by a code-blind agent; the builder's worlds, exporter
+  extensions, plants' data and patches; the engine constants' dated note; the format sample's dated note; and
+  the judge's reader, with its first read of the invented files.
 
 ## 1. Why a third comparison
 
@@ -174,28 +177,36 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 3. **The spec audit** read the spec folder alone at 3f820d60; its 22 findings, under the lead's rulings, and
    the builder's answers are folded in one dated round (`CHANGES-2026-11-29.md`). The auditor re-checks
    that round's delta before the tags.
-4. **The criteria tag** `fr38-v3-criteria-2026-11-2x`: this document and the spec folder. The bands, counts
+4. **The criteria tag** `fr38-v3-criteria-2026-11-29`, re-tagged after amendment 1 as
+   `fr38-v3-criteria-amendment-1-2026-11-29`: this document and the spec folder. The bands, counts
    and classes are fixed from here, with one dated route for the engine constants (CRITERIA.md §7).
 5. **The references,** with the three invented files, the regeneration check and the plant sizing. A plant
    below its 10× is enlarged or replaced by a dated amendment now (CRITERIA.md §6.4). Tag
-   `fr38-v3-references-2026-11-2x`.
+   `fr38-v3-references-2026-11-29`.
 6. **The judge's rules,** written from the spec, before any engine-side code (D308).
 7. **The builder:** the worlds and the exporter from `TABLE.md`, by parse only; the engine constants'
    derivation from its code; the step smoke at every registered step with X2 on; the plant smoke of every
    plant run; and the format sample, all on invented worlds (CRITERIA.md §9).
-8. **The engine constants' dated note,** filed by the author from the builder's derivation: filed in the
-   dated round, `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the non-builder reviewer's confirmation against
-   `src/` before the judge's tag. **The format sample's dated note,** with its hashes, by the lead, also
-   before the judge's tag.
+8. **The engine constants' dated notes,** filed by the author from the builder's derivation, the second as the
+   non-builder review corrected it:
+   - **The first note,** `spec/ENGINE-CONSTANTS-2026-11-29.json`, was filed in the dated round, for the non-builder
+     reviewer's confirmation against `src/`.
+   - **The review** came after the judge's tag (D443). It found every value consistent with the code, and two
+     departures in the derivations (D1, D2).
+   - **The second note,** `spec/ENGINE-CONSTANTS-2026-11-30.json`, came of D2, with κ_L 6. It supersedes the first
+     note before the registration tag, and the judge reads the latest note at judgement (reading 6).
+
+   **The format sample's dated note,** with its hashes, was filed by the lead before the judge's tag.
 9. **The judge's reader:** its first read of the invented files; C0 on the references; the format sample
-   parsed structure-only; its self-tests. Tag `fr38-v3-judge-2026-11-2x`.
+   parsed structure-only; its self-tests. Tag `fr38-v3-judge-2026-11-30`.
 10. **The non-builder review** of the patches, world data, engine constants and the judge's literals.
 11. **The rehearsal:** the builder runs the invented worlds through the exporter, and the judge scores them
     end to end against the invented references (CRITERIA.md §9).
-12. **The registration tag** `fr38-v3-registered-2026-11-2x`, at the head that merges main, the spec, the
-    references, the build and the judge, before any registered run. At that head the lead re-runs the
-    builder's checks, the judge's tests and C0, regenerates the format sample and compares it, and makes a
-    trial merge. A difference returns to this author for a dated amendment before the tag, never after.
+12. **The registration tag**, `fr38-v3-registered-<date>` with its date named when it is made, at the head that
+    merges main, the spec, the references, the build and the judge, before any registered run. At that head
+    the lead re-runs the builder's checks, the judge's tests and C0, regenerates the format sample and
+    compares it, and makes a trial merge. A difference returns to this author for a dated amendment before the
+    tag, never after.
 13. **The runs,** from a clean frozen snapshot of the registration tag
     (`scripts/gates/freeze_snapshot.py --scope full --require-clean`): detached (`scripts/run_detached.sh`),
     cold (no compilation cache), one thread each, on CPUs the lead allots on one machine, stated in the
@@ -323,7 +334,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B8, the one-way counters | Exist, cumulative from t = 0, booked by the gene unit's three-stage update | p = 3 by the constants' note, 2 where none settles it |
 | B9, the removal records | Exist for rows and holds at every output; the hold carries its durable row's labels and, marked at release, is recorded at the base in full | Erratum J's item 5 stands |
 | B10, the derived labels | Eleven per row, SPEC.md §2's names and order; MAX_LABELS 64 | None |
-| B11, the engine constants | Derived from the code: κ_A 4, κ_L 5, κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it), κ_I 8, FLOOR 10⁻²² fmol, κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check |
+| B11, the engine constants | Derived from the code: κ_A 4; κ_L 5 on 29 November and 6 from 30 November (the review's D2: with the export's backward part, D1, the filed count gives 5.2 at C's `space_0` labels); κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it); κ_I 8; FLOOR 10⁻²² fmol; κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check. The review, at main 3cb45223, found every value consistent with the code. Its findings D1 and D2 brought `spec/ENGINE-CONSTANTS-2026-11-30.json`, which supersedes the first note (reading 6) |
 | B12, the layout | Cells reaching only the node are refused, and the node as gauge is refused at a replacement; a held bath behind zero-permeability patches binds | A held bath `bath_0` in A (a patch from each cell) and in C |
 | B13, X2 and storage | X2 completes on C's and D's shapes at every step; on an invented world of A's shape, the trace's admission estimate is about 2.6 GiB at h and 5.2 GiB at 0.25 s (illustrative; §9) | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
 | B14, D's compositions | Compile and run at every step; R_s's re-synthesised class exactly 0 | None |
@@ -337,8 +348,9 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | R05, a held bath | The label state keeps a column there that never moves | The labels C0 requires are at cells and finite nodes; a bath is exempt |
 | R06, the trace cap (corrected in the fourth round) | Checked once at admission against the estimate for the whole grid from t = 0, 8·[W·(S + 1 + N_out) + 4(S + 1)] + 80(S + 1) bytes; the estimate bounds no process's memory; the builder's figures are from invented worlds at the registered timing | One cap per family, at least the estimate at the retry's 0.25 s on the final registered definition, recorded with its W; A in scopes of at least 8 GB, on measured peaks |
 
-**What still rests on a later check:** the constants' note on the non-builder reviewer's confirmation against
-`src/` before the judge's tag, and every band on the step and plant smokes before the registration tag.
+**What still rests on a later check:** every band, on the step and plant smokes before the registration tag. The
+non-builder reviewer's check of the constants note against `src/` came after the judge's tag (D443), and brought
+the second note of 30 November, with κ_L 6 (reading 6).
 
 ## 12. Disclosures: what this registration's author has seen
 
@@ -364,8 +376,9 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 - The headers of `scripts/id_moves.py` and `validation/gene_regulation/sheet_check.py`; the lines of
   `src/cells/registry/renamed_ids.py` that hold this registration's IDs; the privacy scan's script.
 
-**Not opened:** any `references/` folder; any judge or builder code of v2 or v3; the builder's probe
-scripts; any engine source beyond the ID table's lines; any engine record of a registered world.
+**Not opened:** any `references/` folder; any judge or builder code of v2 or v3, but the judge's strict reader
+(30 November, below); the builder's probe scripts; any engine source beyond the ID table's lines; any engine
+record of a registered world. The lines of tests that were read are listed below.
 
 **Computed, on CPU 29 in a 4 GB scope** (the author's folder,
 `/mnt/workspaces/Cells/fr38-v3-protocol-20261129/scratch/`):
@@ -418,7 +431,76 @@ estimate, evaluated at `inputs.json`'s registered timing with the relayed W, rep
 to the byte, and the cross-references and self-test numbering hold; `spec_tables_check.py`, re-run, finds
 no fault. As in earlier rounds, a few JSON reads and arithmetic one-liners ran unpinned.
 
-**The advisor** was consulted before the text was written and before the first handback.
+**Omitted from the lists above, from the dated round (29 November), and recorded here for completeness:**
+- file-name listings and searches, names only:
+  - over `scripts/`, `tests/`, `validation/` and `src/`, for the ID tool, its guard and the sheet's readers;
+  - of `validation/gene_regulation/`, `validation/liquid_routing/` and `validation/fr45/`, with the two
+    protocols' line counts;
+  - of the plan's `step0-tests/` folder;
+- the lines that name the sheet in `tests/unit/test_neutral_arrival_labels.py`,
+  `tests/unit/test_neutral_labels_events.py` and `validation/gene_regulation/worlds.py`;
+- the lines that name the ID tool in `tests/unit/test_model_table.py`, `tests/unit/test_specs.py` and
+  `scripts/gates/gate.sh`;
+- lines 405–470 of `tests/unit/test_model_table.py`, the test that loads the ID tool's leftovers rule;
+- `scripts/id_moves.py` beyond its header: its list of definitions, and lines 2816–2860 for its `check`
+  command;
+- the ID tool's data: the lines of `scripts/moves/id-rename-frozen.tsv` that name the sheet or FR-38, and the kept
+  format and plan kinds in `scripts/moves/id-rename-choices.json`.
+
+None of these is engine source, and none holds a value of a registered world.
+
+**Since the fourth round (f272df69), by date:**
+- **29 November:**
+  - the judge's `RULES.md` at 982ca1f1, its §18 only, for the draft answers to the judge's questions;
+  - the lead's reading 1 (7dc49559);
+  - for that draft and for amendment 1: this folder and `inputs.json` at the criteria tag (f272df69), and the
+    sheet's lines that name `cohort.py`;
+  - in the author's read folder, FR-38 v2's CRITERIA and the heads of its amendments 1, 4 and 6;
+  - the lead's rulings on the judge's questions (`LEAD-RULINGS-JUDGE-QUESTIONS.md`). They relay the builder's
+    engine facts E1 to E3, and quote one sizing figure on a registered world, marked as withheld, which is
+    repeated nowhere;
+  - the author's own session log, to recover the ID tool's command. Its extract showed the lines of
+    `tests/unit/test_model_table.py` above again;
+  - the builder's `EXECUTION-KEYS-draft.json` (sha256
+    223a834875815140f15ffab609c5e1531743290c81827a3968e25e75c4246fd4), the one file of the builder's folder the
+    lead allowed;
+  - the subject line of the builder's commit f7d7b60f, to confirm the revision.
+- **30 November:**
+  - the non-builder review's record, `REVIEW.md`: its header and its Duty 1 only;
+  - the rotor's `validation/rotary_load/spec/ENGINE-CONSTANTS-2026-11-29.md` on main, its first 60 lines, for
+    the form of a constants note's `.md`;
+  - the judge's strict reader, `strictjson.py`, alone, from `fr38-v3-judge` at d55d0dc8, the commit that
+    `fr38-v3-judge-2026-11-30` tags (sha256 d8f873a632fdad9b81e829c9a32d0eb6f672fa7e409c9102781d6ba91ec67365). Read
+    at the lead's direction, to parse the second constants note: its docstring, its list of definitions and its
+    two loaders;
+  - the lead's readings 2 to 6, and the format-sample note's first lines, in this folder;
+  - file-name listings of the judge's and the builder's branches, filtered for the strict reader and the
+    constants notes;
+  - the commit and tag times that order the notes against the judge's tag;
+  - the author's own session log again, to compile this record.
+- **Throughout:** the lead's messages, which relayed the engine facts and the rulings: the execution keys'
+  table, the review's findings D1 and D2, and its §1.4 wording slip.
+
+**Not opened since the fourth round:** any other file of the builder's, the auditor's or the reviewer's
+folders (the reviewer's `extract/` and `scripts/` among them); any `references/` folder; any judge code but
+`strictjson.py`; any engine source.
+
+**Computed since the fourth round,** in the author's `scratch/` folder, each in a 4 GB scope: on CPU 29 on 29
+November, and on CPU 6 on 30 November.
+- **The cross-reference pass,** `round4/checks.py`, unchanged (sha256 bdba9937…), re-run each round.
+- **The ID tool's `check,`** which loads the registries in its own process.
+- **The ID tool's leftovers rule** on each round's new text, `round4/leftovers_a1.py` (sha256
+  ee98ec91e14783f10f48a507a378d5854913170bf30bcdcc0ed0a78665668b64).
+- **`round4/execution_keys_note.py`** (sha256 467f320d0a70409dbee38178d4c5f1102b9b83b187d432b762af1903edc1ba65):
+  writes the execution keys' note from the builder's draft, and checks it.
+- **`round5/constants_note_2.py`** (sha256 a3c6f4f8ca3e939dff4a6430b027789142bf1b186db7f00671182e5982328ce3) and
+  **`round5/check_note_2.py`** (sha256 a0d23ce9d4774c30237c24d33c2ab01582f81e5c11877e90508e434736fbadf2): write the
+  second constants note from the first, parse both with the judge's strict reader, and diff them leaf by leaf.
+- **The review's sums,** redone.
+- As in earlier rounds, a few JSON reads and one-liners ran unpinned.
+
+**The advisor** was consulted before the text was written and before the first handback, and again in later
+rounds before filing.
 
 ## 13. Decisions
 

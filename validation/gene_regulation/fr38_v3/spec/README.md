@@ -60,10 +60,18 @@ silent change.
 | `READOUTS.md` | Every published quantity: its name, unit, definition and scale, and whether each family judges, reports or does not compare it |
 | `CRITERIA.md` | The criteria, bands, engine constants, plants and verdicts, fixed before any reference exists |
 | `TABLE.md` | The engine export contract: the table that the builder's exporter writes and the judge's reader parses |
-| `ENGINE-CONSTANTS-2026-11-29.json` | The engine constants of CRITERIA.md §7, filed from the builder's derivation from the code, for the non-builder reviewer's confirmation before the judge's tag |
-| `CHANGES-2026-11-29.md` | The dated rounds of 29 November, in five sections: the spec audit's findings and the builder's answers, folded in before the criteria tag, and amendment 1 after it, each change with its reason and its flags |
+| `ENGINE-CONSTANTS-2026-11-29.json` | The first note of CRITERIA.md §7's engine constants, filed on 29 November from the builder's derivation from the code, before the judge's tag. Kept unedited; the note of 30 November supersedes it |
+| `ENGINE-CONSTANTS-2026-11-30.json`, `ENGINE-CONSTANTS-2026-11-30.md` | The second note, with its derivation beside it. It was filed on 30 November after the non-builder review checked the first note against `src/`; the review and this note both came after the judge's tag (D443, reading 6). κ_L is 6, on the review's finding D2; the other values are unchanged. It supersedes the first note before the registration tag, and the judge reads the latest note at judgement (reading 6) |
+| `CHANGES-2026-11-29.md` | The dated rounds of 29 and 30 November, in six sections: the spec audit's findings and the builder's answers, folded in before the criteria tag; amendment 1 after it; and the second constants note. Each change has its reason and its flags |
 | `READING-1-2026-11-29.md` | The lead's reading 1, after the criteria tag: the references' layout questions, read as the text stands. It changes no band, criterion or plant. Amendment 1 supersedes its item 2 for the quantities that a plant's C2 check names |
 | `AMENDMENT-1-2026-11-29.md` | Amendment 1, after the criteria tag: the judge's questions ruled, with the engine facts E1 to E3 relayed. It covers the execution keys and their dated note, `checks`, `Pd4`'s C4 catch, C0's scale tolerance, the sample notes, the type rule's scope, the plants' distances over stepped entries, a refused run's rows, the summed loss at t = 0, the restart's S and every readout's order p. It governs where it differs from the files above |
+| `READING-2-2026-11-29.md` | The lead's reading 2: three readings of amendment 1 for the judge's code. They cover the missing-note stop, κ_A for reported readouts, and a refused entry that carries rows. It changes no band, criterion or plant |
+| `READING-3-2026-11-29.md` | The lead's reading 3: a route-2 or survival-ratio plant's distance compares the host form on the planted and on the honest counters, never the exact target. It changes no band, criterion or plant |
+| `READING-4-2026-11-29.md` | The lead's reading 4: the forms of an entry refused at parse (its `inputs`, `definition`, `execution`, `events`, `restart` and `energy_check`). It changes no band, criterion or plant |
+| `READING-5-2026-11-30.md` | The lead's reading 5: an entry refused at parse is one of refusal kind `definition`; `refusal.time_s` follows the kind; and `checks` is null at a refused entry. It changes no band, criterion or plant |
+| `READING-6-2026-11-30.md` | The lead's reading 6: CRITERIA.md §7's filed values are read from the latest constants note, so κ_L is 6 from 30 November. It gives the change's effects in both directions, and records that the review and the second note came after the judge's tag (D443) |
+| `EXECUTION-KEYS-2026-11-29.json` | The execution keys' dated note (amendment 1, item 1): each family's execution keys and its working size W, filed from the builder's values before the registration tag |
+| `FORMAT-SAMPLE-SHA256SUMS-2026-11-29` | The lead's note of the format sample's sha256s, in `sha256sum` form (TABLE.md §6; amendment 1, item 5), for the sample the judge parses before its tag |
 
 ## Where your work goes
 
@@ -77,5 +85,8 @@ silent change.
 - **After it,** every change is a dated amendment, `AMENDMENT-<n>-<date>.md`, that states what it
   changes, whether a verdict can depend on it, and what its author read. A later amendment governs an
   earlier file where they differ. Nothing changes after a registered run.
-- **The engine constants** (CRITERIA.md §7) arrive by their own dated note, `ENGINE-CONSTANTS-<date>.json`,
-  before the judge's tag.
+- **The engine constants** (CRITERIA.md §7) arrive by their own dated notes, `ENGINE-CONSTANTS-<date>.json`, and
+  the latest governs (reading 6).
+  - **The first note** was filed before the judge's tag.
+  - **The non-builder review** of it against `src/`, and the second note that the review brought, came after that
+    tag (D443, reading 6). The judge reads the latest note at judgement, so its tagged code is unaffected.

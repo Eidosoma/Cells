@@ -1,0 +1,41 @@
+{
+ "kind": "cells.fr38_v3.engine_constants@1",
+ "date": "2026-11-30",
+ "filed_by": "the registration's author, from the builder's derivation from the code (question B11) as corrected by the non-builder reviewer (D1, D2), relayed by the lead",
+ "engine_revision": "3cb45223dc8a616f776bca6c47c77d21e5f55aac",
+ "status": "filed before the registration tag; it supersedes ENGINE-CONSTANTS-2026-11-29.json. The non-builder reviewer confirmed every value of that note against src/ at main 3cb45223 and found two departures in its derivations: D1, the export's backward part, now in kappa_A's and kappa_L's; and D2, on whose corrected count kappa_L is 6 (the lead's ruling), the count's value and not a raise toward the ceiling. CRITERIA.md section 7: a value that review changes is a new dated note. The judge reads the latest ENGINE-CONSTANTS note. After a registered run nothing changes",
+ "model": "u = 2^-53 and eps = 2^-52; one rounded operation errs by at most u of its result; the transcendental functions within their tested bounds (log 1, exp 2, expm1 4, log1p 2 ulps); a step is two half-steps of the gene unit's three-stage update in the composite's split order (events, first halves, inner step, second halves), each half-step followed by one share update; errors add at most linearly over steps; the rates' half-step moves g are taken from the registration's declared inputs at h = 0.5 s, and no world is stepped; a changed input forces a re-derivation, as a new dated note, so the counted values rest on the inputs' rates as well as on the code; three steps are argued rather than counted (the linear accumulation, the share update's common-mode decay, the identities' cancellation of the extents' errors)",
+ "values": {
+  "kappa_A": 4,
+  "kappa_L": 6,
+  "kappa_M": 128,
+  "kappa_I": 8,
+  "FLOOR_fmol": 1e-22,
+  "kappa_R": 7,
+  "p_int_E_fwd": 3,
+  "p_int_E_bwd": 3,
+  "kappa_M_expected": {
+   "A": 6.0,
+   "C": 2.5,
+   "D": 2.5
+  }
+ },
+ "ceilings": {
+  "kappa_A": 64,
+  "kappa_L": 64,
+  "kappa_M": 256,
+  "kappa_I": 64,
+  "FLOOR_fmol": 1e-20,
+  "kappa_R": 64
+ },
+ "derivations": {
+  "kappa_A": "per half-step one accumulation (at most u s_y) and the increment's evaluation error K u g s_y, K = 17 operations from the stage values to the move, g a half-step's gross move over the scale; per step 2 (1 + 17 g) u: about 1.0 eps for rows, holds, counters and free machines (at most 1.04, 17 g staying below 0.03 with g counted in and out at a node), and 3.8 eps for the engaged machines through the stage complexes at g = 0.17 (the reviewer's count: 3.78 at g = 0.1636); the export's backward part adds a term (the non-builder review, D1): backward = forward exp(x) (templated_polymerisation.py:2209), with x (2204-2206) the difference of two potentials each rounded at the magnitude of R's poly_mu_RT, L mu_res = 8208 in A and 11772 in C (2201, 2244-2245), so the backward part's relative error is up to 2^13 u in A and 2^14 u in C (measured 8224 u and 16280 u on invented potentials), not about 17 u; in the linear model bwd = beta n_o, with beta = 2.41e-4 /s in C from the declared inputs, so the integral of bwd is at most beta T max n_o = 2.6 max n_o, which adds 2^14 u x 2.6 s_y over S_h = 21,600 steps, 0.99 eps per step, to C's node row: n_R@space_0 then needs about 2.0 eps per step, n_R@cell_0 about 1.2 (the return arriving there), int_E_bwd@exp 1.38 (its increments sum to its own scale) and int_E@exp about 1.25; the term is a total over the horizon, so per step it halves at the retry's 0.25 s, and h binds; in A beta is at most 4.9e-9 /s, below 1e-3 eps per step, and D has no export; the largest need is still the engaged machines', 3.8; so 4",
+  "kappa_L": "a label is fl(n s); per share update three per-label roundings (the product with the share, the sum with the arrivals' term, the product with the reciprocal of the site's total, as the compiled program forms the division) and at most 0.19 u for the arrivals' own error, their move taken against the label's scale s_y, which e_round uses (about 6e-4 per half-step; against the node's current amount it is not small at t = 0, when the node is at the trace: about 4 in A and 9 in C); the factors common to a site's labels are removed by the next normalization (argued); two updates per step, 3.2 eps; the label's own row adds s_l times its row's move, kappa_A's row figure at that place: about 1.0 at most places, 1.2 at C's cell_0 and about 2.0 at C's space_0, where the backward part leaves the node with the node's shares (the review's D1); so 3.2 + 2.0 = 5.2 at C's space_0 labels; so 6 (the lead's ruling on D2: the corrected count's value, not a raise toward the ceiling). A tighter count, on which the value does not rely (the reviewer's): the normalization projects each update's per-label rounding vector onto zero-sum vectors at the next update, and zero-sum errors are carried with a factor of at most 1, so a label's carried error per update is at most 6 u s_l (1 - s_l) <= 1.5 u of its row, 1.5 eps per step, and about 3.5 eps per step with the row's own at C's node",
+  "kappa_M": "128 is the code's declared share domain, label_shares.SHARE_ULPS: the share-sum check |fl(sum s) - 1| <= 128 eps that the engine applies at every step's end, and FR-38 v2's value; a smaller kappa_M could fail a state the engine accepts. kappa_M_expected = (N_labels + 1) / 2 (6 in A, 2.5 in C and D) is the derivation's count: after an update |sum s - 1| <= (N_labels + 1) u, with the reciprocal's rounding (the lead's ruling on N02); CRITERIA.md section 3.4 reports each residual against ((N_labels + 1)/2 + N_labels + 1) eps n beside the verdict, and the builder's count for the whole membership sum, (N_labels + 1) eps n, 12 eps n in A, lies inside it",
+  "kappa_I": "every identity of CRITERIA.md section 3.4 holds exactly in exact arithmetic, each move being applied from one extent; the residual grows by the accumulators' roundings, one per half-step each; the largest count is the per-producer identity's 8 terms, 16 u = 8 eps per step",
+  "FLOOR_fmol": "the operator's own ledgers' floor, FLOOR_FMOL in the operator's module",
+  "kappa_R": "the physical inputs are bit for bit between a run and its reordered twin with two exporters into one node (B19); a label can then differ only through both runs' per-label budgets of the share path, 2 x 3.2 eps per step; so 7",
+  "p_int_E_fwd": "B8: each half-step's extents are h (J1 + J2 + 4 J3) / 6 of every route's flux, the export's one-way parts among them: the gene unit's three-stage combination, as for the state",
+  "p_int_E_bwd": "as p_int_E_fwd"
+ }
+}
