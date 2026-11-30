@@ -46,8 +46,8 @@ process only (validation/gene_regulation/fr38_v3/plants.apply), as the carry-ove
 The verdict is a pass when every world passes and no world is missing on either side.
 
 Usage (JAX_ENABLE_X64=1, JAX_PLATFORMS=cpu):
-  python -B -m validation.fr50.d453_round defs DEFS                (PYTHONPATH at the head)
-  python -B -m validation.fr50.d453_round trace DEFS SET NAME OUT  (PYTHONPATH at a snapshot)
+  python -B -m validation.fr50.d453_round defs DEFS                         (PYTHONPATH at the head)
+  python -B HEAD_SNAP/validation/fr50/d453_round.py trace DEFS SET NAME OUT (PYTHONPATH at a snapshot; by path so base works)
   python -B -m validation.fr50.d453_round judge BASE HEAD OUT_JSON
 """
 
