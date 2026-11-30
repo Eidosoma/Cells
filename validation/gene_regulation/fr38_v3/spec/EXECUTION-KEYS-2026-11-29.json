@@ -1,0 +1,94 @@
+{
+ "kind": "cells.fr38_v3.execution_keys@1",
+ "date": "2026-11-29",
+ "filed_by": "the registration's author (amendment 1, item 1), from the builder's draft of 29 November, taken from its parse-only check of all 63 registered (run, key) rows at the engine revision below with inputs.json sha256 f198bb4710338ddc377b14bd8669c95a0c39a6500f97020089409ac2a6c07e75, relayed by the lead",
+ "engine_revision": "f7d7b60f63b5cd796c33749c503c0e8af963dacd",
+ "families": {
+  "A": {
+   "execution": {
+    "backend": "cpu",
+    "capacity": 2,
+    "channel_capacity": 0,
+    "edge_capacity": 0,
+    "extracellular_capacity": 2,
+    "face_capacity": 1,
+    "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    "jit": true,
+    "material_balance_atol_fmol": {
+     "K": 1e-10,
+     "M": 1e-16,
+     "N": 1e-16,
+     "Pi": 1e-16,
+     "R": 1e-16,
+     "R_s": 1e-16,
+     "Y": 1e-10,
+     "Z": 1e-16,
+     "Zp": 1e-16
+    },
+    "max_steps": 48008,
+    "max_trace_bytes": 5589095792,
+    "membrane_capacity": 4,
+    "precision": "float64",
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "W": 14480
+  },
+  "C": {
+   "execution": {
+    "backend": "cpu",
+    "capacity": 1,
+    "channel_capacity": 0,
+    "edge_capacity": 0,
+    "extracellular_capacity": 2,
+    "face_capacity": 1,
+    "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    "jit": true,
+    "material_balance_atol_fmol": {
+     "K": 1e-10,
+     "M": 1e-16,
+     "N": 1e-16,
+     "Pi": 1e-16,
+     "R": 1e-16,
+     "R_s": 1e-16,
+     "Y": 1e-10,
+     "Z": 1e-16,
+     "Zp": 1e-16
+    },
+    "max_steps": 43208,
+    "max_trace_bytes": 1111661808,
+    "membrane_capacity": 2,
+    "precision": "float64",
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "W": 3176
+  },
+  "D": {
+   "execution": {
+    "backend": "cpu",
+    "capacity": 1,
+    "channel_capacity": 0,
+    "edge_capacity": 0,
+    "extracellular_capacity": 1,
+    "face_capacity": 1,
+    "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    "jit": true,
+    "material_balance_atol_fmol": {
+     "K": 1e-10,
+     "M": 1e-16,
+     "M2": 1e-16,
+     "N": 1e-16,
+     "Pi": 1e-16,
+     "R": 1e-16,
+     "R_s": 1e-16,
+     "Y": 1e-10
+    },
+    "max_steps": 38408,
+    "max_trace_bytes": 668460656,
+    "membrane_capacity": 1,
+    "precision": "float64",
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "W": 2144
+  }
+ }
+}
