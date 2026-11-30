@@ -114,15 +114,17 @@ Their derivation strings are the 29 November note's, unchanged.
 (CRITERIA.md:90–92). The change is **looser by one unit,** ε S_h s_y, at those readouts:
 - their C2 tolerance τ is wider by that unit, and so is a survival ratio's tolerance, which is formed from its counts'
   τ;
-- C3's resolution threshold, 10 e_round (:135–139), rises from 50 to 60 units there. A step difference in between is
-  now unresolved, and its order is reported, not judged.
+- C3's resolution threshold, 10 e_round (:135–139), rises from 50 to 60 units there. A readout is resolved only where
+  both step differences exceed it, so one whose smaller difference lies above 50 units and at most 60 is now
+  unresolved, and its order is reported, not judged.
 
 Reported readouts take κ_A (reading 2, item 2), so the change does not reach them.
 
 **An honest verdict can depend on it,** mostly in the softer direction:
 - **Softer:** a label, removal record by label or survival count whose error at h lies within the added unit now
   passes.
-- **The C3 band, both ways.** A readout whose step differences lie between 50 and 60 units is now unresolved:
+- **The C3 band, both ways.** A readout whose smaller step difference lies above 50 units and at most 60 is now
+  unresolved:
   - where its C2 passes, its order no longer makes the run inconclusive (softer);
   - where its C2 fails, the run now fails by §4.1 item 2 (:256–257), where before it took the retry (stricter).
 
