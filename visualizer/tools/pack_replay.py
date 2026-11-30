@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Make a play package of a spatial replay source package, v2: the same meaning, in resources a browser can seek.
+
+    python3 -I tools/pack_replay.py SOURCE OUT [--target BYTES] [--json]
+
+SOURCE is a source package (cells.experiment_package@2, level "source"). OUT is a folder that does not exist yet, or
+is empty: the play package is written there. The source is checked first (tools/check_replay_package.py) and a
+package that cannot be read is refused with its problems; the play package is checked after it is written.
+
+What it keeps to (specification, section 3.3):
+  * It computes no physics. It fits nothing, invents no coordinate and fills in nothing that was not recorded.
+  * Every id and meaning of the source is kept: the view is carried over with what the packaging did added to it.
+  * A 64-bit array passes through as its own bytes.
+  * The same source gives the same bytes: no clock is read, and nothing of the machine is written.
+  * Each segment's arrays are cut at the same rows into resources of about --target bytes, so that a seek fetches
+    one resource for the tracks of a segment.
+
+Exit status 0: packed; 1: the source or the result cannot be read; 2: a wrong call.
+
+DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
+agreement. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import sys
+from array import array
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import check_replay_package as checker  # noqa: E402
+from lib import replay_contract as C  # noqa: E402
+
+TOOL = "visualizer/tools/pack_replay.py"
+VERSION = "0.1.0"  # raised whenever the bytes it writes for a source change
+REPORT_FILE = "packaging_report.json"
+
+
+def little(values):
+    if sys.byteorder != "little":
+        values = array(values.typecode, values)
+        values.byteswap()
+    return values.tobytes()
+
+
+def segment_groups(view):
+    """The arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])]."""
+    groups = []
+    for stream in view.get("streams", []):
+        for segment in stream["segments"]:
+            members = [segment["time"]]
+            for track in view.get("tracks", []):
+                if track.get("stream_id") != stream["stream_id"]:
+                    continue
+                for entry in track.get("segments", []):
+                    if entry["segment_id"] == segment["segment_id"]:
+                        members += [key for key in entry.get("arrays", {}).values() if key not in members]
+            groups.append((f"{stream['stream_id']}/{segment['segment_id']}", segment["time"], members))
+    return groups
+
+
+def pack_run(package, out, run, target, report):
+    """Write one run's play files under `out`. Returns the run's entry for the play manifest."""
+    run_id, folder = run["run_id"], C.folder_of(run["view"])
+    view = package.json_file(run["view"], C.JSON_LIMIT)
+    index = checker.Index(package, run["source_arrays"], "source", run_id)
+    arrays, resources, placed = {}, {}, set()
+    listed = []
+
+    def descriptor(key):
+        d = index.arrays[key]
+        return {"array_id": key, "dtype": d["dtype"], "byte_order": C.BYTE_ORDER, "order": C.ARRAY_ORDER, "shape": d["shape"], "axes": d["axes"], "index_maps": d.get("index_maps", {}), "chunks": []}
+
+    def write_resource(name, parts):
+        """One resource: each part's bytes at a multiple of the alignment. Returns each part's (offset, length)."""
+        raw, places = bytearray(), []
+        for part in parts:
+            raw += bytes(-len(raw) % C.RESOURCE_ALIGN)
+            places.append((len(raw), len(part)))
+            raw += part
+        path = out / C.join(folder, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(raw))
+        resources[name] = {"byte_length": len(raw), "sha256": C.sha256(bytes(raw))}
+        return places
+
+    for number, (label, time_key, members) in enumerate(segment_groups(view)):
+        values = {key: index.read(key) for key in members}
+        times, rows = values[time_key], index.arrays[time_key]["shape"][0]
+        row = {key: C.row_bytes(index.arrays[key]["dtype"], index.arrays[key]["shape"]) for key in members}
+        step = max(1, target // sum(row.values()))
+        for key in members:
+            arrays[key] = descriptor(key)
+            placed.add(key)
+        for part, start in enumerate(range(0, rows, step)):
+            count = min(step, rows - start)
+            name = f"data/segment-{number:04d}-{part:04d}.bin"
+            width = {key: row[key] // C.DTYPES[index.arrays[key]["dtype"]][1] for key in members}
+            places = write_resource(name, [little(values[key][start * width[key] : (start + count) * width[key]]) for key in members])
+            for key, (offset, length) in zip(members, places):
+                arrays[key]["chunks"].append({"resource": name, "row_start": start, "row_count": count, "byte_offset": offset, "byte_length": length, "time_min_s": times[start], "time_max_s": times[start + count - 1]})
+        listed.append({"segment": label, "arrays": members, "rows": rows, "resources": (rows + step - 1) // step})
+    static = [key for key in index.arrays if key not in placed]
+    if static:
+        places = write_resource("data/static-0000.bin", [little(index.read(key)) for key in static])
+        for key, (offset, length) in zip(static, places):
+            arrays[key] = descriptor(key)
+            arrays[key]["chunks"].append({"resource": "data/static-0000.bin", "row_start": 0, "row_count": index.arrays[key]["shape"][0], "byte_offset": offset, "byte_length": length})
+
+    play_view = copy.deepcopy(view)
+    play_view["export"] = {"packager": {"tool": TOOL, "version": VERSION}, "transformations": []}
+    replay = {"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
+    documents = {}
+
+    def document(path, raw):
+        (out / path).parent.mkdir(parents=True, exist_ok=True)
+        (out / path).write_bytes(raw)
+        documents[path] = {"byte_length": len(raw), "sha256": C.sha256(raw)}
+
+    document(run["view"], C.json_bytes(play_view))
+    document(C.join(folder, "replay.json"), C.json_bytes(replay))
+    # Every JSON document the view names goes with it, as its own bytes.
+    for name in checker.named_documents(view):
+        path = C.join(folder, name)
+        raw = package.file_bytes(path, C.JSON_LIMIT)
+        if raw is None:
+            report["omitted"].append({"run_id": run_id, "file": path, "why": "the view names it and it is not there"})
+        else:
+            document(path, raw)
+    report["runs"].append({"run_id": run_id, "segments": listed, "static_arrays": static, "bytes": sum(entry["byte_length"] for entry in resources.values()), "arrays": {key: {"dtype": d["dtype"], "shape": d["shape"], "from": [chunk["source"] for chunk in index.arrays[key]["chunks"]]} for key, d in arrays.items()}})
+    entry = {key: value for key, value in run.items() if key != "source_arrays"}
+    entry["replay"] = C.join(folder, "replay.json")
+    entry["documents"] = documents
+    return entry
+
+
+def pack(source, out, target=C.RESOURCE_TARGET):
+    """Pack `source` into `out`. Returns (status, result): 0 with the packaging report, or 1 with a check's report."""
+    found = checker.check(source)
+    if not found["readable"] or found.get("level") != "source":
+        if found["readable"]:
+            found["problems"].append({"code": "manifest.level", "file": C.MANIFEST_FILE, "field": "level", "says": f"{found['folder']} is a {found.get('level')} package: the packager reads a source package."})
+            found["readable"] = False
+        return 1, found
+    package = checker.Package(source)
+    manifest = package.json_file(C.MANIFEST_FILE, C.MANIFEST_LIMIT)
+    raw_manifest = package.file_bytes(C.MANIFEST_FILE, C.MANIFEST_LIMIT)
+    report = {"packager": {"tool": TOOL, "version": VERSION}, "source": {"experiment": manifest["experiment"]["id"], "manifest_sha256": C.sha256(raw_manifest)}, "target_bytes": target, "runs": [], "omitted": [], "converted": []}
+    out.mkdir(parents=True, exist_ok=True)
+    play = {key: value for key, value in manifest.items() if key != "runs"}
+    play["level"] = "play"
+    play["runs"] = [pack_run(package, out, run, target, report) for run in manifest["runs"]]
+    play["provenance"] = {**manifest["provenance"], "packager": {"tool": TOOL, "version": VERSION}, "source_package": {"manifest_sha256": C.sha256(raw_manifest)}}
+    (out / C.MANIFEST_FILE).write_bytes(C.json_bytes(play))
+    (out / REPORT_FILE).write_bytes(C.json_bytes(report))
+    made = checker.check(out)
+    return (0, report) if made["readable"] else (1, made)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("source")
+    parser.add_argument("out")
+    parser.add_argument("--target", type=int, default=C.RESOURCE_TARGET, help="bytes a resource aims at")
+    parser.add_argument("--json", action="store_true", help="the result as JSON")
+    args = parser.parse_args(argv)
+    source, out = Path(args.source), Path(args.out)
+    if not source.is_dir() or args.target < 1:
+        print("a source package folder and a target of at least one byte are needed", file=sys.stderr)
+        return 2
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        print(f"{out.name} is there already and is not an empty folder: nothing is written over", file=sys.stderr)
+        return 2
+    status, result = pack(source, out, args.target)
+    if args.json:
+        print(json.dumps(result, indent=1))
+    elif status:
+        print(checker.text_of(result))
+    else:
+        print(f"{out.name}: packed {len(result['runs'])} run(s), {sum(run['bytes'] for run in result['runs']):,} bytes of arrays")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

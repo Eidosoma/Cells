@@ -1,0 +1,446 @@
+// What the reader holds a play package to before it plays it: the reader's own validator.
+//
+// It is written apart from the tools' validator (tools/check_replay_package.py) and must agree with it, code for
+// code, on every conformance fixture (tests/spatial_replay.test.mjs). Each function reads one document that is
+// already parsed, and says each thing wrong through `add(code, says, file, field)`. What needs an array's values
+// (times in order, a support's ends, a chunk's time bounds) is checked when the chunk is read (run_view.js).
+//
+// DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
+// not read yet as a problem.
+
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCount, isDigest, isId, isNamespaced, isNumber, isText, rowBytes, safePath, sameTime } from "./contract.js";
+import { norm } from "./math.js";
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const MACHINE = /(?<![\w.-])\/(?:home|mnt|Users|tmp|var|root|opt|srv)\/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]/;
+const CREATED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const VERSION = /^2\.\d+\.\d+$/;
+/** The kinds of track this reader reads so far, each with its arrays (the axes after `sample`, the dtype) and its policies. */
+export const TRACKS = {
+  phase: { arrays: { value: { axes: ["entity"], dtype: "float64" } }, policies: ["phase_linear", "hold", "sample_only"] },
+};
+const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: ["position"], axes: ["length"] };
+const INTERPOLATED = ["linear", "slerp", "phase_linear"];
+
+function machinePaths(data, at = "") {
+  if (Array.isArray(data)) return data.flatMap((value, k) => machinePaths(value, `${at}[${k}]`));
+  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => machinePaths(value, at ? `${at}.${key}` : key));
+  return typeof data === "string" && MACHINE.test(data) ? [at] : [];
+}
+
+function checkVersion(add, data, file) {
+  if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 2.x.y.`, file, "schema_version");
+}
+
+function checkCapabilities(add, data, file) {
+  for (const key of ["required_capabilities", "optional_capabilities"]) {
+    const names = data[key];
+    if (!(Array.isArray(names) && names.every((name) => typeof name === "string"))) {
+      add(file === MANIFEST_FILE ? "manifest.field" : "view.field", `${file}: ${key} is not a list of capability names.`, file, key);
+      continue;
+    }
+    for (const name of names) {
+      if (name in CAPABILITIES) continue;
+      if (key === "optional_capabilities") add("capability.optional", `${file} names the optional capability ${JSON.stringify(name)}, which this contract does not define: what needs it is left out.`, file, key);
+      else if (NAMES.reserved_capabilities.includes(name)) add("capability.unknown", `${file} requires ${JSON.stringify(name)}, which is reserved and has no reader yet.`, file, key);
+      else add("capability.unknown", `${file} requires the capability ${JSON.stringify(name)}, which this contract does not define.`, file, key);
+    }
+  }
+}
+
+/** The manifest. Returns its level where the runs can be read on, else null. */
+export function checkManifest(add, data) {
+  const file = MANIFEST_FILE;
+  if (!isObject(data)) return add("manifest.field", `${file} is not a JSON object.`, file), null;
+  if (data.format !== FORMATS.package) {
+    const first = NAMES.first_path_formats.includes(data.format) ? " That is a format of the first replay path, which this reader does not read." : "";
+    return add("manifest.format", `${file} gives the format ${JSON.stringify(data.format)}, not ${FORMATS.package}.${first}`, file, "format"), null;
+  }
+  checkVersion(add, data, file);
+  if (!NAMES.levels.includes(data.level)) return add("manifest.level", `${file} gives the level ${JSON.stringify(data.level)}: it is source or play.`, file, "level"), null;
+  const experiment = isObject(data.experiment) ? data.experiment : (add("manifest.field", `${file}: experiment is not an object.`, file, "experiment"), {});
+  for (const key of ["id", "title", "question", "description", "status"]) {
+    if (!isText(experiment[key]) || (key === "id" && !isId(experiment[key]))) add("manifest.field", `${file}: experiment.${key} is missing or is not ${key === "id" ? "an id" : "words"}.`, file, `experiment.${key}`);
+  }
+  if ("group" in experiment && !isId(experiment.group)) add("manifest.field", `${file}: experiment.group is not an id.`, file, "experiment.group");
+  const judgement = experiment.judgement;
+  if (!(isObject(judgement) && typeof judgement.judged === "boolean")) add("manifest.judgement", `${file}: experiment.judgement.judged must be true or false.`, file, "experiment.judgement");
+  else if (judgement.judged && !isText(judgement.answer)) add("manifest.judgement", `${file}: the experiment is judged and gives no answer.`, file, "experiment.judgement.answer");
+  else if (!judgement.judged && judgement.answer != null) add("manifest.judgement", `${file}: the experiment is not judged, yet gives an answer.`, file, "experiment.judgement.answer");
+  if ("example" in data && !(isObject(data.example) && isText(data.example.says))) add("manifest.example", `${file}: example must say in words that the numbers are invented.`, file, "example");
+  if (!(Array.isArray(data.subjects) && data.subjects.every((item) => isObject(item) && isId(item.id) && isText(item.label)))) add("manifest.field", `${file}: subjects is not a list of entries, each with an id and a label.`, file, "subjects");
+  if (!isObject(data.provenance)) add("manifest.field", `${file}: provenance is not an object.`, file, "provenance");
+  if (!NAMES.visibilities.includes(data.visibility)) add("manifest.visibility", `${file} gives the visibility ${JSON.stringify(data.visibility)}: it is public or private.`, file, "visibility");
+  if (!isText(data.licence)) add("manifest.licence", `${file} states no licence.`, file, "licence");
+  if (!(typeof data.created_utc === "string" && CREATED.test(data.created_utc))) add("manifest.field", `${file}: created_utc is not a time written as 2026-11-30T00:00:00Z.`, file, "created_utc");
+  checkCapabilities(add, data, file);
+  if (data.level === "play") for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
+  if (!(Array.isArray(data.runs) && data.runs.length && data.runs.every(isObject))) return add("manifest.field", `${file}: runs is not a list of at least one run.`, file, "runs"), null;
+  return data.level;
+}
+
+/** One run's entry in the manifest, at a level. `ids` holds the run ids seen so far. Returns whether it can be read on. */
+export function checkRunEntry(add, run, k, level, ids) {
+  const at = `runs[${k}]`, mine = level === "source" ? "source_arrays" : "replay", other = level === "source" ? "replay" : "source_arrays";
+  if (!(isId(run.run_id) && isId(run.case_id) && isText(run.label) && safePath(run.view) && safePath(run[mine]) && !(other in run))) {
+    return add("run.entry", `${MANIFEST_FILE}: the run at ${at} needs run_id, case_id, label, view and, at the ${level} level, ${mine} and no ${other}.`, MANIFEST_FILE, at), false;
+  }
+  if (ids.has(run.run_id)) return add("run.twice", `${MANIFEST_FILE}: the run id ${JSON.stringify(run.run_id)} is used twice.`, MANIFEST_FILE, at), false;
+  ids.add(run.run_id);
+  return true;
+}
+
+/**
+ * A run's play index. Returns { arrays, sound, broken }: the descriptors that can be read on, the ids of those whose
+ * every chunk is located, and the ids of those declared that cannot be read on (said once, where they are declared);
+ * or null where the index cannot be read at all.
+ */
+export function checkIndex(add, data, file, runId) {
+  if (!isObject(data)) return add("index.field", `${file} is not a JSON object.`, file), null;
+  if (data.format !== FORMATS.replay) return add("index.format", `${file} gives the format ${JSON.stringify(data.format)}: a play package's index is ${FORMATS.replay}.`, file, "format"), null;
+  checkVersion(add, data, file);
+  if (data.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(data.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
+  if (!safePath(data.view)) add("index.field", `${file}: view is not a path to the run's view.`, file, "view");
+  if (!isObject(data.arrays) || !isObject(data.resources)) return add("index.field", `${file}: arrays and resources are objects, keyed by array id and by path.`, file), null;
+  const arrays = {}, sound = new Set(), broken = new Set();
+  for (const [key, d] of Object.entries(data.arrays)) {
+    const field = `arrays.${key}`;
+    broken.add(key); // until it is read on
+    const shape = isObject(d) ? d.shape : null, axes = isObject(d) ? d.axes : null;
+    let ok = isObject(d) && d.array_id === key && d.dtype in DTYPES && d.byte_order === "little" && d.order === "C";
+    ok = ok && Array.isArray(shape) && shape.length > 0 && shape.every(isCount);
+    ok = ok && Array.isArray(axes) && axes.length === shape.length && axes.every(isText) && new Set(axes).size === axes.length;
+    ok = ok && isObject(d.index_maps ?? {}) && Array.isArray(d.chunks) && d.chunks.every(isObject);
+    if (!ok) {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
+      continue;
+    }
+    let good = true;
+    for (const [axis, ids] of Object.entries(d.index_maps ?? {})) {
+      if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || new Set(ids.map(String)).size !== ids.length) {
+        add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
+        good = false;
+      }
+    }
+    let rows = 0, covered = true;
+    const row = rowBytes(d.dtype, shape);
+    for (const [k, chunk] of d.chunks.entries()) {
+      const at = `${field}.chunks[${k}]`;
+      if (!(Number.isInteger(chunk.row_start) && Number.isInteger(chunk.row_count) && chunk.row_start === rows && chunk.row_count > 0)) {
+        add("chunk.rows", `${file}: chunk ${k} of ${JSON.stringify(key)} starts at row ${JSON.stringify(chunk.row_start)} with ${JSON.stringify(chunk.row_count)} rows, where row ${rows} comes next.`, file, at);
+        covered = false;
+        break;
+      }
+      rows += chunk.row_count;
+      if (!(!("source" in chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length))) {
+        add("chunk.source", `${file}: a chunk of ${JSON.stringify(key)} does not locate its bytes as a play package does.`, file, at);
+        good = false;
+        continue;
+      }
+      if (!safePath(chunk.resource)) {
+        add("path.form", `${file}: ${JSON.stringify(chunk.resource)} is not a path inside the package.`, file, at);
+        good = false;
+        continue;
+      }
+      const entry = data.resources[chunk.resource];
+      if (!(isObject(entry) && Number.isInteger(entry.byte_length) && isDigest(entry.sha256))) {
+        add("resource.entry", `${file}: ${chunk.resource} is not in resources with its length and SHA-256.`, file, `resources.${chunk.resource}`);
+        good = false;
+        continue;
+      }
+      if (chunk.byte_offset + chunk.byte_length > entry.byte_length) {
+        add("chunk.bounds", `${file}: a chunk of ${JSON.stringify(key)} ends at byte ${chunk.byte_offset + chunk.byte_length} of ${chunk.resource}, which is ${entry.byte_length} bytes.`, file, at);
+        good = false;
+        continue;
+      }
+      if (chunk.byte_length !== chunk.row_count * row) {
+        add("chunk.length", `${file}: chunk ${k} of ${JSON.stringify(key)} is ${chunk.byte_length} bytes for ${chunk.row_count} rows of ${row} bytes.`, file, at);
+        good = false;
+      }
+    }
+    if (!covered) continue;
+    if (rows !== shape[0]) {
+      add("chunk.rows", `${file}: the chunks of ${JSON.stringify(key)} hold ${rows} rows and its shape says ${shape[0]}.`, file, field);
+      continue;
+    }
+    arrays[key] = d;
+    broken.delete(key);
+    if (good) sound.add(key);
+  }
+  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
+  return { arrays, sound, broken };
+}
+
+function unit(add, values, n, file, field, what) {
+  if (!(Array.isArray(values) && values.length === n && values.every(isNumber))) return add("view.field", `${file}: ${what} is not ${n} numbers.`, file, field), false;
+  const length = norm(values);
+  if (Math.abs(length - 1) > NAMES.unit_norm_bound.json) return add("unit.norm", `${file}: ${what} has the norm ${length}, further from 1 than ${NAMES.unit_norm_bound.json}.`, file, field), false;
+  return true;
+}
+
+function rigid(add, value, file, field, what) {
+  if (!(isObject(value) && Array.isArray(value.position) && value.position.length === 3 && value.position.every(isNumber))) return add("view.field", `${file}: ${what} does not give a position of three numbers.`, file, field), false;
+  return unit(add, value.orientation, 4, file, `${field}.orientation`, `the orientation of ${what}`);
+}
+
+function origin(add, value, file, field) {
+  if (!(isObject(value) && NAMES.origins.includes(value.kind))) add("origin.kind", `${file}: the origin at ${field} is not one of ${NAMES.origins.join(", ")}.`, file, field);
+}
+
+/**
+ * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities }, each a
+ * Map of what is sound, or null where the view cannot be read at all.
+ *   streams: id -> Map(segment id -> { segment, timeId } or null where its times cannot be read)
+ */
+export function checkView(add, view, index, file, runId) {
+  if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
+  if (view.format !== FORMATS.view) {
+    const first = NAMES.first_path_formats.includes(view.format) ? " That is a format of the first replay path, which this reader does not read." : "";
+    return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${first}`, file, "format"), null;
+  }
+  checkVersion(add, view, file);
+  if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
+  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray };
+  for (const [key, is] of Object.entries(kinds)) if (!is(view[key])) add("view.field", `${file}: the section ${key} is missing or of the wrong type.`, file, key);
+  checkCapabilities(add, view, file);
+  const time = isObject(view.time) ? view.time : {};
+  const timed = isNumber(time.start_s) && isNumber(time.end_s) && time.start_s <= time.end_s && isText(time.origin);
+  if (!timed) add("view.time", `${file}: time gives start_s ${JSON.stringify(time.start_s)} and end_s ${JSON.stringify(time.end_s)} with its origin in words: two finite numbers in order.`, file, "time");
+  const completion = isObject(view.completion) ? view.completion : {}, spans = completion.valid_intervals;
+  let good = NAMES.completions.includes(completion.status) && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && isNumber(span.end_s) && span.start_s <= span.end_s);
+  good = good && (!timed || spans.every((span) => time.start_s <= span.start_s && span.end_s <= time.end_s));
+  good = good && (completion.status !== "complete" || (timed && spans.length === 1 && sameTime(spans[0].start_s, time.start_s) && sameTime(spans[0].end_s, time.end_s)));
+  if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run.`, file, "completion");
+  const coordinates = isObject(view.coordinates) ? view.coordinates : {};
+  if (coordinates.handedness !== "right" || !NAMES.length_units.includes(coordinates.length_unit) || coordinates.quaternion_order !== NAMES.quaternion_order) add("view.coordinates", `${file}: coordinates are right-handed, in one of ${NAMES.length_units.join(", ")}, with quaternions as ${NAMES.quaternion_order}.`, file, "coordinates");
+  if (!index) return null;
+
+  const used = new Map();
+  const required = new Set(Array.isArray(view.required_capabilities) ? view.required_capabilities : []);
+
+  // ---- streams
+  const streams = new Map();
+  for (const [s, stream] of (Array.isArray(view.streams) ? view.streams : []).entries()) {
+    const at = `streams[${s}]`;
+    if (!(isObject(stream) && isId(stream.stream_id) && !streams.has(stream.stream_id) && Array.isArray(stream.segments) && stream.segments.length)) {
+      add("stream.id", `${file}: the stream at ${at} has no id of its own, or no segments.`, file, at);
+      continue;
+    }
+    const segments = new Map();
+    streams.set(stream.stream_id, segments);
+    let last = null;
+    for (const [g, segment] of stream.segments.entries()) {
+      const here = `${at}.segments[${g}]`;
+      if (!(isObject(segment) && isId(segment.segment_id) && !segments.has(segment.segment_id))) {
+        add("stream.id", `${file}: the segment at ${here} has no id of its own in its stream.`, file, here);
+        continue;
+      }
+      const name = segment.segment_id, support = segment.support;
+      segments.set(name, null);
+      if (!(isObject(support) && isNumber(support.start_s) && isNumber(support.end_s) && typeof support.end_inclusive === "boolean")) {
+        add("view.field", `${file}: the segment ${JSON.stringify(name)} gives no support of start_s, end_s and end_inclusive.`, file, `${here}.support`);
+        continue;
+      }
+      const role = segment.terminal_sample_role;
+      if (role != null && (role !== "left_limit" || support.end_inclusive)) add("segment.role", `${file}: the segment ${JSON.stringify(name)} gives the terminal role ${JSON.stringify(role)} with end_inclusive ${support.end_inclusive}: a left-limit sample ends a segment that excludes its right end.`, file, here);
+      const key = segment.time, d = typeof key === "string" ? index.arrays[key] : null;
+      if (index.broken.has(key)) continue;
+      if (!d || d.dtype !== "float64" || d.shape.length !== 1 || d.shape[0] < 1) {
+        add("segment.time", `${file}: the segment ${JSON.stringify(name)} names the time array ${JSON.stringify(key)}, which is not a declared array of one axis of 64-bit numbers.`, file, `${here}.time`);
+        continue;
+      }
+      if (used.has(key)) {
+        add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${here}.`, file, `${here}.time`);
+        continue;
+      }
+      used.set(key, here);
+      if (!index.sound.has(key)) continue;
+      if (last && (support.start_s < last.end || (support.start_s === last.end && last.inclusive))) add("segment.order", `${file}: the segment ${JSON.stringify(name)} starts at ${support.start_s}, before the segment ahead of it ends.`, file, here);
+      last = { end: support.end_s, inclusive: support.end_inclusive };
+      segments.set(name, { segment, timeId: key, at: here });
+    }
+  }
+
+  // ---- tracks
+  const declared = new Set((Array.isArray(view.entities) ? view.entities : []).filter(isObject).map((entity) => entity.id));
+  const tracks = new Map();
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    const at = `tracks[${t}]`;
+    if (!(isObject(track) && isId(track.track_id) && !tracks.has(track.track_id))) {
+      add("track.id", `${file}: the track at ${at} has no id of its own.`, file, at);
+      continue;
+    }
+    const name = track.track_id, kind = track.kind;
+    const read = { track, entries: new Map(), sound: false };
+    tracks.set(name, read);
+    if (!NAMES.track_kinds.includes(kind) || !(kind in TRACKS)) {
+      add("track.kind", `${file}: the track ${JSON.stringify(name)} is of the kind ${JSON.stringify(kind)}, which ${NAMES.track_kinds.includes(kind) ? "is a kind this reader does not read yet" : "is not a kind of this contract"}.`, file, `${at}.kind`);
+      continue;
+    }
+    if (!required.has(NAMES.track_capability[kind])) add("capability.undeclared", `${file}: the track ${JSON.stringify(name)} needs ${NAMES.track_capability[kind]}, which the run does not require.`, file, `${at}.kind`);
+    origin(add, track.origin, file, `${at}.origin`);
+    let ids = track.entity_ids;
+    if (!(Array.isArray(ids) && ids.length && ids.every((id) => declared.has(id)) && new Set(ids).size === ids.length)) {
+      add("track.entity", `${file}: the track ${JSON.stringify(name)} does not name declared entities, each once.`, file, `${at}.entity_ids`);
+      ids = null;
+    }
+    if (kind === "phase") {
+      if (track.unit !== "rad" || track.unwrapped !== true) add("track.field", `${file}: a phase track is in rad and unwrapped; ${JSON.stringify(name)} says unit ${JSON.stringify(track.unit)}, unwrapped ${JSON.stringify(track.unwrapped)}.`, file, at);
+      if (!isText(track.zero_definition)) add("track.field", `${file}: the phase track ${JSON.stringify(name)} does not say where its zero is.`, file, `${at}.zero_definition`);
+      const words = track.direction_words;
+      if (words != null && !(isObject(words) && ["positive", "negative", "seen_from"].every((key) => isText(words[key])))) add("track.field", `${file}: direction_words gives positive, negative and seen_from, each in words.`, file, `${at}.direction_words`);
+    }
+    const segments = streams.get(track.stream_id);
+    if (!segments) {
+      add("track.stream", `${file}: the track ${JSON.stringify(name)} is on the stream ${JSON.stringify(track.stream_id)}, which is not declared.`, file, `${at}.stream_id`);
+      continue;
+    }
+    read.sound = ids !== null;
+    for (const [g, entry] of (Array.isArray(track.segments) ? track.segments : []).entries()) {
+      const here = `${at}.segments[${g}]`, segment = isObject(entry) ? entry.segment_id : null;
+      if (!segments.has(segment) || read.entries.has(segment)) {
+        add("track.segment", `${file}: the track ${JSON.stringify(name)} gives an entry for the segment ${JSON.stringify(segment)}, which its stream does not have, or has already.`, file, here);
+        continue;
+      }
+      read.entries.set(segment, null);
+      const named = isObject(entry.arrays) ? entry.arrays : {};
+      if ("support" in entry || "time" in named) add("track.field", `${file}: the track ${JSON.stringify(name)} gives a support or a time array of its own for ${JSON.stringify(segment)}: the stream's segment states both, once.`, file, here);
+      const timed = segments.get(segment);
+      const samples = timed ? index.arrays[timed.timeId].shape[0] : null;
+      const arrays = {};
+      let fits = true;
+      for (const [role, want] of Object.entries(TRACKS[kind].arrays)) {
+        const key = named[role], d = typeof key === "string" ? index.arrays[key] : null, where = `${here}.arrays.${role}`;
+        if (index.broken.has(key)) {
+          fits = false;
+          continue;
+        }
+        if (!d) {
+          add("track.array", `${file}: the track ${JSON.stringify(name)} names the array ${JSON.stringify(key)} as its ${role} in ${JSON.stringify(segment)}, which is not declared.`, file, where);
+          fits = false;
+          continue;
+        }
+        if (used.has(key)) {
+          add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where);
+          fits = false;
+          continue;
+        }
+        used.set(key, where);
+        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : null))];
+        const shaped = d.dtype === want.dtype && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
+        if (!shaped) {
+          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtype} over sample, ${want.axes.join(", ")} with ${counts[0]} samples.`, file, where);
+          fits = false;
+          continue;
+        }
+        if (ids && want.axes.includes("entity") && JSON.stringify(d.index_maps?.entity) !== JSON.stringify(ids)) add("track.entity", `${file}: the array ${JSON.stringify(key)} lists its entities as ${JSON.stringify(d.index_maps?.entity)}, and the track ${JSON.stringify(name)} as ${JSON.stringify(ids)}: the same ids in the same order.`, file, where);
+        if (!index.sound.has(key)) fits = false;
+        arrays[role] = key;
+      }
+      const policy = isObject(entry.interpolation) ? entry.interpolation : {};
+      if (!TRACKS[kind].policies.includes(policy.value)) {
+        add("track.interpolation", `${file}: the ${kind} track ${JSON.stringify(name)} gives the interpolation ${JSON.stringify(policy.value)} in ${JSON.stringify(segment)}; it may use ${TRACKS[kind].policies.join(", ")}.`, file, `${here}.interpolation`);
+        fits = false;
+      } else if (INTERPOLATED.includes(policy.value) && !(isNumber(policy.max_gap_s) && policy.max_gap_s > 0 && isText(policy.basis))) {
+        add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
+        fits = false;
+      }
+      if (fits && timed) read.entries.set(segment, { arrays, policy });
+    }
+  }
+
+  // ---- frames
+  const frames = new Map();
+  const listed = Array.isArray(view.frames) ? view.frames : [];
+  for (const [f, frame] of listed.entries()) {
+    if (!(isObject(frame) && isId(frame.frame_id) && frame.frame_id !== "world" && !frames.has(frame.frame_id))) {
+      add("frame.id", `${file}: the frame at frames[${f}] has no id of its own (\`world\` is the root and is never declared).`, file, `frames[${f}]`);
+      continue;
+    }
+    frames.set(frame.frame_id, { frame, sound: true });
+  }
+  for (const [f, frame] of listed.entries()) {
+    const at = `frames[${f}]`;
+    const read = isObject(frame) ? frames.get(frame.frame_id) : null;
+    if (!read || read.frame !== frame) continue;
+    const name = frame.frame_id, seen = new Set([name]);
+    for (let here = frame; ; ) {
+      const parent = here.parent_frame_id;
+      if (parent === "world") break;
+      if (!frames.has(parent) || seen.has(parent)) {
+        add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${JSON.stringify(parent)}).`, file, `${at}.parent_frame_id`);
+        read.sound = false;
+        break;
+      }
+      seen.add(parent);
+      here = frames.get(parent).frame;
+    }
+    const drives = ["static", "pose_track_id", "phase_attachment"].filter((key) => key in frame);
+    if (drives.length !== 1) {
+      add("frame.transform", `${file}: the frame ${JSON.stringify(name)} has ${drives.length} of a static transform, a pose track and a phase attachment: it has exactly one.`, file, at);
+      read.sound = false;
+      continue;
+    }
+    if ("origin" in frame) origin(add, frame.origin, file, `${at}.origin`);
+    if (drives[0] === "static") read.sound = rigid(add, frame.static, file, `${at}.static`, `the static transform of ${JSON.stringify(name)}`) && read.sound;
+    else if (drives[0] === "phase_attachment") {
+      const mount = isObject(frame.phase_attachment) ? frame.phase_attachment : {};
+      const track = tracks.get(mount.track_id)?.track;
+      if (!track || track.kind !== "phase" || (track.entity_ids || []).length !== 1) {
+        add("frame.track", `${file}: the frame ${JSON.stringify(name)} is turned by ${JSON.stringify(mount.track_id)}, which is not a declared phase track of one entity.`, file, `${at}.phase_attachment.track_id`);
+        read.sound = false;
+      }
+      const axis = unit(add, mount.axis_in_mount, 3, file, `${at}.phase_attachment.axis_in_mount`, `the axis of ${JSON.stringify(name)}`);
+      const mounted = rigid(add, mount.mount, file, `${at}.phase_attachment.mount`, `the mount of ${JSON.stringify(name)}`);
+      const rest = rigid(add, mount.rest, file, `${at}.phase_attachment.rest`, `the rest transform of ${JSON.stringify(name)}`);
+      read.sound = read.sound && axis && mounted && rest;
+    } else {
+      add("frame.track", `${file}: the frame ${JSON.stringify(name)} is driven by a pose track, which this reader does not read yet.`, file, `${at}.pose_track_id`);
+      read.sound = false;
+    }
+  }
+
+  // ---- entities, shapes and relationships
+  const entities = new Map();
+  for (const [e, entity] of (Array.isArray(view.entities) ? view.entities : []).entries()) {
+    const at = `entities[${e}]`;
+    if (!(isObject(entity) && isText(entity.id) && !entities.has(entity.id))) {
+      add("entity.id", `${file}: the entity at ${at} has no id of its own.`, file, at);
+      continue;
+    }
+    entities.set(entity.id, entity);
+    const life = entity.lifetime;
+    let ok = isText(entity.label) && isNamespaced(entity.type) && NAMES.instance_kinds.includes(entity.instance_kind);
+    ok = ok && isObject(life) && "birth_s" in life && "death_s" in life && ["birth_s", "death_s"].every((key) => life[key] === null || isNumber(life[key]));
+    ok = ok && (life.birth_s === null || life.death_s === null || life.birth_s < life.death_s);
+    ok = ok && (!("frame_id" in entity) || frames.has(entity.frame_id) || entity.frame_id === "world");
+    if (!ok) add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.`, file, at);
+  }
+  const shapes = new Map();
+  for (const [r, shape] of (Array.isArray(view.representations) ? view.representations : []).entries()) {
+    const at = `representations[${r}]`;
+    let ok = isObject(shape) && isId(shape.representation_id) && !shapes.has(shape.representation_id);
+    ok = ok && entities.has(shape.entity_id) && (frames.has(shape.frame_id) || shape.frame_id === "world") && shape.kind in SHAPES;
+    if (ok) {
+      for (const key of SHAPES[shape.kind]) {
+        const value = shape[key];
+        ok = ok && (key === "axis" || key === "position" ? Array.isArray(value) && value.length === 3 && value.every(isNumber) : isNumber(value) && value > 0);
+      }
+    }
+    if (!ok) {
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions.`, file, at);
+      continue;
+    }
+    shapes.set(shape.representation_id, shape);
+    if (shape.kind === "capsule") unit(add, shape.axis, 3, file, `${at}.axis`, `the axis of the shape ${JSON.stringify(shape.representation_id)}`);
+    origin(add, shape.origin, file, `${at}.origin`);
+  }
+  for (const [r, relation] of (Array.isArray(view.relationships) ? view.relationships : []).entries()) {
+    const spans = isObject(relation) ? relation.intervals : null;
+    let ok = isObject(relation) && isText(relation.kind) && entities.has(relation.from) && entities.has(relation.to);
+    ok = ok && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && (span.end_s == null || (isNumber(span.end_s) && span.start_s < span.end_s)));
+    if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
+  }
+  for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
+  return { streams, tracks, frames, entities, shapes };
+}

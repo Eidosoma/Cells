@@ -1,8 +1,31 @@
 # Spatial replay v2: Milestone 0
 
 The first milestone of `SPECIFICATION.md` (§16): freeze the contract, and carry one small real run from the engine
-to the picture. This is the plan. Nothing of it is started. It starts on the owner's word, after the engine lead's
-answers to questions 1 to 4 of `FOR_THE_LEAD.md`.
+to the picture. The owner started the build on 30 November 2026, ahead of the engine lead's answers, on the
+visualizer lane's own files (`DECISIONS.md`, decision 8). The recorder, the real run and the freezing of the
+contract wait for the lead's answers to questions 1 to 4 of `FOR_THE_LEAD.md`.
+
+## Where it stands
+
+30 November 2026. The build goes as one thin slice from end to end first, then one capability at a time, each with
+its fixture, its breaches and its rows of sampling.
+
+| Part | Stands |
+| --- | --- |
+| The names, in one table for each language | Built (`tools/lib/replay_contract.py`, `src/spatial/contract.js`); a test holds the two equal |
+| Fixtures with invented numbers | One so far: many turns of one recorded angle (`tools/make_replay_fixtures.py`) |
+| The tools' validator | Built for the manifest, a view's time, frames, entities, shapes, streams and phase tracks, the array index and the data (`tools/check_replay_package.py`) |
+| The packager | Built: the same bytes each time, a 64-bit array as its own bytes, each segment cut into resources (`tools/pack_replay.py`) |
+| The reader | Built for a recorded phase and the frame it turns: open, check, seek, sample (`src/spatial/`) |
+| The two validators on one table of breaches | 32 breaches, each one code from both (`tests/spatial_replay.test.mjs`) |
+| Poses, positions, headings, curves, material frames, quantities, events, lifetimes | Not built |
+| The view, the following camera, two arms | Not built |
+| The local server's route, the opener, the staging refusal | Not built |
+| The contract under `visualizer/schema/` | Waits for the lead's answers |
+| The recorder under `src/cells`, and the rotor's real run | Wait for the lead |
+| The browser check and the measurements | Not built |
+
+No row of the tests below is met by the real run yet: what is built is proven on invented numbers only.
 
 ## The engine models it runs
 

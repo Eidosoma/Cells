@@ -2,7 +2,7 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Two more followed the same day (6 and 7). Revision 1.1 of the specification has the decisions written in. Should
+Three more followed the same day (6, 7 and 8). Revision 1.1 of the specification has the decisions written in. Should
 a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
@@ -125,6 +125,19 @@ can be changed before the code for it is written.
 | How two arms are drawn | Side by side in one picture |
 | The motor in release 1 | Plain shapes; the drawn machine as an optional representation after it |
 | The packager's language | Python, standard library only |
+
+## 8. The build starts ahead of the lead's answers
+
+**Decided** (30 November 2026, evening). The owner agreed to the points above and asked for the build to start. The
+owner passes the note to the engine's lead the next morning.
+
+- **Built now:** the visualizer lane's own files. The fixtures, the two validators, the packager, the reader, the
+  view, the local server's route and the staging refusal.
+- **Still waits for the lead:** anything under `src/cells` (the recorder), the driver of Milestone 0's run, the
+  run itself, and the freezing of the contract (decision 2 stands).
+- **What may still change.** The names and sections 5 to 11 can change with the lead's answers. So every name is
+  kept in one table for each language, the JSON Schema files and the full table of breaches wait for the answers,
+  and what is built before them is revised to them. Nothing is kept for compatibility.
 
 ## Earlier decisions these change
 

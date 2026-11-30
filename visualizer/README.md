@@ -1097,6 +1097,8 @@ run outputs ──adapters (next)── run view ──────────�
 | `tools/lib/protein_atlas.py` | Turns the snapshot into the atlas's parts, and checks every law record against the checkout |
 | `tools/adapt_run.py` | Turns a saved run folder into a replay file. Standard library only; reads the frozen evidence and never writes there |
 | `tools/check_package.py` | Checks an experiment package (a run folder, with or without its manifest) before the viewer reads it, and says every problem with its code. Standard library only; it writes nothing and runs nothing from a package |
+| `tools/check_replay_package.py`, `tools/pack_replay.py`, `tools/make_replay_fixtures.py`, `tools/lib/replay_contract.py` | The spatial replay, v2 (`docs/spatial_replay_v2/`), being built: the validator of a source or play package, the packager that makes a play package of a source package, and the conformance fixtures, whose numbers are invented. Standard library only |
+| `src/spatial/` | The spatial replay's reader: it opens a play package and answers what the state is at a time. It draws nothing and runs in Node as in a browser. Being built: it reads recorded phases so far, and no view draws from it yet |
 | `data/replays/` | For each experiment: labels, plain lines and what the record says it found, and the runs chosen for the page. (Not `data/runs/`: the repository ignores every folder of that name) |
 | `docs/` | Reviews written for the lead: `PROTEIN_ATLAS_REVIEW.md` |
 | `src/replay/`, `src/lenses/replay.js`, `src/ui/timeline.js` | Loading a replay, the Experiments view and its timeline |

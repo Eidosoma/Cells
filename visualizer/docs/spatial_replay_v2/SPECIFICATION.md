@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.1  
+**Document revision:** 1.2  
 **Date:** 2026-11-30  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). Nothing here is built. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revision 1.2 what building the first slice settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -201,6 +201,7 @@ The canonical package is a directory. Relative paths are resolved from the JSON 
 | `runs/<run-id>/evidence.json` | Source and validation references | Portable subset or references |
 | `assets/` | Optional geometry/context assets | Optional supported assets |
 | `views/` | Optional presentation presets | Optional presentation presets |
+| `packaging_report.json` | Absent | What the packager did: each array's source and size, what it converted, and what it left out |
 
 The metadata may be split into referenced JSON documents when large. References MUST have the same defined semantics as inline values.
 
@@ -231,6 +232,7 @@ The manifest also keeps what the first contract carries and the viewer shows:
 | `experiment.judgement` | Required. `judged` (true or false) and, where it is true, `answer`, `summary` (`count`, `day`, `tag`), and `source`, a reference to the evidence. Whether an experiment was judged and what the answer was are two facts: a viewer shows both, never merges them into one word, and computes no verdict of its own. `judged: false` has no answer |
 | `experiment.group` | Optional. Gathers the packages of one experiment's sweeps under one ID |
 | `refused` | Optional. Picks an engine check refused, each `{case_id, file}`. A refused pick is no run and has no view |
+| `example` | Optional. `{says, made_by}`: the package's numbers are invented and no engine ran. The viewer keeps its words on the picture and in the legend (`visualizer/schema/QUANTITY_LAYERS.md`, rule 6). Every synthetic fixture carries it |
 
 A `subjects` entry can describe an organism, a cell preparation, or a synthetic model. It MUST NOT force every experiment to name a complete organism.
 
@@ -306,7 +308,7 @@ A reader, a validator, and the packager treat every package as input they do not
 - **Links are not followed.** A symbolic link in a package, on the way to a file a document names, or in an archive, is refused.
 - **Sizes.** The manifest is at most 1 MiB, as in the first contract. Every other JSON document is at most 8 MiB until real packages give a better number. A document's size is checked before it is parsed.
 - **Text** from a package is shown as text and never read as markup. A link is offered only where it is an `https:` or `http:` address, or a DOI.
-- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and its `events.json` and `evidence.json` where present), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). Valid array bytes can then not be read under a description that was swapped.
+- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped.
 
 ## 6. Identity, relationships, and lifetimes
 
@@ -541,7 +543,7 @@ Use exact ordering of stored times. Do not add a global time slack. Times are co
 - A source records its times in seconds as float64. No tool converts a time's unit.
 - One boundary is one float64 number wherever it is written: an exact event's `time_s`, a segment's `support.start_s` or `support.end_s`, the first or last number of that segment's timestamp array, a chunk's `time_min_s` or `time_max_s`, and the end of a lifetime or of a relationship interval that lies on that boundary.
 - A JSON number is written as the shortest decimal text that reads back as the same float64, as Python's `json` and JavaScript's `JSON.stringify` both write it. No document contains `NaN` or `Infinity`.
-- A validator compares these values bit for bit, not within a tolerance, and names both places where two differ.
+- A validator compares these values exactly, as float64 numbers and not within a tolerance, and names both places where two differ. +0 and -0 are one time.
 
 Any source-to-stream synchronization tolerance belongs in the producer's recorded transformation and its validation.
 

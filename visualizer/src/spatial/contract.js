@@ -1,0 +1,179 @@
+// The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
+//
+// DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
+// below still await the engine lead's agreement. Every name the reader uses is written here once, so that a renamed
+// format, capability or field is changed in one place. tools/lib/replay_contract.py is the tools' copy, and
+// tests/spatial_replay.test.mjs holds the two equal.
+
+/** Every name and number shared with the tools (replay_contract.names()). */
+export const NAMES = Object.freeze({
+  "formats": {
+    "package": "cells.experiment_package@2",
+    "view": "cells.run_view@2",
+    "source_arrays": "cells.source_arrays@2",
+    "replay": "cells.visualizer.replay@2"
+  },
+  "first_path_formats": [
+    "cells.experiment_package@1",
+    "cells.run_view@1",
+    "cells.visualizer.replay@1"
+  ],
+  "schema_version": "2.0.0",
+  "manifest_file": "experiment_package.json",
+  "levels": [
+    "source",
+    "play"
+  ],
+  "visibilities": [
+    "public",
+    "private"
+  ],
+  "completions": [
+    "complete",
+    "partial",
+    "failed"
+  ],
+  "origins": [
+    "simulated",
+    "reconstructed",
+    "prescribed",
+    "empirical",
+    "observed",
+    "illustrative"
+  ],
+  "instance_kinds": [
+    "individual",
+    "aggregate",
+    "context"
+  ],
+  "capabilities": {
+    "raw_binary@1": "Arrays as little-endian binary resources with an index, each resource read whole and checked",
+    "entity_quantity@1": "Scalar, categorical, or vector quantities on entities, on a stream",
+    "events@1": "Exact events, and events located only within an interval",
+    "phase_attachment@1": "An unwrapped phase track and a frame turned by it about a mounted axis",
+    "rigid_pose@1": "Position and full orientation of a frame over time",
+    "position@1": "Position of an entity over time, with no orientation",
+    "direction@1": "A unit direction over time, drawn as a heading with no roll",
+    "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
+    "material_frames@1": "An orientation at each point of a curve",
+    "curve_quantity@1": "Quantities at the points of a curve",
+    "lifetimes@1": "Entities that are born or retired within the run"
+  },
+  "reserved_capabilities": [
+    "sheet_geometry@1"
+  ],
+  "dtypes": {
+    "float64": 8,
+    "float32": 4,
+    "uint8": 1,
+    "uint32": 4,
+    "int32": 4
+  },
+  "track_kinds": [
+    "phase",
+    "rigid_pose",
+    "position",
+    "direction",
+    "quantity",
+    "curve",
+    "material_frames"
+  ],
+  "interpolations": [
+    "sample_only",
+    "hold",
+    "linear",
+    "slerp",
+    "phase_linear",
+    "static"
+  ],
+  "track_capability": {
+    "phase": "phase_attachment@1",
+    "rigid_pose": "rigid_pose@1",
+    "position": "position@1",
+    "direction": "direction@1",
+    "quantity": "entity_quantity@1",
+    "curve": "curve_geometry@1",
+    "material_frames": "material_frames@1"
+  },
+  "length_units": [
+    "m",
+    "mm",
+    "um",
+    "nm"
+  ],
+  "quaternion_order": "xyzw",
+  "unit_norm_bound": {
+    "float64": 1e-09,
+    "json": 1e-09,
+    "float32": 1e-05
+  },
+  "limits": {
+    "manifest": 1048576,
+    "json": 8388608,
+    "resource": 1073741824
+  },
+  "patterns": {
+    "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+    "namespaced": "^[a-z0-9]+(_[a-z0-9]+)*(\\.[a-z0-9]+(_[a-z0-9]+)*)+$",
+    "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+    "sha256": "^[0-9a-f]{64}$"
+  },
+  "example_says": "Invented numbers · no run of Cells' engine"
+});
+
+export const FORMATS = NAMES.formats;
+export const MANIFEST_FILE = NAMES.manifest_file;
+export const CAPABILITIES = NAMES.capabilities;
+export const LIMITS = NAMES.limits;
+export const DTYPES = NAMES.dtypes;
+
+/** The typed array of each dtype. */
+export const TYPED = Object.freeze({ float64: Float64Array, float32: Float32Array, uint8: Uint8Array, uint32: Uint32Array, int32: Int32Array });
+
+const PATH = new RegExp(NAMES.patterns.path);
+const ID = new RegExp(NAMES.patterns.id);
+const NAMESPACED = new RegExp(NAMES.patterns.namespaced);
+const SHA256 = new RegExp(NAMES.patterns.sha256);
+
+/** Whether a path of a package is relative, with forward slashes, no `..` part, no empty part and no drive letter. */
+export const safePath = (text) => typeof text === "string" && PATH.test(text);
+export const isId = (value) => typeof value === "string" && ID.test(value);
+export const isNamespaced = (value) => typeof value === "string" && NAMESPACED.test(value);
+export const isDigest = (value) => typeof value === "string" && SHA256.test(value);
+export const isText = (value) => typeof value === "string" && value.trim() !== "";
+/** Whether a JSON value is a finite number. */
+export const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+export const isCount = (value) => Number.isInteger(value) && value >= 0;
+
+/** Two times are the same only as the same 64-bit number: no tolerance (section 9.1). +0 and -0 are one time. */
+export const sameTime = (a, b) => isNumber(a) && isNumber(b) && a === b;
+
+/** A path a document names, resolved against the folder of the document that names it; null where it leaves the package. */
+export function joinPath(base, text) {
+  const parts = base ? base.split("/").filter(Boolean) : [];
+  for (const part of String(text).split("/")) {
+    if (part === "" || part === "." || part === "..") return null;
+    parts.push(part);
+  }
+  return parts.join("/");
+}
+
+export const folderOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+
+/** Bytes of one row (one step along axis zero) of an array of that dtype and shape. */
+export const rowBytes = (dtype, shape) => DTYPES[dtype] * shape.slice(1).reduce((product, n) => product * n, 1);
+
+/**
+ * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,
+ * the file and the field, and one sentence. A reader throws it where it cannot go on, and lists it where it can.
+ */
+export class ReplayProblem extends Error {
+  constructor(code, says, file = null, field = null) {
+    super(says);
+    this.name = "ReplayProblem";
+    this.code = code;
+    this.says = says;
+    this.file = file;
+    this.field = field;
+  }
+}

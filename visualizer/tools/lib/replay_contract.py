@@ -1,0 +1,164 @@
+"""The names, limits and small shared rules of the spatial replay contract, v2.
+
+DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
+below still await the engine lead's agreement. Every name the Python tools use is written here once, so that a
+renamed format, capability or field is changed in one place (src/spatial/contract.js is the reader's copy, and a
+test holds the two equal).
+
+Used by tools/make_replay_fixtures.py, tools/check_replay_package.py and tools/pack_replay.py. Standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+
+# ---------------------------------------------------------------- formats and files
+
+PACKAGE_FORMAT = "cells.experiment_package@2"
+VIEW_FORMAT = "cells.run_view@2"
+SOURCE_ARRAYS_FORMAT = "cells.source_arrays@2"
+REPLAY_FORMAT = "cells.visualizer.replay@2"
+SCHEMA_VERSION = "2.0.0"
+# The formats of the first replay path: a v2 reader names them and reads none of them.
+FIRST_PATH_FORMATS = ("cells.experiment_package@1", "cells.run_view@1", "cells.visualizer.replay@1")
+
+MANIFEST_FILE = "experiment_package.json"
+LEVELS = ("source", "play")
+VISIBILITIES = ("public", "private")
+COMPLETIONS = ("complete", "partial", "failed")
+ORIGINS = ("simulated", "reconstructed", "prescribed", "empirical", "observed", "illustrative")
+INSTANCE_KINDS = ("individual", "aggregate", "context")
+
+# ---------------------------------------------------------------- capabilities (specification, section 12.6)
+
+CAPABILITIES = {
+    "raw_binary@1": "Arrays as little-endian binary resources with an index, each resource read whole and checked",
+    "entity_quantity@1": "Scalar, categorical, or vector quantities on entities, on a stream",
+    "events@1": "Exact events, and events located only within an interval",
+    "phase_attachment@1": "An unwrapped phase track and a frame turned by it about a mounted axis",
+    "rigid_pose@1": "Position and full orientation of a frame over time",
+    "position@1": "Position of an entity over time, with no orientation",
+    "direction@1": "A unit direction over time, drawn as a heading with no roll",
+    "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
+    "material_frames@1": "An orientation at each point of a curve",
+    "curve_quantity@1": "Quantities at the points of a curve",
+    "lifetimes@1": "Entities that are born or retired within the run",
+}
+# Reserved, with no reader: a package that requires one is refused with its name.
+RESERVED_CAPABILITIES = ("sheet_geometry@1",)
+
+# ---------------------------------------------------------------- arrays (section 11)
+
+# dtype -> (the standard library's array code, bytes of one element)
+DTYPES = {"float64": ("d", 8), "float32": ("f", 4), "uint8": ("B", 1), "uint32": ("I", 4), "int32": ("i", 4)}
+BYTE_ORDER, ARRAY_ORDER = "little", "C"
+SOURCE_KINDS = ("raw", "npz_member")
+# NumPy's element types for the dtypes above, as an .npz member states them.
+NPY_DESCR = {"float64": "<f8", "float32": "<f4", "uint8": "|u1", "uint32": "<u4", "int32": "<i4"}
+RESOURCE_ALIGN = 8  # an array starts at a multiple of this in a play resource, so that a typed view needs no copy
+RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
+
+# ---------------------------------------------------------------- tracks and time (sections 7 and 9)
+
+TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames")
+INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear", "static")
+# The capability a track of each kind needs of its reader.
+TRACK_CAPABILITY = {
+    "phase": "phase_attachment@1",
+    "rigid_pose": "rigid_pose@1",
+    "position": "position@1",
+    "direction": "direction@1",
+    "quantity": "entity_quantity@1",
+    "curve": "curve_geometry@1",
+    "material_frames": "material_frames@1",
+}
+LENGTH_UNITS = ("m", "mm", "um", "nm")
+QUATERNION_ORDER = "xyzw"
+# How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
+UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
+
+# ---------------------------------------------------------------- untrusted input (section 5.7)
+
+MANIFEST_LIMIT = 1 << 20  # experiment_package.json
+JSON_LIMIT = 8 << 20  # every other JSON document
+RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
+ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+NAMESPACED_PATTERN = r"^[a-z0-9]+(_[a-z0-9]+)*(\.[a-z0-9]+(_[a-z0-9]+)*)+$"  # <namespace>.<word>
+PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+SHA256_PATTERN = r"^[0-9a-f]{64}$"
+# The words an example keeps on the picture and in the legend (schema/QUANTITY_LAYERS.md, rule 6).
+EXAMPLE_SAYS = "Invented numbers · no run of Cells' engine"
+
+
+def safe_path(text):
+    """Whether a path of a package is relative, with forward slashes, no `..` part, no empty part and no drive letter."""
+    return isinstance(text, str) and re.fullmatch(PATH_PATTERN, text) is not None
+
+
+def join(base, text):
+    """A path a document names, resolved against the folder of the document that names it; None where it leaves the package."""
+    parts = [part for part in base.split("/") if part] if base else []
+    for part in text.split("/"):
+        if part in ("", ".", ".."):
+            return None
+        parts.append(part)
+    return "/".join(parts)
+
+
+def folder_of(path):
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+def number(value):
+    """Whether a JSON value is a finite number (never a boolean)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def same_time(a, b):
+    """Two times are the same only as the same 64-bit number: no tolerance (section 9.1). +0 and -0 are one time."""
+    return number(a) and number(b) and float(a) == float(b)
+
+
+def sha256(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def json_bytes(data):
+    """A document's bytes, the same for the same data: UTF-8, one space of indent, a final line end, no NaN or Infinity.
+    A number is written as the shortest text that reads back as the same 64-bit number (Python's repr)."""
+    return (json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+
+
+def row_bytes(dtype, shape):
+    """Bytes of one row (one step along axis zero) of an array of that dtype and shape."""
+    return DTYPES[dtype][1] * math.prod(shape[1:])
+
+
+def names():
+    """Every name and number the reader's copy (src/spatial/contract.js) must hold too: a test compares the two."""
+    return {
+        "formats": {"package": PACKAGE_FORMAT, "view": VIEW_FORMAT, "source_arrays": SOURCE_ARRAYS_FORMAT, "replay": REPLAY_FORMAT},
+        "first_path_formats": list(FIRST_PATH_FORMATS),
+        "schema_version": SCHEMA_VERSION,
+        "manifest_file": MANIFEST_FILE,
+        "levels": list(LEVELS),
+        "visibilities": list(VISIBILITIES),
+        "completions": list(COMPLETIONS),
+        "origins": list(ORIGINS),
+        "instance_kinds": list(INSTANCE_KINDS),
+        "capabilities": CAPABILITIES,
+        "reserved_capabilities": list(RESERVED_CAPABILITIES),
+        "dtypes": {name: size for name, (_, size) in DTYPES.items()},
+        "track_kinds": list(TRACK_KINDS),
+        "interpolations": list(INTERPOLATIONS),
+        "track_capability": TRACK_CAPABILITY,
+        "length_units": list(LENGTH_UNITS),
+        "quaternion_order": QUATERNION_ORDER,
+        "unit_norm_bound": UNIT_NORM_BOUND,
+        "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
+        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
+        "example_says": EXAMPLE_SAYS,
+    }

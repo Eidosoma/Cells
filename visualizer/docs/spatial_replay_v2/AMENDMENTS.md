@@ -179,3 +179,16 @@ These follow the owner's decisions and the gaps found in the engine. They close 
 | A producer outside the checkout states its models' identities in its own words | §14 |
 | Private packages through the local server only; the public size budget from the first real package (decision 5) | §1.1, §14 |
 | The capability registry's eleven names, each with what a package that requires it holds | §12.6 |
+
+## Revision 1.2: settled while building the first slice
+
+Small things the text left open, which the first fixture, validator, packager and reader had to settle. Each is in
+the specification now, and each is the lead's to agree with the rest of the source contract.
+
+| Settled | Where |
+| --- | --- |
+| A package whose numbers are invented says so in the manifest's `example`, as a run of the first path does, and the viewer keeps those words on the picture (rule 6) | §5.3 |
+| The manifest's `documents` lists a run's view, its index and every JSON document the view names; a reader reads no other | §5.7 |
+| Two times are the same as 64-bit numbers, with +0 and -0 one time; "bit for bit" would have told those two apart | §9.1 |
+| The packager's report is `packaging_report.json` at the play package's top | §5.2 |
+
