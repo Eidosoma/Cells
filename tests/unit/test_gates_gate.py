@@ -831,14 +831,15 @@ def test_the_gate_runs_every_process_cold_whatever_its_callers_environment(gate)
 
     # Default GATE_JAX_CACHE=shared with fake stub PY (no jaxlib dist-info) falls back cleanly to cold.
     code_fb, calls_fb, log_fb = run_gate(
-        gate, gate["tmp"] / "out-fallback",
+        gate, gate["tmp"] / "out-fallback", PRELOCK_ONLY="1",
         JAX_ENABLE_COMPILATION_CACHE="true", JAX_COMPILATION_CACHE_DIR=str(rogue))
     assert code_fb == 0, log_fb
     assert not [c for c in calls_fb if c.startswith("warm")], calls_fb
     assert "fallback to cold:" in log_fb
 
     # Empty GATE_CACHE with GATE_JAX_CACHE unset defaults to cold.
-    code_nc, calls_nc, log_nc = run_gate(gate, gate["tmp"] / "out-nocache", GATE_CACHE="")
+    code_nc, calls_nc, log_nc = run_gate(
+        gate, gate["tmp"] / "out-nocache", GATE_CACHE="", PRELOCK_ONLY="1")
     assert code_nc == 0, log_nc
     assert not [c for c in calls_nc if c.startswith("warm")], calls_nc
     assert "GATE_JAX_CACHE=cold" in log_nc
@@ -918,7 +919,8 @@ def test_the_gate_adopts_qualified_cpu_cache_by_default_and_with_explicit_folder
     env_log2 = tmp / "explicit-env.jsonl"
     out_explicit = tmp / "out-explicit"
     code2, _, log2 = run_gate(
-        gate, out_explicit, GATE_JAX_CACHE=str(explicit), STUB_ENV_LOG=str(env_log2))
+        gate, out_explicit, CHECKS="tiers g1", GATE_JAX_CACHE=str(explicit),
+        STUB_ENV_LOG=str(env_log2))
     assert code2 == 0, log2
     assert f"enabled on CPU (explicit folder {explicit}; D321 step 2)" in log2
     recs2 = [json.loads(line) for line in env_log2.read_text().splitlines()]
@@ -929,11 +931,11 @@ def test_the_gate_adopts_qualified_cpu_cache_by_default_and_with_explicit_folder
     assert saves2 and all(r["env"]["JAX_COMPILATION_CACHE_DIR"] == str(explicit) for r in saves2)
 
     # 3. Stray cache entry under OUT is STILL refused while running warm.
-    (gate["head"] / "jax_entry.txt").write_text("tiers")
+    (gate["head"] / "jax_entry.txt").write_text("prelock")
     out_stray = tmp / "out-warm-stray"
-    code3, _, log3 = run_gate(gate, out_stray, GATE_JAX_CACHE=str(explicit))
+    code3, _, log3 = run_gate(gate, out_stray, PRELOCK_ONLY="1", GATE_JAX_CACHE=str(explicit))
     assert code3 == 1, log3
-    assert "JAX compilation cache entries appeared after the tiers (the cold check)" in log3
+    assert "JAX compilation cache entries appeared after the pre-lock tests (the cold check)" in log3
     assert steps.stack_failure(out_stray)["stage"] is None
     (gate["head"] / "jax_entry.txt").unlink()
 
@@ -2097,7 +2099,7 @@ def test_prelock_passed_files_are_reused_in_tiers_with_full_accounting(gate, tmp
     assert merged_cap["ok"] is False and any("cap_seconds" in p for p in merged_cap["problems"])
 
 
-def _shadow_fixture(tmp_path, base_files, head_files, observed_paths, dep_map):
+def _shadow_fixture(tmp_path, base_files, head_files, observed_paths, dep_map, interp=None):
     """Build minimal clean base/head snapshots and a passing scope map for shadow-select tests."""
     tiers_rows = [
         {"file": f, "seconds": secs, "exit_code": 0, "counts": {"passed": 1}}
@@ -2138,7 +2140,7 @@ def _shadow_fixture(tmp_path, base_files, head_files, observed_paths, dep_map):
         }
     doc = {
         "kind": scope.KIND, "built": steps.utc(), "revision": "b" * 40, "verdict": "passed",
-        "interpreter": steps.interpreter(sys.executable),
+        "interpreter": steps.interpreter(sys.executable) if interp is None else interp,
         "runner": {p: tree.state(p) for p in scope.RUNNER},
         "trace": {"traced": len(file_entries), "not_traced": {}, "found": {}},
         "paths": paths,
@@ -2155,6 +2157,7 @@ def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives
     """A3 shadow-select: leaf src/ edits are eligible and report saved CPU-seconds; every excluded
     core package, shared file, __init__.py, new/unobserved file, or dynamic import is ineligible;
     shadow-audit detects false negatives when an unselected test fails."""
+    interp = steps.interpreter(sys.executable)
     leaf = "src/cells/laws/channels/leaf_channel.py"
     t_a, t_b = "tests/unit/test_leaf_a.py", "tests/unit/test_other_b.py"
     deps = {
@@ -2167,8 +2170,9 @@ def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives
         {leaf: "X = 2\n"},
         [leaf, t_a, t_b],
         deps,
+        interp=interp,
     )
-    report = scope.shadow_select(head, base, doc, "tests/test_tiers.json", python=sys.executable)
+    report = scope.shadow_select(head, base, doc, "tests/test_tiers.json", python=None)
     assert report["eligible"] is True, report
     assert report["selected_files"] == [t_a]
     assert report["saved_cpu_seconds"] == 50.0
@@ -2203,8 +2207,9 @@ def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives
         b, h, d = _shadow_fixture(
             tmp_path / f"bad-{label}", {path: old_txt}, {path: new_txt}, obs,
             {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+            interp=interp,
         )
-        rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=sys.executable)
+        rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=None)
         assert rep["eligible"] is False and path in rep["ineligible_files"], (label, rep)
         audit = scope.shadow_audit(rep, {"changed_vs_record": [{"file": t_b}]})
         assert audit["verdict"] == "ineligible" and audit["false_negative_count"] == 0
@@ -2213,8 +2218,9 @@ def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives
     b, h, d = _shadow_fixture(
         tmp_path / "bad-new", {}, {leaf: "X = 1\n"}, [leaf, t_a, t_b],
         {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+        interp=interp,
     )
-    rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=sys.executable)
+    rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=None)
     assert rep["eligible"] is False and "newly added" in rep["ineligible_files"][leaf]
 
 
