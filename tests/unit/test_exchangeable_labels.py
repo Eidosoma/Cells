@@ -313,6 +313,86 @@ def test_each_group_takes_its_own_map():
     assert gf.copies_of(spec, p, planted, "Y/G", "cell_0") == 0.0
 
 
+def test_a_groups_schedule_gives_its_carriers_made_copies_its_label():
+    """A group's arrival schedule ({group, carrier, schedule}, §5): N3 with both carriers all
+    tracer at t = 0 and B-X's made copies scheduled tracer, so no unlabelled copy enters and both
+    group rows stay all tracer, to rounding. Planted, the made copies at the base label: B-X is
+    diluted."""
+    raw, groups = gf.n3()
+    groups = copy.deepcopy(groups)
+    groups[0]["carriers"][1]["initial"] = [dict(node="cell_0", shares={"tracer": 1.0})]
+    arrivals = [dict(group="X", carrier="BX", schedule=[dict(time=0.0, label="tracer")])]
+    world = gf.with_groups(raw, groups, arrivals=arrivals)
+    spec, _, p, state = gf.host_run(world, 128)
+    for row in ("X/AX", "X/BX"):
+        assert gf.copies_of(spec, p, state, row, "cell_0", label=0) <= 64 * EPS
+        assert gf.copies_of(spec, p, state, row, "cell_0") > 0.5
+
+    def at_the_base(owner, start, new, moves, p, report):
+        stages, arrival = report
+        base = np.zeros_like(arrival)
+        base[:, 0] = 1.0
+        return owner.advance(start, new, moves, p, xp=np, stages=(stages, base))
+
+    spec, _, p, planted = gf.host_run(world, 128, owner_advance=at_the_base)
+    assert gf.copies_of(spec, p, planted, "X/BX", "cell_0", label=0) > 0.1
+
+
+def test_one_species_at_two_positions_is_two_carriers_by_their_ids():
+    """A carrier's id (§5): N4's PP as two positions, PP1 and PP2, of one copy each. Both
+    labelled, P meets N4's frozen value (one carrier of two copies); PP1 alone labelled, P holds
+    half of it, as the labels are linear in their start and the two positions alike. Planted,
+    PP2's carries read through PP1's row: P's share is no longer half."""
+    raw, _ = gf.n4()
+    full = 0.63347534218183401  # N4's frozen value, the labelled copies on P.
+
+    def case(second):
+        return raw, [gf.group("Q", "Pg", [gf.carrier("PP", 1, gf.TRACED, cid="PP1"),
+                                          gf.carrier("PP", 1, second, cid="PP2"),
+                                          gf.carrier("P", 1)])]  # fmt: skip
+
+    spec, _, p, state = run(case(gf.TRACED))
+    assert [r.id for r in sl.group_rows(_declaration(spec))] == ["Q/PP1", "Q/PP2", "Q/P"]
+    assert gf.copies_of(spec, p, state, "Q/P", "cell_0") == pytest.approx(
+        full, rel=1e-13, abs=1e-16
+    )
+    spec, _, p, state = run(case(None))
+    assert gf.copies_of(spec, p, state, "Q/P", "cell_0") == pytest.approx(
+        full / 2, rel=1e-13, abs=1e-16
+    )
+
+    def through_the_first(q):
+        src, dst = q.label_conversion_source, q.label_conversion_destination
+        return q._replace(label_conversion_source=np.where(src == 1, 0, src),
+                          label_conversion_destination=np.where(dst == 1, 0, dst))  # fmt: skip
+
+    spec, _, p, planted = run(case(None), on_layout=through_the_first)
+    assert abs(gf.copies_of(spec, p, planted, "Q/P", "cell_0") - full / 2) > 1e-2
+
+
+def _declaration(spec):
+    (owner,) = [d for o, d, _ in cs.entries(spec) if o.LABEL_OWNER]
+    return owner
+
+
+def test_a_definition_with_a_declared_map_and_a_groups_schedule_round_trips():
+    """to_dict (§5): N9's declared table ("PU") and a group's schedule round-trip through the
+    definition: parsed again, the same dictionary and the same fingerprint, holding the map and
+    the schedule as declared."""
+    raw, groups = gf.n9("PU")
+    schedule = [dict(time=0.0, label="unlabelled"), dict(time=0.5, label="tracer")]
+    world = gf.with_groups(raw, groups, arrivals=[dict(group="Z", carrier="U", schedule=schedule)])
+    spec = parse_spec(world)
+    again = parse_spec(spec.to_dict())
+    assert again.to_dict() == spec.to_dict() and again.fingerprint == spec.fingerprint
+    out = spec.to_dict()
+    (owner,) = [o for o in out["model"]["operators"] if o["law"] == gf.LAW]
+    assert owner["groups"][0]["conversions"] == [
+        dict(reaction="pair", pairs=[["P", "U", 1], ["Q", "R", 1]])
+    ]
+    assert dict(group="Z", carrier="U", schedule=schedule) in out["experiment"]["label_arrivals"]
+
+
 def test_the_closure_cannot_see_both_directions_halved_but_the_value_can():
     """Both directions halved keep every total and the closure (the net is 0 at equilibrium), and
     the frozen value catches them: 0.31606 for 0.43233."""
@@ -356,26 +436,40 @@ def test_the_physics_is_the_unlabelled_runs_bit_for_bit():
     assert bumped != np.asarray(state.amount_increment).tobytes()
 
 
-def test_a_restart_keeps_the_group_rows():
-    """A checkpoint's group rows through a written snapshot are kept bit for bit (the restart
-    carries label_share). Planted, group rows reset to the base at a resume are caught."""
+def test_a_resume_from_a_written_snapshot_continues_the_group_rows_bit_for_bit():
+    """A restart (§7.2): 16 half-steps, their checkpoint written and loaded, and 16 more from the
+    loaded state and layout equal 32 uninterrupted half-steps in every field, bit for bit (the
+    snapshot carries label_share and the layout's group arrays). Planted, the group rows reset to
+    the base at the resume: the comparison catches it. Host only; no compiled resume with groups
+    is run (the restart rows of the compiled runs are tests/unit/test_neutral_arrival_labels.py's,
+    without groups)."""
+    import tempfile
+
+    from cells.execution.runner import Checkpoint
     from cells.records.io import load_snapshot, write_snapshot
 
     raw, groups = gf.example()
-    spec, model, p, state = gf.host_run(gf.with_groups(raw, groups), 16)
-    from cells.execution.runner import Checkpoint
-
-    checkpoint = Checkpoint(state, p, 8 * spec.execution.dt, 8, 0, None)
-    import tempfile
-
+    world = gf.with_groups(raw, groups)
+    *_, whole = gf.host_run(world, 32)
+    spec, _, p, half = gf.host_run(world, 16)
     with tempfile.TemporaryDirectory() as folder:
-        write_snapshot(Path(folder) / "c", spec, checkpoint)
-        loaded = load_snapshot(Path(folder) / "c")
-    kept = np.asarray(loaded.checkpoint.state.label_share)
-    assert kept.tobytes() == np.asarray(state.label_share).tobytes()
-    reset = kept.copy()
-    reset[:, 0, :], reset[:, 1:, :] = 1.0, 0.0
-    assert reset.tobytes() != np.asarray(state.label_share).tobytes()
+        write_snapshot(Path(folder) / "c", spec, Checkpoint(half, p, 8 * spec.execution.dt, 8, 0))
+        loaded = load_snapshot(Path(folder) / "c").checkpoint
+
+    def resumed(state):
+        return gf.host_run(world, 16, start=(state, loaded.layout), first=16)[3]
+
+    same = resumed(loaded.state)
+    for name in type(whole)._fields:
+        assert np.asarray(getattr(same, name)).tobytes() == np.asarray(
+            getattr(whole, name)).tobytes(), name  # fmt: skip
+    first = p.label_rows.shape[0] - p.label_group_copies.shape[0]
+    reset = np.array(loaded.state.label_share, copy=True)
+    reset[first:, 0, :], reset[first:, 1:, :] = 1.0, 0.0
+    planted = resumed(loaded.state._replace(label_share=reset))
+    assert np.asarray(planted.label_share).tobytes() != np.asarray(whole.label_share).tobytes()
+    assert abs(gf.copies_of(spec, p, planted, "X/HX", "cell_0")
+               - gf.copies_of(spec, p, whole, "X/HX", "cell_0")) > 1e-2  # fmt: skip
 
 
 # ------------------------------------------------------------------ the router's report (N8)
@@ -598,6 +692,52 @@ def test_each_partner_beside_groups_parses_and_binds_its_map(partner):
     nodes = np.concatenate((np.asarray(p.active), np.asarray(p.outside_active)))
     assert np.all(nodes[np.asarray(p.label_conversion_node)])
     assert np.asarray(state.label_share).shape[0] == len(rows)
+
+
+@pytest.mark.parametrize("partner", ["turnover", "exchange", "replacement"])
+def test_a_partners_own_moves_of_a_carrier_close_and_keep_the_shares_a_partition(partner):
+    """D437 ruling 6, a partner's check at its own seam (host, one operator, nothing compiled):
+    beside groups, 20 of the partner's half-steps through the composite's label seam
+    (_half_step: turnover's H-X made in the cell, exchange's G-X exported to ecs_0), or
+    replacement@1's event at 2/64 s through the event's (the owner's advance_event), keep the
+    closure diagnostic at rounding and every row's shares a partition. Turnover's made H-X joins
+    its arrival label, the base, diluting X/HX; the replaced cell's carriers take the newcomer's,
+    the base. The composite's own steps of all nine partners are the D327 probe's."""
+    spec = parse_spec(gf.partner_world(partner))
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    owner = model.label_owner
+    tracer = gf.copies_of(spec, p, state, "X/HX", "cell_0")
+    if partner == "replacement":
+        (op,) = [o for o in model.events if o in model.label_events]
+        values = cs.control_values(spec, [2 / 64])
+        control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in values))
+        new, ok, report = op.event(state, control, p, xp=np, labels=owner.rows(p))
+        assert bool(ok) and np.asarray(report).any()
+        state = owner.advance_event(state, new, report, control, p, xp=np,
+                                    kind=model.label_event_kinds[op],
+                                    pool=model.label_pools.get(op))  # fmt: skip
+    else:
+        law = gf.TURNOVER if partner == "turnover" else gf.EXCHANGE
+        (op,) = [o for o in model.operators if o.LAW_ID == law]
+        assert op in model.label_reporters
+        values = cs.control_values(spec, [0.0])
+        control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in values))
+        for _ in range(20):
+            state, ok = model._half_step(op, state, gf.H, control, p, xp=np)
+            assert bool(ok)
+    assert np.asarray(state.label_closure_relative).max() <= 64 * EPS
+    assert bool(sl.labels_domain_valid(state, p, xp=np))
+    for shares in (np.asarray(state.label_share), np.asarray(state.label_outside_share)):
+        assert np.all(shares >= 0) and np.abs(shares.sum(axis=1) - 1).max() <= 64 * EPS
+    after = gf.copies_of(spec, p, state, "X/HX", "cell_0")
+    if partner == "turnover":
+        amount = gf.copies_of(spec, p, state, "X/HX", "cell_0", label=0) + after
+        assert after == pytest.approx(tracer, rel=1e-12) and amount > 1.01  # Made at the base.
+    if partner == "replacement":
+        first = p.label_rows.shape[0] - p.label_group_copies.shape[0]
+        assert np.asarray(state.label_share)[first:, :, 0].tolist() == [[1.0, 0.0]] * (
+            p.label_group_copies.shape[0])  # fmt: skip
 
 
 @pytest.mark.parametrize("option", ["energy_check", "projective", "fine_windows", "batch"])

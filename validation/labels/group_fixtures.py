@@ -4,7 +4,8 @@ tests/unit/test_exchangeable_labels.py and the D327 probe (validation/labels/d32
 All values are synthetic, and each case is the note's (§10's N1 to N10, its frozen values from
 /mnt/workspaces/Cells/fr58-design-20261125/probe/reference.py and reference_first_step.py). Every
 world is secreted_species_fixtures' quiescent one: a 1 pL cell (cell_0), a 1 pL finite outside node
-(ecs_0) and a held bath, with no face, so the reactions are the only movers of the groups' carriers.
+(ecs_0) and a held bath, with no face unless one is asked for (the D327 probe's carrier on a face),
+so the reactions are the only movers of the groups' carriers.
 With a standard concentration of 1 mM, an amount of n fmol is an activity of n, and a passive route
 at k_f = 1 /s with equal potentials runs at the product of its sides' amounts each way.
 
@@ -27,11 +28,16 @@ LABELS = ["unlabelled", "tracer"]
 H = 1 / 128  # The half-step of dt = 1/64 s.
 
 
-def reactions_world(profile, moieties, reactions, *, mu=None, dt=1 / 64, end=1.0, controls=None):
+def reactions_world(
+    profile, moieties, reactions, *, mu=None, dt=1 / 64, end=1.0, controls=None, face=False
+):
     """The quiescent world with the species of `profile` ({species: (cell mM, ecs_0 mM)}),
     `moieties` ({species: {moiety: count}}), standard potentials `mu` ({species: mu/RT}, 0
-    otherwise) and `reactions` (rfx's dicts), each on from t = 0 unless `controls` gives them."""
-    raw = fx.world(faces=(), concentrations_mM={"cell_0": 1.0}, end=end, dt=dt)
+    otherwise) and `reactions` (rfx's dicts), each on from t = 0 unless `controls` gives them.
+    face: the base fixture's own face (face_0, ecs_0 to the held bath, which every neutral
+    species crosses) in place of none."""
+    faces = {} if face else {"faces": ()}
+    raw = fx.world(concentrations_mM={"cell_0": 1.0}, end=end, dt=dt, **faces)
     for name, (cell, node) in profile.items():
         raw = add_inventory_species(
             raw,
@@ -91,9 +97,10 @@ TRACED = {"cell_0": {"tracer": 1.0}}
 BOTH = {"cell_0": {"tracer": 1.0}, "ecs_0": {"tracer": 1.0}}
 
 
-def example(*, nodes=TRACED, end=1.0, dt=1 / 64):
+def example(*, nodes=TRACED, end=1.0, dt=1 / 64, face=False):
     """FR-58's example: G-X + H <-> G + H-X, 1 fmol of each in the cell, k_f = 1 /s; X on G-X and
-    H-X, all labelled on G-X at t = 0. At ecs_0 (with nodes=BOTH): G-X and G 1 fmol, H and H-X 3."""
+    H-X, all labelled on G-X at t = 0. At ecs_0 (with nodes=BOTH): G-X and G 1 fmol, H and H-X 3.
+    face: with the base fixture's face (reactions_world), so the carriers also cross it."""
     raw = reactions_world(
         {"GX": (1.0, 1.0), "H": (1.0, 3.0), "G": (1.0, 1.0), "HX": (1.0, 3.0)},
         {"GX": {"Gb": 1, "Xg": 1}, "H": {"Hb": 1}, "G": {"Gb": 1}, "HX": {"Hb": 1, "Xg": 1}},
@@ -101,6 +108,7 @@ def example(*, nodes=TRACED, end=1.0, dt=1 / 64):
                      {"G": 1, "HX": 1}, 1.0)],
         end=end,
         dt=dt,
+        face=face,
     )  # fmt: skip
     return raw, [
         group("X", "Xg", [carrier("GX", 1, nodes), carrier("HX", 1)]),
@@ -228,26 +236,36 @@ def n9(table):
 
 
 def host_run(
-    raw, half_steps, h=H, *, groups=True, on_stages=None, on_layout=None, owner_advance=None
+    raw,
+    half_steps,
+    h=H,
+    *,
+    groups=True,
+    on_stages=None,
+    on_layout=None,
+    owner_advance=None,
+    start=None,
+    first=0,
 ):
     """(spec, model, p, state) after `half_steps` half-steps of the reactions at h on the host, each
     followed by the owner's update (with groups, from the half-step's stages: K1). on_stages(stages)
     may replace the stages, on_layout(p) the layout, and owner_advance(owner, start, new, moves, p,
     stages) the owner's update: the plants' seams. The controls are the definition's at each
-    half-step's time (two half-steps a step)."""
+    half-step's time (two half-steps a step). start: (state, layout) to continue from, a resume,
+    its first half-step `first`."""
     from cells.definitions import pump_composite_spec as cs
     from cells.definitions.specs import parse_spec
     from cells.registry.models import get_model
 
     spec = parse_spec(copy.deepcopy(raw))
     model = get_model(spec.model)
-    state, p = model.initial_values(spec)
+    state, p = model.initial_values(spec) if start is None else start
     if on_layout is not None:
         p = on_layout(p)
     (op,) = [o for o in model.operators if o.LAW_ID == REACTIONS]
     owner = model.label_owner
     dt = spec.execution.dt
-    for k in range(half_steps):
+    for k in range(first, first + half_steps):
         values = cs.control_values(spec, [(k // 2) * dt])
         control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in values))
         labels = owner.labels(control, p)

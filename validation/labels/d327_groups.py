@@ -8,6 +8,8 @@ at any tree, so that a base tree, which refuses `groups` at its parse, reads the
 - each of the nine admitted partners beside groups (validation/labels/group_fixtures.partner_world:
   the reactions alone, turnover, exchange, replacement@1, the compartments, water, the coupling's
   two versions and the router), stepped four times;
+- a carrier moved inside the inner step: the example on the base fixture's face (face_0, ecs_0 to
+  the held bath), which every carrier crosses, an uncharged face that in_step_errors follows;
 - the example beside the inner model's options: X2, RK4, IMEX Euler, the implicit-conductances
   tableau, each field solver, the projective mode, fine windows, batches, vector windows, the
   device's row checks, and, on a gate-free K leak on the cell's wall, FR-51's block, FR-64's shift
@@ -17,9 +19,11 @@ at any tree, so that a base tree, which refuses `groups` at its parse, reads the
 to the allow-list beside the example's groups (species_labels.partner_errors), which must refuse it
 by name.
 
-**Each outcome:** `stepped` (it parses, binds and takes its host steps, every one valid, and the
-host's checks pass on its rows), `parses` (it parses and plans, where nothing is stepped), `refused`
-with its message, or `failed` with an error that names nothing (which the landing must not carry).
+**Each outcome:** `stepped` (it parses, binds and takes its host steps, every one valid, the host's
+checks pass on its rows, and, where rows are labelled, the closure diagnostic stays within CLOSURE
+and every row's shares a partition within PARTITION at every row), `parses` (it parses and plans,
+where nothing is stepped), `refused` with its message, or `failed` with an error that names nothing
+(which the landing must not carry), or with what the labelled rows gave beyond their bounds.
 
 Usage (PYTHONPATH at the tree and the checkout's root, JAX_ENABLE_X64=1, JAX_PLATFORMS=cpu):
     python -B -m validation.labels.d327_groups defs DIR          (at the head: DIR/*.json)
@@ -33,6 +37,9 @@ import time
 from pathlib import Path
 
 STEPS = 4
+CLOSURE = 1e-12  # The rounding class's bound over four steps is 5.7e-14 (32 (8 + 8) u); a lost or
+# misrouted carry is at least 1e-6 of these worlds' amounts.
+PARTITION = 64 * 2.0**-52
 FINE = {"method": "cells.execution.fixed_fine_windows@1", "dt": 1 / 128,
         "windows": [{"start_time": 0.0, "end_time": 2 / 64}]}  # fmt: skip
 
@@ -47,6 +54,9 @@ def defs(directory):
         (out / f"partner_{partner}.json").write_text(
             json.dumps(gf.partner_world(partner), indent=1), encoding="utf-8"
         )
+    raw, groups = gf.example(nodes=gf.BOTH, end=4 / 64, face=True)
+    (out / "carrier_on_a_face.json").write_text(json.dumps(gf.with_groups(raw, groups), indent=1),
+                                                encoding="utf-8")  # fmt: skip
     raw, groups = gf.example(nodes=gf.BOTH, end=4 / 64)
     (out / "options.json").write_text(json.dumps(gf.with_groups(raw, groups), indent=1),
                                       encoding="utf-8")  # fmt: skip
@@ -136,11 +146,34 @@ def tried(raw, how):
                 rows.append(state)
         history = model.STATE_TYPE(*(np.stack(v) for v in zip(*rows, strict=True)))
         model.check_values(history, spec, steps=np.arange(STEPS + 1))
-        return "stepped", None
+        return labelled_rows_hold(history)
     except (ConfigError, NumericalError, ValueError) as error:
         return "refused", f"{type(error).__name__}: {error}"[:700]
     except Exception as error:  # Recorded: an error that names nothing.
         return "failed", f"{type(error).__name__}: {error}"[:700]
+
+
+def labelled_rows_hold(history):
+    """("stepped", what the labelled rows gave) where the closure diagnostic stays within CLOSURE
+    and every row's shares a partition within PARTITION at every saved row; ("failed", why)
+    otherwise. A world without labelled rows is stepped as it is."""
+    import numpy as np
+
+    closure = np.asarray(getattr(history, "label_closure_relative", np.zeros((1, 0))))
+    if closure.size == 0:
+        return "stepped", None
+    worst = float(closure.max())
+    partition = 0.0
+    for name in ("label_share", "label_outside_share"):
+        shares = np.asarray(getattr(history, name))  # [row, labelled, label, node]
+        if shares.size:
+            partition = max(partition, float(np.abs(shares.sum(axis=2) - 1.0).max()))
+            if shares.min() < 0:
+                return "failed", f"{name} has a negative share, {float(shares.min())!r}"
+    detail = f"closure at most {worst:.3e}, partition within {partition:.3e}"
+    if worst > CLOSURE or partition > PARTITION:
+        return "failed", detail
+    return "stepped", detail
 
 
 def refused_operators(raw):
