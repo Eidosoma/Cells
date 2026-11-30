@@ -6,6 +6,17 @@
       "url": "https://cells.eidosoma.ai/",
       "versions": [
         {
+          "id": "v60-plausible",
+          "date": "2026-11-30",
+          "previous": "v60-tumour-scope",
+          "viewer_revision": "cc85015190f9ca1d9ea4aee007a85cd828edeaf1",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-scope",
+          "staging": "https://cells.eidosoma.ai/r/v60-plausible/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-plausible/release.json",
+          "note": "The public Cells entry page loads Eidosoma’s shared Plausible tracker. The versioned preview omits it. All seven staging tests passed, the live content policy matched the tracked policy, and a browser pageview for cells.eidosoma.ai reached the eidosoma.ai site in Plausible. Plausible filtered the automated test visit."
+        },
+        {
           "id": "v60-tumour-scope",
           "date": "2026-11-29",
           "previous": "v60-tumour-credit",
