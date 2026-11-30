@@ -197,7 +197,7 @@ The canonical package is a directory. Relative paths are resolved from the JSON 
 | `runs/<run-id>/source_arrays.json` | Required native array index; may contain no arrays for a static run | Absent |
 | `runs/<run-id>/replay.json` | Absent | Required resource/array index |
 | `runs/<run-id>/data/` | Native recorded arrays | Binary chunks |
-| `runs/<run-id>/events.json` | Event records, if any | Event records, if any |
+| `runs/<run-id>/events.json` | Event records, if any: `{run_id, events}`. A view gives its events as a list of its own or names this file | The same |
 | `runs/<run-id>/evidence.json` | Source and validation references | Portable subset or references |
 | `assets/` | Optional geometry/context assets | Optional supported assets |
 | `views/` | Optional presentation presets | Optional presentation presets |
@@ -589,7 +589,10 @@ The playhead is one float64 physical time with a side, `at` or `before`:
 - Playing and scrubbing always give `at`: the state after every event at that time.
 - Stepping to a saved sample, or choosing a sample or an event in the inspector, may give `before` where the time is a segment boundary. Every track is then evaluated as its limit from the left: a track that is continuous there shows the same value, and a track that jumps there shows its left-limit sample.
 - While the side is `before`, the picture says so in words, with the event's label.
+- A held value on one of its own samples has the sample before it as its limit from the left: on the side `before`, a control that changes there shows what it was.
 - States between two events at one time are still not shown; the event list gives each record.
+
+A track that an exact event says it breaks (`continuous: false`) MUST be broken at the event's time, as the same float64 number: by a segment of its stream that starts there, or, for a `hold` or `sample_only` track, by a sample there. A validator names the event, the track, and the nearest boundary where there is none.
 
 An event does not automatically make every quantity discontinuous. A reversal can change angular velocity while phase remains continuous; a resolved turn of a body can have continuous orientation. Continuity is declared per affected track.
 
@@ -624,7 +627,7 @@ An unknown/missing field must not be inferred from a related aggregate. No body 
 
 ### 9.6 Completion and numerical failure
 
-Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation.
+Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation. The run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` says in words why a partial or failed run has no more. A complete run has the one interval of its whole time.
 
 A source interrupted during recording may finalize a partial package with explicit valid time intervals. The packager must never mark it complete by inspecting only the last available chunk. Invalid numerical state must not be concealed by smoothing or holding the last good frame indefinitely.
 

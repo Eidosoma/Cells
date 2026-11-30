@@ -14,12 +14,12 @@
 // DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { checkIndex, checkManifest, checkRunEntry, checkView } from "./check.js";
+import { checkEvents, checkIndex, checkManifest, checkRunEntry, checkView } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, ReplayProblem, folderOf, joinPath, sameTime } from "./contract.js";
 import { IDENTITY, compose, phaseAttachment } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -134,22 +134,43 @@ export class ReplayPackage {
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId);
     const read = view === undefined ? null : checkView(add, view, index, entry.view, runId);
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
+    const beside = new Map();
     for (const name of namedDocuments(view)) {
       const path = joinPath(folderOf(entry.view), name);
-      if (path) await held(path);
+      if (path) beside.set(name, { path, raw: await held(path) });
       else add("path.form", `${entry.view}: ${JSON.stringify(name)} is not a path inside the package.`, entry.view);
     }
+    // The run's events: the view's own list, or the file it names.
+    let events = [], eventsFile = entry.view;
+    if (read && Array.isArray(view.events)) events = view.events;
+    else if (read && typeof view.events === "string" && beside.get(view.events)?.raw) {
+      eventsFile = beside.get(view.events).path;
+      const data = parse(beside.get(view.events).raw, eventsFile, add, "events");
+      if (isObject(data) && data.run_id === runId && Array.isArray(data.events)) events = data.events;
+      else if (data !== undefined) add("events.file", `${eventsFile} is not an object with the run's id (${JSON.stringify(runId)}) and a list of events.`, eventsFile);
+    }
+    const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
-    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes });
+    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
   }
 }
 
 const UNAVAILABLE = (reason) => ({ status: "unavailable", reason });
+const MASKED = "This sample is missing from the run.";
 
 /** One run, opened. */
 export class RunView {
-  constructor({ pkg, entry, view, index, read, store, problems, notes }) {
+  constructor({ pkg, entry, view, index, read, store, problems, notes, events = { all: [], sound: [], file: null } }) {
     this.package = pkg;
+    this.read = read;
+    this.declaredEvents = events;
+    /**
+     * The run's events in the order they happen: exact ones by time, then sequence; one known only within an interval
+     * by its earliest time. Each is the package's own record with `time` (an exact event's time, else null).
+     */
+    this.events = events.sound
+      .map((event) => ({ ...event, time: event.timing.kind === "exact" ? event.timing.time_s : null, earliest: event.timing.kind === "exact" ? event.timing.time_s : event.timing.earliest_s }))
+      .sort((a, b) => a.earliest - b.earliest || (a.timing.sequence ?? 0) - (b.timing.sequence ?? 0));
     this.entry = entry;
     this.id = entry.run_id;
     this.label = entry.label;
@@ -189,7 +210,14 @@ export class RunView {
     for (const [id, found] of read.tracks) {
       if (!found.sound) continue;
       const entities = found.track.entity_ids;
-      this.tracks.set(id, { id, kind: found.track.kind, label: found.track.label || id, unit: found.track.unit ?? null, stream: found.track.stream_id, entities, entries: found.entries, declared: found.track });
+      this.tracks.set(id, { id, kind: found.track.kind, label: found.track.label || id, unit: found.track.unit ?? found.track.quantity?.unit ?? null, stream: found.track.stream_id, entities, entries: found.entries, declared: found.track });
+      // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
+      for (const entry of found.entries.values()) {
+        const mask = entry?.arrays.validity;
+        if (mask) store.checks.set(mask, (k, values) => {
+          if (values.some((value) => value > 1)) throw new ReplayProblem("mask.values", `${this.entry.view}: the mask ${JSON.stringify(mask)} of the track ${JSON.stringify(id)} holds a value other than 0 and 1.`, this.entry.view, `tracks.${id}`);
+        });
+      }
     }
   }
 
@@ -253,9 +281,12 @@ export class RunView {
    *   { status: "held" | "interpolated", value, sampleTime, ... }  between two, where the policy allows
    *   { status: "unavailable", reason }                            where nothing was recorded, or the policy gives none
    *   { status: "loading" }                                        while what it needs is not read (see prepare)
-   * `value` is the first entity's number; `values` has every entity's, in the track's order.
+   * `value` is the number of one of the track's entities (`entity`, its place in the track's list; the first unless
+   * said). A masked sample is missing: it is no value, it ends an interpolation, and it is not held on from before.
+   * On the side `before`, the value is the limit from the left: the same inside a segment, the earlier segment's last
+   * sample at a boundary, and the sample before for a held value on one of its own samples.
    */
-  sample(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+  sample(trackId, time, side = "at", { needs = null, keep = null, entity = 0 } = {}) {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
     const segment = this.segmentAt(track.stream, time, side);
@@ -266,24 +297,36 @@ export class RunView {
       const where = this.locate(segment, time, needs, keep);
       if (!where) return { status: "loading" };
       if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
-      const store = this.store, id = entry.arrays.value, count = track.entities.length;
-      const read = (row) => {
+      const store = this.store;
+      // One number of a row of an array over [sample, entity]; undefined while its resource is not read.
+      const cell = (id, row) => {
         const name = store.resourceOf(id, store.chunkOf(id, row));
-        if (!store.isRead(name)) return needs?.add(name), null;
+        if (!store.isRead(name)) return needs?.add(name), undefined;
         keep?.add(name);
         const at = store.row(id, row);
-        return Array.from({ length: count }, (_, n) => at.values[at.offset + n]);
+        return at.values[at.offset + entity];
       };
+      // A row's value: { value }, { masked: true }, or undefined while it is not read.
+      const read = (row) => {
+        const flag = entry.arrays.validity ? cell(entry.arrays.validity, row) : 1, value = cell(entry.arrays.value, row);
+        return flag === undefined || value === undefined ? undefined : flag ? { value } : { masked: true };
+      };
+      const policy = entry.policy.value, exact = where.next === undefined;
+      if (exact && side === "before" && policy === "hold" && where.row > 0) {
+        const prior = read(where.row - 1);
+        if (!prior) return { status: "loading" };
+        return prior.masked ? UNAVAILABLE(MASKED) : { status: "held", value: prior.value, row: where.row - 1, segment: segment.id };
+      }
       const first = read(where.row);
-      if (where.next === undefined) return first ? { status: "saved", value: first[0], values: first, sampleTime: where.time0, row: where.row, segment: segment.id } : { status: "loading" };
-      const policy = entry.policy.value;
+      if (!first) return { status: "loading" };
+      if (exact) return first.masked ? { ...UNAVAILABLE(MASKED), sampleTime: where.time0 } : { status: "saved", value: first.value, sampleTime: where.time0, row: where.row, segment: segment.id };
       if (policy === "sample_only") return { ...UNAVAILABLE("Values exist only at the saved samples."), sampleTime: where.time0, nextTime: where.time1 };
-      if (policy === "hold") return first ? { status: "held", value: first[0], values: first, sampleTime: where.time0, row: where.row, segment: segment.id } : { status: "loading" };
+      if (policy === "hold") return first.masked ? { ...UNAVAILABLE("The sample before this time is missing from the run, and an older value is not held on past it."), sampleTime: where.time0 } : { status: "held", value: first.value, sampleTime: where.time0, row: where.row, segment: segment.id };
       if (where.time1 - where.time0 > entry.policy.max_gap_s) return { ...UNAVAILABLE("The saved samples here are further apart than the track allows a value between them."), sampleTime: where.time0, nextTime: where.time1 };
       const second = read(where.next);
-      if (!first || !second) return { status: "loading" };
-      const values = first.map((value, n) => value + where.u * (second[n] - value));
-      return { status: "interpolated", value: values[0], values, sampleTime: where.time0, nextTime: where.time1, row: where.row, segment: segment.id, policy };
+      if (!second) return { status: "loading" };
+      if (first.masked || second.masked) return { ...UNAVAILABLE("A sample beside this time is missing from the run, so no value is given between the two."), sampleTime: where.time0, nextTime: where.time1 };
+      return { status: "interpolated", value: first.value + where.u * (second.value - first.value), sampleTime: where.time0, nextTime: where.time1, row: where.row, segment: segment.id, policy };
     } catch (error) {
       if (!(error instanceof ReplayProblem)) throw error;
       this.note(error);
@@ -357,9 +400,11 @@ export class RunView {
       }
       return parts;
     };
+    const timesOf = new Map(); // segment's time array -> its times, where they could be read
     for (const stream of this.streams.values()) {
       for (const segment of stream.segments) {
         const times = touch(segment.timeId);
+        if (times) timesOf.set(`${stream.id}\n${segment.id}`, times);
         for (const track of this.tracks.values()) {
           const entry = track.stream === stream.id ? track.entries.get(segment.id) : null;
           for (const id of Object.values(entry?.arrays ?? {})) {
@@ -374,6 +419,14 @@ export class RunView {
         }
       }
     }
+    // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
+    if (!this.read || !this.view) return;
+    const heldAt = (track, time) =>
+      (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
+        const times = timesOf.get(`${track.stream_id}\n${entry?.segment_id}`);
+        return ["hold", "sample_only"].includes(entry?.interpolation?.value) && Boolean(times?.some((part) => part.includes(time)));
+      });
+    checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
   }
 }
 

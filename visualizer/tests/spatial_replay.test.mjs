@@ -6,7 +6,7 @@
 //   - the two validators are written apart, one in Python and one in JavaScript, and must give the same codes for
 //     every breach of the table below, and none for the sound packages;
 //   - what the reader answers is held to numbers written down by hand from the contract's own formulas (a quarter
-//     turn about +z takes +x to +y), never to a round trip through this code.
+//     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so. No world is compiled, no engine is run and no browser is
 // started. The packages are written under out/, in this test's own scratch folder.
@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { NAMES } from "../src/spatial/contract.js";
+import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { apply } from "../src/spatial/math.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -32,6 +32,7 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-replay-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const python = (args, options = {}) => spawnSync("python3", ["-I", ...args], { encoding: "utf8", maxBuffer: 64 << 20, ...options });
+const tool = (name, ...args) => python([path.join(TOOLS, name), ...args]);
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const writeJson = (file, data) => writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
 const digest = (raw) => createHash("sha256").update(raw).digest("hex");
@@ -41,17 +42,20 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
+const FIXTURES = ["many-turns", "driven-shaft", "gaps"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
-const made = python([path.join(TOOLS, "make_replay_fixtures.py"), fixtures]);
+const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
-const packed = python([path.join(TOOLS, "pack_replay.py"), path.join(fixtures, "many-turns"), path.join(play, "many-turns")]);
-assert.equal(packed.status, 0, packed.stdout + packed.stderr);
-// The same run cut into resources of at most 4096 bytes: five of them, so that a seek can land between two.
-const small = python([path.join(TOOLS, "pack_replay.py"), path.join(fixtures, "many-turns"), path.join(play, "many-turns-small"), "--target", "4096"]);
+for (const name of FIXTURES) {
+  const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name));
+  assert.equal(packed.status, 0, packed.stdout + packed.stderr);
+}
+// One run cut into resources of at most 4096 bytes, so that a seek can land between two of them.
+const small = tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(play, "many-turns-small"), "--target", "4096");
 assert.equal(small.status, 0, small.stdout + small.stderr);
+const open = async (name, run, options) => (await openPackage(folderResolver(path.join(play, name), options))).openRun(run);
 
-const QUARTER = Math.PI / 2, DT = 1 / 1024; // the fixture's own numbers: a quarter turn each sample, 1/1024 s apart
-const RUN = "turns-a", RUN_FOLDER = path.join("runs", RUN);
+const QUARTER = Math.PI / 2, DT = 1 / 1024; // many turns: a quarter turn each sample, 1/1024 s apart
 
 test("the tools and the reader hold one table of names", () => {
   const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nprint(json.dumps(C.names()))`]);
@@ -61,20 +65,37 @@ test("the tools and the reader hold one table of names", () => {
 
 test("a fixture and its play package are the same bytes each time they are written, and a 64-bit array passes through as its own bytes", () => {
   const again = path.join(scratch, "again");
-  assert.equal(python([path.join(TOOLS, "make_replay_fixtures.py"), path.join(again, "fixtures")]).status, 0);
+  assert.equal(tool("make_replay_fixtures.py", path.join(again, "fixtures")).status, 0);
   sameFolders(fixtures, path.join(again, "fixtures"));
-  assert.equal(python([path.join(TOOLS, "pack_replay.py"), path.join(again, "fixtures", "many-turns"), path.join(again, "play")]).status, 0);
-  sameFolders(path.join(play, "many-turns"), path.join(again, "play"));
+  for (const name of FIXTURES) assert.equal(tool("pack_replay.py", path.join(again, "fixtures", name), path.join(again, "play", name)).status, 0);
+  for (const name of FIXTURES) sameFolders(path.join(play, name), path.join(again, "play", name));
   // The phase array's bytes in the play package are its bytes in the source package.
-  const source = readJson(path.join(fixtures, "many-turns", RUN_FOLDER, "source_arrays.json")).arrays["shaft-phase-values"].chunks[0].source;
-  const chunk = readJson(path.join(play, "many-turns", RUN_FOLDER, "replay.json")).arrays["shaft-phase-values"].chunks[0];
-  const before = readFileSync(path.join(fixtures, "many-turns", RUN_FOLDER, source.resource)).subarray(source.byte_offset, source.byte_offset + source.byte_length);
-  const after = readFileSync(path.join(play, "many-turns", RUN_FOLDER, chunk.resource)).subarray(chunk.byte_offset, chunk.byte_offset + chunk.byte_length);
+  const at = (root, file) => path.join(root, "many-turns", "runs", "turns-a", file);
+  const source = readJson(at(fixtures, "source_arrays.json")).arrays["shaft-phase-values"].chunks[0].source;
+  const chunk = readJson(at(play, "replay.json")).arrays["shaft-phase-values"].chunks[0];
+  const before = readFileSync(at(fixtures, source.resource)).subarray(source.byte_offset, source.byte_offset + source.byte_length);
+  const after = readFileSync(at(play, chunk.resource)).subarray(chunk.byte_offset, chunk.byte_offset + chunk.byte_length);
   assert.equal(before.length, 1201 * 8);
   assert.ok(before.equals(after));
+  // An arm saved as an .npz packs to the numbers its rule gives, written here by hand: the second segment of the arm
+  // at twice the drag runs from 2 s to 3 s at -32 rad/s, from 64 rad, with 2048 pN nm of work each second.
+  const index = readJson(path.join(play, "driven-shaft", "runs", "drag-2", "replay.json"));
+  const column = (id) => {
+    const part = index.arrays[id].chunks[0], raw = readFileSync(path.join(play, "driven-shaft", "runs", "drag-2", part.resource));
+    return [...new Float64Array(raw.buffer.slice(raw.byteOffset + part.byte_offset, raw.byteOffset + part.byte_offset + part.byte_length))];
+  };
+  const times = Array.from({ length: 65 }, (_, n) => (128 + n) / 64);
+  assert.deepEqual(column("mechanics-time-s1"), times);
+  assert.deepEqual(column("phase-s1"), times.map((t) => 64 - 32 * (t - 2)));
+  assert.deepEqual(column("speed-s1"), times.map(() => -32));
+  assert.deepEqual(column("work-s1"), times.map((t) => 2048 * t));
+  // The packager says what it did, names every document the view names, and writes nothing of the machine.
+  const report = readJson(path.join(play, "driven-shaft", "packaging_report.json"));
+  assert.deepEqual([report.packager.tool, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", [], [], ["drag-1", "drag-2"]]);
+  assert.deepEqual(Object.keys(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).runs[0].documents).sort(), ["events.json", "evidence.json", "replay.json", "view.json"].map((name) => `runs/drag-1/${name}`));
   // Nothing is written over, and a play package is not packed again.
-  assert.equal(python([path.join(TOOLS, "pack_replay.py"), path.join(fixtures, "many-turns"), path.join(play, "many-turns")]).status, 2);
-  const twice = python([path.join(TOOLS, "pack_replay.py"), path.join(play, "many-turns"), path.join(again, "twice"), "--json"]);
+  assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(play, "many-turns")).status, 2);
+  const twice = tool("pack_replay.py", path.join(play, "many-turns"), path.join(again, "twice"), "--json");
   assert.equal(twice.status, 1);
   assert.deepEqual(codesOf(JSON.parse(twice.stdout)), ["manifest.level"]);
 });
@@ -92,88 +113,128 @@ const edit = (file, change) => {
   change(data);
   writeJson(file, data);
 };
-/** Change the values of one array of the run (64-bit), and give its resource its new digest in the index. */
-function editArray(folder, id, change) {
-  const indexFile = path.join(folder, RUN_FOLDER, "replay.json"), index = readJson(indexFile);
-  for (const chunk of index.arrays[id].chunks) {
-    const file = path.join(folder, RUN_FOLDER, chunk.resource), raw = readFileSync(file);
-    change(new Float64Array(raw.buffer, raw.byteOffset + chunk.byte_offset, chunk.byte_length / 8), chunk);
-    writeFileSync(file, raw);
-    index.resources[chunk.resource].sha256 = digest(raw);
-  }
-  writeJson(indexFile, index);
-}
-const manifestOf = (folder, change) => edit(path.join(folder, NAMES.manifest_file), change);
-const viewOf = (folder, change) => edit(path.join(folder, RUN_FOLDER, "view.json"), change);
-const indexOf = (folder, change) => edit(path.join(folder, RUN_FOLDER, "replay.json"), change);
-const data = (folder) => path.join(folder, RUN_FOLDER, "data", "segment-0000-0000.bin");
+/** The tools to break one run of a package's copy: its manifest, its view, its index, its events, an array's values. */
+const breaker = (folder, run) => ({
+  manifest: (change) => edit(path.join(folder, NAMES.manifest_file), change),
+  view: (change) => edit(path.join(folder, "runs", run, "view.json"), change),
+  index: (change) => edit(path.join(folder, "runs", run, "replay.json"), change),
+  events: (change) => edit(path.join(folder, "runs", run, "events.json"), change),
+  data: (name = "segment-0000-0000.bin") => path.join(folder, "runs", run, "data", name),
+  /** Change the values of one array, and give its resource its new digest in the index. */
+  array(id, change) {
+    const indexFile = path.join(folder, "runs", run, "replay.json"), index = readJson(indexFile), d = index.arrays[id];
+    for (const chunk of d.chunks) {
+      const file = path.join(folder, "runs", run, chunk.resource), raw = readFileSync(file);
+      change(new TYPED[d.dtype](raw.buffer, raw.byteOffset + chunk.byte_offset, chunk.byte_length / NAMES.dtypes[d.dtype]));
+      writeFileSync(file, raw);
+      index.resources[chunk.resource].sha256 = digest(raw);
+    }
+    writeJson(indexFile, index);
+  },
+});
 
-// Each breach breaks one thing of a copy of the sound play package, and must give its own code from both validators.
-// `stamp: false` leaves the manifest's digests as they were: the breach is that a document changed under them.
+// Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
+// own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
+// document changed under them.
+const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
 const BREACHES = [
-  { name: "a manifest of the first replay path", code: "manifest.format", make: (f) => manifestOf(f, (m) => (m.format = "cells.experiment_package@1")) },
-  { name: "a schema version of another major", code: "manifest.version", make: (f) => manifestOf(f, (m) => (m.schema_version = "3.0.0")) },
-  { name: "a required capability the contract does not define", code: "capability.unknown", make: (f) => manifestOf(f, (m) => m.required_capabilities.push("made_up@1")) },
-  { name: "a required capability that is reserved", code: "capability.unknown", make: (f) => manifestOf(f, (m) => m.required_capabilities.push("sheet_geometry@1")) },
-  { name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (f) => manifestOf(f, (m) => (m.experiment.judgement.answer = "yes")) },
-  { name: "no licence", code: "manifest.licence", make: (f) => manifestOf(f, (m) => delete m.licence) },
-  { name: "a path of a machine in a play package", code: "machine.path", make: (f) => manifestOf(f, (m) => (m.provenance.says = "written at /home/someone/run")) },
-  { name: "a view changed under the manifest's digest", code: "document.digest", stamp: false, make: (f) => viewOf(f, (v) => (v.tracks[0].label = "Another label")) },
-  { name: "a document the view names that the manifest does not list", code: "document.missing", stamp: false, make: (f) => manifestOf(f, (m) => delete m.runs[0].documents[`runs/${RUN}/evidence.json`]) },
-  { name: "one byte of a data file changed", code: "resource.digest", make: (f) => writeFileSync(data(f), Buffer.from(readFileSync(data(f)).map((byte, k) => (k === 12345 ? byte ^ 1 : byte)))) },
-  { name: "a data file cut short", code: "resource.length", make: (f) => writeFileSync(data(f), readFileSync(data(f)).subarray(0, 1000)) },
-  { name: "a chunk whose bytes are not its rows", code: "chunk.length", make: (f) => indexOf(f, (i) => (i.arrays["shaft-phase-values"].chunks[0].byte_length -= 8)) },
-  { name: "a chunk that reaches past its resource", code: "chunk.bounds", make: (f) => indexOf(f, (i) => (i.arrays["shaft-phase-values"].chunks[0].byte_offset += 8)) },
-  { name: "chunks that leave a row out", code: "chunk.rows", make: (f) => indexOf(f, (i) => Object.assign(i.arrays["shaft-time"].chunks[0], { row_count: 1200, byte_length: 9600 })) },
-  { name: "a resource that leaves the package", code: "path.form", make: (f) => indexOf(f, (i) => (i.arrays["shaft-time"].chunks[0].resource = "../segment.bin")) },
-  { name: "a chunk with a source locator in a play package", code: "chunk.source", make: (f) => indexOf(f, (i) => (i.arrays["shaft-time"].chunks[0].source = { kind: "raw" })) },
+  { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
+  { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
+  { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("made_up@1")) },
+  { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")) },
+  { ...TURNS, name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement.answer = "yes")) },
+  { ...TURNS, name: "no licence", code: "manifest.licence", make: (b) => b.manifest((m) => delete m.licence) },
+  { ...TURNS, name: "a path of a machine in a play package", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance.says = "written at /home/someone/run")) },
+  { ...TURNS, name: "a view changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.view((v) => (v.tracks[0].label = "Another label")) },
+  { ...TURNS, name: "a document the view names that the manifest does not list", code: "document.missing", stamp: false, make: (b) => b.manifest((m) => delete m.runs[0].documents["runs/turns-a/evidence.json"]) },
+  { ...TURNS, name: "one byte of a data file changed", code: "resource.digest", make: (b) => writeFileSync(b.data(), Buffer.from(readFileSync(b.data()).map((byte, k) => (k === 12345 ? byte ^ 1 : byte)))) },
+  { ...TURNS, name: "a data file cut short", code: "resource.length", make: (b) => writeFileSync(b.data(), readFileSync(b.data()).subarray(0, 1000)) },
+  { ...TURNS, name: "a chunk whose bytes are not its rows", code: "chunk.length", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].chunks[0].byte_length -= 8)) },
+  { ...TURNS, name: "a chunk that reaches past its resource", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays["sparse-angle-values"].chunks[0].byte_offset += 8)) },
+  { ...TURNS, name: "chunks that leave a row out", code: "chunk.rows", make: (b) => b.index((i) => Object.assign(i.arrays["shaft-time"].chunks[0], { row_count: 1200, byte_length: 9600 })) },
+  { ...TURNS, name: "a resource that leaves the package", code: "path.form", make: (b) => b.index((i) => (i.arrays["shaft-time"].chunks[0].resource = "../segment.bin")) },
+  { ...TURNS, name: "a chunk with a source locator in a play package", code: "chunk.source", make: (b) => b.index((i) => (i.arrays["shaft-time"].chunks[0].source = { kind: "raw" })) },
   // One boundary is one 64-bit number: the next number after 0 is another time.
-  { name: "a support that starts one step of a 64-bit number late", code: "segment.support", make: (f) => viewOf(f, (v) => (v.streams[0].segments[0].support.start_s = Number.MIN_VALUE)) },
-  { name: "a chunk whose time bound is not its last row's time", code: "chunk.time", make: (f) => indexOf(f, (i) => (i.arrays["shaft-phase-values"].chunks[0].time_max_s = 1.171875 + 2 ** -40)) },
-  { name: "times that do not increase", code: "time.increasing", make: (f) => editArray(f, "shaft-time", (t) => (t[600] = t[599])) },
-  { name: "a value that is not a number", code: "value.finite", make: (f) => editArray(f, "shaft-phase-values", (p) => (p[7] = Number.NaN)) },
-  { name: "a phase in turns", code: "track.field", make: (f) => viewOf(f, (v) => (v.tracks[0].unit = "turn")) },
-  { name: "a track with a support of its own", code: "track.field", make: (f) => viewOf(f, (v) => (v.tracks[0].segments[0].support = { start_s: 0, end_s: 1, end_inclusive: true })) },
-  { name: "a phase that asks for a spline", code: "track.interpolation", make: (f) => viewOf(f, (v) => (v.tracks[0].segments[0].interpolation.value = "cubic")) },
-  { name: "an interpolated track with no largest gap", code: "track.interpolation", make: (f) => viewOf(f, (v) => delete v.tracks[0].segments[0].interpolation.max_gap_s) },
-  { name: "a track on a stream that is not there", code: "track.stream", make: (f) => viewOf(f, (v) => (v.tracks[0].stream_id = "another")) },
-  { name: "a track whose capability the run does not require", code: "capability.undeclared", make: (f) => viewOf(f, (v) => (v.required_capabilities = ["raw_binary@1"])) },
-  { name: "an axis that is not a unit vector", code: "unit.norm", make: (f) => viewOf(f, (v) => (v.frames[1].phase_attachment.axis_in_mount = [0, 0, 1.001])) },
-  { name: "a frame driven twice", code: "frame.transform", make: (f) => viewOf(f, (v) => (v.frames[1].static = { position: [0, 0, 0], orientation: [0, 0, 0, 1] })) },
-  { name: "a frame whose parents form a ring", code: "frame.parent", make: (f) => viewOf(f, (v) => (v.frames[0].parent_frame_id = "shaft-frame")) },
-  { name: "an entity type with no namespace", code: "entity.field", make: (f) => viewOf(f, (v) => (v.entities[1].type = "shaft")) },
-  { name: "an origin that is not one of the six", code: "origin.kind", make: (f) => viewOf(f, (v) => (v.tracks[0].origin.kind = "measured")) },
-  { name: "a view of another run", code: "view.run", make: (f) => viewOf(f, (v) => (v.run_id = "another")) },
+  { ...TURNS, name: "a support that starts one step of a 64-bit number late", code: "segment.support", make: (b) => b.view((v) => (v.streams[0].segments[0].support.start_s = Number.MIN_VALUE)) },
+  { ...TURNS, name: "a chunk whose time bound is not its last row's time", code: "chunk.time", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].chunks[0].time_max_s = 1.171875 + 2 ** -40)) },
+  { ...TURNS, name: "times that do not increase", code: "time.increasing", make: (b) => b.array("shaft-time", (t) => (t[600] = t[599])) },
+  { ...TURNS, name: "a value that is not a number", code: "value.finite", make: (b) => b.array("shaft-phase-values", (p) => (p[7] = Number.NaN)) },
+  { ...TURNS, name: "a phase in turns", code: "track.field", make: (b) => b.view((v) => (v.tracks[0].unit = "turn")) },
+  { ...TURNS, name: "a track with a support of its own", code: "track.field", make: (b) => b.view((v) => (v.tracks[0].segments[0].support = { start_s: 0, end_s: 1, end_inclusive: true })) },
+  { ...TURNS, name: "a phase that asks for a spline", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[0].segments[0].interpolation.value = "cubic")) },
+  { ...TURNS, name: "an interpolated track with no largest gap", code: "track.interpolation", make: (b) => b.view((v) => delete v.tracks[0].segments[0].interpolation.max_gap_s) },
+  { ...TURNS, name: "a track on a stream that is not there", code: "track.stream", make: (b) => b.view((v) => (v.tracks[0].stream_id = "another")) },
+  { ...TURNS, name: "a track whose capability the run does not require", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = ["raw_binary@1"])) },
+  { ...TURNS, name: "one array named by two tracks", code: "array.shared", make: (b) => b.view((v) => (v.tracks[1].segments[0].arrays.value = "shaft-phase-values")) },
+  { ...TURNS, name: "an axis that is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (v.frames[1].phase_attachment.axis_in_mount = [0, 0, 1.001])) },
+  { ...TURNS, name: "a frame driven twice", code: "frame.transform", make: (b) => b.view((v) => (v.frames[1].static = { position: [0, 0, 0], orientation: [0, 0, 0, 1] })) },
+  { ...TURNS, name: "a frame whose parents form a ring", code: "frame.parent", make: (b) => b.view((v) => (v.frames[0].parent_frame_id = "shaft-frame")) },
+  { ...TURNS, name: "an entity type with no namespace", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "shaft")) },
+  { ...TURNS, name: "an origin that is not one of the six", code: "origin.kind", make: (b) => b.view((v) => (v.tracks[0].origin.kind = "measured")) },
+  { ...TURNS, name: "a view of another run", code: "view.run", make: (b) => b.view((v) => (v.run_id = "another")) },
+  { ...SHAFT, name: "a quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.tracks[1].quantity.unit) },
+  { ...SHAFT, name: "a rate interpolated as a phase", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[1].segments[0].interpolation.value = "phase_linear")) },
+  { ...SHAFT, name: "a stream's segments out of order", code: "segment.order", make: (b) => b.view((v) => v.streams[0].segments.unshift(v.streams[0].segments.splice(1, 1)[0])) },
+  { ...SHAFT, name: "a terminal sample of a role that is not known", code: "segment.role", make: (b) => b.view((v) => (v.streams[0].segments[0].terminal_sample_role = "right_limit")) },
+  // The next 64-bit number after 2 is another time: the event is then at no boundary and on no held sample.
+  { ...SHAFT, name: "an event one step of a 64-bit number after the boundary it breaks", code: "event.boundary", make: (b) => b.events((e) => (e.events[0].timing.time_s = 2 + 2 ** -51)) },
+  { ...SHAFT, name: "an event known within an interval that breaks a track", code: "event.interval", make: (b) => b.events((e) => (e.events[0].timing = { kind: "interval", earliest_s: 1.9, latest_s: 2.1 })) },
+  { ...SHAFT, name: "two events with one time and one sequence", code: "event.timing", make: (b) => b.events((e) => (e.events[1].timing = { ...e.events[0].timing })) },
+  { ...SHAFT, name: "an event after the run's end", code: "event.timing", make: (b) => b.events((e) => (e.events[1].timing.time_s = 4)) },
+  { ...SHAFT, name: "an event kind with no namespace", code: "event.field", make: (b) => b.events((e) => (e.events[0].kind = "torque_set")) },
+  { ...SHAFT, name: "an event that breaks a track that is not there", code: "event.field", make: (b) => b.events((e) => (e.events[0].continuity[0].track_id = "another")) },
+  { ...SHAFT, name: "an events file of another run", code: "events.file", make: (b) => b.events((e) => (e.run_id = "another")) },
+  { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
+  { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
+  { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
+];
+// Breaches of a source package, which only the tools' validator reads.
+const SOURCE_BREACHES = [
+  { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
+  { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
+  { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [path.join(play, "many-turns"), path.join(play, "many-turns-small")];
+  const sound = [...FIXTURES, "many-turns-small"].map((name) => path.join(play, name));
+  const sources = FIXTURES.map((name) => path.join(fixtures, name));
+  const copy = (from, k, kind) => {
+    const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
+    cpSync(from, folder, { recursive: true });
+    return folder;
+  };
   const folders = BREACHES.map((breach, k) => {
-    const folder = path.join(scratch, "breach", String(k).padStart(2, "0"));
-    cpSync(sound[0], folder, { recursive: true });
-    breach.make(folder);
+    const folder = copy(path.join(play, breach.of), k, "breach");
+    breach.make(breaker(folder, breach.run));
     if (breach.stamp !== false) restamp(folder);
     return folder;
   });
-  // The tools' validator, once over them all; a source package is its own to check, and passes too.
-  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", path.join(fixtures, "many-turns"), ...sound, ...folders]);
+  const broken = SOURCE_BREACHES.map((breach, k) => {
+    const folder = copy(path.join(fixtures, breach.of), k, "source-breach");
+    breach.make(folder);
+    return folder;
+  });
+  // The tools' validator, once over them all.
+  const said = tool("check_replay_package.py", "--json", ...sources, ...sound, ...folders, ...broken);
   assert.equal(said.status, 1, said.stderr);
-  const reports = JSON.parse(said.stdout);
-  for (const report of reports.slice(0, 3)) assert.deepEqual(report.problems, [], report.folder);
-  for (const folder of sound) assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] });
-  const known = new Set(Object.keys(JSON.parse(python([path.join(TOOLS, "check_replay_package.py"), "--codes", "--json"]).stdout)));
+  const reports = JSON.parse(said.stdout), clean = sources.length + sound.length;
+  for (const report of reports.slice(0, clean)) assert.deepEqual(report.problems, [], report.folder);
+  for (const folder of sound) assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] }, folder);
+  const known = new Set(Object.keys(JSON.parse(tool("check_replay_package.py", "--codes", "--json").stdout)));
   for (const [k, breach] of BREACHES.entries()) {
-    const theirs = codesOf(reports[3 + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
-    assert.deepEqual(theirs, [breach.code], `the tools' validator on ${breach.name}: ${JSON.stringify(reports[3 + k].problems.map((item) => item.says))}`);
+    const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
+    assert.deepEqual(theirs, [breach.code], `the tools' validator on ${breach.name}: ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
     assert.deepEqual(ours, [breach.code], `the reader's validator on ${breach.name}`);
     assert.ok(known.has(breach.code));
   }
+  for (const [k, breach] of SOURCE_BREACHES.entries()) assert.deepEqual(codesOf(reports[clean + BREACHES.length + k]), [breach.code], `the tools' validator on ${breach.name}`);
   // A problem names its file and its field, and both places of two times that differ.
-  const support = reports[3 + BREACHES.findIndex((breach) => breach.code === "segment.support")].problems[0];
-  assert.deepEqual([support.file, support.field], [`runs/${RUN}/view.json`, "streams[0].segments[0].support.start_s"]);
-  assert.match(support.says, /support\.start_s as 5e-324, and its time array 'shaft-time' has 0\.0 there/);
+  const find = (code) => reports[clean + BREACHES.findIndex((breach) => breach.code === code)].problems[0];
+  assert.deepEqual([find("segment.support").file, find("segment.support").field], ["runs/turns-a/view.json", "streams[0].segments[0].support.start_s"]);
+  assert.match(find("segment.support").says, /support\.start_s as 5e-324, and its time array 'shaft-time' has 0\.0 there/);
+  assert.match(find("event.boundary").says, /breaks the track 'shaft-speed' at 2\.0000000000000004, and its stream has no segment that starts there \(the nearest starts at 2\.0\)/);
   // A source package is not played: the reader names the packager.
-  assert.deepEqual(codesOf(await checkPackage(folderResolver(path.join(fixtures, "many-turns")))), ["manifest.level"]);
+  assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
 });
 
 // ---------------------------------------------------------------- the reader, against numbers written down by hand
@@ -184,7 +245,7 @@ test("a recorded phase turns its frame right-handed about the mount's axis, keep
   const pkg = await openPackage(folderResolver(path.join(play, "many-turns")));
   assert.equal(pkg.blocked, null);
   assert.equal(pkg.example.says, "Invented numbers · no run of Cells' engine");
-  const run = await pkg.openRun(RUN);
+  const run = await pkg.openRun("turns-a");
   assert.equal(run.blocked, null);
   assert.deepEqual([run.start, run.end], [0, 1200 * DT]);
   // Nothing is read until a time is asked for; until then a sample says it is being read, and is no value.
@@ -219,35 +280,95 @@ test("a recorded phase turns its frame right-handed about the mount's axis, keep
   assert.equal(run.sample("shaft-phase", run.end).value, 400 * QUARTER);
   near(apply(run.frame("shaft-frame", run.end), [0, 0, 0]), [11, 0, 0], 1e-9); // whole turns: back where it began
 
+  // The same angle kept at every 64th sample has a value on its samples and none between them: sixteen turns go by
+  // between two of them, and nothing in the samples says so.
+  await run.prepare(64 * DT);
+  assert.deepEqual([run.sample("sparse-angle", 64 * DT).status, run.sample("sparse-angle", 64 * DT).value], ["saved", 64 * QUARTER]);
+  await run.prepare(96 * DT);
+  assert.deepEqual([run.sample("sparse-angle", 96 * DT).status, run.sample("sparse-angle", 96 * DT).reason], ["unavailable", "Values exist only at the saved samples."]);
+  assert.equal(run.sample("shaft-phase", 96 * DT).value, 96 * QUARTER);
+
   // Outside the recorded time there is no value: nothing is held on past the last sample.
   assert.equal(run.sample("shaft-phase", run.end + DT).status, "unavailable");
   assert.equal(run.frame("shaft-frame", -DT).available, false);
   assert.equal(run.sample("no-such-track", DT).status, "unavailable");
 });
 
+test("at an exact event the state is the one after it, the one before it can still be read, and two arms keep their own numbers", async () => {
+  // The fixture's rule, by hand: the torque is 64 pN nm until 2 s, -64 until 3 s, then 0; the speed is the torque over
+  // the drag; the work and the heat are both torque times speed times time. Every number below is exact in 64 bits.
+  const TORQUE = 64;
+  const told = (run, time, side) => Object.fromEntries(["shaft-phase", "shaft-speed", "shaft-torque", "shaft-work", "shaft-heat"].map((id) => [id.slice(6), run.sample(id, time, side).value]));
+  for (const [id, drag] of [["drag-1", 1], ["drag-2", 2]]) {
+    const run = await open("driven-shaft", id), speed = TORQUE / drag, power = TORQUE * speed;
+    assert.equal(run.blocked, null);
+    assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.label, event.origin.kind]), [["torque-reversed", 2, "The torque is reversed", "prescribed"], ["torque-stopped", 3, "The torque is taken away", "prescribed"]]);
+    const rows = [
+      [1, "at", { phase: speed, speed, torque: TORQUE, work: power, heat: power }],
+      [2, "before", { phase: 2 * speed, speed, torque: TORQUE, work: 2 * power, heat: 2 * power }], // the left limit: still turning forward
+      [2, "at", { phase: 2 * speed, speed: -speed, torque: -TORQUE, work: 2 * power, heat: 2 * power }], // after the event: the angle and the energies go on unbroken
+      [2.5, "at", { phase: 1.5 * speed, speed: -speed, torque: -TORQUE, work: 2.5 * power, heat: 2.5 * power }],
+      [3, "before", { phase: speed, speed: -speed, torque: -TORQUE, work: 3 * power, heat: 3 * power }],
+      [3, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
+      [3.5, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
+    ];
+    for (const [time, side, wanted] of rows) {
+      await run.prepare(time, { side });
+      assert.deepEqual(told(run, time, side), wanted, `${id} at ${time} (${side})`);
+    }
+    // Between two samples the torque is held and says so; the speed is its own saved or interpolated value.
+    await run.prepare(1.25 + 1 / 128);
+    assert.equal(run.sample("shaft-torque", 1.25 + 1 / 128).status, "held");
+    assert.deepEqual([run.sample("shaft-speed", 1.25 + 1 / 128).status, run.sample("shaft-speed", 1.25 + 1 / 128).value], ["interpolated", speed]);
+    // The frame the phase turns: at 1 s the shaft has turned `speed` radians about +z from (1, 0, 0), on a mount at (10, 0, 0).
+    await run.prepare(1);
+    near(apply(run.frame("shaft-frame", 1), [0, 0, 0]), [10 + Math.cos(speed), Math.sin(speed), 0]);
+  }
+});
+
+test("what is missing stays missing: a masked sample, a run that stopped, a run that failed", async () => {
+  // The value is n at sample n, 1/8 s apart, kept on a track that interpolates (ramp) and on one that holds (step).
+  const told = async (run, time) => {
+    await run.prepare(time);
+    return ["ramp", "step"].map((id) => (run.sample(id, time).status === "unavailable" ? null : run.sample(id, time).value));
+  };
+  const masked = await open("gaps", "masked"); // samples 3 and 4 are masked
+  assert.deepEqual(await told(masked, 2 / 8), [2, 2]);
+  assert.deepEqual(await told(masked, 2.5 / 8), [null, 2], "no value between a sample and a missing one; the value before is still held");
+  assert.deepEqual(await told(masked, 3 / 8), [null, null], "a masked sample is no value, and never zero");
+  assert.deepEqual(await told(masked, 3.5 / 8), [null, null], "an older value is not held on past a missing sample");
+  assert.deepEqual(await told(masked, 4.5 / 8), [null, null]);
+  assert.deepEqual(await told(masked, 5 / 8), [5, 5]);
+  assert.equal(masked.sample("ramp", 3 / 8).reason, "This sample is missing from the run.");
+  const stopped = await open("gaps", "stopped"), failed = await open("gaps", "failed");
+  assert.deepEqual([stopped.view.completion.status, stopped.view.completion.valid_intervals, stopped.end], ["partial", [{ start_s: 0, end_s: 0.5 }], 1]);
+  assert.deepEqual(await told(stopped, 0.5), [4, 4]);
+  assert.deepEqual(await told(stopped, 0.5 + 1 / 64), [null, null], "nothing is held on past where the run stopped");
+  assert.deepEqual([failed.view.completion.status, failed.view.completion.reason], ["failed", "An invented numerical failure: the state after 0.25 s is not valid."]);
+  assert.deepEqual(await told(failed, 0.25), [2, 2]);
+  assert.deepEqual(await told(failed, 0.375), [null, null]);
+});
+
 test("a seek to any time gives what a seek through every resource gives, and an old seek never becomes the state shown", async () => {
-  const whole = await (await openPackage(folderResolver(path.join(play, "many-turns")))).openRun(RUN);
+  const whole = await open("many-turns", "turns-a");
   const log = [];
   // The first resource answers late: a seek that waits for it is overtaken.
-  const slow = folderResolver(path.join(play, "many-turns-small"), { log, delay: (file) => (file.endsWith("segment-0000-0000.bin") ? 60 : 0) });
-  const run = await (await openPackage(slow)).openRun(RUN);
-  assert.equal(Object.keys(run.store.index.resources).length, 5);
+  const run = await open("many-turns-small", "turns-a", { log, delay: (file) => (file.endsWith("segment-0000-0000.bin") ? 60 : 0) });
+  const rows = run.store.descriptor("shaft-time").chunks.map((chunk) => chunk.row_start);
+  assert.deepEqual(rows, [0, 256, 512, 768, 1024]);
 
-  const early = run.prepare(3 * DT); // needs the first resource
-  const late = run.prepare(1000.5 * DT); // made before the first answers, and needs the last
+  const early = run.prepare(3 * DT, { tracks: ["shaft-phase"] }); // needs the first resource
+  const late = run.prepare(1000.5 * DT, { tracks: ["shaft-phase"] }); // made before the first answers, and needs the last
   assert.deepEqual(await late, { seek: 2, current: true });
   assert.deepEqual(await early, { seek: 1, current: false }, "the older seek is told it is no longer the one shown");
   assert.equal(run.sample("shaft-phase", 3 * DT).status, "loading", "what the older seek waited for was let go");
 
   // The same answers from five resources as from one, on samples, between them, and across a resource's edge.
-  await whole.prepare(0);
-  const rows = run.store.descriptor("shaft-time").chunks.map((chunk) => chunk.row_start);
-  assert.deepEqual(rows, [0, 256, 512, 768, 1024]);
   for (const time of [1000.5 * DT, 255 * DT, 255.5 * DT, 256 * DT, 767.25 * DT, 1200 * DT, 0]) {
-    await run.prepare(time);
-    const { segment: _, ...one } = whole.sample("shaft-phase", time), { segment: __, ...five } = run.sample("shaft-phase", time);
-    assert.deepEqual(five, one, `at ${time}`);
-    assert.notEqual(five.status, "unavailable");
+    await whole.prepare(time);
+    await run.prepare(time, { tracks: ["shaft-phase"] });
+    assert.deepEqual(run.sample("shaft-phase", time), whole.sample("shaft-phase", time), `at ${time}`);
+    assert.notEqual(run.sample("shaft-phase", time).status, "unavailable");
   }
   near([run.sample("shaft-phase", 255.5 * DT).value], [255.5 * QUARTER]); // between the last row of one resource and the first of the next
   // Only what a time needs was fetched: no seek read the whole run.

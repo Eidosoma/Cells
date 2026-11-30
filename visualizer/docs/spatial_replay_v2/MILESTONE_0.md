@@ -13,12 +13,13 @@ its fixture, its breaches and its rows of sampling.
 | Part | Stands |
 | --- | --- |
 | The names, in one table for each language | Built (`tools/lib/replay_contract.py`, `src/spatial/contract.js`); a test holds the two equal |
-| Fixtures with invented numbers | One so far: many turns of one recorded angle (`tools/make_replay_fixtures.py`) |
-| The tools' validator | Built for the manifest, a view's time, frames, entities, shapes, streams and phase tracks, the array index and the data (`tools/check_replay_package.py`) |
+| Fixtures with invented numbers | Three so far (`tools/make_replay_fixtures.py`): many turns of one recorded angle; a driven shaft in two arms, shaped as the rotor's run will be (a torque set, reversed and taken away); gaps (masked samples, a run that stopped, a run that failed) |
+| The tools' validator | Built for the manifest, a view's time, frames, entities, shapes, streams, phase tracks, quantities on entities with their masks, and events; the array index and the data, raw or in an `.npz` (`tools/check_replay_package.py`) |
 | The packager | Built: the same bytes each time, a 64-bit array as its own bytes, each segment cut into resources (`tools/pack_replay.py`) |
-| The reader | Built for a recorded phase and the frame it turns: open, check, seek, sample (`src/spatial/`) |
-| The two validators on one table of breaches | 32 breaches, each one code from both (`tests/spatial_replay.test.mjs`) |
-| Poses, positions, headings, curves, material frames, quantities, events, lifetimes | Not built |
+| The reader | Built for a recorded phase and the frame it turns, quantities, masks, events, and the state just before an event: open, check, seek, sample (`src/spatial/`) |
+| The two validators on one table of breaches | 47 breaches of a play package, each one code from both, and 3 of a source package (`tests/spatial_replay.test.mjs`) |
+| A quantity that is a category or a vector | The validators hold a category; neither is in a fixture or read yet |
+| Poses, positions, headings, curves, material frames, lifetimes | Not built |
 | The view, the following camera, two arms | Not built |
 | The local server's route, the opener, the staging refusal | Not built |
 | The contract under `visualizer/schema/` | Waits for the lead's answers |

@@ -75,6 +75,9 @@ TRACK_CAPABILITY = {
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1",
 }
+# What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
+QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
+EVENT_TIMINGS = ("exact", "interval")
 LENGTH_UNITS = ("m", "mm", "um", "nm")
 QUATERNION_ORDER = "xyzw"
 # How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
@@ -155,6 +158,8 @@ def names():
         "track_kinds": list(TRACK_KINDS),
         "interpolations": list(INTERPOLATIONS),
         "track_capability": TRACK_CAPABILITY,
+        "quantity_roles": list(QUANTITY_ROLES),
+        "event_timings": list(EVENT_TIMINGS),
         "length_units": list(LENGTH_UNITS),
         "quaternion_order": QUATERNION_ORDER,
         "unit_norm_bound": UNIT_NORM_BOUND,

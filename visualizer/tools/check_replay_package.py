@@ -20,18 +20,20 @@ What it keeps to:
 
 DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
 agreement. This reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames,
-entities, shapes, streams and phase tracks), its array index and its data. A track of a kind it does not read yet
-is a problem, never passed in silence. Standard library only.
+entities, shapes, streams, phase tracks, quantities on entities with their masks, and events), its array index and
+its data. A track of a kind it does not read yet is a problem, never passed in silence. Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import re
 import stat
 import sys
+import zipfile
 from array import array
 from pathlib import Path
 
@@ -40,12 +42,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from lib import replay_contract as C  # noqa: E402
-from lib.npy_reader import read_npz  # noqa: E402
+from lib.npy_reader import read_npy  # noqa: E402
 
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter.
 MACHINE = re.compile(r"(?<![\w.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
-TRACK_KINDS_READ = ("phase",)  # the kinds this reader holds so far
 SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": ("position",), "axes": ("length",)}
 
 CODES = {
@@ -107,6 +108,14 @@ CODES = {
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
+    "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
+    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, or a category's names."),
+    # events
+    "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
+    "event.timing": ("problem", "An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run."),
+    "event.boundary": ("problem", "A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number."),
+    "event.interval": ("problem", "An event known only within an interval is given a track to break: it cannot drive a switch."),
+    "events.file": ("problem", "A run's events file is not an object with the run's id and a list of events."),
     "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN."),
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@2 at the source level or cells.visualizer.replay@2 at the play level."),
@@ -451,8 +460,14 @@ class Index:
                     part.byteswap()
             else:
                 try:
-                    member = read_npz(self.package.root / C.join(self.base, where["resource"]), [where["member"]])[where["member"]]
-                except (KeyError, ValueError, OSError) as error:
+                    # From the bytes already held to their digest, and never more than the descriptor's own size:
+                    # a zip can say little and hold much.
+                    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                        info = archive.getinfo(f"{where['member']}.npy")
+                        if info.file_size > chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536:
+                            raise ValueError("the member is larger than its descriptor says")
+                        member = read_npy(archive.read(info), where["member"])
+                except (KeyError, ValueError, OSError, zipfile.BadZipFile) as error:
                     report.add("npz.member", f"{self.file}: the member {where['member']!r} of {where['resource']} cannot be read ({str(error)[:120]}).", self.file, f"arrays.{key}")
                     return None
                 if member.descr != C.NPY_DESCR[d["dtype"]] or list(member.shape) != [chunk["row_count"], *d["shape"][1:]]:
@@ -555,6 +570,24 @@ def chunk_times(report, index, key, times, file):
                 report.add("chunk.time", f"{index.file}: chunk {k} of {key!r} gives {name} as {chunk.get(name)!r}, and its row's time is {theirs!r}.", index.file, f"arrays.{key}.chunks[{k}].{name}")
 
 
+def check_quantity(report, track, at, file):
+    quantity = track.get("quantity")
+    good = isinstance(quantity, dict) and is_text(quantity.get("meaning")) and is_text(quantity.get("unit")) and quantity.get("role") in C.QUANTITY_ROLES
+    if good and quantity["role"] == "categorical":
+        names = quantity.get("categories")
+        good = isinstance(names, dict) and names and all(re.fullmatch(r"\d+", key) and is_text(value) for key, value in names.items())
+    if not good:
+        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words and a role of {', '.join(C.QUANTITY_ROLES)}; a category names each of its numbers.", file, f"{at}.quantity")
+
+
+def quantity_arrays(track):
+    """What a quantity's value array is, and the policies it may use: a category is whole numbers and is never interpolated."""
+    quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
+    if quantity.get("role") == "categorical":
+        return {"value": (("entity",), ("uint8", "int32", "uint32"))}, ("hold", "sample_only")
+    return {"value": (("entity",), ("float64", "float32"))}, ("linear", "hold", "sample_only")
+
+
 def check_phase(report, track, at, file):
     if track.get("unit") != "rad" or track.get("unwrapped") is not True:
         report.add("track.field", f"{file}: a phase track is in rad and unwrapped; {track.get('track_id')!r} says unit {track.get('unit')!r}, unwrapped {track.get('unwrapped')!r}.", file, at)
@@ -565,10 +598,13 @@ def check_phase(report, track, at, file):
         report.add("track.field", f"{file}: direction_words gives positive, negative and seen_from, each in words.", file, f"{at}.direction_words")
 
 
-# What each kind of track holds: its arrays (name -> the axes after `sample`, the dtype's family) and the policies it may use.
+# What each kind of track holds: its arrays (name -> the axes after `sample`, the dtypes it may have) and the policies it
+# may use, as a function of the track, and the check of its own fields.
 TRACKS = {
-    "phase": {"arrays": {"value": (("entity",), "float64")}, "policies": ("phase_linear", "hold", "sample_only"), "check": check_phase},
+    "phase": {"arrays": lambda track: ({"value": (("entity",), ("float64",))}, ("phase_linear", "hold", "sample_only")), "check": check_phase},
+    "quantity": {"arrays": quantity_arrays, "check": check_quantity},
 }
+MASK = (("entity",), ("uint8",))  # a validity mask: one value for each sampled element, 0 or 1
 
 
 def check_tracks(report, view, index, streams, entities, file, used, required):
@@ -609,7 +645,10 @@ def check_tracks(report, view, index, streams, entities, file, used, required):
             times = segments[segment]
             policy = entry.get("interpolation")
             arrays = entry.get("arrays") if isinstance(entry.get("arrays"), dict) else {}
-            for role, (axes, dtype) in TRACKS[kind]["arrays"].items():
+            roles, policies = TRACKS[kind]["arrays"](track)
+            if "validity" in arrays:
+                roles = {**roles, "validity": MASK}
+            for role, (axes, dtypes) in roles.items():
                 key = arrays.get(role)
                 d = index.arrays.get(key) if isinstance(key, str) else None
                 where = f"{here}.arrays.{role}"
@@ -623,21 +662,90 @@ def check_tracks(report, view, index, streams, entities, file, used, required):
                     continue
                 used[key] = where
                 want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else None for axis in axes]
-                fits = d["dtype"] == dtype and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"]))
+                fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"]))
                 if not fits:
-                    report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {dtype} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples.", file, where)
+                    report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples.", file, where)
                     continue
                 if ids is not None and "entity" in axes and d.get("index_maps", {}).get("entity") != ids:
                     report.add("track.entity", f"{file}: the array {key!r} lists its entities as {d.get('index_maps', {}).get('entity')!r}, and the track {name!r} as {ids!r}: the same ids in the same order.", file, where)
-                index.read(key)
+                values = index.read(key)
+                if role == "validity" and values is not None and any(value > 1 for value in values):
+                    report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
                 if times is not None:
                     chunk_times(report, index, key, times, file)
             value = policy.get("value") if isinstance(policy, dict) else None
-            if value not in TRACKS[kind]["policies"]:
-                report.add("track.interpolation", f"{file}: the {kind} track {name!r} gives the interpolation {value!r} in {segment!r}; it may use {', '.join(TRACKS[kind]['policies'])}.", file, f"{here}.interpolation")
+            if value not in policies:
+                report.add("track.interpolation", f"{file}: the {kind} track {name!r} gives the interpolation {value!r} in {segment!r}; it may use {', '.join(policies)}.", file, f"{here}.interpolation")
             elif value in ("linear", "slerp", "phase_linear") and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
     return tracks
+
+
+def read_events(package, view, file, run_id):
+    """A run's events: the view's own list, or the file it names. Returns (events, the file they are in)."""
+    events, report = view.get("events"), package.report
+    if isinstance(events, list):
+        return events, file
+    if not isinstance(events, str):
+        return [], file
+    path = C.join(C.folder_of(file), events) if C.safe_path(events) else None
+    if path is None:
+        report.add("path.form", f"{file}: {events!r} is not a path inside the package.", file, "events")
+        return [], file
+    data = package.json_file(path, C.JSON_LIMIT, field="events")
+    if data is None:
+        return [], path
+    if not (isinstance(data, dict) and data.get("run_id") == run_id and isinstance(data.get("events"), list)):
+        report.add("events.file", f"{path} is not an object with the run's id ({run_id!r}) and a list of events.", path)
+        return [], path
+    return data["events"], path
+
+
+def check_events(report, events, file, view, tracks, entities, streams, start, end):
+    """Each event: its identity, its timing, and that a track it breaks is broken at its time, as the same number."""
+    ids, taken = set(), set()
+    supports = {stream.get("stream_id"): [segment.get("support") for segment in stream.get("segments", []) if isinstance(segment, dict) and isinstance(segment.get("support"), dict)] for stream in view.get("streams") or [] if isinstance(stream, dict)}
+    for e, event in enumerate(events):
+        at = f"events[{e}]"
+        breaks = event.get("continuity", []) if isinstance(event, dict) else None
+        good = isinstance(event, dict) and is_id(event.get("event_id")) and event["event_id"] not in ids
+        good = good and isinstance(event.get("kind"), str) and re.fullmatch(C.NAMESPACED_PATTERN, event["kind"]) and ("label" not in event or is_text(event["label"]))
+        good = good and isinstance(event.get("entity_ids", []), list) and all(item in entities for item in event.get("entity_ids", []))
+        good = good and isinstance(breaks, list) and all(isinstance(item, dict) and item.get("track_id") in tracks and isinstance(item.get("continuous"), bool) for item in breaks)
+        if not good:
+            report.add("event.field", f"{file}: the event at {at} needs an id of its own, a kind written <namespace>.<word>, and declared entities and tracks where it names them.", file, at)
+            continue
+        ids.add(event["event_id"])
+        origin(report, event.get("origin"), file, f"{at}.origin")
+        timing = event.get("timing") if isinstance(event.get("timing"), dict) else {}
+        inside = lambda value: C.number(value) and (start is None or start <= value <= end)  # noqa: E731
+        if timing.get("kind") == "exact":
+            sequence = timing.get("sequence")
+            timed = inside(timing.get("time_s")) and isinstance(sequence, int) and not isinstance(sequence, bool) and sequence >= 0 and (float(timing["time_s"]), sequence) not in taken
+            if timed:
+                taken.add((float(timing["time_s"]), sequence))
+        else:
+            timed = timing.get("kind") == "interval" and inside(timing.get("earliest_s")) and inside(timing.get("latest_s")) and timing["earliest_s"] <= timing["latest_s"]
+        if not timed:
+            report.add("event.timing", f"{file}: the event {event['event_id']!r} needs an exact time inside the run with a sequence of its own at that time, or an interval in order inside the run.", file, f"{at}.timing")
+            continue
+        for b, item in enumerate(breaks):
+            if item["continuous"]:
+                continue
+            here = f"{at}.continuity[{b}]"
+            if timing["kind"] == "interval":
+                report.add("event.interval", f"{file}: the event {event['event_id']!r} is known only within an interval, and is said to break the track {item['track_id']!r}: it cannot drive a switch.", file, here)
+                continue
+            track, time = tracks[item["track_id"]], timing["time_s"]
+            starts = [support.get("start_s") for support in supports.get(track.get("stream_id"), [])]
+            held = False
+            for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
+                times = (streams.get(track.get("stream_id")) or {}).get(entry.get("segment_id")) if isinstance(entry, dict) else None
+                policy = entry.get("interpolation", {}).get("value") if isinstance(entry, dict) and isinstance(entry.get("interpolation"), dict) else None
+                held = held or (policy in ("hold", "sample_only") and times is not None and any(C.same_time(time, value) for value in times))
+            if not held and not any(C.same_time(time, value) for value in starts):
+                nearest = min((value for value in starts if C.number(value)), key=lambda value: abs(value - time), default=None)
+                report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
 
 def check_frames(report, view, tracks, file):
@@ -789,10 +897,12 @@ def check_run(package, manifest, k, run, ids):
         good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
         if not good:
             report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
+    events, events_file = read_events(package, view, file, run_id)
+    check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None)
     if level == "play":
         for where in machine_paths(view):
             report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
-    return {"run": run_id, "tracks": len(tracks), "arrays": len(index.arrays)}
+    return {"run": run_id, "tracks": len(tracks), "arrays": len(index.arrays), "events": len(events)}
 
 
 def named_documents(view):
@@ -846,7 +956,7 @@ def text_of(result):
     if result.get("level"):
         lines.append(f"  a {result['level']} package of {result.get('experiment')!r}, {result.get('visibility')}, licence {result.get('licence')}" + (", with invented numbers" if result.get("example") else ""))
     for run in result["runs"]:
-        lines.append(f"  run {run['run']}: {run.get('tracks', 0)} tracks, {run.get('arrays', 0)} arrays")
+        lines.append(f"  run {run['run']}: {run.get('tracks', 0)} tracks, {run.get('arrays', 0)} arrays, {run.get('events', 0)} events")
     for kind in ("problems", "notes"):
         for item in result[kind]:
             lines.append(f"  {kind[:-1]} [{item['code']}] {item['says']}")

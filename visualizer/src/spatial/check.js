@@ -15,10 +15,19 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const MACHINE = /(?<![\w.-])\/(?:home|mnt|Users|tmp|var|root|opt|srv)\/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]/;
 const CREATED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const VERSION = /^2\.\d+\.\d+$/;
-/** The kinds of track this reader reads so far, each with its arrays (the axes after `sample`, the dtype) and its policies. */
+/**
+ * The kinds of track this reader reads so far. Each gives, for a track, its arrays (the axes after `sample`, the dtypes
+ * it may have) and the policies it may use: a category is whole numbers and is never interpolated.
+ */
 export const TRACKS = {
-  phase: { arrays: { value: { axes: ["entity"], dtype: "float64" } }, policies: ["phase_linear", "hold", "sample_only"] },
+  phase: () => ({ arrays: { value: { axes: ["entity"], dtypes: ["float64"] } }, policies: ["phase_linear", "hold", "sample_only"] }),
+  quantity: (track) =>
+    track.quantity?.role === "categorical"
+      ? { arrays: { value: { axes: ["entity"], dtypes: ["uint8", "int32", "uint32"] } }, policies: ["hold", "sample_only"] }
+      : { arrays: { value: { axes: ["entity"], dtypes: ["float64", "float32"] } }, policies: ["linear", "hold", "sample_only"] },
 };
+const MASK = { axes: ["entity"], dtypes: ["uint8"] }; // a validity mask: one value for each sampled element, 0 or 1
+const CATEGORY = /^\d+$/;
 const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: ["position"], axes: ["length"] };
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
@@ -290,12 +299,19 @@ export function checkView(add, view, index, file, runId) {
       const words = track.direction_words;
       if (words != null && !(isObject(words) && ["positive", "negative", "seen_from"].every((key) => isText(words[key])))) add("track.field", `${file}: direction_words gives positive, negative and seen_from, each in words.`, file, `${at}.direction_words`);
     }
+    if (kind === "quantity") {
+      const quantity = track.quantity;
+      let ok = isObject(quantity) && isText(quantity.meaning) && isText(quantity.unit) && NAMES.quantity_roles.includes(quantity.role);
+      if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words and a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers.`, file, `${at}.quantity`);
+    }
     const segments = streams.get(track.stream_id);
     if (!segments) {
       add("track.stream", `${file}: the track ${JSON.stringify(name)} is on the stream ${JSON.stringify(track.stream_id)}, which is not declared.`, file, `${at}.stream_id`);
       continue;
     }
     read.sound = ids !== null;
+    const holds = TRACKS[kind](track);
     for (const [g, entry] of (Array.isArray(track.segments) ? track.segments : []).entries()) {
       const here = `${at}.segments[${g}]`, segment = isObject(entry) ? entry.segment_id : null;
       if (!segments.has(segment) || read.entries.has(segment)) {
@@ -309,7 +325,7 @@ export function checkView(add, view, index, file, runId) {
       const samples = timed ? index.arrays[timed.timeId].shape[0] : null;
       const arrays = {};
       let fits = true;
-      for (const [role, want] of Object.entries(TRACKS[kind].arrays)) {
+      for (const [role, want] of Object.entries("validity" in named ? { ...holds.arrays, validity: MASK } : holds.arrays)) {
         const key = named[role], d = typeof key === "string" ? index.arrays[key] : null, where = `${here}.arrays.${role}`;
         if (index.broken.has(key)) {
           fits = false;
@@ -327,9 +343,9 @@ export function checkView(add, view, index, file, runId) {
         }
         used.set(key, where);
         const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : null))];
-        const shaped = d.dtype === want.dtype && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
+        const shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
         if (!shaped) {
-          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtype} over sample, ${want.axes.join(", ")} with ${counts[0]} samples.`, file, where);
+          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples.`, file, where);
           fits = false;
           continue;
         }
@@ -338,8 +354,8 @@ export function checkView(add, view, index, file, runId) {
         arrays[role] = key;
       }
       const policy = isObject(entry.interpolation) ? entry.interpolation : {};
-      if (!TRACKS[kind].policies.includes(policy.value)) {
-        add("track.interpolation", `${file}: the ${kind} track ${JSON.stringify(name)} gives the interpolation ${JSON.stringify(policy.value)} in ${JSON.stringify(segment)}; it may use ${TRACKS[kind].policies.join(", ")}.`, file, `${here}.interpolation`);
+      if (!holds.policies.includes(policy.value)) {
+        add("track.interpolation", `${file}: the ${kind} track ${JSON.stringify(name)} gives the interpolation ${JSON.stringify(policy.value)} in ${JSON.stringify(segment)}; it may use ${holds.policies.join(", ")}.`, file, `${here}.interpolation`);
         fits = false;
       } else if (INTERPOLATED.includes(policy.value) && !(isNumber(policy.max_gap_s) && policy.max_gap_s > 0 && isText(policy.basis))) {
         add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
@@ -442,5 +458,54 @@ export function checkView(add, view, index, file, runId) {
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
   for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
-  return { streams, tracks, frames, entities, shapes };
+  return { streams, tracks, frames, entities, shapes, start: timed ? time.start_s : null, end: timed ? time.end_s : null };
+}
+
+/**
+ * A run's events, against what `checkView` read. Returns the events that are sound. A track an exact event breaks
+ * must be broken at the event's time, as the same 64-bit number: by a segment of its stream that starts there, or by
+ * a held sample there. Whether a held sample is there takes the track's times, which `heldAt(track, time)` answers
+ * (true or false); where it is not given, an event with no segment start at its time is left to the whole check
+ * (RunView.verify), and only that check says `event.boundary`.
+ */
+export function checkEvents(add, events, file, view, read, heldAt = null) {
+  const sound = [], ids = new Set(), taken = new Set();
+  const supports = new Map((Array.isArray(view.streams) ? view.streams : []).filter(isObject).map((stream) => [stream.stream_id, (Array.isArray(stream.segments) ? stream.segments : []).filter((segment) => isObject(segment) && isObject(segment.support)).map((segment) => segment.support)]));
+  const inside = (value) => isNumber(value) && (read.start === null || (read.start <= value && value <= read.end));
+  for (const [e, event] of events.entries()) {
+    const at = `events[${e}]`, breaks = isObject(event) ? (event.continuity ?? []) : null;
+    let ok = isObject(event) && isId(event.event_id) && !ids.has(event.event_id) && isNamespaced(event.kind) && (!("label" in event) || isText(event.label));
+    ok = ok && Array.isArray(event.entity_ids ?? []) && (event.entity_ids ?? []).every((id) => read.entities.has(id));
+    ok = ok && Array.isArray(breaks) && breaks.every((item) => isObject(item) && read.tracks.has(item.track_id) && typeof item.continuous === "boolean");
+    if (!ok) {
+      if (heldAt === null) add("event.field", `${file}: the event at ${at} needs an id of its own, a kind written <namespace>.<word>, and declared entities and tracks where it names them.`, file, at);
+      continue;
+    }
+    ids.add(event.event_id);
+    if (heldAt === null) origin(add, event.origin, file, `${at}.origin`);
+    const timing = isObject(event.timing) ? event.timing : {};
+    let timed;
+    if (timing.kind === "exact") {
+      timed = inside(timing.time_s) && Number.isInteger(timing.sequence) && timing.sequence >= 0 && !taken.has(`${timing.time_s}\n${timing.sequence}`);
+      if (timed) taken.add(`${timing.time_s}\n${timing.sequence}`);
+    } else timed = timing.kind === "interval" && inside(timing.earliest_s) && inside(timing.latest_s) && timing.earliest_s <= timing.latest_s;
+    if (!timed) {
+      if (heldAt === null) add("event.timing", `${file}: the event ${JSON.stringify(event.event_id)} needs an exact time inside the run with a sequence of its own at that time, or an interval in order inside the run.`, file, `${at}.timing`);
+      continue;
+    }
+    sound.push(event);
+    for (const [b, item] of breaks.entries()) {
+      if (item.continuous) continue;
+      const here = `${at}.continuity[${b}]`;
+      if (timing.kind === "interval") {
+        if (heldAt === null) add("event.interval", `${file}: the event ${JSON.stringify(event.event_id)} is known only within an interval, and is said to break the track ${JSON.stringify(item.track_id)}: it cannot drive a switch.`, file, here);
+        continue;
+      }
+      const track = read.tracks.get(item.track_id).track, starts = (supports.get(track.stream_id) ?? []).map((support) => support.start_s);
+      if (heldAt === null || starts.some((value) => sameTime(value, timing.time_s)) || heldAt(track, timing.time_s)) continue;
+      const nearest = starts.filter(isNumber).reduce((best, value) => (best === null || Math.abs(value - timing.time_s) < Math.abs(best - timing.time_s) ? value : best), null);
+      add("event.boundary", `${file}: the event ${JSON.stringify(event.event_id)} breaks the track ${JSON.stringify(item.track_id)} at ${timing.time_s}, and its stream has no segment that starts there (the nearest starts at ${nearest}) and no held sample there: one boundary is one number.`, file, here);
+    }
+  }
+  return sound;
 }

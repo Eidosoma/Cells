@@ -191,4 +191,8 @@ the specification now, and each is the lead's to agree with the rest of the sour
 | The manifest's `documents` lists a run's view, its index and every JSON document the view names; a reader reads no other | §5.7 |
 | Two times are the same as 64-bit numbers, with +0 and -0 one time; "bit for bit" would have told those two apart | §9.1 |
 | The packager's report is `packaging_report.json` at the play package's top | §5.2 |
+| A view gives its events as its own list or names `events.json`, which holds `{run_id, events}` | §5.2 |
+| A track an exact event breaks is broken at the event's time: by a segment that starts there, or by a held sample there | §9.3 |
+| On the side `before`, a held value on one of its own samples is the sample before it | §9.3 |
+| A run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` why there is no more | §9.6 |
 

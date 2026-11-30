@@ -95,6 +95,17 @@ export const NAMES = Object.freeze({
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1"
   },
+  "quantity_roles": [
+    "state",
+    "rate",
+    "cumulative",
+    "categorical",
+    "diagnostic"
+  ],
+  "event_timings": [
+    "exact",
+    "interval"
+  ],
   "length_units": [
     "m",
     "mm",
