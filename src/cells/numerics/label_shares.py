@@ -317,6 +317,53 @@ def advance_conversions(shares, copies, amounts, forward, reverse, pairs, arriva
 
 
 K4_MAX_SITES = 64  # Version 1's static cap on K4's sites (the lead's ruling, 30 November 2026).
+ALL_OUT = 1e300  # K4's survival exponent where every copy leaves a site over the step (F9).
+ONE_MINUS_PHI_SERIES = 0.1  # 1 - phi(u) by its series to u^10 below it (truncation below 1e-18).
+_ONE_MINUS_PHI_TERMS = tuple((-1.0) ** (k + 1) / math.factorial(k + 1) for k in range(1, 11))
+
+
+def _one_minus_phi(u, *, xp):
+    """1 - phi(u) for u >= 0 (FR-58's K4, IA2's F1): its series to u^10 below ONE_MINUS_PHI_SERIES,
+    else (u + expm1(-u)) / u, whose only rounding is expm1's, about 2 eps / u relative. Against 60
+    digits: 2.1e-16 relative below the switch, 1.5e-15 at worst above it on the host and 6.1e-15
+    jitted (fr58-l2-build-20261130/ia2fix/one_minus_phi_check.json). Finite up to ALL_OUT."""
+    small = u < ONE_MINUS_PHI_SERIES
+    s, v = xp.where(small, 1.0, u), xp.where(small, u, 0.0)  # Each branch on its own range.
+    series = 0.0
+    for c in reversed(_ONE_MINUS_PHI_TERMS):  # Horner: sum of (-1)^(k+1) v^k / (k+1)!.
+        series = v * (c + series)
+    return xp.where(small, series, (s + xp.expm1(-s)) / s)
+
+
+def _exponent_from_losses(n0, lost, arrived, *, xp, iterations=ITERATIONS):
+    """K4's survival exponent (IA2's F1): u >= 0 with lost = n0 (1 - e^-u) + arrived (1 - phi(u)),
+    from the step's reported losses, never by subtracting its stored end amounts, so a slow carry
+    keeps its relative precision. The right-hand side rises from 0 at u = 0 towards n0 + arrived,
+    so where 0 < lost < n0 + arrived the root is unique. Its bracket [0, hi] is relative where the
+    loss is small: g(u) >= (n0 + arrived/2) u (1 - u/2), so u <= 4 lost / (n0 + arrived/2) below
+    1; else hi = (n0 + arrived)/(n0 + arrived - lost) + 1, since 1 - phi(u) > 1 - 1/u. Every copy
+    leaving (lost >= n0 + arrived > 0) gives ALL_OUT, so an emptied site passes its labels on (F9);
+    no loss gives 0."""
+    total = n0 + arrived
+    some = (lost > 0) & (lost < total)
+    gap = xp.where(some, total - lost, 1.0)
+    small = xp.where(some, 4.0 * lost / xp.where(some, n0 + 0.5 * arrived, 1.0), 2.0)
+    hi = xp.where(small < 1.0, small, total / gap + 1.0)
+    lo = xp.zeros_like(hi)
+
+    def halve(_, bracket):
+        a, b = bracket
+        mid = 0.5 * (a + b)
+        below = n0 * -xp.expm1(-mid) + arrived * _one_minus_phi(mid, xp=xp) < lost
+        return xp.where(below, mid, a), xp.where(below, b, mid)
+
+    if xp is jnp:
+        lo, hi = jax.lax.fori_loop(0, iterations, halve, (lo, hi))
+    else:
+        for i in range(iterations):
+            lo, hi = halve(i, (lo, hi))
+    u = xp.where(some, 0.5 * (lo + hi), 0.0)
+    return xp.where((lost > 0) & (lost >= total), ALL_OUT, u)
 
 
 def _eliminate_no_pivot(m, b, *, xp):
@@ -366,13 +413,17 @@ def advance_sites_k4(shares, n0, n1, amounts, src, dst, fixed, sinks, present, *
     copies leaving the graph (to a held node), at the site's departing labels; present [S, label]
     the declared labels. S <= K4_MAX_SITES, checked at the definition.
 
-    Per site: u from n1 = n0 e^-u + I phi(u) (survival_exponent; I the in-edges plus fixed); the
-    routing B[j, i] = (1 - phi(u_j)) A(i->j)/O_i, O_i the out-edges plus the sink; the start's
-    departures a = X (1 - e^-u) + fixed (1 - phi(u)) with X = n0 s; D = (I - B)^-1 a, one
-    elimination for every label; the arrivals in = R D, R[j, i] = A(i->j)/O_i; then
-    x = X e^-u + (in + fixed) phi(u), and the shares x over their own sum where anything arrived,
-    the start's kept bit for bit elsewhere. Returns (new shares [S, label], the arrivals I [S],
-    the losses O [S], sinks included)."""
+    Per site: u from the step's losses, O = n0 (1 - e^-u) + I (1 - phi(u)) (_exponent_from_losses;
+    I the in-edges plus fixed, O the out-edges plus the sink), which the engine's closure makes the
+    same equation as n1 = n0 e^-u + I phi(u) but which keeps a slow carry's relative precision
+    (IA2's F1; n1 is not read, and stays in the signature for the caller's closure); the routing
+    B[j, i] = (1 - phi(u_j)) A(i->j)/O_i; the start's departures a = X (1 - e^-u) + fixed
+    (1 - phi(u)) with X = n0 s, each factor without cancellation (expm1, _one_minus_phi);
+    D = (I - B)^-1 a, one elimination for every label; the arrivals in = R D, R[j, i] =
+    A(i->j)/O_i; then x = X e^-u + (in + fixed) phi(u), and the shares x over their own sum where
+    anything arrived, the start's kept bit for bit elsewhere. A site every copy leaves passes them
+    all on (F9). Returns (new shares [S, label], the arrivals I [S], the losses O [S], sinks
+    included)."""
     s = shares.shape[0]
     declared = xp.asarray(present)
     fixed = xp.where(declared, fixed, 0.0)
@@ -389,12 +440,14 @@ def advance_sites_k4(shares, n0, n1, amounts, src, dst, fixed, sinks, present, *
         xp.add.at(route, (xp.asarray(dst), xp.asarray(src)), amounts)
     arrived = into + entity_sum(fixed, axis=1, xp=xp)
     lost = out + sinks
-    u = survival_exponent(n0, n1, arrived, xp=xp)
+    del n1  # u comes from the losses (IA2's F1).
+    u = _exponent_from_losses(n0, lost, arrived, xp=xp)
     e, p = xp.exp(-u), phi(u, xp=xp)
+    leaves, stays = -xp.expm1(-u), _one_minus_phi(u, xp=xp)  # 1 - e^-u and 1 - phi(u).
     route = route / xp.where(lost > 0, lost, 1.0)[None, :]  # R[j, i] = A(i->j) / O_i.
-    m = xp.eye(s, dtype=n0.dtype) - (1.0 - p)[:, None] * route
+    m = xp.eye(s, dtype=n0.dtype) - stays[:, None] * route
     x0 = n0[:, None] * xp.where(declared, shares, 0.0)
-    a = x0 * (1.0 - e)[:, None] + fixed * (1.0 - p)[:, None]
+    a = x0 * leaves[:, None] + fixed * stays[:, None]
     departures = _eliminate_no_pivot(m, a, xp=xp)
     x = x0 * e[:, None] + (route @ departures + fixed) * p[:, None]
     x = xp.where(declared, x, 0.0)

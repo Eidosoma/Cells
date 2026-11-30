@@ -936,10 +936,11 @@ def test_a_group_rows_id_can_never_be_a_species_id():
 
 # ------------------------------------------------------------------ option (b): K4 at array level
 
-# §16.5's five steady cases, at array level with nothing registered (the lead's ruling 3 (a), 30
-# November 2026): copies n, one-way rates {(i, j): r}, sinks {i: r}, a held bath's inflow {i: r},
-# labelled copies at t = 0, and the frozen values at t = 1 s from 60-digit references
-# (fr58-plan-20261129/l2a/reference_b.out): K4 at 64 and 128 steps, and the analytic curve.
+# §16.5's five steady cases and a slow carry, at array level with nothing registered (the lead's
+# ruling 3 (a), 30 November 2026): copies n, one-way rates {(i, j): r}, sinks {i: r}, a held
+# bath's inflow {i: r}, labelled copies at t = 0, and the frozen values at t = 1 s from 60-digit
+# references (fr58-plan-20261129/l2a/reference_b.out): K4 at 64 and 128 steps, and the analytic
+# curve.
 K4_CASES = {
     "i": ([1, 3], {(0, 1): 1.5, (1, 0): 1.5}, {}, {}, [1, 0],
           [0.35149526694841646365, 0.64850473305158353635],
@@ -962,6 +963,14 @@ K4_CASES = {
           [0.34341101997413108840, 0.58954770171874920668],
           [0.34341508667243058292, 0.58954212747378381939],
           [0.34341644215605273320, 0.58954026948052846241]),
+    # A slow carry (IA2's F1): (i)'s pools at 1e-12 fmol/s each way, u = 1.6e-14 a step at
+    # 1/64 s. Solving u from the stored amounts missed the carry by 1.2 % at 64 steps and 1.9 % at
+    # 128 (fr58-l2-build-20261130/ia2fix/teeth_slow.py). Values from reference_b.py's own
+    # k4_matrix and expm at 60 digits.
+    "slow": ([1, 3], {(0, 1): 1e-12, (1, 0): 1e-12}, {}, {}, [1, 0],
+             [0.999999999999, 9.9999999999933333333333e-13],
+             [0.999999999999, 9.9999999999933333333333e-13],
+             [0.999999999999, 9.9999999999933333333333e-13]),
 }  # fmt: skip
 
 
@@ -1023,17 +1032,21 @@ def k4_departure(case, x):
 @pytest.mark.parametrize("case", list(K4_CASES))
 def test_k4_meets_the_frozen_values_of_the_five_steady_cases_at_second_order(case):
     """§16.5 (claims 2, 3 and 5 of IA2's list): K4 at 64 and 128 steps meets the frozen K4 rows at
-    rel 1e-12 (abs 1e-15 fmol), its error against the analytic curve falls 3.6 to 4.4 times per
-    halving, and each label's total stays where the sinks leave it (exact at rounding). At array
-    level, nothing registered (the lead's ruling 3 (a)). Seconds and reason (D224): about 0.3 s
-    each; the kernel's claims, which no world reaches whole."""
+    rel 1e-12 element by element, its error against the analytic curve falls 3.6 to 4.4 times per
+    halving, and each label's total stays where the sinks leave it (exact at rounding). The slow
+    case (IA2's F1) moves 1e-12 copies, so it holds them at rel 1e-12 too: K4 with u from the
+    stored amounts missed by 1.2 %. At array level, nothing registered (the lead's ruling 3 (a)).
+    Seconds and reason (D224): about 0.3 s each; the kernel's claims, which no world reaches
+    whole."""
     rows = K4_CASES[case]
     x64, x128 = k4_run(rows, 64), k4_run(rows, 128)
-    assert x64 == pytest.approx(rows[5], rel=1e-12, abs=1e-15)
-    assert x128 == pytest.approx(rows[6], rel=1e-12, abs=1e-15)
+    assert x64 == pytest.approx(rows[5], rel=1e-12, abs=0.0)
+    assert x128 == pytest.approx(rows[6], rel=1e-12, abs=0.0)
     analytic = np.asarray(rows[7])
-    ratio = np.max(np.abs(x64 - analytic)) / np.max(np.abs(x128 - analytic))
-    assert 3.6 <= ratio <= 4.4, ratio
+    error = np.max(np.abs(x128 - analytic))
+    if error > 1e-13 * np.max(np.abs(analytic)):  # The slow case's lies below float resolution.
+        ratio = np.max(np.abs(x64 - analytic)) / error
+        assert 3.6 <= ratio <= 4.4, ratio
     if not rows[2]:  # No sink: the tracer's total is the start's, at rounding.
         assert abs(x64.sum() - sum(rows[4])) <= 64 * 64 * EPS * sum(rows[0])
 
@@ -1089,8 +1102,9 @@ def test_k4_stays_in_its_domain_and_keeps_each_total_on_random_graphs_where_a_ca
     """§16.2's proved bound (D437 ruling 10) and claim 4: on random site graphs from traces at the
     step's edge, K4's shares stay in [0, 1] and sum to 1 within SHARE_ULPS, and each label's total
     is the start's within the stated bound, (2S + 16) eps sum(N0 + I + O) plus the closure's
-    residual. Planted (P7), the explicit donor-start carry goes negative on some. Seconds and
-    reason (D224): about 1 s, 600 draws; the domain claim, a proved inequality with its row."""
+    residual. Planted (P7), the explicit donor-start carry goes negative on some. A donor every
+    copy leaves passes all its labels on (IA2's F9). Seconds and reason (D224): about 1 s, 600
+    draws; the domain claim, a proved inequality with its row."""
     rng = np.random.default_rng(58)
     negative, tried = 0, 0
     for _ in range(600):
@@ -1112,6 +1126,13 @@ def test_k4_stays_in_its_domain_and_keeps_each_total_on_random_graphs_where_a_ca
         assert np.abs(totals).max() <= bound, (np.abs(totals).max(), bound)
         negative += bool(explicit_carry(shares, n0, amount, src, dst).min() < 0)
     assert tried >= 100 and negative > 0, (tried, negative)
+    # IA2's F9: a donor every copy leaves passes all its labels on.
+    new, _, _ = ls.advance_sites_k4(
+        np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([1.0, 3.0]), np.array([0.0, 4.0]),
+        np.array([1.0]), np.array([0]), np.array([1]), np.zeros((2, 2)), np.zeros(2),
+        np.ones((2, 2), dtype=bool), xp=np,
+    )  # fmt: skip
+    assert 4.0 * new[1, 1] == pytest.approx(1.0, rel=1e-15)
 
 
 # ------------------------------------------------------------------ option (b): the engine's seams
@@ -1231,8 +1252,14 @@ CYCLE_REFUSALS = {  # name: (the world, its groups, the refusal's words)
                                    "which no cycle mode converts"),
     "an unbalanced mode": ("light", [body("e", "cytc_red", "O2", start="lumen_0", copies=[1, 4])],
                            "not complete cycles of its carriers"),
-    "unequal crossing counts": ("light", [body("h", "NADH", "NAD", "H")],
-                                "which no cycle mode converts"),
+    "unequal crossing counts": ("light species H", [body("nad", "NADH", "NAD")],
+                                "unequal counts at the two ends"),
+    "a carrier nothing converts, with unequal counts": ("light", [body("h", "NADH", "NAD", "H")],
+                                                        "which no cycle mode converts"),
+    "two converting kinds across groups": (
+        "two kinds", [body("nad", "NADH", "NAD"), body("cytc", "cytc_red", "cytc_ox",
+                                                       start="lumen_0")],
+        "converted by more than one kind"),
     "a cross-node map": ("c3", [body("e", "QH2", "cytc_red", copies=[2, 1])], "a cross-node map"),
     "a held carrier": ("full", [body("s", "S_red", "S_ox")], "a held row"),
     "a closure's row": ("full", [body("a", "ADP", "ATP", "AMP", start="lumen_0")], "closure"),
@@ -1240,14 +1267,39 @@ CYCLE_REFUSALS = {  # name: (the world, its groups, the refusal's words)
 
 
 @pytest.mark.parametrize("name", list(CYCLE_REFUSALS))
-def test_each_option_b_refusal_is_by_name_at_the_definition(name):
+def test_each_option_b_refusal_is_by_name_at_the_definition(name, monkeypatch):
     """§16.4's refusals and the lead's rulings (P11 to P13 of §16.6): each malformed complete-cycle
     group is refused by name when its definition is checked, on the cheapest world that reaches
     the refusal. The light world (host_p_world without its closure, c1 and c4) parses but never
-    steps; c3, dh and the closure's rows need the full world. Seconds and reason (D224): about 0.1
-    to 2 s each, parses only; one row per refusal."""
+    steps; c3, dh and the closure's rows need the full world. H's unequal counts reach the
+    transporter's own refusal on a species row beside a valid group (IA2's F2): as a carrier, the
+    map's coverage refuses it first. Two converting kinds across groups (IA2's F5) are planted, a
+    copy of the transporter listing c4's conversions and the transporter c1's. Seconds and reason
+    (D224): about 0.1 to 2 s each, parses only; one row per refusal."""
     where, groups, words = CYCLE_REFUSALS[name]
-    if where == "light":
+    if where == "two kinds":
+        import dataclasses
+
+        real = sl.kind_registry.declared_kinds
+
+        def split(declared):
+            for kind_id, kind, d in real(declared):
+                if kind.label_conversions is None:
+                    yield kind_id, kind, d
+                    continue
+                for planted, keep in ((kind_id, "c1"), ("planted.kind.transporter_copy@1", "c4")):
+                    listing = tuple(e for e in kind.label_conversions(d) if e[0] == keep)
+                    yield planted, dataclasses.replace(
+                        kind, label_conversions=lambda _, listing=listing: listing), d
+
+        monkeypatch.setattr(sl.kind_registry, "declared_kinds", split)
+        where = "light"
+    if where == "light species H":
+        world = cf.light_world(groups)
+        (owner,) = [o for o in world["model"]["operators"] if o["law"] == cf.LAW]
+        owner["species"] = [dict(id="H", labels=list(cf.LABELS),
+                                 initial=[dict(node="cell_0", shares={"tracer": 1.0})])]
+    elif where == "light":
         world = cf.light_world(groups)
     elif where == "c3":
         world = cf.bodies_world(steps=1, groups=groups, one_way=False,

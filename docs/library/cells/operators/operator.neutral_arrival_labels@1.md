@@ -127,8 +127,10 @@ mode that changes its carriers at one end carries the group too: complex I's NAD
 
 $$D = (I - B)^{-1} a, \qquad B_{ji} = \bigl(1 - \phi(u_j)\bigr)\,A_{i \to j} / O_i$$
 
+- Each site's survival exponent $u$ comes from the step's reported losses, so a slow carry keeps its relative
+  precision. A site that every copy leaves passes them all on.
 - Each label's total is exact to the solve's rounding.
-- No share leaves $[0, 1]$, under the condition that every $u$ stays below about $10^{14}$.
+- No share leaves $[0, 1]$, under the condition that every other site's $u$ stays below about $10^{14}$.
 - The update is second order, as the inner step is.
 
 ## Sources

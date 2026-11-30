@@ -1629,7 +1629,8 @@ def group_cycle_conversions(spec, declaration):
       - a conversion at a held node;
       - a declared map naming a mode that no kind lists or that changes none of its carriers;
       - a carrier that no cycle mode converts and the network does not list;
-      - more than one kind that lists a conversion of a group's carrier."""
+      - more than one kind that converts the groups' carriers, in one group or across them, since
+        version 1 reads one kind's cycles report (advance_cycles; IA2's F5)."""
     m = spec.model
     listing = [
         (kind_id, entry)
@@ -1644,7 +1645,7 @@ def group_cycle_conversions(spec, declaration):
     for g in declaration.groups:
         for c in g.carriers:
             rows[(g.id, c.id)] = len(rows)
-    out = []
+    out, converting = [], set()
     for g in (g for g in declaration.groups if g.cycles):
         carriers = {}
         for c in g.carriers:
@@ -1731,12 +1732,7 @@ def group_cycle_conversions(spec, declaration):
                 f"its map names {unknown[0][0]}'s mode {unknown[0][1]}, which no kind lists as "
                 "changing its carriers",
             )
-        if len(kinds) > 1:
-            raise _group_refusal(
-                g.id,
-                f"its carriers are converted by more than one kind ({', '.join(sorted(kinds))}): "
-                "version 1 reads one",
-            )
+        converting |= kinds
         for c in g.carriers:
             if c.species not in changed and c.species not in network:
                 raise _group_refusal(
@@ -1744,6 +1740,11 @@ def group_cycle_conversions(spec, declaration):
                     f"carrier {c.id} is {c.species}, which no cycle mode converts and the network "
                     "does not list",
                 )
+    if len(converting) > 1:  # IA2's F5: one report is read for every group.
+        raise ConfigError(
+            f"{LAW_ID}: complete cycles converted by more than one kind "
+            f"({', '.join(sorted(converting))}): version 1 reads one kind's cycles (FR-58)"
+        )
     return tuple(out)
 
 
@@ -2245,8 +2246,10 @@ def has_cycles(p):
 
 
 def _rows(state, p, rows):
-    """state's and p's labelled rows `rows` alone, the fields advance_nodes reads: its arithmetic
-    is row by row, so on them it is bit for bit what it gives them on every row."""
+    """state's and p's labelled rows `rows` alone, the fields advance_nodes reads. Its arithmetic is
+    row by row, so on the host (NumPy) it is bit for bit what it gives them on every row; jitted, a
+    share may differ from that by an ulp where the compiler fuses the slice differently (IA2's
+    F7)."""
     state = state._replace(
         label_share=state.label_share[rows],
         label_outside_share=state.label_outside_share[rows],

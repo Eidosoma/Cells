@@ -511,7 +511,8 @@ own.
 1. **The survival exponent.** u_i ≥ 0 solves N1_i = N0_i e^−u + I_i φ(u), with φ(u) = (1 − e^−u)/u and φ(0) = 1.
    - I_i is the site's arrivals over the step: its in-edges, plus its copies from outside the graph.
    - Where 0 < N1_i < N0_i + I_i, the root is unique. Elsewhere u_i = 0, since nothing is lost.
-   - This is `advance`'s own equation, `survival_exponent`.
+   - This is `advance`'s own equation, `survival_exponent`. As built, K4 solves it in its losses' form, from the
+     step's reported losses (§18.2 item 5).
 2. **The routing.** B[j][i] = (1 − φ(u_j)) A(i→j)/O_i. O_i is the site's one-way losses, its sinks included.
 3. **The start's departures.** a_il = X_il (1 − e^−u_i) + F_il (1 − φ(u_i)). X = N0 s is the start's copies by label,
    and F the copies that arrive from outside the graph, by label.
@@ -929,7 +930,8 @@ Where §17 differs from §1 to §16 for L1, it holds.
 
    So its compile, about 50 s, sets the cost. The twin is a tier-3 file of its own (ruling (C')).
 3. **Capacities are test inputs** (ruling (C')): c1, c3, c4 and dh run at 3e-12 fmol/s.
-   - The world's initial domain holds up to about 6.2e-11 fmol/s.
+   - 6.2e-11 fmol/s is the parse-time limit, where the initial domain check refuses the world; the first step already
+     fails @3's domain at 3e-11.
    - 3e-12 holds every one of 64 steps and moves the bodies' labels 1.6e-6 to 1.4e-4 of their pools.
    - The arbitrary state is far from equilibrium, so the compiled check mostly tests forward carries. Equal exchange,
      J₊ = J₋, is case (i)'s, at array level.
@@ -938,7 +940,24 @@ Where §17 differs from §1 to §16 for L1, it holds.
      refused.
    - It now takes a static `conversions=True`, which the tail passes only with cycles, so every other call and program
      is today's.
-5. **No host row of the transporter's report in `test_neutral_labels_kinds.py`.** A host step of `host_p_world` takes
+5. **K4's survival exponent comes from the step's reported losses** (L2's independent acceptance, F1 and F9), not from
+   its stored end amounts. u_i solves O_i = N0_i (1 − e^−u) + I_i (1 − φ(u)), which is step 1's equation by the closure.
+   - **Why.** Solving it from N1 lost about ε/u of a slow carry. A tracer of a slow exchange came out −45 % in the
+     acceptance's engine run. The slow row of K4's frozen-value test, at u = 1.6e-14 a step, came out −1.2 % at 64
+     steps and −1.9 % at 128.
+   - **No cancellation.** 1 − e^−u is −expm1(−u), and 1 − φ(u) is a series to u¹⁰ below 0.1. Against 60 digits the
+     latter is within 1.5e-15 on the host and 6.1e-15 jitted. The slow row now holds at rel 1e-12, element by element.
+     The acceptance's own probe of the moved label is within 5.8e-16 for u from 0.1 to 1e-16, and §16.5's cases hold
+     to 7.9e-16.
+   - **The partition, the other way round.** Σ_l D_il = O_i now follows from step 1's equation itself, and
+     Σ_l x_il = N0_i + I_i − O_i, which the closure makes N1_i.
+   - **A site that every copy leaves** (O_i ≥ N0_i + I_i) takes u = 10³⁰⁰, so all its copies pass on. Before, u was 0
+     there, and an emptied donor's labels vanished.
+     - Such a site adds no margin to the columns that send to it, so the domain condition above is on the other
+       sites' u.
+     - Only a closed set of such sites with no sink would make the solve singular. Its copies would all be zero, and
+       no valid step reports it.
+6. **No host row of the transporter's report in `test_neutral_labels_kinds.py`.** A host step of `host_p_world` takes
    about 28 s. The report is checked end to end by the compiled file, against FR-50's own one-way records, and by the
    seam rows.
 
