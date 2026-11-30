@@ -98,8 +98,11 @@ test("the page's overlay holds the replication's entry and GARD's door, each sou
   assert.match(entry.plain, /J\. Grodstein, J\. Mathews and M\. Levin, "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer", bioRxiv, 2026, doi:10\.64898\/2026\.09\.02\.748840/);
   // Every source of a listed entry carries its own revision: a commit (a link is built at it) or "pending" (no link until it lands).
   for (const source of [...entry.sources, ...entry.outcome.sources]) assert.ok(typeof source.revision === "string" && (/^[0-9a-f]{7,40}$/.test(source.revision) || source.revision === "pending"), JSON.stringify(source));
-  // Never "replicated", "reproduces" or "agrees"; "replication" only as the record's own name for the work (a source's line), never in the page's words.
-  assert.doesNotMatch(JSON.stringify(entry), /replicated|reproduc|agree/i);
+  // Never "replicated", "reproduces" or "agrees" in the page's own words for the entry (its label, its question, its units and
+  // its outcome); "replication" only as the record's own name for the work (a source's line). The comparison block is not the
+  // page's words: it gives the record's verdicts, so each of its items names its source at a revision (30 November 2026).
+  assert.doesNotMatch(JSON.stringify([entry.label, entry.plain, entry.units, entry.outcome]), /replicated|reproduc|agree/i);
+  for (const item of entry.comparison?.items || []) assert.ok(item.source?.path && /^[0-9a-f]{7,40}$/.test(item.source?.revision || ""), JSON.stringify(item.label));
   assert.doesNotMatch([entry.label, entry.plain, entry.outcome.text, entry.outcome.status].join(" "), /replicat/i);
   // The selection names the run folder folder by folder, and reads its arms from that folder's own index.
   assert.deepEqual(selection["gap-junction-linear-network"].within, ["runs", "dev-06", "viewer"]);
