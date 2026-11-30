@@ -2,7 +2,7 @@
 
 D088, 2026-09-13. **Source-reviewed design only.** No new native preparation,
 coupled trajectory, production change or parameter calibration has run under
-this plan. The prerequisite is REF-004a's [isolated-channel closeout](BETSE_VOLTAGE_GATE_CLOSEOUT.md).
+this plan. The prerequisite is REF-004a's [isolated-channel closeout](history/betse/BETSE_VOLTAGE_GATE_CLOSEOUT.md).
 The immediate next implementation is a small configuration/transport preflight,
 not a large tissue simulation or a replacement integrator.
 

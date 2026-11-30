@@ -13,7 +13,8 @@ the [project README](../README.md) gives the short feature overview.
 | [Scoped composition (door S)](SCOPED_COMPOSITION_DESIGN.md) | How operators change and read slots of one view field, admitted per slot and merged in declared order. Landed with D172's round |
 | [Module system design](MODULE_SYSTEM_DESIGN.md) | External and contributed modules: one registration path, a conformance kit and stages set by real consumers. Proposed, with its five decisions made by the user (D185) |
 | [Run view design](RUN_VIEW_DESIGN.md) | The `view.json` record that makes every run visualizable (D154). Proposed; its writer is on main since 16 November |
-| [Current plan](CURRENT_PLAN.md) | The current order, adopted 12 November 2026 (D145): gates and their completion evidence, after two architecture reviews |
+| [Current plan](CURRENT_PLAN.md) | Single operational view as of 30 November 2026 (D454): active science order (B1–B3), parallel engineering/process tracks (A1–A4), and paused queues |
+| [Validation harness design](VALIDATION_HARNESS_DESIGN.md) | Shared `validation/harness/` architecture cutting driver boilerplate while preserving independent reference calculations, code-blind separation and durable evidence (D454 A4) |
 | [Composite tissue model](PUMP_COMPOSITE.md) | `resolved_pump_composite@1`: `@3`'s step plus declared operators (water, symport, replacement), its contract and its bitwise guards |
 | [Composite v2 design](PUMP_COMPOSITE_V2_DESIGN.md) | Reviewed design before code: declared energy roles, observation ownership, cross-operator writes, membrane state (S2), current injection, the L4 agreement protocol |
 | [Architecture review notes](ARCHITECTURE_REVIEW_NOTES.md) | Read-only review of 12 November 2026: two coexisting designs, the operator contract, the GPU-native scope, execution paths and candidate follow-ups (for review) |
