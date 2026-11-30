@@ -265,3 +265,140 @@ def test_definition_errors_reject(fault):
         message = rf"^{OLD_IDS[fault][0]}: \S+@1 was renamed cells\.\w+\.\w+@1 \(D345\)$"
     with pytest.raises(ConfigError, match=message):
         parse_spec(raw)
+
+
+def test_initially_empty_default_omission_and_round_trip():
+    """FR-59 landing 2: omitting initially_empty keeps today's types and serialization (D148);
+    declaring it normalizes, round-trips with equal fingerprint, and enters InnerStructure."""
+    from cells.definitions import surface_pump_v3_spec as spec3
+    from validation.empty_pool_transport import worlds as pool_worlds
+
+    plain = parse_spec(pool_worlds.cell_pool(5.0))
+    assert plain.model.initially_empty == ()
+    assert spec3.INITIALLY_EMPTY_KEY not in spec3.to_dict(plain)["model"]
+    plain_struct = surface_pump_v3.structure(plain.model)
+    assert plain_struct.initially_empty == ()
+    assert surface_pump_v3.kind_types(plain_struct) is surface_pump_v3.TODAYS_TYPES
+
+    raw = pool_worlds.cell_pool(
+        0.0,
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"]},
+    )
+    spec = parse_spec(raw)
+    assert spec.model.initially_empty == (("pool", "K"),)
+    written = spec3.to_dict(spec)
+    assert written["model"][spec3.INITIALLY_EMPTY_KEY] == {"pool": ["K"]}
+    again = parse_spec(written)
+    assert again == spec and again.fingerprint == spec.fingerprint
+    struct = surface_pump_v3.structure(spec.model)
+    assert struct.initially_empty == (("pool", "K"),)
+    assert spec3.NONNEGATIVE_NAK_LAW_ID in struct.pump_laws
+
+    # Unsorted multi-node declaration normalizes to sorted canonical order.
+    both = pool_worlds.cell_pool(
+        0.0,
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"], "cell": ["K"]},
+    )
+    cell = both["model"]["cells"][0]
+    cell["fixed_charge_equivalent_fmol"] += cell["initial_amount_fmol"]["K"]
+    cell["initial_amount_fmol"]["K"] = 0.0
+    parsed = parse_spec(both)
+    assert parsed.model.initially_empty == (("cell", "K"), ("pool", "K"))
+    assert spec3.to_dict(parsed)["model"][spec3.INITIALLY_EMPTY_KEY] == {
+        "cell": ["K"],
+        "pool": ["K"],
+    }
+
+
+@pytest.mark.parametrize(
+    "fault,message",
+    [
+        ("empty_dict", "maps node IDs to non-empty lists"),
+        ("not_a_dict", "maps node IDs to non-empty lists"),
+        ("empty_list", "non-empty list of distinct species IDs"),
+        ("duplicate_species", "lists a species more than once"),
+        ("unknown_node", "unknown node 'ghost'"),
+        ("unknown_species", "unknown species 'Li'"),
+        ("nonzero_listed", r"initial_amount_fmol is 1 \(must be 0\)"),
+        ("unlisted_zero", "amount must be finite and positive"),
+        ("mixed_pump_laws", "A world's Na/K pumps take one law"),
+        ("v2_refuses_nonnegative_pump", "Kinetic Na/K pump requires its named law"),
+        ("v1_refuses_nonnegative_pump", "Kinetic Na/K pump requires its named law"),
+        ("v2_refuses_initially_empty", r"unknown=\['initially_empty'\]"),
+    ],
+)
+def test_initially_empty_parse_refusals(fault, message):
+    """FR-59 landing 2: parse-time refusals for initially_empty and the closed-domain Na/K law."""
+    import copy
+    from validation.empty_pool_transport import worlds as pool_worlds
+
+    def base_v3(k_out=0.0, **kw):
+        return pool_worlds.cell_pool(
+            k_out,
+            bookings=pool_worlds.EXACT_PICKS,
+            pump_law=pool_worlds.NONNEGATIVE_PUMP,
+            **kw,
+        )
+
+    def as_v2(raw):
+        raw = copy.deepcopy(raw)
+        raw["model"]["id"] = "cells.model.resolved_pump_tissue@2"
+        raw["model"].pop("channels", None)
+        raw["model"].pop("heat_bookings", None)
+        raw["experiment"].pop("channel_controls", None)
+        raw["execution"].pop("channel_capacity", None)
+        return raw
+
+    def as_v1(raw):
+        raw = as_v2(raw)
+        raw["model"]["id"] = "cells.model.resolved_pump_tissue@1"
+        for patch in raw["model"]["membranes"]:
+            patch.pop("calcium_pump", None)
+        raw["experiment"].pop("calcium_pump_controls", None)
+        return raw
+
+    if fault == "empty_dict":
+        raw = base_v3(5.0)
+        raw["model"]["initially_empty"] = {}
+    elif fault == "not_a_dict":
+        raw = base_v3(5.0)
+        raw["model"]["initially_empty"] = ["K"]
+    elif fault == "empty_list":
+        raw = base_v3(5.0)
+        raw["model"]["initially_empty"] = {"pool": []}
+    elif fault == "duplicate_species":
+        raw = base_v3(0.0)
+        raw["model"]["initially_empty"] = {"pool": ["K", "K"]}
+    elif fault == "unknown_node":
+        raw = base_v3(0.0, initially_empty={"pool": ["K"]})
+        raw["model"]["initially_empty"]["ghost"] = ["K"]
+    elif fault == "unknown_species":
+        raw = base_v3(0.0, initially_empty={"pool": ["K"]})
+        raw["model"]["initially_empty"]["pool"] = ["K", "Li"]
+    elif fault == "nonzero_listed":
+        raw = base_v3(1.0, initially_empty={"pool": ["K"]})
+    elif fault == "unlisted_zero":
+        raw = base_v3(0.0)
+    elif fault == "mixed_pump_laws":
+        raw = base_v3(5.0, bath=True)
+        other = copy.deepcopy(raw["model"]["membranes"][0]["pump"])
+        other.update(id="pump_2", law=pool_worlds.POSITIVE_PUMP)
+        raw["model"]["membranes"][1]["pump"] = other
+        raw["experiment"]["pump_controls"].append(
+            dict(pump_id="pump_2", schedule=[dict(time=0.0, availability=1.0)])
+        )
+    elif fault == "v2_refuses_nonnegative_pump":
+        raw = as_v2(base_v3(5.0))
+    elif fault == "v1_refuses_nonnegative_pump":
+        raw = as_v1(base_v3(5.0))
+    elif fault == "v2_refuses_initially_empty":
+        raw = as_v2(pool_worlds.cell_pool(5.0))
+        raw["model"]["initially_empty"] = {"pool": ["K"]}
+    else:
+        raise AssertionError(fault)
+    with pytest.raises(ConfigError, match=message):
+        parse_spec(raw)

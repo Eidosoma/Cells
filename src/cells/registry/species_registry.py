@@ -1593,12 +1593,15 @@ def check_background(spec, *, rtol=1e-12):
     if model is None:
         return
     m = spec.model
+    empty = set(getattr(m, "initially_empty", ()))
     tolerances = tuple(spec.execution.material_balance_atol_fmol)
     for row, species in enumerate(m.species_ids):
         entry = model.entry(species)
         b = None if entry is None else entry.background
         for node in (*m.cells, *m.extracellular):
             amount = node.initial_amount_fmol[row]
+            if b is None and (node.id, species) in empty:
+                continue
             if b is None and not (math.isfinite(amount) and amount > 0):
                 raise ConfigError(
                     f"species {species}: {node.id} holds {amount:g} fmol. A row absent from a "

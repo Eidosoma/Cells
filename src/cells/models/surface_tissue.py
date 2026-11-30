@@ -393,7 +393,7 @@ def capacitor_change(state, p, *, xp):
     return q, field.capacitor_product(field_layout(p), dp, xp=xp), dv
 
 
-def domain_valid(state, p, active, *, xp=jnp):
+def domain_valid(state, p, active, *, xp=jnp, empty_masks=None):
     valid = xp.asarray(True)
     masks = (
         p.active,
@@ -411,8 +411,17 @@ def domain_valid(state, p, active, *, xp=jnp):
     )
     for v, mask in zip(state, masks, strict=True):
         valid &= xp.all(xp.isfinite(v)) & xp.all(xp.where(mask, True, v == 0))
-    for amount, mask in zip(physical_amounts(state, p), (p.active, p.outside_active), strict=True):
-        valid &= xp.all(xp.where(mask, xp.isfinite(amount) & (amount > 0), amount == 0))
+    if empty_masks is None:
+        for amount, mask in zip(
+            physical_amounts(state, p), (p.active, p.outside_active), strict=True
+        ):
+            valid &= xp.all(xp.where(mask, xp.isfinite(amount) & (amount > 0), amount == 0))
+    else:
+        for amount, mask, allow_zero in zip(
+            physical_amounts(state, p), (p.active, p.outside_active), empty_masks, strict=True
+        ):
+            positive_ok = xp.where(allow_zero, amount >= 0, amount > 0)
+            valid &= xp.all(xp.where(mask, xp.isfinite(amount) & positive_ok, amount == 0))
     for name, coefficient in (
         ("membrane_transferred", p.membrane_permeability),
         ("junction_transferred", p.junction_permeability),
@@ -475,6 +484,9 @@ def anchor_rounding_C(anchor_C, fixed_fmol, terms, charge_C):
 
 
 def check_definition(spec):
+    from cells.definitions.surface_tissue_spec import admitted_empty_rows
+
+    admitted = admitted_empty_rows()
     for c in (*spec.model.cells, *spec.model.extracellular):
         terms = [z * a for z, a in zip(spec.model.valence, c.initial_amount_fmol, strict=True)]
         q = CHARGE_PER_FMOL * math.fsum((c.fixed_charge_equivalent_fmol, *terms))
@@ -488,8 +500,9 @@ def check_definition(spec):
                 "Initial inventory, fixed background and explicit charge anchor disagree"
             )
         if any(
-            not math.isfinite(a / c.volume_pL) or a / c.volume_pL <= 0
-            for a in c.initial_amount_fmol
+            not math.isfinite(a / c.volume_pL)
+            or (a / c.volume_pL < 0 if (c.id, s) in admitted else a / c.volume_pL <= 0)
+            for s, a in zip(spec.model.species_ids, c.initial_amount_fmol, strict=True)
         ):
             raise ConfigError("Initial concentration exceeds positive finite float64")
     # Validate active geometry before allocating caller-requested route padding.
@@ -506,6 +519,9 @@ def check_definition(spec):
         ),
     )
     state, p = initial_values(compact)
+    if admitted:
+        # @3's own check_definition validates the closed-domain initial state and controls.
+        return
     from cells.execution.schedule import control_values
 
     controls = control_values(compact, [c.time for c in compact.experiment.changes])
@@ -570,14 +586,28 @@ def balances(state, p, *, intracellular_energy_change_pJ=None):
     inventories = [(do, p.extracellular_amount_reference, p.extracellular_volume, p.outside_active)]
     if intracellular_energy_change_pJ is None:
         inventories.insert(0, (di, p.amount_reference, p.volume, p.active))
-    for delta, anchor, volume, mask in inventories:
-        a = np.where(mask, anchor, 1.0)
-        chemical += (
-            1e-3
-            * R
-            * p.temperature
-            * np.sum(delta * (np.log(a / volume) - 1) + (a + delta) * np.log1p(delta / a))
-        )
+    if hasattr(p, "empty_cell_rows"):  # FR-59 landing 2 (static): closed-domain F(n) at a = 0.
+        for delta, anchor, volume, mask in inventories:
+            pos = mask & (anchor > 0)
+            zero_anchor = mask & (anchor == 0)
+            a_pos = np.where(pos, anchor, 1.0)
+            d_pos = np.where(pos, delta, 0.0)
+            term_pos = np.where(
+                pos, d_pos * (np.log(a_pos / volume) - 1) + (a_pos + d_pos) * np.log1p(d_pos / a_pos), 0.0
+            )
+            n_pos = zero_anchor & (delta > 0)
+            safe_n = np.where(n_pos, delta, 1.0)
+            term_zero = np.where(n_pos, delta * (np.log(safe_n / volume) - 1), 0.0)
+            chemical += 1e-3 * R * p.temperature * np.sum(term_pos + term_zero)
+    else:
+        for delta, anchor, volume, mask in inventories:
+            a = np.where(mask, anchor, 1.0)
+            chemical += (
+                1e-3
+                * R
+                * p.temperature
+                * np.sum(delta * (np.log(a / volume) - 1) + (a + delta) * np.log1p(delta / a))
+            )
     electric = 0.5e12 * np.sum(
         p.membrane_capacitance * dv * (2 * p.initial_membrane_voltage_V + dv)
     )
@@ -592,7 +622,14 @@ def balances(state, p, *, intracellular_energy_change_pJ=None):
         - np.sum(state.reservoir_work_pJ)
         - np.sum(state.electrode_work_pJ)
     )
-    co = np.where(p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0)
+    if hasattr(p, "empty_cell_rows"):  # FR-59 landing 2 (static): held nodes only.
+        co = np.where(
+            p.outside_active & p.reservoir,
+            p.extracellular_amount_reference / p.extracellular_volume,
+            1.0,
+        )
+    else:
+        co = np.where(p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0)
     mu = R * p.temperature * np.log(co) + p.valence * F * p.boundary_V
     reservoir_work = state.reservoir_work_pJ - 1e-3 * np.sum(mu * state.reservoir_supplied, axis=0)
     electrode_work = (

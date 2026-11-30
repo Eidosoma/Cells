@@ -270,16 +270,35 @@ def stored_terms_abs(state, p, *, xp):
     _, _, dv = tissue.capacitor_change(state, p, xp=xp)
     scale = 1e-3 * GAS_R * p.temperature
     total = 0.0
-    for delta, anchor, volume, mask in (
-        (state.amount_increment, p.amount_reference, p.volume, p.active),
-        (state.extracellular_amount_increment, p.extracellular_amount_reference,
-         p.extracellular_volume, p.outside_active),
-    ):  # fmt: skip
-        a = xp.where(mask, anchor, 1.0)
-        first = xp.abs(scale * delta * (xp.log(a / volume) - 1))
-        second = xp.abs(scale * (a + delta) * xp.log1p(delta / a))
-        total = total + xp.sum(xp.where(xp.isfinite(first), first, 0.0))
-        total = total + xp.sum(xp.where(xp.isfinite(second), second, 0.0))
+    if hasattr(p, "empty_cell_rows"):  # FR-59 landing 2 (static): closed-domain F(n) at a = 0.
+        for delta, anchor, volume, mask in (
+            (state.amount_increment, p.amount_reference, p.volume, p.active),
+            (state.extracellular_amount_increment, p.extracellular_amount_reference,
+             p.extracellular_volume, p.outside_active),
+        ):  # fmt: skip
+            pos = mask & (anchor > 0)
+            zero_anchor = mask & (anchor == 0)
+            a_pos = xp.where(pos, anchor, 1.0)
+            d_pos = xp.where(pos, delta, 0.0)
+            first = xp.where(pos, xp.abs(scale * d_pos * (xp.log(a_pos / volume) - 1)), 0.0)
+            second = xp.where(pos, xp.abs(scale * (a_pos + d_pos) * xp.log1p(d_pos / a_pos)), 0.0)
+            n_pos = zero_anchor & (delta > 0)
+            safe_n = xp.where(n_pos, delta, 1.0)
+            zero_term = xp.where(n_pos, xp.abs(scale * delta * (xp.log(safe_n / volume) - 1)), 0.0)
+            total = total + xp.sum(xp.where(xp.isfinite(first), first, 0.0))
+            total = total + xp.sum(xp.where(xp.isfinite(second), second, 0.0))
+            total = total + xp.sum(xp.where(xp.isfinite(zero_term), zero_term, 0.0))
+    else:
+        for delta, anchor, volume, mask in (
+            (state.amount_increment, p.amount_reference, p.volume, p.active),
+            (state.extracellular_amount_increment, p.extracellular_amount_reference,
+             p.extracellular_volume, p.outside_active),
+        ):  # fmt: skip
+            a = xp.where(mask, anchor, 1.0)
+            first = xp.abs(scale * delta * (xp.log(a / volume) - 1))
+            second = xp.abs(scale * (a + delta) * xp.log1p(delta / a))
+            total = total + xp.sum(xp.where(xp.isfinite(first), first, 0.0))
+            total = total + xp.sum(xp.where(xp.isfinite(second), second, 0.0))
     electric = xp.abs(
         0.5e12 * p.membrane_capacitance * dv * (2 * p.initial_membrane_voltage_V + dv)
     )

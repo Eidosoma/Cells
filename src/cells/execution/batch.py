@@ -172,6 +172,11 @@ def parse_batch(data):
                 "the scalar runner and its windows in version 1, so a batch, vector windows "
                 "included, refuses it (FR-59; D327)"
             )
+        if getattr(w.simulation.model, "initially_empty", ()):  # FR-59's landing 2.
+            raise ConfigError(
+                f"World {w.world_id}: initially_empty rows run on the scalar runner and its "
+                "windows in version 1, so a batch, vector windows included, refuses them (FR-59)"
+            )
     first = worlds[0].simulation
     model = get_model(first.model)
     # The first world's signature is read even when it is alone, so that a model can refuse a

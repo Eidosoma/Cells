@@ -571,6 +571,14 @@ def check_definition(spec):
         ),
     )
     state, p = initial_values(compact)
+    from cells.definitions.surface_tissue_spec import admitted_empty_rows
+
+    if admitted_empty_rows() or any(
+        membrane.pump is not None and membrane.pump.law != pump.LAW_ID
+        for membrane in compact.model.membranes
+    ):
+        # @3's own check_definition validates closed-domain initial rows and non-parity pump laws.
+        return
     controls = control_values(compact, [c.time for c in compact.experiment.changes])
     with np.errstate(all="ignore"):
         for i in range(len(controls.membrane)):

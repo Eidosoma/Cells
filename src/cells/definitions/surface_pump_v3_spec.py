@@ -94,6 +94,7 @@ from typing import ClassVar
 
 import numpy as np
 
+from cells.definitions import kinetic_pump_spec
 from cells.definitions import surface_kinetic_spec as kinetic
 from cells.definitions import surface_pump_spec as first
 from cells.definitions import surface_pump_v2_spec as second
@@ -124,6 +125,40 @@ EXACT_FREE_ENERGY_HEAT = "cells.heat.exact_free_energy_heat@1"
 # FR-59's landing 1 (seam D's branch X, D430): @3's own classes that admit the exact booking beside
 # the trapezoid (models/inner_laws.OWN_HEAT_BOOKINGS), sorted as heat_bookings are.
 EXACT_PATCH_CLASSES = ("channels", "membranes", "pumps")
+# FR-59's landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §4.1, §5.1): optional model key declaring
+# finite rows whose initial_amount_fmol is exactly 0, and @3's closed-domain Na/K pump law.
+INITIALLY_EMPTY_KEY = "initially_empty"
+NONNEGATIVE_NAK_LAW_ID = "cells.cycle.nak_atp_mass_action_nonnegative@1"
+
+
+def parse_initially_empty(given):
+    """Parse model.initially_empty: non-empty {node_id: [species_id, ...]} -> sorted distinct
+    ((node_id, species_id), ...) pairs."""
+    if not isinstance(given, dict) or not given:
+        raise ConfigError(
+            "initially_empty maps node IDs to non-empty lists of distinct species IDs "
+            "(omit it for none)"
+        )
+    pairs = []
+    for node_id, species in given.items():
+        node = identifier(node_id)
+        if type(species) is not list or not species:
+            raise ConfigError(
+                f"initially_empty[{node!r}] must be a non-empty list of distinct species IDs"
+            )
+        parsed = [identifier(s) for s in species]
+        if len(set(parsed)) != len(parsed):
+            raise ConfigError(f"initially_empty[{node!r}] lists a species more than once")
+        pairs.extend((node, s) for s in parsed)
+    return tuple(sorted(pairs))
+
+
+def initially_empty_to_dict(pairs):
+    """Serialize SurfacePumpChannelModel.initially_empty back to {node: [species, ...]} sorted."""
+    grouped = {}
+    for node, species in sorted(pairs):
+        grouped.setdefault(node, []).append(species)
+    return grouped
 
 
 def exact_patch_picks(bookings):
@@ -265,6 +300,7 @@ OWN_FIELDS = (
     "heat_bookings",
     "forms_faces",
     ONE_WAY_RECORDS_KEY,
+    INITIALLY_EMPTY_KEY,
 )
 HEAT_BOOKINGS_KEY = "heat_bookings"  # Seam D's model key (module docstring).
 Control = second.Control  # The channel field is filled; absent slots stay zero.
@@ -302,6 +338,9 @@ class SurfacePumpChannelModel:
     # FR-50 phase 2: the one_way_records entries (OneWayRecords), in declared order; () for every
     # definition of today's, and then to_dict writes nothing, so fingerprints are unchanged.
     one_way_records: tuple = ()
+    # FR-59 landing 2: sorted distinct (node_id, species_id) pairs declared initially empty;
+    # () for every definition without the key, and then to_dict writes nothing (D148).
+    initially_empty: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -973,6 +1012,8 @@ def to_dict(spec):
         raw["model"][HEAT_BOOKINGS_KEY] = dict(m.heat_bookings)
     if m.one_way_records:  # FR-50 phase 2: written only where declared.
         raw["model"][ONE_WAY_RECORDS_KEY] = one_way_records_to_dict(m.one_way_records)
+    if m.initially_empty:  # FR-59 landing 2: omitted at its default, so fingerprints are unchanged.
+        raw["model"][INITIALLY_EMPTY_KEY] = initially_empty_to_dict(m.initially_empty)
     if m.species_registry is not None:  # The registry's keys, back on their entries.
         species, keys = registry.to_entries(m.species_registry)
         for entry in raw["model"]["species"]:
@@ -1165,6 +1206,8 @@ def parse(data):
         raise ConfigError("A junction-heat booking option requires an IMEX solver")
     heat_bookings = _heat_bookings(m.pop(HEAT_BOOKINGS_KEY, {}), x.get("solver"))
     one_way = m.pop(ONE_WAY_RECORDS_KEY, _NONE)  # FR-50 phase 2: parsed with the channels below.
+    raw_empty = m.pop(INITIALLY_EMPTY_KEY, _NONE)  # FR-59 landing 2: optional empty-row key.
+    empty_rows = () if raw_empty is _NONE else parse_initially_empty(raw_empty)
     if type(channels) is not list:
         raise ConfigError("channels requires an explicit list")
     # B1's door: each entry's factors leave this copy before the strict channel parse; so do
@@ -1217,11 +1260,20 @@ def parse(data):
     ):
         raise ConfigError(SPARSE_FIELD_REFUSAL)
     # FR-30 (D262): @3 alone admits cells.junction.junction_series_gates@1; @1's and @2's parses refuse it.
+    # FR-59 landing 2: @3 alone admits initially_empty rows and cells.cycle.nak_atp_mass_action_nonnegative@1.
     with first.admitting({SERIES_GATE_LAW_ID: parse_series_gate}):
         with tissue.admitting_faces({forms_law.LAW_ID: FormsFace}):
             with first.admitting_field_solvers((SPARSE_SOLVER_ID,)):
-                base = second.parse(raw)
+                with tissue.admitting_empty_rows(empty_rows):
+                    with kinetic_pump_spec.admitting_pump_laws((NONNEGATIVE_NAK_LAW_ID,)):
+                        base = second.parse(raw)
     series_junction_errors(base.model)
+    nak_laws = {p.pump.law for p in base.model.membranes if p.pump is not None}
+    if len(nak_laws) > 1:
+        raise ConfigError(
+            f"A world's Na/K pumps take one law: {NONNEGATIVE_NAK_LAW_ID} on every Na/K pump "
+            "or on none (version 1)"
+        )
     forms_faces = tuple(f for f in base.model.faces if type(f) is FormsFace)
     if forms_faces:
         plain = tuple(f for f in base.model.faces if type(f) is not FormsFace)
@@ -1280,6 +1332,7 @@ def parse(data):
         heat_bookings=heat_bookings,
         forms_faces=forms_faces,
         one_way_records=one_way,
+        initially_empty=empty_rows,
         species_registry=declared,
         kinds=tuple(
             sorted(
@@ -1334,6 +1387,11 @@ def parse(data):
             or any(isinstance(j, kinetic.SeriesJunction) for j in spec.model.junctions)  # FR-30.
             or spec.model.forms_faces  # The forms law: their own entity set (the structure's).
             or spec.model.one_way_records  # FR-50 phase 2: the structure holds the pairs.
+            or spec.model.initially_empty  # FR-59 landing 2: the structure holds the empty rows.
+            or any(
+                p.pump is not None and p.pump.law != kinetic_pump_spec.LAW_ID
+                for p in spec.model.membranes
+            )
         )
         check_definition(spec, structure=structure(spec.model) if declared else None)
     except (ArithmeticError, ValueError) as error:

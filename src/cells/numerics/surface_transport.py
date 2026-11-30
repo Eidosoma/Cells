@@ -296,7 +296,16 @@ def from_cell_charge(charge_C, outside_potential_V, p, *, xp=jnp):
 
 
 def transport(
-    ci, co, cell_potential_V, outside_potential_V, membrane_open, junction_open, p, *, xp=jnp
+    ci,
+    co,
+    cell_potential_V,
+    outside_potential_V,
+    membrane_open,
+    junction_open,
+    p,
+    *,
+    xp=jnp,
+    empty_masks=None,
 ):
     """Float64 point laws and separate finite-owner/reservoir material rates.
 
@@ -304,6 +313,10 @@ def transport(
     Gates/availability are already-composed fractions; no channel kinetics or
     time integration is implicit. Reservoir concentrations must be supplied by
     the caller's declared boundary schedule, optionally via reset_reservoirs.
+
+    empty_masks (FR-59 landing 2, static; None for every world without initially_empty):
+    (empty_cell_rows, empty_outside_rows) boolean masks where c >= 0 is valid, real c enters
+    selective_flux, and unused log() calls substitute 1.0 where c == 0.
     """
     _domain_arrays(ci, co, cell_potential_V, outside_potential_V, p)
     if (
@@ -311,12 +324,21 @@ def transport(
         or junction_open.shape != p.junction_active.shape
     ):
         raise ValueError("Surface controls disagree with geometry")
-    valid = (
-        xp.all(xp.isfinite(ci) & (ci > 0))
-        & xp.all(xp.isfinite(co) & (co > 0))
-        & xp.all(xp.isfinite(cell_potential_V))
-        & xp.all(xp.isfinite(outside_potential_V))
-    )
+    if empty_masks is None:
+        valid = (
+            xp.all(xp.isfinite(ci) & (ci > 0))
+            & xp.all(xp.isfinite(co) & (co > 0))
+            & xp.all(xp.isfinite(cell_potential_V))
+            & xp.all(xp.isfinite(outside_potential_V))
+        )
+    else:
+        empty_cell, empty_outside = empty_masks
+        valid = (
+            xp.all(xp.isfinite(ci) & xp.where(empty_cell, ci >= 0, ci > 0))
+            & xp.all(xp.isfinite(co) & xp.where(empty_outside, co >= 0, co > 0))
+            & xp.all(xp.isfinite(cell_potential_V))
+            & xp.all(xp.isfinite(outside_potential_V))
+        )
     for control in (membrane_open, junction_open):
         valid = valid & xp.all(xp.isfinite(control) & (control >= 0) & (control <= 1))
     rt, z = R * p.temperature, p.valence
@@ -347,9 +369,17 @@ def transport(
         active = getattr(p, prefix + "_active")
         left, right = xp.where(active, left, 1.0), xp.where(active, right, 1.0)
         dv = xp.where(active, dv, 0.0)
-        mu = rt * (xp.log(left) - xp.log(right)) + z * F * dv
+        if empty_masks is None:
+            mu = rt * (xp.log(left) - xp.log(right)) + z * F * dv
+        else:
+            left_log = xp.where(left > 0, left, 1.0)
+            right_log = xp.where(right > 0, right, 1.0)
+            mu = rt * (xp.log(left_log) - xp.log(right_log)) + z * F * dv
         if prefix == "face":
-            mean, _ = logmean(left, right, xp=xp)
+            if empty_masks is None:
+                mean, _ = logmean(left, right, xp=xp)
+            else:
+                mean, _ = logmean(xp.where(left > 0, left, 1.0), xp.where(right > 0, right, 1.0), xp=xp)
             flux = p.face_factor * mean * mu / (rt * MOL_PER_FMOL)
         else:
             flux = selective_flux(

@@ -73,7 +73,7 @@ from cells.laws.cycles import na_anion_symport_factored as symport
 from cells.laws.cycles import na_k_2anion_symport_reversible_tanh as nkcc
 from cells.laws.cycles import sodium_calcium_exchange_symmetric_barrier as exchange
 from cells.laws.junctions import junction_series_gates
-from cells.laws.pumps import atp_transporter_v2
+from cells.laws.pumps import atp_transporter_v2, nak_atp_mass_action_nonnegative
 from cells.laws.routes import passive_permeation
 from cells.laws.transport import proton_leak, proton_leak_v2
 from cells.models import inner_laws, surface_pump_v3
@@ -144,20 +144,30 @@ def test_todays_declarations_are_template_instances_with_their_fields_kept():
     todays = {law_id: inner_laws.CHANNEL_LAWS[law_id] for law_id in spec3.TODAYS_CHANNEL_LAWS}
     series = junction_series_gates.LAW_ID  # FR-30's cited series law (D262), beside today's.
     junctions = {k: v for k, v in inner_laws.JUNCTION_LAWS.items() if k != series}
+    nonneg_nak = nak_atp_mass_action_nonnegative.LAW_ID  # FR-59 landing 2's cited Na/K law.
+    pumps = {k: v for k, v in inner_laws.PUMP_LAWS.items() if k != nonneg_nak}
     tables = {
         laws.CHANNEL_LAW: todays,
         laws.JUNCTION_LAW: junctions,
-        laws.CYCLE_LAW: inner_laws.PUMP_LAWS,
+        laws.CYCLE_LAW: pumps,
         laws.ROUTE_LAW: inner_laws.ROUTE_LAWS,
     }
     # @3 also hosts the Kv1 pilot's five, cited laws registered since the Kv1 trigger, and the
-    # always-open chloride leak (D228 item 3); the calcium channel; and FR-30's series gates (D262).
+    # always-open chloride leak (D228 item 3); the calcium channel; FR-30's series gates (D262);
+    # and FR-59 landing 2's closed-domain Na/K pump law.
     kv1 = {m.LAW_ID: m.LAW for m in (kv1p1_mh2, kv1p2_mh, kv1p3_mh, kv1p4_mh, kv1p6_mh)}
     kv1 |= {m.LAW_ID: m.LAW for m in (clleak_always_open, cav1p2_m2h)}
-    extra = {laws.CHANNEL_LAW: kv1, laws.JUNCTION_LAW: {series: junction_series_gates.LAW}}
+    extra = {
+        laws.CHANNEL_LAW: kv1,
+        laws.JUNCTION_LAW: {series: junction_series_gates.LAW},
+        laws.CYCLE_LAW: {nonneg_nak: nak_atp_mass_action_nonnegative.LAW},
+    }
     assert inner_laws.JUNCTION_LAWS[series] is junction_series_gates.LAW
     series_law = junction_series_gates.LAW
     assert series_law.provenance == "cited" and not series_law.errors()
+    assert inner_laws.PUMP_LAWS[nonneg_nak] is nak_atp_mass_action_nonnegative.LAW
+    nonneg_law = nak_atp_mass_action_nonnegative.LAW
+    assert nonneg_law.provenance == "cited" and not nonneg_law.errors()
     for interface, table in tables.items():
         assert table and all(type(law).interface == interface for law in table.values())
         assert all(isinstance(law, laws.Law) and law.host == HOST for law in table.values())

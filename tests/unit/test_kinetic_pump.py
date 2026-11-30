@@ -204,3 +204,154 @@ def test_jax_vmap_keeps_parameters_as_dynamic_numeric_leaves():
     first = apply(p)
     second = apply(p._replace(capacity_fmol_s=2 * p.capacity_fmol_s))
     np.testing.assert_allclose(second.cycles_fmol_s, 2 * first.cycles_fmol_s, rtol=1e-13)
+
+
+# ------------------------------------------------------------------ FR-59 landing 2: closed-domain Na/K law
+
+
+def _nonneg_oracle(na_in, na_out, k_in, k_out, voltage_V, temperature_K, p, availability):
+    """Independent 70-digit Decimal reference for nak_atp_mass_action_nonnegative@1."""
+    with localcontext() as ctx:
+        ctx.prec = 70
+        d = Decimal
+        rt = d(R) * d(temperature_K)
+        drive = d(p.delta_g0_J_mol) + rt * (d(p.adp_mM) * d(p.pi_mM) / (d(1000) * d(p.atp_mM))).ln()
+        ln_lam = (drive - d(F) * d(voltage_V)) / rt
+        lam = ln_lam.exp()
+        sat_atp = d(p.atp_mM) / (d(p.km_atp_mM) + d(p.atp_mM))
+        dna = d(p.km_na_mM) ** 3 + d(na_in) ** 3
+        dk = d(p.km_k_mM) ** 2 + d(k_out) ** 2
+        j_plus = (
+            d(p.capacity_fmol_s) * d(availability) * sat_atp * (d(na_in) ** 3 / dna) * (d(k_out) ** 2 / dk)
+        )
+        j_minus = (
+            d(p.capacity_fmol_s)
+            * d(availability)
+            * sat_atp
+            * lam
+            * (d(na_out) ** 3 / dna)
+            * (d(k_in) ** 2 / dk)
+        )
+        return float(j_plus), float(j_minus), float(j_plus - j_minus), float(ln_lam)
+
+
+@pytest.mark.parametrize(
+    "na_in,na_out,k_in,k_out,voltage_V",
+    [
+        (12.0, 145.0, 140.0, 0.0, -0.050),  # Arm 1: K_o = 0.
+        (0.0, 145.0, 140.0, 4.0, -0.050),  # Na_i = 0.
+        (12.0, 0.0, 140.0, 4.0, -0.050),  # Na_o = 0.
+        (12.0, 145.0, 0.0, 4.0, -0.050),  # K_i = 0.
+        (12.0, 145.0, 0.0, 0.0, -0.050),  # Both K rows 0.
+        (0.0, 0.0, 140.0, 4.0, -0.050),  # Both Na rows 0.
+        (12.0, 145.0, 140.0, 1e-300, -0.050),  # Beyond |a| = 80 cap: still valid and finite.
+    ],
+)
+def test_nonnegative_nak_law_matches_decimal_one_sided_limit_at_empty_rows(
+    na_in, na_out, k_in, k_out, voltage_V
+):
+    from cells.laws.pumps import nak_atp_mass_action_nonnegative as nonneg
+
+    t_k = 310.15
+    u = float(np.finfo(float).eps) / 2.0
+    args = (na_in, na_out, k_in, k_out, voltage_V, t_k, BASE, 1.0)
+    assert bool(nonneg.domain_valid(*args, xp=np))
+    ow = nonneg.one_way_rates(*args, xp=np)
+    rates = nonneg.kinetics(*args, xp=np)
+    jp_ref, jm_ref, j_ref, ln_lam = _nonneg_oracle(*args)
+    bound = (abs(ln_lam) + 16.0) * u
+    for got, ref in ((ow.forward_fmol_s, jp_ref), (ow.backward_fmol_s, jm_ref), (rates.cycles_fmol_s, j_ref)):
+        if ref == 0.0:
+            assert float(got) == 0.0
+        else:
+            assert abs(float(got) - ref) / abs(ref) <= bound
+    any_zero = min(na_in, na_out, k_in, k_out) == 0.0
+    assert math.isnan(float(rates.cycle_free_energy_J_mol)) is any_zero
+    # Planted controls on the K_o = 0 row: missing K_K^2 misses by 96%; dropped 1 M by 1000x.
+    if k_out == 0.0 and k_in > 0.0:
+        planted_no_kmk2 = j_ref * (BASE.km_k_mM**2)  # Dividing by 1 instead of K_K^2 = 0.04.
+        assert abs(planted_no_kmk2 - j_ref) / abs(j_ref) == pytest.approx(1.0 - BASE.km_k_mM**2, rel=1e-12)
+        planted_no_1M = j_ref * 1000.0
+        assert abs(planted_no_1M - j_ref) / abs(j_ref) == pytest.approx(999.0, rel=1e-12)
+
+
+def test_nonnegative_nak_law_equals_parity_law_on_positive_interior_and_slopes_match_fd():
+    from cells.laws.pumps import nak_atp_mass_action_nonnegative as nonneg
+
+    rng = np.random.default_rng(42)
+    eps = float(np.finfo(float).eps)
+    for _ in range(40):
+        na_i = float(10.0 ** rng.uniform(-2.0, 2.5))
+        na_o = float(10.0 ** rng.uniform(-2.0, 2.5))
+        k_i = float(10.0 ** rng.uniform(-2.0, 2.5))
+        k_o = float(10.0 ** rng.uniform(-2.0, 2.5))
+        v = float(rng.uniform(-0.15, 0.08))
+        t_k = float(rng.uniform(280.0, 320.0))
+        mu_na = R * t_k * math.log(na_i / na_o) + F * v
+        mu_k = R * t_k * math.log(k_i / k_o) + F * v
+        if not bool(pump.domain_valid(na_i, k_o, mu_na, mu_k, t_k, BASE, 1.0, xp=np)):
+            continue
+        parity = pump.kinetics(na_i, k_o, mu_na, mu_k, t_k, BASE, 1.0, xp=np)
+        closed = nonneg.kinetics(na_i, na_o, k_i, k_o, v, t_k, BASE, 1.0, xp=np)
+        ow = nonneg.one_way_rates(na_i, na_o, k_i, k_o, v, t_k, BASE, 1.0, xp=np)
+        assert bool(nonneg.domain_valid(na_i, na_o, k_i, k_o, v, t_k, BASE, 1.0, xp=np))
+        scale = float(ow.forward_fmol_s + ow.backward_fmol_s)
+        assert abs(float(parity.cycles_fmol_s) - float(closed.cycles_fmol_s)) <= 169.0 * eps * scale + 1e-30
+        assert -float(closed.cycles_fmol_s) * float(closed.cycle_free_energy_J_mol) >= -1e-24
+    # Material slopes against finite differences at positive and empty rows.
+    for state in ((12.0, 145.0, 140.0, 5.0), (12.0, 145.0, 140.0, 0.0), (0.0, 145.0, 140.0, 4.0)):
+        na_i, na_o, k_i, k_o = state
+        sl = nonneg.material_slopes(na_i, na_o, k_i, k_o, -0.050, 310.15, BASE, 1.0, xp=np)
+        h = 1e-7
+        def rate(a, b, c, d):
+            return float(nonneg.kinetics(a, b, c, d, -0.050, 310.15, BASE, 1.0, xp=np).cycles_fmol_s)
+        expected = [
+            3.0 * abs(rate(na_i + h, na_o, k_i, k_o) - rate(max(na_i - h, 0.0), na_o, k_i, k_o)) / (na_i + h - max(na_i - h, 0.0)),
+            3.0 * abs(rate(na_i, na_o + h, k_i, k_o) - rate(na_i, max(na_o - h, 0.0), k_i, k_o)) / (na_o + h - max(na_o - h, 0.0)),
+            2.0 * abs(rate(na_i, na_o, k_i + h, k_o) - rate(na_i, na_o, max(k_i - h, 0.0), k_o)) / (k_i + h - max(k_i - h, 0.0)),
+            2.0 * abs(rate(na_i, na_o, k_i, k_o + h) - rate(na_i, na_o, k_i, max(k_o - h, 0.0))) / (k_o + h - max(k_o - h, 0.0)),
+        ]
+        for got, ref in zip(sl, expected, strict=True):
+            assert float(got) == pytest.approx(ref, rel=1e-5, abs=1e-5)
+
+
+def test_static_cycle_admission_rule_for_empty_rows():
+    import dataclasses
+    from cells.laws.cycles.forms import CycleForm, Parameter, Saturation
+    from cells.laws.pumps import (
+        ca_atp_mass_action_positive,
+        nak_atp_mass_action_nonnegative,
+        nak_atp_mass_action_positive,
+    )
+    from cells.models import inner_laws
+
+    # Admitted at all four ion rows of nak_atp_mass_action_nonnegative@1.
+    for role in ("sodium", "potassium"):
+        for end in ("N", "P"):
+            assert inner_laws.cycle_empty_row_reason(nak_atp_mass_action_nonnegative.LAW, role, end) is None
+    # Parity positive-domain laws refused by name.
+    assert "positive-domain" in inner_laws.cycle_empty_row_reason(
+        nak_atp_mass_action_positive.LAW, "potassium", "P"
+    )
+    assert "positive-domain" in inner_laws.cycle_empty_row_reason(
+        ca_atp_mass_action_positive.LAW, "calcium", "N"
+    )
+    # Planted factored CycleForm with H_r + nu_r < 0 (Hill 1 vs nu = -2 on potassium@P) refused.
+    bad_form = CycleForm(
+        kinetics="factored",
+        roles=(("sodium", 1), ("potassium", 1)),
+        rows=(("sodium", "N"), ("sodium", "P"), ("potassium", "N"), ("potassium", "P")),
+        modes=(("cycle", (-3, 3, 2, -2)),),
+        parameters=(Parameter("km_na_mM", "mM", positive=True), Parameter("km_k_mM", "mM", positive=True)),
+        saturation=((Saturation(("sodium", "N"), "km_na_mM", 3), Saturation(("potassium", "P"), "km_k_mM", 1)),),
+    )
+    bad_law = dataclasses.replace(nak_atp_mass_action_nonnegative.LAW, cycle=bad_form)
+    reason = inner_laws.cycle_empty_row_reason(bad_law, "potassium", "P")
+    assert reason is not None and "H_r + nu_r" in reason
+    # Negative or invalid ion concentration rejected by domain_valid even when blocked.
+    assert not bool(
+        nak_atp_mass_action_nonnegative.domain_valid(12.0, 145.0, 140.0, -1e-12, -0.050, 310.15, BASE, 0.0, xp=np)
+    )
+    assert not bool(
+        nak_atp_mass_action_nonnegative.domain_valid(12.0, 145.0, 140.0, math.nan, -0.050, 310.15, BASE, 0.0, xp=np)
+    )

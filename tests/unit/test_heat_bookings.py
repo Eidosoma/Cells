@@ -496,3 +496,287 @@ def test_the_run_views_monotone_claim_reads_declared_roles(monkeypatch):
     registry.register(declared)
     with kind_registry.scope(registry):
         assert not plan()._monotone("passive_dissipated_energy_pJ")  # Declared non-monotone.
+
+
+# ------------------------------------------------------------------ FR-59 landing 2: empty rows
+
+
+def empty_world(**kw):
+    """FR-59 landing 2's closed-domain bath world: K_o = 0 in the finite pool, exact heat bookings
+    and the closed-domain Na/K cycle."""
+    return pool_worlds.cell_pool(
+        0.0,
+        bath=True,
+        phi_b=0.02,
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"]},
+        **kw,
+    )
+
+
+def _unmoved_empty_world(**kw):
+    """A valid @3 world with an unmoved initially_empty row and no exact heat bookings, so
+    families, operators, projective mode and batch test the initially_empty refusal itself."""
+    raw = pool_worlds.cell_pool(0.0, initially_empty={"pool": ["K"]}, **kw)
+    raw["model"]["membranes"][0]["pump"] = None
+    raw["experiment"]["pump_controls"] = []
+    return raw
+
+
+def _held_zero_bath(raw):
+    bath = next(n for n in raw["model"]["extracellular"] if n["id"] == "bath")
+    bath["fixed_charge_equivalent_fmol"] += bath["initial_amount_fmol"]["K"]
+    bath["initial_amount_fmol"]["K"] = 0.0
+    raw["model"]["initially_empty"] = {"bath": ["K"]}
+    pool = next(n for n in raw["model"]["extracellular"] if n["id"] == "pool")
+    pool["initial_amount_fmol"]["K"] = 5.0
+    pool["fixed_charge_equivalent_fmol"] -= 5.0
+
+
+def _neutral_empty_row(raw):
+    m = raw["model"]
+    m["species"].append(dict(id="S", valence=0))
+    for owner in (*m["cells"], *m["extracellular"]):
+        owner["initial_amount_fmol"]["S"] = 0.0 if owner["id"] == "pool" else 1.0
+    for patch in m["membranes"]:
+        patch["permeability_m_per_s"]["S"] = 0.0
+    raw["execution"]["material_balance_atol_fmol"]["S"] = 1e-10
+    m["initially_empty"]["pool"].append("S")
+
+
+def _no_positive_cation(raw):
+    pool = next(n for n in raw["model"]["extracellular"] if n["id"] == "pool")
+    pool["fixed_charge_equivalent_fmol"] += pool["initial_amount_fmol"]["Na"]
+    pool["initial_amount_fmol"]["Na"] = 0.0
+    raw["model"]["initially_empty"] = {"pool": ["K", "Na"]}
+
+
+def _no_positive_anion(raw):
+    pool = next(n for n in raw["model"]["extracellular"] if n["id"] == "pool")
+    pool["fixed_charge_equivalent_fmol"] -= pool["initial_amount_fmol"]["Cl"]
+    pool["initial_amount_fmol"]["Cl"] = 0.0
+    raw["model"]["initially_empty"] = {"pool": ["Cl", "K"]}
+
+
+def _positive_nak_pump(raw):
+    raw["model"]["membranes"][0]["pump"]["law"] = pool_worlds.POSITIVE_PUMP
+
+
+def _empty_ca_with_calcium_pump(raw):
+    _calcium_pump(raw)
+    m = raw["model"]
+    m["membranes"][0]["permeability_m_per_s"]["Ca"] = 0.0
+    cell = m["cells"][0]
+    cell["fixed_charge_equivalent_fmol"] += 2 * cell["initial_amount_fmol"]["Ca"]
+    cell["initial_amount_fmol"]["Ca"] = 0.0
+    pool = next(n for n in m["extracellular"] if n["id"] == "pool")
+    pool["initial_amount_fmol"]["K"] = 5.0
+    pool["fixed_charge_equivalent_fmol"] -= 5.0
+    m["initially_empty"] = {"cell": ["Ca"]}
+
+
+def _unbooked_membrane_empty(raw):
+    raw["model"]["membranes"][0]["permeability_m_per_s"]["K"] = 1e-11
+    raw["model"]["heat_bookings"] = {"channels": EXACT, "pumps": EXACT}
+
+
+def _unbooked_channel_empty(raw):
+    m = raw["model"]
+    m["channels"].append(
+        dict(
+            id="pool_k_leak",
+            membrane_id="patch",
+            kinetic_law="cells.channel.kleak_always_open@1",
+            max_permeability_m_per_s=1e-11,
+            abundance=1.0,
+            initial_gate=[],
+            permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
+        )
+    )
+    raw["experiment"]["channel_controls"].append(
+        dict(channel_id="pool_k_leak", schedule=[dict(time=0.0, availability=1.0)])
+    )
+    raw["execution"]["channel_capacity"] = len(m["channels"])
+    m["heat_bookings"] = {"membranes": EXACT, "pumps": EXACT}
+
+
+def _unbooked_pump_empty(raw):
+    raw["model"]["heat_bookings"] = {"channels": EXACT, "membranes": EXACT}
+
+
+def _reversal_shift_on_empty(raw):
+    m = raw["model"]
+    ch = dict(
+        id="pool_k_shift",
+        membrane_id="patch",
+        kinetic_law="cells.channel.kleak_always_open@1",
+        max_permeability_m_per_s=1e-11,
+        abundance=1.0,
+        initial_gate=[],
+        permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
+        block=copy.deepcopy(pool_worlds.BLOCK),
+        voltage_shift={"block": {"reversal_of": "K"}},
+    )
+    m["channels"].append(ch)
+    raw["experiment"]["channel_controls"].append(
+        dict(channel_id="pool_k_shift", schedule=[dict(time=0.0, availability=1.0)])
+    )
+    raw["execution"]["channel_capacity"] = len(m["channels"])
+
+
+def _rk4_empty(raw):
+    raw["model"].pop(spec3.HEAT_BOOKINGS_KEY)
+    raw["model"]["membranes"][0]["pump"] = None
+    raw["experiment"]["pump_controls"] = []
+    raw["execution"]["solver"] = "rk4"
+
+
+def _tiny_pool_with_k_leak(raw, *, v_pool_pL=1e-6, p_k=1e-11):
+    """Shrink the finite pool so L_out = A P_K B(x) / V_pool dominates G/C (~0.5 /s vs ~22 /s)."""
+    pool = next(n for n in raw["model"]["extracellular"] if n["id"] == "pool")
+    pool["volume_pL"] = v_pool_pL
+    pool["initial_amount_fmol"] = dict(Na=145.0 * v_pool_pL, K=0.0, Cl=145.0 * v_pool_pL)
+    pool["fixed_charge_equivalent_fmol"] = pool["initial_charge_C"] / pool_worlds.CHARGE_PER_FMOL
+    raw["model"]["membranes"][0]["permeability_m_per_s"]["K"] = p_k
+
+
+def _step_exceeds_empty_bound(raw):
+    # V_pool = 1e-6 pL, P_K = 1e-11 m/s -> L_out ~= 22.1 /s; dt = 0.1 s gives dt * L > 2 > 1.
+    _tiny_pool_with_k_leak(raw, v_pool_pL=1e-6, p_k=1e-11)
+    raw["execution"]["dt"] = 0.1
+    raw["experiment"]["end_time"] = 0.1
+    raw["experiment"]["observation_times"] = [0.0, 0.1]
+
+
+@pytest.mark.parametrize(
+    "edit,message",
+    [
+        (
+            _held_zero_bath,
+            r"initially_empty refuses held bath bath \(K\):.*infinite heat rate.*infinite work"
+            r".*mechanism",
+        ),
+        (_neutral_empty_row, "refuses neutral species S at pool"),
+        (_no_positive_cation, "pool has no positive cation row"),
+        (_no_positive_anion, "pool has no positive anion row"),
+        (_positive_nak_pump, "positive-domain"),
+        (_empty_ca_with_calcium_pump, "positive-domain"),
+        (_unbooked_membrane_empty, "membranes must be booked under cells.heat.exact_free_energy_heat@1"),
+        (_unbooked_channel_empty, "channels must be booked under cells.heat.exact_free_energy_heat@1"),
+        (_unbooked_pump_empty, "pumps must be booked under cells.heat.exact_free_energy_heat@1"),
+        (_junction, "junction gap sits at a node of a patch touching an initially_empty row"),
+        (_face, "face drain sits at a node of a patch touching an initially_empty row"),
+        (_reversal_shift_on_empty, "reads the reversal potential of K, which is initially_empty"),
+        (_rk4_empty, "initially_empty requires an IMEX solver"),
+        (_n2, "initially_empty runs on the plain IMEX tableaux in version 1, not under N2"),
+        (_step_exceeds_empty_bound, "exceeds the initially_empty material-rate bound"),
+    ],
+)
+def test_initially_empty_refusals_by_name(edit, message):
+    """FR-59 landing 2 (§3.1, §7, §8): every out-of-scope partner, boundary sink, mover law,
+    missing booking, solver and step bound is refused by name."""
+    raw = empty_world()
+    edit(raw)
+    with pytest.raises(ConfigError, match=message):
+        parse_spec(raw)
+
+
+def _with_first_cell_empty(raw):
+    raw = copy.deepcopy(raw)
+    raw["model"].pop(spec3.HEAT_BOOKINGS_KEY, None)
+    cell = raw["model"]["cells"][0]
+    sp = next(s["id"] for s in raw["model"]["species"] if s["valence"] > 0)
+    z = next(s["valence"] for s in raw["model"]["species"] if s["id"] == sp)
+    cell["fixed_charge_equivalent_fmol"] += z * cell["initial_amount_fmol"][sp]
+    cell["initial_amount_fmol"][sp] = 0.0
+    raw["model"]["initially_empty"] = {cell["id"]: [sp]}
+    return raw
+
+
+def test_initially_empty_refuses_kinds_forms_operators_families_projective_batch_and_structureless():
+    """FR-59 landing 2: kinds, forms faces, composite operators, water@1, projective mode, batch
+    and structureless @3 calls are refused; composite with operators=[] is admitted and passes
+    host checks; StepChecks enforces dt * L <= 1."""
+    from cells.definitions import pump_composite_spec as cs
+    from cells.execution import batch
+    from cells.execution.schedule import control_values
+    from validation.empty_pool_transport import d327_probe
+    from validation.empty_pool_transport.d327_probe import host_step
+
+    with pytest.raises(ConfigError, match="initially_empty refuses declared kinds"):
+        parse_spec(_with_first_cell_empty(_kinds_world()))
+    with pytest.raises(ConfigError, match="initially_empty refuses forms faces"):
+        parse_spec(_with_first_cell_empty(_forms_world()))
+
+    # Water@1 refuses initially_empty itself and nonnegative Na/K pump law itself.
+    water_empty = water_fixtures.with_water(_unmoved_empty_world())
+    with pytest.raises(ConfigError, match="does not run initially_empty rows"):
+        parse_spec(water_empty)
+    water_nonneg = water_fixtures.with_water(
+        pool_worlds.cell_pool(5.0, pump_law=pool_worlds.NONNEGATIVE_PUMP)
+    )
+    with pytest.raises(ConfigError, match=f"does not run {pool_worlds.NONNEGATIVE_PUMP}"):
+        parse_spec(water_nonneg)
+
+    # Composite refuses any operator beside initially_empty, but admits operators=[].
+    with pytest.raises(ConfigError, match="is refused beside initially_empty rows"):
+        parse_spec(cs.frozen_definition(water_empty))
+    alone = parse_spec(cs.frozen_definition(empty_world(steps=2)))
+    assert alone.model.initially_empty == (("pool", "K"),)
+    model = get_model(alone.model)
+    state, p = model.initial_values(alone)
+    controls = control_values(alone, [0.0])
+    control = type(controls)(*(v[0] for v in controls))
+    rows = [state]
+    for _ in range(2):
+        state, valid = host_step(model, state, alone.execution.dt, control, p)
+        assert bool(valid)
+        rows.append(state)
+    history = model.STATE_TYPE(*(np.stack(v) for v in zip(*rows, strict=True)))
+    model.check_values(history, alone, steps=np.arange(3))
+    assert not np.any(np.asarray(history.exact_heat_excess_pJ))
+
+    # Projective mode and batch refuse initially_empty itself (even without exact bookings).
+    proj = _unmoved_empty_world()
+    proj["execution"]["projective"] = copy.deepcopy(d327_probe.PROJECTIVE)
+    with pytest.raises(ConfigError, match="execution.projective refuses initially_empty rows"):
+        parse_spec(proj)
+    data = dict(
+        schema_version=1,
+        kind="independent_worlds",
+        worlds=[dict(world_id=1, simulation=_unmoved_empty_world())],
+        execution=dict(
+            mapping="lax_map", max_worlds=1, max_padded_steps=10**6, max_working_bytes=2**33
+        ),
+    )
+    with pytest.raises(ConfigError, match="initially_empty rows run on the scalar runner"):
+        batch.parse_batch(data)
+
+    # Structureless calls fail closed for both initially_empty and nonnegative Na/K law.
+    spec_empty = parse_spec(_unmoved_empty_world())
+    with pytest.raises(ConfigError, match="initially_empty rows run in @3 through its structure"):
+        surface_pump_v3.check_definition(spec_empty)
+    with pytest.raises(ConfigError, match="initially_empty rows run in @3 through its structure"):
+        surface_pump_v3.initial_values(spec_empty)
+    spec_pos = parse_spec(pool_worlds.cell_pool(5.0, pump_law=pool_worlds.NONNEGATIVE_PUMP))
+    with pytest.raises(ConfigError, match=f"{pool_worlds.NONNEGATIVE_PUMP} runs in @3 through its structure"):
+        surface_pump_v3.check_definition(spec_pos)
+    with pytest.raises(ConfigError, match=f"{pool_worlds.NONNEGATIVE_PUMP} runs in @3 through its structure"):
+        surface_pump_v3.initial_values(spec_pos)
+
+    # StepChecks enforces dt * L <= 1 on dynamically supplied step arrays (G/C ~= 0.5 /s, L ~= 22 /s).
+    leak_raw = pool_worlds.cell_pool(
+        0.0,
+        dt=0.01,
+        steps=2,
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"]},
+    )
+    _tiny_pool_with_k_leak(leak_raw, v_pool_pL=1e-6, p_k=1e-11)
+    spec_leak = parse_spec(leak_raw)
+    m_leak = get_model(spec_leak.model)
+    m_leak.check_steps(spec_leak, np.array([0.01]), None)
+    with pytest.raises(ConfigError, match="exceeds the initially_empty material-rate bound"):
+        m_leak.check_steps(spec_leak, np.array([0.1]), None)

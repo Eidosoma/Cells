@@ -48,7 +48,11 @@ from cells.definitions.surface_pump_v3_spec import (
 from cells.laws.channels import kv1p5_mh, nav1p2_m3h_regularized
 from cells.laws.channels.voltage_shift import KINDS as SHIFT_KINDS
 from cells.laws.junctions import junction_series_gates, junction_voltage_relaxation
-from cells.laws.pumps import ca_atp_mass_action_positive, nak_atp_mass_action_positive
+from cells.laws.pumps import (
+    ca_atp_mass_action_positive,
+    nak_atp_mass_action_nonnegative,
+    nak_atp_mass_action_positive,
+)
 from cells.laws.routes import (
     constant_field,
     logmean_electrodiffusion,
@@ -100,6 +104,18 @@ OWN_HEAT_BOOKINGS = MappingProxyType(
         FACES: (EXACT_FREE_ENERGY_HEAT,),
     }
 )
+# FR-59's landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §3.1): route laws whose flux stays finite
+# and smooth as a moved row reaches 0, checked beside OWN_HEAT_BOOKINGS.
+EMPTY_ROW_ROUTE_LAWS = MappingProxyType(
+    {
+        MEMBRANES: (MEMBRANE_ROUTE_LAW_ID,),
+        CHANNELS: (MEMBRANE_ROUTE_LAW_ID,),
+    }
+)
+NAK_PUMP_LAWS = (
+    nak_atp_mass_action_positive.LAW_ID,
+    nak_atp_mass_action_nonnegative.LAW_ID,
+)
 
 
 class _HostedChannelLaws(Mapping):
@@ -131,10 +147,12 @@ JUNCTION_LAWS = MappingProxyType(
         junction_series_gates.LAW_ID: junction_series_gates.LAW,
     }
 )
-PUMP_LAWS = MappingProxyType(  # Today's order: the structure's.
+PUMP_LAWS = MappingProxyType(  # Today's order first: the structure's.
     {
         nak_atp_mass_action_positive.LAW_ID: nak_atp_mass_action_positive.LAW,
         ca_atp_mass_action_positive.LAW_ID: ca_atp_mass_action_positive.LAW,
+        # FR-59 landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §4.1): closed-domain Na/K cycle.
+        nak_atp_mass_action_nonnegative.LAW_ID: nak_atp_mass_action_nonnegative.LAW,
     }
 )
 # The passive route laws every membrane, junction and face declares (provenance for the run view,
@@ -274,6 +292,57 @@ def loop_errors(loops, routes):
     return [] if list(loops) == sorted(set(loops)) else ["they are distinct and sorted"]
 
 
+def cycle_empty_row_reason(law, role, end):
+    """Static §3.1 admission rule for a cycle law at an initially_empty row (role, end in {'N','P'}).
+
+    Returns None when admitted, or a concise reason string why the law is refused at c = 0:
+    - a positive-domain law without a CycleForm is refused;
+    - a factored CycleForm requires H_r + nu_r >= 0 for the row (role, end) in every mode, where
+      H_r is the sum of integer Hill numbers on (role, end) in the mode's forward saturation and
+      nu_r is the mode's integer stoichiometric count for (role, end);
+    - version 1 runs only @3's closed-domain Na/K cycle law (nak_atp_mass_action_nonnegative@1).
+    """
+    form = getattr(law, "cycle", None)
+    if form is None:
+        return (
+            f"{law.law_id} is a positive-domain law with no closed-domain CycleForm "
+            f"(use {nak_atp_mass_action_nonnegative.LAW_ID} for initially_empty Na/K rows)"
+        )
+    if form.kinetics != "factored":
+        return (
+            f"{law.law_id} uses {form.kinetics!r} kinetics (version 1 admits factored cycles on "
+            "initially_empty rows)"
+        )
+    target = (role, end)
+    if target not in form.rows:
+        return f"{law.law_id}'s CycleForm has no row {target!r}"
+    index = form.rows.index(target)
+    for (mode_id, counts), factors in zip(form.modes, form.saturation, strict=True):
+        nu = counts[index]
+        if not (isinstance(nu, int) and not isinstance(nu, bool)):
+            return f"{law.law_id} mode {mode_id}: stoichiometric count {nu!r} on {target!r} is not an integer"
+        hill = 0
+        for factor in factors:
+            if factor.row == target:
+                if not (isinstance(factor.hill, int) and not isinstance(factor.hill, bool)):
+                    return (
+                        f"{law.law_id} mode {mode_id}: saturation Hill number {factor.hill!r} on "
+                        f"{target!r} is not an integer"
+                    )
+                hill += factor.hill
+        if hill + nu < 0:
+            return (
+                f"{law.law_id} mode {mode_id}: H_r + nu_r = {hill} + ({nu}) = {hill + nu} < 0 "
+                f"at {target!r} (singular rate as c -> 0)"
+            )
+    if law.law_id != nak_atp_mass_action_nonnegative.LAW_ID:
+        return (
+            f"{law.law_id} is outside version 1's admitted closed-domain cycle laws "
+            f"({nak_atp_mass_action_nonnegative.LAW_ID})"
+        )
+    return None
+
+
 @dataclass(frozen=True)
 class InnerStructure:
     """What one definition declares (§7.4 (a)): Python values only, never a parameter value.
@@ -377,6 +446,11 @@ class InnerStructure:
     # False for every other definition, so no structure or program of those moves. Added by the
     # @3 owner at the lead's word (a recorded exception in this file).
     exact_alone: bool = False
+    # FR-59's landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.1): declared initially_empty rows,
+    # ((node ID, species ID), ...), sorted and distinct, names only (surface_pump_v3_spec
+    # .SurfacePumpChannelModel.initially_empty). () for every definition without the model key, so
+    # no structure, layout or program of those moves (D148).
+    initially_empty: tuple = ()
 
     def __post_init__(self):
         ids = [kind_id for kind_id, _ in self.kinds]
@@ -425,6 +499,20 @@ class InnerStructure:
             raise ValueError("A structure's floating_nodes is a bool (whether a node floats)")
         if type(self.exact_alone) is not bool:
             raise ValueError("A structure's exact_alone is a bool (FR-59's exact charged booking)")
+        empty = self.initially_empty
+        if not (
+            isinstance(empty, tuple)
+            and all(
+                isinstance(pair, tuple)
+                and len(pair) == 2
+                and all(isinstance(name, str) and name for name in pair)
+                for pair in empty
+            )
+            and list(empty) == sorted(set(empty))
+        ):
+            raise ValueError(
+                "Initially empty rows are a sorted tuple of distinct (node ID, species ID) pairs"
+            )
         pairs = self.one_way_records
         if not (
             isinstance(pairs, tuple)
