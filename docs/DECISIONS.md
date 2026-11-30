@@ -15625,3 +15625,46 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
   independently accepted landings.
 - **Two new tier-3 files have no entry yet** in `tests/tier3_record.json`: L2's twin and FR-59's x2 file. Its diff reports
   a new file as information, not as a block, so they are frozen at the record's next refresh.
+
+## D449: the user's answers of 30 November on XC1, the rotor, FR-58 and the scratch folders; the agreed plans
+
+2026-11-30, written at about 15:40 UTC. The user's words, verbatim:
+
+> 1. go, I could not download those papers either there was no PDF download like on some others from the same providers 2.
+> use sonnet if you have Opus safeguard, I'm not sure why it would be triggering we're not doing anything dangerious.
+> 2. as you and adviser agree on
+> 3. same
+> 4. I give you approval for deleting stale scratch folders
+
+- **XC1: go on the engine-gaps landing, logged as FR-70.**
+  - It is an identity landing:
+    - `cells.cycle.na2_anion_symport_diagram@2`, with zero new zetas, bitwise against @1, which is retired;
+    - the material term declared in both sodium-anion laws.
+  - Making XC0's builder faithful to its eight-edge design changes XC0's numbers, so it is a separate, stated step.
+  - O1, whether a gated world declares the transporter kind, is left to the round and the gate. The near-empty heat
+    item stays held.
+  - A fresh agent makes the independent acceptance, against an exact kinetic reference.
+  - **What it buys:** the carrier's arithmetic, qualified against an exact reference. It is not a replication.
+  - **The held papers are unavailable to the user too.** That closes the option of two-lab agreement from them, and
+    the role count is redone before any references agent starts.
+- **XC2:** its design note, stopped by Opus 5.5's safeguards, runs again on Sonnet with the same brief, as the user
+  directs. If Sonnet is stopped too, it is held again.
+- **The rotor, agreed with the adviser: the engine fix first, then a version 2.**
+  - **First, a plan step,** with no code. FR-50's one-way closure is shared by FR-42, and FR-58 L2's compiled check
+    reads its records. So the plan lists every world and judged comparison whose `forward` or `reverse` changes, and
+    whether G1 and c1 need renewing. Earlier passes stand at their tags.
+  - **The constraint that decides the fix:** every one-way increment stays non-negative, and forward − reverse equals the
+    net count exactly. That includes the case where the gap exceeds the larger record's increment, near stall.
+  - **Version 2** is a new registration after the fix lands:
+    - the bound is re-derived for the new closure;
+    - every imported rounding is swept in all arms, with an independent check before the tag;
+    - it is rehearsed on a scan of the failing shape at the finest step;
+    - it discloses that its people have seen version 1's values.
+  - XC1's landing gates first.
+- **FR-58, agreed with the adviser: closed at L2.**
+  - The reach and price stand as D447 records them.
+  - No generic one-end law is built, since no registered law reaches a cross-node map.
+  - One loose end: a backward-carry case is added to the existing parametrized seam row. IA2 found the row fed backward
+    0, and F1's fix solves u on that path.
+- **The scratch folders:** the approval covers the four under `fr38-v3-build-20261129/sample/`. They are deleted only if
+  no committed note, decision entry or CHANGES section cites them.

@@ -75,6 +75,7 @@ and a general feature, never one built for one study (D144).
 | [FR-67](#fr-67--pressure-driven-flow-on-a-network-of-compliant-tubes) | Pressure-driven flow on a network of compliant tubes: Poiseuille edges, compliant nodes, advection and shear remodelling | Normal (logged by the user, 26 November 2026; D393) | **Logged:** no tube network on main | A design note, after FR-57's tagged spec is read for overlap |
 | [FR-68](#fr-68--a-consistency-check-on-standard-potentials) | A consistency check on standard potentials: each potential's source and conditions, and cited reaction values, at check time | Normal (logged by the user, 26 November 2026; D393) | **Logged:** cycles close by construction; no check ties a potential to its source | A design note |
 | [FR-69](#fr-69--conservative-exchange-between-a-volume-and-a-connected-surface) | Conservative bulk–surface binding and lateral membrane diffusion on unequal areas | Normal (logged by the user, 26 November 2026) | **Logged** | Design and a closed analytical fixture |
+| [FR-70](#fr-70--a-charge-on-every-edge-of-the-sodium-anion-diagram-carrier-and-the-carriers-material-term) | A charge on every edge of the sodium-anion diagram carrier, and the carrier's own material term | High (logged by the user, 30 November 2026; D449) | **In build** (one landing, law data only: the plan of 30 November) | An identity landing: @2 with zero new zetas bitwise against @1, the material term declared, an independent acceptance against an exact kinetic reference |
 
 ## FR-1 — A closed internal compartment on the shared inventory
 
@@ -3052,6 +3053,27 @@ Logged by the user on 26 November 2026. A cell with a fixed surface area per vol
 **First acceptance example.** Close a volume of 2 µm³ containing 12 amount units against patches of 1 and 3 µm². Use k_on = 0.1 µm/s and k_off = 0.2/s. At equilibrium the volume contains 6 units and the patches contain 1.5 and 4.5. The one-patch reduction for the 1 µm² patch relaxes at 0.25/s. For lateral transport alone, an unequal-density pulse crosses a face-to-rim edge, the area-weighted amount closes and a uniform surface density stays uniform. Exercise unequal bulk volumes, nonnegative amounts and step refinement before transferring to a cell mesh.
 
 FR-28 and FR-46 cover site populations on compartment boundaries. FR-54 covers transport between finite liquid volumes. FR-66 supplies the separate regional fluorescence request.
+
+## FR-70 — A charge on every edge of the sodium-anion diagram carrier, and the carrier's material term
+
+Logged by the user on 30 November 2026 (D449), from the Xenopus lane's engine audit
+(`/mnt/workspaces/Cells/xenopus-xc1-plan-20261129/ENGINE_GAPS_PLAN_20261130.md`).
+
+**Request.**
+- **A charge on any edge.** The eight-state carrier `cells.cycle.na2_anion_symport_diagram@1` admits a charge
+  movement (a kinetic zeta) on four edges only, and refuses one on an anion-binding edge. Real carriers can be
+  electrogenic at any step, and the general diagram form already admits a zeta on any edge, with Wegscheider's check
+  over every edge. A version `@2` names all sixteen edge directions' zetas, and `@1` is retired.
+- **The carrier's own material term.** Neither sodium-anion law declares `material_term`, so a charged substrate row
+  moved by the carrier has no per-stage material bound in the step rule. Declaring it is a fail-closed guard. The
+  ledgers already book the row exactly.
+
+**Scope.** Law data only, with no change to the kinds. One landing, priced at 2.4 to 3.65 agent-days and 4.5 to 10
+CPU-hours with its D148 round, D327 probe and independent acceptance. The heat of a near-empty charged row (FR-59's
+Q3 (b) for the cycle kind) is a separate item, held until a world needs it.
+
+**What it buys.** The carrier's arithmetic, qualified against an exact kinetic reference. It is not a replication of a
+published experiment.
 
 ## Backlog: external tools to look at (logged by the user, 23 November 2026)
 
