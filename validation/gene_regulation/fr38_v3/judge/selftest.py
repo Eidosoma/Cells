@@ -685,8 +685,11 @@ def test_refusals(w):
         def stop(key, raw, kind=kind):
             if key == "1.0":
                 raw["status"] = "refused"
-                raw["refusal"] = {"kind": kind, "message": "invented", "time_s": 60.0}
-                raw["t"], raw["series"] = [], {}
+                raw["refusal"] = {"kind": kind, "message": "invented", "time_s": None if kind == "definition" else 60.0}
+                raw["t"], raw["series"], raw["checks"] = [], {}, None
+                if kind == "definition":   # a refusal at parse, in reading 4's forms (reading 5)
+                    raw.update({"inputs": None, "definition": {"declared": "as submitted"}, "execution": None,
+                                "events": [], "restart": None, "energy_check": None})
         ents = rest_entries(w, "C", "C", world, stop)
         res = evaluate_judged(C, "C", ents, ref, k)
         label = ("refusals: an honest run stopped by an engine check fails by its record" if kind == "check" else
@@ -1260,7 +1263,16 @@ def parse_refused(w, f, run, key):
     raw["refusal"] = {"kind": "definition", "message": "invented", "time_s": None}
     raw["t"], raw["series"] = [], {}
     raw.update({"inputs": None, "definition": {"declared": "as submitted"}, "execution": None, "events": [],
-                "restart": None, "energy_check": None})
+                "restart": None, "energy_check": None, "checks": None})
+    return raw
+
+
+def run_refused(w, f, run, key, kind, time_s):
+    """An entry refused after parse (reading 5): the parsed forms, no rows, checks null."""
+    raw = w.entry(f, run, key)
+    raw["status"] = "refused"
+    raw["refusal"] = {"kind": kind, "message": "invented", "time_s": time_s}
+    raw["t"], raw["series"], raw["checks"] = [], {}, None
     return raw
 
 
@@ -1320,11 +1332,38 @@ def test_parse_refusal(w):
     e = c0("C", "C", "0.5", raw)
     check(13, "reading 4, only there: energy_check null at a completed honest entry is still a departing execution",
           bool(e.departing) and not e.faults)
-    raw = parse_refused(w, "C", "C", "0.5")
-    raw["refusal"]["time_s"] = 60.0
+    raw = run_refused(w, "C", "C", "0.5", "domain", 60.0)
+    raw["inputs"] = None
     e = c0("C", "C", "0.5", raw)
     check(13, "reading 4, only there: a refusal at run time takes the usual forms, so inputs null there is a fault",
           faults_have(e.faults, "inputs is not an object"))
+    # Reading 5: the kind marks the stage, time_s goes by kind, and checks is null at a refused entry
+    for kind, ts_, want in (("harness", None, "passes"), ("harness", 120.0, "passes"), ("domain", 120.0, "passes"),
+                            ("check", 120.0, "passes")):
+        raw = run_refused(w, "C", "C", "0.5", kind, ts_)
+        j, s_ = c0("C", "C", "0.5", raw), c0("C", "C", "0.5", raw, structure_only=True)
+        check(13, f"reading 5: a {kind} refusal with time_s {'null' if ts_ is None else 'real'} in the parsed forms "
+                  f"{want}", not j.faults and not s_.faults, (j.faults[:2], s_.faults[:2]))
+    raw = run_refused(w, "C", "C", "0.5", "harness", None)
+    raw.update({"inputs": None, "execution": None, "energy_check": None})
+    check(13, "reading 5: a harness refusal in the parse forms is a fault: it keeps the parsed forms",
+          faults_have(c0("C", "C", "0.5", raw).faults, "inputs is not an object"))
+    raw = parse_refused(w, "C", "C", "0.5")
+    raw["refusal"]["time_s"] = 0.0
+    check(13, "reading 5: kind definition with a real time_s is a fault",
+          faults_have(c0("C", "C", "0.5", raw).faults, "not null at kind definition"))
+    for kind in ("domain", "check"):
+        raw = run_refused(w, "C", "C", "0.5", kind, None)
+        check(13, f"reading 5: kind {kind} with time_s null is a fault",
+              faults_have(c0("C", "C", "0.5", raw).faults, f"null at kind {kind}"))
+    raw = run_refused(w, "C", "C", "0.5", "domain", 60.0)
+    raw["checks"] = {"x": 1.0}
+    check(13, "reading 5: checks an object at a refused entry is a fault",
+          faults_have(c0("C", "C", "0.5", raw).faults, "checks is not null at a refused entry"))
+    raw = parse_refused(w, "C", "C", "0.5")
+    raw["checks"] = {}
+    check(13, "reading 5: checks an object at a parse refusal is a fault too",
+          faults_have(c0("C", "C", "0.5", raw).faults, "checks is not null at a refused entry"))
     # The run: refused by the engine's refusal, with no C0 fault and no departing execution beside it
     world = synth.rest_world(C, "C", share=0.25)
     ref = rest_reference(w, "C", world)

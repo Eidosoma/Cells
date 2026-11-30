@@ -402,13 +402,22 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 f.append(f"refusal kind {ref['kind']!r}")
             if not isinstance(ref["message"], str):
                 f.append("refusal message is not a string")
-            if ref["time_s"] is not None and not is_real(ref["time_s"]):
+            # time_s by kind (reading 5): null at definition; a real at domain and check (the failing row's
+            # time); at harness the last row's time, or null when no row was written
+            ts_ = ref["time_s"]
+            if ts_ is not None and not is_real(ts_):
                 f.append("refusal time_s is not a JSON real or null")
+            elif ref["kind"] == "definition" and ts_ is not None:
+                f.append("refusal time_s is not null at kind definition, a refusal at parse (reading 5)")
+            elif ref["kind"] in ("domain", "check") and ts_ is None:
+                f.append(f"refusal time_s is null at kind {ref['kind']}, which records the failing row's time "
+                         f"(reading 5)")
         if raw["t"] != [] or raw["series"] != {}:
             f.append("a refused entry with rows: a refused run has none (amendment 1, item 9)")
-    # An entry refused at parse (refusal.time_s null) takes reading 4's forms, and only it: inputs null,
-    # definition the submitted declaration, execution null, events [], a part 2's restart null, energy_check null
-    at_parse = status == "refused" and isinstance(ref, dict) and "time_s" in ref and ref["time_s"] is None
+    # An entry refused at parse is one of refusal kind definition (reading 5). It takes reading 4's forms, and only
+    # it: inputs null, definition the submitted declaration, execution null, events [], a part 2's restart null,
+    # energy_check null. Every other kind keeps the forms of a parsed run.
+    at_parse = status == "refused" and isinstance(ref, dict) and ref.get("kind") == "definition"
     ent.at_parse = at_parse
     # t
     t = raw["t"]
@@ -509,9 +518,12 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 ent.departing.append("energy_check departs from CRITERIA.md section 1's")
     if isinstance(ec, dict) and "cap" in ec and not is_real(ec["cap"]):
         f.append("energy_check cap is not a JSON real")
-    # checks (amendment 1, item 2): a JSON object at a completed entry; the type rule does not reach inside it
+    # checks: a JSON object at a completed entry (amendment 1, item 2), null at a refused one (reading 5); the type
+    # rule does not reach inside it
     if status == "completed" and not isinstance(raw["checks"], dict):
         f.append("checks is not a JSON object (amendment 1, item 2)")
+    if status == "refused" and raw["checks"] is not None:
+        f.append("checks is not null at a refused entry (reading 5)")
     # restart
     rs = raw["restart"]
     part2 = key == "part 2"
