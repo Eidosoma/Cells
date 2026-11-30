@@ -285,10 +285,12 @@ def select(head, base, tiers_rel, budget=600.0, new_seconds=30.0):
 def prelock_verdict(subset_path, run_dir):
     subset = json.loads(Path(subset_path).read_text())
     new = {r["file"] for r in subset["tiers"].get(NEW_TIER, [])}
+    tier12 = {r["file"] for t in ("1", "2") for r in subset["tiers"].get(t, [])}
     run = json.loads((Path(run_dir) / "run.json").read_text())
     summary = json.loads((Path(run_dir) / "summary.json").read_text())
     ran = {r["file"]: r for r in run["files"]}
     wanted = {r["file"] for t in subset["tiers"].values() for r in t}
+    changed_files = {e["file"] for e in summary["changed_vs_record"]}
     refused = []
     # A file that reached the pre-lock cap is deferred to the tiers under the lock, never refused:
     # on a loaded light CPU wall time ran up to four times CPU time (19 November), so a healthy
@@ -308,8 +310,143 @@ def prelock_verdict(subset_path, run_dir):
         if row["exit_code"] != 0 or counts.get("failed") or counts.get("error"):
             refused.append({"file": name, "why": ["a new file did not pass"],
                             "now": [row["exit_code"], counts]})
+    passed_tier_files = sorted(
+        f for f in tier12
+        if f in ran and f not in deferred and f not in changed_files and not ran[f].get("timed_out")
+    ) if not refused else []
     return {"ok": not refused, "files": len(ran), "refused": refused,
-            "deferred_to_the_tiers": deferred}
+            "deferred_to_the_tiers": deferred, "passed_tier_files": passed_tier_files}
+
+
+def prelock_passed(verdict_path, out_txt):
+    """Write the verified Stage-2 passed tier-1/2 file list (one path per line) for Stage-4 reuse."""
+    verdict = json.loads(Path(verdict_path).read_text())
+    passed = sorted(verdict.get("passed_tier_files", [])) if verdict.get("ok") else []
+    Path(out_txt).write_text("".join(f"{name}\n" for name in passed))
+    return passed
+
+
+def _compare_one(result, recorded):
+    """(why_list, passed_increased) for one file result against its tier row (as test_tiers.py)."""
+    now, was = result.get("counts", {}), recorded.get("counts", {})
+    why = []
+    if (result.get("exit_code"), now.get("failed", 0), now.get("error", 0)) != (
+        recorded.get("exit_code"), was.get("failed", 0), was.get("error", 0),
+    ):
+        why.append("exit code, failed or error count differs")
+    if now.get("passed", 0) < was.get("passed", 0):
+        why.append("passed below the record")
+    if now.get("skipped", 0) > was.get("skipped", 0):
+        why.append("skipped above the record")
+    entry = {
+        "file": result["file"],
+        "now": [result.get("exit_code"), now],
+        "recorded": [recorded.get("exit_code"), was],
+    }
+    return (({**entry, "why": why} if why else None),
+            (entry if now.get("passed", 0) > was.get("passed", 0) else None))
+
+
+def tiers_merge_prelock(tree, tiers_path, prelock_run_dir, tiers_run_dir, passed_txt):
+    """Merge verified Stage-2 pre-lock rows into Stage-4 tiers run.json and summary.json so zero
+    coverage is lost when Stage 4 skips already-passed files on the same frozen HEAD snapshot."""
+    record_path = Path(tiers_path) if Path(tiers_path).is_absolute() else Path(tree) / tiers_path
+    record = json.loads(record_path.read_text())
+    wanted = [r for t in ("1", "2") for r in record["tiers"].get(t, [])]
+    wanted_by_file = {r["file"]: r for r in wanted}
+    prelock_run_file = Path(prelock_run_dir) / "run.json"
+    prelock_run = json.loads(prelock_run_file.read_text())
+    tiers_run_file = Path(tiers_run_dir) / "run.json"
+    tiers_summary_file = Path(tiers_run_dir) / "summary.json"
+    tiers_run = json.loads(tiers_run_file.read_text())
+    tiers_summary = json.loads(tiers_summary_file.read_text())
+    problems = []
+    for key in ("jax_compilation_cache", "cap_seconds"):
+        if prelock_run.get(key) is not None and tiers_run.get(key) is not None:
+            if prelock_run[key] != tiers_run[key]:
+                problems.append(f"prelock and tiers differ in {key}: "
+                                f"{prelock_run[key]!r} != {tiers_run[key]!r}")
+    p_rev = (prelock_run.get("provenance") or {}).get("git_revision")
+    t_rev = (tiers_run.get("provenance") or {}).get("git_revision")
+    if p_rev and t_rev and p_rev != t_rev:
+        problems.append(f"prelock and tiers differ in git_revision: {p_rev} != {t_rev}")
+    prelock_by_file = {r["file"]: r for r in prelock_run.get("files", [])}
+    tiers_by_file = {r["file"]: r for r in tiers_run.get("files", [])}
+    reused_rows = {}
+    reused_changed, reused_increases = [], []
+    for name in listed(passed_txt):
+        if name not in wanted_by_file or name in tiers_by_file:
+            continue
+        row = prelock_by_file.get(name)
+        if row is None or row.get("timed_out"):
+            problems.append(f"pre-lock row for {name} is absent or timed out")
+            continue
+        merged_row = {**row, "reused_from": str(prelock_run_file)}
+        reused_rows[name] = merged_row
+        diff, inc = _compare_one(merged_row, wanted_by_file[name])
+        if diff is not None:
+            reused_changed.append(diff)
+        if inc is not None:
+            reused_increases.append(inc)
+    combined = {**tiers_by_file, **reused_rows}
+    missing = sorted(f for f in wanted_by_file if f not in combined)
+    changed = list(tiers_summary.get("changed_vs_record", [])) + reused_changed
+    for name in missing:
+        rec = wanted_by_file[name]
+        changed.append({
+            "file": name,
+            "now": [None, {}],
+            "recorded": [rec.get("exit_code"), rec.get("counts", {})],
+            "why": ["not run in pre-lock or tiers"],
+        })
+    increases = list(tiers_summary.get("count_increases", [])) + reused_increases
+    # Preserve deterministic wanted order for run.json, plus any extra files that ran.
+    ordered_files = [combined[r["file"]] for r in wanted if r["file"] in combined]
+    ordered_files += [r for r in tiers_run.get("files", []) if r["file"] not in wanted_by_file]
+    by_order = {r["file"]: i for i, r in enumerate(wanted)}
+    changed.sort(key=lambda e: (by_order.get(e["file"], len(wanted)), e["file"]))
+    increases.sort(key=lambda e: (by_order.get(e["file"], len(wanted)), e["file"]))
+    updated_run = {**tiers_run, "files": ordered_files,
+                   "reused_from_prelock": sorted(reused_rows)}
+    updated_summary = {
+        **tiers_summary,
+        "files": len(ordered_files),
+        "ran_in_tiers": len(tiers_by_file),
+        "reused_from_prelock": len(reused_rows),
+        "changed_vs_record": changed,
+        "count_increases": increases,
+    }
+    for path, doc in ((tiers_run_file, updated_run), (tiers_summary_file, updated_summary)):
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        write_json(tmp, doc)
+        os.replace(tmp, path)
+    return {
+        "ok": not changed and not problems and not missing,
+        "files": len(ordered_files),
+        "ran": len(tiers_by_file),
+        "reused": len(reused_rows),
+        "changed": len(changed),
+        "missing": missing,
+        "problems": problems,
+    }
+
+
+def changed_py(head, base):
+    """Python paths present in HEAD whose bytes differ from BASE (or that BASE lacks)."""
+    one, two = snapshot_files(head), snapshot_files(base)
+    if one or two:
+        return sorted(
+            n for n, digest in one.items()
+            if n.endswith(".py") and two.get(n) != digest and (Path(head) / n).is_file()
+        )
+    head_p, base_p = Path(head), Path(base)
+    found = []
+    for path in sorted(head_p.rglob("*.py")):
+        rel = path.relative_to(head_p).as_posix()
+        other = base_p / rel
+        if not other.is_file() or path.read_bytes() != other.read_bytes():
+            found.append(rel)
+    return found
 
 
 # ------------------------------------------------------------------------------------------ IDs
@@ -1170,6 +1307,18 @@ def main(argv=None):
     s.add_argument("subset")
     s.add_argument("run")
     s.add_argument("out")
+    s = sub.add_parser("prelock-passed")
+    s.add_argument("verdict")
+    s.add_argument("out")
+    s = sub.add_parser("tiers-merge-prelock")
+    s.add_argument("tree")
+    s.add_argument("tiers")
+    s.add_argument("prelock_run")
+    s.add_argument("tiers_run")
+    s.add_argument("passed")
+    s = sub.add_parser("changed-py")
+    s.add_argument("head")
+    s.add_argument("base")
     s = sub.add_parser("listing-complete")
     s.add_argument("prefix")
     s = sub.add_parser("ids")
@@ -1274,8 +1423,21 @@ def main(argv=None):
         doc = prelock_verdict(a.subset, a.run)
         write_json(a.out, doc)
         print(json.dumps({"ok": doc["ok"], "files": doc["files"],
+                          "passed_tier_files": len(doc["passed_tier_files"]),
                           "refused": [r["file"] for r in doc["refused"]][:5]}))
         return 0 if doc["ok"] else 1
+    if step == "prelock-passed":
+        passed = prelock_passed(a.verdict, a.out)
+        print(json.dumps({"passed_tier_files": len(passed)}))
+        return 0
+    if step == "tiers-merge-prelock":
+        doc = tiers_merge_prelock(a.tree, a.tiers, a.prelock_run, a.tiers_run, a.passed)
+        print(json.dumps(doc))
+        return 0 if doc["ok"] else 1
+    if step == "changed-py":
+        for name in changed_py(a.head, a.base):
+            print(name)
+        return 0
     if step == "listing-complete":
         done, why = listing_complete(a.prefix)
         print(why)

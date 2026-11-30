@@ -133,11 +133,13 @@ steps = load()
 # every invocation here, and from this process for the steps run in it. Each test then sets only
 # what it means to (T66, 20 November 2026: the landing gate's ADDITIONS_FROM reached the tests' gates).
 TOOL_ENV = frozenset((
-    "ADDITIONS_FROM", "BASELINE", "BASE_S", "C1", "CELLS_SCOPE_LOG", "CELLS_SCOPE_ROOT", "CHECKS",
-    "CPUS_A", "CPUS_B", "CROSSREV_EXPECTED", "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS",
-    "GATE_LOCK", "HOSTPY", "LANE", "LOCK_A", "LOCK_B", "NIGHTLY", "POLL", "PRELOCK", "PRELOCK_CPU",
-    "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS", "PRE_CPU", "PY", "REC", "REMOVED_OK_FILE",
-    "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED", "SELECT_ALWAYS", "TIERS", "TRACE", "WAIT_FREE"))
+    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CELLS_SCOPE_LOG",
+    "CELLS_SCOPE_ROOT", "CHECKS", "CPUS_A", "CPUS_B", "CPUS_VIZ", "CROSSREV_EXPECTED",
+    "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS", "GATE_LOCK", "HOSTPY", "LANE",
+    "LEASE_WINDOW", "LOCK_A", "LOCK_B", "LOCK_VIZ", "NIGHTLY", "POLL", "PRELOCK", "PRELOCK_CPU",
+    "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS", "PRE_CPU", "PY", "REC",
+    "REMOVED_OK_FILE", "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED", "SELECT_ALWAYS",
+    "TIERS", "TRACE", "WAIT_FREE"))
 LOCALS = frozenset(("TR", "GD"))  # gate.sh's and stack.sh's own, assigned before they are expanded
 
 
@@ -654,10 +656,16 @@ if a[:2] == ["scripts/test_tiers.py", "run"]:
     while i < len(a) and not a[i].startswith("--"):
         tiers.append(a[i]); i += 1
     doc = json.loads(Path(a[a.index("--tiers") + 1]).read_text())
+    skip = set()
+    if "--skip-files" in a:
+        skip = {line.strip() for line in Path(a[a.index("--skip-files") + 1]).read_text().splitlines()
+                if line.strip()}
     failing = set((cwd / "fail.txt").read_text().split()) if (cwd / "fail.txt").exists() else set()
     files, changed = [], []
     for t in tiers:
         for row in doc["tiers"].get(t, []):
+            if row["file"] in skip:
+                continue
             bad = row["file"] in failing
             counts = {"failed": 1} if bad else {"passed": 1}
             files.append({"file": row["file"], "exit_code": int(bad), "counts": counts})
@@ -1801,3 +1809,258 @@ def test_the_tier_runner_is_cold_unless_a_run_names_a_cache(tmp_path):
     assert warm["jax_compilation_cache"] == str(mine)
     assert [r["exit_code"] for r in cold["files"] + warm["files"] + measured["files"]] == [0, 0, 0]
     assert not shared.exists()
+
+
+# -------------------------------------------- pre-lock deduplication and A3 shadow-mode pilot
+
+
+def test_prelock_passed_files_are_reused_in_tiers_with_full_accounting(gate, tmp_path):
+    """Stage 4 skips files that already passed in Stage 2 on the identical HEAD snapshot while
+    merging their rows into tiers-1+2/run.json and summary.json so zero coverage is lost."""
+    out = gate["tmp"] / "dedup"
+    code, _, log = run_gate(gate, out, CHECKS="tiers")
+    assert code == 0, log
+    passed = [
+        line.strip()
+        for line in (out / "prelock" / "passed-files.txt").read_text().splitlines()
+        if line.strip()
+    ]
+    assert passed == sorted(steps.GUARDS)
+    run_doc = json.loads((out / "tiers-1+2" / "run.json").read_text())
+    summary_doc = json.loads((out / "tiers-1+2" / "summary.json").read_text())
+    assert summary_doc["files"] == len(steps.GUARDS) + 1
+    assert summary_doc["ran_in_tiers"] == 1
+    assert summary_doc["reused_from_prelock"] == len(steps.GUARDS)
+    assert summary_doc["changed_vs_record"] == []
+    assert sorted(r["file"] for r in run_doc["files"]) == sorted(
+        [*steps.GUARDS, "tests/unit/test_other.py"]
+    )
+    reused = [r for r in run_doc["files"] if r.get("reused_from")]
+    assert sorted(r["file"] for r in reused) == sorted(steps.GUARDS)
+
+    # Unit checks on prelock_verdict and tiers_merge_prelock safety guards:
+    # 1) a deferred (timed-out) file is excluded from passed_tier_files;
+    # 2) mismatched cap_seconds or missing file coverage is refused by tiers_merge_prelock.
+    sub = tmp_path / "m"
+    (sub / "pre").mkdir(parents=True)
+    (sub / "t4").mkdir(parents=True)
+    tiers_doc = {
+        "tiers": {
+            "1": [
+                {"file": "tests/unit/a.py", "seconds": 1.0, "exit_code": 0, "counts": {"passed": 1}},
+                {"file": "tests/unit/b.py", "seconds": 2.0, "exit_code": 0, "counts": {"passed": 1}},
+            ],
+            "2": [],
+        }
+    }
+    (sub / "tiers.json").write_text(json.dumps(tiers_doc))
+    (sub / "pre" / "run.json").write_text(json.dumps({
+        "cap_seconds": 300.0,
+        "jax_compilation_cache": "disabled",
+        "files": [
+            {"file": "tests/unit/a.py", "exit_code": 0, "timed_out": False, "counts": {"passed": 1}},
+            {"file": "tests/unit/b.py", "exit_code": None, "timed_out": True, "counts": {}},
+        ],
+    }))
+    (sub / "pre" / "summary.json").write_text(json.dumps({
+        "changed_vs_record": [
+            {"file": "tests/unit/b.py", "why": ["exit code, failed or error count differs"],
+             "now": [None, {}]}
+        ]
+    }))
+    verdict = steps.prelock_verdict(sub / "tiers.json", sub / "pre")
+    assert verdict["ok"] is True
+    assert verdict["deferred_to_the_tiers"] == ["tests/unit/b.py"]
+    assert verdict["passed_tier_files"] == ["tests/unit/a.py"]
+    (sub / "passed.txt").write_text("tests/unit/a.py\n")
+
+    # Missing file b.py in Stage 4 must fail merge!
+    (sub / "t4" / "run.json").write_text(json.dumps({
+        "cap_seconds": 300.0, "jax_compilation_cache": "disabled", "files": []
+    }))
+    (sub / "t4" / "summary.json").write_text(json.dumps({"changed_vs_record": []}))
+    merged_missing = steps.tiers_merge_prelock(sub, sub / "tiers.json", sub / "pre",
+                                               sub / "t4", sub / "passed.txt")
+    assert merged_missing["ok"] is False and merged_missing["missing"] == ["tests/unit/b.py"]
+
+    # Mismatched cap_seconds must fail merge!
+    (sub / "t4" / "run.json").write_text(json.dumps({
+        "cap_seconds": 120.0,
+        "jax_compilation_cache": "disabled",
+        "files": [{"file": "tests/unit/b.py", "exit_code": 0, "counts": {"passed": 1}}],
+    }))
+    (sub / "t4" / "summary.json").write_text(json.dumps({"changed_vs_record": []}))
+    merged_cap = steps.tiers_merge_prelock(sub, sub / "tiers.json", sub / "pre",
+                                           sub / "t4", sub / "passed.txt")
+    assert merged_cap["ok"] is False and any("cap_seconds" in p for p in merged_cap["problems"])
+
+
+def _shadow_fixture(tmp_path, base_files, head_files, observed_paths, dep_map):
+    """Build minimal clean base/head snapshots and a passing scope map for shadow-select tests."""
+    tiers_rows = [
+        {"file": f, "seconds": secs, "exit_code": 0, "counts": {"passed": 1}}
+        for f, secs in sorted(dep_map["seconds"].items())
+    ]
+    tiers_text = json.dumps({"kind": "cells.test_tiers@1", "fast_seconds": 20.0,
+                             "cap_seconds": 90.0, "tiers": {"1": tiers_rows, "2": [], "3": []}})
+
+    def write_snap(name, extra, rev):
+        root = tmp_path / name
+        files = {**extra, "tests/test_tiers.json": tiers_text}
+        for f in dep_map["seconds"]:
+            files.setdefault(f, "def test_ok():\n    pass\n")
+        for p, text in files.items():
+            (root / p).parent.mkdir(parents=True, exist_ok=True)
+            (root / p).write_text(text)
+        (root / "SNAPSHOT.json").write_text(json.dumps({
+            "status": "complete", "git_revision": rev, "patch_sha256": EMPTY, "dirty": False,
+            "files": {p: {"sha256": hashlib.sha256(t.encode()).hexdigest(),
+                          "observation": {"size": len(t.encode())}, "snapshot_mode": 0o444}
+                      for p, t in files.items()},
+        }))
+        return root
+
+    base = write_snap("base", base_files, "b" * 40)
+    head = write_snap("head", head_files, "h" * 40)
+    tree = scope.Tree(base)
+    paths = sorted(observed_paths)
+    idx = {p: i for i, p in enumerate(paths)}
+    file_entries = {}
+    for test_file, touched in dep_map["touched"].items():
+        file_entries[test_file] = {
+            "complete": True, "why": [], "traced": True,
+            "content": sorted(idx[p] for p in touched),
+            "exists": [], "lists": [], "finds": [], "roots": [], "tops": [], "subs": [],
+            "reads_repository": False, "scans": False, "reads": [], "children_unmapped": [],
+            "row": {"exit_code": 0, "counts": {"passed": 1}},
+        }
+    doc = {
+        "kind": scope.KIND, "built": steps.utc(), "revision": "b" * 40, "verdict": "passed",
+        "interpreter": steps.interpreter(sys.executable),
+        "runner": {p: tree.state(p) for p in scope.RUNNER},
+        "trace": {"traced": len(file_entries), "not_traced": {}, "found": {}},
+        "paths": paths,
+        "content": [tree.state(p) for p in paths],
+        "asked": [tree.asked(p) for p in paths],
+        "names": [tree.listing(p) for p in paths],
+        "discovery": [tree.listing(p, discovery=True) for p in paths],
+        "tops": [], "subs": [], "importable": {}, "files": file_entries,
+    }
+    return base, head, doc
+
+
+def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives(tmp_path):
+    """A3 shadow-select: leaf src/ edits are eligible and report saved CPU-seconds; every excluded
+    core package, shared file, __init__.py, new/unobserved file, or dynamic import is ineligible;
+    shadow-audit detects false negatives when an unselected test fails."""
+    leaf = "src/cells/laws/channels/leaf_channel.py"
+    t_a, t_b = "tests/unit/test_leaf_a.py", "tests/unit/test_other_b.py"
+    deps = {
+        "seconds": {t_a: 10.0, t_b: 50.0},
+        "touched": {t_a: [t_a, leaf], t_b: [t_b]},
+    }
+    base, head, doc = _shadow_fixture(
+        tmp_path / "eligible",
+        {leaf: "X = 1\n"},
+        {leaf: "X = 2\n"},
+        [leaf, t_a, t_b],
+        deps,
+    )
+    report = scope.shadow_select(head, base, doc, "tests/test_tiers.json", python=sys.executable)
+    assert report["eligible"] is True, report
+    assert report["selected_files"] == [t_a]
+    assert report["saved_cpu_seconds"] == 50.0
+
+    # shadow-audit: clean pass, caught failure, and planted false negative.
+    clean = scope.shadow_audit(report, {"changed_vs_record": []})
+    assert clean["verdict"] == "clean_pass" and clean["false_negative_count"] == 0
+    caught = scope.shadow_audit(report, {"changed_vs_record": [{"file": t_a}]})
+    assert caught["verdict"] == "caught_all_failures" and caught["false_negative_count"] == 0
+    fn = scope.shadow_audit(report, {"changed_vs_record": [{"file": t_b}]})
+    assert fn["verdict"] == "FALSE_NEGATIVE" and fn["false_negatives"] == [t_b]
+    assert fn["false_negative_count"] == 1
+
+    # Every excluded package, excluded file, __init__.py, new file, unobserved file, dynamic import.
+    ineligible_cases = [
+        ("exec", "src/cells/execution/runner.py", "X = 1\n", "X = 2\n", True),
+        ("reg", "src/cells/registry/models.py", "X = 1\n", "X = 2\n", True),
+        ("defs", "src/cells/definitions/specs.py", "X = 1\n", "X = 2\n", True),
+        ("rec", "src/cells/records/io.py", "X = 1\n", "X = 2\n", True),
+        ("num", "src/cells/numerics/fixed_step.py", "X = 1\n", "X = 2\n", True),
+        ("kinds", "src/cells/kinds/transporter.py", "X = 1\n", "X = 2\n", True),
+        ("contract", "src/cells/operators/contract.py", "X = 1\n", "X = 2\n", True),
+        ("spv3", "src/cells/models/surface_pump_v3.py", "X = 1\n", "X = 2\n", True),
+        ("pcomp", "src/cells/models/pump_composite.py", "X = 1\n", "X = 2\n", True),
+        ("inner", "src/cells/models/inner_laws.py", "X = 1\n", "X = 2\n", True),
+        ("init", "src/cells/laws/__init__.py", "X = 1\n", "X = 2\n", True),
+        ("unobserved", "src/cells/laws/channels/unseen.py", "X = 1\n", "X = 2\n", False),
+        ("dynamic", leaf, "X = 1\n", "import importlib\nimportlib.import_module('x')\n", True),
+    ]
+    for label, path, old_txt, new_txt, observed in ineligible_cases:
+        obs = [t_a, t_b, path] if observed else [t_a, t_b]
+        b, h, d = _shadow_fixture(
+            tmp_path / f"bad-{label}", {path: old_txt}, {path: new_txt}, obs,
+            {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+        )
+        rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=sys.executable)
+        assert rep["eligible"] is False and path in rep["ineligible_files"], (label, rep)
+        audit = scope.shadow_audit(rep, {"changed_vs_record": [{"file": t_b}]})
+        assert audit["verdict"] == "ineligible" and audit["false_negative_count"] == 0
+
+    # Newly added leaf file is also ineligible (not in base_files).
+    b, h, d = _shadow_fixture(
+        tmp_path / "bad-new", {}, {leaf: "X = 1\n"}, [leaf, t_a, t_b],
+        {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+    )
+    rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=sys.executable)
+    assert rep["eligible"] is False and "newly added" in rep["ineligible_files"][leaf]
+
+
+def test_gate_runs_shadow_select_and_audit_without_reducing_full_tiers(gate):
+    """End-to-end in gate.sh: a leaf src/ change with GATE_CACHE/scope-map.json writes both
+    shadow-selection.json and shadow-audit.json while still running full tiers."""
+    leaf = "src/cells/laws/channels/leaf.py"
+    for side, text in (("base", "V = 1\n"), ("head", "V = 2\n")):
+        (gate[side] / leaf).parent.mkdir(parents=True, exist_ok=True)
+        (gate[side] / leaf).write_text(text)
+        snap = json.loads((gate[side] / "SNAPSHOT.json").read_text())
+        snap["files"] = {
+            leaf: {"sha256": hashlib.sha256(text.encode()).hexdigest(),
+                   "observation": {"size": len(text)}, "snapshot_mode": 0o444},
+        }
+        (gate[side] / "SNAPSHOT.json").write_text(json.dumps(snap))
+    cache = Path(gate["envs"]["GATE_CACHE"])
+    cache.mkdir(parents=True, exist_ok=True)
+    base_tree = scope.Tree(gate["base"])
+    paths = [leaf, "tests/unit/test_other.py"]
+    (cache / "scope-map.json").write_text(json.dumps({
+        "kind": scope.KIND, "built": steps.utc(), "revision": "b" * 40, "verdict": "passed",
+        "interpreter": steps.interpreter(gate["envs"]["PY"]),
+        "runner": {p: base_tree.state(p) for p in scope.RUNNER},
+        "trace": {"traced": 1, "not_traced": {}, "found": {}},
+        "paths": paths,
+        "content": [base_tree.state(p) for p in paths],
+        "asked": [base_tree.asked(p) for p in paths],
+        "names": [base_tree.listing(p) for p in paths],
+        "discovery": [base_tree.listing(p, discovery=True) for p in paths],
+        "tops": [], "subs": [], "importable": {},
+        "files": {
+            "tests/unit/test_other.py": {
+                "complete": True, "why": [], "traced": True, "content": [1],
+                "exists": [], "lists": [], "finds": [], "roots": [], "tops": [], "subs": [],
+                "reads_repository": False, "scans": False, "reads": [], "children_unmapped": [],
+                "row": {"exit_code": 0, "counts": {"passed": 1}},
+            },
+        },
+    }))
+    out = gate["tmp"] / "shadow-gate"
+    code, _, log = run_gate(gate, out)
+    assert code == 0, log
+    shadow = json.loads((out / "prelock" / "shadow-selection.json").read_text())
+    audit = json.loads((out / "tiers-1+2" / "shadow-audit.json").read_text())
+    assert shadow["eligible"] is True
+    assert "tests/unit/test_other.py" not in shadow["selected_files"]
+    assert audit["verdict"] == "clean_pass" and audit["false_negative_count"] == 0
+    # Full tiers still ran (test_other.py executed in Stage 4 despite shadow not selecting it).
+    summary = json.loads((out / "tiers-1+2" / "summary.json").read_text())
+    assert summary["ran_in_tiers"] == 1 and summary["files"] == len(steps.GUARDS) + 1

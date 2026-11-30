@@ -120,12 +120,21 @@ collect() {  # TREE PREFIX: every test ID under tests/, in the tier runner's env
 }
 
 prelock() {  # Steps 0-2; returns 1 at the first refusal.
-  local P=$OUT/prelock base_ids found rc start
+  local P=$OUT/prelock base_ids found rc start ruff_bin smap
+  local -a changed_py=()
   mkdir -p "$P/ids"
   start=$(date +%s)
   steps preflight "$S" "$B" "$P/preflight.json" > "$P/preflight.log" 2>&1
   rc=$?; log "prelock preflight exit $rc: $(short "$P/preflight.log")"
   [ $rc -eq 0 ] || { log "stopped at preflight"; return 1; }
+  ruff_bin=$(dirname "$PY")/ruff
+  if [ -x "$ruff_bin" ]; then
+    mapfile -t changed_py < <(steps changed-py "$S" "$B" 2> /dev/null)
+    if [ ${#changed_py[@]} -gt 0 ]; then
+      (cd "$S" && light "$ruff_bin" check --no-cache --select E9,F,B023 "${changed_py[@]}") > "$P/ruff.log" 2>&1
+      log "prelock ruff (advisory, ${#changed_py[@]} changed .py files) exit $?: $(short "$P/ruff.log")"
+    fi
+  fi
   collect "$S" "$P/ids/collect-head"
   found=
   if [ -n "$GATE_CACHE" ]; then
@@ -158,6 +167,8 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
   rc=$?; log "prelock tests exit $rc ($(short "$P/select.log")): $(short "$P/tests-verdict.log")"
   [ $rc -eq 0 ] || { log "stopped at the pre-lock tests"; return 1; }
   cold_check "the pre-lock tests" "$P" || return 1
+  steps prelock-passed "$P/tests-verdict.json" "$P/passed-files.txt" > "$P/passed-files.log" 2>&1 \
+    && log "prelock passed files reusable in tiers: $(short "$P/passed-files.log")"
   if [ -n "${SELECT:-}" ]; then  # 2a. A selection error or refusal runs the full tiers, never fewer.
     local map=$SELECT
     [ "$map" != auto ] || map=$GATE_CACHE/scope-map.json
@@ -171,6 +182,15 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
     else
       log "selection not used (exit $rc), the full tiers run: $(short "$P/selection/select.log")"
     fi
+  fi
+  # A3 shadow-mode pilot (observation only: never changes OUT/tiers-run or blocks the gate).
+  smap=${SELECT:-}
+  if [ -z "$smap" ] || [ "$smap" = auto ]; then smap=${GATE_CACHE:+$GATE_CACHE/scope-map.json}; fi
+  if [ -n "$smap" ] && [ -f "$smap" ]; then
+    light "$HOSTPY" -I "$G/scope.py" shadow-select "$S" "$B" "$smap" "$P/shadow-selection.json" \
+      --tiers "$TIERS" --stopped "${SELECTION_STOPPED:-$GATE_CACHE/selection-stopped}" \
+      --python "$PY" ${SELECT_ALWAYS:+--always "$SELECT_ALWAYS"} > "$P/shadow-select.log" 2>&1 || true
+    log "shadow-select (observation only): $(short "$P/shadow-select.log")"
   fi
   log "prelock passed, seconds $(( $(date +%s) - start ))"
 }
@@ -263,9 +283,27 @@ if [[ " $CHECKS " == *" crossrev "* ]]; then crossrev_stage; else log "crossrev 
 start=$(date +%s)
 TR=$(cat "$OUT/tiers-run" 2>/dev/null); TR=${TR:-$TIERS}
 [ "$TR" = "$TIERS" ] || log "tiers: the selection $TR"
+skip_args=()
+if [ -s "$OUT/prelock/passed-files.txt" ] \
+    && { [ ! -f "$S/scripts/test_tiers.py" ] || grep -q -- '--skip-files' "$S/scripts/test_tiers.py"; }; then
+  skip_args=(--skip-files "$OUT/prelock/passed-files.txt")
+  log "tiers: reusing $(wc -l < "$OUT/prelock/passed-files.txt") pre-lock passed files from $OUT/prelock/tests"
+fi
 (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "$TR" \
-  --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 > "$OUT/tiers-1+2.log" 2>&1)
+  --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 ${skip_args[@]+"${skip_args[@]}"} \
+  > "$OUT/tiers-1+2.log" 2>&1)
 rc=$?
+if [ ${#skip_args[@]} -gt 0 ] && [ -f "$OUT/tiers-1+2/run.json" ] && [ -f "$OUT/tiers-1+2/summary.json" ]; then
+  steps tiers-merge-prelock "$S" "$TR" "$OUT/prelock/tests" "$OUT/tiers-1+2" \
+    "$OUT/prelock/passed-files.txt" > "$OUT/tiers-1+2/merge-prelock.log" 2>&1 || rc=1
+  log "tiers merge pre-lock: $(short "$OUT/tiers-1+2/merge-prelock.log")"
+fi
+if [ -f "$OUT/prelock/shadow-selection.json" ] && [ -f "$OUT/tiers-1+2/summary.json" ]; then
+  "$HOSTPY" -I "$G/scope.py" shadow-audit "$OUT/prelock/shadow-selection.json" \
+    "$OUT/tiers-1+2/summary.json" "$OUT/tiers-1+2/shadow-audit.json" \
+    > "$OUT/tiers-1+2/shadow-audit.log" 2>&1 || true
+  log "shadow-audit (observation only): $(short "$OUT/tiers-1+2/shadow-audit.log")"
+fi
 log "tiers 1+2 exit $rc seconds $(( $(date +%s) - start )): $(tail -n 1 "$OUT/tiers-1+2.log")"
 [ $rc -eq 0 ] || { log "stopped at tiers"; done_locked 1; }
 cold_check "the tiers" "$OUT/tiers-1+2" || done_locked 1

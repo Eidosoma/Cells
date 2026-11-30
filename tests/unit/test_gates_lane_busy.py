@@ -16,6 +16,7 @@ with systemd faked. No unit is started here.
 
 import fcntl
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -217,3 +218,121 @@ def test_check_samples_usage_over_the_window(lb, monkeypatch, tmp_path):
     assert out["own"] == ["cells-me.service"]
     listed = {r["unit"] for k in ("busy", "waiters", "idle") for r in out[k]}
     assert "cells-laneA.service" not in listed and "cells-me.service" not in listed
+
+
+# ------------------------------------------------------------------------ core_lease.py
+
+
+@pytest.fixture(scope="module")
+def lease_mod():
+    script = Path(__file__).resolve().parents[2] / "scripts" / "gates" / "core_lease.py"
+    spec = importlib.util.spec_from_file_location("core_lease", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_core_lease_parses_pools_and_acquires_only_idle_unlocked_allowed_pools(
+    lease_mod, tmp_path
+):
+    p3 = lease_mod.parse_pool(f"viz:{tmp_path / 'v.lock'}:12-15,28-31")
+    assert p3["cpus"] == [12, 13, 14, 15, 28, 29, 30, 31] == p3["span"]
+    p4 = lease_mod.parse_pool(f"laneB:{tmp_path / 'b.lock'}:8-11:8-11,24-27")
+    assert p4["cpus"] == [8, 9, 10, 11] and p4["span"] == [8, 9, 10, 11, 24, 25, 26, 27]
+    with pytest.raises(ValueError):
+        lease_mod.parse_pool("bad-spec")
+
+    held_lock = tmp_path / "held.lock"
+    idle_lock = tmp_path / "idle.lock"
+    busy_lock = tmp_path / "busy.lock"
+    disallowed_lock = tmp_path / "disallowed.lock"
+    err_lock = tmp_path / "err.lock"
+
+    allowed = {0, 1, 2, 3, 8, 9, 10, 11}
+    current_aff = {0, 1, 2, 3}
+
+    def fake_get():
+        return set(current_aff)
+
+    def fake_set(cpus):
+        nonlocal current_aff
+        granted = set(cpus) & allowed
+        if not granted:
+            raise OSError("EINVAL")
+        current_aff = granted
+
+    def fake_busy(span, lock, window=5.0, threshold=0.05):
+        if Path(lock) == busy_lock:
+            return {"busy": [{"unit": "cells-stray.service", "cpus_used": 0.9}]}
+        if Path(lock) == err_lock:
+            raise subprocess.CalledProcessError(1, "systemctl")
+        return {"busy": []}
+
+    pools = [
+        lease_mod.parse_pool(f"idle:{idle_lock}:8,9"),
+        lease_mod.parse_pool(f"held:{held_lock}:10,11"),
+        lease_mod.parse_pool(f"disallowed:{disallowed_lock}:12-15"),
+        lease_mod.parse_pool(f"busy:{busy_lock}:10,11"),
+        lease_mod.parse_pool(f"err:{err_lock}:10,11"),
+    ]
+    with open(held_lock, "w") as held_fp:
+        fcntl.flock(held_fp, fcntl.LOCK_EX)
+        with lease_mod.acquire_leases(
+            {0, 1, 2, 3}, pools, window=0.01, check_busy=fake_busy,
+            get_affinity=fake_get, set_affinity=fake_set,
+        ) as lease:
+            assert lease.effective_cpus == [0, 1, 2, 3, 8, 9]
+            assert [p["name"] for p in lease.leased] == ["idle"]
+            reasons = {p["name"]: p["why"] for p in lease.skipped}
+            assert reasons["held"] == "lock held"
+            assert reasons["disallowed"] == "outside allowed CPUAffinity"
+            assert reasons["busy"] == "lane busy without lock"
+            assert reasons["err"].startswith("lane_busy check unavailable")
+            # The leased pool's flock is genuinely held while inside the context manager.
+            with open(idle_lock, "r+") as probe:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Skipped pools did NOT leak locks!
+            for skipped_lock in (busy_lock, disallowed_lock, err_lock):
+                with open(skipped_lock, "r+") as probe:
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(probe, fcntl.LOCK_UN)
+
+    # Exiting the context manager released idle_lock and restored affinity.
+    with open(idle_lock, "r+") as probe:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(probe, fcntl.LOCK_UN)
+    assert current_aff == {0, 1, 2, 3}
+
+
+def test_core_lease_run_substitutes_cpus_writes_record_and_releases_on_exit(
+    lease_mod, tmp_path
+):
+    cpu_list = sorted(os.sched_getaffinity(0))
+    base = {cpu_list[0]}
+    lock = tmp_path / "extra.lock"
+    pools = []
+    if len(cpu_list) >= 2:
+        pools = [lease_mod.parse_pool(f"extra:{lock}:{cpu_list[1]}")]
+    record_path = tmp_path / "lease.json"
+    out_file = tmp_path / "seen.txt"
+    cmd = [
+        sys.executable, "-c",
+        "import os, pathlib, sys; "
+        "pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + os.environ['LEASED_CPUS']); "
+        "sys.exit(7)",
+        str(out_file), "{CPUS}",
+    ]
+    rc = lease_mod.run_with_lease(
+        base, pools, cmd, window=0.01, json_path=record_path,
+        check_busy=lambda span, lk, **kw: {"busy": []},
+    )
+    assert rc == 7
+    expected = ",".join(str(c) for c in (cpu_list[:2] if pools else cpu_list[:1]))
+    assert out_file.read_text() == f"{expected}|{expected}"
+    doc = json.loads(record_path.read_text())
+    assert doc["kind"] == lease_mod.KIND and doc["returncode"] == 7 and doc["released_utc"]
+    if pools:
+        with open(lock, "r+") as probe:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(probe, fcntl.LOCK_UN)
