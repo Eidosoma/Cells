@@ -812,12 +812,13 @@ Where §17 differs from §1 to §16 for L1, it holds.
 4. **The compiled rows have their own tier-2 file,** `tests/unit/test_exchangeable_labels_runs.py`. D437's ruling 5
    applied: the widened neutral-arrival file re-measured at 115.75 s on CPU 7, past 80 s. That file and the D148
    round's stage-1 world keep main's form.
-5. **The partner rows in the tier-1 file parse and bind each partner's world.** Their host steps, four composite steps
-   each with the host's checks, belong to the D327 probe (`validation/labels/d327_groups.py`). Four host steps cost
-   about 30 s a world, too much for tier 1.
+5. **The partner rows in the host file parse and bind each partner's world.** Their host steps belong to the D327
+   probe (`validation/labels/d327_groups.py`): four composite steps a world, each valid, with the host's checks, the
+   closure diagnostic within 1e-12 and the shares a partition. Four host steps cost about 30 s a world. The probe also
+   steps a carrier on an uncharged face, which `in_step_errors` follows.
 6. **A compiled resume with groups is not added.** The restart carries `label_share`, whose group rows are more rows of
-   the same field. A host round trip through `write_snapshot` and `load_snapshot`, with its plant, is in the tier-1
-   file, and the compiled resume of labels is `tests/unit/test_neutral_labels_resume.py`'s.
+   the same field. The host file resumes from a written and loaded snapshot and equals the uninterrupted run bit for
+   bit, with a planted reset. The compiled resume of labels is `tests/unit/test_neutral_labels_resume.py`'s.
 7. **The plants** are §10's, with three forms fixed in the build:
    - copies read as 1 is planted in the layout, since its declaration is refused as unbalanced;
    - the receiver's share is planted from the kernel's own source, with its one line changed;
@@ -825,9 +826,31 @@ Where §17 differs from §1 to §16 for L1, it holds.
 
 ### 17.3 Tests (D224), and the round
 
-- **`tests/unit/test_exchangeable_labels.py`** (new, host only): N1 to N10, the refusals, the allow-list with its nine
-  partner rows, the attached options, the completeness row and its plant, the readout and the IDs.
-- **`tests/unit/test_exchangeable_labels_runs.py`** (new, tier 2): two compiles, about 77 s on CPU 7.
-- **The quiet measure is owed:** CPUs 7 and 23 carried other work during the build.
-- **D148's round** runs from clean snapshots of head 08b6c3bc and base 55cc9d76, under lane A's lock
-  (`/mnt/workspaces/Cells/fr58-l1-build-20261129/round/`). Its results are reported with the landing.
+- **`tests/unit/test_exchangeable_labels.py`** (new, tier 2, host only), 26.31 s measured quiet and cold on one core at
+  63906cf8, then 45 rows. It holds:
+  - N1 to N10 with their plants, and the refusals;
+  - the allow-list with its nine partner rows, the attached options, and the completeness row and its plant;
+  - the readout and the IDs.
+- **Added since, at the lead's D224 ask** (30 November), each row stating its seconds and the claim only it checks:
+  - the resume (about 5 s);
+  - a group's arrival schedule (about 1 s);
+  - one species at two positions (about 3 s);
+  - the round trip (0.2 s).
+- **`tests/unit/test_exchangeable_labels_runs.py`** (new, tier 2): 52.81 s measured quiet and cold at 63906cf8, in two
+  compiles of about 0.64 and 0.36 of it:
+  - the labelled run, the only compiled run of K1;
+  - its twin, the only compiled check that groups leave the physics bit for bit.
+- **Re-measured:** `tests/unit/test_neutral_arrival_labels.py` 64.98 s, and `tests/unit/test_cell_owned_compartments.py`
+  13.6 s, which holds three new cases for the contract's names.
+- **Tier 2 rises by about 79 s** (26.31 + 52.81), against the plan's 20 to 31 s. The widened compiled world cost far
+  more than §11 priced.
+- **D148's round** ran from clean snapshots of head 08b6c3bc and base 55cc9d76, under lane A's lock
+  (`/mnt/workspaces/Cells/fr58-l1-build-20261129/round/SUMMARY.md`), and passed:
+  - the label worlds, 17 of 17;
+  - the derivative programs, 261 identical;
+  - the tier-3 readers, 6 of 6 unchanged;
+  - FR's bitwise set.
+- **After the round:**
+  - The readers search on the final diff found one more tier-3 reader, `tests/unit/test_shared_inventory_volume.py`.
+  - The 17 label definitions keep their fingerprints.
+  - The D327 probe was re-run with its face world (`fr58-l1-build-20261129/after/`).

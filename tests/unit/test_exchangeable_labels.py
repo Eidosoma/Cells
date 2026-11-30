@@ -18,6 +18,9 @@ each the note's case, stepped through the reactions' own half-step and the owner
   validation/labels/d327_groups.py), the attached options and batches refused, and the one
   accessor's completeness row.
 - The readout (cells.assays.group_amounts) and the group rows' IDs.
+
+Seconds and reason (D224): 26.31 s measured quiet and cold on one core at 63906cf8 (45 rows, tier 2:
+host rows only, the note's cases with their plants); each row added since states its own.
 """
 
 import ast
@@ -322,7 +325,8 @@ def test_a_groups_schedule_gives_its_carriers_made_copies_its_label():
     """A group's arrival schedule ({group, carrier, schedule}, §5): N3 with both carriers all
     tracer at t = 0 and B-X's made copies scheduled tracer, so over 32 half-steps no unlabelled
     copy enters and both group rows stay all tracer, to rounding. Planted, the made copies at the
-    base label: B-X is diluted."""
+    base label: B-X is diluted. Seconds and reason (D224): about 1 s, two host runs of 32
+    half-steps; the only positive row of a group's schedule."""
     raw, groups = gf.n3()
     groups = copy.deepcopy(groups)
     groups[0]["carriers"][1]["initial"] = [dict(node="cell_0", shares={"tracer": 1.0})]
@@ -347,7 +351,8 @@ def test_one_species_at_two_positions_is_two_carriers_by_their_ids():
     """A carrier's id (§5): N4's PP as two positions, PP1 and PP2, of one copy each, PP1 alone
     labelled: P holds half of N4's frozen value (one carrier of two copies, all labelled), as the
     labels are linear in their start and the two positions alike. Planted, PP2's carries read
-    through PP1's row: no longer half."""
+    through PP1's row: no longer half. Seconds and reason (D224): about 3 s, two host runs of 128
+    half-steps; the only positive row of carrier ids, against a frozen value."""
     raw, _ = gf.n4()
     full = 0.63347534218183401  # N4's frozen value, the labelled copies on P.
 
@@ -379,7 +384,8 @@ def _declaration(spec):
 def test_a_definition_with_a_declared_map_and_a_groups_schedule_round_trips():
     """to_dict (§5): N9's declared table ("PU") and a group's schedule round-trip through the
     definition: parsed again, the same dictionary and the same fingerprint, holding the map and
-    the schedule as declared."""
+    the schedule as declared. Seconds and reason (D224): 0.2 s, parses only; the only check that
+    both survive to_dict."""
     raw, groups = gf.n9("PU")
     schedule = [dict(time=0.0, label="unlabelled"), dict(time=0.5, label="tracer")]
     world = gf.with_groups(raw, groups, arrivals=[dict(group="Z", carrier="U", schedule=schedule)])
@@ -442,8 +448,9 @@ def test_a_resume_from_a_written_snapshot_continues_the_group_rows_bit_for_bit()
     loaded state and layout equal 8 uninterrupted half-steps in every field, bit for bit (the
     snapshot carries label_share and the layout's group arrays). Planted, the group rows reset to
     the base at the resume: the comparison catches it. Host only; no compiled resume with groups
-    is run (the restart rows of the compiled runs are tests/unit/test_neutral_arrival_labels.py's,
-    without groups)."""
+    is run (the compiled resume of labels, without groups, is
+    tests/unit/test_neutral_labels_resume.py's). Seconds and reason (D224): about 5 s, four short host runs and a snapshot
+    written and read; the only check that a snapshot carries the group rows."""
     import tempfile
 
     from cells.execution.runner import Checkpoint

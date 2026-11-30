@@ -1,13 +1,18 @@
 """FR-58's compiled world (docs/EXCHANGEABLE_LABEL_DESIGN.md §10): groups carried by K1 through a
 compiled composite run, beside the unlabelled twin.
 
-Two compiles, the labelled run and its twin without the label owner. Their reason (D224, D437 ruling
-5): the compiled rows were first in tests/unit/test_neutral_arrival_labels.py's world, whose quiet
-re-measure then passed 80 s (115.75 s on CPU 7, 29 November 2026), so they are here, in a world of
-their own (validation/labels/group_fixtures.example): G-X + H <-> G + H-X, passive at k_f = 1 /s and
-equal potentials, in the 1 pL cell (1 fmol each: FR-58's example) and at the 1 pL outside node (G-X
-and G 1 fmol, H and H-X 3), so every amount stays at its start. X is on G-X and H-X; Y, G's own body,
-on G-X and G. All of each label starts on G-X.
+Seconds and reasons (D224): 52.81 s measured quiet and cold on one core at 63906cf8 (tier 2), in two
+compiles, timed apart at about 0.64 and 0.36 of it:
+- the labelled run, the only compiled run of K1 (the reactions' stages and the owner's update inside
+  the jitted step);
+- its twin without the label owner, the only compiled check that groups leave every physical field
+  bit for bit.
+The compiled rows were first in tests/unit/test_neutral_arrival_labels.py's world, whose quiet
+re-measure then passed 80 s (115.75 s on CPU 7, 29 November 2026), so by D437 ruling 5 they are in
+a world of their own (validation/labels/group_fixtures.example): G-X + H <-> G + H-X, passive at
+k_f = 1 /s and equal potentials, in the 1 pL cell (1 fmol each: FR-58's example) and at the 1 pL
+outside node (G-X and G 1 fmol, H and H-X 3), so every amount stays at its start. X is on G-X and
+H-X; Y, G's own body, on G-X and G. All of each label starts on G-X.
 
 - Every physical field, observation and diagnostic of the labelled run is the twin's, bit for bit
   (amounts, heat, work and the net extent among them).
