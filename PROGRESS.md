@@ -21,12 +21,17 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
   - κ_L is re-filed at 6 on the non-builder review (`ENGINE-CONSTANTS-2026-11-30`);
   - the review is finished, with no blocker;
   - readings 5 to 8 are filed;
-  - the rehearsal is running (D443).
-- **FR-58's L1** passes its D148 round. Its gate head is 881cdc2c, its independent acceptance is running, and it is gated
-  after the nightly (D443).
+  - the rehearsal passes: every run passes, and all 15 plants are caught;
+  - D's `H@rel` is third order, disclosed with no amendment;
+  - the constants move to κ_A 7 and κ_L 8 on a completeness sweep, with no verdict moving (D444). An independent check
+    of the sweep runs before the note's final form.
+- **FR-58's L1 is landed** at dac491a2 (tag `fr58-l1-landed-2026-11-30`). It is accepted by an independent reviewer, and
+  its stack gate passed (D444).
+- **FR-39's landing 2 is accepted by A2:** 128 of 128 honest runs pass, and every plant is caught. Its gate on today's
+  main follows (D444).
 - **FR-61 and FR-62 fail** `rotary-load-v1` on arm 3's line (D439, D441). Diagnosed post-verdict as a defect of the
   registered rounding bound (D442). A version 2 and the engine fix are the user's decision.
-- **FR-39's A2 is running.** XC1 has no failable test on permitted public data (D440); its options are with the user.
+- XC1 has no failable test on permitted public data (D440); its options are with the user.
 
 ## 29 November 2026 (night)
 
