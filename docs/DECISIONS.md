@@ -15706,7 +15706,7 @@ agree (D438, D449). These rulings are the user's to overrule.
 
 ## D451: option C's first results; option A stopped by its gate; XC1's role count redone
 
-2026-11-30, written at about 16:15 UTC. Option C (D450) ran on Sonnet through Europe PMC's REST API alone, reading
+2026-11-30, written at about 16:08 UTC. Option C (D450) ran on Sonnet through Europe PMC's REST API alone, reading
 abstracts. Nothing was blocked or retried. Its notes, outside the repo:
 `/mnt/workspaces/Cells/xenopus-xc1-plan-20261129/xc2-search/C_FINDINGS_20261130.md`.
 - **No independent remote or mosaic data.** Every remote-effect source found is the original laboratory's. Two
