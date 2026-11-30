@@ -60,6 +60,7 @@ from cells.laws.cycles import (
     cytochrome_c_oxygen_proton_cycle,
     electrogenic_nucleotide_exchange,
     held_reductant_supply,
+    ion_rotary_step,
     nadh_ubiquinone_proton_cycle,
     phosphate_proton_symport,
     potassium_proton_exchange,
@@ -295,8 +296,11 @@ def test_cycle_and_route_laws_name_their_step_terms():
         (passive_routes.CHARGED_LAW_ID, "stage_term"): "conductance_S",  # FR-15 P2.
         (passive_routes.CHARGED_LAW_ID, "material_term"): "material_slope_per_s",
         (transporter.PROTON.law_id, "stage_term"): "electrogenic_conductance_S",  # The kind's.
-        # The population axis's two hooks, by name (calcium step 5).
-        **{(m.DECLARED_ID, "stage_term"): "stage_term" for m in (exchange, atp_transporter_v2)},
+        # The population axis's two hooks, by name (calcium step 5; FR-62's rotary step).
+        **{
+            (m.DECLARED_ID, "stage_term"): "stage_term"
+            for m in (exchange, atp_transporter_v2, ion_rotary_step)
+        },
         **{
             (m.DECLARED_ID, "material_term"): "material_term"
             for m in (
@@ -311,6 +315,7 @@ def test_cycle_and_route_laws_name_their_step_terms():
                 electrogenic_nucleotide_exchange,
                 phosphate_proton_symport,
                 potassium_proton_exchange,
+                ion_rotary_step,
             )
         },
     }
@@ -429,6 +434,7 @@ def test_kinds_and_the_inner_model_find_their_laws_by_interface_and_host():
                 potassium_proton_exchange,
                 held_reductant_supply,  # The matrix's NADH supply (the second head).
                 adenylate_kinase,  # The intermembrane space's kinase (the second head).
+                ion_rotary_step,  # FR-62: an ion's step that turns a rotor.
             )
         },
     }

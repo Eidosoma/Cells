@@ -33,7 +33,11 @@ MATERIAL = (
     "max_extracellular_balance_error_fmol",
     "max_global_balance_error_fmol",
 )
-ENERGY = ("max_energy_balance_error_pJ", "max_energy_balance_relative")
+ENERGY = (  # FR-59's identity ledger (the energy ledger less the recorded excess) with them.
+    "max_energy_balance_error_pJ",
+    "max_energy_balance_relative",
+    "max_exact_energy_balance_error_pJ",
+)
 
 
 def windows(spec, width, mode, checkpoint=None):

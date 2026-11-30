@@ -534,7 +534,10 @@ def _registry(kinds, *, strip):
     registry = kind_registry.KindRegistry()
     for kind in kinds:
         if strip:
-            kind = dataclasses.replace(kind, label_refusals=None, label_transfers=None)
+            kind = dataclasses.replace(
+                kind, label_refusals=None, label_transfers=None, label_conversions=None,
+                label_cycles=None,
+            )  # fmt: skip
         registry.register(kind)
     return registry
 

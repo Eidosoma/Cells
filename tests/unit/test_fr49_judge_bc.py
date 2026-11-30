@@ -14,6 +14,15 @@
 - The driver's first-run rule and fresh-process rule, and C1's plant against the engine's exchange.
 Seconds and reason (D224): about 4 s, no compile; the judge is the registered instrument of Parts B
 and C.
+
+The judge and the driver are pinned with the retired wash (D437): their builders emit its block as
+registered, and their registered runs and judgement run from a snapshot before the retirement (main
+96e9e318). Here every World B and C2 they build, and each registered job's definition, is
+re-declared on cells.operator.liquid_routing@1 through the takeover (validation/liquid_routing/
+takeover.py, router_side), so B6 and the jobs parse on the router. C1's entity rule classes the
+wash's own state axes and refuses the router's (fail closed), so the judge reads its C1 records
+under the names it reads at the parent revision (C1_PHYSICAL_NAMES); plant (d), which plants the
+wash's binding, is the pinned snapshot's alone.
 """
 
 import copy
@@ -24,8 +33,80 @@ import numpy as np
 import pytest
 
 from validation.fr49 import driver_bc, judge_bc
+from validation.fr49 import worlds_bc as wb
+from validation.liquid_routing.retirement import routed as _routed
 
 CASES = json.loads(judge_bc.SPEC.read_text())
+
+
+
+# C1's physical names as the pinned judge reads them where the wash is (judge_bc.c1_physical_names
+# at main 96e9e318, the retirement's parent revision; D437): its C1-1 entity rule classes the wash's
+# own state axes and refuses the router's, so here the judge reads records under these names.
+C1_PHYSICAL_NAMES = (
+    "O.amount_increment",
+    "C.extracellular_amount_increment",
+    "P.membrane_transferred",
+    "C.reservoir_supplied",
+    "P.membrane_dissipated_energy_pJ",
+    "C.electrode_charge_transferred_C",
+    "C.reservoir_work_pJ",
+    "C.electrode_work_pJ",
+    "P.pump_cycles",
+    "P.pump_dissipated_energy_pJ",
+    "P.metabolic_work_pJ",
+    "P.calcium_pump_cycles",
+    "P.calcium_pump_dissipated_energy_pJ",
+    "P.calcium_metabolic_work_pJ",
+    "P.passive_transferred",
+    "P.passive_dissipated_energy_pJ",
+    "O.poly_free_machines_fmol",
+    "O.poly_complexes_fmol",
+    "O.poly_initiated_fmol",
+    "O.poly_stage_exits_fmol",
+    "O.poly_released_fmol",
+    "O.poly_degraded_fmol",
+    "O.poly_produced_fmol",
+    "O.poly_consumed_fmol",
+    "O.poly_dissipated_energy_pJ",
+    "O.poly_chain_heat_pJ",
+    "O.poly_degradation_heat_pJ",
+    "O.poly_standard_energy_pJ",
+    "O.poly_energy_magnitude_pJ",
+    "O.poly_hold_fmol",
+    "O.poly_hold_released_fmol",
+    "O.poly_release_heat_pJ",
+    "O.turnover_produced_fmol",
+    "O.turnover_cleared_fmol",
+    "C.turnover_outside_cleared_fmol",
+    "O.turnover_work_pJ",
+    "C.turnover_outside_work_pJ",
+    "O.turnover_energy_magnitude_pJ",
+    "C.turnover_outside_energy_magnitude_pJ",
+    "C.wash_collected_fmol",
+    "C.wash_supplied_fmol",
+    "C.wash_sample_free_energy_pJ",
+    "C.wash_buffer_free_energy_pJ",
+    "C.wash_mixing_heat_pJ",
+    "C.wash_last_mixing_heat_pJ",
+    "C.wash_last_sample_fmol",
+    "C.wash_last_supply_fmol",
+    "C.wash_energy_magnitude_pJ",
+    "C.wash_applied",
+)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _worlds_on_the_router():
+    """Worlds B and C2 as the judge (B6) and the driver's jobs build them, on the router (the module
+    docstring), for the whole module, its module-scoped records included; C1's physical names the
+    pinned judge's (C1_PHYSICAL_NAMES), since its entity rule classes the wash's axes alone."""
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("world_b", "world_c2"):
+            build = getattr(wb, name)
+            patch.setattr(wb, name, lambda *args, _b=build, **kw: _routed(_b(*args, **kw)))
+        patch.setattr(judge_bc, "c1_physical_names", lambda: C1_PHYSICAL_NAMES)
+        yield
 
 
 def test_the_judges_run_table_is_the_drivers_jobs():
@@ -525,17 +606,18 @@ def test_c1_3_bounds_the_label_owners_closure_on_every_row(fabricated, tmp_path,
 
 
 def test_every_registered_job_builds_and_parses_and_each_definition_plant_changes_one_rate():
-    """The twelve jobs through the driver's own builder, each engine plant entered: they parse (no
-    step), and the two definition plants change exactly one declared rate each."""
+    """The twelve jobs through the driver's own builder, each engine plant entered but (d), the
+    pinned snapshot's (module docstring): their router forms parse (no step), and the two
+    definition plants change exactly one declared rate each."""
     from cells.definitions.specs import parse_spec
     from validation.fr49 import plants_bc
 
     changed = {}
     for row in driver_bc.JOBS:
         entry = driver_bc.job(row)
-        with plants_bc.engine(entry["plant"]):
+        with plants_bc.engine(None if entry["plant"] == "d" else entry["plant"]):
             raw = driver_bc.raw_world(entry)
-            parse_spec(raw)
+            parse_spec(_routed(raw))
         if entry["plant"] in ("c", "c2"):
             honest = driver_bc.raw_world(dict(entry, plant=None))
             pairs = zip(honest["model"]["operators"], raw["model"]["operators"], strict=True)

@@ -1,0 +1,675 @@
+{
+ "kind": "rotary-load registered strings, version 1",
+ "revision": "3aae7f44c4a3f77e4d3cb0b9da8470f3fedc7309",
+ "ids": {
+  "model": "cells.model.resolved_pump_tissue@3",
+  "inner_model": "",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "kind": "cells.kind.transporter@1",
+  "law": "cells.cycle.ion_rotary_step@1",
+  "x2": "cells.execution.step_doubled_energy@1",
+  "register_model": "cells.model.assembly_lineages@2",
+  "register_reaction": "cells.reaction.stochastic_mass_action@1"
+ },
+ "runs": {
+  "G6a": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "G6a retry": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "G6b": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "G6b retry": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "G6c": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "G6c retry": {
+   "model": "cells.model.assembly_lineages@2",
+   "solver": "",
+   "kinds": [],
+   "laws": [
+    "cells.reaction.stochastic_mass_action@1"
+   ],
+   "operators": []
+  },
+  "H h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-0 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-0 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-1 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-1 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-h h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L1-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-0 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-0 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-1 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-1 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-h h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L2-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-0 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-0 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-1 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-1 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-h h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "L3-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P1 L2-0 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P2 Z-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P3 S h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P4 L2-h h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P4 T5c h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P5 T5f h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "P6 H h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P6 T5f h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "P7 W4a h=0.0078125": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P8 L3-1 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "P9 L2-0 h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "R h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "S h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T-0 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T-1 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T5c h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T5c h=0.015625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "T5f h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "T5f h=0.015625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "T5r h=0.00390625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "T5r h=0.015625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [],
+   "operators": []
+  },
+  "W4a h=0.00390625 retry": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4a h=0.0078125": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4a h=0.015625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4a h=0.015625 restart": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4a h=0.03125": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4b h=0.00390625 retry": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4b h=0.0078125": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4b h=0.015625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "W4b h=0.03125": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "Z-0 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "Z-1 h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  },
+  "Z-h h=0.0625": {
+   "model": "cells.model.resolved_pump_tissue@3",
+   "solver": "cells.solver.imex_ars222_face_electromigration@1",
+   "kinds": [
+    "cells.kind.transporter@1"
+   ],
+   "laws": [
+    "cells.cycle.ion_rotary_step@1"
+   ],
+   "operators": []
+  }
+ },
+ "ledgers": {
+  "local": "fmol",
+  "outside": "fmol",
+  "total": "fmol",
+  "charge": "C",
+  "electrode": "C",
+  "global_charge": "C",
+  "energy": "pJ",
+  "reservoir_work": "pJ",
+  "electrode_work": "pJ",
+  "metabolic_work": "pJ",
+  "rotor_energy": "pJ",
+  "rotor_turns": "rad",
+  "dissipation": "pJ"
+ },
+ "roles": {
+  "rotor_energy": "rotor_energy",
+  "rotor_turns": "rotor_turns",
+  "energy": "energy",
+  "material": "local"
+ },
+ "constants_note": "ENGINE-CONSTANTS-2026-11-29.json",
+ "constants_sha256": "170126f6bd3ba7ec9d4e5b155f03b6cd3fd89d506c4a559ca730d35aedc3474c"
+}

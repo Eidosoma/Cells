@@ -26,7 +26,11 @@ half at 0.02 s, by 3/7 three times (D266's condition: inexact products accumulat
 - Q is made at the well by a reaction (cells.operator.local_species_reactions@1, a reporter) at 100 fmol/s, into
   its cohort's open window, and is washed with S. It carries the triple of the labels, the wash
   and the reactions at the washed node, which FR-44 newly admits.
-Its resume across a wash is in tests/unit/test_wash_schedule_resume.py.
+Since the wash's retirement (D437) the twins run on the router: the world is the wash's as
+declared (washed_world, which the takeover's registered tooling builds its labelled pairs from)
+re-declared through the takeover (routed_world; validation/liquid_routing/takeover.py, router_side),
+each wash a portion event, so the rows read the router's own records. Its resume across an event is
+in tests/unit/test_liquid_routing_labelled_resume.py.
 """
 
 import math
@@ -40,6 +44,7 @@ from cells.execution.runner import run
 from cells.registry.inventory_species import add_inventory_species
 from cells.registry.models import get_model
 from tests.unit.test_neutral_arrival_labels import same_physics
+from validation.liquid_routing import takeover
 from validation.tissue import secreted_species_fixtures as fx
 from validation.tissue import species_reactions_fixtures as rfx
 from validation.tissue import wash_schedule_fixtures as wfx
@@ -160,11 +165,17 @@ def washed_world(labelled=True, *, made=True):
     return raw
 
 
+def routed_world(labelled=True, *, made=True):
+    """washed_world re-declared on the router (takeover.router_side), the router in the wash's
+    place before the label owner."""
+    return takeover.router_side(washed_world(labelled, made=made))
+
+
 def test_labels_follow_each_wash_exactly_and_leave_the_physics_bit_for_bit():
     """FR-44 (D327; module docstring), on the compiled runs' own histories, one row per step. The
     row at a wash's time holds the state the wash acts on.
     - Every physical field, observation and diagnostic is the unlabelled twin's, bit for bit
-      (same_physics): the report only reads the wash's own records, so no physical record moves.
+      (same_physics): the report only reads the router's own records, so no physical record moves.
     - At each wash the report's sample is that event's own, f n. S's material by label after it is
       (1 - f) n s_k, and the base's is that plus the buffer a, though the cohort's window is open.
       Each holds within 4 ulps of the new amount plus the anchored rounding eps (|anchor| + n + a).
@@ -180,8 +191,8 @@ def test_labels_follow_each_wash_exactly_and_leave_the_physics_bit_for_bit():
     - Q, made at the well into the open window (labels, the wash and the reactions together): on
       each row after a wash, its base is (1 - f) of its base plus the buffer, and its cohort is
       (1 - f) of its cohort plus that step's production, within 8 eps of the stored scale."""
-    spec = parse_spec(washed_world())
-    labelled, plain = run(spec), run(parse_spec(washed_world(labelled=False)))
+    spec = parse_spec(routed_world())
+    labelled, plain = run(spec), run(parse_spec(routed_world(labelled=False)))
     same_physics(labelled, plain)
     _, p = get_model(spec.model).initial_values(spec)
     h = labelled.history
@@ -191,8 +202,8 @@ def test_labels_follow_each_wash_exactly_and_leave_the_physics_bit_for_bit():
     n = anchor + np.asarray(h.extracellular_amount_increment)[:, s, w]
     shares = np.asarray(h.label_outside_share)[:, 0, :, w]  # [row, label]
     record = np.asarray(h.label_outside_removed_fmol)[:, 0, :, w]
-    sample = np.asarray(h.wash_last_sample_fmol)[:, s, w]
-    supply = np.asarray(h.wash_last_supply_fmol)[:, s, w]
+    sample = np.asarray(h.routing_last_removed_fmol)[:, s, w]
+    supply = np.asarray(h.routing_last_supplied_fmol)[:, s, w]
     cl_shares = np.asarray(h.label_outside_share)[:, 1, :, w]
     for t, f in WASHES:
         k = round(t / WASH_DT)
@@ -211,7 +222,7 @@ def test_labels_follow_each_wash_exactly_and_leave_the_physics_bit_for_bit():
         assert np.allclose(cl_shares[k + 1], diluted, rtol=0, atol=4 * EPS), t
     first = round(WASHES[0][0] / WASH_DT) + 1
     assert record[first].tobytes() == (30.0 * np.array([2 / 3, 1 / 3])).tobytes()
-    supplied = np.asarray(h.wash_supplied_fmol)[:, s, w]
+    supplied = np.asarray(h.routing_supplied_fmol)[:, s, w]
     rows = np.arange(len(n))
     washes = np.searchsorted([round(t / WASH_DT) + 1 for t, _ in WASHES], rows, side="right")
     scale = abs(anchor) + n.max() + supplied.max()
@@ -233,8 +244,8 @@ def test_labels_follow_each_wash_exactly_and_leave_the_physics_bit_for_bit():
     q_anchor = float(p.extracellular_amount_reference[q, w])
     nq = q_anchor + np.asarray(h.extracellular_amount_increment)[:, q, w]
     q_shares = np.asarray(h.label_outside_share)[:, 2, :, w]  # Q is the third labelled species.
-    q_sample = np.asarray(h.wash_last_sample_fmol)[:, q, w]
-    q_supply = np.asarray(h.wash_last_supply_fmol)[:, q, w]
+    q_sample = np.asarray(h.routing_last_removed_fmol)[:, q, w]
+    q_supply = np.asarray(h.routing_last_supplied_fmol)[:, q, w]
     for t, f in WASHES:
         k = round(t / WASH_DT)
         r, a = q_sample[k + 1], q_supply[k + 1]

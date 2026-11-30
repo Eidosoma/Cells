@@ -39,6 +39,8 @@ Declaration
   (The export, below).
 
 Every key is explicit, every route ID is distinct, and every row a route names is a listed species.
+Every listed species is a row some route names; an export's coupling and an outside degradation's
+monomers count, so a coupling row needs no other route.
 
 A chain may add `release` (the sheet's §9, FR-38, D284), a hold between its completion and its fate
 rows: {id, dwell_s, machine, durable_fraction, fates, label, initial_copies}.
@@ -1036,11 +1038,15 @@ def parse_declaration(raw, base):
         named |= {d.polymer, *dict(d.monomers)}
     for t in transfers:
         named |= set(dict(t.stoichiometry))
-    if set(listed) - named:
-        raise ConfigError(f"{LAW_ID}: listed species {sorted(set(listed) - named)} are unused")
     if {"exports", "outside_degradations"} & set(raw):  # Before templates, which name k_E.
         exports, outside = _exports(raw, base, declaration)
         declaration = replace(declaration, exports=exports, outside_degradations=outside)
+        for e in exports:  # Amendment T's routes name rows too: a coupling row needs no other.
+            named |= {e.row, *dict(e.coupling)}
+        for d in outside:
+            named |= {d.polymer, *dict(d.monomers)}
+    if set(listed) - named:
+        raise ConfigError(f"{LAW_ID}: listed species {sorted(set(listed) - named)} are unused")
     if "templates" in raw:
         declaration = replace(declaration, templates=_templates(raw["templates"], declaration))
     return declaration

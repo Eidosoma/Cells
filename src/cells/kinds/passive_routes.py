@@ -832,13 +832,15 @@ def one_way_fluxes(view, p, rows, *, xp):
     return kernel(zero, c_out)[idx], -kernel(c_in, zero)[idx]
 
 
-def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
+def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=False):
     """FR-42's kinds hook (D303 item 6; the contract in kind_registry.Kind): the routes' one-way
     amounts of the labelled rows over one step, (inward [m, route], outside end, inside end) and
     (outward, inside end, outside end), fmol, each >= 0, ends on the combined node axis. Each is
     the trapezoid of the start's and end's one-way fluxes, or under the Euler IMEX `weight` times
     the start's, plus the gap to the booked net passive_transferred (end less start, inward) on the
-    side its sign gives: the shared rule (numerics/one_way_split.py)."""
+    side its sign gives: the shared rule (numerics/one_way_split.py). conversions (FR-58's option
+    (b)) changes nothing: a route only crosses."""
+    del conversions
     at_start = one_way_fluxes(start, p, rows, xp=xp)
     at_end = one_way_fluxes(end, p, rows, xp=xp) if weight is None else None
     inward, outward = step_one_way_amounts(at_start, at_end, dt, weight=weight)
@@ -870,11 +872,13 @@ def record_nets(state, p, *, xp):
     return {"passive_transferred": xp.where(p.passive_one_way, net, 0.0)}
 
 
-def label_refusals(declaration, species):
+def label_refusals(declaration, species, *, carriers=()):
     """FR-42 (D303 item 6): the labelled species (IDs) these routes cannot carry. Of its moved
     rows (moved_rows: a route that moves its row), only an inward rectifier's: its flux
     q(V - E)(V - E) reads both ends through E, so it has no one-way form. Every other route's law
-    is linear in its ends."""
+    is linear in its ends. carriers (FR-58's option (b)) changes nothing here: a route only
+    crosses, and a group's carrier it moves is judged as any labelled name."""
+    del carriers
     return [
         f"{route.id} runs {RECTIFIER_LAW_ID}, whose flux has no one-way form (its driving force "
         f"reads both ends), and moves the labelled {route.species}"

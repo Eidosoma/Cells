@@ -41,6 +41,7 @@ from cells.models.assembly_lineages_v2 import (
     OPERATOR_INTERFACE,
     OSMOTIC_LUMEN,
     PERMEATING_LUMEN,
+    PORE_EPISODE,
     PHASE_EXCHANGE,
     POPULATION_INTERFACE,
     PORE_NUCLEATION,
@@ -68,6 +69,7 @@ from cells.models.assembly_lineages_v2 import (
     permeating_lumen,
     permeation,
     population,
+    pore_episode,
     pore_nucleation,
     potential_change,
     prescribed_shell,
@@ -123,6 +125,9 @@ HOMES = {
                        (None,)),
     AREA_ELASTICITY: (area_elasticity, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
                       (None, "10.1016/S0006-3495(81)84817-5")),
+    # landing 2: the pore's episode
+    PORE_EPISODE: (pore_episode, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                   ("10.1016/j.bpj.2011.11.009", "10.1016/S0006-3495(03)74981-9", None)),
 }  # fmt: skip
 OPERATORS = {  # OL3 milestone 1, then OL2 milestone 3
     SHEAR_FISSION: (division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),

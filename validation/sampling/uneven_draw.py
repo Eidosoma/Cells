@@ -56,6 +56,13 @@ the runner compiles (no run is needed: nothing moves before the draw); run(case)
 through the runner, for a user who wants the records in a run's history.
 
 Run: PYTHONPATH=src:. JAX_ENABLE_X64=1 JAX_PLATFORMS=cpu python -m validation.sampling.uneven_draw
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): its draws are the
+wash's events, which the takeover's registered draw pairs read. Main refuses the wash at parse since the retirement, so
+run this module from a snapshot of main at 96e9e318, the retirement's parent revision, which holds the wash
+(scripts/gates/freeze_snapshot.py). Its tests on main re-declare its worlds on cells.operator.liquid_routing@1 through
+the takeover (validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the retirement's
+README).
 """
 
 import json
