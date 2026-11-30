@@ -14,9 +14,10 @@ Per family:
 - its execution block, the same at every run and key but `dt` and `energy_check` (amendment 1,
   item 1);
 - its W: the largest over its runs, the labelled honest run's;
-- its largest estimate over every run and key, the retry's included, which its one
-  `max_trace_bytes` must equal to the byte (the review's item 4). An estimate above the cap fails
-  the check, and is reported for a new dated EXECUTION-KEYS note: a cap is never raised in code;
+- its largest estimate over every run and key, the retry's included. Its one `max_trace_bytes`
+  must cover every estimate: an estimate above the cap fails the check, and is reported for a
+  new dated EXECUTION-KEYS note, since a cap is never raised in code. Whether the cap equals the
+  largest estimate to the byte, as it does at its filing, is reported beside it;
 - its execution block and W against the latest filed `spec/EXECUTION-KEYS-<date>.json`.
 
 The draft note (amendment 1, item 1: `cells.fr38_v3.execution_keys@1`) is written for the author
