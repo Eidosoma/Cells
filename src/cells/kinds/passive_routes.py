@@ -832,13 +832,15 @@ def one_way_fluxes(view, p, rows, *, xp):
     return kernel(zero, c_out)[idx], -kernel(c_in, zero)[idx]
 
 
-def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
+def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=False):
     """FR-42's kinds hook (D303 item 6; the contract in kind_registry.Kind): the routes' one-way
     amounts of the labelled rows over one step, (inward [m, route], outside end, inside end) and
     (outward, inside end, outside end), fmol, each >= 0, ends on the combined node axis. Each is
     the trapezoid of the start's and end's one-way fluxes, or under the Euler IMEX `weight` times
     the start's, plus the gap to the booked net passive_transferred (end less start, inward) on the
-    side its sign gives: the shared rule (numerics/one_way_split.py)."""
+    side its sign gives: the shared rule (numerics/one_way_split.py). conversions (FR-58's option
+    (b)) changes nothing: a route only crosses."""
+    del conversions
     at_start = one_way_fluxes(start, p, rows, xp=xp)
     at_end = one_way_fluxes(end, p, rows, xp=xp) if weight is None else None
     inward, outward = step_one_way_amounts(at_start, at_end, dt, weight=weight)

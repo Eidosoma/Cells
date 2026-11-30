@@ -451,7 +451,8 @@ class Kind:
       crosses, and is label_transfers'); and `label_cycles(start, end, p, dt, *, weight=None, xp)`
       -> CycleConversions, traced only where a label owner asks: the step's forward and backward
       cycles of every population and mode, the same ends, weight and closing rule as
-      label_transfers. `label_refusals` then takes
+      label_transfers, and the tail then calls label_transfers with conversions=True, so a row a
+      mode changes at one end is left out there. `label_refusals` then takes
       `carriers`, the names that are only a complete-cycle group's carriers (label_refusal_errors
       passes it only where there is one).
 

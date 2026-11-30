@@ -3564,7 +3564,7 @@ def _closed_cycles(start, end, p, dt, *, weight=None, xp):
     return split.forward, split.backward
 
 
-def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
+def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=False):
     """FR-42's kinds hook (D303 item 6): the labelled rows' one-way amounts over one step, fmol,
     each >= 0, ends on the combined node axis. Each mode's forward and backward cycles are the
     trapezoid of its J+ and J- at the step's two ends (under the Euler IMEX, `weight` times the
@@ -3575,7 +3575,10 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
     - The population axis: (N to P [m, population]) and (P to N): a row consumed at N per forward
       cycle (nu at N < 0) moves its forward cycles N to P and its backward ones P to N; a row made
       at N moves the other way. label_refusals admits only rows that cross so, with equal and
-      opposite counts at the two ends, by a flux-force form, on moved rows."""
+      opposite counts at the two ends, by a flux-force form, on moved rows.
+    conversions (FR-58's option (b), static, only where the owner also asks for label_cycles):
+    a mode's change of a row at one end is a conversion, label_cycles', not a crossing, so only
+    rows a mode changes at both ends are reported here."""
     axis = MARK in type(p)._fields  # Static: the population axis's layout.
     forward, backward = _closed_cycles(start, end, p, dt, weight=weight, xp=xp)
     idx = xp.asarray(rows)
@@ -3590,6 +3593,11 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
     at_n = (p.cycle_row_species[None] == idx[:, None, None]) & p.cycle_row_at_n[None]
     at_n = at_n & (p.cycle_row_present & ~p.cycle_row_held)[None]  # [m, K, P]: moved, at N.
     nu = entity_sum(xp.where(at_n[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)  # [m, M, P]
+    if conversions:  # FR-58's option (b) (static): a row changed at N alone is converted there.
+        at_p = (p.cycle_row_species[None] == idx[:, None, None]) & ~p.cycle_row_at_n[None]
+        at_p = at_p & (p.cycle_row_present & ~p.cycle_row_held)[None]
+        nu_p = entity_sum(xp.where(at_p[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)
+        nu = xp.where(nu_p != 0, nu, 0.0)
     leaves, enters = xp.maximum(-nu, 0.0), xp.maximum(nu, 0.0)  # N's per forward cycle.
     to_p = entity_sum(leaves * forward[None] + enters * backward[None], axis=1, xp=xp)
     to_n = entity_sum(enters * forward[None] + leaves * backward[None], axis=1, xp=xp)

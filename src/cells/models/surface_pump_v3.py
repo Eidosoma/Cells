@@ -3594,16 +3594,24 @@ def crossing_potential(state, control, p, *, xp=jnp, kinds=(), structure=None):
     return view.potentials, valid
 
 
-def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure=None, labels=None):
+def imex_step(
+    state, dt, control, p, *, xp=jnp, membrane_process=None, structure=None, labels=None,
+    cycles=False,
+):
     """surface_pump_v2.imex_step with channel currents and exponential stage gates.
 
     With a membrane_process (opt-in, module docstring) the call returns
     (state, valid, (transfer, heat)): the process's applied transfer
     [species, membrane] (fmol) and its trapezoid heat [membrane] (pJ) over the
     step, for the composing model's own ledgers. Otherwise (state, valid).
+    With labels (FR-42) the labelled rows' transfers follow; with cycles too (FR-58's option (b),
+    static, only where a label owner asks), each reporting kind's cycles over the step
+    (label_cycles: CycleConversions), at the transfers' own ends.
     """
     hook = {} if membrane_process is None else dict(membrane_process=membrane_process)
     hook["structure"] = structure
+    one = {"conversions": True} if cycles else {}  # FR-58's option (b) (static): one-end rows
+    # are the kinds' conversions (label_cycles), not crossings; otherwise today's call.
     processes = []
     kinds = _kinds(structure)
     if labels is not None and forms_faces_declared(structure):  # Version 1 (label_errors' line).
@@ -3974,9 +3982,11 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         for kind in kinds:  # D303 item 6: each reporting kind's transfers, after the core's.
             if kind.label_transfers is not None:
                 transfers += tuple(
-                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted)
+                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted, **one)
                 )
         extra = (transfers,)
+        if cycles:  # FR-58's option (b) (static): each reporting kind's cycles, the same ends.
+            extra += (_label_cycles(kinds, begin, end, gated, dt, weighted, xp=xp),)
     elif labels is not None:  # FR-42 (static): the labelled rows' transfers; nothing else changes.
         routed = control
         if kinds and structure.routes:  # The routing door at the start, as readouts opens it.
@@ -3995,9 +4005,11 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         for kind in kinds:  # D303 item 6: each reporting kind's transfers, after the core's.
             if kind.label_transfers is not None:
                 transfers += tuple(
-                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted)
+                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted, **one)
                 )
         extra = (transfers,)
+        if cycles:  # FR-58's option (b) (static): each reporting kind's cycles, the same ends.
+            extra += (_label_cycles(kinds, begin, end, gated, dt, weighted, xp=xp),)
     if membrane_process is None:
         kept = jax.tree.map(lambda old, new: xp.where(valid, new, old), state, stage)
         return (kept, valid, *extra)
@@ -4054,9 +4066,20 @@ def junction_heat_rate(state, potential, control, p, *, xp=jnp):
     return 1e-3 * species_sum(flux * mu, xp=xp)
 
 
-def checked_step(state, dt, control, p, active, *, structure=None, labels=None):
+def _label_cycles(kinds, begin, end, gated, dt, weighted, *, xp):
+    """FR-58's option (b): each kind's cycles over the step that declares label_cycles, in the
+    kinds' order, at the labelled tail's ends and weight (CycleConversions, ...)."""
+    return tuple(
+        kind.label_cycles(begin, end, gated, dt, xp=xp, **weighted)
+        for kind in kinds
+        if kind.label_cycles is not None
+    )
+
+
+def checked_step(state, dt, control, p, active, *, structure=None, labels=None, cycles=False):
     """RK4 for an empty tableau (reference runs); otherwise the declared IMEX step. With `labels`
-    (FR-42) the IMEX step also returns its transfers; RK4 refuses them in version 1."""
+    (FR-42) the IMEX step also returns its transfers, and with `cycles` (FR-58's option (b),
+    static) the kinds' cycles; RK4 refuses them in version 1."""
     if p.imex_explicit.shape[0] == 0:
         if labels is not None:
             raise ConfigError(f"{FR42_REFUSAL}: RK4 refuses labels in version 1")
@@ -4064,6 +4087,8 @@ def checked_step(state, dt, control, p, active, *, structure=None, labels=None):
             return rk4_checked_step(rhs, domain_valid, state, dt, control, p, active)
         bound = _bound_checks(structure)
         return rk4_checked_step(bound.rhs, bound.domain_valid, state, dt, control, p, active)
+    if labels is not None and cycles:  # FR-58's option (b) (static).
+        return imex_step(state, dt, control, p, structure=structure, labels=labels, cycles=True)
     if labels is not None:
         return imex_step(state, dt, control, p, structure=structure, labels=labels)
     return imex_step(state, dt, control, p, structure=structure)

@@ -373,8 +373,28 @@ LAYOUT_FIELDS = (
     "label_conversion_destination",  # [entry] int64: the group row it carries to, -1: lost.
     "label_conversion_count",  # [entry] float64: copies per unit extent.
     "label_conversion_node",  # [entry] int64: the route's node, cells then outside nodes.
+    # FR-58's option (b) (complete cycles inside the inner step, K4; zero-size without them):
+    "label_cycle_mode",  # [entry] int64: the mode's place m in its kind's [mode, population].
+    "label_cycle_population",  # [entry] int64: its population's place j there.
+    "label_cycle_source",  # [entry] int64: the K4 row it carries from (label_k4_rows' place).
+    "label_cycle_destination",  # [entry] int64: the K4 row it carries to.
+    "label_cycle_count",  # [entry] float64: copies per forward cycle.
+    "label_cycle_node",  # [entry] int64: the mode's end node, cells then outside nodes.
+    "label_k4_rows",  # [K4 row] int64: the labelled rows K4 takes, those a cycle converts.
+    "label_k4_copies",  # [K4 row] float64: each K4 row's copies per molecule.
+    "label_k4_others",  # [row] int64: every other labelled row (today's update), in order.
+    "label_k4_nodes",  # [site node] int64: the nodes K4's sites take, every node not held.
+    "label_k4_position",  # [node] int64: each node's place among label_k4_nodes, -1 if held.
 )
-GROUP_LAYOUT_FIELDS = LAYOUT_FIELDS[-6:]  # FR-58's six, zero-size without groups (D148).
+GROUP_LAYOUT_FIELDS = (  # FR-58's six, zero-size without groups (D148).
+    "label_group_copies",
+    "label_conversion_route",
+    "label_conversion_source",
+    "label_conversion_destination",
+    "label_conversion_count",
+    "label_conversion_node",
+)
+CYCLE_LAYOUT_FIELDS = LAYOUT_FIELDS[-11:]  # FR-58's option (b): zero-size without it (D148).
 
 
 @dataclass(frozen=True)
@@ -408,6 +428,9 @@ class Group:
     labels: tuple  # Label IDs, the base first.
     carriers: tuple  # Carrier, ...
     conversions: tuple = ()  # ((reaction, ((from carrier, to carrier, count), ...)), ...) declared.
+    cycles: str | None = None  # FR-58's option (b): "complete", the group moves only in complete
+    # cycles (§16.4), where a cycle mode changes one of its carriers at one end; None: undeclared.
+    cycle_conversions: tuple = ()  # ((population, mode, ((from, to, count), ...)), ...) declared.
 
 
 @dataclass(frozen=True)
@@ -520,6 +543,32 @@ def _copies(value, what):
     return value
 
 
+def _pairs(raw, group, what, seen):
+    """A declared map's pairs, ((from carrier, to carrier, count), ...): each [from, to, count],
+    both carriers of the group (`seen`), none repeated; what names the reaction or mode."""
+    if type(raw) is not list or not raw:
+        raise ConfigError(f"{LAW_ID}: group {group}'s map for {what} lists its pairs")
+    pairs, pair_seen = [], set()
+    for pair in raw:
+        if type(pair) is not list or len(pair) != 3:
+            raise ConfigError(
+                f"{LAW_ID}: group {group}'s map for {what}: each pair is "
+                "[from carrier, to carrier, count]"
+            )
+        a, b = identifier(pair[0]), identifier(pair[1])
+        if a not in seen or b not in seen:
+            raise ConfigError(
+                f"{LAW_ID}: group {group}'s map for {what} names an unknown carrier ({a}, {b})"
+            )
+        if (a, b) in pair_seen:
+            raise ConfigError(
+                f"{LAW_ID}: group {group}'s map for {what} repeats the pair ({a}, {b})"
+            )
+        pair_seen.add((a, b))
+        pairs.append((a, b, _copies(pair[2], f"group {group}'s pair ({a}, {b})")))
+    return tuple(pairs)
+
+
 def parse_groups(raw, base):
     """FR-58's groups (docs/EXCHANGEABLE_LABEL_DESIGN.md §5): a non-empty list, each {id, moiety,
     labels, carriers[, conversions]}; each carrier {species, copies, initial[, id]}; each declared
@@ -536,8 +585,15 @@ def parse_groups(raw, base):
         keys = {"id", "moiety", "labels", "carriers"} | (
             {"conversions"} if "conversions" in entry else set()
         )
+        keys |= {"cycles"} if "cycles" in entry else set()
         _fields(entry, keys, f"{LAW_ID} group")
         name = identifier(entry["id"])
+        cycles = entry.get("cycles")
+        if cycles is not None and cycles != "complete":
+            raise ConfigError(
+                f"{LAW_ID}: group {name}'s cycles is \"complete\" (its copies move only in "
+                "complete cycles), or omitted"
+            )
         moiety = None if entry["moiety"] is None else identifier(entry["moiety"])
         labels = _labels_list(entry["labels"], f"group {name}")
         if type(entry["carriers"]) is not list or not entry["carriers"]:
@@ -562,7 +618,7 @@ def parse_groups(raw, base):
             copies = _copies(item["copies"], f"group {name}'s carrier {cid}")
             initial = _initial(item["initial"], f"group {name}'s carrier {cid}", labels, base)
             carriers.append(Carrier(cid, species, copies, initial))
-        conversions = []
+        conversions, cycle_maps = [], []
         if "conversions" in entry:
             if type(entry["conversions"]) is not list or not entry["conversions"]:
                 raise ConfigError(
@@ -570,6 +626,22 @@ def parse_groups(raw, base):
                 )
             named = set()
             for item in entry["conversions"]:
+                if isinstance(item, dict) and "population" in item:  # FR-58's option (b).
+                    _fields(item, {"population", "mode", "pairs"}, f"{LAW_ID} conversion")
+                    if cycles != "complete":
+                        raise ConfigError(
+                            f"{LAW_ID}: group {name} maps a cycle mode, which needs its "
+                            "\"cycles\": \"complete\""
+                        )
+                    route = (identifier(item["population"]), identifier(item["mode"]))
+                    if route in named:
+                        raise ConfigError(
+                            f"{LAW_ID}: group {name} declares {route[0]}'s mode {route[1]}'s map "
+                            "twice"
+                        )
+                    named.add(route)
+                    cycle_maps.append((*route, _pairs(item["pairs"], name, route[1], seen)))
+                    continue
                 _fields(item, {"reaction", "pairs"}, f"{LAW_ID} conversion")
                 reaction = identifier(item["reaction"])
                 if reaction in named:
@@ -577,32 +649,11 @@ def parse_groups(raw, base):
                         f"{LAW_ID}: group {name} declares reaction {reaction}'s map twice"
                     )
                 named.add(reaction)
-                if type(item["pairs"]) is not list or not item["pairs"]:
-                    raise ConfigError(
-                        f"{LAW_ID}: group {name}'s map for {reaction} lists its pairs"
-                    )
-                pairs, pair_seen = [], set()
-                for pair in item["pairs"]:
-                    if type(pair) is not list or len(pair) != 3:
-                        raise ConfigError(
-                            f"{LAW_ID}: group {name}'s map for {reaction}: each pair is "
-                            "[from carrier, to carrier, count]"
-                        )
-                    a, b = identifier(pair[0]), identifier(pair[1])
-                    if a not in seen or b not in seen:
-                        raise ConfigError(
-                            f"{LAW_ID}: group {name}'s map for {reaction} names an unknown "
-                            f"carrier ({a}, {b})"
-                        )
-                    if (a, b) in pair_seen:
-                        raise ConfigError(
-                            f"{LAW_ID}: group {name}'s map for {reaction} repeats the pair "
-                            f"({a}, {b})"
-                        )
-                    pair_seen.add((a, b))
-                    pairs.append((a, b, _copies(pair[2], f"group {name}'s pair ({a}, {b})")))
-                conversions.append((reaction, tuple(pairs)))
-        out.append(Group(name, moiety, labels, tuple(carriers), tuple(conversions)))
+                conversions.append((reaction, _pairs(item["pairs"], name, reaction, seen)))
+        out.append(
+            Group(name, moiety, labels, tuple(carriers), tuple(conversions), cycles,
+                  tuple(cycle_maps))
+        )  # fmt: skip
     if len({g.id for g in out}) != len(out):
         raise ConfigError(f"{LAW_ID} declares a group twice")
     return tuple(out)
@@ -806,14 +857,19 @@ def _group_to_dict(g):
             )
             for c in g.carriers
         ],
+        **({"cycles": g.cycles} if g.cycles is not None else {}),
         **(
             {
                 "conversions": [
                     dict(reaction=reaction, pairs=[list(pair) for pair in pairs])
                     for reaction, pairs in g.conversions
                 ]
+                + [
+                    dict(population=population, mode=mode, pairs=[list(pair) for pair in pairs])
+                    for population, mode, pairs in g.cycle_conversions
+                ]
             }
-            if g.conversions
+            if g.conversions or g.cycle_conversions
             else {}
         ),
     )
@@ -1247,22 +1303,24 @@ def in_step_errors(spec, declaration, reports):
                 "version 1 follows labels through the IMEX step only, not RK4 (FR-42)"
             )
     species = tuple(s.id for s in _labelled_species_of(declaration))
-    carriers = {r.species for r in group_rows(declaration)}
+    noted = {c.species for g in declaration.groups if not g.cycles for c in g.carriers}
     errors += [
-        f"{LAW_ID}: {reason}{_carrier_note(reason, carriers)}"
-        for reason in kind_registry.label_refusal_errors(getattr(m, "kinds", ()), species)
+        f"{LAW_ID}: {reason}{_carrier_note(reason, noted)}"
+        for reason in kind_registry.label_refusal_errors(
+            getattr(m, "kinds", ()), species, carriers=cycle_carriers(declaration)
+        )
     ]
     return errors + closure_errors(kinds, declaration)
 
 
 def _carrier_note(reason, carriers):
-    """FR-58: the note a kind's refusal of a group's carrier gains (its option (b) is not built in
-    this version, D437)."""
-    if not any(f"labelled {name}" in reason for name in carriers):
+    """FR-58: the note a kind's refusal of a change at one end of a group's carrier gains, for a
+    group that does not state complete cycles (option (b), §16.4)."""
+    if "end only" not in reason or not any(f"labelled {name}" in reason for name in carriers):
         return ""
     return (
-        " (a group's carrier: a cycle mode that changes it at one end needs a separate kinetic "
-        "basis, FR-58's option (b), not built in this version)"
+        " (a group's carrier: a cycle mode that changes it at one end carries it where the group "
+        "states \"cycles\": \"complete\", FR-58's option (b))"
     )
 
 
@@ -1313,7 +1371,22 @@ def check_labels(spec, declaration, model=None):
     if declaration.groups:  # FR-58: the allow-list, then the map's own refusals.
         errors += partner_errors(spec)
         if not errors:
-            group_conversions(spec, declaration)
+            reactions = group_conversions(spec, declaration)
+            if any(g.cycles for g in declaration.groups):  # Option (b): the cycle map, K4's cap.
+                cycles = group_cycle_conversions(spec, declaration)
+                k4_sites(spec, declaration, cycles)
+                carried = {e[k] for e in reactions for k in (1, 2)}
+                carried |= {e[k] for e in cycles for k in (2, 3)}
+                place = 0
+                for g in declaration.groups:
+                    own = set(range(place, place + len(g.carriers)))
+                    place += len(g.carriers)
+                    if g.cycles and not own & carried:
+                        raise _group_refusal(
+                            g.id,
+                            "no cycle mode and no closed reaction carries it between two of its "
+                            "carriers; declare it under species",
+                        )
     if errors:
         raise ConfigError("; ".join(errors))
 
@@ -1390,7 +1463,7 @@ def group_conversions(spec, declaration):
     out = []
     for g in declaration.groups:
         for c in g.carriers:
-            if c.species not in moieties:
+            if c.species not in moieties and g.cycles is None:  # (b): group_cycle_conversions.
                 raise _group_refusal(
                     g.id, f"carrier {c.id} is {c.species}, a species the network does not list"
                 )
@@ -1489,13 +1562,188 @@ def group_conversions(spec, declaration):
             for a, b, n in pairs:
                 out.append((route, rows[(g.id, a)], rows[(g.id, b)], n, where))
                 used.add(g.id)
-        if g.id not in used:
+        if g.id not in used and g.cycles is None:  # (b): cycles may carry it alone.
             raise _group_refusal(
                 g.id,
                 "no closed reaction carries it between two of its carriers; declare it under "
                 "species",
             )
     return tuple(out)
+
+
+def cycle_carriers(declaration):
+    """FR-58's option (b): the species that are only the carriers of groups that state complete
+    cycles, not also a labelled species row; label_refusal_errors' `carriers`."""
+    rows = {s.id for s in declaration.species}
+    return tuple(
+        sorted({c.species for g in declaration.groups if g.cycles for c in g.carriers} - rows)
+    )
+
+
+def _node_index(spec, node):
+    m, x = spec.model, spec.execution
+    cells = [c.id for c in m.cells]
+    if node in cells:
+        return cells.index(node)
+    return x.capacity + [c.id for c in m.extracellular].index(node)
+
+
+def held_nodes(spec):
+    """The held outside nodes' indices on the combined node axis (cells, then outside nodes)."""
+    m, x = spec.model, spec.execution
+    return {x.capacity + k for k, c in enumerate(m.extracellular) if c.reservoir}
+
+
+def group_cycle_conversions(spec, declaration):
+    """FR-58's option (b) map (docs/EXCHANGEABLE_LABEL_DESIGN.md §16.4, §18), at the definition:
+    ((m, j, source, destination, count, node), ...), one entry per carry of copies by a cycle
+    mode, group by group, in the kind's listed order. m and j are the mode's place in its kind's
+    cycles report [mode, population]; source and destination are group rows (group_rows' order);
+    count is copies per forward cycle; node is the mode's end, cells then outside nodes.
+    - For each group that states complete cycles and each listed mode that changes its carriers at
+      one end: R_i = |change_i| c_i copies taken from carrier i per forward cycle, and P_j those
+      made on carrier j; sum R = sum P, or it is refused. One legal table resolves by rule (one
+      side has a single carrier), and declaring it is refused; two or more need the group's
+      declared map, {population, mode, pairs}. A carrier on both sides is refused.
+    - Refused besides, each by name:
+      - a map that carries copies between two nodes, a cross-node map: no registered definition
+        reaches one, so version 1 refuses it (the lead's ruling, 30 November 2026);
+      - a conversion at a held node;
+      - a declared map naming a mode that no kind lists or that changes none of its carriers;
+      - a carrier that no cycle mode converts and the network does not list;
+      - more than one kind that lists a conversion of a group's carrier."""
+    m = spec.model
+    listing = [
+        (kind_id, entry)
+        for kind_id, kind, d in kind_registry.declared_kinds(getattr(m, "kinds", ()))
+        if kind.label_conversions is not None
+        for entry in kind.label_conversions(d)
+    ]
+    converters = [(op, d) for op, d, _ in composite_spec.entries(spec) if op.LABEL_CONVERSIONS]
+    network = dict(converters[0][0].label_moieties(converters[0][1])) if converters else {}
+    held = held_nodes(spec)
+    rows = {}
+    for g in declaration.groups:
+        for c in g.carriers:
+            rows[(g.id, c.id)] = len(rows)
+    out = []
+    for g in (g for g in declaration.groups if g.cycles):
+        carriers = {}
+        for c in g.carriers:
+            carriers.setdefault(c.species, []).append(c)
+        declared = {(population, mode): pairs for population, mode, pairs in g.cycle_conversions}
+        changed, kinds, seen = set(), set(), set()
+        for kind_id, (population, mode, (mi, j), changes) in listing:
+            R = [(c, -n * c.copies, node) for name, _, node, n in changes if n < 0
+                 for c in carriers.get(name, ())]  # fmt: skip
+            P = [(c, n * c.copies, node) for name, _, node, n in changes if n > 0
+                 for c in carriers.get(name, ())]  # fmt: skip
+            what = f"{population}'s mode {mode}"
+            if not R and not P:
+                if (population, mode) in declared:
+                    raise _group_refusal(g.id, f"its map names {what}, which moves no carrier")
+                continue
+            seen.add((population, mode))
+            kinds.add(kind_id)
+            changed |= {c.species for c, *_ in (*R, *P)}
+            both = sorted({c.id for c, *_ in R} & {c.id for c, *_ in P})
+            if both:
+                raise _group_refusal(
+                    g.id, f"{what} has its carrier {', '.join(both)} on both sides"
+                )
+            taken, made = sum(n for _, n, _ in R), sum(n for _, n, _ in P)
+            if taken != made:
+                raise _group_refusal(
+                    g.id,
+                    f"{what} takes {taken:g} copies of it and makes {made:g} per forward cycle: "
+                    "not complete cycles of its carriers (declare the missing carrier)",
+                )
+            node_of = {c.id: node for c, _, node in (*R, *P)}
+            if len(R) == 1 or len(P) == 1:
+                if (population, mode) in declared:
+                    raise _group_refusal(
+                        g.id, f"{what}'s map is resolved by rule; omit it (D376)"
+                    )
+                if len(R) == 1:
+                    pairs = [(R[0][0].id, c.id, n) for c, n, _ in P]
+                else:
+                    pairs = [(c.id, P[0][0].id, n) for c, n, _ in R]
+            else:
+                if (population, mode) not in declared:
+                    raise _group_refusal(
+                        g.id,
+                        f"{what} has two or more legal maps: declare its pairs under the group's "
+                        "conversions, {population, mode, pairs}",
+                    )
+                pairs = list(declared[(population, mode)])
+                sources = {c.id: n for c, n, _ in R}
+                targets = {c.id: n for c, n, _ in P}
+                for a, b, _ in pairs:
+                    if a not in sources or b not in targets:
+                        raise _group_refusal(
+                            g.id, f"{what}'s map pairs ({a}, {b}), which it does not take from "
+                            "and make on",
+                        )  # fmt: skip
+                for side, sums, index in ((sources, "takes", 0), (targets, "makes", 1)):
+                    for cid, n in side.items():
+                        total = sum(k for *ends, k in pairs if ends[index] == cid)
+                        if total != n:
+                            raise _group_refusal(
+                                g.id, f"{what}'s map moves {total} copies at {cid}, where the "
+                                f"mode {sums} {n:g}",
+                            )  # fmt: skip
+            for a, b, n in pairs:
+                if node_of[a] != node_of[b]:
+                    raise _group_refusal(
+                        g.id,
+                        f"{what} carries copies from {a} at {node_of[a]} to {b} at {node_of[b]}, a "
+                        "cross-node map: version 1 refuses it, since no registered definition "
+                        "reaches one (FR-58's option (b))",
+                    )
+                node = _node_index(spec, node_of[a])
+                if node in held:
+                    raise _group_refusal(
+                        g.id, f"{what} converts its carriers at {node_of[a]}, a held node"
+                    )
+                out.append((mi, j, rows[(g.id, a)], rows[(g.id, b)], float(n), node))
+        unknown = sorted(set(declared) - seen)
+        if unknown:
+            raise _group_refusal(
+                g.id,
+                f"its map names {unknown[0][0]}'s mode {unknown[0][1]}, which no kind lists as "
+                "changing its carriers",
+            )
+        if len(kinds) > 1:
+            raise _group_refusal(
+                g.id,
+                f"its carriers are converted by more than one kind ({', '.join(sorted(kinds))}): "
+                "version 1 reads one",
+            )
+        for c in g.carriers:
+            if c.species not in changed and c.species not in network:
+                raise _group_refusal(
+                    g.id,
+                    f"carrier {c.id} is {c.species}, which no cycle mode converts and the network "
+                    "does not list",
+                )
+    return tuple(out)
+
+
+def k4_sites(spec, declaration, entries):
+    """K4's sites for the cycle map `entries` (group_cycle_conversions): (the K4 rows' group-row
+    places, in order, the nodes not held); refused by name above K4_MAX_SITES."""
+    x = spec.execution
+    rows = sorted({e[2] for e in entries} | {e[3] for e in entries})
+    held = held_nodes(spec)
+    nodes = [k for k in range(x.capacity + x.extracellular_capacity) if k not in held]
+    sites = len(rows) * len(nodes)
+    if sites > label_shares.K4_MAX_SITES:
+        raise ConfigError(
+            f"{LAW_ID}: complete cycles take {len(rows)} group rows at {len(nodes)} nodes not "
+            f"held, {sites} sites for K4, above version 1's cap of {label_shares.K4_MAX_SITES} "
+            "(FR-58)"
+        )
+    return rows, nodes
 
 
 def schedule_of(spec):
@@ -1601,6 +1849,23 @@ def bind(spec, declaration):
     pool_share = np.zeros((len(pools), width, size))
     pool_share[:, 0, :] = 1.0  # A pool's material starts unlabelled.
     entries = group_conversions(spec, declaration) if declaration.groups else ()
+    cycles = (
+        group_cycle_conversions(spec, declaration)
+        if any(g.cycles for g in declaration.groups)
+        else ()
+    )
+    k4_rows, k4_nodes, place, k4_copies = [], [], {}, []
+    position = []
+    if cycles:  # FR-58's option (b): K4's rows and sites; every field zero-size otherwise.
+        k4_group_rows, k4_nodes = k4_sites(spec, declaration, cycles)
+        grows = group_rows(declaration)
+        first = count - len(grows)
+        k4_rows = [first + r for r in k4_group_rows]
+        place = {r: k for k, r in enumerate(k4_group_rows)}
+        k4_copies = [float(grows[r].copies) for r in k4_group_rows]
+        position = np.full(x.capacity + x.extracellular_capacity, -1, dtype=np.int64)
+        position[np.asarray(k4_nodes, dtype=np.int64)] = np.arange(len(k4_nodes))
+    others = [k for k in range(count) if k not in set(k4_rows)] if cycles else []
     layout = dict(
         label_rows=np.asarray([species.index(r.species) for r in rows], dtype=np.int64),
         label_present=present,
@@ -1616,6 +1881,18 @@ def bind(spec, declaration):
         label_conversion_destination=np.asarray([e[2] for e in entries], dtype=np.int64),
         label_conversion_count=np.asarray([float(e[3]) for e in entries], dtype=np.float64),
         label_conversion_node=np.asarray([e[4] for e in entries], dtype=np.int64),
+        # FR-58's option (b): zero-size without a group that states complete cycles (D148).
+        label_cycle_mode=np.asarray([e[0] for e in cycles], dtype=np.int64),
+        label_cycle_population=np.asarray([e[1] for e in cycles], dtype=np.int64),
+        label_cycle_source=np.asarray([place[e[2]] for e in cycles], dtype=np.int64),
+        label_cycle_destination=np.asarray([place[e[3]] for e in cycles], dtype=np.int64),
+        label_cycle_count=np.asarray([e[4] for e in cycles], dtype=np.float64),
+        label_cycle_node=np.asarray([e[5] for e in cycles], dtype=np.int64),
+        label_k4_rows=np.asarray(k4_rows, dtype=np.int64),
+        label_k4_copies=np.asarray(k4_copies, dtype=np.float64),
+        label_k4_others=np.asarray(others, dtype=np.int64),
+        label_k4_nodes=np.asarray(k4_nodes, dtype=np.int64),
+        label_k4_position=np.asarray(position, dtype=np.int64),
     )
     events = replacing(spec)  # Static: the records' first axes (erratum E).
     exchanges = exchanging(spec)  # FR-44, likewise.
@@ -1932,11 +2209,152 @@ def advance_exchange(before, end, report, p, *, xp=jnp):
     return out
 
 
-def advance_inner(start, end, transfers, p, *, xp=jnp):
+def advance_inner(start, end, transfers, p, *, xp=jnp, cycles=None):
     """end with the label shares advanced over the inner step's transport (FR-42's stage 2), from
     its transfers ((amount [m, entity], source [entity], destination [entity]), ..., nodes on the
-    combined axis, cells then outside nodes): advance_nodes with no other move."""
-    return advance_nodes(start, end, 0.0, 0.0, transfers, p, xp=xp)
+    combined axis, cells then outside nodes): advance_nodes with no other move. cycles (FR-58's
+    option (b), static): the step's CycleConversions, one per reporting kind, where a group states
+    complete cycles: then advance_cycles."""
+    if cycles is None:
+        return advance_nodes(start, end, 0.0, 0.0, transfers, p, xp=xp)
+    return advance_cycles(start, end, transfers, cycles, p, xp=xp)
+
+
+def has_cycles(p):
+    """Whether a group states complete cycles that a mode converts (FR-58's option (b)), static:
+    the layout's shapes."""
+    return p.label_k4_rows.shape[0] > 0
+
+
+def _rows(state, p, rows):
+    """state's and p's labelled rows `rows` alone, the fields advance_nodes reads: its arithmetic
+    is row by row, so on them it is bit for bit what it gives them on every row."""
+    state = state._replace(
+        label_share=state.label_share[rows],
+        label_outside_share=state.label_outside_share[rows],
+        label_closure_relative=state.label_closure_relative[rows],
+    )
+    return state, p._replace(label_rows=p.label_rows[rows], label_present=p.label_present[rows])
+
+
+def advance_cycles(start, end, transfers, cycles, p, *, xp=jnp):
+    """FR-58's option (b) (docs/EXCHANGEABLE_LABEL_DESIGN.md §16.2, §18): the inner step's update
+    where a group states complete cycles. Every labelled row K4 does not take keeps today's update
+    (advance_nodes, on those rows alone: no update is computed and discarded). K4's rows, the group
+    rows a cycle mode converts, take K4 on their sites (each row at each node not held), in one
+    solve with their crossings:
+    - the crossings are the inner step's transfers of those rows, in copies (amount times the row's
+      copies per molecule); one from a held node brings base copies from outside the graph, and
+      one to a held node leaves the books at the row's departing labels;
+    - each map entry's mode carries count times its forward cycles from source to destination at
+      the mode's end node, and count times its backward cycles back (the report's cycles[0]:
+      version 1 reads one kind);
+    - each row's closure diagnostic takes its sites' largest |n1 - (n0 + I - O)| over
+      n0 + n1 + I + O, its running maximum."""
+    rows, others = p.label_k4_rows, p.label_k4_others
+    cells = p.active.shape[0]
+    kept_start, kept_p = _rows(start, p, others)
+    kept_end, _ = _rows(end, p, others)
+    kept = advance_nodes(
+        kept_start, kept_end, 0.0, 0.0,
+        tuple((amount[others], source, destination) for amount, source, destination in transfers),
+        kept_p, xp=xp,
+    )  # fmt: skip
+    k4_start, k4_p = _rows(start, p, rows)
+    k4_end, _ = _rows(end, p, rows)
+    c0, o0, _, _ = amounts(k4_start, k4_p, xp=xp)
+    c1, o1, _, _ = amounts(k4_end, k4_p, xp=xp)
+    copies = p.label_k4_copies
+    nodes, position = p.label_k4_nodes, p.label_k4_position
+    r, n_nodes = rows.shape[0], nodes.shape[0]
+    n0 = (copies[:, None] * xp.concatenate((c0, o0), axis=1))[:, nodes].reshape(-1)
+    n1 = (copies[:, None] * xp.concatenate((c1, o1), axis=1))[:, nodes].reshape(-1)
+    shares = xp.concatenate((k4_start.label_share, k4_start.label_outside_share), axis=2)
+    width = shares.shape[1]
+    site_shares = xp.transpose(shares[:, :, nodes], (0, 2, 1)).reshape(r * n_nodes, width)
+    present = xp.repeat(k4_p.label_present[:, None, :], n_nodes, axis=1).reshape(-1, width)
+    row = xp.arange(r)[:, None]
+    amount_parts, source_parts, destination_parts = [], [], []
+    sinks = xp.zeros(r * n_nodes)
+    fixed = xp.zeros((r * n_nodes, width))
+    for amount, source, destination in transfers:  # The crossings, in copies.
+        moved = copies[:, None] * amount[rows]  # [K4 row, entity]
+        at_src, at_dst = position[source][None, :], position[destination][None, :]
+        src = (row * n_nodes + xp.maximum(at_src, 0)).reshape(-1)
+        dst = (row * n_nodes + xp.maximum(at_dst, 0)).reshape(-1)
+        shape = moved.shape  # [K4 row, entity]: each mask broadcast over the rows.
+        both = xp.broadcast_to((at_src >= 0) & (at_dst >= 0), shape).reshape(-1)
+        out = xp.broadcast_to((at_src >= 0) & (at_dst < 0), shape).reshape(-1)
+        into = xp.broadcast_to((at_src < 0) & (at_dst >= 0), shape).reshape(-1)
+        moved = moved.reshape(-1)
+        amount_parts.append(xp.where(both, moved, 0.0))
+        source_parts.append(src)
+        destination_parts.append(dst)
+        sinks = _site_add(sinks, src, xp.where(out, moved, 0.0), xp=xp)
+        fixed = _site_add_base(fixed, dst, xp.where(into, moved, 0.0), xp=xp)
+    report = cycles[0]  # Version 1 reads one kind (group_cycle_conversions refuses two).
+    count = p.label_cycle_count
+    forward = count * report.forward[p.label_cycle_mode, p.label_cycle_population]
+    backward = count * report.backward[p.label_cycle_mode, p.label_cycle_population]
+    at = position[p.label_cycle_node]
+    a = p.label_cycle_source * n_nodes + at
+    b = p.label_cycle_destination * n_nodes + at
+    amount_parts += [forward, backward]
+    source_parts += [a, b]
+    destination_parts += [b, a]
+    new, arrived, lost = label_shares.advance_sites_k4(
+        site_shares, n0, n1, xp.concatenate(amount_parts), xp.concatenate(source_parts),
+        xp.concatenate(destination_parts), fixed, sinks, present, xp=xp,
+    )  # fmt: skip
+    residual = xp.abs(n1 - (n0 + arrived - lost))
+    scale = n0 + n1 + arrived + lost
+    relative = (residual / xp.where(scale > 0, scale, 1.0)).reshape(r, n_nodes)
+    worst = xp.maximum(k4_start.label_closure_relative, xp.max(relative, axis=1, initial=0.0))
+    shares = _set_nodes(shares, nodes, xp.transpose(new.reshape(r, n_nodes, width), (0, 2, 1)),
+                        xp=xp)  # fmt: skip
+    share = _set_rows(start.label_share, others, kept.label_share, xp=xp)
+    share = _set_rows(share, rows, shares[:, :, :cells], xp=xp)
+    outside = _set_rows(start.label_outside_share, others, kept.label_outside_share, xp=xp)
+    outside = _set_rows(outside, rows, shares[:, :, cells:], xp=xp)
+    closure = _set_rows(start.label_closure_relative, others, kept.label_closure_relative, xp=xp)
+    closure = _set_rows(closure, rows, worst, xp=xp)
+    return end._replace(
+        label_share=share, label_outside_share=outside, label_closure_relative=closure
+    )
+
+
+def _site_add(base, index, values, *, xp):
+    if xp is jnp:
+        return base.at[index].add(values)
+    out = xp.array(base, copy=True)
+    xp.add.at(out, xp.asarray(index), values)
+    return out
+
+
+def _site_add_base(base, index, values, *, xp):
+    """base [site, label] with values added at the base label (label 0)."""
+    if xp is jnp:
+        return base.at[index, 0].add(values)
+    out = xp.array(base, copy=True)
+    xp.add.at(out, (xp.asarray(index), 0), values)
+    return out
+
+
+def _set_rows(base, rows, values, *, xp):
+    if xp is jnp:
+        return base.at[rows].set(values)
+    out = xp.array(base, copy=True)
+    out[xp.asarray(rows)] = values
+    return out
+
+
+def _set_nodes(base, nodes, values, *, xp):
+    """base [row, label, node] with values [row, label, len(nodes)] set at nodes."""
+    if xp is jnp:
+        return base.at[:, :, nodes].set(values)
+    out = xp.array(base, copy=True)
+    out[:, :, xp.asarray(nodes)] = values
+    return out
 
 
 def advance_nodes(start, end, out, into, transfers, p, *, xp=jnp):
@@ -2252,7 +2670,12 @@ class NeutralArrivalLabels(Operator):
                     conversions=[
                         dict(reaction=reaction, pairs=[list(pair) for pair in pairs])
                         for reaction, pairs in g.conversions
+                    ]
+                    + [
+                        dict(population=population, mode=mode, pairs=[list(pair) for pair in pairs])
+                        for population, mode, pairs in g.cycle_conversions
                     ],
+                    **({"cycles": g.cycles} if g.cycles else {}),
                 )
                 for g in declaration.groups
             }
@@ -2261,6 +2684,13 @@ class NeutralArrivalLabels(Operator):
                 "amounts at their donor's share, at the reactions' own three stages "
                 "(numerics/label_shares.advance_conversions, K1; FR-58)"
             )
+            if any(g.cycles for g in declaration.groups):  # Option (b): only where stated.
+                out["group_update"] += (
+                    "; and, for a group that states complete cycles, each cycle mode's one-way "
+                    "cycles inside the inner step with its rows' crossings, the step's departures "
+                    "solved at their exact fixed point (numerics/label_shares.advance_sites_k4, "
+                    "K4; FR-58's option (b))"
+                )
         if exchanging(spec):  # FR-44: only a world with an exchanging event says it.
             out["label_exchange"] = (
                 "at each liquid exchange, the sample leaves with the node's shares and the buffer "
@@ -2315,8 +2745,11 @@ class NeutralArrivalLabels(Operator):
         """The inner step's labels argument (FR-42's stage 2): the labelled rows."""
         return p.label_rows
 
-    def advance_inner(self, start, end, transfers, p, *, xp):
-        return advance_inner(start, end, transfers, p, xp=xp)
+    def advance_inner(self, start, end, transfers, p, *, xp, cycles=None):
+        return advance_inner(start, end, transfers, p, xp=xp, cycles=cycles)
+
+    def has_cycles(self, p):
+        return has_cycles(p)
 
     def advance_event(self, before, end, report, control, p, *, kind, xp, pool=None):
         return advance_event(before, end, report, control, p, kind=kind, xp=xp, pool=pool)
