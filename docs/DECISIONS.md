@@ -15668,3 +15668,38 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
     0, and F1's fix solves u on that path.
 - **The scratch folders:** the approval covers the four under `fr38-v3-build-20261129/sample/`. They are deleted only if
   no committed note, decision entry or CHANGES section cites them.
+
+## D450: XC2's design note, option C started, and option A's gate fixed before C reports (the lead's rulings with the adviser, under the user's delegation)
+
+2026-11-30, written at about 16:00 UTC. The user delegated the Xenopus lane's options to what the lead and the adviser
+agree (D438, D449). These rulings are the user's to overrule.
+- **The XC2 design note** (`docs/lanes/XC2_REMOTE_INFLUENCE_DESIGN.md`, branch `xc2-design`).
+  - It ran on Sonnet, after Opus 5.5's safeguards had stopped the first attempt (D449).
+  - **Its conclusions:** XC2 cannot fail as a replication, since in every family the scored numbers do not exceed the
+    response layer's free parameters. Its honest class is a mechanism test plus conditional projections.
+  - **What its desk figures suggest, on assumed inputs:** passive voltage spread and a tissue field fall short by orders
+    of magnitude. A diffusible signal needs D_eff ≥ 1e-10 m²/s and a half-life above about 30 h. Butyrate uptake by the
+    remote cells has the wrong sign. The paper's own data imply a relay through remote HDAC1.
+  - **Before it lands,** the lead's review asked for two wording fixes:
+    - no exclusion is claimed ahead of sourced inputs;
+    - the assumptions sit beside the 3 to 3.5 sigma figure.
+- **Option C starts now,** on Sonnet: the search for independent sources, through official APIs only, of:
+  - remote or mosaic data;
+  - junctional coupling;
+  - the medium's resistivity;
+  - effective diffusivities and loss;
+  - **the exclusion threshold itself.**
+
+  Held texts stay held, since the user cannot fetch them either. **XC1's role-count redo** (owed by D449) goes with it.
+- **Option A's gate, fixed now, before C reports.** A is the mechanism-exclusion study, with no new engine feature.
+  - **An exclusion** means that, with C's independently sourced input ranges, the engine's closed-form-qualified signal at
+    the published separation falls below a threshold taken from independent physiology.
+  - **If the threshold can only come from the incidence data, A is a projection, not a test.** The lead then stops and
+    tells the user.
+  - **A starts with a plan step:** which of its three closed-form checks the engine already passes (cable, point-source
+    field, diffusion with loss), building only what is new.
+  - The note's writer and C's agent are neither A's builder nor its references agent.
+- **Options B, D and E stay with the user.**
+  - **B:** anatomy as data and an embryo mosaic.
+  - **D:** regulation to behaviour and charged-ligand occupancy, only with two independent datasets.
+  - **E:** a bacterial population, which the note does not recommend.
