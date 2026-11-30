@@ -5,7 +5,7 @@
 > `pre-cleanup-2026-11-25` keeps it. The record, its protocols and its reports stay.
 
 D093, 2026-09-14. Builds on the D092 outline and the separately registered
-[full-loop preparation](BETSE_CHANNEL_LOOP_PREPARATION.md). **Not a registered
+[full-loop preparation](history/betse/BETSE_CHANNEL_LOOP_PREPARATION.md). **Not a registered
 coupled trajectory experiment or authorization for automatic follow-up.**
 
 ## The comparison we want
