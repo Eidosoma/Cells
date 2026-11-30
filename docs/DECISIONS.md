@@ -15537,6 +15537,13 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
   not the registered table's.
   - In the registered table, C's `int_Q@tx` is unresolved.
   - The nearest C3 edges are D's `H@rel`, resolved at q 3.132 inside its window, and D's `int_Q@tx`, unresolved.
-- **What follows:** the protocol's checker row also lists the references' regeneration. The lead's brief left it out, and
-  the checker is now running it. FR-38's registered comparisons now stand as: the first failed (D313), and the second
-  (D381) and third pass, each checked independently.
+- **The references' regeneration,** which the protocol's checker row lists and the lead's first brief left out. Added at
+  about 08:00 UTC, after the checker's second report:
+  - the references' own `regenerate.sh` and `regen_check.py` ran unchanged from the registration snapshot, from 07:42 to
+    07:56 UTC;
+  - all nine files of `references/out/` regenerate byte for byte under the seeds 11, 29 and 1129, with their check
+    reporting "9 files equal under seeds [11, 29, 1129]";
+  - the snapshot has no git repository, so the checker gave the writer a private read-only git view at the tag. That
+    affects only the git details stamped in each file, and they came out identical.
+- **FR-38's registered comparisons now stand as:** the first failed (D313), and the second (D381) and the third pass, each
+  checked independently.
