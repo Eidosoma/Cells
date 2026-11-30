@@ -1147,11 +1147,13 @@ def bodies():
     return spec, model, state, p
 
 
-def cycled(bodies, f, g, *, crossing=0.0, on_layout=None):
+def cycled(bodies, f, g, *, crossing=0.0, backward=0.0, reported=True, on_layout=None):
     """One hand-built inner step through the owner's advance_inner (ruling 3 (a)): c1's forward
     cycles f and c4's g (fmol of cycles) as the kind's CycleConversions, and the bodies' amounts
     moved by them; NADH crossing from the cell to the lumen, and reduced cytochrome c from the
-    lumen to the cell by 4 g, as much as c4 converts; (spec, layout, the state after it)."""
+    lumen to the cell by 4 g, as much as c4 converts; c1's backward cycles `backward`, NAD back to
+    NADH and QH2 to Q, in the report unless `reported` is False (the plant: the backward cycles
+    dropped); (spec, layout, the state after it)."""
     from cells.registry.kind_registry import CycleConversions
 
     spec, model, state, p = bodies
@@ -1163,7 +1165,8 @@ def cycled(bodies, f, g, *, crossing=0.0, on_layout=None):
     lumen = [c.id for c in spec.model.extracellular].index("lumen_0")
     ci = np.array(state.amount_increment, copy=True)
     co = np.array(state.extracellular_amount_increment, copy=True)
-    for name, change in (("NADH", -f - crossing), ("NAD", f), ("Q", -f), ("QH2", f)):
+    for name, change in (("NADH", -f + backward - crossing), ("NAD", f - backward),
+                         ("Q", -f + backward), ("QH2", f - backward)):
         ci[ids.index(name), 0] += change
     co[ids.index("NADH"), lumen] += crossing
     co[ids.index("cytc_red"), lumen] -= 8 * g  # 4 g converted, 4 g crossing to the cell.
@@ -1178,9 +1181,44 @@ def cycled(bodies, f, g, *, crossing=0.0, on_layout=None):
     amount[rows.index("nad/NADH"), 0] = crossing
     amount[rows.index("cytc/cytc_red"), 1] = 4 * g
     transfers = ((amount, np.array([0, at_lumen]), np.array([at_lumen, 0])),)
-    cycles = (CycleConversions(forward, np.zeros_like(forward)),)
+    back = np.zeros_like(forward)
+    if reported:
+        back[0, pops.index("c1")] = backward
+    cycles = (CycleConversions(forward, back),)
     new = model.label_owner.advance_inner(state, end, transfers, p, xp=np, cycles=cycles)
     return spec, p, new
+
+
+def two_site_carry(n_a, n_b, f, b):
+    """K4's closed form for one step of a two-site exchange with every copy on A a tracer: A's f
+    to B and B's b back, each site's u from its losses with the exact closure, N1 = N0 + I - O
+    (§16.2 and §18.2 item 5), at 40 digits. The tracer reaching B is phi(u_B) D_A, with
+    D_A = N_A (1 - e^-u_A) / (1 - (1 - phi(u_A)) (1 - phi(u_B)))."""
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 40
+        one = Decimal(1)
+
+        def phi(u):
+            return one if u == 0 else (one - (-u).exp()) / u
+
+        def exponent(n0, inflow, lost):  # lost = n0 (1 - e^-u) + inflow (1 - phi(u)), rising in u.
+            def short(u):
+                return n0 * (one - (-u).exp()) + inflow * (one - phi(u)) < lost
+
+            lo, hi = Decimal(0), one
+            while short(hi):
+                hi *= 2
+            for _ in range(160):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if short(mid) else (lo, mid)
+            return (lo + hi) / 2
+
+        na, nb, f, b = (Decimal(x) for x in (n_a, n_b, f, b))
+        ua, ub = exponent(na, b, f), exponent(nb, f, b)
+        d_a = na * (one - (-ua).exp()) / (one - (one - phi(ua)) * (one - phi(ub)))
+        return float(phi(ub) * d_a)
 
 
 def test_the_owners_cycle_map_carries_each_bodys_copies_by_the_kinds_report(bodies):
@@ -1194,8 +1232,13 @@ def test_the_owners_cycle_map_carries_each_bodys_copies_by_the_kinds_report(bodi
     The closure stays at rounding and the shares a partition. Planted at the layout's seams, the
     map transposed leaves NAD unlabelled, and counts read as 1 give oxidised cytochrome c about
     a fifth of the donor's 8 g, not a half.
-    Seconds and reason (D224): about 3 s, one parse and bind; the report-and-map path, which no
-    kernel row reaches."""
+    With c1's backward cycles b as well (J- > 0), each donor takes an inflow and its tracer crosses
+    back within the step. K4 meets its closed form with u from the exact closure, N1 = N0 + I - O
+    (two_site_carry, 40 digits), and each body keeps its tracer, at rel 1e-12 with abs 0. Planted,
+    the backward cycles dropped from the report break both, and the closure.
+    Seconds and reason (D224): about 3 s, one parse and bind, of which the backward case is 0.03 s
+    (IA2, on L2's head: the seam fed no backward cycles); the report-and-map path, which no kernel
+    row reaches."""
     f, g, crossing = 1e-3, 1e-4, 1e-3
     spec, p, new = cycled(bodies, f, g, crossing=crossing)
     assert gf.copies_of(spec, p, new, "nad/NAD", "cell_0") == pytest.approx(f, rel=1e-12)
@@ -1219,6 +1262,37 @@ def test_the_owners_cycle_map_carries_each_bodys_copies_by_the_kinds_report(bodi
     spec, p, planted = cycled(bodies, f, g, on_layout=as_one)
     ox = gf.copies_of(spec, p, planted, "cytc/cytc_ox", "lumen_0")
     assert abs(ox - 4 * g) > 2 * g  # About 1.6 g: a fifth of the donor's 8 g, not a half.
+
+    # c1's backward cycles too (J- > 0; IA2, on L2's head): each body's donor takes an inflow and
+    # its tracer crosses back within the step, the path F1's fix changed.
+    b = 4e-4
+    spec, p, new = cycled(bodies, f, 0.0, backward=b)
+    state, ids = bodies[2], list(spec.model.species_ids)
+    cell = [c.id for c in spec.model.cells].index("cell_0")
+
+    def start(species):
+        s = ids.index(species)
+        return float(p.amount_reference[s, cell] + state.amount_increment[s, cell])
+
+    expected = {}
+    for gid, donor, receiver in (("nad", "NADH", "NAD"), ("q", "Q", "QH2")):
+        expected[gid] = two_site_carry(start(donor), start(receiver), f, b)
+        moved = gf.copies_of(spec, p, new, f"{gid}/{receiver}", "cell_0")
+        kept = gf.copies_of(spec, p, new, f"{gid}/{donor}", "cell_0")
+        assert moved == pytest.approx(expected[gid], rel=1e-12, abs=0.0), gid
+        assert moved + kept == pytest.approx(start(donor), rel=1e-12, abs=0.0), gid
+    assert np.asarray(new.label_closure_relative).max() <= 64 * EPS
+    # Planted, the backward cycles dropped from the report: each donor reads its inflow as its own
+    # tracer, so the body's tracer grows by about b over the donor's pool (6.4e-5 and 1.4e-4), and
+    # the closure leaves rounding (6.8e-5). The moved copies miss their closed form by only 4e-9
+    # and 2e-8, still past rel 1e-12: each body's two pools are equal, so the leading terms cancel.
+    spec, p, planted = cycled(bodies, f, 0.0, backward=b, reported=False)
+    assert np.asarray(planted.label_closure_relative).max() > 1e-6
+    for gid, donor, receiver in (("nad", "NADH", "NAD"), ("q", "Q", "QH2")):
+        moved = gf.copies_of(spec, p, planted, f"{gid}/{receiver}", "cell_0")
+        kept = gf.copies_of(spec, p, planted, f"{gid}/{donor}", "cell_0")
+        assert moved != pytest.approx(expected[gid], rel=1e-12, abs=0.0), gid
+        assert (moved + kept) / start(donor) - 1 == pytest.approx(b / start(donor), rel=0.01), gid
 
 
 def body(gid, *species, start="cell_0", copies=None, **kw):
