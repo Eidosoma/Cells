@@ -179,8 +179,8 @@ def _pa5(spec):
     original = io.load_snapshot
     first = get_model(spec.model).initial_values(spec)[0]  # The values before any event.
 
-    def load_snapshot(directory, *, continuity=None):
-        loaded = original(directory, continuity=continuity)
+    def load_snapshot(directory, **kwargs):  # The caller's own arguments, passed on unread.
+        loaded = original(directory, **kwargs)
         state = loaded.checkpoint.state
         reset = {k: np.asarray(getattr(first, k)) for k in ("poly_rep_applied", *BIRTHS)}
         checkpoint = dataclasses.replace(loaded.checkpoint, state=state._replace(**reset))
