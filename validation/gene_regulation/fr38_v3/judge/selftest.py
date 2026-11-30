@@ -782,6 +782,27 @@ def test_refusals(w):
     check(10, "the EXECUTION-KEYS note: max_steps short of the retry and max_trace_bytes short of R06's estimate "
               "are flagged, never refused", not nt.refused and len(nt.flags) == 2
           and any("max_steps" in x for x in nt.flags) and any("max_trace_bytes" in x for x in nt.flags), nt.flags)
+    # In both modes the confirmations are formed on the registered inputs.json (the rehearsal's finding)
+    spec_r = os.path.join(w.tmp, "exec_registered_spec")
+    refs_i = os.path.join(w.tmp, "exec_invented_refs")
+    os.makedirs(spec_r, exist_ok=True)
+    os.makedirs(refs_i, exist_ok=True)
+    with open(os.path.join(spec_r, "inputs.json"), "wb") as h_:
+        h_.write(w.reg_bytes)
+    for note_name in ("FORMAT-SAMPLE-SHA256SUMS-2026-11-29", "FORMAT-SAMPLE-REGENERATED-SHA256SUMS-2026-11-29"):
+        with open(os.path.join(spec_r, note_name), "w") as h_:   # both, so the registered judgement reads on
+            h_.write(f"{'a' * 64}  README.md\n")
+    with open(os.path.join(refs_i, "invented_inputs.json"), "wb") as h_:
+        h_.write(w.inv_bytes)
+    reg_fams = {f: Family(f, w.reg) for f in "ACD"}
+    with open(os.path.join(spec_r, "EXECUTION-KEYS-2026-11-29.json"), "w") as h_:
+        json.dump(synth.execution_note(reg_fams), h_)
+    for invented in (True, False):
+        rec = J.judge(spec_r, refs_i if invented else spec_r, os.path.join(w.tmp, "no-tables"), invented=invented)
+        check(10, f"the EXECUTION-KEYS note's confirmations are formed on the registered inputs "
+                  f"({'the rehearsal, invented mode' if invented else 'registered mode'}): a note right for the "
+                  f"registered horizons raises no flag", rec.get("execution_keys", {}).get("flags") == [],
+              rec.get("execution_keys"))
     for label, text in cases:
         dd = os.path.join(w.tmp, f"exec_{label.replace(' ', '_')}")
         os.makedirs(dd, exist_ok=True)

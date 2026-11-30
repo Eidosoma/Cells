@@ -137,14 +137,23 @@ def sample_check(spec_dir, sample_dir):
 
 
 # ---------------------------------------------------------------------- the execution keys note
+def registered_execution_note(spec_dir):
+    """The EXECUTION-KEYS note, with its two confirmations formed on the registered inputs.json in every mode: the
+    note is filed for the registered definitions (amendment 1, item 1), so the invented worlds' horizons never
+    enter them, at the rehearsal or elsewhere."""
+    reg, _ = load_inputs(os.path.join(spec_dir, "inputs.json"))
+    fams = {f: Family(f, reg) for f in FAMILIES}
+    return notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams.items()},
+                                     {f: set(x.block["species"]) for f, x in fams.items()})
+
+
 def execution_keys_check(spec_dir):
     """Amendment 1, item 1: the EXECUTION-KEYS note read with the judge's reader. Its schema, E1's fourteen keys
     and their types in each family, and the checker's two confirmations, recorded as flags."""
     import hashlib
     inputs, _ = load_inputs(os.path.join(spec_dir, "inputs.json"))
     fams = {f: Family(f, inputs) for f in FAMILIES}
-    note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams.items()},
-                                     {f: set(x.block["species"]) for f, x in fams.items()})
+    note = registered_execution_note(spec_dir)
     out = {"note": os.path.basename(note.path) if note.path else None, "faults": note.faults, "flags": note.flags,
            "verdict": "refused" if note.refused else "passes", "families": {}}
     if note.path:
@@ -322,9 +331,7 @@ def judge(spec_dir, refs_dir, tables_dir, retry_dir=None, invented=False):
     inp_path = os.path.join(refs_dir, "invented_inputs.json") if invented else os.path.join(spec_dir, "inputs.json")
     inputs, raw = load_inputs(inp_path)
     consts_note = notes.read_constants(spec_dir)
-    fams0 = {f: Family(f, inputs) for f in FAMILIES}
-    exec_note = notes.read_execution_keys(spec_dir, {f: (x.horizon, x.n_out) for f, x in fams0.items()},
-                                          {f: set(x.block["species"]) for f, x in fams0.items()})
+    exec_note = registered_execution_note(spec_dir)   # its confirmations on the registered inputs, in both modes
     exec_keys = None if exec_note.refused else {f: exec_note.keys_for(f) for f in FAMILIES}
     record = {"inputs": os.path.basename(inp_path), "constants": {"note": consts_note.path,
                                                                  "faults": consts_note.faults},

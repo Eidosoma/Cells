@@ -561,7 +561,9 @@ catches the plant, and a check over several readouts catches at any one of them 
   from the fourteen keys and their types, or has a non-positive W. A refused note leaves no comparison, and
   FR-38 v3 is at best inconclusive.
 - **Two confirmations, recorded as flags for the checker** and never as faults: `max_steps` against
-  ⌈horizon / 0.25 s⌉ + 8, and `max_trace_bytes` against R06's estimate at 0.25 s from W.
+  ⌈horizon / 0.25 s⌉ + 8, and `max_trace_bytes` against R06's estimate at 0.25 s from W. Both are formed on the
+  registered `inputs.json` in every mode, the rehearsal's included, since the note is filed for the registered
+  definitions (the first rehearsal's finding).
 
 ## 16. The format sample's notes (TABLE.md §6; amendment 1, item 5)
 
