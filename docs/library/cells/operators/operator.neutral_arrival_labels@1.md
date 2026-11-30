@@ -118,6 +118,19 @@ $$x_2 = x + D_1, \qquad x_3 = x + \tfrac{1}{4}(D_1 + D_2), \qquad x' = x + \tfra
 - A carrier where nothing arrives keeps its shares bit for bit.
 - The steady exchange curve is met at third order, the reactions' own.
 
+**Complete cycles** (FR-58's option (b)). A group may state `"cycles": "complete"`. Then a cycle
+mode that changes its carriers at one end carries the group too: complex I's NADH to NAD, say.
+- Each such mode's forward and backward cycles over the inner step come from the cycle kind's
+  report, and the group's own map turns them into one-way moves between its rows at the mode's end.
+- After the step, each converted row at each node not held is a site, $i$. The step's departures
+  by label are solved at their exact fixed point, with the rows' crossings in the same solve:
+
+$$D = (I - B)^{-1} a, \qquad B_{ji} = \bigl(1 - \phi(u_j)\bigr)\,A_{i \to j} / O_i$$
+
+- Each label's total is exact to the solve's rounding.
+- No share leaves $[0, 1]$, under the condition that every $u$ stays below about $10^{14}$.
+- The update is second order, as the inner step is.
+
 ## Sources
 
 <!-- generated: provenance -->
@@ -154,6 +167,12 @@ Declared test: not yet extracted; the composite's operator contract has no test 
   frozen 60-digit value or its identity, with a planted error that breaks it; the refusals by name;
   and each admitted partner beside groups, stepped. A compiled run with two groups at two nodes
   holds the frozen values at rounding, beside its unlabelled twin bit for bit.
+- **Complete cycles** (option (b)):
+  - the kernel holds five steady cases' frozen values at second order, with a planted error for each
+    of its seams, and stays in its domain on random graphs;
+  - in the one world with the one-end laws, the NAD, Q and cytochrome c bodies follow their
+    populations' one-way cycles in a compiled run;
+  - an unlabelled twin of that run matches it bit for bit.
 - **Compiled runs** keep every physical record of their unlabelled twins bit for bit:
   - the dN/dt = −N² reference, a window's cohort against its analytic solution, a replacement's
     record by label, and labels across five washes;

@@ -7,6 +7,8 @@
   its frozen values and its plants, before any (b) code (§16). Where §16 differs from §1 to §15 for (b), it holds.
 - **L1 as built, 29 November 2026** (D437), on branch `fr58-l1` from main 55cc9d76 (§17). Where §17 differs from §1 to
   §16 for L1, it holds.
+- **L2 as built, 30 November 2026** (D437 and the lead's rulings of that day), on branch `fr58-l2` from main dac491a2
+  (§18). Where §18 differs from §1 to §17 for option (b), it holds.
 
 Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
 are those before the rename (D345, D346); §15 gives today's where they differ.
@@ -773,8 +775,13 @@ check that no plant can fail is a rejection (D432).
 - **The map's chemistry.** The engine checks counts, never chemistry. Which atoms move is the definition's statement,
   and so is complete cycling.
 - **No phosphoryl carrier is reachable now.** Without row fuel, no world in the checkout holds an unheld fuel row: the
-  one world with the one-end laws holds ATP, ADP and Pi in its closure. Its reachable rows are redox carriers, O2 and
-  AMP (D437).
+  one world with the one-end laws holds ATP, ADP and Pi in its closure.
+- **What it reaches, as built** (§18, from L2's bind check, `fr58-l2-build-20261130/probe/host_p_labels.out`): three
+  groups close there, the NAD, Q and cytochrome c bodies. O2 and AMP do not, though D437 recorded them:
+  - O2 has no partner carrier;
+  - AMP's partners, ADP and ATP, are held by the closure;
+  - a reducing equivalent is not a closed group either: the held supply makes NADH's from its own pair, and complex IV
+    sends cytochrome c's to water.
 - **Nothing beyond §16.2's condition on u,** and no isotope effect, with expected amounts only, as §12 states for K1.
 
 ## 17. As built: L1 (29 November 2026, D437)
@@ -874,3 +881,77 @@ Where §17 differs from §1 to §16 for L1, it holds.
   - The readers search on the final diff found one more tier-3 reader, `tests/unit/test_shared_inventory_volume.py`.
   - The 17 label definitions keep their fingerprints.
   - The D327 probe was re-run with its face world (`fr58-l1-build-20261129/after/`).
+
+## 18. As built: L2 (30 November 2026, D437 and the lead's rulings)
+
+**Built on branch `fr58-l2`,** from main dac491a2 (L1 landed, FR-59's landing 1 before it, D437 ruling 9), by the plan
+`/mnt/workspaces/Cells/fr58-l2-build-20261130/PLAN.md` and the lead's rulings on it. Integration grants no acceptance
+(D143). L2's independent acceptance comes before it lands (ruling 8). Where §18 differs from §1 to §17 for option
+(b), it holds.
+
+### 18.1 What is built
+
+- **The statement** (`operators/species_labels.py`). A group may state `"cycles": "complete"` (§16.4). It may then
+  declare a mode's map, `{population, mode, pairs}`, beside K1's `{reaction, pairs}`. Both are written by `to_dict`
+  only where declared, so every other definition keeps its fingerprint.
+- **The kinds' contract** (`registry/kind_registry.py`). Two hooks are declared together, only beside `label_transfers`:
+  - `label_conversions(declaration)`, host side: each population's modes that change a row at one end, with each
+    change's end, node and count per forward cycle, and the mode's place (m, j);
+  - `label_cycles(start, end, p, dt, *, weight, xp)`, traced only where asked: `CycleConversions(forward, backward)`
+    [mode, population], the step's cycles by `label_transfers`' own ends, weight and closing rule (`_closed_cycles`).
+  - `label_refusal_errors` passes `carriers`, the names that are only a complete-cycle group's carriers, so a kind may
+    admit a change at one end for them. The transporter does, on the population axis.
+- **The map** (`group_cycle_conversions`, at the definition) follows §16.4's rule. Its refusals by name are:
+  - an unbalanced mode, two legal maps undeclared, a declared map resolved by rule, a carrier on both sides;
+  - **a cross-node map** (the lead's ruling 3 (c): no registered definition reaches one, so version 1 refuses it);
+  - a conversion at a held node, a declared map naming an unlisted mode, a carrier nothing converts;
+  - two converting kinds.
+- **The limit.** K4's sites are capped at 64 (`K4_MAX_SITES`, the lead's ruling 2). Eleven layout fields carry the map
+  and K4's rows and sites, zero-size without (b) (`CYCLE_LAYOUT_FIELDS`).
+- **The report and K4.**
+  - @3's labelled tail returns each kind's cycles beside the transfers where the owner asks (`cycles=True`, static),
+    in both branches. The composite's `_cycled_inner` passes them to `advance_inner`.
+  - There, every other row keeps today's update on its own rows, bit for bit, with nothing computed and discarded.
+    The group rows that a cycle converts take K4 (`label_shares.advance_sites_k4`), with their crossings, sources and
+    sinks in the same solve.
+- **What it reaches:** §16.8's three bodies.
+
+### 18.2 Departures from §16 and the plan
+
+1. **The kernel's evidence is split** (the lead's ruling 3; no planted law, in `validation/` or in `src/`):
+   - §16.5's five cases are checked at array level, through `advance_sites_k4` with nothing registered, against their
+     frozen values;
+   - the engine path uses registered laws only: `host_p_world`'s three bodies (`validation/labels/cycle_fixtures.py`);
+   - what no registered definition reaches, such as case (iii)'s cross-node map, is refused by name.
+2. **The compiled check runs in `host_p_world`,** because the one-end laws need its closure:
+   - c3 reads Pi's total, which only a closure gives;
+   - without the closure the stored rows are not a valid state, and even c1 and c4 alone fail @3's first step.
+
+   So its compile, about 50 s, sets the cost. The twin is a tier-3 file of its own (ruling (C')).
+3. **Capacities are test inputs** (ruling (C')): c1, c3, c4 and dh run at 3e-12 fmol/s.
+   - The world's initial domain holds up to about 6.2e-11 fmol/s.
+   - 3e-12 holds every one of 64 steps and moves the bodies' labels 1.6e-6 to 1.4e-4 of their pools.
+   - The arbitrary state is far from equilibrium, so the compiled check mostly tests forward carries. Equal exchange,
+     J₊ = J₋, is case (i)'s, at array level.
+4. **`label_transfers` reports crossings alone where cycles are asked.**
+   - Before, it read every row a mode changes at N as crossing to P, which was right only while one-end rows were
+     refused.
+   - It now takes a static `conversions=True`, which the tail passes only with cycles, so every other call and program
+     is today's.
+5. **No host row of the transporter's report in `test_neutral_labels_kinds.py`.** A host step of `host_p_world` takes
+   about 28 s. The report is checked end to end by the compiled file, against FR-50's own one-way records, and by the
+   seam rows.
+
+### 18.3 Tests (D224), and the round
+
+- **`tests/unit/test_exchangeable_labels.py`** (tier 2), the rows added:
+  - §16.5's five cases and the kernel-seam plants P1 to P10;
+  - the domain on random graphs;
+  - the owner's `advance_inner` with hand-built `CycleConversions`, and its two layout plants;
+  - twelve refusals by name and the cap.
+- **`tests/unit/test_exchangeable_labels_cycles.py`** (new, tier 2, about 50 s): the compiled bodies, with every step
+  valid, the closure, the partition, each body's tracer against FR-50's records, each total, and the readout.
+- **`tests/unit/test_exchangeable_labels_cycles_twin.py`** (new, tier 3, about 100 s in two compiles): every physical
+  field bit for bit with the label owner removed (claim 1).
+- **D148's round and the gate:** recorded with the landing.
+
