@@ -944,14 +944,14 @@ Where §17 differs from §1 to §16 for L1, it holds.
 
 ### 18.3 Tests (D224), and the round
 
-- **`tests/unit/test_exchangeable_labels.py`** (tier 2), the rows added:
+- **`tests/unit/test_exchangeable_labels.py`** (tier 2, 42.84 s quiet for 82 rows, against 33.77 s), the rows added:
   - §16.5's five cases and the kernel-seam plants P1 to P10;
   - the domain on random graphs;
   - the owner's `advance_inner` with hand-built `CycleConversions`, and its two layout plants;
   - twelve refusals by name and the cap.
-- **`tests/unit/test_exchangeable_labels_cycles.py`** (new, tier 2, about 50 s): the compiled bodies, with every step
+- **`tests/unit/test_exchangeable_labels_cycles.py`** (new, tier 2, 56.09 s quiet): the compiled bodies, with every step
   valid, the closure, the partition, each body's tracer against FR-50's records, each total, and the readout.
-- **`tests/unit/test_exchangeable_labels_cycles_twin.py`** (new, tier 3, about 100 s in two compiles): every physical
+- **`tests/unit/test_exchangeable_labels_cycles_twin.py`** (new, tier 3, 105.44 s quiet in two compiles): every physical
   field bit for bit with the label owner removed (claim 1).
 - **D148's round and the gate:** recorded with the landing.
 

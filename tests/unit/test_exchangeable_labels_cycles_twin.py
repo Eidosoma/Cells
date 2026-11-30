@@ -3,8 +3,8 @@ IA2's list): host_p_world's three bodies as complete-cycle groups (validation/la
 cycle_fixtures.py) and the same world with the label owner removed, every physical field,
 observation and diagnostic bit for bit over 64 steps.
 
-Seconds and reason (D224): about 95 s in two compiles, so tier 3 (the lead's ruling (C'), 30
-November 2026): the labelled run (49.55 s measured cold) and the twin (44.66 s). It is the only
+Seconds and reason (D224): 105.44 s measured quietly and cold on one core at 2e9a2e1f, in two
+compiles, so tier 3 by the 90 s cap (the lead's ruling (C'), 30 November 2026). It is the only
 compiled check that option (b)'s groups leave every physical field bit for bit. Planted (P15), one
 ulp written into a carrier's amount fails same_physics, as L1's twin shows (D224: no second plant
 compile).

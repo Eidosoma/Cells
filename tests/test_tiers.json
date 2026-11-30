@@ -439,7 +439,9 @@
   "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas/measured.json",
   "/mnt/workspaces/Cells/fr58-l1-build-20261129/measure/l1-63906cf8/measured.json",
   "/mnt/workspaces/Cells/fr58-l1-build-20261129/after/measure/host-febcbd15/measured.json",
-  "/mnt/workspaces/Cells/fr39-build-20261128/round/gate-inputs-landing2-67cd0cb8/measured.json"
+  "/mnt/workspaces/Cells/fr39-build-20261128/round/gate-inputs-landing2-67cd0cb8/measured.json",
+  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-2e9a2e1f/measured.json",
+  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3757,6 +3759,22 @@
    "root": "/mnt/workspaces/Cells/fr39-build-20261128/round/snap-head-67cd0cb8",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T04:03:44+00:00"
+  },
+  {
+   "git_revision": "2e9a2e1fd0f60c67351c4bba3c80e7be46bb2dee",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr58-l2-build-20261130/snap-head-2e9a2e1f",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T05:52:04+00:00"
+  },
+  {
+   "git_revision": "2e9a2e1fd0f60c67351c4bba3c80e7be46bb2dee",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr58-l2-build-20261130/snap-head-2e9a2e1f",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T05:56:44+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6836,10 +6854,18 @@
    },
    {
     "file": "tests/unit/test_exchangeable_labels.py",
-    "seconds": 33.77,
+    "seconds": 42.84,
     "exit_code": 0,
     "counts": {
-     "passed": 53
+     "passed": 82
+    }
+   },
+   {
+    "file": "tests/unit/test_exchangeable_labels_cycles.py",
+    "seconds": 56.09,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
@@ -8086,6 +8112,12 @@
    {
     "file": "tests/unit/test_exact_charged_heat_x2.py",
     "seconds": 90.15,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_exchangeable_labels_cycles_twin.py",
+    "seconds": 90.12,
     "exit_code": null,
     "counts": {}
    },

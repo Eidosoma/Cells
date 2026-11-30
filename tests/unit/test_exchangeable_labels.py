@@ -19,8 +19,8 @@ each the note's case, stepped through the reactions' own half-step and the owner
   attached options and batches refused, and the one accessor's completeness row.
 - The readout (cells.assays.group_amounts) and the group rows' IDs.
 
-Seconds and reason (D224): 26.31 s measured quiet and cold on one core at 63906cf8 (45 rows, tier 2:
-host rows only, the note's cases with their plants); each row added since states its own.
+Seconds and reason (D224): 42.84 s measured quietly and cold on one core at 2e9a2e1f (82 rows, tier
+2: host rows only, the note's cases with their plants); each row added since L1 states its own.
 """
 
 import ast
