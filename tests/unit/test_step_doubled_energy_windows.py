@@ -200,7 +200,7 @@ def test_a_step_whose_recorded_excess_changes_is_held_and_counts_toward_the_held
     host's decision.
     - **The world.** The invented reversal world (validation/empty_pool_transport/worlds.py; the
       build's development runs 6 and 7). Its steps 28 to 30 book the pump's trapezoid, so its
-      recorded excess grows there.
+      recorded excess changes there.
     - **The values.** Steps 26 to 30 are taken whole and as two halves by @3's host step, with X2's
       own terms (energy_check.terms) at the rows.
     - **The rows:**

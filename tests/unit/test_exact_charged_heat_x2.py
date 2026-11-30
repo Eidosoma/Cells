@@ -16,8 +16,9 @@ The claims:
   None), the same run is refused at accepted step 29, its corrected residual four times its
   allowance (development run 7's case). The second run reuses the first run's compiled program.
 - **A dropped level is refused at its cut row.** The checkpoint at step 29 with its recorded excess
-  dropped passes its validation, as it did before the identity's check, but the resumed run is
-  refused by that check at the cut row (the lead's ruling of 29 November 2026).
+  dropped is refused by validate_checkpoint: its row check now holds the identity, which refuses it
+  at accepted step 29. Before the identity's check it passed (the lead's ruling of 29 November
+  2026).
 - **The state is the default's, compiled** (claim 3). A held-bath world at a positive start (5 mM),
   where today's booking passes, run by the default and by the exact booking through the scalar
   windows: every state field the two share is equal at every step, bit for bit, except the heat

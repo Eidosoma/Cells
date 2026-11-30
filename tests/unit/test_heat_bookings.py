@@ -381,8 +381,8 @@ def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family()
 
 
 def test_the_exact_charged_booking_binds_x2_and_refuses_the_projective_mode_and_batch_paths():
-    """D327: X2 binds beside the booking, which holds a step whose recorded excess grows (the lead's
-    ruling (a); its rows are in test_step_doubled_energy_windows.py); the projective mode is
+    """D327: X2 binds beside the booking, which holds a step whose recorded excess changes (the
+    lead's ruling (a); its rows are in test_step_doubled_energy_windows.py); the projective mode is
     refused at its parse; a batch, vector windows included, at its parse."""
     from cells.execution import batch
     from validation.empty_pool_transport import d327_probe

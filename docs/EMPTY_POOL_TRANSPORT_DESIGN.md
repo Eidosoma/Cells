@@ -418,8 +418,10 @@ of Q):
 - **Corrected 29 November 2026,** after the independent acceptance (its qualification 4; the lead's ruling).
   - **The trapezoid plant, named as it acts.** The row above is the reversal exemption's removal: any share below its
     floor refuses, and the acceptance caught it.
-  - **Removing the swap alone is a different plant.** There a reversing mover books its own negative share. It is
-    caught only by the registered comparison's heat, since the ledger less the recorded excess still closes.
+  - **Removing the swap alone is a different plant.** There a reversing mover books its own negative share.
+    Removing the swap alone is caught by the dissipation check wherever an element's heat would fall by more than
+    its 10⁻¹² pJ resolution, and changes no checked quantity below it. Holding each mover's heat non-negative
+    above resolution is the swap's purpose (the reviewer's re-check at 7fa7400e).
   - **The swap as built is patch-wide for a patch's own routes** (§16.1). The recorded excess is then dominated by
     the routes that do not reverse. This is accepted as L1 (c) for landing 1.
 
@@ -760,8 +762,9 @@ The claims below are identities. Each comes with its plants.
 - **The energy ledger less the recorded excess on every row**, within B_K (§16.1):
   - a share planted below its floor, and one planted at 0.99 of it, which its floor admits and the identity's
     ledger refuses;
-  - the reversal exemption removed (any share below its floor refuses). Removing the swap alone is caught only by
-    the registered comparison's heat (§9, as corrected);
+  - the reversal exemption removed (any share below its floor refuses). Removing the swap alone is caught by the
+    dissipation check wherever an element's heat would fall by more than its 10⁻¹² pJ resolution (§9, as
+    corrected);
   - the bath's z F φ_b counted twice (0.09 of the flows in the committed world, a world-dependent figure).
 - **The state bit for bit the default's under the booking:** a booking that moves one transfer by one ulp. Also
   compiled, in tier 3.

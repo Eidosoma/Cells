@@ -15,7 +15,7 @@ The claims:
   on every row (surface_pump_v3.exact_identity_bound), where today's booking refuses the energy
   ledger at its first row (test_heat_bookings_formula.py). The recorded excess stays 0.
 
-X2 beside the booking is not run here. It holds a step whose recorded excess grows (the lead's
+X2 beside the booking is not run here. It holds a step whose recorded excess changes (the lead's
 ruling (a)), and its rows are in test_step_doubled_energy_windows.py. Its doubled window program
 compiled in 329 s under load on this world, too slow for this tier.
 
