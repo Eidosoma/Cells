@@ -157,7 +157,12 @@ def row_checks(
     # The step-doubled energy check (execution/energy_check.py; FR-18's X2, D224), a static switch
     # read from the constants' type: under its StepDoubledConstants today's energy bound is no
     # verdict and no margin, while the energy ledger is still evaluated, held finite and reported.
-    apply_energy = getattr(type(constants), "APPLY_ENERGY_BOUND", True)
+    # FR-59's exact charged booking (the lead's ruling (iii)), a static switch of the ledger
+    # protocol: where it is picked, the raw ledger is no verdict either; its own ledger, the energy
+    # ledger less the recorded excess, carries the bound.
+    apply_energy = getattr(type(constants), "APPLY_ENERGY_BOUND", True) and not getattr(
+        ledgers, "ENERGY_UNBOUND", False
+    )
     values, ratios = [], []
     for (name, value), bound in zip(b.items(), bounds, strict=True):
         magnitude = jnp.abs(value)

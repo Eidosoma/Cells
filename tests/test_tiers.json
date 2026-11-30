@@ -435,7 +435,8 @@
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
   "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json",
   "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas/measured.json",
-  "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json"
+  "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json",
+  "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3723,6 +3724,13 @@
    "root": ".claude/worktrees/fr38-v3-tooling",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T18:38:25+00:00"
+  },
+  {
+   "git_revision": "7bc493ae32544bff02dee46f765798b35551fe3b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T00:28:07+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4940,10 +4948,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings.py",
-    "seconds": 4.25,
+    "seconds": 6.48,
     "exit_code": 0,
     "counts": {
-     "passed": 14
+     "passed": 24
     }
    },
    {
@@ -5092,7 +5100,7 @@
    },
    {
     "file": "tests/unit/test_kind_contract_hooks.py",
-    "seconds": 4.47,
+    "seconds": 3.12,
     "exit_code": 0,
     "counts": {
      "passed": 15
@@ -6769,6 +6777,14 @@
     }
    },
    {
+    "file": "tests/unit/test_exact_charged_heat_runs.py",
+    "seconds": 33.95,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
     "file": "tests/unit/test_exchange_current_area_runs.py",
     "seconds": 29.41,
     "exit_code": 0,
@@ -6914,10 +6930,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 37.28,
+    "seconds": 55.93,
     "exit_code": 0,
     "counts": {
-     "passed": 11
+     "passed": 25
     }
    },
    {
@@ -7722,10 +7738,10 @@
    },
    {
     "file": "tests/unit/test_step_doubled_energy_windows.py",
-    "seconds": 92.54,
+    "seconds": 70.85,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 6
     }
    },
    {
@@ -8006,6 +8022,12 @@
    {
     "file": "tests/unit/test_event_world_adapter.py",
     "seconds": 90.25,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_exact_charged_heat_x2.py",
+    "seconds": 90.15,
     "exit_code": null,
     "counts": {}
    },
