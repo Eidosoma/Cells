@@ -9,6 +9,8 @@ failures stop both paths at the same step, and restart, the ensemble option and
 pause/resume keep their guarantees.
 """
 
+import json
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -17,7 +19,7 @@ import pytest
 from cells.definitions.specs import parse_spec
 from cells.execution.batch import BatchSpec, WorldSpec
 from cells.execution.batch_windows import run_batch_windowed
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.grid import EventGrid
 from cells.execution.schedule import control_values
 from cells.execution.state import initialise
@@ -94,7 +96,7 @@ def references():
 @pytest.mark.parametrize("name", ["@1", "@2"])
 def test_batch_reproduces_independent_worlds_within_rounding(name, references):
     spec, scalar, batch, windows = references[name]
-    assert batch.resources["mapping"] == "vmap_device_checks@1"
+    assert batch.resources["mapping"] == "cells.execution.vmap_device_checks@1"
     for world in spec.worlds:
         own, seen = scalar[world.world_id]
         vector = batch.worlds[world.world_id]
@@ -198,9 +200,10 @@ def test_injected_failure_stops_both_paths_at_the_same_step(kind, monkeypatch):
         assert f"World 2: numerical failure on {interval}" in str(sequential.value)
         assert f"World 2: numerical failure on {interval}" in str(error)
     else:  # The first failed check in host order is the host's failure.
-        assert surface_pump.device_failure_message(error.checks[0]) == message
-        assert str(sequential.value).startswith(f"World 2: {message}")
-        assert str(error).startswith(f"World 2: {message}")
+        head = message_head(message)  # FR-54, item 2: the host's stop adds M1's clause.
+        assert surface_pump.device_failure_message(error.checks[0]) == head
+        assert str(sequential.value).startswith(f"World 2: {head}")
+        assert str(error).startswith(f"World 2: {head}")
         assert f"at accepted time {grid[row]}; vectorized batch refused" in str(error)
 
 
@@ -220,7 +223,10 @@ def test_restart_from_a_window_checkpoint_is_bitwise(tmp_path, references):
 
 def ionic_definition(**extra):
     simulation = definition(surface_pump_fixtures, "release").to_dict()
-    return dict(model="ionic_worlds@1", simulation=simulation, worlds=3, window_steps=5) | extra
+    return (
+        dict(model="cells.model.ionic_worlds@1", simulation=simulation, worlds=3, window_steps=5)
+        | extra
+    )
 
 
 def test_ionic_option_is_explicit_and_keeps_default_fingerprints():
@@ -238,10 +244,17 @@ def test_ionic_option_is_explicit_and_keeps_default_fingerprints():
     assert vector.fingerprint != default.fingerprint
     with pytest.raises(ValueError, match="world_batching"):
         ionic.parse_spec(ionic_definition(world_batching="pmap"))
-    tissue = surface_pump_fixtures.reduction("release")  # resolved_tissue@2: no device checks
+    tissue = surface_pump_fixtures.reduction(
+        "release"
+    )  # cells.model.resolved_tissue@2: no device checks
     with pytest.raises(ValueError, match="device checks"):
         ionic.parse_spec(
-            dict(model="ionic_worlds@1", simulation=tissue, worlds=2, world_batching="vmap")
+            dict(
+                model="cells.model.ionic_worlds@1",
+                simulation=tissue,
+                worlds=2,
+                world_batching="vmap",
+            )
         )
 
 
@@ -278,3 +291,10 @@ def test_ionic_vmap_pause_and_resume_is_bitwise(tmp_path):
         assert checkpoint.step_index == complete[identity].step_index
         for a, b in zip(checkpoint.state, complete[identity].state, strict=True):
             np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    # The same checkpoint, written on another kind of device, is refused.
+    manifest = tmp_path / "paused/manifest.json"
+    record = json.loads(manifest.read_text())
+    record["execution"]["device_kind"] = f"another than {kind}"
+    manifest.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="device kind changed"):
+        ionic.load_checkpoint(tmp_path / "paused", backend="cpu")

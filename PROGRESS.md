@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-22 UTC.
+Last updated: 2026-11-30 UTC.
 
 This is the source of current implementation status. Milestone definitions live
 in [Roadmap](docs/ROADMAP.md), scientific updates in
@@ -9,31 +9,297 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
 
-## Open FR and core work (22 November 2026, 21:00 UTC)
+## 30 November 2026 (morning)
 
-- **Landed today, each gated:**
-  - FR-25's final verdict (D282: inconclusive, 30 of 32 pass, none failed);
-  - F2, an opt-in exact face heat; FR-33's first test; the OL5 precision fix and GARD @2's range fixes;
-  - FR-38's sheet and its errata, its references, the reader, the engine core and its follow-ups,
-    and amendment S (step 4's sheet, tagged before code);
-  - the near-event snap, stages 1 and 2 (D283);
-  - FR-42's first stage and @3's transport side (D289);
-  - FR-31's rupture Phase A (D287), after its blind test passed (D298);
-  - MT-1b's world declaration with errata 1-3, its independent reference R2, and the runner fix;
-  - the Lean lane's and the visualizer's merges.
-- **Gating:** FR-42's stack (the kinds side, D296's label state and D1's retirement, D300) with its
-  independent acceptance, then the gene unit's labels; the temporary refusal of the gene unit beside
-  replacement (D301).
-- **Building:** OL6, then FR-39's pore episodes (D287); FR-38's step 4 under amendment S, after FR-42's
-  stack; FR-42's kinds hook; MT-1b's face (D288); a cheaper half-step energy check (D302).
-- **Decided:** the implicit cycle block is dropped (D302).
-- **High priority (D286):** FR-39, FR-40, FR-41 (data-only check undetermined).
-- **Architecture (D299):** one evolving-cell integration case (after the inventory); one static
-  level-of-detail pair and its contract (after FR-42 and FR-38).
-- **Waiting on downloads:** FR-30's next candidates (section 13.4).
-- **Open, unscheduled:** FR-1, FR-2, FR-3, FR-6, FR-11, FR-13, FR-14, FR-15, FR-16, FR-17, FR-8's rung
-  2, F1 (after an MG0c rerun), crossrev renewal, and the Phase 0 runner's review.
-- **Deferred:** FR-26's L, FR-36.
+**Landed overnight, each accepted by an independent reviewer and gated** (tiers 1+2 with 0 changed, crossrev 11 of 11,
+G1 113 of 113):
+- **FR-59 landing 1** at d299b46f: the exact charged heat booking, with its recorded excess and a run-time identity
+  check (D443).
+- **FR-58 L1** at dac491a2 (groups through the reactions by K1) and **L2** at acf3826d (option (b) by K4) (D444, D447).
+  L2's acceptance found a slow-carry defect in K4, fixed and re-checked before landing.
+- **FR-39 Phase B landing 2** at 777bc319: pore episodes, accepted by A2 (128 of 128 honest runs, every plant caught; D444).
+
+**Maintenance:** quiet tier rows for nine files measured under load (8d52150e; the landing script's trial and guards; D448).
+
+**FR-38 v3 passes its registered comparison** (tag `fr38-v3-registered-2026-11-30`; D445, D446):
+- the three readout controls hold, every run passes, and all 15 plants are caught;
+- the independent checker rescored every entry from the criteria, reproduced the judgement byte for byte, and
+  regenerated the references byte for byte;
+- its rounding constants were derived from the code, swept for every inherited path, and confirmed independently before
+  the tag (κ_A 7, κ_L 8).
+
+**With the user:**
+- XC1's options (D440);
+- the rotor's version 2 and its engine fix (D442);
+- FR-58's reach and the optional generic one-end law (D447);
+- an agent's refused deletion of stale scratch folders.
+
+## 29 November 2026 (night)
+
+- **Liquid routing (FR-54, FR-57) is registered** (004c008d, tag `liquid-routing-registered-2026-11-29`; strings note
+  7da377de). **FR-54 and FR-57 both pass** their registered comparison, phase 2's arm 6 included, and the independent
+  checker confirms (D435). Engine 15790e80, tooling 307d2f97, lift 9017859a.
+- **FR-39 Phase B landing 1** accepted by A1 (1,536 vesicles) and landed at cccd3ccf; landing 2 built, its amendment 5
+  and A2 pending the user's tolerance choice (D433, D434).
+- **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a), FR-66 (e7252d96), a tier-3 readers fix
+  (8a7ccb82). FR-61/62's protocol in its fourth dated round (D434).
+
+## Open FR and core work (written 25 November 2026; see the 29 November block above for today's state)
+
+Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/FEATURE_REQUESTS.md) and the tags of 22 to
+25 November.
+
+- **26 to 27 November: seven landings.**
+  - The per-event counts in `integer_unit_population@1` (D400, 7f98d838).
+  - FR-43 part 3's co-writers registered comparison, which **passes**: the judge and the independent checker agree (D402, D403;
+    799a6070, tag `fr43-part3-cowriters-passed-2026-11-26`).
+  - FR-52, passive cohort observations for integer units (D404, ab8b599c).
+  - The Lean track's FR-51 run-view note (9506a1cc).
+  - FR-50 phase 2, one-way records on @3's own routes, faces and channels, with its judged run passing (D405, d92403cc).
+  - FR-65's coupling step: both coupling versions read the current cell volume beside water (D407, 00cfbda1).
+  - The nightly of main 7149f90a passed: 497 files, none changed.
+  - FR-45 is bound by its protocol's tag, `fr45-protocol-registered-2026-11-27` (D408), after six reads of its contract by a reviewer who has seen no reference value.
+  - FR-45's engine: shared site sets in `cells.operator.site_occupancy@1` (D411, de72e530), its D148 round passing.
+  - The `results_baseline` fix, with G1's c1 renewed additively (D413).
+  - FR-45's tooling (D415), and its registration merged into main.
+  - **FR-45 v1's judged run passes** (D416). All 15 criteria pass on 904 entries, and the 120 baseline entries pass too.
+    All nine plants are caught.
+    - It ran from 3e4635cb (tag `fr45-judged-2026-11-27`), after its addenda (0c888d9a) and its job command (3e4635cb)
+      landed and were confirmed by a non-builder.
+  - The user answered D414 (D417): X2 applies to a registration's honest runs, and its plant runs follow its own plant
+    rule. The adviser agrees, and D417 records five readings.
+  - **FR-64,** a declared voltage shift on a channel population (D418, ff5c5fdc). Its D148 round passes 9 of 9.
+  - **FR-63's calibration report** (D420, 03d96f54) is FR-63's check. D419's rule gives no registered comparison now.
+  - **The Kv1.5 control-midpoint gap** (D420, D421): the user left the choice to the lead and the adviser.
+    - The choice is a sourced law for mammalian cells, gated on a like-for-like count of the studies.
+    - **The gate closes at (c)** (D423). Only Longobardo et al. is countable: Trapani and Korn print no fit form, and Kehl
+      et al. give no n for the midpoint. So the gap is an indication, and nothing is built.
+    - Its price goes to the user before any build.
+  - The four stale tier rows (D418) are folded, at 107ca515: counts 241, 78, 60 and 13, all in tier 1.
+  - D417's check is done: liquid routing needs X2 by amendment, or a reasoned waiver, before its run; FR-49 needs nothing.
+  - **Three plans read together (D424):**
+    - **FR-44's admission by species is landed** (D425, c9ab3207).
+    - **FR-49's pairing and narrowing is landed** (D426, f2cca425). World B, C1 and C2 pass their registered judgement,
+      with every plant caught.
+    - **Liquid routing builds** (D427 to D429): amendment 7 and the reading note are committed (1bba5faf) for the spec
+      auditor's re-run and their tag. Builder A's c1 to c3 are on `lr-engine`, and builder B's tooling runs. The
+      judge's agent was stopped by a safeguard, and how to continue it is with the user.
+    - **FR-49's C4 passes and is landed** (D431, 03f217e2): every criterion passes and every plant is caught. The
+      four-way form is admitted.
+  - FR-45 v1 passed its judged run (D416); nothing of FR-45 is open.
+- **26 November, evening: four landings.**
+  - FR-43 part 3's co-writers engine build (D395, 4be34f74).
+  - The test slimming, with tier 3 now weekly (D396, 033bde25).
+  - The BETSE file removal, 331 files (D397, fc94f893).
+  - FR-65, turnover beside a changing volume, with the small fixes stacked (D398, ae349721).
+  - Next:
+    - the per-event counts in `integer_unit_population@1` (D397), whose D148 round is running;
+    - then the co-writers' rehearsal, the final format sample, the judge's tag and the registered comparison;
+    - FR-45's rulings before its build, FR-64's design note, and the docs refresh.
+- **26 November (D390): the legacy cleanup is landed** (805c48a4; records 67c0de27). One full gate, every difference attributed;
+  tier 3 first failed on ID-move defects, fixed. Next: FR-43 part 3's co-writers (engine build, then the registered
+  comparison as tagged), FR-65 alongside, the heavy tests slimmed, tier 3 weekly. The viewer is on hold today.
+- **25 November, late (D389):** the ensemble's re-expression, Part 1, is judged and **passes** (`jupiter`, `cell`, `base`, `integrated`;
+  judge and independent checker agree). Part 2 is run and sealed by the user's decision (all 127 runs and 36 retry runs completed;
+  not judged). The test review's removals come before the one full gate. Next: the deletion on the user's yes, the ID move, the gate.
+- **On now: the legacy cleanup** (D383, the user's decision). One branch, `legacy-cleanup`: the live side without legacy, the
+  deletion, four features (their design notes are being written), the calcium ensemble re-expressed on the CPU, and the ID
+  move last. Nothing lands and no gate runs until it is coded; then one registered qualification, one full gate with tier 3
+  and FR's set. The removal list comes to the user first. **Everything else below holds,** except GJ-N1's field run and
+  FR-43 part 3's spec and references. The baseline is the tag `pre-cleanup-2026-11-25` (49529e71), whose legacy worlds match
+  the captures bit for bit (D384).
+- **Scheduled, from the morning of 25 November:**
+  - **The law-ID rename** (D345, D346, D371). Everything live becomes `cells.<family>.<name>@major`; one scripted
+    move with a committed mapping table, no aliases. The design note is on `rename-design` (2dd54f72) and the tool is
+    landed with an empty table and the hand refactors (49529e71, `id-rename-landing-1-2026-11-25`, D384). The move is the last
+    step of the legacy cleanup (D383). The words are decided (D371, and the 12 of D383). The branches in flight are
+    re-merged after the move.
+  - **Legacy** (D346, D348, D369, D374). Everything actually used leaves legacy in canonical forms; relocation alone
+    is ruled out as an end state. The calcium ensemble is kept and re-expressed (five engine features, about 16 to
+    28 agent-days as a rough guess, candidate requests only). The physiology stack (17 drivers on five legacy BETSE
+    IDs, 18 REF-era drivers) is retired in the approved deletion batch, which needs a dry run, a tag and a removal
+    list the user approves. The plan is on `legacy-port-plan` (4781e141), with the dry run's evidence (D378, D379). The route is
+    decided (D383): one branch, one deletion, a CPU re-expression counts, one test at the end.
+    BETSE parity stays on the live `resolved_pump_tissue@1` to `@3` ladder.
+  - **Gate speed** (D358, decided by the user) is landed (2c82a048, D382). A refresh of the scope map follows each engine
+    landing, by a nightly on demand, and the nightly full run stays the backstop. Open for the user: the 28 readers of
+    `SNAPSHOT.json`, and AGENTS.md's wording of D229's rule 3.
+- **Queued builds, in the order the decisions give:**
+  - **FR-54 and FR-57** (high; D341, D362, D364): one `liquid_routing@1` operator that takes over the wash. Note
+    `docs/LIQUID_ROUTING_DESIGN.md` (968bd182, branch `fr54-57-design`); 8.25 to 10.5 agent-days, after the
+    rename. The protocol and spec are tagged (`liquid-routing-criteria-2026-11-25`), and amendment 5
+    (with amendment 6, dd21509b) settles an independent audit's findings (D383). The references are tagged
+    (`liquid-routing-references-2026-11-25`, D384), and the line holds. FR-45's W2 and W7 (D416) and FR-49's World B and C1
+    (D426) have run, and liquid routing's takeover (arm 7) passed (D435), so the wash's retirement landing is unblocked.
+    **X2 (D412, D417, D424):** arms 1 to 6 judge heats on ARS(2,2,2), and the tagged spec selects no X2 (D412's listing
+    missed it).
+    - The plan recommends a reasoned waiver, since T4 already bounds the default heat's step error.
+    - That, and the price of 15.5 to 21.5 agent-days, are the user's (D424).
+    - So before its run, an amendment selects X2 on its honest runs, or a reasoned waiver is recorded.
+    - Its plant comparison (CRITERIA:165) reads inputs, solver, heat and operators, not `execution`. So X2 on honest runs
+      only would not make a plant depart.
+    - FR-49's World B, C1 and C2 judge no energy readout, so X2 stays optional there.
+  - **FR-65** (high, part of FR-43; D365, D375, D398): turnover beside a changing volume, with a lumen. The first build is
+    landed (ae349721), and so is the coupling step (00cfbda1, D407). The water worlds' run view (§9.2) goes to water's
+    owner.
+  - **FR-64** (normal; D356, D361, D418): **landed** (ff5c5fdc). A declared voltage shift on a channel population.
+  - **FR-63** (normal; D353, D420, D423): a pH shift on it. Its calibration report is landed (03d96f54). The Kv1.5
+    midpoint gap closed as an indication, with nothing built (D423).
+  - **FR-53** (normal; D371, D370): a rounding allowance for global ledgers. Note `docs/LEDGER_ROUNDING_DESIGN.md`
+    (774fdcd5); D370 corrects its premise for the pump-tissue family. Its questions wait for D371's three evidence
+    reads. FR-47's ledger limit is kept (the user, D390); its docs fix is owed.
+  - **FR-55** (normal; D344, D351): no build (the user, D390, D394); its note is still to land. **FR-58 to FR-62**
+    (normal; D365) and **FR-66** (medium; D372) have design notes on branches, with questions for the user (D379); so
+    does **FR-56** (172fce4c, D380). A digest of all their questions is with the user (28 November).
+  - **FR-39** (high, D286): OL6 is finished (D368, D393), so its Phase B is unblocked; its laws sheet and plan are being
+    drafted for discussion (28 November). **FR-40** (high): a metadata-only source search runs. **FR-41** (high) is
+    parked until a study with paired, tabulated data appears (D292's check; the feature index).
+  - **The architecture items (D299):** item 2's two cases have landed (D306, D398, D407); item 3's measurement plan is
+    being drafted (28 November); item 4, the site and sink pair, waits for liquid routing.
+- **Registrations and judged runs still to come:**
+  - **FR-51's two-potassium registration has stopped by its own §3** (D391, the user's choice, 26 November): the
+    10 mM trace in Panama's Fig. 3E cannot be identified, so neither held-out curve was read or scored. The
+    external-potassium arm stays development-only, and FR-64's build is now free.
+  - **FR-38's second comparison has passed and is landed** (D381, D382; 4039dcba), beside D313's failed verdict. The three
+    uncovered readout controls go to a later registration, FR-38 v3 (D354).
+  - **FR-43 part 3's co-writers** (D328, D383, D394, D395, D402, D403): the engine build is landed (4be34f74), and the
+    registered comparison **passes**: 3 arms, 6 families, 20 of 20 plants, 5,230 entries; the independent checker agrees.
+  - **FR-45** (D327, D377, D394, D416): **its judged run passes,** run from 3e4635cb.
+    - All 15 criteria pass on 904 entries, and the 120 baseline entries pass too.
+    - All nine plants are caught.
+  - **FR-49's World B and combination checks C1 and C2 pass** (D426, f2cca425), and C4's four-way form passed and landed
+    (D431, 03f217e2).
+  - **GJ-N1** (D330, D337, D338, D388): judged on 25 November 2026, passed on the line and on the 2D field. The references land with the next landing; the 3D field is not run.
+  - **FR-30** (D343, D344, D350, D366): parked as development-only, narrowly reopened for two phases at a declared
+    voltage. Ek-Vitorín 2016 is undetermined by structure (D341, D342), so nothing is fitted (D379); D366's
+    power check and multistart bind any later registered fit. The Revilla diagnostic is landed (260a9138).
+  - **Follow-ups:** FR-43 part 3's open items and the factor-width term (D328); FR-43's gaps 3 and 4 (D347: no
+    registered criterion for part 1; turnover in a swelling cell is FR-65). The docstring batch, D349's restart row and the
+    per-solver support view are landed (260a9138). The composite on a GPU through the plain `runner.run` is admitted with
+    host checks; whether to require XLA's deterministic flag, refuse it, or state the caveat is the user's (D380).
+  - **Lean's rebuilt tip is merged** at 18198688 (D378); `lean-ready.sh` runs before every Lean merge.
+- **Open, unscheduled:** FR-1, FR-2, FR-3, FR-6, FR-11, FR-13, FR-14, FR-15, FR-16, FR-8's rung 2, F1 (after an
+  MG0c rerun), crossrev renewal, and the Phase 0 runner's review. FR-17's stage 1 has landed (below); its GPU
+  placement is closed (D336).
+- **Deferred:** FR-26's L, FR-36. **Parked:** FR-29 (D268), FR-30 (above).
+
+## Landed since 22 November (to 25 November 2026)
+
+Each line gives the merge or tag commit, the tag, the decision and where the evidence is. Tags are named
+`<name>-<date>`; tags marked "reg" are registrations, tagged before the engine side reads them.
+
+- **22 November (unchanged from the earlier list):** FR-25's final verdict (D282: inconclusive, 30 of 32 pass,
+  none failed); F2, an opt-in exact face heat; FR-33's first test; the OL5 precision fix and GARD @2's range
+  fixes; FR-38's sheet, errata, references, reader and engine core; the near-event snap, stages 1 and 2 (D283);
+  FR-42's first stage and @3's transport side (D289); FR-31's rupture Phase A (D287, blind test D298); MT-1b's
+  world declaration with errata 1 to 3, its reference R2 and the runner fix. Run entries are below.
+- **FR-43** (very high; D315, D328, D365, D372, D376).
+  - Part 1, the 1,024-species capacity: bbc99163, `fr43-part1-merged-2026-11-23`. Part 3, the integer-unit
+    population: 7fb0ad87, `fr43-part3-merged-2026-11-23` (D319, passed). Part 2A: c9687d68,
+    `fr43-part2a-merged-2026-11-23`. Part 2B: 2ca07dcb, `fr43-part2b-merged-2026-11-24` (D324, passed). Part 3
+    stays open until D152 reactions and the gene unit can co-write a moved row (D328).
+  - Part 1's gaps: 14f19f9f, `fr43-part1-gaps-landed-2026-11-25` (the name is a day ahead; landed 23:34 UTC on
+    24 November; D376). The 16-row control and the 256-row case are rows with plants; the CPU performance report is
+    [PERFORMANCE.md](validation/fr43_part1/PERFORMANCE.md) with `performance.json` (D372). The 256-row case is
+    in `tests/tier3_record.json` (04ddd25b).
+- **FR-17, stage 1:** the sparse field solver `sparse_capacitive_reduction_gauged_damped_newton@1`, 8760d5b3,
+  `fr17-stage1-merged-2026-11-24` (D317). D336's refusal of the composite on a GPU in the vector path: 72893c2a,
+  `fr17-d336-landed-2026-11-24`, with D330's evidence driver and its closed record (D336, D338).
+- **FR-38's second comparison, registered** (D334, D339, D354, D367): criteria 707014e4
+  (`fr38-v2-criteria-2026-11-24`), spec amendments efb311fd, references 8bd81c7e (six files, 19,957,976 bytes,
+  within the 20 MB limit), amendment 3 5859006b, amendment 4 b4af13df, sheet erratum I a55a2e12
+  (`gr1-sheet-fr38-erratum-i-2026-11-24`; no decision number located), amendments 5 and 6 (`fr38-v2-amendment-6-2026-11-25`),
+  registered at b0974a06 (`fr38-v2-registered-2026-11-25`), run and passed (D381), landed at 4039dcba
+  (`fr38-v2-landed-2026-11-25`, D382).
+- **D358, gate speed:** 2c82a048 (`d358-landed-2026-11-25`); the map is @3 from the nightly on demand at 2c82a048 (D382).
+- **The pre-rename stack:** 260a9138 (`pre-rename-stack-landed-2026-11-25`, D381).
+- **Fail-closed and rounding fixes, 23 November (validation only):** FR-38's retention-resolution and survival-rounding fixes
+  (fd2bb88c, 4944314d), the cohort and release-check fail-closed fixes (275b508f, 1de0055b); decision numbers not
+  traced.
+- **FR-44:** a6f7a0f4, `fr44-landed-2026-11-24` (D327): the wash reports a typed exchange and labels are diluted
+  exactly. **FR-49's judge erratum 1:** 26b70c6b, `fr49-compartment-compositions-v1-judge-erratum-1-2026-11-24`
+  (`LABELS_ONLY` gains FR-44's field). **FR-49 parts H and L:** 7d021548, `fr49-expression-labels-merged-2026-11-24`
+  (D331); registration d0f9af67, amendment 1 a21381c9, references 35c91d25, judge 0cfdffaa.
+- **FR-45:** registration 6e92d0ec (`fr45-site-competition-v1-registered-2026-11-24`), references 8743aa02,
+  amendments 1 ae25c28d, 2 ff99fead and 3 98cd33db (D375), references v2 b62ce23c (D376). No engine code for it is on
+  main yet (D377); the judge comes after the rename.
+- **FR-46 and FR-48:** d702f13a, `fr48-fr46-merged-2026-11-24` (D323).
+- **FR-47:** references 426f5ab5, registration 231aae39, build ec7e8c7d (`fr47-merged-2026-11-24`), schedule
+  supplement ff9a410e and its erratum 1 fb2b4e3f (D339, D350), the wall-marker fix 9d8c42be
+  (`fr47-inert-wall-landed-2026-11-24`, D354). Independent check and supplement passed (D373); development-only
+  status lifted.
+- **FR-50, phase 1:** 1939563e, `fr50-phase1-landed-2026-11-24` (D363, D372); registration 3a6b56eb, amendment 1
+  64e3b923, references 5a59b3c5, judge 3cec272b and erratum 1 a6e48ce9.
+- **FR-51:** 955765ef, `fr51-landed-2026-11-24` (D327); registration 5f1f14b5, references 1360c925, judge 5b9b4c90.
+  Follow-up, the slot refusal: f66fa681, `fr51-slot-refusal-landed-2026-11-24` (D360).
+- **The charge-anchor fix:** 82c26ddd, `charge-anchor-landed-2026-11-24` (D333, D359): the anchor check holds to the
+  rounding budget above its 1e-20 C floor. Lean's proof for it merged as 29d69f1d.
+- **Lean merges** (unedited, `lean/` only; none touched here): 23 November 872dc2d2 and others in `git log --merges`;
+  24 November d3655b0c (tip 8634e566), 29d69f1d, afc28d1d (FR-47 interval heat), 1b3bde45 (tip d5a2c138). One
+  merge, 1b3bde45, went in without the privacy scan; the push stands, the waiting tips are held and reworded first,
+  and a pre-merge check now runs (D376).
+- **GJ-N1:** amendment 1 bbefb664 (`gj-n1-amendment-1-2026-11-23`), amendment 2 750076a7
+  (`gj-n1-amendment-2-2026-11-24`, the field on CPUs). The field path d6d42b46 and the 1D line's engine table are
+  hashed (D330, [SHA256SUMS](/mnt/workspaces/Cells/gap-junction-20261123/judged/line-01/SHA256SUMS)). The field is
+  running or queued (see above).
+- **OL6 Protocol G:** registered 16671ae4 (`ol6-protocol-g-registered-2026-11-23`); passed (D322). **Protocol D
+  version 2:** registered eced4ef8 (`ol6-protocol-d-v2-registered-2026-11-24`, pinned at eced4ef8, D357); passed
+  (D368). **XC0 version 2:** rule erratum 2, b477f433 (`xc0-erratum-2-2026-11-24`); passed (D359).
+- **Speed-up, step 1:** the shared compile cache's scripts, 31fde682 (`speedup-cache-step1-merged-2026-11-23`,
+  D321): tier seconds and gates stay cold by default; development runs may opt in.
+
+## Judged comparisons since 22 November
+
+Passes are as recorded; the failures stay on record beside any later pass.
+
+- **Passed:**
+  - FR-38's second comparison (D381): AF, AN, B, C and D, all twelve plants caught, an independent checker agreeing.
+    [Verdict](/mnt/workspaces/Cells/fr38-v2-campaign-20261125/judge/verdict.json),
+    [checker](/mnt/workspaces/Cells/fr38-v2-checker-20261125/out/verdict_checker.json). Its first comparison's fail stands below.
+  - OL6 Protocol G, both scopes (D322): 1,280 of 1,280 seeds at tier 1, 540 statistics at tier 2, plants caught.
+    [Verdict](/mnt/workspaces/Cells/ol6-checker-20261123/verdict_protocol_g_both_scopes.json).
+  - FR-43 part 3 (D319,
+    [verdict](/mnt/workspaces/Cells/fr43-part3-20261123/evidence-52935908/compare/verdict.json)) and part 2's C2.3,
+    C2.6/C2.7 and C2.8 (D324, [records](/mnt/workspaces/Cells/fr43-20261123/part2/registered-20261123/)).
+  - The gap-junction replication's GJ-L1: 57 of 57 real entries, both plants caught (D325,
+    [records](/mnt/workspaces/Cells/gap-junction-20261123/judged/)).
+  - FR-49 World L (D331, [records](/mnt/workspaces/Cells/fr49-expression-labels-20261123/judged-0cfdffaa/)).
+  - FR-50 phase 1, every criterion and all five plants (D363,
+    [records](/mnt/workspaces/Cells/fr50-build-20261124/judged-4872266d/)).
+  - FR-51, every criterion, none inconclusive, and all eleven reference-judged plants caught (D377,
+    [records](/mnt/workspaces/Cells/fr51-build-20261124/judged-d3b3cf0b/)).
+  - XC0 version 2: all claims C0 to C8 pass, disclosed as not blind on the diagnosed rows (D359,
+    [record](/mnt/workspaces/Cells/xenopus-lane-20261119/xc0-erratum2-run/)).
+  - OL6 Protocol D version 2, all seven worlds on the first seed set (D368,
+    [verdict](/mnt/workspaces/Cells/ol6-protocol-d-v2-checker-20261124/verdict/verdict.json)).
+  - FR-47: the frozen scorer and, separately, the schedule supplement (D373,
+    [verdict](/mnt/workspaces/Cells/fr47-checker-20261124/judgement/verdict.json)).
+  - FR-43 part 3's co-writers (D403, [records](/mnt/workspaces/Cells/fr43-part3-cowriters-20261125/)), FR-50 phase 2
+    (D405), FR-45 v1 (D416), FR-49's World B, C1 and C2 (D426) and C4 (D431): each passes every criterion with
+    every plant caught.
+  - **Liquid routing, `liquid-routing-v1`: FR-54 and FR-57 both pass** (D435), every plant caught, the independent
+    checker confirming ([phase 1](/mnt/workspaces/Cells/liquid-routing-judge-20261128/phase1-20261129/record/),
+    [phase 2](/mnt/workspaces/Cells/liquid-routing-judge-20261128/phase2-20261129/record/),
+    [checker](/mnt/workspaces/Cells/lr-checker-20261129/)).
+  - **FR-39 Phase B, A1** (D434): landing 1's opening statistics on 1,536 vesicles, every count in its band and every
+    plant caught ([record](/mnt/workspaces/Cells/fr39-acceptance-a1-20261129/)); an independent acceptance, not a
+    registered comparison.
+- **Failed or inconclusive, kept on record:**
+  - **`rotary-load-v1`, FR-61 and FR-62** (D439, D441): arm 3 fails on 13 C3.1 entries of the `reverse` series at
+    h = 1/256. Arms 4, 5 and 6 pass, and all 21 plants are caught, with the independent checker confirming
+    ([judge](/mnt/workspaces/Cells/rotary-load-registered-runs-20261129/judge/),
+    [checker](/mnt/workspaces/Cells/rotary-load-checker-20261129/)). A diagnosis follows; the fail stands.
+  - FR-38's first comparison (D313): R1 failed, R2 inconclusive. The failures are definitional, with no engine or
+    reference defect found (D316). A later pass would sit beside it, never in place of it.
+  - OL6 Protocol D's first registration (D318): failed on D6's criterion M alone (10.47 against 6), an arithmetic
+    artifact. Version 2 passed on fresh seeds (D368).
+  - FR-30's Revilla 1999 benchmark (D320): 4 of 6 comparisons, both misses at -80 mV; the law stays development-only.
+    The later diagnostic is non-blind and decides nothing (D366).
+  - XC0's first run (D329): C0 to C5 pass, C7 and C8 fail, C6 not testable. Diagnosed as rule-side definitions and
+    an engine parse tolerance (D332); version 2 passed (D359). The fail stands.
+  - FR-17's GPU qualification (D330, D335, D336): closed as failed. G1 and G6 pass under the deterministic flag, G2
+    fails as declared (window 1 at 0.514 against the amended bound of 0.291), and the speed gain is about 1.5x,
+    not about 3x. GPU device mode is not qualified; the field's longest points run on CPUs.
 
 ## Current position
 
@@ -132,7 +398,8 @@ starts, and production design is deferred until parity is established.
 ## Runs
 
 Per-run summaries for this plan are added here, newest first, each linking its
-machine-readable inputs, results, checks and failures.
+machine-readable inputs, results, checks and failures. Landings and judgements of 23 and 24
+November are listed in the two sections near the top, one line each.
 
 - **FR-31's rupture Phase A landed (22 November 2026).** Merge a9a67d06, tag
   `pores-phase-a-landed-2026-11-22`. `cells.pore_nucleation@1` under `cells.assembly_hazard@1`, and a
@@ -153,7 +420,8 @@ machine-readable inputs, results, checks and failures.
   with explicit cycles, so the implicit block is dropped (D302;
   [evidence](/mnt/workspaces/Cells/mito-step0-20261122/)). The host path's closure re-solve is removed,
   bit-identical (b6da1b60, tag `binding-ledger-reuse-landed-2026-11-22`; 182.5 to 143.6 ms per host
-  step). The half-step energy check is now the cost driver: about 300 CPU-h per 300 s world.
+  step). The half-step energy check is now the cost driver: a 300 s world at 16 µs takes about 100–110
+  core-hours with it, against 38–42 without (D305, which withdrew D302's 300).
 
 - **The near-event snap landed (22 November 2026).** Stage 1 (the clock, D283) and stage 2 (5337db54,
   tag `d283-snap-stage2-landed-2026-11-22`): every operator's grid check asks the clock's one predicate,

@@ -3,10 +3,10 @@
 Absent (the default), a definition, its serialization and its run are those of
 the fine engine, unchanged. Present, cells.execution.runner.run executes the
 definition with cells.execution.projective: bursts of fine checked steps of the
-declared solver, and projective_forward_euler@1 jumps (numerics/projective.py)
+declared solver, and cells.execution.projective_forward_euler@1 jumps (numerics/projective.py)
 inside the declared windows only. Every field is required:
 
-  method        "projective_forward_euler@1"
+  method        "cells.execution.projective_forward_euler@1"
   windows       [{"start_time", "end_time"}, ...]: increasing, disjoint model-time
                 intervals inside the horizon. A jump and the fine burst that
                 verifies it lie inside one window; fine stepping elsewhere.
@@ -37,9 +37,9 @@ from cells.numerics.projective import METHOD_ID
 
 # Model identities with projective readouts (models/surface_pump_projective.py).
 SUPPORTED_MODELS = (
-    "resolved_pump_tissue@1",
-    "resolved_pump_tissue@2",
-    "resolved_pump_tissue@3",
+    "cells.model.resolved_pump_tissue@1",
+    "cells.model.resolved_pump_tissue@2",
+    "cells.model.resolved_pump_tissue@3",
 )
 RULES = ("fixed", "error_controlled")
 TOLERANCE_FIELDS = ("concentration_mM", "membrane_voltage_V", "gate")
@@ -153,6 +153,22 @@ def parse(data, spec):
         raise ConfigError("execution.projective requires method " + METHOD_ID)
     if model_id(spec) not in SUPPORTED_MODELS:
         raise ConfigError("execution.projective supports " + ", ".join(SUPPORTED_MODELS))
+    from cells.definitions.surface_pump_v3_spec import EXACT_FREE_ENERGY_HEAT, exact_patch_picks
+
+    picks = exact_patch_picks(getattr(spec.model, "heat_bookings", ()))
+    if picks:  # FR-59's landing 1 (D327): a jump would extrapolate the booked heat and its excess.
+        raise ConfigError(
+            f"execution.projective refuses {EXACT_FREE_ENERGY_HEAT} on @3's {', '.join(picks)} in "
+            "version 1: a jump would extrapolate the booked heat and its recorded excess, which "
+            "then are no exact share's (FR-59; fails closed)"
+        )
+    rotors = [r.id for _, d in getattr(spec.model, "kinds", ()) for r in getattr(d, "rotors", ())]
+    if rotors:  # FR-61, FR-62 (D327): a jump would extrapolate each rotor's angle and works.
+        raise ConfigError(
+            f"execution.projective refuses the cycle kind's rotors ({', '.join(rotors)}) in version "
+            "1: a jump would extrapolate each rotor's angle, works and the running scales its two "
+            "ledgers' bounds read, which are no step rule's (FR-61, FR-62; fails closed)"
+        )
     end = spec.experiment.end_time
     if type(data["windows"]) is not list:
         raise ConfigError("projective windows must be a list")

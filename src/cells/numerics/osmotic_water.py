@@ -3,6 +3,17 @@
 Amounts are fmol, volumes pL, pressure Pa and energy pJ. Interfaces and their
 areas stay fixed. The water potential is P - Pi; it is a derivative of the
 declared mixing plus elastic free energy, not an imposed concentration reset.
+
+**The flux law's one home** (FR-39 Phase B; the user's choice of 28 November 2026,
+docs/VESICLE_PORES_PHASE_B_LAWS.md §4.1): water's flow across a membrane is
+conductance × availability × drive, and its dissipation scale × flow × drive
+(hydraulic_flow, hydraulic_heat). This operator's kernel (evaluate, edge_exchange)
+and the assembly family's permeating lumen
+(cells.assembly_mechanics.permeating_lumen@1) both call them; each family keeps
+its own pressure law and its own units. The functions keep the operator's
+operations in its order, (conductance × availability) × drive and
+(scale × flow) × drive, and JAX inlines a Python function when it traces, so the
+operator's traced programs are unchanged.
 """
 
 from typing import NamedTuple
@@ -12,7 +23,7 @@ import numpy as np
 from cells.laws.electrochemistry import R
 from cells.numerics.extracellular_field import ordered_scatter
 
-LAW_ID = "ideal_osmosis_linear_compliance_water@1"
+LAW_ID = "cells.operator.ideal_osmosis_linear_compliance_water@1"
 
 
 class Parameters(NamedTuple):
@@ -108,6 +119,23 @@ def domain_valid(volume_pL, amount_fmol, p, *, xp=np):
     )
 
 
+def hydraulic_flow(conductance, availability, drive):
+    """Water's flow across a membrane: conductance × availability × drive, in that order.
+
+    The drive is the water potential's difference, sender less receiver (Pa), and a
+    positive flow runs from the sender to the receiver. The units are the caller's:
+    this operator's conductance is 1e15 A Lp in pL/(Pa s), the permeating lumen's
+    A_proj Lp in m³/(Pa s). One home for both families (module docstring)."""
+    return conductance * availability * drive
+
+
+def hydraulic_heat(scale, flow, drive):
+    """The flow's dissipation, scale × flow × drive, in that order: non-negative, since
+    the flow has the drive's sign. The scale is the caller's unit: 1e-3 for pJ/s from
+    pL/s and Pa here, 1/k_BT for k_BT/s from m³/s and Pa in the permeating lumen."""
+    return scale * flow * drive
+
+
 def _scatter(values, indices, size, *, xp):
     return ordered_scatter(values, xp.zeros(size, dtype=values.dtype), (indices,), xp=xp)
 
@@ -138,7 +166,9 @@ def evaluate(volume_pL, amount_fmol, availability, p, *, xp=np):
     )
     potential = hydrostatic - osmotic
     drive = potential[p.sender] - potential[p.receiver]
-    flow = xp.where(p.edge_active, p.conductance_pL_per_Pa_s * availability * drive, 0.0)
+    flow = xp.where(
+        p.edge_active, hydraulic_flow(p.conductance_pL_per_Pa_s, availability, drive), 0.0
+    )
     rate = _scatter(flow, p.receiver, volume.size, xp=xp) - _scatter(
         flow, p.sender, volume.size, xp=xp
     )
@@ -161,7 +191,7 @@ def evaluate(volume_pL, amount_fmol, availability, p, *, xp=np):
         ),
         0.0,
     )
-    heat = 1e-3 * flow * drive
+    heat = hydraulic_heat(1e-3, flow, drive)
     mixing_rate = -1e-3 * xp.sum(osmotic * rate)
     elastic_rate = 1e-3 * xp.sum(hydrostatic * rate)
     dissipated = xp.sum(heat)
@@ -211,8 +241,10 @@ def edge_exchange(volume_pL, amount_fmol, availability, p, *, xp=np):
     )
     potential = hydrostatic - osmotic
     drive = potential[p.sender] - potential[p.receiver]
-    flow = xp.where(p.edge_active, p.conductance_pL_per_Pa_s * availability * drive, 0.0)
-    return EdgeValues(osmotic, hydrostatic, potential, flow, 1e-3 * flow * drive)
+    flow = xp.where(
+        p.edge_active, hydraulic_flow(p.conductance_pL_per_Pa_s, availability, drive), 0.0
+    )
+    return EdgeValues(osmotic, hydrostatic, potential, flow, hydraulic_heat(1e-3, flow, drive))
 
 
 def relaxation_rate_bound(maximum_osmolyte_amount_fmol, p, *, xp=np):

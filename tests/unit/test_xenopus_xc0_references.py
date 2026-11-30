@@ -89,3 +89,51 @@ def test_a_small_subset_is_regenerated_from_the_formulas(stored):
         assert fmt(symporter.V_stall(s)) == fams["C6.v1_V_stall"]["values"]["n2|Nain21|Naout9.9|BP0.1|rB1|T291.15"]
         s2 = symporter.s_params(NaP="19.9", BP="10", BN="0.1", NaN="21", V="-0.0899")
         assert fmt(symporter.v2_ka(s2)[2]) == fams["C6.v2_J_over_k"]["values"]["NaP19.9|BP10|BN0.1|V-0.0899"]
+
+
+def _world_cases():
+    """Every XC0 world shape: the 36 states, the features on the primary state, P1LB, P2."""
+    from validation.xenopus_bioelectric import worlds as live
+
+    c1 = {"cell_1": 1.0}
+    cases = {}
+    for s in live.states():
+        kw = dict(cells=(("cell_1", s[0]),), exterior_name=s[1], temperature_K=s[2])
+        cases[f"plain|{live.state_key(*s)}"] = kw
+    cases["glycine"] = dict(glycine={"cell_1": (1e-9, 1.0)})
+    cases["kir"] = dict(kir={"cell_1": (1e-3, 1.0)})
+    cases["pump"] = dict(pump=c1)
+    cases["symport_v1"] = dict(symport={"cell_1": 0.01}, pump=c1)
+    cases["diagram_v2"] = dict(diagram={"cell_1": 0.01})
+    cases["p1lb"] = dict(exterior_name="local", face=True, energy_check_cap=0.002)
+    cases["p2"] = dict(cells=(("cell_1", "primary"), ("cell_2", "primary")), junction=1.0)
+    return cases
+
+
+def test_the_live_worlds_parse_and_equal_the_frozen_builder_requalified():
+    """Parse only, nothing compiled or stepped (D224: about 20 s on one core when idle, 43 parses; reason: the
+    lane's builder was refused at its first line after the ID rename and no test caught it): every
+    XC0 world of the live builder parses on today's main and equals the frozen xc0_worlds.py's
+    definition of the same world, mapped through the rename's token rule, key for key and value
+    for value."""
+    import copy
+    import importlib.util
+
+    from cells.definitions.specs import parse_spec
+    from validation.xenopus_bioelectric import worlds as live
+    from validation.xenopus_bioelectric import xc0_worlds as frozen
+
+    location = ROOT / "scripts" / "id_moves.py"
+    mod = importlib.util.spec_from_file_location("id_moves", location)
+    tool = importlib.util.module_from_spec(mod)
+    mod.loader.exec_module(tool)
+    renames = tool.load_map(ROOT / tool.MAP, {})
+    cases = _world_cases()
+    assert len(cases) == 36 + 7
+    for name, kw in cases.items():
+        raw = live.world(**copy.deepcopy(kw))
+        old = frozen.world(**copy.deepcopy(kw))
+        text = renames.text("validation/xenopus_bioelectric/worlds.py", json.dumps(old))
+        mapped = json.loads(text)
+        assert raw == mapped, name
+        parse_spec(copy.deepcopy(raw))

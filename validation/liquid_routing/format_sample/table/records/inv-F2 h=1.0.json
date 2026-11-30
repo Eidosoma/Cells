@@ -1,0 +1,804 @@
+{
+ "arm": -188,
+ "entry": {
+  "checks": {
+   "device_checks": [
+    "domain",
+    "local",
+    "outside",
+    "total",
+    "charge",
+    "electrode",
+    "global_charge",
+    "energy",
+    "reservoir_work",
+    "electrode_work",
+    "metabolic_work",
+    "routing_material",
+    "routing_volume",
+    "routing_ions",
+    "dissipation"
+   ],
+   "diagnostics": {
+    "max_balance_error_fmol": 506.86451073491617,
+    "max_capacitor_charge_error_C": 363.94453071787075,
+    "max_electrode_charge_error_C": 89.65509219930505,
+    "max_electrode_work_error_pJ": 967.4252013096136,
+    "max_energy_balance_error_pJ": -664.7397825028308,
+    "max_energy_balance_relative": -309.2416722245223,
+    "max_extracellular_balance_error_fmol": -659.6515078207652,
+    "max_global_balance_error_fmol": -376.1996596050167,
+    "max_global_charge_bound_ratio": -811.4697226797157,
+    "max_global_charge_error_C": 94.39776346625445,
+    "max_metabolic_work_error_pJ": -434.1713709806005,
+    "max_reservoir_work_error_pJ": -886.4265771766197,
+    "max_routing_ions_error_fmol": 701.0957834286526,
+    "max_routing_material_error_fmol": 511.1257786809333,
+    "max_routing_volume_error_pL": 529.7449315416407
+   },
+   "failed": {
+    "check": "driver time limit",
+    "message": "the driver's time limit stops the run before step 3",
+    "names": []
+   },
+   "ledgers_at_end": {
+    "charge": [
+     814.9636946779028,
+     -732.0968224126461,
+     -85.49336537290606,
+     -99.26646315916014
+    ],
+    "electrode": [
+     985.4319290679066,
+     686.9344571209774,
+     186.33066818145676
+    ],
+    "electrode_work": [
+     40.35134406161819,
+     -723.864475953246,
+     -793.2235397446007
+    ],
+    "energy": 104.82239634386269,
+    "global_charge": -63.41509112491519,
+    "local": [
+     [
+      -105.76887386941087
+     ],
+     [
+      -535.8278308119127
+     ],
+     [
+      -590.1981235864448
+     ],
+     [
+      67.38890524300382
+     ],
+     [
+      -688.4847659031227
+     ]
+    ],
+    "metabolic_work": [
+     259.5324415326188,
+     -303.356075556268,
+     836.1079295641341,
+     -570.1271711818515,
+     -71.16460598999595,
+     646.9096728691486
+    ],
+    "outside": [
+     [
+      929.8347986196011,
+      -496.75104117420483,
+      -923.6079074747178
+     ],
+     [
+      -464.33889971979613,
+      -4.084768655435596,
+      574.7595434383152
+     ],
+     [
+      29.94044558948076,
+      -17.762328396989233,
+      584.1711963978271
+     ],
+     [
+      551.928954284421,
+      517.3364276371481,
+      844.2433229073617
+     ],
+     [
+      560.5574483200842,
+      -961.1494956094922,
+      -429.7848886795806
+     ]
+    ],
+    "reservoir_work": [
+     121.37375797153732,
+     -703.8443533764519,
+     550.2034111709495
+    ],
+    "routing_ions": [
+     [
+      808.4815198863182,
+      -298.9940546811371,
+      -624.2854353447927
+     ],
+     [
+      -42.53580325638097,
+      -844.2794271939126,
+      935.6081321649942
+     ],
+     [
+      -588.4189914050328,
+      -670.4432034508741,
+      -451.0932362165954
+     ],
+     [
+      293.7333780063468,
+      -883.3941069959699,
+      -829.8318590333477
+     ],
+     [
+      -975.26320334105,
+      -636.5839525324345,
+      24.319064522258373
+     ]
+    ],
+    "routing_material": [
+     -533.6280813221708,
+     -633.9468027567705,
+     698.3118592402423,
+     -522.047264228783,
+     -493.0430540912871
+    ],
+    "routing_volume": 164.6417924569348,
+    "total": [
+     -391.9980320001142,
+     658.9152166913082,
+     -563.1782318347775,
+     -149.82145482003455,
+     687.7651951808682
+    ]
+   }
+  },
+  "definition": {
+   "execution": {
+    "backend": "cpu",
+    "capacity": -648,
+    "channel_capacity": 792,
+    "dt": 502.85350009037757,
+    "edge_capacity": 236,
+    "extracellular_capacity": 834,
+    "face_capacity": -282,
+    "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    "jit": true,
+    "material_balance_atol_fmol": {
+     "Cl": -841.7200923002349,
+     "K": -37.98345154496883,
+     "Na": 859.3249886026017,
+     "T": 974.0502607049036,
+     "U": 761.110871575863
+    },
+    "max_steps": -161,
+    "max_trace_bytes": 646,
+    "membrane_capacity": -392,
+    "precision": "float64",
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "experiment": {
+    "calcium_pump_controls": [],
+    "channel_controls": [],
+    "end_time": 143.69464043059043,
+    "junction_controls": [],
+    "liquid_routing_events": [],
+    "liquid_routing_flows": [
+     {
+      "from": "I",
+      "schedule": [
+       {
+        "rate_pL_per_s": 514.7986977087592,
+        "time": 255.07365823654072
+       }
+      ],
+      "to": "A"
+     },
+     {
+      "from": "A",
+      "schedule": [
+       {
+        "rate_pL_per_s": -712.2700736443555,
+        "time": -35.87970451135811
+       }
+      ],
+      "to": "B"
+     },
+     {
+      "from": "B",
+      "schedule": [
+       {
+        "rate_pL_per_s": -758.3653229612725,
+        "time": -849.4723255116867
+       }
+      ],
+      "to": "K"
+     }
+    ],
+    "liquid_routing_inlets": [
+     {
+      "inlet": "I",
+      "schedule": [
+       {
+        "concentration_mM": -165.0843189044116,
+        "time": 852.1860070343341
+       }
+      ],
+      "species": "T"
+     },
+     {
+      "inlet": "I",
+      "schedule": [
+       {
+        "concentration_mM": 607.88768335436,
+        "time": -947.7636514087008
+       }
+      ],
+      "species": "U"
+     }
+    ],
+    "membrane_controls": [
+     {
+      "membrane_id": "wall_cell_0",
+      "schedule": [
+       {
+        "availability": -29.262396221604718,
+        "time": -994.4575589849609
+       }
+      ]
+     },
+     {
+      "membrane_id": "contact_A",
+      "schedule": [
+       {
+        "availability": -327.04336610476423,
+        "time": 695.5256057262684
+       }
+      ]
+     },
+     {
+      "membrane_id": "contact_B",
+      "schedule": [
+       {
+        "availability": -796.3909531766263,
+        "time": 434.58226384747536
+       }
+      ]
+     }
+    ],
+    "observation_times": [
+     813.2570377976062,
+     -502.3645631646038,
+     593.4141603539445,
+     -64.47902127007944,
+     -60.77387105002674,
+     -891.7374676644697,
+     -844.8015234276072,
+     -925.0315093530106,
+     -718.96951464321,
+     709.9929202129695,
+     -745.9422047780529,
+     570.6957417405886,
+     -663.2845449464592,
+     -703.825091603654,
+     -341.90514683662593,
+     897.457062423043,
+     -762.4553655121535,
+     -75.99130396544683,
+     625.7133016941887,
+     -950.2322732027976,
+     -470.5497224769898,
+     -899.5487497548335,
+     516.0933706432061,
+     -670.5767685798212,
+     -32.3687831424802,
+     -944.4568271080349,
+     -300.26551469794197,
+     562.5219477610985,
+     40.00666066762233,
+     -22.062154680263006,
+     -851.9398792413118,
+     796.3334581247573,
+     284.16822065913607,
+     927.1242099737226,
+     -847.5140884753833,
+     -357.53514415065183,
+     95.29006998638033,
+     472.7188718448424,
+     824.3530032073186,
+     -497.44018605468057,
+     611.6794323878948,
+     832.337820510689,
+     72.27016127345269,
+     -869.253710722307,
+     107.71596793450385,
+     -421.1565818635455,
+     672.2168120234969,
+     928.3563056815105,
+     253.03527184085533,
+     -519.0217000813243,
+     797.1828106043799,
+     -438.45319491867997,
+     -548.2725114674245,
+     -888.4201731809837,
+     -503.3541829312908,
+     -935.2567475026118,
+     107.21934698349241
+    ],
+    "pump_controls": []
+   },
+   "model": {
+    "cells": [
+     {
+      "fixed_charge_equivalent_fmol": -795.8736488345404,
+      "id": "cell_0",
+      "initial_amount_fmol": {
+       "Cl": -551.3504485660651,
+       "K": -351.70131892578627,
+       "Na": 216.69109235485826,
+       "T": -700.3668857922212,
+       "U": -366.6711843193567
+      },
+      "initial_charge_C": -988.2685318625122,
+      "volume_pL": -394.9111038769058
+     }
+    ],
+    "channels": [],
+    "closure": {
+     "gauge_reference": null,
+     "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+    },
+    "extracellular": [
+     {
+      "boundary_potential_V": 53.58467494621436,
+      "fixed_charge_equivalent_fmol": -397.2895928187662,
+      "id": "bath",
+      "initial_amount_fmol": {
+       "Cl": 455.88053464296127,
+       "K": -247.18538076804384,
+       "Na": -369.6481104518348,
+       "T": 414.36622634038577,
+       "U": 729.4174068589923
+      },
+      "initial_charge_C": -906.4566269361248,
+      "reservoir": true,
+      "volume_pL": -803.1269390953993
+     },
+     {
+      "boundary_potential_V": -366.8291256610886,
+      "fixed_charge_equivalent_fmol": 392.84761874775563,
+      "id": "A",
+      "initial_amount_fmol": {
+       "Cl": -188.6840243891254,
+       "K": 194.96544752610203,
+       "Na": -531.213787525413,
+       "T": -834.4264874378591,
+       "U": 633.9182781746811
+      },
+      "initial_charge_C": -155.16048575844695,
+      "reservoir": false,
+      "volume_pL": 372.56208599460683
+     },
+     {
+      "boundary_potential_V": 600.5356466253681,
+      "fixed_charge_equivalent_fmol": -222.4243655731102,
+      "id": "B",
+      "initial_amount_fmol": {
+       "Cl": -386.3927333780399,
+       "K": -485.544677351235,
+       "Na": -642.3789028046319,
+       "T": -337.99159139263395,
+       "U": -389.1339875887413
+      },
+      "initial_charge_C": -561.3812945210977,
+      "reservoir": false,
+      "volume_pL": -133.90615361608798
+     }
+    ],
+    "faces": [],
+    "id": "cells.model.resolved_pump_composite@1",
+    "inner_model": "cells.model.resolved_pump_tissue@3",
+    "junctions": [],
+    "membranes": [
+     {
+      "area_m2": -804.4369888687617,
+      "calcium_pump": null,
+      "capacitance_F": -163.27355193806943,
+      "id": "wall_cell_0",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "bath",
+      "permeability_m_per_s": {
+       "Cl": 803.0119691868197,
+       "K": -593.6842972831611,
+       "Na": 222.72522052729414,
+       "T": 443.7783139286046,
+       "U": 490.7797593632629
+      },
+      "pump": null
+     },
+     {
+      "area_m2": -824.4391573160437,
+      "calcium_pump": null,
+      "capacitance_F": -273.48841080326224,
+      "id": "contact_A",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "A",
+      "permeability_m_per_s": {
+       "Cl": -95.82236918454544,
+       "K": 763.3321562292792,
+       "Na": 682.7955813010597,
+       "T": -336.9128742260658,
+       "U": 820.4241424627764
+      },
+      "pump": null
+     },
+     {
+      "area_m2": 919.5264194549873,
+      "calcium_pump": null,
+      "capacitance_F": 881.4685275142047,
+      "id": "contact_B",
+      "inside": "cell_0",
+      "law": "cells.route.constant_field@1",
+      "outside": "B",
+      "permeability_m_per_s": {
+       "Cl": -342.8392001955581,
+       "K": 723.2885231933312,
+       "Na": 990.1636935252704,
+       "T": -616.9227954400867,
+       "U": -748.7743771625946
+      },
+      "pump": null
+     }
+    ],
+    "operators": [
+     {
+      "collectors": [
+       "K"
+      ],
+      "inlets": [
+       "I"
+      ],
+      "ions": "same_as_compartment",
+      "law": "cells.operator.liquid_routing@1",
+      "links": [
+       {
+        "from": "I",
+        "to": "A"
+       },
+       {
+        "from": "A",
+        "to": "B"
+       },
+       {
+        "from": "B",
+        "to": "K"
+       }
+      ],
+      "nodes": [
+       "A",
+       "B"
+      ],
+      "sinks": []
+     }
+    ],
+    "species": [
+     {
+      "id": "Na",
+      "valence": -758
+     },
+     {
+      "id": "K",
+      "valence": 833
+     },
+     {
+      "id": "Cl",
+      "valence": 427
+     },
+     {
+      "id": "T",
+      "valence": -223
+     },
+     {
+      "id": "U",
+      "valence": -979
+     }
+    ],
+    "temperature_K": -166.2147426355633
+   },
+   "schema_version": -870
+  },
+  "digests": {},
+  "events": [],
+  "heat": "exact",
+  "heat_id": "",
+  "host_patch": null,
+  "inputs": {
+   "collectors": [
+    "K"
+   ],
+   "end_s": -47.86800203802363,
+   "events": [],
+   "faces_pL_per_s": [],
+   "inlets_mM": {
+    "I": {
+     "T": [
+      [
+       109.34716698207785,
+       -812.3938447227364
+      ]
+     ],
+     "U": [
+      [
+       -894.7704318684536,
+       358.8588816138497
+      ]
+     ]
+    }
+   },
+   "labels": null,
+   "links_pL_per_s": [
+    [
+     "I",
+     "A",
+     [
+      [
+       441.97165503135443,
+       386.8477534935796
+      ]
+     ]
+    ],
+    [
+     "A",
+     "B",
+     [
+      [
+       -616.8472514440487,
+       -519.0410079876901
+      ]
+     ]
+    ],
+    [
+     "B",
+     "K",
+     [
+      [
+       -588.2446011206217,
+       -550.5515618483237
+      ]
+     ]
+    ]
+   ],
+   "sites": null,
+   "start_fmol": {
+    "T": {
+     "A": -168.47268430667305,
+     "B": 624.7309750542493
+    },
+    "U": {
+     "A": 654.3008549135104,
+     "B": 524.6516196224113
+    }
+   },
+   "step_s": -968.0360702260277,
+   "temperature_K": -724.8741170204171,
+   "volumes_pL": {
+    "A": -821.2681874435939,
+    "B": 603.9865116154779
+   }
+  },
+  "largest_ion_change_fmol": -707.4944493137965,
+  "operators": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "refusal": {
+   "kind": "harness",
+   "message": "the driver's time limit stops the run before step 3",
+   "time_s": null
+  },
+  "restart": null,
+  "series": {
+   "H_A": [
+    -106.69918533778878,
+    576.2771693236191,
+    -168.20096807195216
+   ],
+   "H_B": [
+    -570.6901610409087,
+    180.33008185866333,
+    -497.2433413361454
+   ],
+   "H_K": [
+    263.4376126993866,
+    954.5899715533676,
+    165.85072466808742
+   ],
+   "V_K": [
+    -715.6707453688782,
+    616.7781037857403,
+    -154.6602623057937
+   ],
+   "n_T_A": [
+    649.5884232998355,
+    580.5329442364819,
+    844.9494498384504
+   ],
+   "n_T_B": [
+    -591.7403519729739,
+    -460.70637852583855,
+    -924.6009621664975
+   ],
+   "n_T_K": [
+    -347.67836544023737,
+    -112.84498110499851,
+    5.12452537010563
+   ],
+   "n_U_A": [
+    -447.5477430393536,
+    527.4398834620267,
+    617.3463252145043
+   ],
+   "n_U_B": [
+    27.02920718658902,
+    422.18073965923304,
+    -414.5743128739068
+   ],
+   "n_U_K": [
+    265.69317839000564,
+    -731.5737443286605,
+    -834.0709685607777
+   ],
+   "supplied_T": [
+    985.3260252845073,
+    -740.1178015429277,
+    -118.11594898537442
+   ],
+   "supplied_U": [
+    687.4747657336145,
+    -383.7554699901101,
+    880.4633518424112
+   ]
+  },
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "source": {
+   "blas_threads": 299,
+   "checkout_dirty": false,
+   "engine_revision": "239b6eb70a0ab1ec3665b73618f1c9cfca28c99b",
+   "jax": "0.11.1",
+   "machine": "x86_64",
+   "numpy": "2.5.3",
+   "python": "3.13.5",
+   "scipy": "1.18.1",
+   "snapshot": "/mnt/workspaces/Cells/lr-tooling-20261129/snap-land-239b6eb7",
+   "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "status": "refused",
+  "step_s": -685.1422789525632,
+  "steps": -704,
+  "t": [
+   -675.3087550698327,
+   704.5157577388345,
+   84.56086398097978
+  ],
+  "variant": null,
+  "world": "inv-F2"
+ },
+ "extra": {
+  "refusal": {
+   "failed_step": -849,
+   "name": "driver time limit",
+   "named": true,
+   "raised": null,
+   "raised_message": "the driver's time limit stops the run before step 3"
+  },
+  "runtime": {
+   "cpu_affinity": [
+    -564
+   ],
+   "jax_enable_x64": true,
+   "jax_platforms": "cpu",
+   "jaxlib": "0.11.1"
+  },
+  "seconds": 840.5763853570616
+ },
+ "job": {
+  "arm": -61,
+  "block": {
+   "collectors": [
+    "K"
+   ],
+   "end_s": 691.1429620419124,
+   "events": [],
+   "faces_pL_per_s": [],
+   "inlets_mM": {
+    "I": {
+     "T": [
+      [
+       -181.13082588206805,
+       -172.89724112658405
+      ]
+     ],
+     "U": [
+      [
+       639.4140747630358,
+       374.84112055863034
+      ]
+     ]
+    }
+   },
+   "labels": null,
+   "links_pL_per_s": [
+    [
+     "I",
+     "A",
+     [
+      [
+       -300.73542064947037,
+       -551.192295711508
+      ]
+     ]
+    ],
+    [
+     "A",
+     "B",
+     [
+      [
+       -703.500037382785,
+       -710.4471927210953
+      ]
+     ]
+    ],
+    [
+     "B",
+     "K",
+     [
+      [
+       569.6523131549093,
+       -815.3275504381417
+      ]
+     ]
+    ]
+   ],
+   "outputs_s": "every step",
+   "sites": null,
+   "start_fmol": {
+    "T": {
+     "A": -100.724103706086,
+     "B": -935.7317413669441
+    },
+    "U": {
+     "A": 981.2440359395089,
+     "B": 425.4839547549502
+    }
+   },
+   "temperature_K": 812.0068487309661,
+   "volumes_pL": {
+    "A": 184.21894906546777,
+    "B": 263.6796458445922
+   }
+  },
+  "definition": null,
+  "expects": null,
+  "heat": "exact",
+  "judged": false,
+  "kind": "liquid-routing job, version 1",
+  "pair": null,
+  "role": "judged",
+  "run": "inv-F2 h=1.0",
+  "step_s": 850.7731998912693,
+  "time_limit_step": 86,
+  "variant": null,
+  "world": "inv-F2"
+ },
+ "kind": "liquid-routing engine run record, version 1",
+ "run": "inv-F2 h=1.0"
+}

@@ -1,4 +1,4 @@
-"""cells.assembly_lineages@2's laws on seam F's template and registry, and U2 in both families.
+"""cells.model.assembly_lineages@2's laws on seam F's template and registry, and U2 in both families.
 
 Structural only for version 2 (no rate of its laws is computed). Each claim with a planted error it
 must catch (D187):
@@ -27,6 +27,7 @@ from cells.models.assembly_lineages import GARD_SINGLE_EVENT, factors, gard
 from cells.models.assembly_lineages import runner as v1_runner
 from cells.models.assembly_lineages.spec import LineageModel
 from cells.models.assembly_lineages_v2 import (
+    AREA_ELASTICITY,
     BILAYER_GEOMETRY,
     FREE_ENERGY_INTERFACE,
     GATE_FACTOR,
@@ -34,10 +35,13 @@ from cells.models.assembly_lineages_v2 import (
     HAZARD_INTERFACE,
     IDEAL_MIXING,
     MASS_ACTION,
+    MECHANICS_INTERFACE,
     MEMBRANE_PERMEATION,
     MODEL_ID,
     OPERATOR_INTERFACE,
     OSMOTIC_LUMEN,
+    PERMEATING_LUMEN,
+    PORE_EPISODE,
     PHASE_EXCHANGE,
     POPULATION_INTERFACE,
     PORE_NUCLEATION,
@@ -53,6 +57,7 @@ from cells.models.assembly_lineages_v2 import (
     SIZE_THRESHOLD_DIVISION,
     TENSION_HOLD,
     TRANSITION_STATE,
+    area_elasticity,
     division,
     exchange,
     gate_factor,
@@ -61,9 +66,12 @@ from cells.models.assembly_lineages_v2 import (
     interfaces,
     lumen,
     mass_action,
+    permeating_lumen,
     permeation,
     population,
+    pore_episode,
     pore_nucleation,
+    potential_change,
     prescribed_shell,
     rate_equations,
     regular_mixing,
@@ -111,15 +119,38 @@ HOMES = {
     # OL6 (D304): the deterministic representation, a level of detail.
     RATE_EQUATIONS: (rate_equations, interfaces.AssemblyRepresentation, REPRESENTATION_INTERFACE,
                      "10.1063/1.1678692"),
+    # FR-39 Phase B, landing 1 (D432): the vesicle's mechanics, in (d) only; each law's works'
+    # DOIs in order (None for a work cited by its URL).
+    PERMEATING_LUMEN: (permeating_lumen, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                       (None,)),
+    AREA_ELASTICITY: (area_elasticity, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                      (None, "10.1016/S0006-3495(81)84817-5")),
+    # landing 2: the pore's episode
+    PORE_EPISODE: (pore_episode, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                   ("10.1016/j.bpj.2011.11.009", "10.1016/S0006-3495(03)74981-9", None)),
 }  # fmt: skip
 OPERATORS = {  # OL3 milestone 1, then OL2 milestone 3
     SHEAR_FISSION: (division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
-    "cells.serial_transfer@1": (transfer, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
-    "cells.pool_replacement@1": (replacement, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
-    "cells.pool_withdrawal@1": (withdrawal, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
+    "cells.operator.serial_transfer@1": (transfer, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
+    "cells.operator.pool_replacement@1": (
+        replacement,
+        interfaces.AssemblyOperator,
+        OPERATOR_INTERFACE,
+    ),
+    "cells.operator.pool_withdrawal@1": (
+        withdrawal,
+        interfaces.AssemblyOperator,
+        OPERATOR_INTERFACE,
+    ),
     TENSION_HOLD: (tension_hold, interfaces.AssemblyOperator, OPERATOR_INTERFACE),  # FR-31
     # OL6 S7 (D304): the size-threshold division.
     SIZE_THRESHOLD_DIVISION: (size_division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
+    # FR-60 (D430): a scheduled change of a state's energy.
+    "cells.operator.potential_change@1": (
+        potential_change,
+        interfaces.AssemblyOperator,
+        OPERATOR_INTERFACE,
+    ),
 }
 
 
@@ -144,7 +175,7 @@ def test_the_four_laws_are_template_declarations_of_the_family_s_interfaces():
         assert interface in law_registry.FAMILY_INTERFACES and law.host == MODEL_ID
         assert law.provenance == "cited" and law.test and registry.module(law_id) == home.__name__
         works = [w.doi for w in law.source.works]
-        assert works == ([] if doi is None else [doi])
+        assert works == (list(doi) if isinstance(doi, tuple) else [] if doi is None else [doi])
     assert {law.law_id for law in registry.laws(REACTION_INTERFACE, MODEL_ID)} == {
         MASS_ACTION,
         PHASE_EXCHANGE,
@@ -191,33 +222,46 @@ def test_u2_holds_structurally_in_version_2():
     law_registry.active()
     reaction = mass_action.LAW
     _refused(
-        dataclasses.replace(reaction, law_id="tests.driven_reaction@1", energy_role="driven"),
+        dataclasses.replace(
+            reaction, law_id="tests.reaction.driven_reaction@1", energy_role="driven"
+        ),
         "U2",
     )
     _refused(
-        dataclasses.replace(reaction, law_id="tests.sourced_reaction@1", energy_source="fuel"),
+        dataclasses.replace(
+            reaction, law_id="tests.reaction.sourced_reaction@1", energy_source="fuel"
+        ),
         "U2",
     )
     _refused(
-        dataclasses.replace(reaction, law_id="tests.v1_host@1", host="cells.assembly_lineages@1"),
-        "is hosted by cells.assembly_lineages@2",
+        dataclasses.replace(
+            reaction, law_id="tests.reaction.v1_host@1", host="cells.model.assembly_lineages@1"
+        ),
+        "is hosted by cells.model.assembly_lineages@2",
     )
     factor = transition_state.LAW
     _refused(
-        dataclasses.replace(factor, law_id="tests.each_direction@1", evaluated_on="each_direction"),
+        dataclasses.replace(
+            factor, law_id="tests.rate_factor.each_direction@1", evaluated_on="each_direction"
+        ),
         "common state m only",
     )
     _refused(
-        dataclasses.replace(factor, law_id="tests.dilute@1", catalysing_phases=("lumen",)),
+        dataclasses.replace(
+            factor, law_id="tests.rate_factor.dilute@1", catalysing_phases=("lumen",)
+        ),
         "condensed phase only",
     )
     _refused(
-        dataclasses.replace(regular_mixing.TERM, law_id="tests.term@1", part="other"),
+        dataclasses.replace(regular_mixing.TERM, law_id="tests.free_energy.term@1", part="other"),
         "its part is one of",
     )
     # Control: a passive declaration under its own namespace is admitted.
-    admitted = dataclasses.replace(reaction, law_id="tests.passive_reaction@1")
-    assert law_registry.BUILTIN.extended(admitted).lookup("tests.passive_reaction@1") is admitted
+    admitted = dataclasses.replace(reaction, law_id="tests.reaction.passive_reaction@1")
+    assert (
+        law_registry.BUILTIN.extended(admitted).lookup("tests.reaction.passive_reaction@1")
+        is admitted
+    )
 
 
 def test_d215_s_guard_on_1_admits_only_d192_s_labelled_exception():
@@ -226,13 +270,15 @@ def test_d215_s_guard_on_1_admits_only_d192_s_labelled_exception():
     assert law_registry.BUILTIN.lookup(GARD_SINGLE_EVENT) is gard.SINGLE_EVENT
     single = gard.SINGLE_EVENT
     for change in ({"law_set": "other"}, {"comparison_only": False}, {"form": "pair-consistent"}):
-        planted = dataclasses.replace(single, law_id="tests.second_driven@1", **change)
+        planted = dataclasses.replace(single, law_id="tests.rate_factor.second_driven@1", **change)
         _refused(planted, "U2, D199; D215")
     # @1's own kernel test plants a variant that keeps the label: still admitted.
-    kept = dataclasses.replace(single, law_id="tests.row_update@1", update=lambda *a: None)
+    kept = dataclasses.replace(
+        single, law_id="tests.rate_factor.row_update@1", update=lambda *a: None
+    )
     assert kept.errors() == []
     # A passive law needs no label.
-    passive = dataclasses.replace(gard.PAIR_CONSISTENT, law_id="tests.renamed_factor@1")
+    passive = dataclasses.replace(gard.PAIR_CONSISTENT, law_id="tests.rate_factor.renamed_factor@1")
     assert passive.errors() == []
 
 

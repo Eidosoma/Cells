@@ -1,5 +1,17 @@
 # A timed partial wash of a finite compartment (FR-27): design note
 
+**Retired (D437, 29 November 2026).** `cells.operator.scheduled_compartment_wash@1` is refused at
+parse: `cells.operator.liquid_routing@1` takes its place, each wash one of its portion events (a
+sample to a sink and the buffer from an inlet, at the wash's fraction), computed by this note's
+kernel (`wash_terms`, moved verbatim into `src/cells/operators/liquid_routing.py`, with the
+surface classification of §5). The takeover (`validation/liquid_routing/takeover.py`) and the
+retirement's harness (`validation/liquid_routing/retirement.py`) show every washed world the
+checkout builds bit for bit against the router at one revision in its state, every registered
+pair bit for bit in every field, and a few records within 5 ulps where XLA contracts a product
+into a sum differently in the two programs (/mnt/workspaces/Cells/wash-retirement-20261129/
+README.md lists each, with its no-FMA attribution). The note below is kept as the wash's record,
+at its tags.
+
 **Status: decided in D246 (20 November 2026) and built on branch `operators-fr27`, in development,
 by the operators owner.** Integration grants no acceptance (D143). §2 and §4 to §8 describe the
 operator as built. The options (§3) and the price (§9) are kept as the desk note proposed them.
@@ -154,6 +166,7 @@ against a count of those applied, which is state):
 | `wash_sample_free_energy_pJ`, `wash_buffer_free_energy_pJ` | [node]: F(sample) = f·F(n, V) and F(buffer) = F(f·V·c_buf, f·V) of the exchanged (neutral) species, F(n, V) = 10⁻³ RT n (ln(n / V) − 1), @3's chemical term |
 | `wash_mixing_heat_pJ` | [node]: H_mix, cumulative |
 | `wash_last_mixing_heat_pJ` | [node]: the latest wash's H_mix |
+| `wash_last_sample_fmol`, `wash_last_supply_fmol` | [species, node]: the latest wash's sample and supply, level records (FR-44, D327). An ion's supply record is its sample record, one expression. The labelled event's report reads them (§4.7) |
 | `wash_energy_magnitude_pJ` | [node]: the energy bookings' absolute terms |
 | `wash_applied` | [node], int64: the washes applied |
 
@@ -227,8 +240,10 @@ At the definition, each with its reason:
   - the inner model's movers, through the core's join (`species_registry.inner_movers`): a
     patch's permeability, channels and pumps on a patch facing the node, a face touching it, and
     every declared kind's moved rows at the node (a kind's passive route, a transporter);
-  - species exchange's routes through a patch facing the node, and a site population's
-    internalisation from it;
+  - species exchange's routes through a patch facing the node, a site population's
+    internalisation from it, and the gene unit's exports into the node and its outside
+    degradations there (templated_polymerisation@1's amendment T; D327, the fail-open fix,
+    each refused by name);
   - an operator's in-step process moving a neutral species at an outside node;
   - every operator law not shown local (`SHOWN_LOCAL`, each with why), with `REFUSED`'s reasons
     for the rest; a law in no list is refused until it is classified.
@@ -249,15 +264,34 @@ At the definition, each with its reason:
   increments through `ENTITY_WRITES` and provides no view.
 - **Refused by the structure check:** water, the lumens and insertion@1 and @2, which change those
   fields on every slot. Each refusal is tagged real in the composition matrix.
-- **Refused by the compartments' admitted list:** `cell_owned_compartments@1` fails closed on an
-  operator off its list (`compartments.py`), and so does trafficking, which requires it. Admitting
-  the wash beside the compartments is the lead's call.
+- **Beside the compartments (FR-49's wash narrowing, D327, after FR-44):** the compartments'
+  admitted list names the wash, which then washes other finite nodes only.
+  - A compartment's node among its `nodes` is refused by name, `COMPARTMENT_NODE`, whether or not
+    an event names it (`refuse_compartment_nodes`, through `compartments.compartment_nodes`; ruling
+    5). A cell-owned compartment lies behind its owner's membrane, out of the liquid's reach.
+  - The check runs first, before the face and surface rules, so the reason named is the
+    compartment, not a crossing of its surface.
+  - World B (lumen sites and a wash elsewhere) and C1 (labels beside a compartment and a wash at
+    another node, the inherited three-way composition) are its registered checks.
+  - Beside a compartment, the inner model's later options are refused by name (D424).
+  - Trafficking still refuses the wash: it is off trafficking's own list.
 - **Admitted:** @3, `site_occupancy@1`, the bath schedule (its dose at a held bath meets none of the
   wash's slots), D150's turnover and exchange, D152's reactions, the coupling operator (@1 and @2),
   the unit producer, injection, membrane state, replacement@1, the partition and the bridge.
 - **A buffer richer than the node** raises the concentration that the sites and D152's reactions
   read at their next half-step. Both check their stage conditions at run time, at every stage, so
   a step outside them is refused, not taken.
+- **Labels (FR-44, D327).** Beside `neutral_arrival_labels@1`, in either order:
+  - The event takes `labels=` and also returns a `LiquidExchange`: the two level records
+    (§4.3) at the labelled rows where a wash is due this step, zero elsewhere. Each is the
+    event's own sample and supply. A cumulative record's gain would be inexact, and at f = 1
+    after an earlier wash it leaves a kept part that is nonzero or negative.
+  - The state and validity are the unlabelled call's, bit for bit.
+  - The label owner decides the labels: the sample leaves with the node's shares, and the
+    buffer joins the base, whatever window is open (NEUTRAL_LABELS_DESIGN.md §13).
+  - The owner is shown local to the wash (`SHOWN_LOCAL`): it moves no amount.
+  - The report's axis is the outside nodes, so an exchange of a cell's own liquid cannot be
+    expressed in version 1.
 - **The run view:** one prescribed layer, each wash an event at its node.
 - **The composition matrix** gains its row and column (23 as built; 24 once FR-26's W registers
   before it, §10). The module registers last
@@ -383,7 +417,9 @@ And φ equals the cleft fix's `mixing(e, ratio)` bit for bit, in NumPy and compi
 - **The two φ copies stay,** bit for bit the same: `numerics/ideal_mixing.phi` and the cleft fix's
   (§4.3).
 - **Untested paths are version-1 limits:** a restart from a checkpoint across a wash, and batched
-  windows. Neither is exercised.
+  windows. Neither was exercised then. FR-44 (D327) tests the restart: a labelled run cut at a
+  wash row and one step after, resumed bit for bit, with the wash's redo and skip planted
+  (`tests/unit/test_wash_schedule_resume.py`). Batched windows stay untested.
 - **Criterion 5's failed clause** (§8) is stated in the landing text.
 
 **Landing:** in a stack with FR-24 and FR-26 (the lead's ruling, 20 November 2026). FR-26's

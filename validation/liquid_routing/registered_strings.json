@@ -1,0 +1,450 @@
+{
+ "heat_ids": {
+  "F1 h=0.125": "",
+  "F1 h=1.0": "",
+  "F1 h=8.0": "",
+  "F1L h=0.125": "",
+  "F1L h=1.0": "",
+  "F1L h=8.0": "",
+  "F2 h=0.125": "",
+  "F2 h=1.0": "",
+  "F2 h=8.0": "",
+  "F3 h=0.125": "",
+  "F3 h=1.0": "",
+  "F3 h=8.0": "",
+  "F4 h=0.125": "",
+  "F4 h=1.0": "",
+  "F4 h=8.0": "",
+  "F5 h=0.125": "",
+  "F5 h=1.0": "",
+  "F5 h=2.0": "",
+  "F6 h=0.125": "",
+  "F6 h=1.0": "",
+  "F6 h=2.0": "",
+  "F6 h=4.0 refused": "",
+  "F6L h=0.125": "",
+  "F6L h=1.0": "",
+  "F6L h=2.0": "",
+  "F7 h=1.0": "",
+  "F7 h=1.0 no router": "",
+  "G1 h=1.0": "",
+  "G2 h=1.0": "",
+  "G3 h=1.0": "",
+  "G4 h=1.0": "",
+  "G5 h=0.125": "",
+  "G5 h=1.0": "",
+  "G5 h=1.0 restart": "",
+  "G5 h=4.0": "",
+  "H1 h=0.0625": "",
+  "H1 h=0.125": "",
+  "H1 h=0.25": "",
+  "H2 h=0.0625": "",
+  "H2 h=0.125": "",
+  "H2 h=0.25": "",
+  "H3 h=0.0625": "",
+  "H3 h=0.125": "",
+  "H3 h=0.25": "",
+  "H4 h=0.0625": "",
+  "H4 h=0.125": "",
+  "H4 h=0.25": "",
+  "H5 h=0.125": "",
+  "N-buffered default j=0": "",
+  "N-buffered default j=1": "",
+  "N-buffered default j=2": "",
+  "N-buffered exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "N-buffered exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "N-buffered exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "N-clean default j=0": "",
+  "N-clean default j=1": "",
+  "N-clean default j=2": "",
+  "N-clean exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "N-clean exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "N-clean exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "N-none default j=0": "",
+  "N-none default j=1": "",
+  "N-none default j=2": "",
+  "N-none exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "N-none exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "N-none exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "P8 event": "cells.heat.exact_free_energy_heat@1",
+  "P8 flow": "",
+  "eq-hi default j=0": "",
+  "eq-hi default j=1": "",
+  "eq-hi default j=2": "",
+  "eq-hi default j=3": "",
+  "eq-hi exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "eq-hi exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "eq-hi exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "eq-hi exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "eq-lo default recorded": "",
+  "eq-lo exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "eq-lo exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "eq-lo exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "eq-lo exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "eq-mid default j=0": "",
+  "eq-mid default j=1": "",
+  "eq-mid default j=2": "",
+  "eq-mid default j=3": "",
+  "eq-mid default stop": "",
+  "eq-mid exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "eq-mid exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "eq-mid exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "eq-mid exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "eq-tr default recorded": "",
+  "eq-tr default stop": "",
+  "eq-tr exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "eq-tr exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "eq-tr exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "eq-tr exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "r4-hi default j=0": "",
+  "r4-hi default j=1": "",
+  "r4-hi default j=2": "",
+  "r4-hi default j=3": "",
+  "r4-hi exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "r4-hi exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "r4-hi exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "r4-hi exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "r4-lo default recorded": "",
+  "r4-lo exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "r4-lo exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "r4-lo exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "r4-lo exact j=3": "cells.heat.exact_free_energy_heat@1",
+  "r4-mid default j=0": "",
+  "r4-mid default j=1": "",
+  "r4-mid default j=2": "",
+  "r4-mid default j=3": "",
+  "r4-mid exact j=0": "cells.heat.exact_free_energy_heat@1",
+  "r4-mid exact j=1": "cells.heat.exact_free_energy_heat@1",
+  "r4-mid exact j=2": "cells.heat.exact_free_energy_heat@1",
+  "r4-mid exact j=3": "cells.heat.exact_free_energy_heat@1"
+ },
+ "ids": {
+  "router": "cells.operator.liquid_routing@1",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "wash": "cells.operator.scheduled_compartment_wash@1"
+ },
+ "kind": "liquid-routing registered strings, version 1",
+ "ledgers": {
+  "charge": "C",
+  "dissipation": "pJ",
+  "electrode": "C",
+  "electrode_work": "pJ",
+  "energy": "pJ",
+  "global_charge": "C",
+  "local": "fmol",
+  "metabolic_work": "pJ",
+  "outside": "fmol",
+  "reservoir_work": "pJ",
+  "routing_ions": "fmol",
+  "routing_material": "fmol",
+  "routing_volume": "pL",
+  "site_bound_entity": "fmol",
+  "site_moiety_entity": "fmol",
+  "total": "fmol",
+  "wash_ions": "fmol"
+ },
+ "lift_revision": null,
+ "operators": {
+  "F1 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F1 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F1 h=8.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F1L h=0.125": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F1L h=1.0": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F1L h=8.0": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F2 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F2 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F2 h=8.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F3 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F3 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F3 h=8.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F4 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F4 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F4 h=8.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F5 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F5 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F5 h=2.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F6 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F6 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F6 h=2.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F6 h=4.0 refused": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "F6L h=0.125": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F6L h=1.0": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F6L h=2.0": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "F7 h=1.0": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.site_occupancy@1"
+  ],
+  "F7 h=1.0 no router": [
+   "cells.operator.site_occupancy@1"
+  ],
+  "G1 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G2 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G3 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G4 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G5 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G5 h=1.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G5 h=1.0 restart": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "G5 h=4.0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H1 h=0.0625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H1 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H1 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H2 h=0.0625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H2 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H2 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H3 h=0.0625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H3 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H3 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H4 h=0.0625": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H4 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H4 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "H5 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered default j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered default j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered default j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered exact j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered exact j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-buffered exact j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean default j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean default j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean default j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean exact j=0": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean exact j=1": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-clean exact j=2": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "N-none default j=0": [],
+  "N-none default j=1": [],
+  "N-none default j=2": [],
+  "N-none exact j=0": [],
+  "N-none exact j=1": [],
+  "N-none exact j=2": [],
+  "P8 event": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "P8 flow": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "draw mixed router": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "draw mixed wash": [
+   "cells.operator.scheduled_compartment_wash@1"
+  ],
+  "draw port router": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "draw port wash": [
+   "cells.operator.scheduled_compartment_wash@1"
+  ],
+  "draw unmixed router": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "draw unmixed wash": [
+   "cells.operator.scheduled_compartment_wash@1"
+  ],
+  "eq-hi default j=0": [],
+  "eq-hi default j=1": [],
+  "eq-hi default j=2": [],
+  "eq-hi default j=3": [],
+  "eq-hi exact j=0": [],
+  "eq-hi exact j=1": [],
+  "eq-hi exact j=2": [],
+  "eq-hi exact j=3": [],
+  "eq-lo default recorded": [],
+  "eq-lo exact j=0": [],
+  "eq-lo exact j=1": [],
+  "eq-lo exact j=2": [],
+  "eq-lo exact j=3": [],
+  "eq-mid default j=0": [],
+  "eq-mid default j=1": [],
+  "eq-mid default j=2": [],
+  "eq-mid default j=3": [],
+  "eq-mid default stop": [],
+  "eq-mid exact j=0": [],
+  "eq-mid exact j=1": [],
+  "eq-mid exact j=2": [],
+  "eq-mid exact j=3": [],
+  "eq-tr default recorded": [],
+  "eq-tr default stop": [],
+  "eq-tr exact j=0": [],
+  "eq-tr exact j=1": [],
+  "eq-tr exact j=2": [],
+  "eq-tr exact j=3": [],
+  "labelled twins False router": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.local_species_reactions@1"
+  ],
+  "labelled twins False wash": [
+   "cells.operator.local_species_reactions@1",
+   "cells.operator.scheduled_compartment_wash@1"
+  ],
+  "labelled twins True router": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.local_species_reactions@1",
+   "cells.operator.neutral_arrival_labels@1"
+  ],
+  "labelled twins True wash": [
+   "cells.operator.local_species_reactions@1",
+   "cells.operator.neutral_arrival_labels@1",
+   "cells.operator.scheduled_compartment_wash@1"
+  ],
+  "r4-hi default j=0": [],
+  "r4-hi default j=1": [],
+  "r4-hi default j=2": [],
+  "r4-hi default j=3": [],
+  "r4-hi exact j=0": [],
+  "r4-hi exact j=1": [],
+  "r4-hi exact j=2": [],
+  "r4-hi exact j=3": [],
+  "r4-lo default recorded": [],
+  "r4-lo exact j=0": [],
+  "r4-lo exact j=1": [],
+  "r4-lo exact j=2": [],
+  "r4-lo exact j=3": [],
+  "r4-mid default j=0": [],
+  "r4-mid default j=1": [],
+  "r4-mid default j=2": [],
+  "r4-mid default j=3": [],
+  "r4-mid exact j=0": [],
+  "r4-mid exact j=1": [],
+  "r4-mid exact j=2": [],
+  "r4-mid exact j=3": [],
+  "review well router": [
+   "cells.operator.liquid_routing@1",
+   "cells.operator.site_occupancy@1"
+  ],
+  "review well wash": [
+   "cells.operator.scheduled_compartment_wash@1",
+   "cells.operator.site_occupancy@1"
+  ]
+ },
+ "pairs": {
+  "draw mixed": "97e28ae19b005ea55dc7cc83f70e43183f5da0f49f05940c052d721053a8850b",
+  "draw port": "78ee3449c85e5bc18055af96e00216bbed3f377ff46753cd0e0728d41f5c2b24",
+  "draw unmixed": "2bbd050922fd301a0dbcfb060911a783d93d4af3c85b32afdec0453b68583d1e",
+  "labelled twins False": "39b00be1f4588970e8ca07247712a093142a07af766c53720d3eaa2968772647",
+  "labelled twins True": "dfc198fb193c7f2c17e09a06379bf73562f7fdb9f32bf3ebee4bcea8bae80951",
+  "review well": "53a480e724622cd5d377e5305a6ad9ef90677ab570e0d5c63e6fb779fc1193f6"
+ },
+ "revision": "004c008d88350a1c39f4eee34faafc6a7b225de8"
+}

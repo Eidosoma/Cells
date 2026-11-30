@@ -1,0 +1,49 @@
+{
+ "heat_ids": {
+  "J0 h=0.25": "cells.heat.exact_free_energy_heat@1",
+  "J0 h=0.25 no router": "cells.heat.exact_free_energy_heat@1",
+  "J1 h=0.125": "cells.heat.exact_free_energy_heat@1",
+  "J1 h=0.25": "cells.heat.exact_free_energy_heat@1",
+  "J1 h=0.5": "cells.heat.exact_free_energy_heat@1"
+ },
+ "ids": {
+  "router": "cells.operator.liquid_routing@1",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "wash": "cells.operator.scheduled_compartment_wash@1"
+ },
+ "kind": "liquid-routing registered strings, version 1",
+ "ledgers": {
+  "charge": "C",
+  "dissipation": "pJ",
+  "electrode": "C",
+  "electrode_work": "pJ",
+  "energy": "pJ",
+  "global_charge": "C",
+  "local": "fmol",
+  "metabolic_work": "pJ",
+  "outside": "fmol",
+  "reservoir_work": "pJ",
+  "routing_ions": "fmol",
+  "routing_material": "fmol",
+  "routing_volume": "pL",
+  "total": "fmol"
+ },
+ "lift_revision": null,
+ "operators": {
+  "J0 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "J0 h=0.25 no router": [],
+  "J1 h=0.125": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "J1 h=0.25": [
+   "cells.operator.liquid_routing@1"
+  ],
+  "J1 h=0.5": [
+   "cells.operator.liquid_routing@1"
+  ]
+ },
+ "pairs": {},
+ "revision": "9017859a003bcccfd74e42f87c12d5880383ded5"
+}

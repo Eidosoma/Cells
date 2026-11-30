@@ -1,4 +1,4 @@
-# The engine's output format for vesicle pores, Phase A (`cells.assembly_lineages@2`; FR-31)
+# The engine's output format for vesicle pores, Phase A (`cells.model.assembly_lineages@2`; FR-31)
 
 This page adds to `FORMAT.md` and `FORMAT_OL2.md` what a world writes when it declares the pore law.
 A world that declares neither the pore law nor a hold writes exactly what those pages describe: no
@@ -11,7 +11,7 @@ once.
 
 ## The world: `hazard`
 
-`{law: cells.pore_nucleation@1, nu_A, gamma_N, E_A_J_per_mol, eta_298_Pa_s_m}`. Each parameter is
+`{law: cells.assembly_hazard.pore_nucleation@1, nu_A, gamma_N, E_A_J_per_mol, eta_298_Pa_s_m}`. Each parameter is
 `{value, provenance}`, positive, for one lipid composition:
 
 | Key | Unit | What |
@@ -26,7 +26,7 @@ It reads the tension, the area and the world's temperature, draws on the stream 
 its outcome is a lysis. T is the world's `units.temperature_K`.
 
 **Refused at parse:**
-- the law without `cells.bilayer_geometry@1`: with no geometry, or with FR-21's prescribed shell.
+- the law without `cells.assembly_geometry.bilayer_geometry@1`: with no geometry, or with FR-21's prescribed shell.
   The vesicle's area is the bilayer's, A = q·W/2.
 - any step that changes a membrane place's count (its net change at any membrane place, not the
   membrane's total), so each vesicle's area, and its rate, stay fixed through a hold;
@@ -36,7 +36,7 @@ its outcome is a lysis. T is the world's `units.temperature_K`.
 ## The experiment: `tension_holds`
 
 `[{index, sigma_N_per_m, start_s, end_s}]`: a tension σ held on every living vesicle over
-[start_s, end_s), whatever its counts. It is `cells.tension_hold@1`, an assembly operator with a
+[start_s, end_s), whatever its counts. It is `cells.operator.tension_hold@1`, an assembly operator with a
 work role: an applied protocol, a pipette's, so it lives in the experiment, not in the world id.
 
 **Refused:**
@@ -45,7 +45,8 @@ work role: an applied protocol, a pipette's, so it lives in the experiment, not 
 - against the world, once both are parsed:
   - the pore law without a hold;
   - a hold without the pore law (its only reader in Phase A);
-  - a hold with `lumen_volume: osmotic`;
+  - a hold with `lumen_volume: osmotic`, and a hold with `lumen_volume: permeating` (FR-39 Phase
+    B: no hold works against the elastic membrane);
   - σ > σ_β/4, with σ_β = πΓ²/(k_B·T) at the world's Γ and T.
 
 ## The clock
@@ -140,9 +141,9 @@ how the heat divides between the opening and the release.
     per vesicle's draw.
   - No step event is marked `event_lysed` for a rupture.
 - **relations@2 (a population):**
-  - each rupture is a `lysis` event at its life, `by` `cells.pore_nucleation@1`, paid by
+  - each rupture is a `lysis` event at its life, `by` `cells.assembly_hazard.pore_nucleation@1`, paid by
     `source:tension_hold/<index>`;
-  - that source has kind `schedule`, class `energy`, `declared_by` `cells.tension_hold@1` and
+  - that source has kind `schedule`, class `energy`, `declared_by` `cells.operator.tension_hold@1` and
     `payer_of` `tension_hold_work_kT`;
   - a single lineage writes no relations, as for a lysis.
 
@@ -195,3 +196,31 @@ and their records, unchanged.
 - **Checkpoints (a population).** The host document adds `pore_clocks`: each living slot's `{slot,
   key, H, threshold_E, rate_per_s, t_c}` as the device left it; a restart takes them as they are,
   and refuses a checkpoint whose living vesicle's key or threshold is not its definition's draw.
+
+## A third tension source: the elastic membrane (FR-39 Phase B, landing 1)
+
+Under `lumen_volume: permeating` (cells.assembly_representation.rate_equations@1 only; exact events
+refuse it by name) a pore world with no hold takes its tension from the area elasticity,
+σ = K·max(0, α) with α = A_proj/A_ref − 1 (cells.assembly_mechanics.area_elasticity@1), with σ_max ≤
+σ_β/4 required at the parse, as under the osmotic lumen ("with sigma from F the tension reaches
+sigma_max"). The rate reads the reference area, k_v at A = A_ref = q·W/2 (docs/VESICLE_PORES_PHASE_B_LAWS.md
+§5.1). The opening is Phase A's rupture, booked as `opening_from_f`'s: w = 0, ΔF = σ_β/σ −
+ln(A_ref·n_s), then the release from the open state, the lumen's volume returned to the bath
+(`volume_released_m3`). σ_max's lysis and the pore's opening both stand: whichever crosses first
+acts. The clock is the representation's (FORMAT_RATE_EQUATIONS.md), out of step selection, so a
+pore world takes exactly its pore-free twin's steps until its first opening.
+
+## The pore's episode: an opening that need not rupture (FR-39 Phase B, landing 2)
+
+With `cells.assembly_mechanics.pore_episode@1` declared (FORMAT_RATE_EQUATIONS.md, "The pore's
+episode"), the opening at H = E_k no longer ruptures the vesicle: its pore starts at r_0 = Γ/σ_open
++ (k_BT/(πσ_open))^(1/2), σ_open the closed state's at the located crossing (amendment 1's G13),
+and the opening books q_open = −ΔF_open (the same pair as above, w = 0) and q_settle, each at this
+event. While the pore is open H is frozen at E_k exactly and no second opening is drawn (one pore
+at a time); at the reseal the counter c ← c + 1, E_c+1 = −ln u(7, key, c + 1) and H ← 0, so a key
+draws the same thresholds in every run. The rupture is the limit, at r = R/2 (the release from the
+open state, cause `pore`), which the strain's own relief keeps out of the domain (r ≤ 2R·α^(1/2) ≤
+0.447R at α ≤ α_max). **A σ_max lysis while the pore is open** releases the vesicle from its open
+state, its edge included: the builder's reading, accepted by the lead (29 November 2026), of a case
+the sheet's §A1.7 leaves silent ("the closed state for a σ_max lysis" is the case where the pore is
+closed).

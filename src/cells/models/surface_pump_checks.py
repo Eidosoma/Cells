@@ -59,7 +59,8 @@ def tissue_balances(state, membrane_total, p):
     boundary = jnp.concatenate((jnp.zeros(n), p.boundary_V))
     base = field._capacitor_solve(initial_q, boundary, tissue.field_layout(p), xp=jnp)
     required = p.field_active & ~jnp.concatenate((jnp.zeros(n, dtype=bool), p.reservoir))
-    charge = jnp.where(required, p.field_capacitor_matrix @ base - initial_q + cap - q, 0.0)
+    image = field.capacitor_product(tissue.field_layout(p), base, xp=jnp)
+    charge = jnp.where(required, image - initial_q + cap - q, 0.0)
     electrode = state.electrode_charge_transferred_C - jnp.where(p.reservoir, cap[n:], 0.0)
     supply_charge = CHARGE_PER_FMOL * jnp.sum(p.valence * state.reservoir_supplied)
     global_charge = jnp.sum(state.electrode_charge_transferred_C) + supply_charge
@@ -156,7 +157,12 @@ def row_checks(
     # The step-doubled energy check (execution/energy_check.py; FR-18's X2, D224), a static switch
     # read from the constants' type: under its StepDoubledConstants today's energy bound is no
     # verdict and no margin, while the energy ledger is still evaluated, held finite and reported.
-    apply_energy = getattr(type(constants), "APPLY_ENERGY_BOUND", True)
+    # FR-59's exact charged booking (the lead's ruling (iii)), a static switch of the ledger
+    # protocol: where it is picked, the raw ledger is no verdict either; its own ledger, the energy
+    # ledger less the recorded excess, carries the bound.
+    apply_energy = getattr(type(constants), "APPLY_ENERGY_BOUND", True) and not getattr(
+        ledgers, "ENERGY_UNBOUND", False
+    )
     values, ratios = [], []
     for (name, value), bound in zip(b.items(), bounds, strict=True):
         magnitude = jnp.abs(value)

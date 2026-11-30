@@ -10,6 +10,9 @@ import CellsProofs.Chemistry.Enzyme
 import CellsProofs.Chemistry.GardCache
 import CellsProofs.Chemistry.GardRange
 import CellsProofs.Chemistry.RateEquations
+import CellsProofs.Chemistry.ReactionCycles
+import CellsProofs.Chemistry.RosenbrockInventory
+import CellsProofs.Chemistry.SharedWriter
 import CellsProofs.Chemistry.ArrivalCohort
 import CellsProofs.Chemistry.ArrivalSurvival
 import CellsProofs.Chemistry.ArrivalWindow
@@ -29,11 +32,16 @@ import CellsProofs.Chemistry.TerminalRelease
 import CellsProofs.Chemistry.ReleaseEnergy
 import CellsProofs.Chemistry.PopulationUnits
 import CellsProofs.Chemistry.PrescribedShell
+import CellsProofs.Chemistry.ShellEquilibrium
+import CellsProofs.Chemistry.ShellIntervalHeat
+import CellsProofs.Chemistry.ShellLigandFaces
+import CellsProofs.Chemistry.ShellWashRecovery
 import CellsProofs.Chemistry.ReservoirExchange
 import CellsProofs.Chemistry.SharedPool
 import CellsProofs.Chemistry.SingleSiteBinding
 import CellsProofs.Chemistry.SiteOccupancy
 import CellsProofs.Chemistry.SpeciesTurnover
+import CellsProofs.Chemistry.TurnoverVolume
 import CellsProofs.Chemistry.Vesicle
 import CellsProofs.Chemistry.VesicleArea
 import CellsProofs.Chemistry.VesicleEvent
@@ -44,9 +52,11 @@ import CellsProofs.Chemistry.VesicleRelease
 import CellsProofs.Chemistry.VesicleBirth
 import CellsProofs.Tissue.BathSchedule
 import CellsProofs.Tissue.CellReplacement
+import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
+import CellsProofs.Tissue.IntegerSegregation
 import CellsProofs.Tissue.MembraneInsertion
 import CellsProofs.Tissue.MembraneTrafficking
 import CellsProofs.Tissue.ReactionTransport
@@ -62,6 +72,8 @@ import CellsProofs.Transport.ElectrogenicPumps
 import CellsProofs.Transport.FormsFace
 import CellsProofs.Transport.InwardRectifier
 import CellsProofs.Transport.IonChannels
+import CellsProofs.Transport.OpenChannelBlock
+import CellsProofs.Transport.BlockMaterialSlope
 import CellsProofs.Transport.JunctionGate
 import CellsProofs.Transport.LabelDiffusion
 import CellsProofs.Transport.LabelMixingPower

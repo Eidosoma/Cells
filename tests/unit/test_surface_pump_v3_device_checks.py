@@ -1,4 +1,4 @@
-"""Device checks of resolved_pump_tissue@3 against its host check_values.
+"""Device checks of cells.model.resolved_pump_tissue@3 against its host check_values.
 
 surface_pump_v3.device_checks evaluates check_values' tests for one accepted row
 with jax.numpy (models/surface_pump_checks.py), with the same domain function,
@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import parse_spec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.models import surface_pump, surface_pump_v3, surface_tissue
 from cells.numerics import surface_field
@@ -82,7 +82,7 @@ def host_verdict(spec, history, j, offset=0):
                 rows_of(history, j - 1, j + 1), spec, steps=[offset + j - 1, offset + j]
             )
     except NumericalError as error:
-        return str(error)
+        return message_head(str(error))  # FR-54, item 2: the host's stop adds M1's clause.
     return None
 
 
@@ -296,4 +296,4 @@ def test_seeded_fault_gets_the_same_verdict_on_host_and_device_row_for_row(fault
     # The host check of the whole history (one window) raises the same message.
     with pytest.raises(NumericalError) as caught:
         MODEL.check_values(corrupted, spec, steps=offset + np.arange(rows))
-    assert str(caught.value) == FAULTS[fault]
+    assert message_head(str(caught.value)) == FAULTS[fault]

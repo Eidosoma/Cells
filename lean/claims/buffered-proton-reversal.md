@@ -19,7 +19,7 @@ The general binding closure determines a unique free proton read at either endpo
 - [CellsProofs.Transport.ProtonLeak.outside_change](../CellsProofs/Transport/ProtonLeak.lean#L138)
 - [CellsProofs.Transport.ProtonLeak.strictMono_outside](../CellsProofs/Transport/ProtonLeak.lean#L145)
 
-Direct proof subject `cells.proton_constant_field_leak@2`
+Direct proof subject `cells.route.proton_constant_field_leak@2`
 
 Proof sources [Cells held-ligand equilibrium uniqueness, specialized at the proton row](../CellsProofs/Chemistry/BindingEquilibrium.lean#L96) · [Cells constant-field reversal, specialized with the two free logs](../CellsProofs/Transport/ProtonLeak.lean#L112) · [Mathlib logarithm of the real exponential, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L70)
 
@@ -39,9 +39,21 @@ Uses [Voltage and free proton concentrations set the leak reversal](proton-leak.
 
 **Open.** Measured voltage at zero proton current at controlled pH on each side, with a separate comparison for current magnitude under a buffer change.
 
+- [The reversal voltage of a selective proton current shifts with the free pH gradient in the Nernst direction.](../WET_LAB_EVIDENCE.md#pair-proton-reversal-ph) · Supported by both studies
+
 The three mitochondrial mean reversal voltages have the predicted directions. All three model values lie within the descriptive 95% Student t intervals for the corresponding means. The endpoint comparison leaves intact mitochondrial compartment pH and absolute leak current open.
 
 **Unit** mV, matrix minus bath
+
+### cherny1995_proton_reversal@1
+
+Isolated rat alveolar epithelial cells, whole-cell clamp. Fig. 2 and abstract. [Cherny et al. (1995), Fig. 2](https://doi.org/10.1085/jgp.105.6.861)
+
+- **Evidence role** descriptive
+
+Rounded slope reported across gradients. No standard error for this slope is used.
+
+With strongly buffered solutions the reversal shifted about 52 mV per pH unit over four units. This tests pH dependence in alveolar cells. [Dataset manifest](../checks/data/paired_wet_lab_measurements.json) · [Comparison verdict](../PROGRESS.md#paired-wet-lab-evidence)
 
 ### bertholet-2019-proton-reversal
 

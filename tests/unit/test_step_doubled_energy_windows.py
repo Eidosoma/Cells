@@ -53,7 +53,7 @@ def step_doubled_world(steps=STEPS):
     raw["experiment"]["end_time"] = steps * dt
     raw["experiment"]["observation_times"] = [0.0, 7 * dt, steps * dt]
     raw["execution"]["energy_check"] = dict(
-        check="step_doubled_energy@1", integration_error_cap=3e-2
+        check="cells.execution.step_doubled_energy@1", integration_error_cap=3e-2
     )
     return raw
 
@@ -126,3 +126,162 @@ def test_a_step_doubled_checkpoint_binds_its_record_and_writes_it_only_with_the_
     written = write_snapshot(tmp_path / "off", off, initialise(off))
     assert sorted(p.name for p in written.iterdir()) == ["manifest.json", "state.npz"]
     assert "energy_check" not in json.loads((written / "manifest.json").read_text())
+
+
+def test_the_doubled_step_is_keyed_on_what_its_closures_read(runs):
+    """D305's fix, both ways, on the host (no compile): a definition that differs only in its end
+    time, observations and max_steps reuses the doubled step, and with it the compiled rollout, so
+    a run to another length no longer recompiles X2's rollout; other material floors, or another
+    solver, get their own step."""
+    from cells.execution import energy_check as energy
+    from cells.numerics.surface_imex import IMPLICIT_CONDUCTANCES_ID
+    from cells.registry.models import get_model
+
+    def step(data):
+        spec = parse_spec(data)
+        model = get_model(spec.model)
+        return energy.doubled_step(model, spec, model.initial_values(spec)[1])
+
+    first = step(runs.spec.to_dict())
+    longer = step_doubled_world(STEPS + 3)
+    longer["execution"]["max_steps"] += 7
+    assert step(longer) is first
+    floors = step_doubled_world()
+    floors["execution"]["material_balance_atol_fmol"] = dict.fromkeys(
+        floors["execution"]["material_balance_atol_fmol"], 5e-11
+    )
+    solver = step_doubled_world()
+    solver["execution"]["solver"] = IMPLICIT_CONDUCTANCES_ID
+    assert step(floors) is not first
+    assert step(solver) is not first
+
+
+M1_ENERGY = (  # The rotary-load protocol's M1 form of the energy ledger's clause (its TABLE.md §5).
+    r"(?<![A-Za-z0-9_])energy ledger: residual (?P<r>[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?) pJ, "
+    r"tolerance (?P<t>[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?) pJ"
+)
+
+
+def test_a_stop_ends_in_the_energy_clause_after_todays_message():
+    """FR-61 and FR-62's owed item (the rotary-load protocol's B12): X2's per-row stop and its
+    whole-run conditions each keep today's message as the head, then the clause `energy ledger:
+    residual <|C|> pJ, tolerance <allowance> pJ` and the accepted step (cells.execution.errors).
+    Planted on the host's decision, no compile: a held step far above today's bound at its row,
+    and a median step ratio outside the band. Under 0.1 s."""
+    import re
+
+    from cells.execution import energy_check as energy
+    from cells.execution.errors import NumericalError, message_head
+
+    spec = SimpleNamespace(energy_check=SimpleNamespace(integration_error_cap=2e-3))
+    record = energy.initial_record(0.0)
+    values = (np.array([5.0]), np.array([1.0]), np.array([1e-12]), np.array([1.0]), np.array([1.0]))
+    with pytest.raises(NumericalError) as raised:
+        energy.check_segment(spec, record, 0, values, np.array([False]), rtol=0.0)
+    message = str(raised.value)
+    assert message_head(message).startswith(energy.MESSAGE + "a held step's change exceeds")
+    clause = re.search(M1_ENERGY, message)
+    assert clause and message.endswith("accepted step 1"), message
+    allowance = energy.floor(1.0, 1.0)  # The held step adds no |a|: the floor alone.
+    assert float(clause["r"]) == 0.0 and float(clause["t"]) == allowance
+    counted = energy.EnergyCheckRecord(0.5, 0.0, 0.0, 0.0, np.array([9.0, 9.0, 9.0]), 0)
+    with pytest.raises(NumericalError) as raised:
+        energy.decide(counted, pair=lambda: (-2e-9, 1e-12), step=40)
+    message = str(raised.value)
+    assert message_head(message).startswith(energy.MESSAGE + "the order condition")
+    clause = re.search(M1_ENERGY, message)
+    assert (float(clause["r"]), float(clause["t"])) == (2e-9, 1e-12), message
+    assert message.endswith("accepted step 40")
+    assert energy.decide(energy.initial_record(0.0)) == energy.summary(energy.initial_record(0.0))
+
+
+def test_a_step_whose_recorded_excess_changes_is_held_and_counts_toward_the_held_cap():
+    """FR-59's exact charged booking beside X2 (the lead's ruling (a), 29 November 2026), on the
+    host's decision.
+    - **The world.** The invented reversal world (validation/empty_pool_transport/worlds.py; the
+      build's development runs 6 and 7). Its steps 28 to 30 book the pump's trapezoid, so its
+      recorded excess changes there.
+    - **The values.** Steps 26 to 30 are taken whole and as two halves by @3's host step, with X2's
+      own terms (energy_check.terms) at the rows.
+    - **The rows:**
+      - the hold admits the honest steps, never counts them, and counts them toward the cap;
+      - with the hold patched out, the step at accepted step 29 is refused, its corrected residual
+        four times its allowance: development run 7's case;
+      - with six steps already held, the three more exceed the cap of 8, and the run is refused
+        at its end;
+      - the mirror case: a half changes the excess while the full step books exactly. With the
+        doubled step's sixth value it is held and never counted; with that value patched out it is
+        refused at accepted step 27; and it counts toward the cap.
+    One small compile of X2's row terms: 5.7 to 10.3 s on CPU 6 beside other jobs, the lead's cold
+    measurement to replace."""
+    from cells.execution import energy_check as energy
+    from cells.execution.errors import NumericalError
+    from cells.execution.schedule import control_values
+    from cells.registry.models import get_model
+    from validation.empty_pool_transport import worlds
+
+    dt, first = 0.05, 26
+    raw = worlds.cell_pool(
+        1e-15, dt=dt, steps=40, leak=dict(K=1e-10, Cl=1e-10), capacity=10.0,
+        bookings=worlds.EXACT_PICKS,
+    )  # fmt: skip
+    raw["execution"]["energy_check"] = dict(
+        check="cells.execution.step_doubled_energy@1", integration_error_cap=2e-3
+    )
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    c = control_values(spec, [0.0])
+    control = type(c)(*(np.asarray(v)[0] for v in c))
+
+    def step(s, h):
+        s, ok = model.imex_step(s, h, control, p, xp=np)
+        return s, bool(ok)
+
+    for _ in range(first):
+        state, ok = step(state, dt)
+        assert ok
+    row_terms, residual = (jax.jit(f) for f in energy.terms(model, spec, p))
+    rows, values = [state], []
+    for _ in range(5):  # As X2's doubled step: the halves' validity is recorded, not required.
+        full, ok = step(state, dt)
+        assert ok
+        half, first_ok = step(state, 0.5 * dt)
+        half, second_ok = step(half, 0.5 * dt)
+        r, f, m = (float(v) for v in row_terms(full, p))
+        values.append((r, float(residual(half, p)), f, m, first_ok and second_ok))
+        rows.append(full)
+        state = full
+    columns = zip(*rows, strict=True)
+    history = type(rows[0])(*(np.stack([np.asarray(v) for v in vs]) for vs in columns))
+    excess = energy.excess_mask(history)
+    assert excess.tolist() == [False, False, True, True, True]  # Steps 28, 29 and 30.
+    values = tuple(np.asarray(v) for v in zip(*values, strict=True))
+    record, events = energy.initial_record(float(residual(rows[0], p))), np.zeros(5, dtype=bool)
+    held, _ = energy.check_segment(spec, record, first, values, events, rtol=2e-3, excess=excess)
+    assert held.held_out_of_band == 3 and held.counted_q.size == 0
+    assert energy.decide(held)["held_cap"] == 8
+    patched = "a sixteenth of the integration error at accepted step 29"  # The hold patched out:
+    with pytest.raises(NumericalError, match=patched):
+        energy.check_segment(spec, record, first, values, events, rtol=2e-3)
+    crowded = dataclasses.replace(record, held_out_of_band=6)
+    over, _ = energy.check_segment(spec, crowded, first, values, events, rtol=2e-3, excess=excess)
+    with pytest.raises(NumericalError, match="9 out-of-band steps are held, above the cap of 8"):
+        energy.decide(over)
+    # The mirror case (the lead's ruling of 29 November): at accepted step 27 the full step books
+    # exactly while a half changes the excess, planted as the halves' residual moving by 300 eps M
+    # (inside the count threshold, 1000 eps M), with the doubled step's sixth value marking it.
+    r, rh, f, m, ok = (np.array(v, copy=True) for v in values)
+    rh[0] += 300 * energy.EPS * m[0]
+    flags = np.zeros(5, dtype=bool)
+    flags[0] = True
+    mirrored = (r, rh, f, m, ok, flags)
+    held, _ = energy.check_segment(spec, record, first, mirrored, events, rtol=2e-3, excess=excess)
+    assert held.held_out_of_band == 4 and held.counted_q.size == 0  # Held, never counted.
+    unflagged = (r, rh, f, m, ok)  # The halves' flag patched out.
+    with pytest.raises(NumericalError, match="integration error at accepted step 27"):
+        energy.check_segment(spec, record, first, unflagged, events, rtol=2e-3, excess=excess)
+    crowded = dataclasses.replace(record, held_out_of_band=5)  # 5 + 3 + the mirror's 1 = 9.
+    over, _ = energy.check_segment(spec, crowded, first, mirrored, events, rtol=2e-3, excess=excess)
+    with pytest.raises(NumericalError, match="9 out-of-band steps are held, above the cap of 8"):
+        energy.decide(over)

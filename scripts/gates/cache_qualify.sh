@@ -6,8 +6,8 @@
 # Trees: the head bf4e47e0 (it passed lane A on 19 November at 09:28 UTC) and its base e4f84d4a;
 # G3's controls of 18 November: the unplanted tree e16e26bb, C1's planted tree (selective_flux
 # x (1 + 1e-9)) and C2' (crossrev-base/symport's K+ x (1 + 1e-9)). Engine models: G1's worlds
-# (resolved_pump_composite@1, resolved_pump_replacement@1, resolved_pump_water@1 and @2,
-# resolved_pump_tissue@3), FR-4's and FR-5's compartment-pH worlds on the resolved pump @3 path, and
+# (cells.model.resolved_pump_composite@1, cells.model.resolved_pump_replacement@1, cells.model.resolved_pump_water@1 and @2,
+# cells.model.resolved_pump_tissue@3), FR-4's and FR-5's compartment-pH worlds on the resolved pump @3 path, and
 # the tier suite.
 #
 # The arms, in this order, on the lane's CPUs under its lock:
@@ -65,7 +65,7 @@ HEAD_S=${HEAD_S:-$O3/snapshot-head-bf4e47e0}
 BASE_S=${BASE_S:-$O3/snapshot-base-e4f84d4a}
 GATE_RUN=${GATE_RUN-$O3/gate-bf4e47e0/laneA/tiers-1+2}
 TIERS_JSON=${TIERS_JSON:-tests/test_tiers.json}  # relative: each tree's own record
-C1=${C1:-/mnt/workspaces/Cells/global-charge-bound-20261122/c1-605331c2/merged}  # Renewed for D305's fix (D307), as gate.sh's.
+C1=${C1:-/mnt/workspaces/Cells/liquid-routing-build-20261128/round/c1-769682a7/merged}  # Renewed for liquid routing's landing (D433), as gate.sh's.
 BASELINE=${BASELINE:-$D172/acceptance/baseline-44227075}
 REC=${REC:-$W/core-fixes-20261116/record-cda5dc82}
 CROSSREV_SETS=${CROSSREV_SETS:-}
@@ -77,14 +77,12 @@ PLANTED_REF=${PLANTED_REF:-$T3/g3/c1/merged}
 C2P_ORIGIN=${C2P_ORIGIN:-$T3/g3/c2prime-origin}
 C2P_REF=${C2P_REF:-$T3/g3/c2prime-part}
 FR=$D172/fr45
-FRR=/mnt/workspaces/Cells/global-charge-bound-20261122/fr-baselines-605331c2  # FR's baselines renewed for D307, as fr_landing_holder.sh's.
+FRR=/mnt/workspaces/Cells/fr-baselines/805c48a4-20261126  # FR's baselines renewed for D307 and the ID move (D345), as fr_landing_holder.sh's (D392's copy).
 F4=${F4:-$FRR/fr4-quick} F5=${F5:-$FRR/fr5}
 FR_START=${FR_START:-$FR/rehearsal-20261117/run-e79b4232/fr5/start/start.json}
 FR_BEFORE=${FR_BEFORE:-$FRR/windowed}
 FR_SET=${FR_SET:-full}
-TIER3_FILES=${TIER3_FILES:-"tests/unit/test_integrated_ensemble.py tests/unit/test_vector_windows_bitwise.py
-tests/betse_physiology/integration/test_physiology_loop_checkpoint.py
-tests/betse_physiology/integration/test_physiology_protein_checkpoint.py"}
+TIER3_FILES=${TIER3_FILES:-"tests/unit/test_integrated_ensemble.py tests/unit/test_vector_windows_bitwise.py"}
 DEFAULT_CACHE=${DEFAULT_CACHE:-$W/cache/jax}
 GO=${GO:-$OUT/GO}
 case "${LANE:-B}" in
@@ -211,18 +209,22 @@ freeze() {  # RUN RECORD LISTING: OFF's record of a run, from the IDs collected 
   "$PY" -B "$TT" freeze --run "$1" --collected "$3" --out "$2" > "$2.log" 2>&1
   log "OFF's record $2: $(tail -n 1 "$2.log" | cut -c1-200)"
 }
+# A tree's own table of renamed IDs (D345), where it has one: what was saved under an old spelling is
+# read through it (validation/id_table.py), so a tree before the rename is asked for nothing.
+id_map() { local t=$1/src/cells/registry/renamed_ids.py; [ ! -f "$t" ] || printf '%s\n' --map "$t"; }
 g1() {  # TREE DIR REF [FROM]: G1's worlds by the shared plan, one shard per CPU, each group's peak
         # RSS; merged and compared bit for bit with REF
   local tree=$1 d=$2 ref=$3 from=${4:-$BASELINE} k=0 cpu
-  local -a pids=()
+  local -a pids=() ids=()
   mkdir -p "$d/parts"
+  mapfile -t ids < <(id_map "$tree")
   for cpu in "${CPU[@]}"; do
     (taskset -cp "$cpu" $BASHPID > /dev/null; nproc > "$d/shard-$k.cpus"; j=0
      while IFS=$'\t' read -r set worlds; do
        # shellcheck disable=SC2086
        (cd "$tree" && env -u JAX_COMPILATION_CACHE_DIR PYTHONPATH="$tree/src:$tree" "${E[@]}" /usr/bin/time \
          -f '%M %e' -o "$d/rss-$k-$j.txt" "$PY" -B validation/results_baseline.py save "$d/parts/part-$k-$j" \
-         --sets "$set" --worlds $worlds --from "$from") < /dev/null >> "$d/shard-$k.log" 2>&1
+         --sets "$set" --worlds $worlds --from "$from" "${ids[@]}") < /dev/null >> "$d/shard-$k.log" 2>&1
        echo "$(date -u +%FT%TZ) shard $k group $j $set exit $?" >> "$d/g1.log"
        j=$((j + 1))
      done < <(steps g1-groups "$OUT/g1-plan.json" "$k")) &
@@ -231,17 +233,20 @@ g1() {  # TREE DIR REF [FROM]: G1's worlds by the shared plan, one shard per CPU
   wait "${pids[@]}"
   steps g1-merge "$d/parts" "$d/merged" >> "$d/g1.log" 2>&1
   (cd "$tree" && PYTHONPATH="$tree/src:$tree" taskset -c "$I0" "$PY" -B validation/results_baseline.py compare \
-    "$ref" "$d/merged" --output "$d/compare.json" > "$d/compare.log" 2>&1)
+    "$ref" "$d/merged" "${ids[@]}" --output "$d/compare.json" > "$d/compare.log" 2>&1)
   log "G1 $d: compare exit $?: $(tail -n 1 "$d/compare.log" | cut -c1-160)"
 }
 c2prime() {  # G3's C2' (crossrev-base/symport from its planted definitions) by the unplanted tree, one CPU
   local d=$OUT/negative/c2prime
+  local -a ids=()
   mkdir -p "$d"
+  mapfile -t ids < <(id_map "$UNPLANTED_S")
   (cd "$UNPLANTED_S" && env -u JAX_COMPILATION_CACHE_DIR PYTHONPATH="$UNPLANTED_S/src:$UNPLANTED_S" "${E[@]}" \
     taskset -c "$I0" /usr/bin/time -f '%M %e' -o "$d/rss-c2prime.txt" "$PY" -B validation/results_baseline.py \
-    save "$d/part" --sets crossrev-base --worlds symport --from "$C2P_ORIGIN") > "$d/save.log" 2>&1
+    save "$d/part" --sets crossrev-base --worlds symport --from "$C2P_ORIGIN" "${ids[@]}") > "$d/save.log" 2>&1
   (cd "$UNPLANTED_S" && PYTHONPATH="$UNPLANTED_S/src:$UNPLANTED_S" taskset -c "$I0" "$PY" -B \
-    validation/results_baseline.py compare "$C2P_REF" "$d/part" --output "$d/compare.json" > "$d/compare.log" 2>&1)
+    validation/results_baseline.py compare "$C2P_REF" "$d/part" "${ids[@]}" --output "$d/compare.json" \
+    > "$d/compare.log" 2>&1)
   log "C2' $d: compare exit $?: $(tail -n 1 "$d/compare.log" | cut -c1-160)"
 }
 fr() {  # TREE DIR: FR's four queues (fr_landing_holder.sh's task lists) on the lane's cores, each

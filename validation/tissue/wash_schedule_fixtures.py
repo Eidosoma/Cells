@@ -1,4 +1,4 @@
-"""Small worlds for scheduled_compartment_wash@1 (FR-27, docs/COMPARTMENT_WASH_DESIGN.md).
+"""Small worlds for cells.operator.scheduled_compartment_wash@1 (FR-27, docs/COMPARTMENT_WASH_DESIGN.md).
 
 All values are synthetic. The worlds are secreted_species_fixtures' quiescent worlds (passive cells,
 zero ion permeability, every node at the bath's ion composition with a zero charge anchor), with
@@ -12,6 +12,13 @@ D150's neutral species S as the washed tracer.
   event. A saved row after the wash is a step later, one dt, and its bound stocks have begun to
   re-equilibrate. With wall="node" the wall's sites are owned by the well itself (FR-28).
 * with_wash: the operator's block and its `compartment_wash_events` on any composite definition.
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): it builds the wash's
+block, which FR-45's and FR-49's builders and the takeover's registered pairs read. Main refuses the wash at parse since
+the retirement, so run this module from a snapshot of main at 96e9e318, the retirement's parent revision, which holds
+the wash (scripts/gates/freeze_snapshot.py). Its tests on main re-declare its worlds on cells.operator.liquid_routing@1
+through the takeover (validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the
+retirement's README).
 """
 
 import copy
@@ -19,7 +26,7 @@ import copy
 from validation.tissue import secreted_species_fixtures as fx
 from validation.tissue import site_occupancy_fixtures as sfx
 
-LAW = "scheduled_compartment_wash@1"
+LAW = "cells.operator.scheduled_compartment_wash@1"
 SAME = "same_as_compartment"
 TRACER = fx.SPECIES
 SITES_PER_FMOL = 602_214_076.0  # The site operator's exact constant.

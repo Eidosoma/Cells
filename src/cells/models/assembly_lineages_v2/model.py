@@ -61,8 +61,13 @@ def log_extent(world, phase):
     return math.log(world_rules.AVOGADRO * world.volume(phase) * c0)
 
 
-def place_arrays(world, capacity):
-    """(held, phase, mu0, log_X, log_activity, held_mu, finite, membrane), each [P]."""
+def place_arrays(world, capacity, external=None):
+    """(held, phase, mu0, log_X, log_activity, held_mu, finite, membrane), each [P].
+
+    external: FR-60's set in force, u in k_BT per molecule at each place ([P], 0 at a held one), or
+    None. It is added to mu0 where it is not zero, so every copy of a potential (log_ratio,
+    entry_mu0, tables.mu0) is made from it, and None, or a set of zeros, is today's arrays bit for
+    bit (cells.operator.potential_change@1)."""
     held = np.zeros(capacity, dtype=bool)
     phase = np.zeros(capacity, dtype=np.int32)
     mu0 = np.zeros(capacity, dtype=np.float64)
@@ -85,6 +90,9 @@ def place_arrays(world, capacity):
         else:
             finite[i] = True
             membrane[i] = place.phase == world_rules.MEMBRANE
+    if external is not None:  # FR-60: only where u is not zero, so a zero set is bitwise none
+        u = np.asarray(external, dtype=np.float64)
+        mu0 = np.where(u != 0.0, mu0 + u, mu0)
     return held, phase, mu0, log_X, log_activity, held_mu, finite, membrane
 
 
@@ -112,12 +120,13 @@ def _fold(values):
     return total
 
 
-def layout(spec):
-    """One lane's values (host NumPy arrays)."""
+def layout(spec, external=None):
+    """One lane's values (host NumPy arrays); with FR-60's set in force, `external` ([P]), the
+    segment's (place_arrays)."""
     m, e, x = spec.model, spec.experiment, spec.execution
     world = m.world
     P, R = x.place_capacity, x.step_capacity
-    held, phase, mu0, log_X, log_activity, held_mu, _, _ = place_arrays(world, P)
+    held, phase, mu0, log_X, log_activity, held_mu, _, _ = place_arrays(world, P, external)
     place, alpha, beta = entries(world, R)
     active = np.zeros(R, dtype=bool)
     step_law = np.zeros(R, dtype=np.int32)
@@ -222,7 +231,7 @@ def geometry_layout(world, P, R, place):
 
 def shell_layout(world, P, R):
     """FR-21's prescribed shell in kernel.GEOMETRY_FIELDS' order: no quanta, no floor and no
-    lysis; each cells.shell_permeation@1 step takes the constant extent ln(A_sh·ρ0) (code 3, in
+    lysis; each cells.reaction.shell_permeation@1 step takes the constant extent ln(A_sh·ρ0) (code 3, in
     the log_area slot)."""
     from cells.models.assembly_lineages_v2 import SHELL_PERMEATION, prescribed_shell
 
@@ -275,10 +284,11 @@ def founder(spec):
     return counts
 
 
-def tables(spec):
-    """The host tables of the exact free energy (kernel.Tables), per place."""
+def tables(spec, external=None):
+    """The host tables of the exact free energy (kernel.Tables), per place; with FR-60's set in
+    force, `external` ([P]), the segment's (place_arrays)."""
     world, x = spec.model.world, spec.execution
-    _, _, mu0, log_X, _, _, finite, membrane = place_arrays(world, x.place_capacity)
+    _, _, mu0, log_X, _, _, finite, membrane = place_arrays(world, x.place_capacity, external)
     return Tables(
         mu0=mu0,
         log_X=log_X,
@@ -305,4 +315,6 @@ def components(spec):
         laws.append(world.hazard[0])
     if spec.experiment.tension_holds:
         operators.append(TENSION_HOLD)
+    if any(s.kind == "potential_change" for s in spec.experiment.schedules):  # FR-60, when declared
+        operators.append("cells.operator.potential_change@1")
     return {"model": MODEL_ID, "laws": laws, "operators": operators}

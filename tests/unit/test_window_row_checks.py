@@ -1,6 +1,6 @@
 """Scalar windows with their rows checked on the device: WindowPolicy row_checks="device".
 
-docs/WINDOW_DEVICE_CHECKS_DESIGN.md §9, the lead's conditions C1–C3, on resolved_pump_tissue@1:
+docs/WINDOW_DEVICE_CHECKS_DESIGN.md §9, the lead's conditions C1–C3, on cells.model.resolved_pump_tissue@1:
 - C1: in device mode every window's times, history, observations and final checkpoint are host
   mode's, bitwise, at windows of 4 and 7 steps (a partial last window included) and after a
   restart from a host-mode checkpoint;
@@ -25,7 +25,7 @@ import pytest
 
 from cells.definitions.specs import parse_spec
 from cells.execution import row_checks
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.grid import EventGrid
 from cells.execution.windows import WindowPolicy, iter_windows, run_windowed
 from cells.models import surface_pump
@@ -184,7 +184,7 @@ def test_the_windowed_writer_records_device_outcomes_and_keeps_host_records(runs
 def test_a_fault_at_a_window_edge_is_refused_as_in_host_mode(mark, windows_before, message):
     spec = definition([mark])
     host_seen, host_error = refusal(spec, 4, "host")
-    assert (len(host_seen), str(host_error)) == (windows_before, message)
+    assert (len(host_seen), message_head(str(host_error))) == (windows_before, message)
     if mark[2] == DROP:  # A decrease from the window's start row, not a negative heat.
         assert host_seen[-1].history.pump_dissipated_energy_pJ[-1, 0] > 2 * HEAT_DROP_PJ
     seen, error = refusal(spec, 4, "device")
@@ -201,7 +201,7 @@ def test_a_ledger_the_device_under_reads_into_the_band_is_refused_by_the_host(mo
     # window checks see the planted rows (the host checks observed rows across windows too).
     spec = definition([(9, 12, SMALL)], observations=(0.0, 0.0007))
     host_seen, host_error = refusal(spec, 4, "host")
-    assert str(host_error) == surface_pump.LEDGER_MESSAGE + LEDGER
+    assert message_head(str(host_error)) == surface_pump.LEDGER_MESSAGE + LEDGER
     monkeypatch.setattr(surface_pump, "device_checks", UNDER_READ)
     seen, error = refusal(spec, 4, "device")
     assert (type(error), str(error)) == (type(host_error), str(host_error))

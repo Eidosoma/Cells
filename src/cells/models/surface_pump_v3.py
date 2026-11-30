@@ -1,15 +1,15 @@
-"""resolved_pump_tissue@3: resolved_pump_tissue@2 with voltage-gated channel populations.
+"""cells.model.resolved_pump_tissue@3: cells.model.resolved_pump_tissue@2 with voltage-gated channel populations.
 
 A channel population (definitions/surface_pump_v3_spec.py) is one more membrane process
 at its patch: the constant-field flux of its law's ion with permeability
 P * abundance * opening(gates) * availability, the shared-gate population
-equations of resolved_tissue@5 and later (surface_kinetic.readouts). It moves
+equations of cells.model.resolved_tissue@8 (surface_kinetic.readouts). It moves
 material from the cell to the patch's outside node, charging both capacitor
 components, and has its own per-species transfer and dissipation ledgers. The
 field law, factored solver, junction gate, both pumps and every @2 check are
 those of models/surface_pump_v2.py; each rate below is @2's sequence of
 operations with the channel terms appended, so with no channels this identity
-reproduces resolved_pump_tissue@2. Accepted rows are checked on the host
+reproduces cells.model.resolved_pump_tissue@2. Accepted rows are checked on the host
 (check_values) or, in vectorized worlds and projective bursts, on the device
 (device_checks): the same tests with the same bounds.
 
@@ -63,29 +63,40 @@ import numpy as np
 
 from cells.definitions.specs import ConfigError
 from cells.definitions.surface_pump_v3_spec import (
+    BLOCK_READER,
     EXACT_FREE_ENERGY_HEAT,
     GATED_CODES,
     LAW_CODES,
     MODEL_ID,
     NAV1P2_LAW_ID,
+    ONE_WAY_ENTITIES,
+    ONE_WAY_RECORDS_KEY,
     SERIES_GATE_LAW_ID,
     TRAPEZOID_JUNCTION_HEAT,
     Control,
+    channel_blocks,
     channel_factors,
     channel_laws,
+    channel_shifts,
     law_codes,
+    one_way_pairs,
     projection,
+    shifted_readers,
 )
+from cells.definitions.surface_pump_v3_spec import exact_patch_picks  # FR-59's landing 1.
 from cells.execution.errors import NumericalError
+from cells.laws.channels import open_channel_block as block_law
+from cells.laws.channels import voltage_shift as vshift
 from cells.laws.channels import sodium_channels, voltage_gates
-from cells.laws.electrochemistry import CHARGE_PER_FMOL, MOL_PER_FMOL, F, R
+from cells.laws.electrochemistry import CHARGE_PER_FMOL, MOL_PER_FMOL, F, R, bernoulli
 from cells.laws.junctions import junction_gate
 from cells.laws.junctions import junction_series_gates as series_gates
-from cells.laws.junctions.selective import selective_flux
+from cells.laws.junctions.selective import selective_flux, selective_one_way
 from cells.laws.pumps import calcium_atpase
 from cells.laws.pumps import kinetic_pump as pump
 from cells.laws.pumps import kinetic_pump_binding as pumps
 from cells.laws.reactions import rapid_binding as binding_law
+from cells.laws.routes import constant_field_permeation as material_law
 from cells.laws.routes import logmean_electrodiffusion_forms as forms_law
 from cells.laws.routes import passive_permeation as exact_kernel
 from cells.laws.routes import patch_electrodiffusion as constant_field_route
@@ -95,6 +106,7 @@ from cells.models import surface_pump as first
 from cells.models import surface_pump_v2 as second
 from cells.models import surface_tissue as tissue
 from cells.numerics import exponential_gates as gates
+from cells.numerics import one_way_split
 from cells.numerics import surface_field as field
 from cells.numerics import surface_imex as imex
 from cells.numerics import surface_transport as surface
@@ -113,7 +125,7 @@ STATE_AXES = second.STATE_AXES | {
     "channel_dissipated_energy_pJ": ["species", "channel_slot"],
 }
 STATE_TYPE = NamedTuple("SurfacePumpChannelState", [(k, object) for k in STATE_AXES])
-# junction_heat_trapezoid: one element with the trapezoid_nonnegative@1 junction-heat
+# junction_heat_trapezoid: one element with the cells.heat.trapezoid_nonnegative@1 junction-heat
 # booking, none by default, so the step's branch is static (shape, not value). Every
 # @3 layout carries it (empty by default); the state layout (STATE_TYPE) is unchanged,
 # and @3 checkpoints from source before this field do not load (snapshots already
@@ -146,7 +158,17 @@ FLOOR_LAYOUT_TYPE = NamedTuple(  # Declared field solver surface_field.FLOOR_SOL
         )
     ],
 )
-# The forms faces (logmean_electrodiffusion_forms@1; MITOCHONDRIA_DESIGN's face note, its build
+SPARSE_LAYOUT_TYPE = NamedTuple(  # Declared field solver surface_field.SPARSE_SOLVER_ID.
+    "SurfacePumpChannelSparseLayout",
+    [
+        (k, object)
+        for k in (
+            *(k for k in second.SPARSE_LAYOUT_TYPE._fields if k != "channel_species"),
+            *CHANNEL_LAYOUT_FIELDS,
+        )
+    ],
+)
+# The forms faces (cells.route.logmean_electrodiffusion_forms@1; MITOCHONDRIA_DESIGN's face note, its build
 # plan's item 1): their own entity set, with their own state and layout fields, present only in a
 # structure that declares forms faces (InnerStructure.forms_faces, _kind_types), so no other
 # world's types, layouts or programs carry anything of them (D148 case 2). A mover is a row moving
@@ -168,6 +190,78 @@ FORMS_LAYOUT_FIELDS = (
     "forms_face_form_movers",  # [form mover] the binder forms' movers; its size is static
     "forms_face_incidence",  # [floating component, forms face] (field.bind's face_incidence's form)
 )
+# FR-51 (D327): a blocked population's layout, present only where some population declares a block
+# (InnerStructure.blocked_channels, _kind_types), so no other world's types, layouts or programs
+# carry anything of it (D148). [mode, channel] and [channel] fields, M modes. A population without
+# a block in a blocked world, and every padding slot, carries one mode with w = 1, K(0) = 1,
+# steepness 0 and c_B = 0, so u = 1.0 exactly; a population's unused mode slots carry w = 0.
+BLOCK_LAYOUT_FIELDS = (
+    "channel_block_weight",  # [mode, channel] w_k (dimensionless)
+    "channel_block_k0_mM",  # [mode, channel] K_k(0) (mM)
+    "channel_block_steepness",  # [mode, channel] s sgn(z_B) m_k (dimensionless; a_k = this F/RT)
+    "channel_block_concentration_mM",  # [channel] c_B (mM)
+)
+# FR-64 (D356, D361): the shifted readers' layout, present only where the structure declares a
+# shift (InnerStructure.shifted_readers, _kind_types), so no other world's types, layouts or
+# programs carry anything of it (D148). [reader, channel]: the reader axis is the structure's gate
+# rows, then one row for the block, the last. A reader that is not shifted carries SHIFT_PADDING,
+# which keeps every intermediate finite, and each kind's mask selects V there. FR-51's
+# channel_block_reversal and channel_block_ion are the block row of channel_shift_reversal and
+# channel_shift_row since FR-64.
+SHIFT_LAYOUT_FIELDS = (
+    "channel_shift_reversal",  # [reader, channel] True where the reader reads V - E of its row
+    "channel_shift_ph",  # [reader, channel] True where it reads V - sigma (pH - pH_ref)
+    "channel_shift_row",  # [reader, channel] the species row read: the ion, or the proton row
+    "channel_shift_outside",  # [reader, channel] True where the pH is the patch's outside node's
+    "channel_shift_V_per_ph",  # [reader, channel] sigma (V per pH unit)
+    "channel_shift_reference_ph",  # [reader, channel] pH_ref
+    "channel_shift_ph_low",  # [reader, channel] the window's low pH
+    "channel_shift_ph_high",  # [reader, channel] its high pH
+)
+SHIFT_PADDING = MappingProxyType(
+    dict(
+        reversal=False, ph=False, row=0, outside=False, V_per_ph=0.0, reference_ph=7.0,
+        ph_low=0.0, ph_high=14.0,
+    )
+)  # fmt: skip
+# A factor's feedback (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §6.5): the loops' layout, present
+# only where a routed slot closes a loop on its own gate (InnerStructure.loops, _kind_types), so no
+# other world's types, layouts or programs carry anything of it. [P] and [M] are the read pairs and
+# the moved rows that `loops` names, each once and in order (loop_positions).
+LOOP_LAYOUT_FIELDS = (
+    "loop_pair_row",  # [P] the species row that the pair's source reads
+    "loop_pair_node",  # [P] the node it reads it at (cells, then outside nodes)
+    "loop_flux_row",  # [M] the species row that the routed slot moves
+    "loop_flux_end_a",  # [M] the two nodes it moves it between
+    "loop_flux_end_b",
+)
+UNBLOCKED_FRACTION = "channel_unblocked_fraction"  # FR-51's readout column, only where declared.
+UNBLOCKED_FRACTION_NOTE = (
+    "the unblocked fraction u of each channel population at the row's read state: (sum_k w_k "
+    "K_k/(c_B + K_k)) / (sum_k w_k) at the voltage its declared shift gives the block (the row's "
+    "patch voltage V, or V less its voltage_shift.block, FR-64), which multiplies its flux "
+    "(FR-51, cells.channel_block.open_channel_block_weighted_modes@1); 1 for a population "
+    "without a block. Recorded only where a population declares a block. It is separate from "
+    "channel_availability and channel_effective_availability, which carry the controls and the "
+    "routing door's factors"
+)
+BLOCK_STRUCTURE_REFUSAL = (
+    f"{block_law.LAW_ID} runs in @3 through its structure's implementation (registry.get_model), "
+    "which holds the blocked populations' layout; a path without that structure would drop the "
+    "block, so it refuses it"
+)
+SHIFT_STRUCTURE_REFUSAL = (
+    "voltage_shift runs in @3 through its structure's implementation (registry.get_model), which "
+    "holds the shifted readers; a path without that structure would drop the shift, so it refuses "
+    "it (FR-64)"
+)
+# FR-64 beside X2 (D327; the lead's ruling of 27 November): execution.energy_check is attached after
+# the definition's checks have run (energy_check_spec.parse_definition), so the binding refuses it,
+# by name, before any step, as FR-45's site sets do (site_occupancy.check_set_composition).
+SHIFT_X2_REFUSAL = (
+    "execution.energy_check (X2, D224) is refused beside a declared voltage shift until a world "
+    "qualifies the pair (FR-64, D327)"
+)
 FORMS_STRUCTURE_REFUSAL = (
     f"{forms_law.LAW_ID} runs in @3 through its structure's implementation (registry.get_model), "
     "which holds the forms faces' own entity set; a path without that structure would drop them, "
@@ -177,8 +271,78 @@ FORMS_PROJECTIVE_REFUSAL = (
     f"{forms_law.LAW_ID} runs on the fine engine in version 1: execution.projective's settling "
     "test reads no forms face"
 )
+# FR-50 phase 2 (D327; fr50-one-way-records-v1 §3): @3's own one-way records, on a compact pair axis
+# (one pair per declared entity and species, InnerStructure.one_way_records' order), present only
+# where the model key one_way_records is declared (_kind_types), so no other world's types,
+# layouts or programs carry anything of them (D148). Each pair's forward and backward records are
+# cumulative, in fmol of its row, in its net record's orientation (ONE_WAY_NETS: outward for a
+# patch's own routes and a channel population, sender to receiver for a junction and a face); its
+# gap is the running maximum of each step's relative gap (numerics/one_way_split.py). The layout
+# holds each pair's entity slot and species row; the entity kind is the structure's, static.
+ONE_WAY_PAIR_AXIS = "one_way_pair"
+ONE_WAY_STATE_AXES = {
+    "one_way_forward_fmol": [ONE_WAY_PAIR_AXIS],
+    "one_way_backward_fmol": [ONE_WAY_PAIR_AXIS],
+    "one_way_gap_relative": [ONE_WAY_PAIR_AXIS],
+}
+ONE_WAY_LAYOUT_FIELDS = (
+    "one_way_entity",  # [pair] the entity's slot (membrane, edge, face or channel slot)
+    "one_way_row",  # [pair] the recorded species row
+)
+ONE_WAY_NETS = MappingProxyType(
+    {
+        "channel": "channel_transferred",
+        "face": "face_transferred",
+        "junction": "junction_transferred",
+        "membrane": "membrane_transferred",
+    }
+)
+ONE_WAY_STRUCTURE_REFUSAL = (
+    f"{ONE_WAY_RECORDS_KEY} runs in @3 through its structure's implementation "
+    "(registry.get_model), which holds the record pairs' fields; a path without that structure "
+    "would drop them, so it refuses them (FR-50, version 1)"
+)
+ONE_WAY_PROJECTIVE_REFUSAL = (
+    "one_way records run on the fine engine in version 1: a projective jump extrapolates each "
+    "record and the running maximum of its gap, which then are no step rule's (FR-50; fails "
+    "closed)"
+)
+# FR-59's landing 1 (seam D's branch X, D430; docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.2 and §15):
+# where the structure picks cells.heat.exact_free_energy_heat@1 for @3's membranes, channels or
+# pumps (exact_patches), a mover that reverses within a step and whose exact share falls below its
+# floor books the trapezoid of its own powers at the step's two ends instead (the lead's ruling
+# L1 (c)). This level records, per patch, the sum over the steps of each such booking less its
+# share. It is never hidden: where every mover books exactly, the energy ledger's residual equals
+# its sum to rounding. Present only where the booking is picked (_kind_types), so no other world's
+# types, layouts or programs carry it (D148).
+EXACT_EXCESS = "exact_heat_excess_pJ"
+# The cumulative sum, per patch, of each step's exact shares' floor terms on the patch's movers
+# (pJ; S_K of the identity's rounding bound, exact_identity_bound): the reviewer's B_K = 2.5 eps
+# (K M_K + S_K), the lead's ruling of 29 November 2026. A restart and the device's row checks each
+# see one row, so the sum rides in the state.
+EXACT_TERMS = "exact_heat_terms_pJ"
+EXACT_STATE_AXES = {EXACT_EXCESS: ["membrane_slot"], EXACT_TERMS: ["membrane_slot"]}
+# The identity's ledger, present where the booking is picked: the energy ledger less the recorded
+# excess. In an exact-alone world (InnerStructure.exact_alone) it is held to exact_identity_bound;
+# in a mixed world, to today's energy bound. Today's energy bound is then no verdict on the raw
+# ledger, which counts an honest booking difference as error (the lead's ruling (iii)).
+EXACT_LEDGER = "exact_energy"
+EXACT_DIAGNOSTIC = "exact_energy_balance_error_pJ"
+EXACT_N2_REFUSAL = (
+    f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs on the plain IMEX "
+    "tableaux in version 1, not under N2's implicit conductances (FR-59)"
+)
+EXACT_STRUCTURE_REFUSAL = (
+    f"{EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps runs in @3 through its "
+    "structure's implementation (registry.get_model), which holds its recorded excess; a path "
+    "without that structure would book the tableau and drop the excess, so it refuses it (FR-59; "
+    "fails closed)"
+)
 ENERGY_RTOL = first.ENERGY_RTOL
 EXPLICIT_STEP_BOUND = first.EXPLICIT_STEP_BOUND
+# The kernel a channel law's material_term names: the material slope of the constant-field flux,
+# which every population on @3 has (laws/routes/constant_field_permeation.py).
+CHANNEL_MATERIAL_TERM = material_law.material_slope_per_s.__name__
 # The ledger protocol (docs/INNER_MODEL_V4_DESIGN.md §7.4 (p)): @1's lists, which the shared
 # check paths read from the model object (ledger_lists: per structure).
 LEDGERS = first.LEDGERS
@@ -186,9 +350,8 @@ LEDGER_DIAGNOSTICS = first.LEDGER_DIAGNOSTICS
 ledger_limits = first.ledger_limits
 GATE_INTEGRATOR_ID = gates.LAW_ID
 VOLTAGE_DOMAIN_V = voltage_gates.VOLTAGE_DOMAIN_V
-# RK4 reference steps keep the resolved channel family's qualified bounds
-# (surface_kinetic.check_steps): 2.5 us with NaV1.2, 25 us with Kv1.5/Kir2.1. The laws'
-# declarations hold them (models/inner_laws.py).
+# RK4 reference steps keep the resolved channel family's qualified bounds: 2.5 us with NaV1.2,
+# 25 us with Kv1.5/Kir2.1. The laws' declarations hold them (models/inner_laws.py).
 RK4_SODIUM_STEP = inner_laws.RK4_SODIUM_STEP_S
 RK4_POTASSIUM_STEP = inner_laws.RK4_POTASSIUM_STEP_S
 # Inactive population slots carry code 0 (domain_valid; the composite adapter's close), the
@@ -226,8 +389,10 @@ class Values(NamedTuple):
 
 def working_size(spec):
     """Stored values per accepted step plus a margin (surface_pump.working_size): @2's, the
-    channel populations', the declared kinds' (kind_row_values) and a series world's junction
-    gates (FR-30), each with the margin 2."""
+    channel populations', the declared kinds' (kind_row_values), a series world's junction
+    gates (FR-30), @3's own one-way records (FR-50 phase 2, three per pair) and the exact
+    charged booking's recorded excess and its terms (FR-59, two per patch), each with the margin
+    2."""
     x, s = spec.execution, len(spec.model.species_ids)
     series = (
         series_gates.GATE_COUNT * x.edge_capacity if declares_series_junctions(spec.model) else 0
@@ -242,6 +407,8 @@ def working_size(spec):
         + 2 * kind_row_values(spec)
         + 2 * series
         + 2 * forms
+        + 2 * len(ONE_WAY_STATE_AXES) * len(one_way_pairs(spec.model))
+        + 2 * len(EXACT_STATE_AXES) * x.membrane_capacity * _exact_picked(spec)
     )
 
 
@@ -296,9 +463,33 @@ def initial_values(spec, *, structure=None):
     declared_forms = getattr(spec.model, "forms_faces", ())
     if bool(declared_forms) != forms_faces_declared(structure):
         raise ConfigError(FORMS_STRUCTURE_REFUSAL)  # Fail closed: a path without them drops them.
+    blocked = bool(channel_blocks(spec.model))  # FR-51.
+    if blocked != block_declared(structure):
+        raise ConfigError(BLOCK_STRUCTURE_REFUSAL)  # Fail closed, as the forms faces are.
+    recorded = bool(one_way_pairs(spec.model))  # FR-50 phase 2.
+    if recorded != records_declared(structure) or (
+        recorded and one_way_pairs(spec.model) != structure.one_way_records
+    ):
+        raise ConfigError(ONE_WAY_STRUCTURE_REFUSAL)  # Fail closed, as FR-51's block is.
+    shifted = shifted_readers(spec.model)  # FR-64.
+    if shifted != (() if structure is None else structure.shifted_readers):
+        raise ConfigError(SHIFT_STRUCTURE_REFUSAL)  # Fail closed, as the block and the records.
+    if shifted and getattr(spec, "energy_check", None) is not None:
+        raise ConfigError(SHIFT_X2_REFUSAL)  # D327: until a world qualifies the pair.
+    exact = exact_patches(structure)  # FR-59's landing 1.
+    if bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ()))) != exact:
+        raise ConfigError(EXACT_STRUCTURE_REFUSAL)  # Fail closed, as the records are.
     with forms_return_paths(spec.model):  # Left before anything else runs.
         state, layout = _todays_initial_values(spec)
-    if (structure is None or not structure.kinds) and not series and not declared_forms:
+    if (
+        (structure is None or not structure.kinds)
+        and not series
+        and not declared_forms
+        and not blocked
+        and not recorded
+        and not shifted
+        and not exact
+    ):
         return state, layout
     # Schema A (§7.4 (j), (k)): each declared kind adds its state and layout fields, by name, in
     # canonical order, into its structure's types.
@@ -325,10 +516,27 @@ def initial_values(spec, *, structure=None):
         own_state, own_layout = forms_initial_values(spec, entries)
         fields |= own_state
         entries |= own_layout
-    floor = "field_current_floor" in entries
-    return types.STATE_TYPE(**fields), (types.FLOOR_LAYOUT_TYPE if floor else types.LAYOUT_TYPE)(
-        **entries
+    if blocked:  # FR-51: the blocked populations' layout.
+        entries |= block_initial_values(spec, structure)
+    if shifted:  # FR-64: the shifted readers' layout.
+        entries |= shift_initial_values(spec, structure)
+    if loops_declared(structure):  # The loops' layout (its kinds are declared: above).
+        entries |= loop_initial_values(spec, structure)
+    if recorded:  # FR-50 phase 2: the record pairs' state and layout, last.
+        own_state, own_layout = one_way_initial_values(spec, structure)
+        fields |= own_state
+        entries |= own_layout
+    if exact:  # FR-59's landing 1: the recorded excess and its terms, after the records, zero.
+        for name in EXACT_STATE_AXES:
+            fields[name] = np.zeros_like(state.membrane_dissipated_energy_pJ)
+    kind = (
+        types.FLOOR_LAYOUT_TYPE
+        if "field_current_floor" in entries
+        else types.SPARSE_LAYOUT_TYPE
+        if "field_capacitor_values" in entries
+        else types.LAYOUT_TYPE
     )
+    return types.STATE_TYPE(**fields), kind(**entries)
 
 
 def _todays_initial_values(spec):
@@ -370,7 +578,13 @@ def _todays_initial_values(spec):
         channel_transferred=np.zeros((s, nc)),
         channel_dissipated_energy_pJ=np.zeros((s, nc)),
     )
-    kind = FLOOR_LAYOUT_TYPE if "field_current_floor" in v else LAYOUT_TYPE
+    kind = (
+        FLOOR_LAYOUT_TYPE
+        if "field_current_floor" in v
+        else SPARSE_LAYOUT_TYPE
+        if "field_capacitor_values" in v
+        else LAYOUT_TYPE
+    )
     return STATE_TYPE(**(state._asdict() | channel)), kind(**v)
 
 
@@ -411,6 +625,123 @@ def forms_faces_declared(structure):
 def _has_forms(p):
     """Static: the layout of a world that declares forms faces (its type holds their fields)."""
     return "forms_face_active" in type(p)._fields
+
+
+def block_declared(structure):
+    """Whether the structure declares a blocked population (FR-51; static)."""
+    return structure is not None and bool(structure.blocked_channels)
+
+
+def _has_block(p):
+    """Static: the layout of a world that declares a block (FR-51; its type holds its fields)."""
+    return "channel_block_weight" in type(p)._fields
+
+
+def block_initial_values(spec, structure):
+    """The blocked populations' layout fields (BLOCK_LAYOUT_FIELDS), M = structure.block_modes
+    mode slots per population."""
+    m, nc, modes = spec.model, spec.execution.channel_capacity, structure.block_modes
+    weight, k0, steepness = np.zeros((modes, nc)), np.ones((modes, nc)), np.zeros((modes, nc))
+    weight[0] = 1.0  # One unblocked mode, where no block is declared (u = 1.0 exactly).
+    concentration = np.zeros(nc)
+    for slot, _, block in channel_blocks(m):
+        for k, (mode, steep) in enumerate(zip(block.modes, block.steepness(), strict=True)):
+            weight[k, slot], k0[k, slot], steepness[k, slot] = mode.weight, mode.k0_mM, steep
+        concentration[slot] = block.concentration_mM
+    return dict(
+        channel_block_weight=weight,
+        channel_block_k0_mM=k0,
+        channel_block_steepness=steepness,
+        channel_block_concentration_mM=concentration,
+    )
+
+
+def shifts_declared(structure):
+    """Whether the structure declares a shifted reader (FR-64; static)."""
+    return structure is not None and bool(structure.shifted_readers)
+
+
+def shift_window_valid(state, p, structure, *, xp=jnp):
+    """FR-64 (§3.5; the lead's ruling of 27 November): whether every active shifted reader's
+    concentrations at a state's read are finite and positive and its pH in its window, the step's
+    end state's check where a block reads a pH. A gate's shift is checked at the last stage, whose
+    gates read that state; a block's alone would be checked only at the next step's start, so an
+    accepted row could hold a state outside its window. FR-51's own block domain (its K_k normal)
+    keeps its convention: checked at the stages, and at the next step's start."""
+    kinds = _kinds(structure)
+    read = _stage_read(state, p, kinds, xp=xp)[0] if kinds else state
+    ci, co = physical_amounts(read, p)
+    ci = xp.where(p.active, ci / p.volume, 1.0)
+    co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    voltage = xp.zeros(p.channel_active.shape)  # The validity reads no voltage.
+    return reader_voltages(ci, co, voltage, p, xp=xp, structure=structure).valid
+
+
+def gate_shifts_declared(structure):
+    """Whether the structure declares a shifted gate (FR-64; static)."""
+    readers = () if structure is None else structure.shifted_readers
+    return any(reader != BLOCK_READER for _, reader, _ in readers)
+
+
+def block_shift_kinds(structure):
+    """The kind keys of the structure's shifted blocks (FR-64; static)."""
+    readers = () if structure is None else structure.shifted_readers
+    return frozenset(kind for _, reader, kind in readers if reader == BLOCK_READER)
+
+
+def shift_initial_values(spec, structure):
+    """The shifted readers' layout fields (SHIFT_LAYOUT_FIELDS), [reader, channel], with the
+    structure's gate rows and then the block's row: each shifted reader's own values (its kind's
+    layout_values), and SHIFT_PADDING at every other reader."""
+    m, nc = spec.model, spec.execution.channel_capacity
+    rows = structure.gate_rows + 1
+    kinds = dict(reversal=bool, ph=bool, outside=bool, row=np.int64)
+    values = {
+        key: np.full((rows, nc), value, dtype=kinds.get(key, float))
+        for key, value in SHIFT_PADDING.items()
+    }
+    laws = channel_laws()
+    for slot, _, declared in channel_shifts(m):
+        gates = laws[m.channels[slot].kinetic_law].gates
+        for reader, shift in declared.readers():
+            row = rows - 1 if reader == BLOCK_READER else gates.index(reader)
+            for key, value in shift.layout_values(m.species_ids).items():
+                values[key][row, slot] = value
+    return {f"channel_shift_{key}": value for key, value in values.items()}
+
+
+def records_declared(structure):
+    """Whether the structure declares @3's own one-way records (FR-50 phase 2; static)."""
+    return structure is not None and bool(structure.one_way_records)
+
+
+def one_way_slices(structure):
+    """{entity kind: (start, stop)}: each declared kind's contiguous run of the structure's record
+    pairs, in ONE_WAY_ENTITIES' order (static)."""
+    kinds = [kind for kind, _, _ in structure.one_way_records]
+    return {
+        kind: (kinds.index(kind), len(kinds) - kinds[::-1].index(kind))
+        for kind in ONE_WAY_ENTITIES
+        if kind in kinds
+    }
+
+
+def one_way_initial_values(spec, structure):
+    """(state, layout) of @3's own one-way records (ONE_WAY_STATE_AXES, ONE_WAY_LAYOUT_FIELDS):
+    zeros, and each pair's entity slot (its position in the model's list of that kind, the
+    layout's slot) and species row, in the structure's order."""
+    m = spec.model
+    slots = dict(
+        channel=[c.id for c in m.channels],
+        face=[f.id for f in m.faces],
+        junction=[j.id for j in m.junctions],
+        membrane=[p.id for p in m.membranes],
+    )
+    pairs = structure.one_way_records
+    entity = np.asarray([slots[k].index(e) for k, e, _ in pairs], dtype=np.int64)
+    row = np.asarray([m.species_ids.index(s) for _, _, s in pairs], dtype=np.int64)
+    state = {name: np.zeros(len(pairs)) for name in ONE_WAY_STATE_AXES}
+    return state, dict(one_way_entity=entity, one_way_row=row)
 
 
 def forms_initial_values(spec, layout):
@@ -499,8 +830,14 @@ def forms_field(co, p, *, xp=jnp):
     return field.FormsField(forms_faces_of(p), left, right, p.forms_face_incidence)
 
 
-def channel_kinetics(voltage, codes, *, xp=jnp, structure=None):
+def channel_kinetics(voltage, codes, *, xp=jnp, structure=None, gate_voltages=None):
     """Targets and time constants [..., rows, channel] in s; gate-free leaks get 0 and 1.
+
+    gate_voltages (FR-64): where a gate shift is declared (static), each gate row's voltage V_r
+    [..., rows, channel] (reader_voltages' gates; V itself on a row that is not shifted). Each
+    declared gated law is then evaluated once per gate row, at that row's voltages, and row r is
+    taken from its own evaluation: the whole gate moves, its target and tau together (D361). A row
+    that is not shifted reads V itself, so its values are the law's at V.
 
     structure None: today's dispatch over the full catalogue. With a structure (§7.4 (c)), only
     the declared gated laws' kernels are traced, each selected where a slot carries its code, in
@@ -523,7 +860,12 @@ def channel_kinetics(voltage, codes, *, xp=jnp, structure=None):
     for law in laws:
         if len(law.gates) != rows:  # Not in R: every gated law has today's two gates.
             raise NotImplementedError("Channel laws with fewer gates than the structure's rows")
-        law_target, law_tau = law.kinetics(voltage, xp=xp)
+        if gate_voltages is None:
+            law_target, law_tau = law.kinetics(voltage, xp=xp)
+        else:  # FR-64: row r from the law at V_r.
+            each = [law.kinetics(gate_voltages[..., r, :], xp=xp) for r in range(rows)]
+            law_target = xp.stack([own[0][..., r, :] for r, own in enumerate(each)], axis=-2)
+            law_tau = xp.stack([own[1][..., r, :] for r, own in enumerate(each)], axis=-2)
         mask = xp.expand_dims(codes == law.code, -2)
         target = xp.where(mask, law_target, target)
         tau = xp.where(mask, law_tau, tau)
@@ -546,20 +888,99 @@ def channel_voltage(membrane_voltage, p, *, xp=jnp):
     return xp.where(p.channel_active, membrane_voltage[p.channel_membranes], 0.0)
 
 
-def channel_domain_valid(voltage, target, tau, p, *, xp=jnp):
-    """Active populations stay on their laws' -120..60 mV domain with finite kinetics."""
+def channel_domain_valid(voltage, target, tau, p, *, xp=jnp, gate_voltages=None):
+    """Active populations stay on their laws' -120..60 mV domain with finite kinetics; where a gate
+    shift is declared (FR-64), each gate row's V_r too, where the law's kernel is evaluated."""
     inside = (voltage >= VOLTAGE_DOMAIN_V[0]) & (voltage <= VOLTAGE_DOMAIN_V[1])
+    if gate_voltages is not None:
+        rows = (gate_voltages >= VOLTAGE_DOMAIN_V[0]) & (gate_voltages <= VOLTAGE_DOMAIN_V[1])
+        inside = inside & xp.all(rows, axis=-2)
     kinetics = xp.isfinite(target) & (target >= 0) & (target <= 1) & xp.isfinite(tau) & (tau > 0)
     return xp.all(xp.where(p.channel_active, inside & xp.all(kinetics, axis=-2), True))
 
 
+class ReaderVoltages(NamedTuple):
+    """FR-64: the voltage each reader of each population reads at a stage (reader_voltages)."""
+
+    gates: object  # [rows, channel] each gate row's V_r: V - dV where shifted, V itself elsewhere
+    block: object  # [channel] the block's V_ref: V - dV where shifted, V elsewhere
+    shift: object  # [reader, channel] dV (V), 0 where a reader is not shifted
+    valid: object  # every active shifted reader's concentrations finite and positive, pH in window
+
+
+def reader_voltages(ci, co, voltage, p, *, xp=jnp, structure=None):
+    """FR-64: the voltage each reader reads (ReaderVoltages), at the concentrations [species, cell]
+    and [species, outside] (mM) of the caller's read and the populations' voltages [channel] (V,
+    channel_voltage), in a world that declares a shift (shifts_declared).
+
+    The one function every site calls (D361). A reader reads V_ref = V - dV, with dV of its kind
+    (laws/channels/voltage_shift.KINDS) from the species row it names, at its population's cell
+    and its patch's outside node, never from V. Only the kinds the structure declares are traced.
+    The reversal is FR-51's arithmetic, moved: E of the row at both ends. The pH is the free proton
+    read at the declared side, and leaving its window refuses the step, never clipped."""
+    kinds = {kind for _, _, kind in structure.shifted_readers}
+    patch = p.channel_membranes
+    cell, outside = p.membrane_cell[patch], p.membrane_outside[patch]
+    row = p.channel_shift_row
+    c_in, c_out = ci[row, cell], co[row, outside]  # [reader, channel]
+    shift, valid = xp.zeros(row.shape), True
+    named = p.channel_shift_reversal
+    if vshift.ReversalShift.KEY in kinds:
+        inside = xp.where(named, c_in, 1.0)
+        out = xp.where(named, c_out, 1.0)
+        z = xp.where(named, xp.reshape(p.valence, (-1,))[row], 1.0)
+        reversal = vshift.ReversalShift.delta_v(inside, out, z, p.temperature, xp=xp)
+        shift = xp.where(named, reversal, shift)
+        usable = xp.isfinite(c_in) & (c_in > 0) & xp.isfinite(c_out) & (c_out > 0)
+        valid = valid & xp.all(xp.where(named & p.channel_active, usable, True))
+    acid = p.channel_shift_ph
+    if vshift.PhShift.KEY in kinds:
+        h = xp.where(p.channel_shift_outside, c_out, c_in)
+        dv = vshift.PhShift.delta_v(
+            xp.where(acid, h, vshift.PH_REFERENCE_mM), p.channel_shift_V_per_ph,
+            p.channel_shift_reference_ph, xp=xp,
+        )  # fmt: skip
+        shift = xp.where(acid, dv, shift)
+        window = vshift.PhShift.valid(h, p.channel_shift_ph_low, p.channel_shift_ph_high, xp=xp)
+        valid = valid & xp.all(xp.where(acid & p.channel_active, window, True))
+    v_ref = xp.where(named | acid, voltage - shift, voltage)
+    return ReaderVoltages(v_ref[:-1], v_ref[-1], shift, valid)
+
+
 def channel_rates(
-    gate, ci, co, membrane_voltage, delta_mu, availability, p, *, xp=jnp, structure=None
+    gate,
+    ci,
+    co,
+    membrane_voltage,
+    delta_mu,
+    availability,
+    p,
+    *,
+    xp=jnp,
+    structure=None,
+    one_way=False,
 ):
-    """Outward flux and heat [species, channel], kinetics and voltage of each population."""
+    """Outward flux and heat [species, channel], kinetics and voltage of each population.
+
+    one_way (FR-50 phase 2, D327): also, sixth, each population's one-way fluxes (outward, inward)
+    [species, channel], built from this call's own factors (channel_one_way_split): the same
+    concentrations, voltage, opening times availability and unblocked fraction u, so the opening,
+    the availability and the block are shared by construction. Without it the operations are
+    today's.
+
+    FR-64: a declared shift moves only what reads a voltage besides permeation: each shifted gate
+    row's kinetics read its V_r, and the block's u its V_ref (reader_voltages, formed once here at
+    these concentrations). The flux, its heat and the one-way split read V, and the split takes
+    this same u."""
     patch = p.channel_membranes
     voltage = channel_voltage(membrane_voltage, p, xp=xp)
-    target, tau = channel_kinetics(voltage, p.channel_laws, xp=xp, structure=structure)
+    readers = gates = None
+    if shifts_declared(structure):  # FR-64 (static): the readers' voltages, at this read.
+        readers = reader_voltages(ci, co, voltage, p, xp=xp, structure=structure)
+        gates = readers.gates if gate_shifts_declared(structure) else None
+    target, tau = channel_kinetics(
+        voltage, p.channel_laws, xp=xp, structure=structure, gate_voltages=gates
+    )
     flux = selective_flux(
         ci[:, p.membrane_cell[patch]],
         co[:, p.membrane_outside[patch]],
@@ -574,7 +995,315 @@ def channel_rates(
         xp=xp,
     )
     flux = xp.where(p.channel_active, flux, 0.0)
-    return flux, 1e-3 * flux * delta_mu[:, patch], target, tau, voltage
+    u = None
+    if _has_block(p):  # FR-51 (static): the unblocked fraction u multiplies the population's flux.
+        u = channel_block(ci, co, voltage, p, xp=xp, structure=structure, readers=readers).u
+        flux = flux * u
+    rates = (flux, 1e-3 * flux * delta_mu[:, patch], target, tau, voltage)
+    if not one_way:
+        return rates
+    opening = channel_opening(gate, p.channel_laws, xp=xp, structure=structure)
+    split = channel_one_way_split(
+        ci[:, p.membrane_cell[patch]], co[:, p.membrane_outside[patch]], voltage, opening,
+        availability, u, p, xp=xp,
+    )  # fmt: skip
+    return (*rates, split)
+
+
+def channel_one_way_split(c_in, c_out, voltage, opening, availability, u, p, *, xp=jnp):
+    """FR-50 phase 2 (D327): each population's one-way fluxes (outward, inward) [species, channel]
+    (fmol/s, each >= 0) from channel_rates' own factors: the constant-field law's two terms
+    (laws/junctions/selective.selective_one_way) at the population's permeability, abundance and
+    opening times availability at its cell's and outside node's concentrations c_in and c_out
+    [species, channel], each times the unblocked fraction u where a block is declared (None: no
+    block). Outward less inward is channel_rates' flux at rounding: the kernel closure of
+    fr50-one-way-records-v1 §1. Inactive slots give zeros."""
+    forward, backward = selective_one_way(
+        c_in, c_out, voltage, p.valence, p.temperature, p.membrane_area[p.channel_membranes],
+        p.channel_permeability * p.channel_relative_permeability, 0.0, p.channel_abundance,
+        opening * availability, xp=xp,
+    )  # fmt: skip
+    forward = xp.where(p.channel_active, forward, 0.0)
+    backward = xp.where(p.channel_active, backward, 0.0)
+    if u is None:
+        return forward, backward
+    return forward * u, backward * u
+
+
+class ChannelBlockValues(NamedTuple):
+    """FR-51: each population's block at a stage (cells.channel_block.open_channel_block_weighted_modes@1)."""
+
+    u: object  # [channel] the unblocked fraction; 1.0 on an inactive slot
+    theta: object  # [mode, channel] the blocked fraction of each mode
+    free: object  # [mode, channel] 1 - theta, formed directly
+    slope: object  # [channel] (sum_k w_k |a_k| theta_k (1 - theta_k)) / (sum_k w_k), 1/V
+    shift: object  # [channel] the block's dV (V) from its declared shift (FR-64); 0 where none
+    valid: object  # Every active population's K_k and c_B + K_k finite and normal
+
+
+def channel_block(ci, co, voltage, p, *, xp=jnp, structure=None, readers=None):
+    """FR-51: each population's block (ChannelBlockValues) at a stage.
+
+    The inputs are the concentrations [species, cell] and [species, outside] (mM) and the
+    populations' voltages [channel] (V, channel_voltage). V_ref is the voltage the population's
+    declared shift gives its block (FR-64): readers.block, given or formed here by reader_voltages
+    at these concentrations where the structure declares a shift, or V. The fraction's form is
+    exact at both ends (fr51-channel-block-v1 §1.3). It needs the layout's block fields: a world
+    with a block (_has_block)."""
+    if readers is None and shifts_declared(structure):
+        readers = reader_voltages(ci, co, voltage, p, xp=xp, structure=structure)
+    v_ref = voltage if readers is None else readers.block
+    shift = xp.zeros_like(voltage) if readers is None else readers.shift[-1]
+    k = block_law.dissociation(
+        p.channel_block_k0_mM, p.channel_block_steepness, v_ref, p.temperature, xp=xp
+    )
+    blocker = p.channel_block_concentration_mM
+    theta, free = block_law.fractions(blocker, k)
+    weight = p.channel_block_weight
+    u = block_law.unblocked_fraction(weight, free)
+    slope = block_law.slope(weight, p.channel_block_steepness, p.temperature, theta, free, xp=xp)
+    domain = xp.all(block_law.domain_valid(blocker, k, xp=xp), axis=0)
+    return ChannelBlockValues(
+        xp.where(p.channel_active, u, 1.0),
+        theta,
+        free,
+        xp.where(p.channel_active, slope, 0.0),
+        xp.where(p.channel_active, shift, 0.0),
+        xp.all(xp.where(p.channel_active, domain, True)),
+    )
+
+
+class ChannelBlockTerms(NamedTuple):
+    """FR-51's per-stage terms of each population [channel] (fr51-channel-block-v1 §2)."""
+
+    block: ChannelBlockValues
+    g_max_S: object  # today's term G_max (S)
+    voltage_term_S: object  # T_V = u G_max + |I_free| slope (S)
+    outside_term: object  # T_c,o (fmol/s per mM) under the reversal reference; else 0
+    inside_term: object  # T_c,i (fmol/s per mM) under the reversal reference; else 0
+    outside_through_e: object  # T_c,o's part through E, |J_free| slope R T/(|z| F c_o); else 0
+    inside_through_e: object  # T_c,i's part through E, with c_i; else 0
+    # FR-64: [species, channel] the block on pH's slope of each ion's flux in the free proton
+    # concentration at its read side, |J_s,free| slope |sigma|/(h ln 10) (fmol/s per mM of h);
+    # else 0
+    proton_slope: object
+
+
+def channel_block_terms(gate, ci, co, voltage, availability, p, *, xp=jnp, structure=None):
+    """FR-51: each blocked population's per-stage terms (ChannelBlockTerms), at the concentrations
+    [species, node] (mM), the populations' voltages [channel] (V) and their availabilities. These
+    are the terms the stability rules use: membrane_rate's T_V and material_rate's T_c.
+    - G_max is membrane_rate's own term, F^2/(R T) sum z^2 P r max(c_i, c_o) a o v A.
+    - I_free and J_free are the population's unblocked current and flux at V.
+    - T_c,o = u 1e15 A P r a o v B(x) + |J_free| slope R T/(|z| F c_o), at the outside end; T_c,i
+      is the same with B(-x) and c_i. They are zero for a population whose block reads no reversal
+      (FR-64: its voltage_shift.block), whose u does not depend on E, so such a world keeps today's
+      rule.
+    - FR-64, the block on pH: each permeant ion's flux depends on the free proton concentration h
+      at the shift's side through u. Its slope there is bounded by
+      |J_s,free| slope |sigma|/(h ln 10) (proton_slope; the note's §4.2, a term per ion, O3), and
+      is zero elsewhere.
+    Inactive slots give zeros."""
+    block = channel_block(ci, co, voltage, p, xp=xp, structure=structure)
+    patch = p.channel_membranes
+    cell, outside = p.membrane_cell[patch], p.membrane_outside[patch]
+    opening = channel_opening(gate, p.channel_laws, xp=xp, structure=structure)
+    open_fraction = xp.where(p.channel_active, p.channel_abundance * opening, 0.0)
+    largest = xp.maximum(ci[:, cell], co[:, outside])
+    channel = species_sum(
+        p.valence**2 * p.channel_permeability * p.channel_relative_permeability * largest, xp=xp
+    ) * (open_fraction * availability)
+    g_max = F * F / (R * p.temperature) * (channel * p.membrane_area[patch])
+    free = selective_flux(
+        ci[:, cell],
+        co[:, outside],
+        voltage,
+        p.valence,
+        p.temperature,
+        p.membrane_area[patch],
+        p.channel_permeability * p.channel_relative_permeability,
+        0.0,
+        p.channel_abundance,
+        opening * availability,
+        xp=xp,
+    )
+    free = xp.where(p.channel_active, free, 0.0)
+    voltage_term = block.u * g_max + xp.abs(channel_current_A(free, p, xp=xp)) * block.slope
+    if shifts_declared(structure):  # FR-64 (static): the block's reader row, the last.
+        ion, named = p.channel_shift_row[-1], p.channel_shift_reversal[-1]
+        named = named & (vshift.ReversalShift.KEY in block_shift_kinds(structure))
+    else:
+        ion, named = xp.zeros_like(p.channel_laws), xp.zeros_like(p.channel_active)
+    z = xp.reshape(p.valence, (-1,))[ion]
+    x = z * F * voltage / (R * p.temperature)
+    conductance = (
+        p.membrane_area[patch]
+        * (p.channel_permeability * p.channel_relative_permeability[ion, xp.arange(ion.size)])
+        * ((opening * availability) * p.channel_abundance)
+        / MOL_PER_FMOL
+    )
+    flux_ion = xp.abs(free[ion, xp.arange(ion.size)])
+    through_e = flux_ion * block.slope * (R * p.temperature / (xp.abs(z) * F))
+    c_out = xp.where(named, co[ion, outside], 1.0)
+    c_in = xp.where(named, ci[ion, cell], 1.0)
+    outside_e, inside_e = through_e / c_out, through_e / c_in
+    outside_term = block.u * conductance * bernoulli(x, xp=xp) + outside_e
+    inside_term = block.u * conductance * bernoulli(-x, xp=xp) + inside_e
+    live = p.channel_active & named
+    proton = xp.zeros_like(free)
+    if vshift.PhShift.KEY in block_shift_kinds(structure):  # FR-64 (static): the block on pH.
+        acid = p.channel_shift_ph[-1] & p.channel_active
+        row = p.channel_shift_row[-1]
+        h = xp.where(p.channel_shift_outside[-1], co[row, outside], ci[row, cell])
+        per_h = vshift.PhShift.slope(xp.where(acid, h, 1.0), p.channel_shift_V_per_ph[-1], xp=xp)
+        proton = xp.where(acid, xp.abs(free) * (block.slope * per_h), 0.0)
+    return ChannelBlockTerms(
+        block,
+        xp.where(p.channel_active, g_max, 0.0),
+        xp.where(p.channel_active, voltage_term, 0.0),
+        xp.where(live, outside_term, 0.0),
+        xp.where(live, inside_term, 0.0),
+        xp.where(live, outside_e, 0.0),
+        xp.where(live, inside_e, 0.0),
+        proton,
+    )
+
+
+def block_material_rates(state, p, potentials, *, xp=jnp, structure=None, control=None):
+    """FR-51: the blocked populations' material rates (1/s) per node [cells, then outside nodes]:
+    T_c,i over the cell's volume and T_c,o over the outside node's (criterion E), at the stage's
+    amounts and potentials. A population whose law declares its material term is left out (static):
+    channel_material_rates counts its T_c, the part through E included. FR-64: where a shift is
+    declared (static), the terms read the stage's read, as the rates do, and the block on pH adds
+    its slope in the free protons at its read node, over that node's volume, but not at a held
+    bath (the note's §4.2)."""
+    n = p.active.size
+    kinds = _kinds(structure)
+    read = _stage_read(state, p, kinds, xp=xp)[0] if kinds and shifts_declared(structure) else state
+    ci, co = physical_amounts(read, p)
+    ci = xp.where(p.active, ci / p.volume, 1.0)
+    co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    patch_voltage = xp.where(
+        p.membrane_active, potentials[p.membrane_cell] - potentials[n + p.membrane_outside], 0.0
+    )
+    terms = channel_block_terms(
+        state.channel_gate,
+        ci,
+        co,
+        channel_voltage(patch_voltage, p, xp=xp),
+        control.channel,
+        p,
+        xp=xp,
+        structure=structure,
+    )
+    if material_term_laws(structure):
+        own = material_term_slots(p, structure, xp=xp)
+        terms = terms._replace(
+            inside_term=xp.where(own, 0.0, terms.inside_term),
+            outside_term=xp.where(own, 0.0, terms.outside_term),
+            proton_slope=xp.where(own, 0.0, terms.proton_slope),
+        )
+    patch = p.channel_membranes
+    cell, outside = p.membrane_cell[patch], p.membrane_outside[patch]
+    volume = xp.where(p.active, p.volume, 1.0)[cell]
+    outside_volume = xp.where(p.outside_active, p.extracellular_volume, 1.0)[outside]
+    inside_term, outside_term = terms.inside_term / volume, terms.outside_term / outside_volume
+    if vshift.PhShift.KEY in block_shift_kinds(structure):  # FR-64: at the read node.
+        proton = species_sum(terms.proton_slope, xp=xp)
+        side, held = p.channel_shift_outside[-1], p.reservoir[outside]
+        inside_term = inside_term + xp.where(side, 0.0, proton / volume)
+        outside_term = outside_term + xp.where(side & ~held, proton / outside_volume, 0.0)
+    cells = scatter(inside_term, xp.zeros(n), (cell,), xp=xp)
+    nodes = scatter(outside_term, xp.zeros(p.outside_active.size), (outside,), xp=xp)
+    return xp.concatenate((cells, nodes))
+
+
+def material_term_laws(structure):
+    """The declared channel laws that declare a material term (ChannelLaw.material_term; static)."""
+    laws = () if structure is None else structure.channel_laws
+    return tuple(law for law in laws if law.material_term is not None)
+
+
+def material_term_slots(p, structure, *, xp=jnp):
+    """[channel] the active populations whose law declares a material term."""
+    own = xp.zeros(p.channel_laws.shape, dtype=bool)
+    for law in material_term_laws(structure):
+        own = own | (p.channel_laws == law.code)
+    return own & p.channel_active
+
+
+def channel_material_rates(state, read, potentials, control, p, *, xp=jnp, structure=None):
+    """The material rates (1/s) per node [cells, then outside nodes] of the channel populations
+    whose law declares a material term, at the stage's read amounts (`read`), gates, potentials and
+    routed control (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §5.3). A population's flux of an ion
+    has the slopes T_c = A P r a open v u B(-x)/V_c in the ion's amount at its cell and T_o = A P r
+    a open v u B(x)/V_o at its outside node (the kernel CHANNEL_MATERIAL_TERM; v is the routed
+    availability, and u is 1 without a block). Where a block reads the ion's reversal potential, u
+    moves with those amounts too, and its part of each slope joins (channel_block_terms' parts
+    through E; a law with several ions, whose other fluxes would have no such part, is refused under
+    such a block at the parse). Both rows that the ion moves take T_c + T_o, its mode's rate; beside
+    a held bath, whose row does not relax, the cell's takes T_c alone and the bath's nothing. The
+    populations add per row, and a node's rate is the largest of its rows. Without potentials it
+    fails closed: +inf at the ends of each such population, since B has no bound over the
+    voltages."""
+    n, o, patch = p.active.size, p.outside_active.size, p.channel_membranes
+    cell, outside = p.membrane_cell[patch], p.membrane_outside[patch]
+    own = material_term_slots(p, structure, xp=xp)
+    held = p.reservoir[outside]
+    zero = xp.zeros((p.channel_relative_permeability.shape[0], n + o))
+    if potentials is None:
+        rate = xp.where(own & (p.channel_relative_permeability > 0), xp.inf, 0.0)
+        at_cell, at_outside = rate, xp.where(held, 0.0, rate)
+    else:
+        patch_voltage = xp.where(
+            p.membrane_active, potentials[p.membrane_cell] - potentials[n + p.membrane_outside], 0.0
+        )
+        voltage = channel_voltage(patch_voltage, p, xp=xp)
+        volume = xp.where(p.active, p.volume, 1.0)[cell]
+        outside_volume = xp.where(p.outside_active, p.extracellular_volume, 1.0)[outside]
+        opening = channel_opening(state.channel_gate, p.channel_laws, xp=xp, structure=structure)
+        available = (opening * control.channel) * p.channel_abundance
+        terms = None
+        if _has_block(p):  # FR-51 (static): u, and the slopes' parts through the reversal.
+            ci, co = physical_amounts(read, p)
+            terms = channel_block_terms(
+                state.channel_gate,
+                xp.where(p.active, ci / p.volume, 1.0),
+                xp.where(p.outside_active, co / p.extracellular_volume, 1.0),
+                voltage,
+                control.channel,
+                p,
+                xp=xp,
+                structure=structure,
+            )
+            available = available * terms.block.u
+        to_cell, to_outside = material_law.material_slope_per_s(
+            voltage,
+            p.valence,
+            p.temperature,
+            p.membrane_area[patch],
+            p.channel_permeability * p.channel_relative_permeability,
+            available,
+            volume,
+            outside_volume,
+            xp=xp,
+        )  # [species, channel]
+        if terms is not None and shifts_declared(structure):  # FR-64: the block's reader row.
+            ion = xp.arange(zero.shape[0])[:, None] == p.channel_shift_row[-1]
+            to_cell = to_cell + xp.where(ion, terms.inside_through_e / volume, 0.0)
+            to_outside = to_outside + xp.where(ion, terms.outside_through_e / outside_volume, 0.0)
+            if vshift.PhShift.KEY in block_shift_kinds(structure):  # Each ion's, at its read end.
+                side = p.channel_shift_outside[-1]
+                to_cell = to_cell + xp.where(side, 0.0, terms.proton_slope / volume)
+                to_outside = to_outside + xp.where(
+                    side & ~held, terms.proton_slope / outside_volume, 0.0
+                )
+        mode = to_cell + to_outside
+        at_cell = xp.where(own, xp.where(held, to_cell, mode), 0.0)
+        at_outside = xp.where(own & ~held, mode, 0.0)
+    rows = scatter(at_cell, zero, (cell,), xp=xp)
+    rows = rows + scatter(at_outside, zero, (n + outside,), xp=xp)
+    return xp.max(rows, axis=0)
 
 
 def channel_to_membrane(value, p, *, xp=jnp):
@@ -598,7 +1327,9 @@ def channel_current_A(flux, p, *, xp=np):
     return CHARGE_PER_FMOL * species_sum(charge, xp=xp)
 
 
-def clamped_channel_flux(state, control, p, voltages_V, *, xp=np, structure=None):
+def clamped_channel_flux(
+    state, control, p, voltages_V, *, xp=np, structure=None, block=False, one_way=False
+):
     """FR-34, current at a declared voltage: each channel population's outward flux
     [species, channel] (fmol/s, the sign of channel_flux_fmol_s) and its current [channel] (A,
     outward-positive, channel_current_A) at the patch voltages phi_in - phi_out given [membrane]
@@ -614,7 +1345,16 @@ def clamped_channel_flux(state, control, p, voltages_V, *, xp=np, structure=None
     The controls are the ones @3 receives: in a composite, the composite's control view
     (control_view(control, state, p), with the operators' factors and writes, as held_schedules
     holds them for its observations), never the composite's stored controls, which leave an
-    operator's factor out (D265, finding 1)."""
+    operator's factor out (D265, finding 1).
+
+    block (FR-51): where a population declares a block, also return, third, its
+    ChannelBlockTerms at the same inputs (u, each mode's fractions, T_V, T_c,o and T_c,i), the
+    stability rules' own terms. Refused in a world without a block.
+
+    one_way (FR-50 phase 2): also return, last, each population's one-way fluxes (outward, inward)
+    [species, channel] at the same inputs, channel_rates' own split (channel_one_way_split)."""
+    if block and not _has_block(p):
+        raise ConfigError("clamped_channel_flux(block=True) needs a world that declares a block")
     kinds = _kinds(structure)
     read = _stage_read(state, p, kinds, xp=xp)[0] if kinds else state
     if kinds and structure.routes:  # §7.4 (n): the routing door, after the read (static).
@@ -625,7 +1365,7 @@ def clamped_channel_flux(state, control, p, voltages_V, *, xp=np, structure=None
         xp.where(p.outside_active, co / p.extracellular_volume, 1.0),
     )
     voltage = xp.broadcast_to(xp.asarray(voltages_V, dtype=float), p.membrane_area.shape)
-    flux = channel_rates(
+    rates = channel_rates(
         state.channel_gate,
         ci,
         co,
@@ -635,8 +1375,23 @@ def clamped_channel_flux(state, control, p, voltages_V, *, xp=np, structure=None
         p,
         xp=xp,
         structure=structure,
-    )[0]
-    return flux, channel_current_A(flux, p, xp=xp)
+        one_way=one_way,
+    )
+    flux = rates[0]
+    split = (rates[5],) if one_way else ()
+    if not block:
+        return flux, channel_current_A(flux, p, xp=xp), *split
+    terms = channel_block_terms(
+        state.channel_gate,
+        ci,
+        co,
+        channel_voltage(voltage, p, xp=xp),
+        control.channel,
+        p,
+        xp=xp,
+        structure=structure,
+    )
+    return flux, channel_current_A(flux, p, xp=xp), terms, *split
 
 
 def nak_pump_rates(ci, co, delta_mu, control, p, *, xp=jnp, structure=None):
@@ -682,7 +1437,7 @@ def junction_gate_rhs(gate, junction_voltage, p, *, xp=jnp, structure=None):
 
 
 def series_kinetics(voltage, p, structure, *, xp=jnp):
-    """FR-30: each junction_series_gates@1 gate's Rates at the junction voltages [edge], in GATES
+    """FR-30: each cells.junction.junction_series_gates@1 gate's Rates at the junction voltages [edge], in GATES
     order (the law's own kinetics, with the layout's parameters); a padded edge's relaxation is 1,
     so no update divides by its zero rates (its gates are held)."""
     kinds = structure.junction_series_kinds
@@ -884,7 +1639,7 @@ def routes_into_channels(structure):
     return structure is not None and any(sink == OWN_SINK for sink, *_ in structure.routes)
 
 
-# FR-30 (D262): junction_series_gates@1's state and layout fields, present only where the
+# FR-30 (D262): cells.junction.junction_series_gates@1's state and layout fields, present only where the
 # structure's junctions take that law (series_junctions); junction_gate then holds the
 # junction's conductance, the product of its gates' factors (S2).
 SERIES_GATES = "junction_series_gates"  # [series_gate, edge_slot]: each gate's factor c in [r, 1].
@@ -896,12 +1651,12 @@ SERIES_PARAMETER_SLOTS = max(
 
 
 def series_junctions(structure):
-    """Whether the structure's junctions take junction_series_gates@1 (static)."""
+    """Whether the structure's junctions take cells.junction.junction_series_gates@1 (static)."""
     return structure is not None and bool(structure.junction_series_kinds)
 
 
 def declares_series_junctions(model):
-    """Whether a parsed model's junctions take junction_series_gates@1 (from the definition)."""
+    """Whether a parsed model's junctions take cells.junction.junction_series_gates@1 (from the definition)."""
     return any(j.law == SERIES_GATE_LAW_ID for j in model.junctions)
 
 
@@ -996,6 +1751,231 @@ def _routes(model):
             )
         routes.append((OWN_SINK, "channel", slot, tuple(sources[source] for source in named)))
     return tuple(routes)
+
+
+def _feedback_rows(kind, declaration):
+    """(a kind's rows read per source, its rows moved per routed slot), each as its feedback hook
+    names them, None where it has none; a malformed result is refused by name."""
+    try:
+        return (
+            kind_registry.kind_factor_rows(kind, declaration),
+            kind_registry.kind_routed_rows(kind, declaration),
+        )
+    except ValueError as error:
+        raise ConfigError(f"Kind {kind.kind_id}'s feedback hooks are refused: {error}") from error
+
+
+class LoopNames(NamedTuple):
+    """The routing door's two sides by name, for the loops its slots close (_loop_names)."""
+
+    moved: object  # {(sink kind ID, control field, slot): ((species, node a, node b), ...)}
+    pairs: object  # {source kind ID: ((species, node), ...)}, its sources' pairs flattened
+    own: object  # {(source kind ID, position among its sources): its positions in `pairs`}
+
+
+def _loop_names(model):
+    """LoopNames of a parsed model block: the rows each routed slot moves, from the sinks'
+    routed_rows and, for @3's own channel slots, the permeant ions of the population across its
+    patch; and the rows each source reads, from the sources' factor_rows (kind_registry.Kind, a
+    factor's feedback). A kind without its hook has no entry. Refused: a malformed hook result, and
+    a species or node that the model does not declare."""
+    registry, names = kind_registry.active(), LoopNames({}, {}, {})
+    known = {*model.species_ids}, {x.id for x in (*model.cells, *model.extracellular)}
+
+    def check(kind_id, hook, rows):
+        for species, *nodes in rows:
+            unknown = [species] if species not in known[0] else []
+            unknown += [node for node in nodes if node not in known[1]]
+            if unknown:
+                raise ConfigError(
+                    f"Kind {kind_id}'s {hook} names {unknown[0]!r}, which the model does not "
+                    "declare"
+                )
+
+    for kind_id, declaration in getattr(model, "kinds", ()):
+        kind = registry.lookup(kind_id)
+        reads, moves = _feedback_rows(kind, declaration)
+        for position, rows in enumerate(reads or ()):
+            check(kind_id, "factor_rows", rows)
+            flat = names.pairs.get(kind_id, ())
+            names.own[kind_id, position] = tuple(range(len(flat), len(flat) + len(rows)))
+            names.pairs[kind_id] = (*flat, *rows)
+        if moves is not None:
+            slots = kind.routed_controls(declaration)
+            for (field_name, slot, _), rows in zip(slots, moves, strict=True):
+                check(kind_id, "routed_rows", rows)
+                names.moved[kind_id, field_name, slot] = rows
+    ends = {patch.id: (patch.inside, patch.outside) for patch in model.membranes}
+    for slot, _, _ in channel_factors(model):
+        population = model.channels[slot]
+        names.moved[OWN_SINK, "channel", slot] = tuple(
+            (ion.species_id, *ends[population.membrane_id])
+            for ion in population.permeant_ions
+            if ion.relative_permeability
+        )
+    return names
+
+
+def _refuse_unbounded_loop(model, names, route):
+    """The refusal by name of a routed slot whose sink has neither feedback hook, where a source of
+    the slot that has its hooks reads a row the sink's kind moves, at a node that is not a held
+    bath. Its moved_rows stand in for the slot's: without routed_rows the core cannot tell which of
+    them the slot moves, so the loop would have no bound."""
+    registry, declarations = kind_registry.active(), dict(model.kinds)
+    sink, field_name, slot, named = route
+    kind = registry.lookup(sink)
+    moved = kind.moved_rows(declarations[sink]) if kind.moved_rows is not None else ()
+    ends = {tuple(row[:2]) for row in moved}
+    held = {node.id for node in model.extracellular if node.reservoir}
+    for kind_id, position in named:
+        for pair in names.own.get((kind_id, position), ()):
+            species, node = names.pairs[kind_id][pair]
+            if (species, node) in ends and node not in held:
+                source = registry.lookup(kind_id).factor_sources(declarations[kind_id])[position]
+                raise ConfigError(
+                    f"{sink} routes {field_name}[{slot}], which {source!r} drives from {species} "
+                    f"at {node}, but declares no routed_flux: the loop has no bound"
+                )
+
+
+def _loops(model, routes):
+    """InnerStructure.loops of a parsed model block, from the names of the door's two sides
+    (_loop_names): the read pairs and the moved rows of each routed slot that closes a loop on its
+    own gate. A pair closes one where a source of the slot reads, at a node that is not a held bath,
+    a row that the slot moves there (a held amount does not move); every row of the slot then pairs
+    with it, since each row's flux depends on the factor. () where no slot does, and where a source
+    has no hooks; a sink without hooks is refused where one would (_refuse_unbounded_loop)."""
+    if not routes:
+        return ()
+    names, loops = _loop_names(model), []
+    held = {node.id for node in model.extracellular if node.reservoir}
+    for position, route in enumerate(routes):
+        rows = names.moved.get(route[:3])
+        if rows is None:
+            _refuse_unbounded_loop(model, names, route)
+            continue
+        ends = {(species, node) for species, *nodes in rows for node in nodes}
+        closing = {
+            (kind_id, pair)
+            for kind_id, source in route[3]
+            for pair in names.own.get((kind_id, source), ())
+            if names.pairs[kind_id][pair] in ends and names.pairs[kind_id][pair][1] not in held
+        }
+        loops += [((position, row), pair) for row in range(len(rows)) for pair in sorted(closing)]
+    return tuple(loops)
+
+
+def loops_declared(structure):
+    """Whether a routed slot closes a loop on its own gate (InnerStructure.loops; static)."""
+    return structure is not None and bool(structure.loops)
+
+
+def loop_positions(structure):
+    """(the moved rows (route, row), the read pairs (source kind ID, pair)) that the structure's
+    loops name, each once and in order: the layout's [M] and [P] (static)."""
+    moves = tuple(dict.fromkeys(m for m, _ in structure.loops))
+    return moves, tuple(sorted({pair for _, pair in structure.loops}))
+
+
+def loop_initial_values(spec, structure):
+    """The loops' layout fields (LOOP_LAYOUT_FIELDS): the species rows and the nodes of the moved
+    rows and the read pairs that structure.loops names."""
+    names, (moves, pairs) = _loop_names(spec.model), loop_positions(structure)
+    species = {name: i for i, name in enumerate(spec.model.species_ids)}
+    nodes = {name: i for i, name in enumerate(node_ids(spec)) if name is not None}
+    moved = [names.moved[structure.routes[route][:3]][row] for route, row in moves]
+    read = [names.pairs[kind_id][pair] for kind_id, pair in pairs]
+
+    def indices(index, ids):
+        return np.asarray([index[name] for name in ids], dtype=np.int64)
+
+    return dict(
+        loop_pair_row=indices(species, (name for name, _ in read)),
+        loop_pair_node=indices(nodes, (node for _, node in read)),
+        loop_flux_row=indices(species, (name for name, _, _ in moved)),
+        loop_flux_end_a=indices(nodes, (a for _, a, _ in moved)),
+        loop_flux_end_b=indices(nodes, (b for _, _, b in moved)),
+    )
+
+
+def _loop_fluxes(state, read, potentials, control, p, *, xp, structure, kinds):
+    """[M] the flux (fmol/s, of either sign) of each moved row that closes a loop, at the routed
+    control: its sink's routed_flux, or for @3's own channel slots channel_rates'."""
+    by_id = {kind_registry.qualified(kind.kind_id): kind for kind in kinds}
+    groups, parts, order = {}, [], []
+    for m, (route, _) in enumerate(loop_positions(structure)[0]):
+        sink, field_name, slot, _ = structure.routes[route]
+        groups.setdefault(sink, {}).setdefault(field_name, []).append((m, slot))
+    for sink, fields in groups.items():
+        if sink == OWN_SINK:
+            n = p.active.size
+            ci, co = physical_amounts(read, p)
+            voltage = potentials[p.membrane_cell] - potentials[n + p.membrane_outside]
+            flux = channel_rates(
+                state.channel_gate,
+                xp.where(p.active, ci / p.volume, 1.0),
+                xp.where(p.outside_active, co / p.extracellular_volume, 1.0),
+                xp.where(p.membrane_active, voltage, 0.0),
+                xp.zeros_like(p.membrane_permeability),  # No heat is asked for.
+                control.channel,
+                p,
+                xp=xp,
+                structure=structure,
+            )[0]
+            fluxes = {"channel": flux}
+        else:
+            fluxes = by_id[sink].routed_flux(read, potentials, control, p, xp=xp)
+        for field_name, entries in fields.items():
+            at, slots = (np.asarray(values) for values in zip(*entries, strict=True))
+            parts.append(fluxes[field_name][p.loop_flux_row[at], slots])
+            order += list(at)
+    return xp.concatenate(parts)[np.argsort(order)]
+
+
+def loop_material_rates(state, read, potentials, control, p, *, xp=jnp, structure=None, kinds=()):
+    """The material rates (1/s) per node [cells, then outside nodes] of the loops that routed slots
+    close on their own gates (InnerStructure.loops), at the stage's read amounts (`read`), gates,
+    potentials and routed control (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §6.5). A slot's flux J
+    of a row holds its factor f, and a source of the slot reads the amount n that the slot moves, so
+    |dJ/dn| has the part (|J| |d ln f/d ln n|) / n through f. Each moved row and each pair of its
+    slot that closes a loop adds it at both ends of the row; a node's rate is the largest of its
+    rows. J is the routed flux: the held one, without f, does not vanish with the amount. The
+    product comes before the division and n is at least the smallest normal float, so a zero amount,
+    where J is 0 too, gives 0 and not a NaN. Without potentials it fails closed: +inf at both ends
+    of each such row.
+
+    Not bounded: a loop through two routes, and one through a source without its feedback hooks
+    (kind_registry.Kind). Where a closure owns the row read, n is the free amount while the route
+    moves the total, and the closure's own slope is not in the rate."""
+    moves, pairs = loop_positions(structure)
+    amounts = xp.concatenate(physical_amounts(read, p), axis=1)  # [species, node], fmol.
+    if potentials is None:
+        rate = xp.full(len(moves), xp.inf)
+    else:
+        flux = _loop_fluxes(
+            state, read, potentials, control, p, xp=xp, structure=structure, kinds=kinds
+        )
+        own = {}  # {source kind ID: its pairs that close a loop}, both in order.
+        for kind_id, pair in pairs:
+            own.setdefault(kind_id, []).append(pair)
+        by_id = {kind_registry.qualified(kind.kind_id): kind for kind in kinds}
+        slopes = xp.concatenate(
+            [
+                by_id[kind_id].factor_log_slopes(read, p, xp=xp)[np.asarray(positions)]
+                for kind_id, positions in own.items()
+            ]
+        )
+        floor = np.finfo(np.float64).tiny
+        amount = xp.maximum(amounts[p.loop_pair_row, p.loop_pair_node], floor)
+        place, entry = ({x: i for i, x in enumerate(names)} for names in (moves, pairs))
+        m = np.asarray([place[move] for move, _ in structure.loops])
+        q = np.asarray([entry[pair] for _, pair in structure.loops])
+        product = xp.abs(flux)[m] * xp.abs(slopes)[q]
+        rate = scatter(product / amount[q], xp.zeros(len(moves)), (m,), xp=xp)
+    zero = xp.zeros_like(amounts)
+    rows = scatter(rate, zero, (p.loop_flux_row, p.loop_flux_end_a), xp=xp)
+    rows = rows + scatter(rate, zero, (p.loop_flux_row, p.loop_flux_end_b), xp=xp)
+    return xp.max(rows, axis=0)
 
 
 def _stage_read(state, p, kinds, *, xp):
@@ -1282,7 +2262,9 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
     qdot = CHARGE_PER_FMOL * species_sum(p.valence * xp.concatenate((cell, outside), axis=1), xp=xp)
     dphi = field._capacitor_solve(qdot, xp.zeros_like(qdot), tissue.field_layout(p), xp=xp)
     dvm = xp.where(p.membrane_active, dphi[p.membrane_cell] - dphi[n + p.membrane_outside], 0.0)
-    electrode = xp.where(p.reservoir, (p.field_capacitor_matrix @ dphi)[n:], 0.0)
+    electrode = xp.where(
+        p.reservoir, field.capacitor_product(tissue.field_layout(p), dphi, xp=xp)[n:], 0.0
+    )
     chemical = (
         1e-3
         * R
@@ -1344,7 +2326,10 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         ca_d,
         ca_metabolic,
     )
-    if kinds or series_rate is not None or forms is not None:
+    own = records_declared(structure) or exact_patches(structure)  # FR-50 phase 2; FR-59.
+    if kinds or series_rate is not None or forms is not None or own:
+        # FR-50 phase 2's records and FR-59's recorded excess take no rate (zeros): the step books
+        # them after its tableau.
         extra = {} if series_rate is None else {SERIES_GATES: series_rate}
         if forms is not None:
             extra["forms_face_transferred"] = forms.flux_fmol_s
@@ -1357,7 +2342,14 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
     if ca_args is not None:
         valid &= xp.all(calcium_atpase.domain_valid(*ca_args, xp=xp))
-    valid &= channel_domain_valid(cv, target, tau, p, xp=xp)
+    if shifts_declared(structure):  # FR-64 (static): each reader's voltage, its domain and window.
+        readers = reader_voltages(ci, co, cv, p, xp=xp, structure=structure)
+        rows = readers.gates if gate_shifts_declared(structure) else None
+        valid &= readers.valid & channel_domain_valid(cv, target, tau, p, xp=xp, gate_voltages=rows)
+    else:
+        valid &= channel_domain_valid(cv, target, tau, p, xp=xp)
+    if _has_block(p):  # FR-51 (static): every K_k and c_B + K_k finite and normal.
+        valid &= channel_block(ci, co, cv, p, xp=xp, structure=structure).valid
     if process is not None:
         valid &= process.valid
     if kinds:  # A failed stage read, a kind's domain or a stage check refuses the row.
@@ -1465,6 +2457,12 @@ def domain_valid(state, p, active, *, xp=jnp, structure=None):
         moved, heat = state.forms_face_transferred, state.forms_face_dissipated_energy_pJ
         valid &= xp.all(xp.isfinite(moved)) & xp.all(xp.isfinite(heat))
         valid &= xp.all(xp.where(p.forms_face_factor > 0, True, moved == 0))
+    if exact_patches(structure):  # FR-59: finite, nothing on a padding patch, terms >= 0.
+        for name in EXACT_STATE_AXES:
+            value = getattr(state, name)
+            valid &= xp.all(xp.isfinite(value))
+            valid &= xp.all(xp.where(p.membrane_active, True, value == 0))
+        valid &= xp.all(getattr(state, EXACT_TERMS) >= 0)
     if structure is not None and structure.kinds:  # Each declared kind's own domain (§7.4 (k)).
         kinds = _kinds(structure)
         _, read_valid = _stage_read(state, p, kinds, xp=xp)  # The reads hold at this state too.
@@ -1510,8 +2508,13 @@ def explicit_rates(
     membrane_process=None,
     structure=None,
     conductances=None,
+    read=None,
 ):
     """surface_pump_v2.explicit_rates with the channel currents at the same potentials.
+
+    read (FR-64's O2(b)): the stage's read, formed once by the IMEX step where a gate shift is
+    declared and kinds declare a stage read, and shared with the stage's gates; its validity is the
+    step's. Otherwise the read is formed here, as before.
 
     The channel gates' rate is zero here: IMEX steps set them by the exponential update, and
     under N2 the junction gates' too ((a)).
@@ -1523,7 +2526,10 @@ def explicit_rates(
     """
     s, n = tissue.field_layout(p).surface, p.active.size
     kinds = _kinds(structure)
-    read, read_valid = _stage_read(state, p, kinds, xp=xp) if kinds else (state, True)
+    if read is not None:  # FR-64's O2(b) (static): the caller's read, its validity the step's.
+        read_valid = True
+    else:
+        read, read_valid = _stage_read(state, p, kinds, xp=xp) if kinds else (state, True)
     if kinds and structure.routes:  # §7.4 (n): the routing door, after the read (static).
         control, routed = _route(structure, kinds, read, control, p, xp=xp)
         read_valid = read_valid & routed
@@ -1644,7 +2650,9 @@ def explicit_rates(
         ca_d,
         ca_metabolic,
     )
-    if kinds or series_rate is not None or forms_diffusion is not None:
+    # FR-50 phase 2's records and FR-59's recorded excess: their rates are zeros (as readouts').
+    records = records_declared(structure) or exact_patches(structure)
+    if kinds or series_rate is not None or forms_diffusion is not None or records:
         extra = {} if series_rate is None else {SERIES_GATES: series_rate}
         if forms_diffusion is not None:  # Their heat is the step's (imex_step).
             extra["forms_face_transferred"] = forms_diffusion
@@ -1663,7 +2671,14 @@ def explicit_rates(
         valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
     if ca_args is not None:
         valid &= xp.all(calcium_atpase.domain_valid(*ca_args, xp=xp))
-    valid &= channel_domain_valid(cv, target, tau, p, xp=xp)
+    if shifts_declared(structure):  # FR-64 (static): each reader's voltage, its domain and window.
+        readers = reader_voltages(ci, co, cv, p, xp=xp, structure=structure)
+        rows = readers.gates if gate_shifts_declared(structure) else None
+        valid &= readers.valid & channel_domain_valid(cv, target, tau, p, xp=xp, gate_voltages=rows)
+    else:
+        valid &= channel_domain_valid(cv, target, tau, p, xp=xp)
+    if _has_block(p):  # FR-51 (static): every K_k and c_B + K_k finite and normal.
+        valid &= channel_block(ci, co, cv, p, xp=xp, structure=structure).valid
     if series_junctions(structure):  # FR-30: each gate on its law's domain.
         valid &= series_junction_domain(state, r.junction_voltage_V, control.junction, p, structure,
                                         xp=xp)  # fmt: skip
@@ -2071,13 +3086,26 @@ class StepStart(NamedTuple):
     potential: object  # the start's node potentials
 
 
-def potential_kinetics(potential, p, *, xp=jnp, structure=None):
-    """Channel targets, time constants and voltage-domain status at node potentials."""
+def potential_kinetics(potential, p, *, xp=jnp, structure=None, read=None):
+    """Channel targets, time constants and voltage-domain status at node potentials.
+
+    read (FR-64): where a gate shift is declared (static), the stage's read, whose concentrations
+    give each gate row's V_r (reader_voltages); its validity joins the status."""
     n = p.active.size
     membrane = potential[p.membrane_cell] - potential[n + p.membrane_outside]
     voltage = channel_voltage(xp.where(p.membrane_active, membrane, 0.0), p, xp=xp)
-    target, tau = channel_kinetics(voltage, p.channel_laws, xp=xp, structure=structure)
-    return target, tau, channel_domain_valid(voltage, target, tau, p, xp=xp)
+    if read is None:
+        target, tau = channel_kinetics(voltage, p.channel_laws, xp=xp, structure=structure)
+        return target, tau, channel_domain_valid(voltage, target, tau, p, xp=xp)
+    ci, co = physical_amounts(read, p)
+    ci = xp.where(p.active, ci / p.volume, 1.0)
+    co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    readers = reader_voltages(ci, co, voltage, p, xp=xp, structure=structure)
+    target, tau = channel_kinetics(
+        voltage, p.channel_laws, xp=xp, structure=structure, gate_voltages=readers.gates
+    )
+    valid = channel_domain_valid(voltage, target, tau, p, xp=xp, gate_voltages=readers.gates)
+    return target, tau, valid & readers.valid
 
 
 def stage_gates(gate, start, stage, fraction, dt, p, *, xp=jnp):
@@ -2128,7 +3156,7 @@ def predicted_series_gates(state, junction_voltage, theta, p, structure, *, xp=j
 
 def stage_series_gates(stage, state, start, potential, availability, fraction, dt, p, structure, *,
                        xp=jnp):  # fmt: skip
-    """N2's (a) for junction_series_gates@1 (FR-30): each gate's exponential update from the
+    """N2's (a) for cells.junction.junction_series_gates@1 (FR-30): each gate's exponential update from the
     step start to the stage at fraction * dt, as stage_junction_gates' for one gate, from each
     gate's Rates at the start's (`start`) and the stage's junction voltages; then junction_gate
     their product (S2); with the law's domain at the stage. (stage, valid)."""
@@ -2331,7 +3359,7 @@ def step_transfers(start, end, p, dt, rows, *, xp=jnp, direct=None):
     if direct is None:
         a = one_way_fluxes(start, p, rows, xp=xp)
         b = one_way_fluxes(end, p, rows, xp=xp)
-        sums = {k: tuple(0.5 * dt * (a[k][i] + b[k][i]) for i in (0, 1)) for k in a}
+        sums = {k: one_way_split.step_one_way_amounts(a[k], b[k], dt) for k in a}
     else:
         sums = direct
     nodes = dict(
@@ -2345,11 +3373,188 @@ def step_transfers(start, end, p, dt, rows, *, xp=jnp, direct=None):
     for kind in ("face", "membrane", "junction"):
         forward, backward = sums[kind]
         net = (getattr(end.state, booked[kind]) - getattr(start.state, booked[kind]))[idx]
-        gap = net - (forward - backward)
+        split = one_way_split.close_one_way(forward, backward, net, xp=xp)  # The shared rule.
         source, destination = nodes[kind]
-        transfers.append((forward + xp.maximum(gap, 0.0), source, destination))
-        transfers.append((backward + xp.maximum(-gap, 0.0), destination, source))
+        transfers.append((split.forward, source, destination))
+        transfers.append((split.backward, destination, source))
     return tuple(transfers)
+
+
+# --- FR-50 (D327): the kinds' one-way records over an inner step -------------------------------
+#
+# A kind that declares one-way records (kind_registry.Kind's one_way_records, bound per definition)
+# gives each record's one-way fluxes at the step's two ends (one_way_fluxes) and its net record at
+# each end state (one_way_nets). The step applies the labels' rule (numerics/one_way_split.py) at
+# the labels' ends, one end view serving both where both are declared, and writes after the kinds
+# book: each record F += F_t + max(g, 0), B += B_t + max(-g, 0), and its gap field max(gap, r),
+# r the step's relative gap measured before the correction. Without a declared record nothing is
+# traced.
+#
+# The records are passive (the lead's ruling, 24 November 2026): they never refuse a step. A pair
+# whose step is unresolved (its end-of-step solve failed, or an amount came out not finite) keeps
+# its records where they were, and its gap becomes ONE_WAY_UNRESOLVED, 2.0. That value is outside
+# r's range [0, 1] by design, and the running maximum keeps it for the rest of the run, so every
+# reading of the gap fails closed.
+ONE_WAY_UNRESOLVED = 2.0
+
+
+def one_way_kinds(kinds):
+    """The kinds that declare one-way records (static: bound to their entries), in hook order."""
+    return tuple(kind for kind in kinds if kind.one_way_records)
+
+
+def _step_ends(state, stage, read, start, control, p, *, xp, kinds, structure, euler, weight):
+    """(begin, end, weight, valid): FR-42's and FR-50's ends of a step. begin is the start's
+    LabelView at its routed control; under the Euler IMEX end holds the end state alone and weight
+    is its one stage's (dt a[last, 0] >= 0); otherwise end is crossing_view's solve at the end
+    state, weight None, and valid that solve's."""
+    routed = control
+    if kinds and structure.routes:  # The routing door at the start, as readouts opens it.
+        routed = _route(structure, kinds, read, control, p, xp=xp)[0]
+    begin = LabelView(state, read, start, routed)
+    if euler:
+        return begin, LabelView(stage), weight, True
+    end, valid = crossing_view(stage, control, p, xp=xp, kinds=kinds, structure=structure)
+    return begin, end, None, valid
+
+
+def one_way_records(
+    recording, begin, end, start, stage, p, dt, *, weight=None, resolved=True, xp=jnp
+):
+    """FR-50: {record field: value at the step's end} for every recording kind's records, from its
+    one-way fluxes at the step's two ends (LabelViews; under the Euler IMEX `weight` times the
+    start's) and its net record's change from `start` to `stage`, by the shared rule. Where the
+    step is unresolved (`resolved` false: its end view's solve failed) or a pair's amounts are not
+    finite, the pair keeps its records, and its gap becomes ONE_WAY_UNRESOLVED (see above)."""
+    out = {}
+    for kind in recording:
+        at_start = kind.one_way_fluxes(begin, p, xp=xp)
+        at_end = kind.one_way_fluxes(end, p, xp=xp) if weight is None else None
+        before, after = kind.one_way_nets(start, p, xp=xp), kind.one_way_nets(stage, p, xp=xp)
+        for record in kind.one_way_records:
+            forward, backward = one_way_split.step_one_way_amounts(
+                at_start[record.net], None if at_end is None else at_end[record.net], dt,
+                weight=weight,
+            )  # fmt: skip
+            split = one_way_split.close_one_way(
+                forward, backward, after[record.net] - before[record.net], xp=xp
+            )
+            out[record.forward], out[record.backward], out[record.gap] = _record_step(
+                getattr(start, record.forward), getattr(start, record.backward),
+                getattr(start, record.gap), split, resolved, xp=xp,
+            )  # fmt: skip
+    return out
+
+
+def _record_step(before_f, before_b, before_gap, split, resolved, *, xp):
+    """(F, B, gap) at a step's end from their values at its start and the step's closed split
+    (one_way_split.close_one_way): each record plus its closed amount, and the gap's running
+    maximum of the step's relative gap; where the step is unresolved or an amount is not finite,
+    the records stay and the gap becomes ONE_WAY_UNRESOLVED (see above)."""
+    after_f, after_b = before_f + split.forward, before_b + split.backward
+    relative = one_way_split.one_way_gap_relative(split, xp=xp)
+    ok = resolved & xp.isfinite(after_f) & xp.isfinite(after_b) & xp.isfinite(relative)
+    return (
+        xp.where(ok, after_f, before_f),
+        xp.where(ok, after_b, before_b),
+        xp.maximum(before_gap, xp.where(ok, relative, ONE_WAY_UNRESOLVED)),
+    )
+
+
+# --- FR-50 phase 2 (D327): @3's own one-way records over an inner step --------------------------
+#
+# The model key one_way_records declares pairs (an entity of @3's and a species row; the
+# structure's one_way_records, sorted, so each entity kind's pairs are contiguous: one_way_slices).
+# Each pair's one-way fluxes at one end of a step (own_one_way_fluxes) are its net record's two
+# directions at that end's LabelView, from @3's own kernels:
+# - a patch's own route, a junction and an uncharged face row: FR-42's kernel (one_way_fluxes,
+#   unchanged), read at the pair's row and entity;
+# - a channel population: channel_rates' own split (channel_one_way_split), with the gates, the
+#   read's concentrations, the end's potentials, the routed availability and the block's u there.
+# The step applies the shared rule at the ends the kinds' records and the labels read (_step_ends)
+# and writes after the tableau and the kinds' records: F += F_t + max(g, 0), B += B_t + max(-g, 0),
+# gap max(gap, r), with the kinds' passive semantics (_record_step). Nothing reads the records, so
+# a world's every other field is its twin's without the key.
+
+
+def own_one_way_fluxes(view, p, structure, *, xp=jnp):
+    """FR-50 phase 2: each declared pair's one-way fluxes (forward, backward) [pair] (fmol/s, each
+    >= 0, in its net record's orientation) at one end of a step (a LabelView), in the structure's
+    order (the comment above)."""
+    slices = one_way_slices(structure)
+    rows, entities = p.one_way_row, p.one_way_entity
+    routes = None
+    if set(slices) - {"channel"}:  # FR-42's kernel, over every row, where a route is recorded.
+        routes = one_way_fluxes(view, p, tuple(range(p.valence.shape[0])), xp=xp)
+    forward, backward = [], []
+    for kind, (start, stop) in slices.items():
+        if kind == "channel":
+            terms = channel_one_way_fluxes(view, p, structure, xp=xp)
+        else:
+            terms = routes[kind]
+        row, entity = rows[start:stop], entities[start:stop]
+        forward.append(terms[0][row, entity])
+        backward.append(terms[1][row, entity])
+    return xp.concatenate(forward), xp.concatenate(backward)
+
+
+def channel_one_way_fluxes(view, p, structure, *, xp=jnp):
+    """FR-50 phase 2: every population's one-way fluxes (outward, inward) [species, channel] at one
+    end of a step (a LabelView: its state's gates, its read's concentrations, its potentials and its
+    routed control), channel_rates' own split at that end."""
+    n = p.active.size
+    ci, co = physical_amounts(view.read, p)
+    ci = xp.where(p.active, ci / p.volume, 1.0)
+    co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    voltage = xp.where(
+        p.membrane_active,
+        view.potentials[p.membrane_cell] - view.potentials[n + p.membrane_outside],
+        0.0,
+    )
+    return channel_rates(
+        view.state.channel_gate,
+        ci,
+        co,
+        voltage,
+        xp.zeros_like(p.membrane_permeability),  # No heat is asked for.
+        view.control.channel,
+        p,
+        xp=xp,
+        structure=structure,
+        one_way=True,
+    )[5]
+
+
+def own_one_way_nets(state, p, structure, *, xp=jnp):
+    """FR-50 phase 2: each declared pair's net record [pair] at a state (its entity kind's net
+    record, ONE_WAY_NETS, at the pair's row and entity), in the structure's order."""
+    rows, entities = p.one_way_row, p.one_way_entity
+    nets = []
+    for kind, (start, stop) in one_way_slices(structure).items():
+        net = getattr(state, ONE_WAY_NETS[kind])
+        nets.append(net[rows[start:stop], entities[start:stop]])
+    return xp.concatenate(nets)
+
+
+def own_one_way_records(
+    begin, end, start, stage, p, dt, *, structure, weight=None, resolved=True, xp=jnp
+):
+    """FR-50 phase 2: {record field: value at the step's end} of @3's own records, from each pair's
+    one-way fluxes at the step's two ends (LabelViews; under the Euler IMEX `weight` times the
+    start's) and its net record's change from `start` to `stage`, by the shared rule, with the
+    kinds' passive semantics (_record_step)."""
+    at_start = own_one_way_fluxes(begin, p, structure, xp=xp)
+    at_end = own_one_way_fluxes(end, p, structure, xp=xp) if weight is None else None
+    forward, backward = one_way_split.step_one_way_amounts(at_start, at_end, dt, weight=weight)
+    net = own_one_way_nets(stage, p, structure, xp=xp) - own_one_way_nets(
+        start, p, structure, xp=xp
+    )
+    split = one_way_split.close_one_way(forward, backward, net, xp=xp)
+    f, b, gap = _record_step(
+        start.one_way_forward_fmol, start.one_way_backward_fmol, start.one_way_gap_relative,
+        split, resolved, xp=xp,
+    )  # fmt: skip
+    return dict(one_way_forward_fmol=f, one_way_backward_fmol=b, one_way_gap_relative=gap)
 
 
 def crosses_floating(structure):
@@ -2389,16 +3594,24 @@ def crossing_potential(state, control, p, *, xp=jnp, kinds=(), structure=None):
     return view.potentials, valid
 
 
-def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure=None, labels=None):
+def imex_step(
+    state, dt, control, p, *, xp=jnp, membrane_process=None, structure=None, labels=None,
+    cycles=False,
+):
     """surface_pump_v2.imex_step with channel currents and exponential stage gates.
 
     With a membrane_process (opt-in, module docstring) the call returns
     (state, valid, (transfer, heat)): the process's applied transfer
     [species, membrane] (fmol) and its trapezoid heat [membrane] (pJ) over the
     step, for the composing model's own ledgers. Otherwise (state, valid).
+    With labels (FR-42) the labelled rows' transfers follow; with cycles too (FR-58's option (b),
+    static, only where a label owner asks), each reporting kind's cycles over the step
+    (label_cycles: CycleConversions), at the transfers' own ends.
     """
     hook = {} if membrane_process is None else dict(membrane_process=membrane_process)
     hook["structure"] = structure
+    one = {"conversions": True} if cycles else {}  # FR-58's option (b) (static): one-end rows
+    # are the kinds' conversions (label_cycles), not crossings; otherwise today's call.
     processes = []
     kinds = _kinds(structure)
     if labels is not None and forms_faces_declared(structure):  # Version 1 (label_errors' line).
@@ -2447,7 +3660,7 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
     # The coefficient before the Laplacian, in today's order, so a world without N2 keeps
     # today's program text (crossrev compares it).
     coefficient = implicit_matrix[-1, -1] * dt
-    laplacian = imex.face_laplacian(weight, s, xp=xp)
+    laplacian = imex.operator_laplacian(weight, s, f, xp=xp)  # On the sparse field, its pattern's.
     forms_weight = None
     if forms_faces_declared(structure):  # The forms faces' movers, frozen as the faces' (static).
         faces = forms_faces_of(p)
@@ -2508,7 +3721,9 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         )
         charge = node_charge(known, p, xp=xp)
         potential, residual = imex.solve_operator(charge, operator, xp=xp)
-        scale = xp.maximum(xp.abs(charge), xp.abs(operator.matrix @ potential))
+        scale = xp.maximum(  # Today's order of evaluation (crossrev compares the program text).
+            xp.abs(charge), xp.abs(imex.operator_product(operator, potential, xp=xp))
+        )
         valid &= xp.all(xp.isfinite(potential))
         valid &= xp.all(xp.abs(residual) <= field.CHARGE_ATOL_C + field.CHARGE_RTOL * scale)
         if n2:  # The routes' linear parts join the faces', their heat at the stage's state.
@@ -2524,10 +3739,14 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
             drift = implicit_rates(weight, potential, state, p, xp=xp)
         implicit.append(drift)
         stage = first._combine(known, dt, [(implicit_matrix[i, i], drift)])
+        shared = None
+        if gate_shifts_declared(structure):  # FR-64's O2(b) (static): one read per stage.
+            shared, ok = _stage_read(stage, p, kinds, xp=xp) if kinds else (stage, True)
+            valid &= ok
         gate, ok = stage_gates(
             state.channel_gate,
             start_kinetics,
-            potential_kinetics(potential, p, xp=xp, structure=structure),
+            potential_kinetics(potential, p, xp=xp, structure=structure, read=shared),
             entity_sum(explicit_matrix[i], axis=None, xp=xp),
             dt,
             p,
@@ -2577,7 +3796,13 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
                 valid &= solved
             else:
                 at = potential
-            rates, ok, *process = explicit_rates(stage, at, control, p, xp=xp, **hook)
+            reads = {}
+            if shared is not None and kinds:  # FR-64: the read's amounts on the moved gates.
+                reads["read"] = stage._replace(
+                    amount_increment=shared.amount_increment,
+                    extracellular_amount_increment=shared.extracellular_amount_increment,
+                )  # A stage read replaces amounts only (B4's and the general closure's).
+            rates, ok, *process = explicit_rates(stage, at, control, p, xp=xp, **hook, **reads)
             processes += process
             explicit.append(rates)
             explicit_states.append(stage)
@@ -2644,14 +3869,14 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         + 1e-3 * species_sum(mu * (dt * applied("reservoir_supplied")), xp=xp),
         electrode_work_pJ=state.electrode_work_pJ + 1e12 * p.boundary_V * electrode,
     )
-    if exact_faces(structure):  # exact_free_energy_heat@1 (D280, a static choice).
+    if exact_faces(structure):  # cells.heat.exact_free_energy_heat@1 (D280, a static choice).
         # Each face books its rows' exact free-energy release from the nodes' start and end
         # amounts, in place of the face heat above: no clamp, and no other form where a share
         # falls below its floor or a row's shares miss its exact change (the step is refused).
         release, booked = exact_face_heat(state, stage, p, xp=xp)
         valid &= booked
         stage = stage._replace(face_dissipated_energy_pJ=state.face_dissipated_energy_pJ + release)
-    if p.junction_heat_trapezoid.shape[0]:  # trapezoid_nonnegative@1 (a static choice).
+    if p.junction_heat_trapezoid.shape[0]:  # cells.heat.trapezoid_nonnegative@1 (a static choice).
         # The tableau's explicit weights (delta, 1 - delta), delta < 0, book a negative
         # junction heat increment where a junction's power falls by more than 59% in a
         # step (its voltage crossing zero). This booking instead averages the start
@@ -2670,11 +3895,11 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
             + 0.5 * dt * (start_power + end_power)
         )
     booked = trapezoid_fields(structure)  # Seam D (§6.2): static; () by default.
-    if booked:
-        # The trapezoid, written once: each booked class's heat rates at the end state, at the
-        # last-stage potentials, with the stage read and the routing door (explicit_rates, as at
-        # every explicit stage), averaged with stage 0's. Only those heat fields change; the
-        # state is the tableau's. Junctions keep their own switch above.
+    exact = exact_patches(structure)  # FR-59's landing 1 (branch X): static; False by default.
+    if booked or exact:
+        # The end state's rates, at the last-stage potentials, with the stage read and the routing
+        # door (explicit_rates, as at every explicit stage): the trapezoid's end powers, and the
+        # exact booking's reversal test and fallback. Evaluated once where both are picked.
         whole = {k: v for k, v in hook.items() if k != "conductances"}  # N2: whole heat rates.
         at = potential
         if crossing:  # Fix (A): as every explicit stage's rates.
@@ -2684,6 +3909,10 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
             valid &= solved
         end_rates, end_ok, *_ = explicit_rates(stage, at, control, p, xp=xp, **whole)
         valid &= end_ok
+    if booked:
+        # The trapezoid, written once: each booked class's heat rates at the end state, averaged
+        # with stage 0's. Only those heat fields change; the state is the tableau's. Junctions
+        # keep their own switch above.
         start_rates = explicit[0]
         if n2:  # Stage 0's explicit rates hold the remainder alone: the start's whole rates.
             start_rates, start_ok, *_ = explicit_rates(state, start, control, p, xp=xp, **whole)
@@ -2694,17 +3923,71 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
                 for k in booked
             }
         )
+    if exact:  # cells.heat.exact_free_energy_heat@1 on @3's patches, channels and Na/K pumps.
+        # Each picked class's heat fields take their movers' exact shares, in place of the
+        # tableau's; a reversing mover below its floor books its trapezoid, its difference kept
+        # in the recorded excess. The state is the tableau's; a share below its floor from a mover
+        # that does not reverse, or a row whose shares miss its exact change, refuses the step.
+        heat, excess, scale, ok = exact_patch_heat(
+            state, stage, explicit, end_rates, dt, p, structure, xp=xp
+        )
+        valid &= ok
+        stage = stage._replace(
+            **{k: getattr(state, k) + v for k, v in heat.items()},
+            **{EXACT_EXCESS: getattr(state, EXACT_EXCESS) + excess},
+            **{EXACT_TERMS: getattr(state, EXACT_TERMS) + scale},
+        )
     if kinds:  # Gap 7: the kinds' per-stage values, their running extrema over the stages.
         extrema = _stage_extrema(kinds, state, explicit_states, explicit, p, xp=xp)
         stage = stage._replace(**extrema)
     if kinds:  # §7.4 (k), book: a kind's bookings from the step's applied rates.
         booked, ok = _kind_bookings(kinds, applied, state, stage, control, p, dt, xp=xp)
         stage, valid = stage._replace(**booked), valid & ok
+    recording, own, ends = one_way_kinds(kinds), records_declared(structure), None
+    if recording or own:  # FR-50 (static): the one-way records, after the kinds book.
+        euler = stages == 2 and not n2  # The Euler IMEX: its one explicit stage, weights >= 0.
+        ends = _step_ends(
+            state, stage, read, start, control, p, xp=xp, kinds=kinds, structure=structure,
+            euler=euler, weight=dt * explicit_matrix[last, 0] if euler else None,
+        )  # fmt: skip
+        begin, end, weight, solved = ends
+    if recording:  # The kinds' records (phase 1).
+        gated = presence_gated(p, structure, xp=xp)  # The layout the kinds' rates see (Q2).
+        records = one_way_records(
+            recording, begin, end, state, stage, gated, dt, weight=weight, resolved=solved, xp=xp
+        )
+        stage = stage._replace(**records)  # Passive: the step's validity is its own.
+    if own:  # Phase 2: @3's own records, at the same ends; passive too.
+        records = own_one_way_records(
+            begin, end, state, stage, p, dt, structure=structure, weight=weight, resolved=solved,
+            xp=xp,
+        )  # fmt: skip
+        stage = stage._replace(**records)
+    if vshift.PhShift.KEY in block_shift_kinds(structure):  # FR-64 (static): the end's window.
+        valid &= shift_window_valid(stage, p, structure, xp=xp)
     valid &= domain_valid(stage, p, p.active, xp=xp, structure=structure)
     for value in stage:
         valid &= xp.all(xp.isfinite(value))
     extra = ()
-    if labels is not None:  # FR-42 (static): the labelled rows' transfers; nothing else changes.
+    if labels is not None and ends is not None:  # FR-42 beside FR-50: the records' ends.
+        begin, end, weight, _ = ends
+        if weight is not None:  # The Euler IMEX: its one explicit stage, weights >= 0.
+            terms = one_way_fluxes(begin, p, labels, xp=xp)
+            direct = {k: (weight * f, weight * b) for k, (f, b) in terms.items()}
+            transfers = step_transfers(begin, end, p, dt, labels, xp=xp, direct=direct)
+            weighted = dict(weight=weight)
+        else:
+            transfers, weighted = step_transfers(begin, end, p, dt, labels, xp=xp), {}
+        gated = presence_gated(p, structure, xp=xp)
+        for kind in kinds:  # D303 item 6: each reporting kind's transfers, after the core's.
+            if kind.label_transfers is not None:
+                transfers += tuple(
+                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted, **one)
+                )
+        extra = (transfers,)
+        if cycles:  # FR-58's option (b) (static): each reporting kind's cycles, the same ends.
+            extra += (_label_cycles(kinds, begin, end, gated, dt, weighted, xp=xp),)
+    elif labels is not None:  # FR-42 (static): the labelled rows' transfers; nothing else changes.
         routed = control
         if kinds and structure.routes:  # The routing door at the start, as readouts opens it.
             routed = _route(structure, kinds, read, control, p, xp=xp)[0]
@@ -2722,9 +4005,11 @@ def imex_step(state, dt, control, p, *, xp=jnp, membrane_process=None, structure
         for kind in kinds:  # D303 item 6: each reporting kind's transfers, after the core's.
             if kind.label_transfers is not None:
                 transfers += tuple(
-                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted)
+                    kind.label_transfers(begin, end, gated, dt, labels, xp=xp, **weighted, **one)
                 )
         extra = (transfers,)
+        if cycles:  # FR-58's option (b) (static): each reporting kind's cycles, the same ends.
+            extra += (_label_cycles(kinds, begin, end, gated, dt, weighted, xp=xp),)
     if membrane_process is None:
         kept = jax.tree.map(lambda old, new: xp.where(valid, new, old), state, stage)
         return (kept, valid, *extra)
@@ -2781,9 +4066,20 @@ def junction_heat_rate(state, potential, control, p, *, xp=jnp):
     return 1e-3 * species_sum(flux * mu, xp=xp)
 
 
-def checked_step(state, dt, control, p, active, *, structure=None, labels=None):
+def _label_cycles(kinds, begin, end, gated, dt, weighted, *, xp):
+    """FR-58's option (b): each kind's cycles over the step that declares label_cycles, in the
+    kinds' order, at the labelled tail's ends and weight (CycleConversions, ...)."""
+    return tuple(
+        kind.label_cycles(begin, end, gated, dt, xp=xp, **weighted)
+        for kind in kinds
+        if kind.label_cycles is not None
+    )
+
+
+def checked_step(state, dt, control, p, active, *, structure=None, labels=None, cycles=False):
     """RK4 for an empty tableau (reference runs); otherwise the declared IMEX step. With `labels`
-    (FR-42) the IMEX step also returns its transfers; RK4 refuses them in version 1."""
+    (FR-42) the IMEX step also returns its transfers, and with `cycles` (FR-58's option (b),
+    static) the kinds' cycles; RK4 refuses them in version 1."""
     if p.imex_explicit.shape[0] == 0:
         if labels is not None:
             raise ConfigError(f"{FR42_REFUSAL}: RK4 refuses labels in version 1")
@@ -2791,6 +4087,8 @@ def checked_step(state, dt, control, p, active, *, structure=None, labels=None):
             return rk4_checked_step(rhs, domain_valid, state, dt, control, p, active)
         bound = _bound_checks(structure)
         return rk4_checked_step(bound.rhs, bound.domain_valid, state, dt, control, p, active)
+    if labels is not None and cycles:  # FR-58's option (b) (static).
+        return imex_step(state, dt, control, p, structure=structure, labels=labels, cycles=True)
     if labels is not None:
         return imex_step(state, dt, control, p, structure=structure, labels=labels)
     return imex_step(state, dt, control, p, structure=structure)
@@ -2812,6 +4110,7 @@ def check_definition(spec, *, structure=None):
             channel_capacity=len(m.channels),
         ),
     )
+    _check_one_way_solver(spec)  # FR-50: ahead of the kinds' refusal, naming its own reason.
     _check_kinds_solver(spec)  # Ahead of the kinds' own checks: under RK4 they are moot.
     if structure is None and getattr(m, "heat_bookings", ()):
         # Seam D: the picks live in the structure, so a caller that ran @3 without one would book
@@ -2828,10 +4127,19 @@ def check_definition(spec, *, structure=None):
                 f"{forms_law.LAW_ID} faces books the tableau (version 1)"
             )
         _check_exact_faces(m)
+    if exact_patches(structure):  # FR-59's landing 1: the exact charged booking's scope (v1).
+        _check_exact_patches(spec)
     if getattr(m, "forms_faces", ()):  # The forms law's carriage (a one-ended binder, v1).
         problems = forms_law.carriage(m)[1]
         if problems:
             raise ConfigError(problems[0])
+    for law in material_term_laws(structure):  # A named kernel that nothing runs bounds nothing.
+        if law.material_term != CHANNEL_MATERIAL_TERM:
+            raise ConfigError(
+                f"Channel law {law.law_id} names the material term {law.material_term}; @3 runs "
+                f"one for its channel laws, {CHANNEL_MATERIAL_TERM}, the material slope of their "
+                "constant-field flux"
+            )
     kinds = _kinds(structure)
     for kind in kinds:  # §7.4 (k): a kind's definition checks, ahead of @3's.
         if kind.check_definition is not None:
@@ -2883,6 +4191,7 @@ def check_definition(spec, *, structure=None):
     if kinds:  # The moved-rows guard, after the initial domain holds (its rates are defined).
         each = [control_type(*(v[i] for v in controls)) for i in range(len(controls.membrane))]
         _check_moved_rows(compact, structure, kinds, state, p, each)
+        _check_unheld_cells(compact, structure, kinds, state, p, each)
         _check_presence(structure, kinds, state, p, each)  # Q2's contract (no program change).
         # Beside a closer, a kind with entities and no presence is the composite's refusal
         # (pump_composite_adapter.kind_lifecycle_errors): a composite's parse checks the inner
@@ -2953,6 +4262,37 @@ def _check_moved_rows(spec, structure, kinds, state, p, controls):
                         )
 
 
+def _check_unheld_cells(spec, structure, kinds, state, p, controls):
+    """The refusal by name of a declared kind that charges a cell with no held patch
+    (surface_pump.unheld_cells) other than through the cell's own patches, a route on a junction
+    say: charge_rows has no capacitance to hold it to (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md
+    §8.3; @3's own junctions are explicit_rate_bound's). Checked on the host at binding, with no
+    program change, and only in a world that has such a cell: each kind's stage term on held_view,
+    at the stage read of the initial state and of a perturbed state (_perturbed), at every change
+    record's control after the routing door and at the initial state's node potentials; a nonzero
+    value at such a cell refuses the definition, naming the cell and the kind. Not exhaustive: a
+    route that opens later meets the stage's infinite row, which refuses the step."""
+    unheld = first.unheld_cells(spec.model)
+    if not unheld:
+        return
+    cells, loose = [c.id for c in spec.model.cells], _loose(p, xp=np)
+    with np.errstate(all="ignore"):
+        potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
+        for x in (state, _perturbed(state, p)):
+            read, _ = _stage_read(x, p, kinds, xp=np)
+            for control in controls:
+                routed, _ = _route(structure, kinds, read, control, p, xp=np)
+                shut, closed = held_view(routed, p, loose, structure, xp=np)
+                for kind in kinds:
+                    if kind.stage_term is None:
+                        continue
+                    term = np.asarray(kind.stage_term(read, potentials, shut, closed, xp=np))
+                    for i in np.flatnonzero(term[: len(cells)] != 0):
+                        if cells[i] in unheld:
+                            what = f"kind {kind.kind_id}, not through its patches"
+                            raise ConfigError(first.UNHELD_CELL.format(cell=cells[i], what=what))
+
+
 def _check_presence(structure, kinds, state, p, controls):
     """Q2's contract (CORE_SEAMS §18 at 931b6606): a kind that declares presence fields gives
     exactly zero rates, readouts and stage terms with every entity absent, since the presence gate
@@ -3017,6 +4357,31 @@ def _check_presence(structure, kinds, state, p, controls):
                     + ", ".join(sorted(found))
                     + " do not vanish (the presence gate closes an entity by its absence)"
                 )
+
+
+def one_way_owners(model):
+    """The owners of a parsed model's one-way records (FR-50): its declared kinds that keep them,
+    in canonical order, then @3 itself where one_way_records is declared (phase 2); [] without
+    any."""
+    declared = kind_registry.declared_kinds(getattr(model, "kinds", ()))
+    owners = [kind_id for kind_id, kind, _ in declared if kind.one_way_records]
+    return owners + ([MODEL_ID] if one_way_pairs(model) else [])
+
+
+def _check_one_way_solver(spec):
+    """FR-50 (fr50-one-way-records-v1's K5 and E5; erratum 1): a definition whose kinds keep one-way
+    records, or that declares @3's own (one_way_records), is refused under RK4, which has no end
+    view of a step for the records' rule, as for FR-42's labels. Checked ahead of the kinds' own
+    RK4 refusal, so this reason is the one given."""
+    if spec.execution.solver != "rk4":
+        return
+    recording = one_way_owners(spec.model)
+    if recording:
+        raise ConfigError(
+            f"one_way records ({', '.join(recording)}) are refused under RK4: the records' rule "
+            "reads each step's two ends, and RK4 has no end view of a step (as for FR-42's "
+            "labels); declare an IMEX solver (FR-50, version 1)"
+        )
 
 
 def _check_kinds_solver(spec):
@@ -3198,9 +4563,13 @@ def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
 
 def _check_routes(spec, structure, kinds, state, p, control):
     """§7.4 (n): every source's factors are [len(sources)] numbers on the device (traced once on the
-    initial state), and every routed slot lies inside its control field."""
+    initial state), every routed slot lies inside its control field, and the feedback hooks of both
+    sides have their forms (_check_feedback)."""
     declarations = dict(spec.model.kinds)
     for kind in kinds:
+        _check_feedback(
+            kind, declarations[kind_registry.qualified(kind.kind_id)], state, p, control
+        )
         if kind.factor_sources is None:
             continue
         kind_id = kind_registry.qualified(kind.kind_id)
@@ -3222,22 +4591,45 @@ def _check_routes(spec, structure, kinds, state, p, control):
             )
 
 
-def membrane_rate(
-    state, control, p, *, xp=jnp, structure=None, potentials=None, explicit_only=False
-):
-    """Gershgorin rate (1/s) of membrane charge relaxation at a stage's actual openings.
+def _check_feedback(kind, declaration, state, p, control):
+    """A kind's feedback hooks at the stage (kind_registry.Kind), traced once on the definition's
+    initial state: factor_log_slopes gives one float64 per pair of its factor_rows, and routed_flux
+    a float64 [species, slot] array for each control field that its routed_controls name. Another
+    form is refused by name."""
+    kind_id = kind_registry.qualified(kind.kind_id)
 
-    @1's membrane term, max_i sum_m G_m / C_i, with each population's open
-    constant-field slope conductance F^2/RT sum z^2 P r a o v A max(c) added to
-    its patch (o its opening, v its availability). max(c) bounds the
-    constant-field slope, so this bounds the explicit channel stiffness.
-    Quasi-steady gating slopes are not included; the step studies measure them.
-    A channel population that the routing door factors (B1, docs/CORE_SEAMS_DESIGN.md §4.3) enters
-    at its held availability: its factors are at most 1, so the held value bounds the routed one
-    (conservative), and the door's order here stays the kinds' (after this term).
-    explicit_only (N2, D235): the patches' and channels' terms are left out, since their slopes
-    sit in the operator; the declared kinds' terms remain, and without kinds the rate is 0.
-    """
+    def traced(hook, *args):
+        try:
+            return jax.eval_shape(partial(getattr(kind, hook), xp=jnp), *args)
+        except jax.errors.JAXTypeError as error:
+            raise ConfigError(f"Kind {kind_id}'s {hook} hook does not trace: {error}") from error
+
+    def require(what, value, shape):
+        if getattr(value, "shape", None) != shape or value.dtype != np.float64:
+            found = getattr(value, "shape", type(value).__name__), getattr(value, "dtype", "")
+            raise ConfigError(
+                f"Kind {kind_id}'s {what} must be float64 {shape}, not {found[1]} {found[0]}"
+            )
+
+    reads, _ = _feedback_rows(kind, declaration)
+    if reads is not None:
+        slopes = traced("factor_log_slopes", state, p)
+        require("factor_log_slopes", slopes, (sum(len(rows) for rows in reads),))
+    fields = {name for name, *_ in kind.routed_controls(declaration)} if kind.routed_flux else ()
+    if fields:
+        nodes = p.active.size + p.outside_active.size
+        potentials = jax.ShapeDtypeStruct((nodes,), np.float64)
+        flux = traced("routed_flux", state, potentials, control, p)
+        for name in sorted(fields):
+            shape = (state.amount_increment.shape[0], np.shape(getattr(control, name))[-1])
+            value = flux.get(name) if isinstance(flux, dict) else None
+            require(f"routed_flux of {name}", value, shape)
+
+
+def _patch_slopes(state, control, p, *, xp, structure, potentials, explicit_only):
+    """membrane_rate's slopes at a stage: (F^2/RT; [membrane] sum z^2 P A max(c) of each patch with
+    its populations at their actual openings, zeros under explicit_only; FR-51's T_V [channel] (S)
+    of the blocked populations, which then replace their openings' terms, or None)."""
     ci, co = physical_amounts(state, p)
     ci = xp.where(p.active, ci / p.volume, 0.0)
     co = xp.where(p.outside_active, co / p.extracellular_volume, 0.0)
@@ -3256,11 +4648,85 @@ def membrane_rate(
         p.valence**2 * p.channel_permeability * p.channel_relative_permeability * largest[:, patch],
         xp=xp,
     ) * (open_fraction * control.channel)
+    blocked = None
+    if _has_block(p):  # FR-51 (static): each population enters with its T_V (S), not G_max alone.
+        if potentials is None:
+            raise ValueError("A blocked world's membrane rate needs the stage's potentials")
+        patch_voltage = xp.where(
+            p.membrane_active, potentials[p.membrane_cell] - potentials[n + p.membrane_outside], 0.0
+        )
+        block_ci, block_co = ci, co
+        kinds = _kinds(structure)
+        if kinds and shifts_declared(structure):  # FR-64 (static): the block reads the read.
+            read, _ = _stage_read(state, p, kinds, xp=xp)
+            block_ci, block_co = physical_amounts(read, p)
+            block_ci = xp.where(p.active, block_ci / p.volume, 0.0)
+            block_co = xp.where(p.outside_active, block_co / p.extracellular_volume, 0.0)
+        blocked = channel_block_terms(
+            state.channel_gate,
+            block_ci,
+            block_co,
+            channel_voltage(patch_voltage, p, xp=xp),
+            control.channel,
+            p,
+            xp=xp,
+            structure=structure,
+        ).voltage_term_S
+        channel = xp.zeros_like(channel)
     membrane = xp.where(p.membrane_active, passive * p.membrane_area, 0.0)
     membrane += scatter(channel * p.membrane_area[patch], membrane, (patch,), xp=xp)
     if explicit_only:  # N2 (static): the patches' and channels' slopes are implicit.
         membrane = xp.zeros_like(membrane)
+    return slope, membrane, blocked
+
+
+def membrane_rate(
+    state, control, p, *, xp=jnp, structure=None, potentials=None, explicit_only=False
+):
+    """Gershgorin rate (1/s) of membrane charge relaxation at a stage's actual openings.
+
+    @1's membrane term, max_i sum_m G_m / C_i, with each population's open
+    constant-field slope conductance F^2/RT sum z^2 P r a o v A max(c) added to
+    its patch (o its opening, v its availability). max(c) bounds the
+    constant-field slope, so this bounds the explicit channel stiffness.
+    Quasi-steady gating slopes are not included; the step studies measure them.
+    A channel population that the routing door factors (B1, docs/CORE_SEAMS_DESIGN.md §4.3) enters
+    at its held availability: its factors are at most 1, so the held value bounds the routed one
+    (conservative), and the door's order here stays the kinds' (after this term).
+    explicit_only (N2, D235): the patches' and channels' terms are left out, since their slopes
+    sit in the operator; the declared kinds' terms remain, and without kinds the rate is 0.
+    Beside a floating node (surface_pump.floating_nodes) the rate is the largest of charge_rows,
+    explicit_rate_bound's rows at the stage, with its limits. The choice is static: the structure's
+    floating_nodes, or with no structure a NumPy caller's layout (the engine's compiled callers
+    have a structure, registry.get_model's; one without keeps the sums below). Every other world
+    keeps the sums below, with a limit of their own: a cell's sum still counts a patch that a
+    closer has closed, and one that faces a node which floats only while a closer holds its faces
+    closed.
+    """
+    if _beside_floating(structure, p, xp=xp):  # Static.
+        rows = charge_rows(
+            state,
+            control,
+            p,
+            xp=xp,
+            structure=structure,
+            potentials=potentials,
+            explicit_only=explicit_only,
+        )
+        return xp.maximum(xp.max(rows.cell), xp.max(rows.patch))
+    slope, membrane, blocked = _patch_slopes(
+        state,
+        control,
+        p,
+        xp=xp,
+        structure=structure,
+        potentials=potentials,
+        explicit_only=explicit_only,
+    )
+    n, patch = p.active.size, p.channel_membranes
     total = slope * scatter(membrane, xp.zeros(n), (p.membrane_cell,), xp=xp)
+    if blocked is not None:  # FR-51: the blocked populations' T_V at their cells.
+        total = total + scatter(blocked, xp.zeros(n), (p.membrane_cell[patch],), xp=xp)
     capacitance = scatter(p.membrane_capacitance, xp.zeros(n), (p.membrane_cell,), xp=xp)
     kinds = _kinds(structure)
     if not kinds:  # Today's rate: the cells' rows.
@@ -3279,40 +4745,147 @@ def membrane_rate(
     cells = xp.max(xp.where(p.active, total / xp.where(p.active, capacitance, 1.0), 0.0))
     o = p.outside_active.size
     node_total = slope * scatter(membrane, xp.zeros(o), (p.membrane_outside,), xp=xp) + nodes[n:]
+    if blocked is not None:  # FR-51: and at their outside nodes.
+        node_total = node_total + scatter(blocked, xp.zeros(o), (p.membrane_outside[patch],), xp=xp)
     patches = xp.where(p.membrane_active, p.membrane_capacitance, 0.0)
     node_capacitance = scatter(patches, xp.zeros(o), (p.membrane_outside,), xp=xp)
-    free = free_outside_nodes(p, xp=xp) & (node_capacitance > 0)
+    free = free_outside_nodes(p, xp=xp, without_fixed=True) & (node_capacitance > 0)
     outside = xp.max(xp.where(free, node_total / xp.where(free, node_capacitance, 1.0), 0.0))
     return xp.maximum(cells, outside)
 
 
+class ChargeRows(NamedTuple):
+    """The charge rule's rows (1/s) beside a floating node (charge_rows)."""
+
+    cell: object  # [cell], each over the cell's held patches
+    patch: object  # [membrane], one per loose patch; 0 elsewhere
+
+
+def _beside_floating(structure, p, *, xp):
+    """Static: whether membrane_rate takes charge_rows. The structure says so; with none, a NumPy
+    caller's layout does (a compiled caller's is traced, so it is never read)."""
+    if structure is not None:
+        return structure.floating_nodes
+    return xp is np and bool(np.any(_loose(p, xp=np)))
+
+
+def _loose(p, *, xp):
+    """[membrane] the loose patches: active, with a floating outside node (free_outside_nodes)."""
+    return p.membrane_active & free_outside_nodes(p, xp=xp)[p.membrane_outside]
+
+
+def held_view(control, p, loose, structure, *, xp=jnp):
+    """(control, layout) on which the charge rule reads the kinds' part of a cell's row: the loose
+    patches ([membrane], bool) closed, in every way the kind contract closes a patch. The layout
+    holds them inactive (and, where a closer is declared, their entities absent: presence_gated),
+    and the control's membrane availability is 0 there."""
+    shut = control._replace(membrane=xp.where(loose, 0.0, control.membrane))
+    closed = p._replace(membrane_active=p.membrane_active & ~loose)
+    return shut, presence_gated(closed, structure, xp=xp)
+
+
+def charge_rows(state, control, p, *, xp=jnp, structure=None, potentials=None, explicit_only=False):
+    """The charge rule's rows at a stage (ChargeRows), beside a floating node
+    (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §8.3; surface_pump.explicit_rate_bound's, with
+    membrane_rate's openings, blocks and arguments):
+    - a cell's: the slopes of its held patches and its kinds' there, a junction-hosted one's
+      included, over the capacitance of its held patches;
+    - a loose patch's (one that faces a floating node): its own slopes and the kinds' at its
+      outside node, over its own capacitance. Where one patch faces the node that is the node's
+      row; where several do, each takes all the kinds' slopes there, at least its own.
+    The kinds' stage terms (S, per node) are read twice: as they are, for the loose patches' rows,
+    and on held_view for the cells', since a loose patch's slope relaxes a voltage of its own. A
+    kind that ignored the closure would count at the cell too, on the safe side. A cell charged
+    with no held patch behind it has an infinite row, so the step is refused."""
+    slope, membrane, blocked = _patch_slopes(
+        state,
+        control,
+        p,
+        xp=xp,
+        structure=structure,
+        potentials=potentials,
+        explicit_only=explicit_only,
+    )
+    n, loose = p.active.size, _loose(p, xp=xp)
+    held = p.membrane_active & ~loose
+    own = slope * membrane
+    if blocked is not None:  # FR-51: the blocked populations' T_V at their patches.
+        own = own + scatter(blocked, xp.zeros_like(own), (p.channel_membranes,), xp=xp)
+    cells = scatter(xp.where(held, own, 0.0), xp.zeros(n), (p.membrane_cell,), xp=xp)
+    at_nodes = xp.zeros(p.outside_active.size)
+    kinds = _kinds(structure)
+    if kinds:  # Gap 5: each kind's conductance at the stage's read and potentials.
+        read, _ = _stage_read(state, p, kinds, xp=xp)
+        control, _ = _route(structure, kinds, read, control, p, xp=xp)  # Validity: the stage's.
+        gated = presence_gated(p, structure, xp=xp)  # Q2 (static).
+        shut, closed = held_view(control, p, loose, structure, xp=xp)
+        for kind in kinds:
+            if kind.stage_term is not None:
+                at_nodes = at_nodes + kind.stage_term(read, potentials, control, gated, xp=xp)[n:]
+                cells = cells + kind.stage_term(read, potentials, shut, closed, xp=xp)[:n]
+    capacitance = xp.where(held, p.membrane_capacitance, 0.0)
+    behind = scatter(capacitance, xp.zeros(n), (p.membrane_cell,), xp=xp)
+    rows = xp.where(loose, own + at_nodes[p.membrane_outside], 0.0)
+    return ChargeRows(
+        cell=first.relaxation_rows(xp.where(p.active, cells, 0.0), behind, xp=xp),
+        patch=first.relaxation_rows(rows, xp.where(loose, p.membrane_capacitance, 0.0), xp=xp),
+    )
+
+
 def material_rate(state, control, p, *, xp=jnp, structure=None, potentials=None):
-    """D4: the declared kinds' material relaxation rate (1/s) at a stage, or None without a kind
-    that declares material_term (so no program changes). Each such kind's term is per node (cells,
-    then outside nodes) at the stage's read amounts and node potentials, after the routing door;
-    the terms add per node, and the rate is their largest over cells and outside nodes that are not
-    held baths (a held row does not relax). The step holds dt x rate <= EXPLICIT_STEP_BOUND at
-    every explicit stage, as membrane_rate's charge rule (the FR-4/FR-5 note's §17, D4)."""
+    """The material relaxation rate (1/s) at a stage, or None where nothing declares a part of it
+    (static, so no program changes there). Its parts, each per node (cells, then outside nodes), add
+    per node, and the rate is the largest over cells and outside nodes that are not held baths (a
+    held row does not relax). The step holds dt x rate <= EXPLICIT_STEP_BOUND at every explicit
+    stage, as membrane_rate's charge rule. The rule of each part: a mode's own rate goes to every
+    row the mode moves, at both ends, held baths left out; the modes add per row; a node's rate is
+    its largest row. The parts:
+    - the blocked populations' (FR-51, block_material_rates), at their own ends and the held
+      availability;
+    - each declared kind's material_term, at the stage's read amounts and potentials, after the
+      routing door (D4, the FR-4/FR-5 note's §17);
+    - the channel populations' whose law declares its material term (channel_material_rates), and
+      the loops that routed slots close on their own gates (loop_material_rates), at the same read
+      and control (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §5.3, §6.5 and §8.2)."""
     kinds = _kinds(structure)
     sloped = [kind for kind in kinds if kind.material_term is not None]
-    if not sloped:
+    blocked = _has_block(p)  # FR-51 (static).
+    channels, loops = bool(material_term_laws(structure)), loops_declared(structure)  # Static.
+    if not (sloped or blocked or channels or loops):
         return None
-    read, _ = _stage_read(state, p, kinds, xp=xp)
-    control, _ = _route(structure, kinds, read, control, p, xp=xp)  # Validity: the stage's.
     n = p.active.size
     nodes = xp.zeros(n + p.outside_active.size)
-    gated = presence_gated(p, structure, xp=xp)  # Q2 (static).
-    for kind in sloped:
-        nodes = nodes + kind.material_term(read, potentials, control, gated, xp=xp)
+    if blocked:  # FR-51: the blocked populations' T_c at their two ends, at the held availability.
+        nodes = nodes + block_material_rates(
+            state, p, potentials, xp=xp, structure=structure, control=control
+        )
+    if sloped or channels or loops:
+        read, _ = _stage_read(state, p, kinds, xp=xp)
+        control, _ = _route(structure, kinds, read, control, p, xp=xp)  # Validity: the stage's.
+        gated = presence_gated(p, structure, xp=xp)  # Q2 (static).
+        for kind in sloped:
+            nodes = nodes + kind.material_term(read, potentials, control, gated, xp=xp)
+    if channels:
+        nodes = nodes + channel_material_rates(
+            state, read, potentials, control, p, xp=xp, structure=structure
+        )
+    if loops:
+        nodes = nodes + loop_material_rates(
+            state, read, potentials, control, gated, xp=xp, structure=structure, kinds=kinds
+        )
     cells = xp.max(xp.where(p.active, nodes[:n], 0.0), initial=0.0)
     moving = p.outside_active & ~p.reservoir
     return xp.maximum(cells, xp.max(xp.where(moving, nodes[n:], 0.0), initial=0.0))
 
 
-def free_outside_nodes(p, *, xp=jnp):
-    """[outside] the free outside nodes: active, not a held bath, not the gauge, not a fixed node
-    and named by no active face (B7's face-free nodes, surface_pump.face_free_node_rate), whose
-    charge their patches relax explicitly."""
+def free_outside_nodes(p, *, xp=jnp, without_fixed=False):
+    """[outside] the floating outside nodes of a layout, or of a composite's view of it
+    (surface_pump.floating_nodes by activity masks): active, not a held bath, not the gauge and
+    named by no active face, so that their patches relax their charge explicitly. A capacitor
+    component's representative, which the field layout holds fixed for its capacitor solve, is one
+    where no face names it. without_fixed (static) leaves out the field layout's fixed nodes too:
+    the expression of a world that declares no floating node, kept in its order of operations, so
+    that the world's program is unchanged (membrane_rate)."""
     o, n = p.outside_active.size, p.active.size
     zero = xp.zeros(o)
     faced = xp.where(p.face_active, 1.0, 0.0)
@@ -3323,8 +4896,10 @@ def free_outside_nodes(p, *, xp=jnp):
         forms = xp.where(p.forms_face_active, 1.0, 0.0)
         named = named + scatter(forms, zero, (p.forms_face_sender,), xp=xp)
         named = named + scatter(forms, zero, (p.forms_face_receiver,), xp=xp)
-    fixed = p.field_fixed[n:] if hasattr(p, "field_fixed") else xp.zeros(o, dtype=bool)
-    return p.outside_active & ~p.reservoir & (named == 0) & ~p.field_gauge_mask & ~fixed
+    if without_fixed:
+        fixed = p.field_fixed[n:] if hasattr(p, "field_fixed") else xp.zeros(o, dtype=bool)
+        return p.outside_active & ~p.reservoir & (named == 0) & ~p.field_gauge_mask & ~fixed
+    return p.outside_active & ~p.reservoir & (named == 0) & ~p.field_gauge_mask
 
 
 def patch_node_conductance(slope, p, *, xp=jnp):
@@ -3586,8 +5161,9 @@ class StepChecks(first.StepChecks):
         if self.spec.execution.solver in imex.IMPLICIT_CONDUCTANCE_IDS:  # N2: what stays explicit.
             return implicit_conductance_rate_bound(self.base)
         if getattr(self.spec.model, "forms_faces", ()):  # The forms faces' per-mover term too.
+            floating = first.floating_nodes(self.spec.model)  # A forms face holds its nodes too.
             with forms_return_paths(self.spec.model):  # The projection's binding sees them.
-                base = first.explicit_rate_bound(self.base)
+                base = first.explicit_rate_bound(self.base, floating=floating)
             return max(base, forms_rate_bound(self.spec))
         return first.explicit_rate_bound(self.base)
 
@@ -3640,6 +5216,10 @@ class StepChecks(first.StepChecks):
         if getattr(spec.model, "forms_faces", ()):  # The forms law, version 1.
             if getattr(spec, "projective", None) is not None:
                 raise ConfigError(FORMS_PROJECTIVE_REFUSAL)
+        if getattr(spec, "projective", None) is not None:  # FR-50, version 1: both phases'.
+            owners = one_way_owners(spec.model)
+            if owners:
+                raise ConfigError(f"{ONE_WAY_PROJECTIVE_REFUSAL} ({', '.join(owners)})")
             if spec.execution.solver not in (imex.EULER_ID, imex.ARS222_ID):
                 raise ConfigError(forms_law.LAW_ID + " runs on the plain IMEX tableaux (v1)")
         if spec.execution.solver == "rk4":
@@ -3650,6 +5230,11 @@ class StepChecks(first.StepChecks):
             if bound is not None and step > bound[0] + 1e-16:  # Each gated law's own bound.
                 if bound[0] == RK4_POTASSIUM_STEP:
                     raise ConfigError("Resolved gated channels require RK4 steps <= 25 us")
+                if bound[0] == 0.0:  # A gated law without a bound (rk4_bound).
+                    raise ConfigError(
+                        f"Resolved gated channels ({bound[1]}) declare no RK4 step bound, so they "
+                        "run on no RK4 grid: use an IMEX solver"
+                    )
                 raise ConfigError(
                     f"Resolved gated channels ({bound[1]}) require RK4 steps <= "
                     f"{bound[0] * 1e6:g} us"
@@ -3661,7 +5246,7 @@ class StepChecks(first.StepChecks):
             ):  # N2's guard (RUNG1 §2, D235): no coarse step runs without X2.
                 raise ConfigError(
                     f"{spec.execution.solver} runs only with execution.energy_check "
-                    "step_doubled_energy@1 selected"
+                    "cells.execution.step_doubled_energy@1 selected"
                 )
             self.require_accepted_observations()
             if step * self.explicit_rate > EXPLICIT_STEP_BOUND:
@@ -3689,6 +5274,9 @@ def balances(state, p, *, structure=None):
         _fold_kind_ledgers(
             result, state, p, _kinds(structure), xp=np, ledgers=structure.kind_ledgers
         )
+    if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
+        excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)
+        result[EXACT_LEDGER] = result["energy"] - excess
     return result
 
 
@@ -3813,7 +5401,7 @@ OWN_HEAT_FIELDS = MappingProxyType(
 
 
 def trapezoid_fields(structure):
-    """The heat fields the step books by trapezoid_nonnegative@1 (seam D, §6.2), in the
+    """The heat fields the step books by cells.heat.trapezoid_nonnegative@1 (seam D, §6.2), in the
     structure's class order: each picked own class's (OWN_HEAT_FIELDS), and each picked kind's
     state fields whose energy role is heat (kind_registry.energy_role). () by default, so the
     step's branch is static and today's programs are unchanged. A kind that admits another
@@ -3837,14 +5425,14 @@ def trapezoid_fields(structure):
     return tuple(out)
 
 
-# exact_free_energy_heat@1 on @3's faces (D280; docs/CORE_SEAMS_DESIGN.md §6.5): the passive
+# cells.heat.exact_free_energy_heat@1 on @3's faces (D280; docs/CORE_SEAMS_DESIGN.md §6.5): the passive
 # routes' booking of INNER_MODEL_V4_DESIGN §7.5, version 1, for faces. Its sign rule's and raw-sum
 # bound's factor is the passive routes' (kinds/passive_routes.RAW_SUM_FACTOR).
 EXACT_FACE_RAW_SUM_FACTOR = 16.0
 
 
 def exact_faces(structure):
-    """Whether the structure picks exact_free_energy_heat@1 for @3's faces: a static switch,
+    """Whether the structure picks cells.heat.exact_free_energy_heat@1 for @3's faces: a static switch,
     False for every definition that does not list it, so today's programs are unchanged."""
     return structure is not None and (
         (inner_laws.FACES, EXACT_FREE_ENERGY_HEAT) in structure.heat_bookings
@@ -3886,7 +5474,7 @@ def _check_exact_faces(model):
 
 
 def exact_face_heat(start, end, p, *, xp=jnp):
-    """exact_free_energy_heat@1 over one step: (each face's heat [face] in pJ, booked), from the
+    """cells.heat.exact_free_energy_heat@1 over one step: (each face's heat [face] in pJ, booked), from the
     step's start and end states.
 
     Each face's share of a row it carries is the amount it moved, sender to receiver, times the
@@ -3951,10 +5539,297 @@ def exact_face_heat(start, end, p, *, xp=jnp):
     return heat, positive & within
 
 
+# cells.heat.exact_free_energy_heat@1 on @3's patches, channel populations and Na/K pumps (FR-59's
+# landing 1; seam D's branch X, CORE_SEAMS_DESIGN §6.3, approved by D430;
+# docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.2 and §15). Its floor's and raw sum's factor is the
+# faces'.
+EXACT_PATCH_RAW_SUM_FACTOR = EXACT_FACE_RAW_SUM_FACTOR
+
+
+def _exact_picked(spec):
+    """1 where a parsed definition picks the exact charged booking (working_size's count), else
+    0."""
+    return int(bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ()))))
+
+
+def exact_patches(structure):
+    """Whether the structure picks cells.heat.exact_free_energy_heat@1 for @3's membranes, channels
+    or pumps (FR-59's landing 1): a static switch, False for every definition that does not, so
+    today's types, layouts and programs are unchanged (D148)."""
+    return structure is not None and bool(exact_patch_picks(structure.heat_bookings))
+
+
+def _exact_alone(model):
+    """Whether a parsed model picks the exact charged booking and every mover in its world books
+    exactly (InnerStructure.exact_alone; the lead's ruling (iii)): each patch's own routes under
+    `membranes` where any patch has a permeability, each channel population under `channels`,
+    each Na/K pump under `pumps`, each face that carries a row under the faces' exact booking
+    (D280), and no calcium pump, no junction with a permeability, no forms face, no declared kind
+    and no composite operator. Read from the declarations alone (moved_rows calls structure()).
+    False where the booking is not picked."""
+    bookings = tuple(getattr(model, "heat_bookings", ()))
+    picks = set(exact_patch_picks(bookings))
+    if not picks:
+        return False
+    if getattr(model, "kinds", ()) or getattr(model, "forms_faces", ()):
+        return False
+    if getattr(model, "operators", ()):
+        return False
+    membranes = getattr(model, "membranes", ())
+    if any(m.calcium_pump is not None for m in membranes):
+        return False
+    if any(any(j.permeability_m_per_s) for j in getattr(model, "junctions", ())):
+        return False
+    if any(any(m.permeability_m_per_s) for m in membranes) and inner_laws.MEMBRANES not in picks:
+        return False
+    if getattr(model, "channels", ()) and inner_laws.CHANNELS not in picks:
+        return False
+    if any(m.pump is not None for m in membranes) and inner_laws.PUMPS not in picks:
+        return False
+    faces = [f for f in getattr(model, "faces", ()) if any(f.diffusivity_m2_per_s)]
+    return not faces or (inner_laws.FACES, EXACT_FREE_ENERGY_HEAT) in bookings
+
+
+def _check_exact_patches(spec):
+    """FR-59's landing 1, its scope at the definition (version 1: D280's rule for the faces, carried
+    to charged rows). Every row (a species at a node) that an exact-booked mover moves is moved in
+    the step by exact-booked movers alone: a patch's own routes under `membranes`, a channel
+    population under `channels`, a Na/K pump under `pumps`. The movers are moved_rows', read by
+    their law IDs, so that a calcium pump, a pump there too, is not taken for a Na/K pump. A row
+    that another mover also moves (an unpicked class, a calcium pump, a junction, a face, a forms
+    face or a declared kind) is refused, naming both: the exact shares would split a change another
+    mover also made. Held baths are admitted: a held node's divided potential is RT ln c_b, its
+    amount being held (the design note's §5.2, as corrected on 29 November 2026). N2 is refused
+    (EXACT_N2_REFUSAL), and so are forms faces and declared kinds, whose closures and stage reads
+    can make free amounts differ from the stored totals the shares read (D327); composite operators
+    are the composite's admission (pump_composite.exact_patch_errors)."""
+    m = spec.model
+    picks = set(exact_patch_picks(m.heat_bookings))
+    if spec.execution.solver in imex.IMPLICIT_CONDUCTANCE_IDS:
+        raise ConfigError(EXACT_N2_REFUSAL)
+    named = ", ".join(sorted(picks))
+    forms = sorted(f.id for f in getattr(m, "forms_faces", ()))
+    if forms:  # D327: refused by name until a world qualifies the pair.
+        raise ConfigError(
+            f"{EXACT_FREE_ENERGY_HEAT} on @3's {named} refuses forms faces ({', '.join(forms)}) in "
+            "version 1: their binders' forms carry rows whose free amounts differ from the stored "
+            "totals the shares read (FR-59, D327)"
+        )
+    kinds = [kind_id for kind_id, _ in getattr(m, "kinds", ())]
+    if kinds:  # D327: refused by name until a world qualifies the pair.
+        raise ConfigError(
+            f"{EXACT_FREE_ENERGY_HEAT} on @3's {named} refuses declared kinds ({', '.join(kinds)}) "
+            "in version 1: a kind's stage read or closure can make the free amounts differ from "
+            "the stored totals the shares read, and its own movers and ledgers lie outside the "
+            "booking's scope (FR-59, D327)"
+        )
+    ends = {patch.id: (patch.inside, patch.outside) for patch in m.membranes}
+    ends |= {j.id: (j.sender, j.receiver) for j in m.junctions}
+    ends |= {f.id: (f.sender, f.receiver) for f in m.faces}
+    ends |= {f.id: (f.sender, f.receiver) for f in getattr(m, "forms_faces", ())}
+    ends |= {c.id: ends[c.membrane_id] for c in m.channels}
+    rows = {}
+    for species, movers in moved_rows(m).items():
+        for mover, law, entities in movers:
+            exact = (
+                (mover == "membrane" and inner_laws.MEMBRANES in picks)
+                or (mover == "channel" and inner_laws.CHANNELS in picks)
+                or (mover == "pump" and law == pump.LAW_ID and inner_laws.PUMPS in picks)
+            )
+            for entity in entities:
+                inner = mover in INNER_MOVERS
+                nodes = ends.get(entity, (entity,)) if inner else (entity,)
+                name = f"{mover} {entity}" if inner else mover
+                if mover == "pump" and law != pump.LAW_ID:
+                    name = f"calcium pump {entity}"
+                for node in nodes:
+                    rows.setdefault((species, node), []).append((name, exact))
+    for (species, node), movers in rows.items():
+        booked = [name for name, exact in movers if exact]
+        others = [name for name, exact in movers if not exact]
+        if booked and others:
+            raise ConfigError(
+                f"{others[0]} moves {species} at {node}, which {booked[0]} books exactly "
+                f"({EXACT_FREE_ENERGY_HEAT}); version 1 books rows that exact-booked movers alone "
+                "move in the step (FR-59)"
+            )
+
+
+def _reverses(rates, *, xp):
+    """Elementwise: whether a mover's rate does not keep one sign over the step's points (its
+    start, its explicit stages and its end), a zero rate keeping none."""
+    rising, falling = rates[0] > 0, rates[0] < 0
+    for rate in rates[1:]:
+        rising, falling = rising & (rate > 0), falling & (rate < 0)
+    return ~(rising | falling)
+
+
+def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
+    """cells.heat.exact_free_energy_heat@1 over one step for @3's patches, channel populations and
+    Na/K pumps, each class where the structure picks it (FR-59's landing 1; seam D's branch X):
+    ({heat field: its increment}, the recorded excess's increment [membrane] in pJ, the shares'
+    floor terms [membrane] in pJ (EXACT_TERMS' increment), booked).
+
+    explicit: the rates at each explicit stage (stage 0's at the start); finish: the rates at the
+    step's end state (the trapezoid's evaluation, at the last-stage potentials).
+
+    Each mover books its share of the step's exact free-energy change (the design note's §5.2, as
+    corrected): with each row's divided-difference potential at both ends of its patch, from each
+    node's start and end amounts in the ledger's own form (passive_permeation.divided_potential_RT;
+    at a held bath, whose amount the supply holds, exactly ln c_b), and the patch's mean voltage in
+    the ledger's own form, V-bar = V0 + (dV0 + dV1) / 2 (surface_tissue.capacitor_change), so that
+    d_s = RT (mu-bar_in - mu-bar_out) + z_s F V-bar (J/mol):
+    - a patch's own route, species s: Q = 1e-3 dT d_s, with dT its outward transfer;
+    - a channel population, species s: the same, at its patch;
+    - a Na/K pump: Q = -1e-3 dxi (drive + sum_s nu_s d_s), with dxi its cycles and nu its inside
+      change per forward cycle.
+    The capacitor energy is quadratic in the charges, so the shares' electrical parts sum to its
+    exact change (CORE_SEAMS_DESIGN §6.3), and each row's chemical parts to the row's exact change.
+    So where exact-booked movers alone move every charged row, the energy ledger closes to
+    rounding: it becomes an identity there, and no longer tests the work or the heat.
+
+    booked is False, and the step refused, with no clamp, where:
+    - a share lies below its floor, -16 eps (terms) 1e-3, the faces' factor on the share's terms
+      ((|mu-bar_in| + |mu-bar_out| + 2) RT + |z F V-bar| per moved fmol, the pump's drive and
+      stoichiometry beside them), from a mover that does not reverse within the step;
+    - a row's shares miss its exact change by more than the faces' raw-sum bound (its own terms and
+      its inputs' rounding).
+    A mover reverses where its rate (a route's flux, a pump's cycles) does not keep one sign at the
+    step's start, its explicit stages and its end. Where a reversing mover's share lies below its
+    floor (the lead's ruling L1 (c), D430), its element books the trapezoid of its own powers at
+    the step's two ends instead, which is never negative: a patch's own routes together (their
+    heat is one field per patch), a channel population per species, a pump. The excess records the
+    trapezoid less the shares, per patch (EXACT_EXCESS), so nothing is hidden. The raw sums read
+    the shares, before this."""
+    picks = exact_patch_picks(structure.heat_bookings)
+    factor = EXACT_PATCH_RAW_SUM_FACTOR * np.finfo(float).eps
+    rt = R * p.temperature
+    cell, out = p.membrane_cell, p.membrane_outside
+    vi = xp.where(p.active, p.volume, 1.0)[None, :]
+    vo = xp.where(p.outside_active, p.extracellular_volume, 1.0)[None, :]
+    ri = xp.where(p.active, p.amount_reference, 1.0)
+    ro = xp.where(p.outside_active, p.extracellular_amount_reference, 1.0)
+    i0, i1 = start.amount_increment, end.amount_increment
+    o0, o1 = start.extracellular_amount_increment, end.extracellular_amount_increment
+    ni0, ni1, no0, no1 = ri + i0, ri + i1, ro + o0, ro + o1
+    mui = exact_kernel.divided_potential_RT(ni0, ni1, vi, xp=xp)  # [species, cell]
+    muo = exact_kernel.divided_potential_RT(no0, no1, vo, xp=xp)  # [species, outside node]
+    dv0 = tissue.capacitor_change(start, p, xp=xp)[2]
+    dv1 = tissue.capacitor_change(end, p, xp=xp)[2]
+    vbar = p.initial_membrane_voltage_V + 0.5 * (dv0 + dv1)  # [membrane] (V)
+    electric = p.valence * F * vbar[None, :]  # [species, membrane] (J/mol)
+    drop = rt * (mui[:, cell] - muo[:, out]) + electric  # d_s (J/mol)
+    terms = rt * (xp.abs(mui[:, cell]) + xp.abs(muo[:, out]) + 2.0) + xp.abs(electric)
+    zero_i, zero_o = xp.zeros_like(ni0), xp.zeros_like(no0)
+
+    def at_cells(values):  # [species, membrane] -> [species, cell]
+        return scatter(values, zero_i, (cell,), xp=xp)
+
+    def outside(values):  # [species, membrane] -> [species, outside node]
+        return scatter(values, zero_o, (out,), xp=xp)
+
+    def trapezoid(name):  # The element's own powers at the step's two ends, each >= 0.
+        return 0.5 * dt * (getattr(explicit[0], name) + getattr(finish, name))
+
+    def points(name):  # A mover's rate at the start, at each explicit stage, at the end.
+        return [getattr(rates, name) for rates in explicit] + [getattr(finish, name)]
+
+    heat, excess, scale = {}, xp.zeros_like(vbar), xp.zeros_like(vbar)
+    positive = xp.asarray(True)
+    moved_out = xp.zeros_like(drop)  # [species, membrane]: the exact movers' outward amounts,
+    size = xp.zeros_like(drop)  # their magnitudes, each mover's own,
+    held = xp.zeros_like(drop)  # their cumulative records' magnitudes at both ends,
+    carried = xp.zeros_like(drop)  # and 1 where an exact mover moves the row.
+    if inner_laws.MEMBRANES in picks:  # Each patch's own routes, per species.
+        route = p.membrane_active[None, :] & (p.membrane_permeability > 0)
+        moved = xp.where(route, end.membrane_transferred - start.membrane_transferred, 0.0)
+        share = 1e-3 * moved * drop
+        floor = -(factor * 1e-3) * terms * xp.abs(moved)
+        scale = scale + species_sum(1e-3 * terms * xp.abs(moved), xp=xp)
+        flips = _reverses(points("membrane_transferred"), xp=xp) & route
+        bad = share < floor
+        positive &= xp.all(~(bad & ~flips))
+        swap = xp.any(bad & flips, axis=0)  # [membrane]: the patch's routes take the trapezoid.
+        shares = species_sum(share, xp=xp)
+        trap = trapezoid("membrane_dissipated_energy_pJ")
+        heat["membrane_dissipated_energy_pJ"] = xp.where(swap, trap, shares)
+        excess = excess + xp.where(swap, trap - shares, 0.0)
+        moved_out, size = moved_out + moved, size + xp.abs(moved)
+        held = held + xp.where(
+            route, xp.abs(start.membrane_transferred) + xp.abs(end.membrane_transferred), 0.0
+        )
+        carried = carried + xp.where(route, 1.0, 0.0)
+    if inner_laws.CHANNELS in picks:  # Each channel population, per species, at its patch.
+        k = p.channel_membranes
+        permeant = p.channel_relative_permeability * p.channel_permeability * p.channel_abundance
+        route = p.channel_active[None, :] & (permeant > 0)
+        moved = xp.where(route, end.channel_transferred - start.channel_transferred, 0.0)
+        share = 1e-3 * moved * drop[:, k]
+        floor = -(factor * 1e-3) * terms[:, k] * xp.abs(moved)
+        scale = scale + channel_to_membrane_sum(
+            species_sum(1e-3 * terms[:, k] * xp.abs(moved), xp=xp), p, xp=xp
+        )
+        flips = _reverses(points("channel_transferred"), xp=xp) & route
+        bad = share < floor
+        positive &= xp.all(~(bad & ~flips))
+        swap = bad & flips  # [species, channel]
+        trap = trapezoid("channel_dissipated_energy_pJ")
+        heat["channel_dissipated_energy_pJ"] = xp.where(swap, trap, share)
+        excess = excess + channel_to_membrane_sum(
+            species_sum(xp.where(swap, trap - share, 0.0), xp=xp), p, xp=xp
+        )
+        cumulative = xp.abs(start.channel_transferred) + xp.abs(end.channel_transferred)
+        moved_out = moved_out + channel_to_membrane(moved, p, xp=xp)
+        size = size + channel_to_membrane(xp.abs(moved), p, xp=xp)
+        held = held + channel_to_membrane(xp.where(route, cumulative, 0.0), p, xp=xp)
+        carried = carried + channel_to_membrane(xp.where(route, 1.0, 0.0), p, xp=xp)
+    if inner_laws.PUMPS in picks:  # Each Na/K pump, per patch.
+        present = p.pump_present
+        nu = xp.where(present[None, :], p.stoichiometry, 0.0)  # Inside change per forward cycle.
+        xi = xp.where(present, end.pump_cycles - start.pump_cycles, 0.0)
+        drive = xp.where(present, p.pump_drive, 0.0)
+        share = -1e-3 * xi * (drive + species_sum(nu * drop, xp=xp))
+        floor = -(factor * 1e-3) * (
+            xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)
+        ) * xp.abs(xi)
+        scale = scale + 1e-3 * (xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)) * xp.abs(xi)
+        flips = _reverses(points("pump_cycles"), xp=xp) & present
+        bad = share < floor
+        positive &= xp.all(~(bad & ~flips))
+        swap = bad & flips  # [membrane]
+        trap = trapezoid("pump_dissipated_energy_pJ")
+        heat["pump_dissipated_energy_pJ"] = xp.where(swap, trap, share)
+        excess = excess + xp.where(swap, trap - share, 0.0)
+        cycled = -nu * xi[None, :]  # Each row's outward amount.
+        moved_out, size = moved_out + cycled, size + xp.abs(cycled)
+        held = held + xp.abs(nu) * (xp.abs(start.pump_cycles) + xp.abs(end.pump_cycles))[None, :]
+        carried = carried + xp.where(nu != 0, 1.0, 0.0)
+    # Raw sums at each row an exact mover moves (cells, and finite outside nodes: a held bath's
+    # change is its supply): the shares' potential times the movers' net change, against the
+    # row's exact change of G, as the faces' raw sums (D280).
+    within = xp.asarray(True)
+    for n0, n1, d0, d1, mu, volume, net, own, inputs, rows in (
+        (ni0, ni1, i0, i1, mui, vi, -at_cells(moved_out), at_cells(size), at_cells(held),
+         (at_cells(carried) > 0) & p.active[None, :]),
+        (no0, no1, o0, o1, muo, vo, outside(moved_out), outside(size), outside(held),
+         (outside(carried) > 0) & p.outside_active[None, :] & ~p.reservoir[None, :]),
+    ):  # fmt: skip
+        safe0, safe1 = xp.where(n0 > 0, n0, 1.0), xp.where(n1 > 0, n1, 1.0)
+        g0 = xp.where(n0 > 0, n0 * (xp.log(safe0 / volume) - 1.0), 0.0)
+        g1 = xp.where(n1 > 0, n1 * (xp.log(safe1 / volume) - 1.0), 0.0)
+        residual = xp.abs(mu * net - (g1 - g0))
+        bound = xp.abs(g0) + xp.abs(g1) + xp.abs(mu) * own
+        bound = bound + xp.abs(mu) * (xp.abs(n0) + xp.abs(n1) + xp.abs(d0) + xp.abs(d1) + inputs)
+        within &= xp.all(xp.where(rows, residual <= factor * bound, True))
+    return heat, excess, scale, positive & within
+
+
 def check_values(state, spec, steps=None, *, structure=None):
     """The family's host checks (surface_pump.checked_rows) with the channel ledgers."""
     _, p = initial_values(spec, structure=structure)
-    kinds = structure is not None and bool(structure.kinds or structure.forms_faces)
+    kinds = structure is not None and bool(
+        structure.kinds or structure.forms_faces or exact_patches(structure)
+    )  # FR-59: the identity's ledger is the structure's too.
     return first.checked_rows(
         state,
         spec,
@@ -4020,6 +5895,19 @@ def ledger_lists(structure):
     their values through balances (the kind's ledger_terms under the same names), which the shared
     check paths take with no edit. None is the module's."""
     names = LEDGER_NAMES + ("DEVICE_CHECKS", "DEVICE_DIAGNOSTICS")
+    if exact_patches(structure):  # FR-59: the identity's ledger (kinds are refused beside it).
+        ledgers = (*first.LEDGERS, EXACT_LEDGER)
+        diagnostics = (*first.LEDGER_DIAGNOSTICS, EXACT_DIAGNOSTIC)
+        after = first.DEVICE_DIAGNOSTICS[len(first.LEDGER_DIAGNOSTICS) :]  # The two ratios.
+        return SimpleNamespace(
+            LEDGERS=ledgers,
+            LEDGER_DIAGNOSTICS=diagnostics,
+            ledger_limits=partial(_exact_ledger_limits, structure=structure),
+            ENERGY_RTOL=first.ENERGY_RTOL,
+            DEVICE_CHECKS=("domain", *ledgers, "dissipation"),
+            DEVICE_DIAGNOSTICS=(*("max_" + k for k in diagnostics), *after),
+            ENERGY_UNBOUND=True,  # Today's bound is no verdict on the raw ledger (ruling (iii)).
+        )
     if structure is None or not structure.kind_ledgers:
         return SimpleNamespace(**{name: getattr(first, name) for name in names})
     own = [pair for _, pairs in structure.kind_ledgers for pair in pairs]
@@ -4034,6 +5922,35 @@ def ledger_lists(structure):
         DEVICE_CHECKS=("domain", *ledgers, "dissipation"),
         DEVICE_DIAGNOSTICS=(*("max_" + k for k in diagnostics), *after),
     )
+
+
+def exact_identity_bound(row, p, steps, flows, *, xp=np):
+    """B_K = 2.5 eps (K M_K + S_K), the rounding bound of the energy ledger less the recorded excess
+    in an exact-alone world (the reviewer's form; the lead's ruling of 29 November 2026): K the
+    row's accepted steps (at least 1), M_K X2's magnitude at the row, its energy flows and the
+    tissue ledger's stored terms (execution/energy_check.stored_terms_abs), and S_K the shares'
+    floor terms summed over the steps (EXACT_TERMS)."""
+    from cells.execution.energy_check import stored_terms_abs
+
+    magnitude = flows + stored_terms_abs(row, p, xp=xp)
+    terms = entity_sum(getattr(row, EXACT_TERMS), axis=None, xp=xp)
+    k = xp.maximum(steps, 1)
+    return 2.5 * np.finfo(float).eps * (k * magnitude + terms)
+
+
+def _exact_ledger_limits(
+    row, p, tol, rtol, *, steps, magnitudes, xp=np, flow_fields=None, structure
+):
+    """surface_pump.ledger_limits, then the identity ledger's bound (EXACT_LEDGER): in an
+    exact-alone world, exact_identity_bound; in a mixed world, today's energy bound."""
+    flows, bounds = first.ledger_limits(
+        row, p, tol, rtol, steps=steps, magnitudes=magnitudes, xp=xp, flow_fields=flow_fields
+    )
+    if structure.exact_alone:
+        own = exact_identity_bound(row, p, steps, flows, xp=xp)
+    else:
+        own = bounds[first.LEDGERS.index("energy")]
+    return flows, (*bounds, own)
 
 
 def _kind_ledger_limits(
@@ -4076,6 +5993,9 @@ def device_balances(state, p, *, structure=None):
         _fold_kind_ledgers(
             result, state, p, _kinds(structure), xp=jnp, ledgers=structure.kind_ledgers
         )
+    if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
+        excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)
+        result[EXACT_LEDGER] = result["energy"] - excess
     return result
 
 
@@ -4087,7 +6007,9 @@ def device_checks(previous, row, p, constants, steps, *, structure=None, margins
     """
     from cells.models.surface_pump_checks import row_checks
 
-    kinds = structure is not None and bool(structure.kinds or structure.forms_faces)
+    kinds = structure is not None and bool(
+        structure.kinds or structure.forms_faces or exact_patches(structure)
+    )  # FR-59: the identity's ledger is the structure's too.
     return row_checks(
         previous,
         row,
@@ -4190,7 +6112,7 @@ FIELD_ROLES = MappingProxyType(
 # ------------------------------------------------------------------ the run view's declarations
 # docs/RUN_VIEW_DESIGN.md §3 (D154), in the operator contract's forms: host-side metadata read
 # only by the run-view writer (cells/records/run_view.py), so none changes a program, a binding or a
-# checkpoint. They replace the writer's interim table for resolved_pump_tissue@3. Each state
+# checkpoint. They replace the writer's interim table for cells.model.resolved_pump_tissue@3. Each state
 # field and observation column has its unit, record kind and layer; each readout its axes (the
 # state's are STATE_AXES). Orientations name the roles of the record's entity set: a flow's
 # {from, to} (which way a positive value moves) or a difference's {plus, minus} (plus less
@@ -4219,7 +6141,7 @@ _MEMBRANE_FLUX = _flow(
     "inside",
     "outside",
     "a positive amount leaves the patch's cell for its outside node; a declared kind's conversion "
-    "at P (cells.transporter@1, chemistry at P) appears as its forms crossing in opposite "
+    "at P (cells.kind.transporter@1, chemistry at P) appears as its forms crossing in opposite "
     "directions, the electron's charge written in them, so the patch's current is the charge the "
     "field sees",
 )
@@ -4375,16 +6297,118 @@ RECORD_REFERENCES = MappingProxyType(
 )
 _VIEW_MAPS = ("UNITS", "OBSERVATION_AXES", "RECORD_KINDS", "ORIENTATION", "RECORD_LAYERS")
 _RECORD_ROLES = ("RECORD_DIAGNOSTICS", "RECORD_REFERENCES")
+# FR-50 phase 2: @3's own one-way records in the run view, on their pair set (one_way_view_set),
+# whose roles name each pair's two ends: field -> (unit, record kind, orientation or None).
+_ONE_WAY_ORIGIN = (
+    "the end its net record's positive direction leaves: a membrane patch's or a channel "
+    "population's cell, a junction's or a face's sender"
+)
+_ONE_WAY_DESTINATION = (
+    "the end that direction enters: the patch's outside node, the junction's or the face's receiver"
+)
+ONE_WAY_VIEW = MappingProxyType(
+    {
+        "one_way_forward_fmol": (
+            "fmol",
+            "cumulative",
+            _flow(
+                "origin",
+                "destination",
+                "a positive amount crossed in the pair's net record's "
+                "positive direction, its row's",
+            ),  # fmt: skip
+        ),
+        "one_way_backward_fmol": (
+            "fmol",
+            "cumulative",
+            _flow(
+                "destination",
+                "origin",
+                "a positive amount crossed against the pair's net "
+                "record's positive direction, its row's",
+            ),  # fmt: skip
+        ),
+        "one_way_gap_relative": ("1", "level", None),
+    }
+)
+ONE_WAY_NOTES = MappingProxyType(
+    {
+        "one_way_forward_fmol": "the cumulative one-way amount of each declared pair (an entity of "
+        "@3's and a species row, one_way_records) in its net record's positive direction: the "
+        "trapezoid of the step's two ends' one-way fluxes, or the Euler IMEX's start, plus the gap "
+        "to the booked net where it is positive (numerics/one_way_split.py). Forward less backward "
+        "is the net record's change at rounding; the records are the declared laws' one-way "
+        "fluxes, which follow their independence assumption (FR-50)",
+        "one_way_backward_fmol": "as one_way_forward_fmol, against the net record's positive "
+        "direction",
+        "one_way_gap_relative": "the running maximum over the steps of |g| / max(F_t + B_t, |g|), "
+        "the step rule's gap to the booked net measured before its correction, in [0, 1]; 2.0 "
+        "marks a step whose end could not be solved, whose records were kept (FR-50)",
+    }
+)
+
+
+# FR-59's landing 1: the recorded excess in the run view, its patch's own record.
+EXACT_VIEW = MappingProxyType(
+    {EXACT_EXCESS: ("pJ", "cumulative", "membrane"), EXACT_TERMS: ("pJ", "cumulative", "membrane")}
+)
+EXACT_NOTES = MappingProxyType(
+    {
+        EXACT_EXCESS: "the exact charged booking's recorded excess, per patch "
+        f"({EXACT_FREE_ENERGY_HEAT} on @3's membranes, channels or pumps; FR-59): the sum over "
+        "the steps of the trapezoid booked by a mover that reversed within a step and whose exact "
+        "share fell below its floor, less that share (the lead's ruling L1 (c), D430). Zero where "
+        "no such step occurred. Where every mover books exactly, the energy ledger's residual "
+        "equals its sum to rounding. It is a record the booking keeps, neither a heat nor a work",
+        EXACT_TERMS: "the exact charged booking's floor terms, per patch: the sum over the steps "
+        "of each exact share's terms on the patch's movers, (|mu-bar_in| + |mu-bar_out| + 2) RT "
+        "+ |z F V-bar| per moved fmol and a pump's drive and stoichiometry beside them, in pJ "
+        "(FR-59). It is S_K of the rounding bound that holds the energy ledger less the recorded "
+        "excess where every mover books exactly; a record, neither a heat nor a work"
+    }
+)
+
+
+def one_way_view_set(structure):
+    """The run view's set of @3's own one-way record pairs (FR-50 phase 2): one ID per pair,
+    entity kind:entity ID:species ID, in the structure's order, the species each carries, its
+    entity kind and the entity it is at, and the roles its two records' orientations name."""
+    pairs = structure.one_way_records
+    return {
+        "id": ONE_WAY_PAIR_AXIS,
+        "ids": [f"{kind}:{entity}:{species}" for kind, entity, species in pairs],
+        "holds": "one-way record pair",
+        "roles": {"origin": _ONE_WAY_ORIGIN, "destination": _ONE_WAY_DESTINATION},
+        "carries": [species for _, _, species in pairs],
+        "kinds": [kind for kind, _, _ in pairs],
+        "at": [{kind: entity} for kind, entity, _ in pairs],
+    }
+
+
+def declares_view(structure):
+    """Whether the structure's run-view declarations are other than the module's own (static):
+    it declares kinds, FR-30's series gates, FR-51's block or FR-50's own one-way records, each of
+    whose records view_declarations adds. InnerImplementation folds them in exactly there (D402:
+    before, only where kinds were declared, so a blocked world without kinds lacked its unblocked
+    fraction's record and the run view refused it)."""
+    return bool(
+        _kinds(structure)
+        or series_junctions(structure)
+        or block_declared(structure)
+        or records_declared(structure)
+        or exact_patches(structure)
+    )
 
 
 def view_declarations(structure):
     """The run view's declarations for a structure (D154): @3's own, then each declared kind's
     KindView entries for the fields its structure's types hold, its layers and its axis sets, its
     residual records (RECORD_DIAGNOSTICS) and its increments' references (RECORD_REFERENCES,
-    where the reference is a field of the structure's layout). A structure without kinds gets the
-    module's own objects."""
+    where the reference is a field of the structure's layout), and the records of FR-30's gates,
+    FR-51's block and FR-50's own one-way records where declared. A structure that declares none of
+    these gets the module's own objects (declares_view)."""
     kinds = _kinds(structure)
-    if not kinds and not series_junctions(structure):
+    if not declares_view(structure):
         names = (*_VIEW_MAPS, "VIEW_LAYERS", "VIEW_AXIS_SETS", *_RECORD_ROLES)
         return {name: globals()[name] for name in names}
     types = kind_types(structure)
@@ -4426,6 +6450,24 @@ def view_declarations(structure):
         for name, value in zip(("UNITS", "RECORD_KINDS", "RECORD_LAYERS", "OBSERVATION_AXES"),
                                declared, strict=True):  # fmt: skip
             merged[name][EFFECTIVE_AVAILABILITY] = value
+    if block_declared(structure):  # FR-51: the unblocked fraction's record.
+        notes[UNBLOCKED_FRACTION] = UNBLOCKED_FRACTION_NOTE
+        declared = ("1", "level", "channels", ("channel_slot",))
+        for name, value in zip(("UNITS", "RECORD_KINDS", "RECORD_LAYERS", "OBSERVATION_AXES"),
+                               declared, strict=True):  # fmt: skip
+            merged[name][UNBLOCKED_FRACTION] = value
+    if records_declared(structure):  # FR-50 phase 2: @3's own one-way records (state fields).
+        for name, (unit, kind, sign) in ONE_WAY_VIEW.items():
+            merged["UNITS"][name], merged["RECORD_KINDS"][name] = unit, kind
+            merged["RECORD_LAYERS"][name] = "membrane"
+            if sign is not None:
+                merged["ORIENTATION"][name] = sign
+        notes |= ONE_WAY_NOTES
+    if exact_patches(structure):  # FR-59's landing 1: the recorded excess (a state field).
+        for name, (unit, kind, layer) in EXACT_VIEW.items():
+            merged["UNITS"][name], merged["RECORD_KINDS"][name] = unit, kind
+            merged["RECORD_LAYERS"][name] = layer
+        notes |= EXACT_NOTES
     out = {name: MappingProxyType(value) for name, value in merged.items()}
     return out | dict(
         VIEW_LAYERS=tuple(layers),
@@ -4466,6 +6508,17 @@ EFFECTIVE_AVAILABILITY_NOTE = (
     "order (B1's door); recorded only where a population declares factors, since elsewhere it "
     "is channel_availability"
 )
+
+
+def row_unblocked_fraction(read, membrane_voltage, p, structure=None):
+    """FR-51's readout at an observed row, on the host: each population's u at the row's read
+    concentrations and patch voltages (channel_unblocked_fraction), at the V_ref its declared
+    shift gives the block (FR-64; the structure's)."""
+    ci, co = physical_amounts(read, p)
+    ci = np.where(p.active, ci / p.volume, 1.0)
+    co = np.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    voltage = channel_voltage(membrane_voltage, p, xp=np)
+    return channel_block(ci, co, voltage, p, xp=np, structure=structure).u
 
 
 def observe_history(times, history, layout, requested, spec, *, structure=None):
@@ -4536,6 +6589,12 @@ def observe_history(times, history, layout, requested, spec, *, structure=None):
                         presence_gated(p, structure, xp=np),
                         xp=np,
                     )
+                ),
+                # FR-51: the unblocked fraction, where a population declares a block.
+                *(
+                    (row_unblocked_fraction(read, r.membrane_voltage_V, p, structure),)
+                    if _has_block(p)
+                    else ()
                 ),
                 # FR-34: the routed availability, where the door routes into @3's channels.
                 *((routed.channel,) if routes_into_channels(structure) else ()),
@@ -4619,13 +6678,20 @@ def structure(model):
         junction_heat_booking=model.junction_heat_booking,
         padding_fill=_closes_slots(model),
         kinds=_kind_entries(model),
-        routes=_routes(model),
+        routes=(routes := _routes(model)),
         heat_bookings=getattr(model, "heat_bookings", ()),  # Seam D (§6.1): () by default.
         free_amount_reads=_free_amount_reads(model),  # P1 (§17): () by default.
         kind_ledgers=_kind_ledgers(model),  # E (§7.3): () by default.
         junction_series_kinds=_series_kinds(model),  # FR-30 (D262): () by default.
         crossing_junctions=crossing_junctions(model),  # Fix (A) (D273): () by default.
         forms_faces=tuple(sorted(f.id for f in getattr(model, "forms_faces", ()))),  # () default.
+        blocked_channels=tuple(sorted(c_id for _, c_id, _ in channel_blocks(model))),  # FR-51.
+        block_modes=max((len(b.modes) for _, _, b in channel_blocks(model)), default=0),
+        floating_nodes=bool(first.floating_nodes(model)),  # False by default (the charge rule).
+        loops=_loops(model, routes),  # () by default (a factor's feedback).
+        one_way_records=one_way_pairs(model),  # FR-50 phase 2: () by default.
+        shifted_readers=shifted_readers(model),  # FR-64: () by default.
+        exact_alone=_exact_alone(model),  # FR-59: False by default.
     )
 
 
@@ -4736,7 +6802,7 @@ def series_domain_valid(state, p, structure, *, xp=jnp):
 
 
 def _series_kinds(model):
-    """FR-30: the gate kinds of the junctions' junction_series_gates@1 (the parse holds every
+    """FR-30: the gate kinds of the junctions' cells.junction.junction_series_gates@1 (the parse holds every
     junction to one law and every series junction to one kind per gate), or ()."""
     series = [j for j in model.junctions if j.law == SERIES_GATE_LAW_ID]
     return tuple(g.kind for g in series[0].gates) if series else ()
@@ -4768,7 +6834,7 @@ def reads_free_amounts(row, laws):
     """Whether a stage row's third item names a law of `laws` (a law registry) that declares
     free_amounts (P1's selector, the binding owner's ruling (a) of 19 November 2026). A row with
     no third item, or one naming a law the registry does not hold (version 1's read,
-    rapid_proton_buffer@1) or a law without free_amounts, keeps today's predictor."""
+    cells.kind.rapid_proton_buffer@1) or a law without free_amounts, keeps today's predictor."""
     return (
         len(row) == 3
         and row[2] in laws
@@ -4891,6 +6957,7 @@ class KindTypes(NamedTuple):
     STATE_TYPE: object
     LAYOUT_TYPE: object
     FLOOR_LAYOUT_TYPE: object
+    SPARSE_LAYOUT_TYPE: object
     Control: object
     OBSERVATION_FIELDS: tuple
     Observations: object
@@ -4901,6 +6968,7 @@ TODAYS_TYPES = KindTypes(
     STATE_TYPE,
     LAYOUT_TYPE,
     FLOOR_LAYOUT_TYPE,
+    SPARSE_LAYOUT_TYPE,
     Control,
     OBSERVATION_FIELDS,
     Observations,
@@ -4908,16 +6976,44 @@ TODAYS_TYPES = KindTypes(
 
 
 @cache
-def _kind_types(fields, registry, series=False, forms=False):
+def _kind_types(
+    fields,
+    registry,
+    series=False,
+    forms=False,
+    block=False,
+    loops=False,
+    records=False,
+    shifts=False,
+    exact=False,
+):
     """fields: ((kind ID, the bound kind's KindFields), ...) in canonical order. Classes are cached
     by field set (§7.4 (j); (n) 5): structures whose kinds carry the same fields share them, and a
     kind bound to fields other than its static ones (a declaration-dependent variant) names its
     extra fields in the classes' deterministic names. series (FR-30, D262): the structure's
-    junctions take junction_series_gates@1, whose gates are a state field (SERIES_GATES, after the
+    junctions take cells.junction.junction_series_gates@1, whose gates are a state field (SERIES_GATES, after the
     kinds' state fields) and whose parameters a layout field (SERIES_PARAMETERS). forms: the
     structure declares forms faces, whose state fields (FORMS_STATE_AXES) follow those and whose
-    layout fields (FORMS_LAYOUT_FIELDS) follow the others."""
-    if not fields and not series and not forms:
+    layout fields (FORMS_LAYOUT_FIELDS) follow the others. block (FR-51): a population declares a
+    block, whose layout fields (BLOCK_LAYOUT_FIELDS) follow those and whose readout column
+    (UNBLOCKED_FRACTION) follows the kinds' readout columns. loops: a routed slot closes a loop on
+    its own gate, whose layout fields (LOOP_LAYOUT_FIELDS) follow those (its kinds are in
+    `fields`). records (FR-50 phase 2): the model declares @3's own one-way records, whose state
+    fields (ONE_WAY_STATE_AXES) come last among the state fields and whose layout fields
+    (ONE_WAY_LAYOUT_FIELDS) last among the layout's. shifts (FR-64): a population declares a
+    voltage shift, whose layout fields (SHIFT_LAYOUT_FIELDS) follow the block's; it adds no state
+    or control. exact (FR-59's landing 1): the structure picks the exact booking for @3's
+    patches, channels or pumps, whose recorded excess (EXACT_STATE_AXES) follows the records among
+    the state fields and the observation columns."""
+    if (
+        not fields
+        and not series
+        and not forms
+        and not block
+        and not records
+        and not shifts
+        and not exact
+    ):
         return TODAYS_TYPES
 
     def label(kind_id, own):
@@ -4936,6 +7032,11 @@ def _kind_types(fields, registry, series=False, forms=False):
     suffix = "".join(label(kind_id, own) for kind_id, own in fields)  # Deterministic.
     suffix += "_" + SERIES_GATES if series else ""
     suffix += "_forms_faces" if forms else ""
+    suffix += "_channel_block" if block else ""
+    suffix += "_voltage_shift" if shifts else ""
+    suffix += "_feedback_loops" if loops else ""
+    suffix += "_one_way_records" if records else ""
+    suffix += "_exact_heat" if exact else ""
     axes = dict(STATE_AXES)
     for kind_id, own in fields:
         for name, name_axes in own.state_axes:  # Not `field`: the field-solver module's name.
@@ -4948,10 +7049,20 @@ def _kind_types(fields, registry, series=False, forms=False):
     forms_state = tuple(FORMS_STATE_AXES) if forms else ()
     for name in forms_state:
         axes[name] = list(FORMS_STATE_AXES[name])
+    records_state = tuple(ONE_WAY_STATE_AXES) if records else ()
+    for name in records_state:
+        axes[name] = list(ONE_WAY_STATE_AXES[name])
+    exact_state = tuple(EXACT_STATE_AXES) if exact else ()
+    for name in exact_state:
+        axes[name] = list(EXACT_STATE_AXES[name])
     state = NamedTuple("SurfacePumpChannelState" + suffix, [(k, object) for k in axes])
     layout_extra = [name for _, own in fields for name in own.layout_fields]
     layout_extra += [SERIES_PARAMETERS] if series else []
     layout_extra += list(FORMS_LAYOUT_FIELDS) if forms else []
+    layout_extra += list(BLOCK_LAYOUT_FIELDS) if block else []
+    layout_extra += list(SHIFT_LAYOUT_FIELDS) if shifts else []
+    layout_extra += list(LOOP_LAYOUT_FIELDS) if loops else []
+    layout_extra += list(ONE_WAY_LAYOUT_FIELDS) if records else []
     layout = NamedTuple(
         "SurfacePumpChannelLayout" + suffix,
         [(k, object) for k in (*LAYOUT_TYPE._fields, *layout_extra)],
@@ -4960,6 +7071,10 @@ def _kind_types(fields, registry, series=False, forms=False):
         "SurfacePumpChannelFloorLayout" + suffix,
         [(k, object) for k in (*FLOOR_LAYOUT_TYPE._fields, *layout_extra)],
     )
+    sparse = NamedTuple(
+        "SurfacePumpChannelSparseLayout" + suffix,
+        [(k, object) for k in (*SPARSE_LAYOUT_TYPE._fields, *layout_extra)],
+    )
     control = NamedTuple(
         "SurfacePumpChannelControl" + suffix,
         [
@@ -4967,6 +7082,8 @@ def _kind_types(fields, registry, series=False, forms=False):
             for k in (*Control._fields, *(f for _, own in fields for f in own.control_fields))
         ],
     )
+    if not fields and not series and not forms and not records and not exact:  # A block adds none.
+        state, control = STATE_TYPE, Control
     # Rule (b): a kind's state fields are observation columns right after today's state fields
     # (the windowed runner rebuilds states from observations by name); its readouts follow
     # today's readouts.
@@ -4976,13 +7093,16 @@ def _kind_types(fields, registry, series=False, forms=False):
         *(name for _, own in fields for name, _ in own.state_axes),
         *series_state,
         *forms_state,
+        *records_state,
+        *exact_state,
         *OBSERVATION_FIELDS[today_state:],
         *(column for _, own in fields for column in own.readout_columns),
+        *((UNBLOCKED_FRACTION,) if block else ()),
     )
     observations = make_dataclass(
         "SurfacePumpChannelObservations" + suffix, [(k, np.ndarray) for k in columns], frozen=True
     )
-    return KindTypes(axes, state, layout, floor, control, columns, observations)
+    return KindTypes(axes, state, layout, floor, sparse, control, columns, observations)
 
 
 def kind_types(structure):
@@ -5000,15 +7120,29 @@ def kind_types(structure):
         fields.append((kind_id, own))
     series = series_junctions(structure)
     forms = forms_faces_declared(structure)
+    block, loops = block_declared(structure), loops_declared(structure)  # FR-51; the feedback's.
+    records = records_declared(structure)  # FR-50 phase 2.
+    shifts = shifts_declared(structure)  # FR-64.
+    flags = (series, forms, block, loops, records, shifts, exact_patches(structure))  # FR-59 last.
     if routes_into_channels(structure):
-        return _routed_kind_types(tuple(fields), registry, series, forms)
-    return _kind_types(tuple(fields), registry, series, forms)
+        return _routed_kind_types(tuple(fields), registry, *flags)
+    return _kind_types(tuple(fields), registry, *flags)
 
 
 @cache
-def _routed_kind_types(fields, registry, series=False, forms=False):
+def _routed_kind_types(
+    fields,
+    registry,
+    series=False,
+    forms=False,
+    block=False,
+    loops=False,
+    records=False,
+    shifts=False,
+    exact=False,
+):
     """_kind_types' classes with one more observation column, EFFECTIVE_AVAILABILITY, last."""
-    types = _kind_types(fields, registry, series, forms)
+    types = _kind_types(fields, registry, series, forms, block, loops, records, shifts, exact)
     columns = (*types.OBSERVATION_FIELDS, EFFECTIVE_AVAILABILITY)
     observations = make_dataclass(
         types.Observations.__name__ + "_" + EFFECTIVE_AVAILABILITY,
@@ -5019,7 +7153,7 @@ def _routed_kind_types(fields, registry, series=False, forms=False):
 
 
 class InnerImplementation:
-    """resolved_pump_tissue@3 for one declared structure (§7.4 (c)); see implementation().
+    """cells.model.resolved_pump_tissue@3 for one declared structure (§7.4 (c)); see implementation().
 
     It has every public name of this module, with the same signature: structure-free names
     (types, constants, parameters, physical_amounts, projection, rebind, ...) are the module's
@@ -5043,17 +7177,20 @@ class InnerImplementation:
             setattr(self, name, value)
         for name, value in vars(ledger_lists(structure)).items():  # The ledger protocol, (p).
             setattr(self, name, value)
-        if structure.kinds:  # The run view's declarations, the kinds' folded in (D154).
+        if declares_view(structure):  # The run view's declarations, wherever they add (D154, D402).
             for name, value in view_declarations(structure).items():
                 setattr(self, name, value)
 
     def view_sets(self, spec):
-        """{axis: view set} of the declared kinds' own axes (their view_sets hooks), for the run
-        view (D154): {"id", "ids", "roles", per-entity facts}; none without kinds."""
+        """{axis: view set} of the declared kinds' own axes (their view_sets hooks), and of @3's own
+        one-way record pairs where declared (FR-50 phase 2, one_way_view_set), for the run view
+        (D154): {"id", "ids", "roles", per-entity facts}; none without either."""
         out, declarations = {}, dict(getattr(spec.model, "kinds", ()))
         for kind in _kinds(self.structure):
             if kind.view_sets is not None:
                 out |= kind.view_sets(spec, declarations[kind_registry.qualified(kind.kind_id)])
+        if records_declared(self.structure):
+            out[ONE_WAY_PAIR_AXIS] = one_way_view_set(self.structure)
         return out
 
     def __getattr__(self, name):
@@ -5064,7 +7201,7 @@ class InnerImplementation:
             return getattr(_MODULE, name)
         except AttributeError:
             raise AttributeError(
-                f"resolved_pump_tissue@3 implementation has no attribute {name!r}"
+                f"cells.model.resolved_pump_tissue@3 implementation has no attribute {name!r}"
             ) from None
 
     def __dir__(self):
@@ -5112,6 +7249,7 @@ STRUCTURED_FUNCTIONS = (
     "imex_step",
     "checked_step",
     "membrane_rate",
+    "charge_rows",
     "material_rate",
     "check_definition",
     "check_values",

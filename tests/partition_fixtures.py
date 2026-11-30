@@ -1,28 +1,29 @@
-"""Compact worlds for isopotential_partition@1 (docs/CELL_DIVISION_S5_DESIGN.md §8.1).
+"""Compact worlds for cells.operator.isopotential_partition@1 (docs/CELL_DIVISION_S5_DESIGN.md §8.1).
 
 Nominal values around one heredity cell (validation/tissue/surface_pump_v3_fixtures), built from
 neither J1 input (the J2 bright line, §10.1). The parent is the heredity cell with its pump
 removed: pumps on a dividing cell are later work. It keeps its Kir2.1 and NaV1.2 populations, so
 the partition maps populations too. Daughter slots are written by core/partition_spec.add_division
-(the anchor rule), and membrane_entity_state@1 declares every population.
+(the anchor rule), and cells.operator.membrane_entity_state@1 declares every population.
 
 Variants (§8.1): a neighbour cell (a second heredity cell, its own bath) with a gated contact to
 the parent, so the partition maps a contact; and a bridge between the daughters
-(cytoplasmic_bridge_closure@1, add_bridge) with sigma_cyt at its declared default.
+(cells.operator.cytoplasmic_bridge_closure@1, add_bridge) with sigma_cyt at its declared default.
 """
 
 from cells.definitions import partition_spec as ps
 from cells.definitions import pump_composite_spec as cs
 from cells.operators.contract import Operator
+from cells.registry.inventory_species import add_inventory_species
 from tests import membrane_insertion_fixtures as ifx
 from validation.tissue import pump_water_fixtures as wfx
 from validation.tissue import surface_pump_v3_fixtures as v3f
 
-PARTITION = "isopotential_partition@1"
-BRIDGE = "cytoplasmic_bridge_closure@1"
-INSERTION2 = "scheduled_membrane_insertion@2"
-LUMEN2 = "restricted_cleft_lumen@2"
-INJECTION = "electrode_current_injection@1"
+PARTITION = "cells.operator.isopotential_partition@1"
+BRIDGE = "cells.operator.cytoplasmic_bridge_closure@1"
+INSERTION2 = "cells.operator.scheduled_membrane_insertion@2"
+LUMEN2 = "cells.operator.restricted_cleft_lumen@2"
+INJECTION = "cells.operator.electrode_current_injection@1"
 DT = 1e-3
 EVENT = 0.002
 # The furrow world (cleft_divided): tests/membrane_insertion_fixtures.cleft_cell's furrow and
@@ -61,7 +62,7 @@ def parent(*, end=0.004, neighbour=False):
         patch["pump"] = None
     base["experiment"]["pump_controls"] = []
     if neighbour:
-        gate = dict(law="junction_voltage_relaxation@1", **CONTACT["gate"])
+        gate = dict(law="cells.junction.junction_voltage_relaxation@1", **CONTACT["gate"])
         base["model"]["junctions"] = [
             dict(
                 id="contact",
@@ -69,7 +70,7 @@ def parent(*, end=0.004, neighbour=False):
                 receiver="cell_1",
                 area_m2=CONTACT["area_m2"],
                 permeability_m_per_s=dict(CONTACT["permeability_m_per_s"]),
-                law="constant_field@1",
+                law="cells.route.constant_field@1",
                 gate=gate,
             )
         ]
@@ -160,8 +161,36 @@ def divided(
     return raw
 
 
+def with_turnover(raw, *, make=1e-4, clear=0.5, keyed="carriers"):
+    """FR-65 (docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §3.4): raw (divided() or cleft_divided()) with
+    the secreted-species fixtures' S at its trace and cells.operator.scheduled_species_turnover@1
+    making S at `make` fmol/s and clearing it at `clear` /s in the parent and in each daughter, no
+    route at an outside node. Rates belong to the carrier (D150 §5.2): the founder cell_0 from time
+    0, and c1 (in d1) and c2 (in d2) from their birth at the first division. keyed="slots" keys the
+    daughters' schedules by their slots from time 0 instead, which the occupant rule refuses."""
+    from validation.tissue import secreted_species_fixtures as sfx
+
+    raw = add_inventory_species(
+        raw, sfx.SPECIES, trace_mM=sfx.TRACE_mM, diffusivity_m2_per_s=sfx.D_S,
+        floor_fmol=sfx.FLOOR_FMOL,
+    )  # fmt: skip
+    events = raw["experiment"]["partition_events"]
+    (birth,) = [e["time"] for e in events if e["division"] == "first"]
+    routes, controls = [], []
+    lives = (("cell_0", "cell_0", 0.0), ("d1", "c1", birth), ("d2", "c2", birth))
+    for slot, carrier, start in lives:
+        if keyed == "slots":
+            carrier, start = slot, 0.0
+        routes += [(f"make_{slot}", slot, "production"), (f"clear_{slot}", slot, "clearance")]
+        controls += [
+            (f"make_{slot}", carrier, [(start, make)]),
+            (f"clear_{slot}", carrier, [(start, clear)]),
+        ]
+    return sfx.with_turnover(raw, routes, controls)
+
+
 def inject(raw, cell, current_A, start, *, stop=None):
-    """Append electrode_current_injection@1 into cell from start (until stop) (in place)."""
+    """Append cells.operator.electrode_current_injection@1 into cell from start (until stop) (in place)."""
     raw["model"]["operators"].append(
         dict(law=INJECTION, electrodes=[dict(cell_id=cell, carriers=dict(INJECTION_CARRIERS))])
     )
@@ -192,10 +221,10 @@ def cleft_divided(
     patch into a cleft. The cleft is a finite node, open from the furrow's onset at bath
     composition with a zero charge anchor, joined to the bath by a narrow access face
     (tests/membrane_insertion_fixtures.cleft_cell). Its operators:
-    * scheduled_membrane_insertion@2: the furrow, from its onset until the division, then the
+    * cells.operator.scheduled_membrane_insertion@2: the furrow, from its onset until the division, then the
       daughters' furrows at their shares of the rate;
-    * restricted_cleft_lumen@2 (with lumen): the cleft, faced by the furrow and its daughters;
-    * isopotential_partition@1: cell_0 into d1 and d2 at `at`, each patch split at
+    * cells.operator.restricted_cleft_lumen@2 (with lumen): the cleft, faced by the furrow and its daughters;
+    * cells.operator.isopotential_partition@1: cell_0 into d1 and d2 at `at`, each patch split at
       area_fraction (default f);
     * optionally a bridge (as divided()) and an injection into d1 from injection_start (default
       the division) on.
@@ -448,7 +477,7 @@ class FollowsSplit(Operator):
     version 1 (water provides volume, which the partition refuses), so the composite's step-end
     domain at the view with closers is exercised through this stub."""
 
-    LAW_ID = "stub_follows_split@1"
+    LAW_ID = "cells.operator.stub_follows_split@1"
     SPLIT = True
     RK4 = "split"
     VIEW_FOLLOWS_SPLIT = True

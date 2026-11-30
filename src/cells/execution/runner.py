@@ -21,7 +21,6 @@ from cells.execution.grid import (
     EventGrid,
     applied_definition,
     checked_grid,
-    require_refinement_model,
     require_scalar_path,
 )
 from cells.execution.resources import trace_bytes
@@ -58,7 +57,6 @@ def timeline(spec: SimulationSpec, *, energy_check=False) -> np.ndarray:
             "scalar windows (refused on this path)"
         )
     require_scalar_path(spec, energy_check)
-    require_refinement_model(spec)
     grid = EventGrid(spec)
     _trace_budget(spec, len(grid) - 1)
     times = np.fromiter(grid, dtype=np.float64, count=len(grid))
@@ -110,8 +108,6 @@ def validate_checkpoint(
         or len(checkpoint.layout) != len(initial.layout)
     ):
         raise ConfigError("Checkpoint state/layout types do not match the declared model")
-    if checkpoint.time < initial.time:
-        raise ConfigError("Checkpoint precedes this model's initial epoch")
     for name, values, target in zip(
         model.STATE_TYPE._fields, checkpoint.state, initial.state, strict=True
     ):
@@ -128,8 +124,6 @@ def validate_checkpoint(
         spec,
         **check_steps(model, checkpoint.step_index, 1),
     )
-    if hasattr(model, "check_checkpoint"):
-        model.check_checkpoint(spec, checkpoint)
     if checkpoint.step_index == initial.step_index and any(
         not np.array_equal(a, b) for a, b in zip(checkpoint.state, initial.state, strict=True)
     ):
@@ -620,7 +614,7 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
         )
     if energy.selected(spec):  # After the model's checks; the analysis calls stay today's.
         final, diagnostics = _energy_segment(
-            spec, model, checkpoint, times, energy_values, final, diagnostics
+            spec, model, checkpoint, times, energy_values, final, diagnostics, accepted_history
         )
     timings = {
         "preparation_seconds": prepared - started,
@@ -666,10 +660,12 @@ def check_steps(model, first, rows):
     return {"steps": first + np.arange(rows)} if takes_steps(model) else {}
 
 
-def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagnostics):
+def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagnostics, history):
     """The step-doubled energy check of a segment's accepted steps, after the model's checks:
     (the final checkpoint with its record after them, the diagnostics with the check's), and at
-    the run's end its whole-run conditions. A segment without steps carries its record over."""
+    the run's end its whole-run conditions. A segment without steps carries its record over.
+    history: the segment's accepted states, whose recorded excess (FR-59) X2 holds where it grows
+    (energy_check.excess_mask; None for every world without one)."""
     record, extra = checkpoint.energy_check, {}
     if record.rows is not None:  # Its rows are the previous segment's.
         record = replace(record, rows=None)
@@ -682,10 +678,14 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
             energy_values,
             energy.event_mask(spec, times, model),
             rtol=rtol,
+            excess=energy.excess_mask(history),
         )
     final = replace(final, energy_check=record)
     if float(times[-1]) >= float(spec.experiment.end_time):
-        energy.decide(record)  # The whole-run conditions, at the run's end.
+        # The whole-run conditions, at the run's end; a stop's clause at the last row (M1's form).
+        energy.decide(
+            record, pair=lambda: energy.end_pair(model, spec, final), step=final.step_index
+        )
     return final, {**diagnostics, **extra}
 
 

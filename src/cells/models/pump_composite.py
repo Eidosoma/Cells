@@ -1,4 +1,4 @@
-"""resolved_pump_composite@1: resolved_pump_tissue@3's own step plus declared operators.
+"""cells.model.resolved_pump_composite@1: cells.model.resolved_pump_tissue@3's own step plus declared operators.
 
 Design: docs/CELL_DIVISION_DESIGN.md §3 (D142, D143). Definition:
 definitions/pump_composite_spec.py. The inner model's names live only in the entity
@@ -31,9 +31,9 @@ RK4 inner steps (reference runs; a contract addition, §3.4 covers the split
 form): when an operator's split part is declared "coupled" (water) or an
 in-step process is present, RK4 integrates the coupled right-hand side (the inner
 readouts at the view, with the process, plus the operators' rates) unsplit, as
-resolved_pump_water@1 does; such compositions refuse event maps, split parts kept
+cells.model.resolved_pump_water@1 does; such compositions refuse event maps, split parts kept
 "split" and integer state. Otherwise the events and exact half-steps stay around
-the inner RK4 step, as resolved_pump_replacement@1 does.
+the inner RK4 step, as cells.model.resolved_pump_replacement@1 does.
 
 Checks: host and device use the inner model's own row checks
 (surface_pump.checked_rows, surface_pump_checks.row_checks, surface_pump.
@@ -46,7 +46,7 @@ model's exactly.
 
 from collections.abc import Mapping
 from dataclasses import make_dataclass, replace
-from functools import cache
+from functools import cache, partial
 from typing import NamedTuple
 
 import jax
@@ -56,19 +56,25 @@ import numpy as np
 from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.pump_composite_spec import MODEL_ID, entries, identity, projection
 from cells.definitions.specs import ChannelChange, ConfigError
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_unit, stop_message
 from cells.models import pump_composite_adapter as pump3
+from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.fixed_step import rk4_checked_step
+from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
     COMMUTING,
     HEAT_SUFFIX,
     READ_STAGES,
     WORK_SUFFIX,
+    ViewFunction,
     factor_reads,
+    label_event,
+    label_half_step,
     monotone_heat,
+    part_reads,
     part_stages,
     reads_of,
     reports_labels,
@@ -204,7 +210,7 @@ def self_moved_targets(spec_model):
 
 # The laws whose events change which occupant a slot holds (D150's occupant tables switch at
 # their times): observe_history's event rows report the departing occupant.
-OCCUPANT_EVENTS = ("scheduled_cell_replacement@1",)
+OCCUPANT_EVENTS = ("cells.operator.scheduled_cell_replacement@1",)
 
 
 def occupant_event_times(spec):
@@ -215,6 +221,113 @@ def occupant_event_times(spec):
         if op.LAW_ID in OCCUPANT_EVENTS
         for event in schedule
     }
+
+
+# FR-51's follow-up (D327's operator gap), widened by FR-64 to every declared voltage shift. These
+# operators repopulate, move or open channel slots: they rewrite a slot's law, permeability, patch
+# or activity, never the block's or the shift's per-slot fields (channel_block_*, channel_shift_*).
+# So a slot they rewrite would keep its old block or shift, and a population that declares either
+# beside one is refused by name until a world qualifies the pair.
+SLOT_WRITERS = (
+    "cells.operator.scheduled_cell_replacement@1",
+    "cells.operator.scheduled_cell_replacement@2",
+    "cells.operator.isopotential_partition@1",
+    "cells.operator.scheduled_membrane_insertion@1",
+    "cells.operator.scheduled_membrane_insertion@2",
+)
+
+
+# FR-50 phase 2 beside FR-52 (D327's rule for combinations two changes create; the lead's ruling
+# of 27 November 2026): @3's own one-way records beside these operators are refused by name until
+# a world qualifies the pair. cells.operator.integer_unit_population@1 moves its routes' species
+# between its sites' cells and outside nodes in its own split half-steps, booked in its own record,
+# with or without FR-52's cohorts; no world has run @3's records beside it.
+ONE_WAY_RECORD_REFUSED = ("cells.operator.integer_unit_population@1",)
+
+
+def one_way_record_errors(pairs, spec):
+    """FR-50 phase 2: one message per operator of ONE_WAY_RECORD_REFUSED beside @3's own one_way
+    records (one_way_records), with or without its cohorts (FR-52); [] without such records."""
+    if not getattr(spec.model, "one_way_records", ()):
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside @3's own one_way records (one_way_records), with or "
+        "without its cohorts, until a world qualifies the pair (FR-50 phase 2 beside FR-52, D327)"
+        for op, _ in pairs
+        if op.LAW_ID in ONE_WAY_RECORD_REFUSED
+    ]
+
+
+# FR-61 and FR-62 beside the composite's operators (D327; the lead's ruling of 29 November 2026,
+# docs/ROTARY_LOAD_DESIGN.md §14.3): an allow-list. cells.operator.cell_owned_compartments@1 is
+# admitted beside a rotor, with tests/unit/test_rotary_load_runs.py's world B as its check; every
+# other operator is refused by name beside one until a world qualifies the pair.
+ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
+
+
+def rotor_errors(pairs, spec):
+    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
+    (the transporter kind's rotor axis); [] without rotors."""
+    rotors = [
+        r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
+    ]  # fmt: skip
+    if not rotors:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        for op, _ in pairs
+        if op.LAW_ID not in ROTOR_ADMITTED
+    ]
+
+
+def exact_patch_errors(pairs, spec):
+    """FR-59's landing 1, the composite's admission (version 1; the lead's ruling L3, D430): one
+    message per operator where the definition picks cells.heat.exact_free_energy_heat@1 for @3's
+    membranes, channels or pumps (surface_pump_v3.exact_patch_picks). No operator runs beside the
+    exact charged booking until a world qualifies the pair: an in-step writer would move rows whose
+    exact shares split only the inner movers' changes, and a volume or slot changer would move what
+    the divided potentials read. The composite with no operator is admitted; [] without the pick."""
+    picks = pump3.ionic.exact_patch_picks(getattr(spec.model, "heat_bookings", ()))
+    if not picks:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+        f"{', '.join(picks)} (FR-59, version 1: no composite operator runs beside the exact "
+        "charged booking; the lead's ruling L3, D430)"
+        for op, _ in pairs
+    ]
+
+
+def block_slot_errors(pairs, spec):
+    """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
+    blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
+    included, and one beside a population whose voltage shift has no block (a gate's); [] without
+    either."""
+    channels = getattr(spec.model, "channels", ())
+    blocked = [c.id for c in channels if getattr(c, "block", None)]
+    shifted = [
+        c.id
+        for c in channels
+        if getattr(c, "voltage_shift", None) is not None and not getattr(c, "block", None)
+    ]
+    out = []
+    for op, _ in pairs:
+        if op.LAW_ID not in SLOT_WRITERS:
+            continue
+        if blocked:
+            out.append(
+                f"{op.LAW_ID} rewrites channel slots but not the block's per-slot fields, so it is "
+                f"refused beside the blocked population(s) {blocked} until a world qualifies the "
+                "pair (FR-51)"
+            )
+        if shifted:
+            out.append(
+                f"{op.LAW_ID} rewrites channel slots but not a voltage shift's per-slot fields, so "
+                f"it is refused beside the shifted population(s) {shifted} until a world qualifies "
+                "the pair (FR-64)"
+            )
+    return out
 
 
 def check_definition(spec):
@@ -237,6 +350,7 @@ class FamilyModel:
         "STATE_TYPE",
         "LAYOUT_TYPE",
         "FLOOR_LAYOUT_TYPE",
+        "SPARSE_LAYOUT_TYPE",
         "checked_step",
         "readouts",
         "field_values",
@@ -322,12 +436,28 @@ def refuse_kinds(model_id, declared):
     states, layouts and controls with today's fields (the replacement operator's arrival field
     solve among them), so a definition that declares a kind is refused, at its definition check
     and at binding, until each family has per-structure internals. declared: a parsed model block
-    or an InnerStructure; each carries `kinds`, ((kind ID, ...), ...)."""
+    or an InnerStructure; each carries `kinds`, ((kind ID, ...), ...). @3's own one-way records
+    (FR-50 phase 2; `one_way_records`, entries or pairs) are refused alike: today's fixed fields
+    drop them."""
     kinds = [kind_id for kind_id, _ in getattr(declared, "kinds", ())]
     if kinds:
         raise ConfigError(
             f"{model_id} does not run declared kinds ({', '.join(kinds)}): it builds the inner "
             "model's states, layouts and controls with today's fixed fields"
+        )
+    if getattr(declared, "one_way_records", ()):
+        raise ConfigError(
+            f"{model_id} does not run @3's own one_way records (one_way_records): it builds the "
+            "inner model's states, layouts and controls with today's fixed fields, which drop them "
+            "(FR-50; fails closed)"
+        )
+    picks = pump3.ionic.exact_patch_picks(getattr(declared, "heat_bookings", ()))
+    if picks:
+        raise ConfigError(
+            f"{model_id} does not run {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+            f"{', '.join(picks)}: it builds the inner model's states, layouts and controls with "
+            "today's fixed fields, which drop the booking's recorded excess (FR-59, version 1; "
+            "fails closed)"
         )
 
 
@@ -487,7 +617,7 @@ def slot_mask_errors(entries, spec, p):
 # "outside")), so it is taken to move its species at every node of that kind. The species
 # registry's moved_in_step is not read here: it joins the inner movers by node kind, and an inner
 # route at another node would be a false refusal.
-PASSIVE_ROUTES_ID = "cells.passive_routes@1"
+PASSIVE_ROUTES_ID = "cells.kind.passive_routes@1"
 
 
 def operator_writers(entries, spec):
@@ -566,7 +696,7 @@ def exact_row_errors(entries, spec, p):
 
 def exact_face_row_errors(entries, spec, structure):
     """D280, the operators' half for @3's faces: where the inner structure picks
-    exact_free_energy_heat@1 for faces (surface_pump_v3.exact_faces), no operator's in-step
+    cells.heat.exact_free_energy_heat@1 for faces (surface_pump_v3.exact_faces), no operator's in-step
     process writes a row a face carries (a species with a positive diffusivity, at either end
     node), as exact_row_errors holds for exact passive routes: the face's exact share would
     average over a change it did not make."""
@@ -659,16 +789,6 @@ def view_changes(inner, operators):
                 out.setdefault(name, []).append(ViewChange(i, op, stage, stages[stage]))
         owners.update(dict.fromkeys(op.ACCEPTS_WRITES, op))
     return {name: tuple(changes) for name, changes in out.items()}
-
-
-def _part_reads(op):
-    """The fields op's event map or half-step reads current, in declared order: door S's
-    SCOPED_READS, its opt-in to receive the merged view (a VIEW_READS default does not opt in)."""
-    return tuple(
-        k
-        for k in op.SCOPED_READS
-        if any(r.mode == "current" and r.stage in ("event", "split") for r in reads_of(op, k))
-    )
 
 
 @cache
@@ -825,7 +945,15 @@ def structure_errors(inner, operators):
     # presence. The core's presence gate, which makes an entity on a closed host absent, acts only
     # where the composition declares a closer (CLOSES: @3's padding_fill), so beside a slot changer
     # with no closer declared (an activity-mask provider alone) a kind with entities stays refused.
+    # A slot changer is refused beside a routed slot that closes a loop on its own gate, whatever
+    # its kinds declare: the loops' layout (surface_pump_v3.LOOP_LAYOUT_FIELDS) is the core's, on no
+    # kind, so the lifecycle acts on none of it and it would go stale.
     kinds = tuple(getattr(inner, "KINDS", ()))
+    loops = getattr(getattr(inner, "structure", None), "loops", ())
+    # FR-50 phase 2: @3's own one-way records ride its inner step and state; their pair axis is on
+    # no lifecycle, so a slot changer is refused beside them, and so is an operator that builds the
+    # inner fields with today's fixed fields, which drop them (fails closed).
+    records = getattr(getattr(inner, "structure", None), "one_way_records", ())
     declared, owners = set(kinds), getattr(inner, "KIND_FIELDS", {})
     masks = set(getattr(inner, "MASK_FIELDS", ()))
     blocked = _kinds_lifecycle(inner, kinds)
@@ -837,8 +965,33 @@ def structure_errors(inner, operators):
                 f"{op.LAW_ID} builds the inner model's state, layout or control with today's "
                 f"fixed fields, so it does not run beside declared kinds ({', '.join(kinds)})"
             )
+        if records and op.FIXED_INNER_FIELDS:
+            errors.append(
+                f"{op.LAW_ID} builds the inner model's state, layout or control with today's "
+                "fixed fields, which drop @3's own one_way records (one_way_records), so it does "
+                "not run beside them (FR-50; fails closed)"
+            )
+        if records and (op.CLOSES or op.RETIRES or masks & set(op.VIEW_FIELDS)):
+            errors.append(
+                f"{op.LAW_ID} opens, closes or retires slots, and @3 keeps its own one_way records "
+                "(one_way_records) on a pair axis no lifecycle acts on, which version 1 refuses "
+                "beside an operator that retires or closes slots (FR-50; fails closed)"
+            )
         if kinds and (op.CLOSES or op.RETIRES or masks & set(op.VIEW_FIELDS)):
             errors.extend(_kinds_beside_closer(op, kinds, blocked, bound=bound, gated=gated))
+            errors.extend(
+                f"{op.LAW_ID} opens, closes or retires slots, and the kind {kind_id} keeps one_way "
+                "records, which version 1 refuses beside an operator that retires or closes slots "
+                "until its lifecycle covers them (FR-50; fails closed)"
+                for kind_id, kind in bound.items()
+                if kind.one_way_records
+            )
+            if loops:
+                errors.append(
+                    f"{op.LAW_ID} opens, closes or retires slots, and a routed slot closes a loop "
+                    "on its own gate: no lifecycle acts on the loops' layout, so it is refused "
+                    "beside one (fails closed)"
+                )
         required = {kind_registry.qualified(k) for k in op.REQUIRES_KINDS}
         for kind_id in sorted(required - declared):
             errors.append(
@@ -944,6 +1097,14 @@ def lifecycle_errors(inner, operators):
     if not any(op.RETIRES for op in operators):
         return []
     errors = []
+    if any(op.DIVIDES_OWNED for op in operators):  # FR-43 part 3 (D315): owned state divides.
+        for op in operators:
+            if op.RETIRES and not op.TAKES_LIFECYCLE:
+                errors.append(
+                    f"{op.LAW_ID} retires slots beside operators whose owned state divides "
+                    "(DIVIDES_OWNED), but its event map takes no lifecycle=, so their state "
+                    "would not divide (fails closed)"
+                )
     for kind in getattr(inner, "BOUND_KINDS", ()):
         reason = pump3.kind_lifecycle_errors(kind)
         if reason and reason[0] in ("roles", "axes"):  # Refused by the structure check anyway.
@@ -1268,9 +1429,6 @@ class Composition:
         self.providers = tuple(op for op in operators if op.VIEW_FIELDS)
         self.factors = tuple(op for op in operators if op.CONTROL_FACTORS)
         self.factored = tuple(dict.fromkeys(k for op in self.factors for k in op.CONTROL_FACTORS))
-        # R2: each factor operator's current reads at the control view (static: none declared,
-        # no view is passed and every control-view call is as before).
-        self.factor_fields = {op: factor_reads(op) for op in self.factors if factor_reads(op)}
         # B1′: each routed split target's (source, field) routes (static: none without a source).
         self.rate_routes = rate_routes(operators)
         # R3: each reader's composed owners (static: none declared, no call changes).
@@ -1284,6 +1442,9 @@ class Composition:
             op for op in operators if self.label_owner is not None and reports_labels(op)
         )
         self.label_reporters = frozenset(self.label_reporters_in_order)
+        # FR-57: each reporter's half-step report kind, by which the owner reads its report
+        # (static; contract.label_half_step: "moved" unless it declares "exchanged").
+        self.label_half_step_kinds = {op: label_half_step(op) for op in self.label_reporters}
         # D296: each source reporter's and pool reporter's position among them (static), the
         # label owner's axes (species_labels.reporters).
         self.label_sources = {
@@ -1294,10 +1455,14 @@ class Composition:
             op: k for k, op in enumerate(o for o in self.label_reporters_in_order if o.LABEL_POOLS)
         }
         # D296: the events that report what they replace, the slots or (a pool reporter's) the
-        # pools they empty (erratum E; static: by their signature).
+        # pools they empty (erratum E), or (FR-44) the liquid they exchange (static: by their
+        # signature).
         self.label_events = frozenset(
             op for op in self.events if self.label_owner is not None and takes_labels(op.event)
         )
+        # FR-44: each one's report kind, by which the owner reads its report (static; the
+        # contract refuses a labels-taking event with none, label_event_error).
+        self.label_event_kinds = {op: label_event(op) for op in self.label_events}
         # FR-42's stage 2: the inner step reports its one-way transfers where it takes labels=
         # (static: by the inner implementation's signature; none without an owner). Declared
         # kinds report theirs through their hook (D303 item 6), and the owner's definition check
@@ -1320,17 +1485,29 @@ class Composition:
         )
         self.view_changes = view_changes(inner, operators)
         self.view_readers = tuple(
-            op for op in operators if any(k in self.view_changes for k in _part_reads(op))
+            op for op in operators if any(k in self.view_changes for k in part_reads(op))
         )
         # C4 (docs/OPERATOR_COMPOSITION_DESIGN.md §4.1, §11): each view reader's part receives its
         # current-read fields only (reader_view), never the full view's field refresh.
-        self.reader_fields = {op: _part_reads(op) for op in self.view_readers}
+        self.reader_fields = {op: part_reads(op) for op in self.view_readers}
+        # R2′ (FR-65's coupling step): each factor operator's current reads at the control view
+        # that some operator changes, C1's fallback per field (static: none declared or none
+        # changed, no view is passed and every control-view call is as before).
+        self.factor_fields = {}
+        for op in self.factors:
+            fields = tuple(k for k in factor_reads(op) if k in self.view_changes)
+            if fields:
+                self.factor_fields[op] = fields
         # Topology (S5 design §2, §3.5). With a closer the composite owns the capacitor-energy
         # correction at the view, referenced to the view of the initial state through two
         # bound layout arrays (COMPOSITE_LAYOUT_FIELDS); with a retiring operator its row
         # checks read the adjusted row. Without either, nothing here changes a program.
         self.closers = tuple(op for op in operators if op.CLOSES)
         self.retiring = tuple(op for op in operators if op.RETIRES)
+        # FR-43 part 3 (D315): operators whose owned state divides at a retiring operator's
+        # division (contract.DIVIDES_OWNED), in declared order. None in a composition admitted
+        # before, so the lifecycle's condition and callable stay as they were (static).
+        self.owned_dividers = tuple(op for op in operators if op.DIVIDES_OWNED)
         self.owns_view_energy = bool(self.closers)
         self.COMPOSITE_LAYOUT_FIELDS = (
             ("view_energy_reference_pJ", "view_plate_reference_C") if self.owns_view_energy else ()
@@ -1373,6 +1550,10 @@ class Composition:
         self.FLOOR_LAYOUT_TYPE = NamedTuple(
             "CompositeFloorLayout",
             [(k, object) for k in (*inner.FLOOR_LAYOUT_TYPE._fields, *extra)],
+        )
+        self.SPARSE_LAYOUT_TYPE = NamedTuple(  # The sparse field (surface_field.SPARSE_SOLVER_ID).
+            "CompositeSparseLayout",
+            [(k, object) for k in (*inner.SPARSE_LAYOUT_TYPE._fields, *extra)],
         )
         self.CONTROL_FIELDS = (
             *inner.CONTROL_FIELDS,
@@ -1482,7 +1663,11 @@ class Composition:
         for field, name in (*self.KIND_RECORDS.items(), *self.KIND_MOVED.items()):
             values[name] = np.zeros_like(np.asarray(values[field], dtype=float))
         kind = (
-            self.FLOOR_LAYOUT_TYPE if type(p) is self.inner.FLOOR_LAYOUT_TYPE else self.LAYOUT_TYPE
+            self.FLOOR_LAYOUT_TYPE
+            if type(p) is self.inner.FLOOR_LAYOUT_TYPE
+            else self.SPARSE_LAYOUT_TYPE
+            if type(p) is self.inner.SPARSE_LAYOUT_TYPE
+            else self.LAYOUT_TYPE
         )
         if self.owns_view_energy:
             values = self._closed_initial_state(self.STATE_TYPE(**values), kind, layout)
@@ -1559,12 +1744,22 @@ class Composition:
         return reader_view_type(fields)(*(getattr(q, k) for k in fields))
 
     def _factor_views(self, p, *, xp):
-        """R2: {factor operator: the function of state giving its reader view of factor_reads}
-        for each one that declares such a read (static)."""
+        """R2′: {factor operator: the ViewFunction of its reader view at the control view} for
+        each one with a declared control-view read that some operator changes, carrying those
+        fields only (factor_fields: C1 per field; static)."""
         return {
-            op: (lambda s, fields=fields: self._reader_view_of(fields, p, s, xp=xp))
+            op: ViewFunction(fields, partial(self._reader_view_of, fields, p, xp=xp))
             for op, fields in self.factor_fields.items()
         }
+
+    def _routed_view(self, source, p, *, xp):
+        """R2′: {"view": the ViewFunction of a rate-route source's door S reader view} where the
+        source is a door S current reader (reader_fields: C1, as at the split), else {} (static:
+        every other routed call is unchanged)."""
+        fields = self.reader_fields.get(source)
+        if not fields:
+            return {}
+        return {"view": ViewFunction(fields, partial(self._reader_view_of, fields, p, xp=xp))}
 
     def _view_for(self, op, p, *, xp):
         """The view function op's part receives (static): the full view for one that books at
@@ -1640,18 +1835,24 @@ class Composition:
                 keywords = self._inner_keyword(op)  # Static: an operator that uses the inner.
                 if self._passes_view(op):  # Static: S5's partition; door S's current readers.
                     keywords["view"] = self._view_for(op, p, xp=xp)
-                lifecycle = op.RETIRES and bool(self.kind_lifecycle)  # Static: Q6 (b).
+                lifecycle = op.RETIRES and (  # Static: Q6 (b), and FR-43's owned dividers.
+                    bool(self.kind_lifecycle) or bool(self.owned_dividers)
+                )
                 if lifecycle:
-                    keywords["lifecycle"] = self._lifecycle
+                    owned = self.owned_dividers
+                    keywords["lifecycle"] = (
+                        partial(self._owned_lifecycle, p) if owned else self._lifecycle
+                    )
                 before = current
-                if op in self.label_events:  # Static (D296; erratum E): what it replaced.
+                if op in self.label_events:  # Static (D296; erratum E; FR-44): what it moved.
                     rows = self.label_owner.rows(p)
                     current, ok, report = op.event(
                         current, control, p, xp=xp, labels=rows, **keywords
-                    )  # A pool reporter's event reports its emptied pools, any other its slots.
+                    )  # Its report by its kind: replaced slots, emptied pools or an exchange.
                     pool = self.label_pools.get(op)
+                    kind = self.label_event_kinds[op]  # FR-44: read by its kind.
                     current = self.label_owner.advance_event(
-                        before, current, report, control, p, xp=xp, pool=pool
+                        before, current, report, control, p, kind=kind, xp=xp, pool=pool
                     )
                 else:
                     current, ok = op.event(current, control, p, xp=xp, **keywords)
@@ -1723,6 +1924,8 @@ class Composition:
         (None without one)."""
         labels = self.label_owner.rows(p)
         applied = heat = None
+        if self.label_owner.has_cycles(p):  # Static (FR-58's option (b)): the kinds' cycles too.
+            return self._cycled_inner(current, inputs, dt, process, control, p, labels, xp=xp)
         if process is None:
             moved, ok, transfers = self.inner.checked_step(
                 inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels
@@ -1743,6 +1946,36 @@ class Composition:
             )
         end = current._replace(**moved._asdict())
         return self.label_owner.advance_inner(current, end, transfers, p, xp=xp), ok, applied, heat
+
+    def _cycled_inner(self, current, inputs, dt, process, control, p, labels, *, xp):
+        """_labelled_inner's step where a group states complete cycles (FR-58's option (b)): the
+        inner step also returns each reporting kind's cycles, which the owner's advance_inner
+        takes (K4)."""
+        applied = heat = None
+        if process is None:
+            moved, ok, transfers, cycles = self.inner.checked_step(
+                inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels, cycles=True
+            )
+            moved, ok, transfers, cycles = self.inner.barrier(
+                (moved, ok, transfers, cycles), xp=xp
+            )
+        else:
+            moved, ok, (applied, heat), transfers, cycles = self.inner.imex_step(
+                inputs[0],
+                dt,
+                inputs[1],
+                inputs[2],
+                xp=xp,
+                membrane_process=process.process(control, p),
+                labels=labels,
+                cycles=True,
+            )
+            moved, ok, applied, heat, transfers, cycles = self.inner.barrier(
+                (moved, ok, applied, heat, transfers, cycles), xp=xp
+            )
+        end = current._replace(**moved._asdict())
+        new = self.label_owner.advance_inner(current, end, transfers, p, xp=xp, cycles=cycles)
+        return new, ok, applied, heat
 
     def _inner_keyword(self, op):
         """{"inner": the inner implementation object} for an operator that declares USES_INNER,
@@ -1769,9 +2002,17 @@ class Composition:
             if not labelled:
                 return op.half_step(at, h, control, p, xp=xp, **keywords)
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            if op.LABEL_CONVERSIONS and self.label_owner.has_groups(p):  # Static (FR-58): K1.
+                new, ok, moves, stages = op.half_step(
+                    at, h, control, p, xp=xp, labels=labels, stages=True, **keywords
+                )
+                report = (stages, labels[1])  # The stages, and this step's arrival labels.
+                new = self.label_owner.advance(at, new, moves, p, xp=xp, kind=kind, stages=report)
+                return new, ok
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool), ok
+            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)
         if routes and op.LAW_ID in self.midpoint:  # Static: a self-moved route's target.
@@ -1799,6 +2040,7 @@ class Composition:
         fields, valid, records = {}, None, {}
         for source, name in routes:
             keywords = self._quantity_keywords(source, p, xp=xp)  # R3 (static: {} for most).
+            keywords |= self._routed_view(source, p, xp=xp)  # R2′ (static: {} for most).
             out = source.rate_factors(state, p, op.LAW_ID, name, xp=xp, **keywords)
             if out is None:
                 continue
@@ -1905,23 +2147,24 @@ class Composition:
             self.view(p, state, xp=xp),
         )
 
-    def clamped_channel_flux(self, state, control, p, voltages_V, *, xp=np):
+    def clamped_channel_flux(self, state, control, p, voltages_V, *, xp=np, block=False):
         """FR-34 in a composite (D265 finding 1): @3's clamped_channel_flux, each channel
         population's outward flux [species, channel] (fmol/s) and current [channel] (A,
         outward-positive) at the patch voltages given [membrane] (V; a scalar applies to every
         patch), at the composite's clamp_inputs; @3 then applies its structure's stage read and
         routing door. Given the stored control and layout instead, @3's helper loses every
-        operator factor: a population held at 0.5 by species_regulated_availability@1 read
-        11.10328 pA at -50 mV, where the composite runs at 5.55164 pA. Pure: it records nothing."""
+        operator factor: a population held at 0.5 by cells.operator.species_regulated_availability@1 read
+        11.10328 pA at -50 mV, where the composite runs at 5.55164 pA. Pure: it records nothing.
+        block (FR-51): also the blocked populations' terms at the same inputs, as @3 gives them."""
         inner_state, inner_control, view = self.clamp_inputs(state, control, p, xp=xp)
         clamp = (
             getattr(self.inner, "clamped_channel_flux", None) or pump3.ionic.clamped_channel_flux
         )
-        return clamp(inner_state, inner_control, view, voltages_V, xp=xp)
+        return clamp(inner_state, inner_control, view, voltages_V, xp=xp, block=block)
 
     def clamped_kind(self, function, state, control, p, voltages_V, *, xp=np):
         """FR-34's kinds in a composite (D265 finding 1's check: the same gap): a kind's clamped
-        evaluation, cells.passive_routes@1's clamped_flux or cells.transporter@1's clamped_rates,
+        evaluation, cells.kind.passive_routes@1's clamped_flux or cells.kind.transporter@1's clamped_rates,
         at the composite's clamp_inputs after @3's stage read and routing door of its structure,
         the path @3's readouts takes to the kinds' rates. The kinds' own controls take no operator
         factor today (CONTROL_FACTORS name junction and channel only), but their read, the door
@@ -2018,6 +2261,18 @@ class Composition:
         )
         if scoped:
             raise ConfigError("Invalid operator composition: " + "; ".join(scoped))
+        blocked = block_slot_errors(pairs, spec)  # FR-51's follow-up.
+        if blocked:
+            raise ConfigError("Invalid operator composition: " + "; ".join(blocked))
+        recorded = one_way_record_errors(pairs, spec)  # FR-50 phase 2 beside FR-52 (D327).
+        if recorded:
+            raise ConfigError("Invalid operator composition: " + "; ".join(recorded))
+        turned = rotor_errors(pairs, spec)  # FR-61 and FR-62's allow-list (D327).
+        if turned:
+            raise ConfigError("Invalid operator composition: " + "; ".join(turned))
+        charged = exact_patch_errors(pairs, spec)  # FR-59's landing 1 (L3): no operator beside it.
+        if charged:
+            raise ConfigError("Invalid operator composition: " + "; ".join(charged))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.
@@ -2033,6 +2288,8 @@ class Composition:
                 raise ConfigError(
                     f"{op.LAW_ID} event times must lie inside the horizon and {ON_THE_GRID}"
                 )
+        if self.field_inputs and spec.execution.field_solver == SPARSE_SOLVER_ID:
+            self.inner.refuse_sparse_field_inputs()  # Before any binding refreshes the view.
         small = compact(spec)
         state, p = self.initial_values(small)
         exact = exact_row_errors(pairs, spec, p) if writing else []
@@ -2110,6 +2367,18 @@ class Composition:
             m: getattr(state, m) + (retired[k] - values[k]) for k, m in self.KIND_MOVED.items()
         }
         return state._replace(**retired, **kept, **moved), valid
+
+    def _owned_lifecycle(self, p, state, maps, masks, *, xp):
+        """(state, valid): the kinds' lifecycle where their table is non-empty (_lifecycle), then
+        each owned divider's divide_owned in declared order (FR-43 part 3, D315; static: passed in
+        place of _lifecycle only where an owned divider is composed)."""
+        valid = None
+        if self.kind_lifecycle:
+            state, valid = self._lifecycle(state, maps, masks, xp=xp)
+        for op in self.owned_dividers:
+            state, ok = op.divide_owned(state, maps, masks, p, xp=xp)
+            valid = _and(valid, ok)
+        return state, xp.asarray(True) if valid is None else valid
 
     def _history_kept(self, before, after, *, xp):
         """Whether every kind history field plus its record is unchanged across a retiring event,
@@ -2271,6 +2540,7 @@ class Composition:
             dissipation=self.DISSIPATION_FIELDS,
             steps=steps,
             ledgers=self.inner,  # The inner ledgers' lists, from its object (§7.4 (p)).
+            also=lambda row, count: [f[1:] for f in self._own_failures(row, p, count)],
         )
         if not self.own_ledger_operators:
             return diagnostics
@@ -2285,21 +2555,38 @@ class Composition:
         extra = {"max_" + k: 0.0 for op in self.own_ledger_operators for k in op.LEDGER_DIAGNOSTICS}
         with np.errstate(all="ignore"):
             for row, count in zip(rows, counts, strict=True):
+                failing = self._own_failures(row, p, count)
+                if failing:  # FR-54, item 2: the first one's head, then every failing ledger.
+                    op, name = failing[0][0], failing[0][1]
+                    clauses = [surface_pump.failure_clause(spec, *f[1:]) for f in failing]
+                    head = op.LEDGER_MESSAGE + name
+                    raise NumericalError(stop_message(head, clauses, step=count))
                 for op in self.own_ledger_operators:
                     values = self._own_ledgers(op, row, p, xp=np)
-                    bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
-                    for (name, value), key, bound in zip(
-                        values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
-                    ):
-                        if (
-                            not np.isfinite(value).all()
-                            or not np.isfinite(bound).all()  # The fourth review's finding 2.
-                            or np.any(np.abs(value) > bound)
-                        ):
-                            raise NumericalError(op.LEDGER_MESSAGE + name)
+                    named = zip(values.values(), op.LEDGER_DIAGNOSTICS, strict=True)
+                    for value, key in named:
                         key = "max_" + key
                         extra[key] = max(extra[key], float(np.max(np.abs(value), initial=0)))
         return diagnostics | extra
+
+    def _own_failures(self, row, p, count):
+        """((operator, name, value, bound, unit), ...): every operator's own ledger that fails on
+        a row, in declared order (a value or bound not finite, or |value| above its bound)."""
+        found = []
+        with np.errstate(all="ignore"):
+            for op in self.own_ledger_operators:
+                values = self._own_ledgers(op, row, p, xp=np)
+                bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
+                for (name, value), key, bound in zip(
+                    values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
+                ):
+                    if (
+                        not np.isfinite(value).all()
+                        or not np.isfinite(bound).all()  # The fourth review's finding 2.
+                        or np.any(np.abs(value) > bound)
+                    ):
+                        found.append((op, name, value, bound, ledger_unit(key)))
+        return found
 
     def _check_actual_domains(self, state, p):
         """A retiring composition's domain, on each actual row at its view (S5 design §2): the

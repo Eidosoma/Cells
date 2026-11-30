@@ -13,7 +13,7 @@ the plan, its refusals and the reader's check. The windowed paths: test_run_view
 * A batch writes one view per world, beside its definition; a builder's geometry lands on its set
   (a division: test_run_view_division.py).
 * The reader's check opens one file at a time and finds a heat total that falls across files.
-* Every field of resolved_pump_tissue@3 is described; the operators' missing declarations (the
+* Every field of cells.model.resolved_pump_tissue@3 is described; the operators' missing declarations (the
   requested seams) only shrink.
 
 Declarations an operator does not carry yet are planted for a test's duration only.
@@ -100,8 +100,8 @@ def test_write_run_writes_a_valid_deterministic_view(written, tmp_path):
     assert str(root).encode() not in data and b"/mnt/" not in data
     model = get_model(spec.model)
     assert view["run"]["engine_models"] == [
-        "resolved_pump_composite@1",
-        "resolved_pump_tissue@3",
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3",
         TURNOVER,
         EXCHANGE,
     ]
@@ -504,9 +504,9 @@ def test_the_inner_model_alone_carries_its_laws_and_gate_rows():
     plan = run_view.prepare(spec, run_view.Request(), layout=initialise(spec).layout)
     view = plan.view({"observation": [("trajectory.npz", 2)]}, "write_run")
     run_view.validate(view)
-    assert view["run"]["engine_models"] == ["resolved_pump_tissue@3"]
+    assert view["run"]["engine_models"] == ["cells.model.resolved_pump_tissue@3"]
     assert view["run"]["composition"] is None
-    assert {r["owner"] for r in view["records"]} == {"resolved_pump_tissue@3"}
+    assert {r["owner"] for r in view["records"]} == {"cells.model.resolved_pump_tissue@3"}
     sets = {s["id"]: s for s in view["sets"]}
     laws = [law for law in sets["channel"]["laws"] if law is not None]
     assert laws and all(
@@ -545,7 +545,7 @@ def test_pumps_are_membrane_columns_with_their_rows_per_cycle():
 
 def test_the_inner_models_own_declarations_describe_every_field(written):
     """The writer keeps no table of the inner model's fields: every record of
-    resolved_pump_tissue@3's fields takes its unit, kind, layer and orientation (a flow's sign or
+    cells.model.resolved_pump_tissue@3's fields takes its unit, kind, layer and orientation (a flow's sign or
     a difference's ends, with who confirmed it) from @3's own declarations (models/surface_pump_v3),
     and @3's layers are its VIEW_LAYERS."""
     _, _, root = written
@@ -597,8 +597,63 @@ def test_a_kind_worlds_sets_and_records_come_from_its_kinds(monkeypatch):
     assert (records["observed_pH"]["set"], records["observed_pH"]["unit"]) == ("node", "pH")
 
 
+RECORDED_KIND_FREE = {  # A kind-free world's name: the field its row reads.
+    "FR-51's block without kinds (D402)": "channel_unblocked_fraction",
+    "FR-50's own one-way records": "one_way_forward_fmol",
+}
+
+
+def kind_free_world(name):
+    """A world that declares no kind but records its own fields: FR-51's run world (a blocked
+    population), or FR-50's World 1 (@3's own one-way records, beside its block)."""
+    if name.startswith("FR-51"):
+        from validation.fr51 import engine as fr51
+
+        return fr51.run_world()
+    from validation.fr50 import engine as fr50
+
+    cases = fr50._cases()
+    return fr50.world_1(cases["E1"], cases["E4"], dt=1e-4, end=1e-3)
+
+
+@pytest.mark.parametrize("name", list(RECORDED_KIND_FREE))
+def test_a_kind_free_world_s_own_records_are_described(name, monkeypatch):
+    """D402 (host, about 1 s each): a world that declares no kind still folds @3's records of what
+    it declares into its view declarations, so the view states them: FR-51's unblocked fraction
+    (before D402 the writer refused it, "declares no axes, unit or layer", since only a kind world
+    folded them), and FR-50's own one-way records, on their pair set with each pair's entity and
+    species, forward from origin to destination. Plant: the old fold, kinds only, refuses both."""
+    monkeypatch.setattr(run_view, "_engine_source", lambda root=None: None)
+    spec = parse_spec(kind_free_world(name))
+    impl = get_model(spec.model)
+    assert not impl.structure.kinds
+    _, layout = impl.initial_values(spec)
+    plan = run_view.prepare(spec, layout=layout)
+    view = plan.view(run_view.single_file_bases([0.0, 1e-3], [0.0, 1e-3]), "write_run")
+    run_view.validate(view)
+    records, sets = {r["field"]: r for r in view["records"]}, {s["id"]: s for s in view["sets"]}
+    field = RECORDED_KIND_FREE[name]
+    if name.startswith("FR-51"):
+        assert (records[field]["unit"], records[field]["kind"]) == ("1", "level")
+    else:
+        forward, gap = records[field], records["one_way_gap_relative"]
+        assert (forward["set"], forward["unit"], forward["kind"]) == (
+            "one_way_pair", "fmol", "cumulative",
+        )  # fmt: skip
+        assert (forward["sign"]["from"], forward["sign"]["to"]) == ("origin", "destination")
+        assert (gap["unit"], gap["kind"]) == ("1", "level")
+        pairs = sets["one_way_pair"]
+        assert pairs["ids"] == [f"{k}:{e}:{s}" for k, e, s in impl.structure.one_way_records]
+        assert pairs["carries"] == ["K", "K"] and pairs["kinds"] == ["channel", "membrane"]
+    monkeypatch.setattr(tissue3, "declares_view", lambda structure: bool(structure.kinds))
+    before = tissue3.InnerImplementation(impl.structure)  # The plant: the fold before D402,
+    monkeypatch.setattr("cells.registry.models.get_model", lambda model: before)  # uncached.
+    with pytest.raises(run_view.ViewRefused, match="declares no axes, unit or layer"):
+        run_view.prepare(spec, layout=layout)
+
+
 def test_the_injections_records_layer_and_events(monkeypatch):
-    """The writer reads electrode_current_injection@1's own declarations (host only, no run):
+    """The writer reads cells.operator.electrode_current_injection@1's own declarations (host only, no run):
     each field's unit (from its name), axes, kind and prescribed layer, and each scheduled current
     as an event at the electrode's cell."""
     from tests.run_view_fixtures import INJECTION, injection_world
@@ -636,44 +691,43 @@ def test_the_injections_records_layer_and_events(monkeypatch):
 # requested contract seams): only shrink, as each owner declares them.
 PENDING_UNITS = frozenset(
     {
-        ("ideal_osmosis_linear_compliance_water@1", "water_availability"),
-        ("isopotential_partition@1", "division_applied"),
-        ("isopotential_partition@1", "partition_slot_phase"),
-        ("isopotential_partition@1", "partition_units_moved"),
-        ("k_anion_symport_mass_action@1", "symport_availability"),
-        ("k_anion_symport_mass_action@1", "symport_volume_factor"),
-        ("membrane_entity_state@1", "population_abundance_increment"),
-        ("membrane_entity_state@1", "population_units"),
-        ("scheduled_cell_replacement@1", "generation"),
-        ("scheduled_cell_replacement@1", "junction_abundance"),
-        ("scheduled_cell_replacement@1", "junction_abundance_deficit"),
-        ("scheduled_cell_replacement@1", "occupant_template"),
-        ("scheduled_cell_replacement@2", "generation"),
-        ("scheduled_cell_replacement@2", "junction_abundance"),
-        ("scheduled_cell_replacement@2", "junction_abundance_deficit"),
-        ("scheduled_cell_replacement@2", "occupant_template"),
-        ("scheduled_membrane_insertion@1", "inserted_units"),
-        ("scheduled_membrane_insertion@1", "insertion_opened"),
-        ("scheduled_membrane_insertion@2", "inserted_units"),
-        ("scheduled_membrane_insertion@2", "insertion_opened"),
-        ("site_occupancy@1", "site_occupancy"),
-        ("species_regulated_availability@1", "coupling_enabled"),
-        ("species_regulated_availability@1", "coupling_factor"),
-        ("species_regulated_availability@1", "coupling_step_count"),
-        ("species_regulated_availability@1", "regulatory_crossing_step"),
-        ("species_regulated_availability@1", "regulatory_input_integral"),
-        ("species_regulated_availability@1", "regulatory_state"),
-        ("species_regulated_availability@1", "regulatory_writes_applied"),
+        ("cells.operator.ideal_osmosis_linear_compliance_water@1", "water_availability"),
+        ("cells.operator.isopotential_partition@1", "division_applied"),
+        ("cells.operator.isopotential_partition@1", "partition_slot_phase"),
+        ("cells.operator.isopotential_partition@1", "partition_units_moved"),
+        ("cells.operator.k_anion_symport_mass_action@1", "symport_availability"),
+        ("cells.operator.k_anion_symport_mass_action@1", "symport_volume_factor"),
+        ("cells.operator.membrane_entity_state@1", "population_abundance_increment"),
+        ("cells.operator.membrane_entity_state@1", "population_units"),
+        ("cells.operator.scheduled_cell_replacement@1", "generation"),
+        ("cells.operator.scheduled_cell_replacement@1", "junction_abundance"),
+        ("cells.operator.scheduled_cell_replacement@1", "junction_abundance_deficit"),
+        ("cells.operator.scheduled_cell_replacement@1", "occupant_template"),
+        ("cells.operator.scheduled_cell_replacement@2", "generation"),
+        ("cells.operator.scheduled_cell_replacement@2", "junction_abundance"),
+        ("cells.operator.scheduled_cell_replacement@2", "junction_abundance_deficit"),
+        ("cells.operator.scheduled_cell_replacement@2", "occupant_template"),
+        ("cells.operator.scheduled_membrane_insertion@1", "inserted_units"),
+        ("cells.operator.scheduled_membrane_insertion@1", "insertion_opened"),
+        ("cells.operator.scheduled_membrane_insertion@2", "inserted_units"),
+        ("cells.operator.scheduled_membrane_insertion@2", "insertion_opened"),
+        ("cells.operator.site_occupancy@1", "site_occupancy"),
+        ("cells.operator.species_regulated_availability@1", "coupling_enabled"),
+        ("cells.operator.species_regulated_availability@1", "coupling_factor"),
+        ("cells.operator.species_regulated_availability@1", "coupling_step_count"),
+        ("cells.operator.species_regulated_availability@1", "regulatory_crossing_step"),
+        ("cells.operator.species_regulated_availability@1", "regulatory_input_integral"),
+        ("cells.operator.species_regulated_availability@1", "regulatory_state"),
+        ("cells.operator.species_regulated_availability@1", "regulatory_writes_applied"),
     }
 )
 # Operators' own axes without a declared set (view_sets).
 PENDING_SETS = frozenset(
     {
-        ("isopotential_partition@1", "division_slot"),
-        ("site_occupancy@1", "site_population"),
-        ("species_regulated_availability@1", "coupling"),
-        ("species_regulated_availability@1", "one"),
-        ("species_regulated_availability@1", "regulatory_slot"),
+        ("cells.operator.isopotential_partition@1", "division_slot"),
+        ("cells.operator.species_regulated_availability@1", "coupling"),
+        ("cells.operator.species_regulated_availability@1", "one"),
+        ("cells.operator.species_regulated_availability@1", "regulatory_slot"),
     }
 )
 
@@ -703,3 +757,21 @@ def test_the_operators_pending_view_declarations_only_shrink():
     readouts = {(law, k) for law, op in OPERATORS.items() for k in op.READOUT_COLUMNS}
     assert axes <= readouts
     assert all(issubclass(type(op), Operator) for op in OPERATORS.values())
+
+
+def test_the_site_operators_own_axes_have_their_sets(monkeypatch):
+    """FR-45 (the lead's ruling on D148's first probe, option (a)): cells.operator.site_occupancy@1
+    declares the sets of its two own axes, site_population and site_set, each at its owners, and
+    the run view reads them with no problem of their own. Its VIEW_LAYERS are not declared yet, so
+    the writer still refuses the composition, for that and the other pending declarations alone."""
+    from validation.tissue import wash_schedule_fixtures as wfx
+
+    monkeypatch.setattr(run_view, "_engine_source", lambda root=None: None)
+    spec = parse_spec(wfx.well(wall="node", end=0.02))  # A patch's and a node's own population.
+    _, layout = get_model(spec.model).initial_values(spec)
+    with pytest.raises(run_view.ViewRefused) as refused:
+        run_view.prepare(spec, layout=layout)
+    problems = str(refused.value)
+    assert "cells.operator.site_occupancy@1 declares no VIEW_LAYERS" in problems
+    for word in ("site_population", "site_set", "lies on unknown", "acts at entities", "carries"):
+        assert word not in problems, problems

@@ -62,7 +62,8 @@ def admit(spec):
 
     Two cases are refused because they are not yet qualified (the lead's rulings of 16 November
     2026, D187: no claim without teeth):
-    - a GPU backend: the GPU's host-against-device spread is unmeasured;
+    - a GPU backend: the one host-against-device spread measured on a GPU (D330, the composite)
+      failed its qualification (D336), and no other model's is measured;
     - a composition with a live retiring operator: its device checks read adjusted rows, and
       that branch's refusals have no planted test yet.
     """
@@ -70,8 +71,8 @@ def admit(spec):
         raise ConfigError("row_checks device requires a compiled run (execution.jit true)")
     if spec.execution.backend != "cpu":
         raise ConfigError(
-            "row_checks device is qualified on the CPU only; a GPU backend is refused until a "
-            "GPU measurement exists"
+            "row_checks device is qualified on the CPU only; a GPU backend is refused: D336's "
+            "measurement did not qualify the device's own row checks"
         )
     model = get_model(spec.model)
     missing = [name for name in HOOKS if not hasattr(model, name)]
