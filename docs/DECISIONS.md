@@ -15737,3 +15737,15 @@ abstracts. Nothing was blocked or retried. Its notes, outside the repo:
     replication.
 - **The XC2 design note is landed** at c5d6cc1d (docs only), with the two wording fixes and §9. C's last reads follow as
   a further commit.
+
+## D452: the user pauses the Xenopus (XC) lane
+
+2026-11-30, written at 16:35 UTC. The user's words: "so so lets  pause the XC work", then "not sure what it is". The
+second refers to the safety classifiers that had stopped work in the lane.
+- **Paused:** every XC item.
+  - FR-70's build is held on its branch `fr70-build`. Its D148 round runs to its end only if it had already started.
+  - XC2's search agent is stopped. Its last commit to the note, which adds §9.1, stays unlanded on `xc2-design`.
+  - Option A stays stopped (D451).
+- **Kept as they are:** the XC2 design note landed at c5d6cc1d, and D449 to D451.
+- **Not affected:** the rotor's closure-fix plan, which is not XC work. With FR-70 paused, the closure fix no longer
+  waits for FR-70's landing (D449).
