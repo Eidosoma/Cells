@@ -3599,36 +3599,37 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
 
 def label_cycles(start, end, p, dt, *, weight=None, xp):
     """FR-58's option (b) (kind_registry.Kind): every population's forward and backward cycles
-    over one step, [mode, population], the same ends, weight and closing rule as label_transfers
-    (_closed_cycles), with each population's N and P end nodes (CycleConversions). Only the
-    population axis carries a complete-cycle group: label_refusals refuses one in version 1's
-    layout, so version 1 never asks."""
+    over one step, CycleConversions [mode, population], the same ends, weight and closing rule as
+    label_transfers (_closed_cycles). Only the population axis carries a complete-cycle group:
+    label_refusals refuses one in version 1's layout, so version 1 never asks."""
     if MARK not in type(p)._fields:  # Static: version 1's layout is refused at the definition.
         raise ValueError(f"{KIND_ID}: label_cycles runs on the population axis only")
-    forward, backward = _closed_cycles(start, end, p, dt, weight=weight, xp=xp)
-    return CycleConversions(forward, backward, *_population_ends(p, xp=xp))
+    return CycleConversions(*_closed_cycles(start, end, p, dt, weight=weight, xp=xp))
 
 
 def label_conversions(declaration):
     """FR-58's option (b) (kind_registry.Kind), host side: ((population, mode, (m, j), ((species,
-    end, count), ...)), ...), each population's modes that change a row at one end only, (m, j) the
-    mode's place in label_cycles' [mode, population], with the row's change per forward cycle, in
-    declared order. A row changed at both ends by equal and opposite
-    counts crosses (label_transfers'), and one changed unequally at both is refused when labelled
-    (label_refusals); neither is listed. Version 1's layout lists none."""
+    end, node, count), ...)), ...), each population's modes that change a row at one end only,
+    (m, j) the mode's place in label_cycles' [mode, population], node the end's node ID (the host
+    patch's, resolved at the parse), with the row's change per forward cycle, in declared order.
+    A row changed at both ends by equal and opposite counts crosses (label_transfers'), and one
+    changed unequally at both is refused when labelled (label_refusals); neither is listed.
+    Version 1's layout lists none."""
     if not isinstance(declaration, PopulationAxis):
         return ()
     out = []
     for j, t in enumerate(declaration):
         form, roles = cycle_form(t.law), dict(t.roles)
         counts = _counts(form, dict(t.parameters))  # [mode, row]
+        node = {"N": t.inside if t.n_end == "a" else t.outside}
+        node["P"] = t.outside if t.n_end == "a" else t.inside
         for m, (mode, _) in enumerate(form.modes):
             ends = {}
             for k, (role, end) in enumerate(form.rows):
                 if counts[m, k]:
                     ends.setdefault(roles[role], {"N": 0.0, "P": 0.0})[end] += float(counts[m, k])
             changes = tuple(
-                (name, end, at[end])
+                (name, end, node[end], at[end])
                 for name, at in ends.items()
                 for end in ("N", "P")
                 if at[end] and not at["N" if end == "P" else "P"]
