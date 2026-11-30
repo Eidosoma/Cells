@@ -55,6 +55,18 @@ x_3 = x + (D_1 + D_2)/4 and x' = x + (D_1 + D_2 + 4 D_3)/6. Each label's total i
 and under the reporter's own stage condition (h L <= 1/2) every term is non-negative. A row where
 nothing arrives keeps its shares bit for bit.
 
+**Complete cycles inside the inner step** (advance_sites_k4; FR-58's option (b), K4,
+docs/EXCHANGEABLE_LABEL_DESIGN.md §16.2) follow a group's copies on sites (a group row at a node)
+over one inner step, from the step's one-way amounts between sites (a cycle mode's conversions and
+the rows' crossings) and its sources and sinks (a held node's inflow at the base, and what reaches
+it). Each site takes advance's survival exponent from its own amounts, and the step's departures by
+label are solved at their exact fixed point, D = (I - B)^-1 a with B[j, i] = (1 - phi(u_j))
+A(i->j)/O_i: a column-diagonally dominant M-matrix, eliminated without pivoting, so every term
+stays non-negative (§16.2's condition: every u below about 1e14). Each label's total is exact to
+the solve's residuals (§16.2's stated bound), the partition holds by the engine's closure, and the
+update is second order, as the inner step is. A site where nothing arrives keeps its shares bit for
+bit. Version 1 caps the sites at K4_MAX_SITES.
+
 **Checking against the run's own per-molecule loss rate** (FR-42's check 2): a cohort's survivors
 are the arrivals of its window's steps, each carried forward by exp(-integral of k dt) to the
 observation, with k = (one-way loss) / n per step from the run's records. Where k is constant
@@ -302,6 +314,94 @@ def advance_conversions(shares, copies, amounts, forward, reverse, pairs, arriva
     new = x / xp.where(moved, total, 1.0)[:, None, :]
     new = xp.where(moved[:, None, :], new, shares)
     return new, total, (gained + left) / 6.0, arrived
+
+
+K4_MAX_SITES = 64  # Version 1's static cap on K4's sites (the lead's ruling, 30 November 2026).
+
+
+def _eliminate_no_pivot(m, b, *, xp):
+    """x with m x = b (m [S, S], b [S, L]) by Gaussian elimination without pivoting (module
+    docstring, K4): m = I - B is a column-diagonally dominant M-matrix, so every multiplier is
+    <= 0, the off-diagonals stay <= 0 and b stays >= 0, and the computed x is >= 0 for b >= 0.
+    Under JAX the eliminations run in a fori_loop over S with masked rows, so the program does not
+    grow with S; in NumPy, plain loops."""
+    n = m.shape[0]
+    if xp is jnp:
+        index = jnp.arange(n)
+
+        def eliminate(k, carry):
+            mk, bk = carry
+            below = index > k
+            f = jnp.where(below, mk[:, k] / mk[k, k], 0.0)
+            return mk - f[:, None] * mk[k][None, :], bk - f[:, None] * bk[k][None, :]
+
+        m, b = jax.lax.fori_loop(0, n, eliminate, (m, b))
+
+        def substitute(i, x):
+            k = n - 1 - i
+            above = jnp.where(index > k, m[k], 0.0)
+            return x.at[k].set((b[k] - above @ x) / m[k, k])
+
+        return jax.lax.fori_loop(0, n, substitute, jnp.zeros_like(b))
+    m, b = xp.array(m, dtype=float, copy=True), xp.array(b, dtype=float, copy=True)
+    for k in range(n):
+        f = m[k + 1:, k] / m[k, k]
+        m[k + 1:, k:] -= f[:, None] * m[k, k:][None, :]
+        b[k + 1:] -= f[:, None] * b[k][None, :]
+    x = xp.zeros_like(b)
+    for k in reversed(range(n)):
+        x[k] = (b[k] - m[k, k + 1:] @ x[k + 1:]) / m[k, k]
+    return x
+
+
+def advance_sites_k4(shares, n0, n1, amounts, src, dst, fixed, sinks, present, *, xp=jnp):
+    """K4 (module docstring; FR-58's option (b), docs/EXCHANGEABLE_LABEL_DESIGN.md §16.2): the
+    shares of S sites over one inner step, the step's departures by label solved at their exact
+    fixed point.
+
+    shares [S, label] at the step's start; n0 and n1 [S] each site's copies at its start and end
+    (the engine's amounts times the carrier's copies); amounts [E] >= 0 the copies moved one way
+    along each edge over the step, src [E] and dst [E] its sites (static); fixed [S, label] copies
+    arriving from outside the graph by label (a held node's inflow, at the base); sinks [S] >= 0
+    copies leaving the graph (to a held node), at the site's departing labels; present [S, label]
+    the declared labels. S <= K4_MAX_SITES, checked at the definition.
+
+    Per site: u from n1 = n0 e^-u + I phi(u) (survival_exponent; I the in-edges plus fixed); the
+    routing B[j, i] = (1 - phi(u_j)) A(i->j)/O_i, O_i the out-edges plus the sink; the start's
+    departures a = X (1 - e^-u) + fixed (1 - phi(u)) with X = n0 s; D = (I - B)^-1 a, one
+    elimination for every label; the arrivals in = R D, R[j, i] = A(i->j)/O_i; then
+    x = X e^-u + (in + fixed) phi(u), and the shares x over their own sum where anything arrived,
+    the start's kept bit for bit elsewhere. Returns (new shares [S, label], the arrivals I [S],
+    the losses O [S], sinks included)."""
+    s = shares.shape[0]
+    declared = xp.asarray(present)
+    fixed = xp.where(declared, fixed, 0.0)
+    zero = xp.zeros((s,), dtype=n0.dtype)
+    if xp is jnp:
+        into = zero.at[dst].add(amounts)
+        out = zero.at[src].add(amounts)
+        route = jnp.zeros((s, s), dtype=n0.dtype).at[dst, src].add(amounts)
+    else:
+        into, out = xp.array(zero, copy=True), xp.array(zero, copy=True)
+        xp.add.at(into, xp.asarray(dst), amounts)
+        xp.add.at(out, xp.asarray(src), amounts)
+        route = xp.zeros((s, s), dtype=n0.dtype)
+        xp.add.at(route, (xp.asarray(dst), xp.asarray(src)), amounts)
+    arrived = into + entity_sum(fixed, axis=1, xp=xp)
+    lost = out + sinks
+    u = survival_exponent(n0, n1, arrived, xp=xp)
+    e, p = xp.exp(-u), phi(u, xp=xp)
+    route = route / xp.where(lost > 0, lost, 1.0)[None, :]  # R[j, i] = A(i->j) / O_i.
+    m = xp.eye(s, dtype=n0.dtype) - (1.0 - p)[:, None] * route
+    x0 = n0[:, None] * xp.where(declared, shares, 0.0)
+    a = x0 * (1.0 - e)[:, None] + fixed * (1.0 - p)[:, None]
+    departures = _eliminate_no_pivot(m, a, xp=xp)
+    x = x0 * e[:, None] + (route @ departures + fixed) * p[:, None]
+    x = xp.where(declared, x, 0.0)
+    total = entity_sum(x, axis=1, xp=xp)
+    moved = (arrived > 0) & (total > 0)
+    new = x / xp.where(moved, total, 1.0)[:, None]
+    return xp.where(moved[:, None], new, shares), arrived, lost
 
 
 def closure_residual(n0, n1, into, out, *, xp=jnp):
