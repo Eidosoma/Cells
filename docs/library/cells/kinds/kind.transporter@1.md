@@ -36,7 +36,7 @@ respiration to ATP synthase.
 | Piece | Kind, interface `cells.kind@1` ([its fields](../../DECLARATIONS_FORMAT.md#kinds)) |
 | ID | `cells.kind.transporter@1`; definitions write `cells.kind.transporter@1` |
 | Runs in | `cells.model.resolved_pump_tissue@3`, its host. Definitions of `cells.model.resolved_pump_composite@1` and `cells.model.resolved_pump_tissue@3` can declare it, under the key `transporters` |
-| Laws it hosts | `cells.cycle.adenylate_kinase@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@2`, `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.electrogenic_nucleotide_exchange@1`, `cells.cycle.electroneutral_symport_reversible_tanh@1`, `cells.cycle.held_reductant_supply@1`, `cells.cycle.na2_anion_symport_diagram@1`, `cells.cycle.na_anion_symport_factored@1`, `cells.cycle.na_k_2anion_symport_reversible_tanh@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.phosphate_proton_symport@1`, `cells.cycle.potassium_proton_exchange@1`, `cells.cycle.proton_atp_mass_action_positive@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1` and `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1` |
+| Laws it hosts | `cells.cycle.adenylate_kinase@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@2`, `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.electrogenic_nucleotide_exchange@1`, `cells.cycle.electroneutral_symport_reversible_tanh@1`, `cells.cycle.held_reductant_supply@1`, `cells.cycle.ion_rotary_step@1`, `cells.cycle.na2_anion_symport_diagram@1`, `cells.cycle.na_anion_symport_factored@1`, `cells.cycle.na_k_2anion_symport_reversible_tanh@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.phosphate_proton_symport@1`, `cells.cycle.potassium_proton_exchange@1`, `cells.cycle.proton_atp_mass_action_positive@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1` and `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1` |
 | Provenance | Not yet extracted: the kind contract has no provenance field yet |
 
 <!-- /generated -->
@@ -60,7 +60,7 @@ Ledgers: not yet extracted. Energy roles: not yet extracted. Its records are on 
 
 <details><summary>For developers</summary>
 
-Hooks: `bound_rate`, `check_definition`, `control_values`, `declared_fields`, `domain`, `held_rows`, `initial`, `label_refusals`, `label_transfers`, `ledger_terms`, `material_term`, `moved_rows`, `one_way_fluxes`, `one_way_nets`, `parse`, `parse_schedule`, `rates`, `readouts`, `role_species`, `schedule_to_dict`, `stage_term`, `standard_free_energies`, `structure_entry`, `to_dict` and `view_sets`. Layout fields: `transporter_present`, `transporter_neutral`, `transporter_proton`, `transporter_role`, `transporter_fuel_rows`, `transporter_held`, `transporter_capacity_fmol_s`, `transporter_stoichiometry`, `transporter_km_role_mM`, `transporter_km_atp_mM`, `transporter_drive0_J_mol`, `transporter_c0_mM`, `transporter_ph_ref` and `transporter_ph_band`. Experiment keys: `transporter_controls`.
+Hooks: `book`, `bound_rate`, `check_definition`, `control_domain`, `control_values`, `declared_fields`, `domain`, `held_rows`, `initial`, `label_refusals`, `label_transfers`, `ledger_bounds`, `ledger_terms`, `ledgers`, `material_term`, `moved_rows`, `one_way_fluxes`, `one_way_nets`, `parse`, `parse_schedule`, `rates`, `readouts`, `role_species`, `schedule_to_dict`, `stage_term`, `standard_free_energies`, `structure_entry`, `to_dict` and `view_sets`. Layout fields: `transporter_present`, `transporter_neutral`, `transporter_proton`, `transporter_role`, `transporter_fuel_rows`, `transporter_held`, `transporter_capacity_fmol_s`, `transporter_stoichiometry`, `transporter_km_role_mM`, `transporter_km_atp_mM`, `transporter_drive0_J_mol`, `transporter_c0_mM`, `transporter_ph_ref` and `transporter_ph_band`. Experiment keys: `transporter_controls` and `rotor_controls`.
 
 </details>
 
@@ -114,6 +114,22 @@ the cycle rate times the cycle free energy, and the work is the held fuel's part
   with species and counts that move charge.
 - **Not here:** the rate laws, which are the hosted laws'.
 
+**The rotor axis** (FR-61, FR-62): a declaration written as an object, `{"populations": [...],
+"rotors": [...]}`, adds rotors on their own axis. Each rotor entry is $N_r$ identical rotors on one
+patch, with a drag $\gamma$ (pN·nm·s/rad; a drag per Hz is divided by $2\pi$ once) and a supplier of
+its torque: a population whose law's form has a rotation, an outside agent whose torque $\tau_x$
+(pN·nm) the experiment key `rotor_controls` schedules, or both; the same key locks a rotor (the
+integers 0 and 1). The rotor is overdamped, $\gamma\omega = \tau_u + \tau_x$: a free rotor turns at
+$\tau_x/\gamma$, a turned one at its population's solved rate times its step (the
+[rotary step's page](../laws/cycle.ion_rotary_step@1.md)), and a locked one not at all. The kind
+books each rotor's angle, its drag heat $N_r \gamma \omega^2$, the outside agent's
+[work](../../GLOSSARY.md#work) $N_r \tau_x \omega$ and the population's work on it, and holds two
+[ledgers](../../GLOSSARY.md#ledger) of its own per rotor: the works less the drag heat, and the
+angle less the step times the booked cycles, each to its rounding and the solve's share. There is
+no momentum ledger: the rotor has no inertia. Refused by name beside a rotor: labels on a row a
+turning population moves, the trapezoid heat booking, every composite operator but the
+compartments', the batch and vector paths, and the projective mode.
+
 ## Sources
 
 <!-- generated: provenance -->
@@ -164,7 +180,7 @@ Not stated: no record states a level for this piece.
 <!-- generated: links -->
 
 - Declared in [`src/cells/kinds/transporter.py`](../../../../src/cells/kinds/transporter.py) (`cells.kinds.transporter`).
-- Hosts `cells.cycle.adenylate_kinase@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@2`, `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.electrogenic_nucleotide_exchange@1`, `cells.cycle.electroneutral_symport_reversible_tanh@1`, `cells.cycle.held_reductant_supply@1`, `cells.cycle.na2_anion_symport_diagram@1`, `cells.cycle.na_anion_symport_factored@1`, `cells.cycle.na_k_2anion_symport_reversible_tanh@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.phosphate_proton_symport@1`, `cells.cycle.potassium_proton_exchange@1`, `cells.cycle.proton_atp_mass_action_positive@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1` and `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`.
+- Hosts `cells.cycle.adenylate_kinase@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@1`, `cells.cycle.atp_driven_transporter_mass_action_positive@2`, `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.electrogenic_nucleotide_exchange@1`, `cells.cycle.electroneutral_symport_reversible_tanh@1`, `cells.cycle.held_reductant_supply@1`, `cells.cycle.ion_rotary_step@1`, `cells.cycle.na2_anion_symport_diagram@1`, `cells.cycle.na_anion_symport_factored@1`, `cells.cycle.na_k_2anion_symport_reversible_tanh@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.phosphate_proton_symport@1`, `cells.cycle.potassium_proton_exchange@1`, `cells.cycle.proton_atp_mass_action_positive@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.sodium_calcium_exchange_symmetric_barrier@1` and `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`.
 - Runs in `cells.model.resolved_pump_tissue@3`.
 - Manifest entry: (kind, `cells.kind.transporter@1`), from `python -m cells declarations --out FILE` ([the format](../../DECLARATIONS_FORMAT.md)).
 - In the Laws library: `select=laws:cells.kind.transporter@1`.

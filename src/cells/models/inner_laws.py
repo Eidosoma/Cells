@@ -40,6 +40,7 @@ from cells.definitions.kinetic_pump_spec import METABOLISM_ID
 from cells.definitions.surface_pump_v3_spec import (
     DEFAULT_JUNCTION_HEAT,
     EXACT_FREE_ENERGY_HEAT,
+    EXACT_PATCH_CLASSES,
     MODEL_ID,
     ONE_WAY_ENTITIES,
     TRAPEZOID_JUNCTION_HEAT,
@@ -79,6 +80,10 @@ RK4_POTASSIUM_STEP_S = kv1p5_mh.RK4_STEP_S
 # membranes, pumps and calcium pumps, whose power is never negative (the lead, 18 November 2026);
 # and for faces the exact booking alone, their neutral rows' exact free-energy release (D280; added
 # at the lead's word, a recorded exception in this file; surface_pump_v3.exact_face_heat).
+# Membranes, channels and pumps also admit the exact booking, each mover's exact share of its
+# rows' free-energy change, charged rows included (FR-59's landing 1, seam D's branch X; D430, a
+# recorded exception in this file; surface_pump_v3.exact_patch_heat). Calcium pumps keep the
+# trapezoid alone: the calcium cycle is outside version 1 (FR-59's Q3 (a)).
 # A declared kind's routes are the class its namespaced ID names, admitting its heat_bookings.
 TABLEAU_HEAT_BOOKING = DEFAULT_JUNCTION_HEAT
 CHANNELS, JUNCTIONS = "channels", "junctions"
@@ -87,7 +92,9 @@ FACES = "faces"
 OWN_HEAT_BOOKINGS = MappingProxyType(
     {
         **{
-            mover: (TRAPEZOID_JUNCTION_HEAT,)
+            mover: (TRAPEZOID_JUNCTION_HEAT, EXACT_FREE_ENERGY_HEAT)
+            if mover in EXACT_PATCH_CLASSES
+            else (TRAPEZOID_JUNCTION_HEAT,)
             for mover in (CHANNELS, JUNCTIONS, MEMBRANES, PUMPS, CALCIUM_PUMPS)
         },
         FACES: (EXACT_FREE_ENERGY_HEAT,),
@@ -363,6 +370,13 @@ class InnerStructure:
     # shift, so no structure, layout or program of those moves. Added by the @3 owner at the lead's
     # word (a recorded exception in this file).
     shifted_readers: tuple = ()
+    # FR-59's landing 1 (the lead's ruling (iii) of 29 November 2026): whether the definition picks
+    # cells.heat.exact_free_energy_heat@1 for @3's membranes, channels or pumps and every mover in
+    # the world books exactly (surface_pump_v3._exact_alone, from the declarations), so the energy
+    # ledger less the recorded excess is an identity there and is held to its rounding bound.
+    # False for every other definition, so no structure or program of those moves. Added by the
+    # @3 owner at the lead's word (a recorded exception in this file).
+    exact_alone: bool = False
 
     def __post_init__(self):
         ids = [kind_id for kind_id, _ in self.kinds]
@@ -409,6 +423,8 @@ class InnerStructure:
             )
         if type(self.floating_nodes) is not bool:
             raise ValueError("A structure's floating_nodes is a bool (whether a node floats)")
+        if type(self.exact_alone) is not bool:
+            raise ValueError("A structure's exact_alone is a bool (FR-59's exact charged booking)")
         pairs = self.one_way_records
         if not (
             isinstance(pairs, tuple)

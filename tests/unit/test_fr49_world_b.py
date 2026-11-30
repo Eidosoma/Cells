@@ -3,13 +3,16 @@ validation/fr49/REGISTRATION.md §4). B1 to B6 against the code-blind references
 judgement (validation/fr49/judge_bc.py), run once from a clean snapshot; this file is a regression
 of the compiled path through sites at a compartment beside a wash elsewhere.
 
-World B (validation/fr49/worlds_bc.world_b) is shortened here: the wash moved from 300 s to 30 s and
-the horizon from 600 s to 60 s, at dt = 0.1 s, observed every 5 s. Its twin declares the wash with
-no event. Two compiles. The checks:
+World B (validation/fr49/worlds_bc.world_b, pinned with the wash as registered) is shortened here:
+the wash moved from 300 s to 30 s and the horizon from 600 s to 60 s, at dt = 0.1 s, observed every
+5 s, and re-declared on cells.operator.liquid_routing@1 through the takeover (D437;
+validation/liquid_routing/takeover.py, router_side), so its wash is the router's portion event. Its
+twin declares the router with no event. Two compiles. The checks:
 - both runs complete, so the runner's host checks pass on every accepted row (every ledger);
 - B2: n_L + B = L_T at lys to 1e-10 L_T on every row;
 - B5: lys's species rows and the population's R and B are bit for bit the twin's on every row,
-  before and after the wash, while the well's wash applies once in the run and never in the twin;
+  before and after the wash, while the router's event applies once in the run and never in the
+  twin, sampling the well and never lys;
 - the transient meets the exact Riccati solution (the design note's §1.2, from cases.json's values)
   within 1e-3 of B* on every row, a development bound: SSPRK(3,3)'s local error at the start, where
   dt L is about 0.2, is about 6e-5 of the transient's scale (the judgement's B3 and B4 are 7.2 to
@@ -17,7 +20,7 @@ no event. Two compiles. The checks:
 
 Seconds and reason (D224): 55 s on one core at the build (two compiles and 1,200 steps; measured
 again at landing). It is the only compiled path through cells.operator.site_occupancy@1 beside
-cells.operator.cell_owned_compartments@1 and a wash of another node.
+cells.operator.cell_owned_compartments@1 and an exchange of another node.
 """
 
 import math
@@ -31,6 +34,7 @@ from cells.execution.runner import run
 from cells.registry.models import get_model
 from validation.fr49 import worlds
 from validation.fr49 import worlds_bc as wb
+from validation.liquid_routing import takeover
 
 jax.config.update("jax_enable_x64", True)
 
@@ -42,7 +46,7 @@ def shortened(event):
     raw = wb.world_b(dt=DT, end=END, every=EVERY, event=event)
     for e in raw["experiment"]["compartment_wash_events"]:
         e["time"] = T_WASH
-    return raw
+    return takeover.router_side(raw)
 
 
 @pytest.fixture(scope="module")
@@ -102,8 +106,11 @@ def test_b5_lys_and_the_sites_are_the_twins_bit_for_bit_across_a_wash_elsewhere(
         assert np.asarray(getattr(a, name)).tobytes() == np.asarray(getattr(b, name)).tobytes()
     at_lys = [np.asarray(h.extracellular_amount_increment)[:, :, lys] for h in (a, b)]
     assert at_lys[0].tobytes() == at_lys[1].tobytes()
-    assert np.asarray(a.wash_applied)[-1, well] == 1 and np.asarray(b.wash_applied)[-1, well] == 0
-    assert np.all(np.asarray(a.wash_applied)[:, lys] == 0)
+    applied = [np.asarray(h.routing_events_applied)[-1, 0] for h in (a, b)]
+    assert applied == [1, 0]
+    assert np.asarray(a.routing_removed_fmol)[-1, :, well].sum() > 0  # The well's sample.
+    assert not np.any(np.asarray(b.routing_removed_fmol))  # The twin's event never applies.
+    assert not np.any(np.asarray(a.routing_removed_fmol)[:, :, lys])  # lys is never routed.
 
 
 def test_the_transient_meets_the_exact_riccati_solution(runs):

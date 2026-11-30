@@ -20,6 +20,14 @@ those scalars and the run-level record, in the same code for host and device row
 - held steps: an operator's event step or halves the step's validity refuses (rule 1), and an
   out-of-band counted step (q outside [3.5, 4.6]); a held step carries a = 0 and must meet today's
   bound at its row;
+- a step whose recorded excess changes (FR-59's exact charged booking, exact_heat_excess_pJ: a
+  reversing mover booked its trapezoid), in its full step or in either of its halves, is held as
+  an out-of-band step, never counted, and counts toward the held cap: its full step and its halves
+  differ by a booking choice, not by truncation (the lead's rulings (a) and its mirror case, 29
+  November 2026). The full step's change is read on the host from the segment's accepted states
+  (excess_mask); the halves' from a sixth per-step value, which the doubled step returns only
+  where the state carries the excess field (HALVES_FLAG), so every other world's doubled program
+  and check_segment's arithmetic are today's;
 - counted steps: not held under rule 1, with |d''| > 1000 eps M; q = d / d'';
 - a = 4/3 (d - d''); C_k = R_k - sum(a) - sum(held d); floor_k = 2.5 eps k M_k;
 - refused at the row: |C_k| > floor_k + sum|a| / 16, a held step above today's bound, or the
@@ -27,6 +35,10 @@ those scalars and the run-level record, in the same code for host and device row
 - at the run's end, decided over the whole run as registered: the median of the counted q in
   [3.5, 4.6] (none counted: at rounding, not applied), and at most max(8, ceil(0.02 |Q|))
   out-of-band held steps.
+A stop's message (cells.execution.errors, FR-54's form) is today's message as its head, then the
+clause `energy ledger: residual <|C|> pJ, tolerance <allowance> pJ` at its row (the run's last row
+for the whole-run conditions, end_pair), then its accepted step: the rotary-load protocol's M1 form
+(its TABLE.md §5), which the registration requires of X2's stops.
 In an X2 run today's energy bound is not applied as a verdict (surface_pump.checked_rows and
 surface_pump_checks.row_checks, static switches); the energy ledger is still evaluated and
 reported, and every other ledger is checked as today.
@@ -57,7 +69,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from cells.definitions.specs import ConfigError
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_clause, stop_message
 
 # The models this check reads (surface_tissue, surface_pump) are imported where it runs, so a
 # process that only imports the runner, with the check off, imports what it did before X2.
@@ -68,6 +80,9 @@ COUNT_FACTOR = 1000.0  # A counted step: |d''| > 1000 eps M.
 HELD_CAP = (8, 0.02)  # At most max(8, ceil(0.02 |Q|)) out-of-band held steps.
 EPS = float(np.finfo(np.float64).eps)
 VALUES_PER_STEP = 5  # R, R'', F, M and the halves' validity, kept per step on the device.
+# FR-59: where the state carries the exact charged booking's recorded excess, the doubled step also
+# returns whether either half changed it (one more value per step); every other world keeps five.
+HALVES_FLAG = "exact_heat_excess_pJ"
 MESSAGE = "Step-doubled energy check failed: "
 DIAGNOSTICS = (
     "max_step_doubled_energy_ratio",
@@ -353,18 +368,27 @@ def _terms(model, solver, tol, retiring):
 # ------------------------------------------------------------------ the step-doubling wrapper
 
 
-def doubled(checked_step, row_terms, residual):
+def doubled(checked_step, row_terms, residual, *, halves_flag=False):
     """The model's checked step taken whole and as two half steps from the same accepted state
     with the step's held control: (the full step's state, its validity, (R, R'', F, M at the full
-    step's end, the halves' validity))."""
+    step's end, the halves' validity)). halves_flag (static; FR-59, where the state carries the
+    recorded excess, HALVES_FLAG): a sixth value, whether either half changed the excess."""
 
     def step(state, dt, control, p, active):
         full, ok = checked_step(state, dt, control, p, active)
         half, first = checked_step(state, 0.5 * dt, control, p, active)
+        if halves_flag:
+            middle = half
         half, second = checked_step(half, 0.5 * dt, control, p, active)
         energy, flows, magnitude = row_terms(full, p)
-        return full, ok, (energy, residual(half, p), flows, magnitude, first & second)
+        values = (energy, residual(half, p), flows, magnitude, first & second)
+        if halves_flag:
+            begin, mid, end = (getattr(s, HALVES_FLAG) for s in (state, middle, half))
+            changed = jnp.any(mid != begin) | jnp.any(end != mid)
+            values = (*values, changed)
+        return full, ok, values
 
+    step.values_per_step = VALUES_PER_STEP + int(halves_flag)
     return step
 
 
@@ -386,7 +410,9 @@ def doubled_step(model, spec, layout):
     kept = _STEPS.get(key)
     if kept is not None and kept[0] is model:
         return kept[1]
-    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring))
+    state_type = getattr(_ledger_model(model), "STATE_TYPE", None)
+    flag = HALVES_FLAG in getattr(state_type, "_fields", ())  # FR-59: static, the state's fields.
+    step = doubled(model.checked_step, *_terms(model, solver, floors, retiring), halves_flag=flag)
     if len(_STEPS) >= _STEPS_KEPT:
         _STEPS.pop(next(iter(_STEPS)))
     _STEPS[key] = (model, step)
@@ -398,6 +424,14 @@ def _idle(value):
     return (nan, nan, nan, nan, jnp.asarray(False))
 
 
+def _idle_values(step):
+    """The idle slot's values for a doubled step: today's five, or six where it returns the
+    halves' flag (FR-59), its value False (static, read from the step)."""
+    if getattr(step, "values_per_step", VALUES_PER_STEP) == VALUES_PER_STEP:
+        return _idle
+    return lambda value: (*_idle(value), jnp.asarray(False))
+
+
 def _discrete_rollout(state, steps, controls, parameters, active, step):
     def advance(carry, inputs):
         current, previous_ok = carry
@@ -405,7 +439,7 @@ def _discrete_rollout(state, steps, controls, parameters, active, step):
         updated, ok, values = jax.lax.cond(
             previous_ok,
             lambda y: step(y, dt, control, parameters, active),
-            lambda y: (y, jnp.array(False), _idle(y)),
+            lambda y: (y, jnp.array(False), _idle_values(step)(y)),
             current,
         )
         return (updated, ok), (updated, ok, values)
@@ -425,7 +459,7 @@ def _window_rollout(state, steps, controls, parameters, active, enabled, step):
         updated, ok, values = jax.lax.cond(
             real_step & previous_ok,
             lambda y: step(y, dt, control, parameters, active),
-            lambda y: (y, previous_ok, _idle(y)),
+            lambda y: (y, previous_ok, _idle_values(step)(y)),
             current,
         )
         return (updated, ok), (updated, ok, values)
@@ -443,7 +477,12 @@ eager_discrete_rollout = _discrete_rollout
 
 def trace_bytes(spec, steps):
     """The check's own per-step values on the device, with the estimate's margin of 2."""
-    return 2 * 8 * VALUES_PER_STEP * (steps + 1) if selected(spec) else 0
+    if not selected(spec):
+        return 0
+    from cells.definitions.surface_pump_v3_spec import exact_patch_picks
+
+    flag = bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ())))  # FR-59's sixth.
+    return 2 * 8 * (VALUES_PER_STEP + int(flag)) * (steps + 1)
 
 
 def event_mask(spec, times, model):
@@ -503,11 +542,31 @@ def _fold(start, values):
     return np.cumsum(np.concatenate(([start], values)))[1:]
 
 
-def check_segment(spec, record, first_step, values, events, *, rtol):
+def excess_mask(history):
+    """The steps of a segment whose recorded excess changed (FR-59's exact charged booking), from
+    its accepted states (history: a state of [row, ...] arrays, one row more than steps): where any
+    element of exact_heat_excess_pJ changed between a step's two rows. None where the state carries
+    no recorded excess, which is every world that does not pick the booking: a static switch, so
+    check_segment then runs today's arithmetic."""
+    from cells.models.surface_pump_v3 import EXACT_EXCESS
+
+    if EXACT_EXCESS not in type(history)._fields:
+        return None
+    excess = np.asarray(getattr(history, EXACT_EXCESS))
+    rows = excess.reshape(excess.shape[0], -1)
+    return np.any(rows[1:] != rows[:-1], axis=1)
+
+
+def check_segment(spec, record, first_step, values, events, *, rtol, excess=None):
     """(the record after a segment's accepted steps, their diagnostics), or NumericalError at the
-    first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step; events:
-    rule 1's event steps; first_step: the segment's first row's global step index (its start)."""
-    energy, half, flows, magnitude, halves = (np.asarray(v) for v in values)
+    first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step, and
+    where the state carries FR-59's recorded excess a sixth, whether either half changed it;
+    events: rule 1's event steps; first_step: the segment's first row's global step index (its
+    start); excess: the steps whose full step changed the recorded excess (excess_mask), or None,
+    today's. A step either marks is held as an out-of-band step and never counted."""
+    energy, half, flows, magnitude, halves, *flags = (np.asarray(v) for v in values)
+    if flags:  # FR-59: either half changed the recorded excess (HALVES_FLAG), held as the full's.
+        excess = flags[0].astype(bool) if excess is None else excess | flags[0].astype(bool)
     n = energy.size
     if n == 0:
         return record, dict.fromkeys(DIAGNOSTICS, 0.0)
@@ -521,8 +580,12 @@ def check_segment(spec, record, first_step, values, events, *, rtol):
         dh = half - previous
         held1 = ~halves.astype(bool) | events | ~np.isfinite(dh)
         counted = ~held1 & (np.abs(np.where(held1, 0.0, dh)) > COUNT_FACTOR * EPS * magnitude)
+        if excess is not None:  # FR-59: a changing recorded excess is never counted (static).
+            counted = counted & ~excess
         q = np.where(counted, d / np.where(counted, dh, 1.0), np.nan)
         out_band = counted & ~((q >= BAND[0]) & (q <= BAND[1]))
+        if excess is not None:  # Held as out of band, so it counts toward the held cap.
+            out_band = out_band | excess
         hold = held1 | out_band
         a = np.where(hold, 0.0, 4.0 / 3.0 * (d - np.where(held1, 0.0, dh)))
         sum_a = _fold(record.sum_a, a)
@@ -549,11 +612,13 @@ def check_segment(spec, record, first_step, values, events, *, rtol):
         first = [(int(np.flatnonzero(bad)[0]), reason) for reason, bad in failures if bad.any()]
         if first:
             j, reason = min(first, key=lambda item: item[0])
-            raise NumericalError(
+            head = (
                 MESSAGE + f"{reason} at accepted step {int(k[j])} "
                 f"(|C| {abs(corrected[j]):.3e} pJ, allowance {allowance[j]:.3e} pJ, "
                 f"sum |a| {sum_abs[j]:.3e} pJ, F {flows[j]:.3e} pJ)"
             )
+            clause = energy_clause(corrected[j], allowance[j])
+            raise NumericalError(stop_message(head, [clause], step=int(k[j])))
         ratio = np.where(
             allowance > 0, np.abs(corrected) / np.where(allowance > 0, allowance, 1.0),
             np.where(corrected == 0, 0.0, np.inf),
@@ -589,19 +654,48 @@ def summary(record):
     )
 
 
-def decide(record):
+def decide(record, pair=None, step=None):
     """The whole-run conditions at the run's end, as registered (amendment 2 was not adopted):
-    the summary, or NumericalError naming the condition that fails."""
+    the summary, or NumericalError naming the condition that fails. pair: a callable giving the
+    last row's (C, allowance) (end_pair), called only for a failing condition's clause; step: the
+    run's last accepted step."""
     out = summary(record)
     median = out["median_step_ratio"]
+    failed = None
     if median is not None and not BAND[0] <= median <= BAND[1]:
-        raise NumericalError(
+        failed = (
             MESSAGE + f"the order condition: the median step ratio {median:.4g} over "
             f"{out['counted_steps']} counted steps lies outside [{BAND[0]}, {BAND[1]}]"
         )
-    if out["held_out_of_band"] > out["held_cap"]:
-        raise NumericalError(
+    elif out["held_out_of_band"] > out["held_cap"]:
+        failed = (
             MESSAGE + f"{out['held_out_of_band']} out-of-band steps are held, above the cap of "
             f"{out['held_cap']} for {out['counted_steps']} counted steps"
         )
+    if failed is not None:
+        if pair is None:
+            raise NumericalError(failed)
+        raise NumericalError(stop_message(failed, [energy_clause(*pair())], step=step))
     return out
+
+
+def energy_clause(corrected, allowance):
+    """X2's clause in the M1 form (cells.execution.errors.ledger_clause): the energy ledger's |C|
+    against its allowance, in pJ, with their ratio."""
+    corrected, allowance = abs(float(corrected)), float(allowance)
+    ratio = corrected / allowance if allowance > 0 else None
+    return ledger_clause("energy", corrected, allowance, "pJ", ratio=ratio)
+
+
+def end_pair(model, spec, checkpoint):
+    """X2's pair at a checkpoint's row, (C, allowance): C = R − Σa − Σ held d from its record, as
+    check_segment forms it, and the allowance floor(k, M) + Σ|a| / 16, with M evaluated at the
+    row alone (the rollout's M to a few tenths of eps M: check_binding's note). Under X2 it stands
+    for the energy ledger's pair at a run's end (cells.execution.ledger_pairs)."""
+    record = checkpoint.energy_check
+    row_terms, _ = terms(model, spec, checkpoint.layout)
+    params = model.parameters(spec, checkpoint.layout)
+    _, _, magnitude = (float(v) for v in jax.jit(row_terms)(checkpoint.state, params))
+    corrected = record.residual - record.sum_a - record.sum_held_d
+    k = float(checkpoint.step_index)
+    return corrected, floor(k, magnitude) + KAPPA * record.sum_abs_a

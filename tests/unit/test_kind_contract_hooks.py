@@ -86,6 +86,7 @@ import pytest
 
 from cells.definitions import surface_pump_v3_spec as spec3
 from cells.definitions.specs import parse_spec
+from cells.kinds import transporter
 from cells.models import inner_laws, pump_composite_adapter, surface_pump_v3
 from cells.registry import kind_registry
 from cells.registry import laws as law_registry
@@ -180,14 +181,19 @@ def test_seam_declarations_are_checked_at_registration():
         with pytest.raises(ValueError, match=PLANTED_ID):
             kind_registry.KindRegistry().register(kind)
     # Today's built-in kinds declare none, but the transporter, which admits the trapezoid booking
-    # (K2), and register on BUILTIN as before.
+    # (K2) and declares the rotor axis's ledgers (FR-61, FR-62: none without rotors), and register
+    # on BUILTIN as before.
     bookings = {
         "cells.kind.transporter@1": ("cells.heat.trapezoid_nonnegative@1",)
     }  # K2, D234's Option 2.
     for kind in kind_registry.active().model_keys().values():
         assert kind_registry.declaration_errors(kind) == [], kind.kind_id
         assert kind.heat_bookings == bookings.get(kind.kind_id, ()), kind.kind_id
-        assert kind.energy_roles == {} and kind.ledgers is None, kind.kind_id
+        assert kind.energy_roles == {}, kind.kind_id
+        if kind.kind_id == transporter.KIND_ID:
+            assert kind.ledgers(transporter.PopulationAxis(())) == (), kind.kind_id
+        else:
+            assert kind.ledgers is None, kind.kind_id
 
 
 def test_an_undeclared_field_takes_the_suffix_rule_and_a_declaration_overrides_it():
@@ -335,6 +341,10 @@ def test_heat_bookings_default_to_none_listed_and_admit_each_class_s_own():
         "pumps",
     }
     assert inner_laws.InnerStructure(**trapezoid, heat_bookings=own).heat_bookings == own
+    # Membranes, channels and pumps also admit the exact booking (FR-59's landing 1, D430); calcium
+    # pumps do not (Q3 (a)), a plant below.
+    exact = tuple((mover, EXACT) for mover in inner_laws.EXACT_PATCH_CLASSES)
+    assert inner_laws.InnerStructure(**BASE, heat_bookings=exact).heat_bookings == exact
     registry = kind_registry.KindRegistry()
     registry.register(planted(heat_bookings=(EXACT,)))
     kinds = ((PLANTED_ID, ()),)
@@ -348,9 +358,6 @@ def test_heat_bookings_default_to_none_listed_and_admit_each_class_s_own():
                 (inner_laws.CHANNELS, TRAPEZOID),
             ),
             "never listed": ((inner_laws.CHANNELS, spec3.DEFAULT_JUNCTION_HEAT),),
-            "channels admit": ((inner_laws.CHANNELS, EXACT),),
-            "membranes admit": ((inner_laws.MEMBRANES, EXACT),),
-            "pumps admit": ((inner_laws.PUMPS, EXACT),),
             "calcium_pumps admit": ((inner_laws.CALCIUM_PUMPS, EXACT),),
             "faces admit": ((inner_laws.FACES, TRAPEZOID),),
             "junctions book": ((inner_laws.JUNCTIONS, TRAPEZOID),),

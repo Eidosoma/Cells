@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-29 UTC.
+Last updated: 2026-11-30 UTC.
 
 This is the source of current implementation status. Milestone definitions live
 in [Roadmap](docs/ROADMAP.md), scientific updates in
@@ -8,6 +8,25 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 [Decisions](docs/DECISIONS.md). The complete status history up to 8 November
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
+
+## 30 November 2026 (early)
+
+- **FR-59's landing 1 is landed** at d299b46f (tag `fr59-landing-1-2026-11-30`): the exact charged heat booking, with its
+  recorded excess and a run-time identity check.
+  - An independent reviewer accepted it; its four qualifications were built and re-checked (D436, D443).
+  - Stack gate `/mnt/workspaces/Cells/stack-fr59-l1-20261130/out-2`: tiers 1+2 517 files, 0 changed; crossrev 11 of 11
+    identical; G1 113 of 113 identical. Its first gate refused at A7's entity-sum guard, fixed by three reviewed rows.
+- **FR-38 v3:**
+  - the judge is tagged (`fr38-v3-judge-2026-11-30`, d55d0dc8);
+  - κ_L is re-filed at 6 on the non-builder review (`ENGINE-CONSTANTS-2026-11-30`);
+  - the review is finished, with no blocker;
+  - readings 5 to 8 are filed;
+  - the rehearsal is running (D443).
+- **FR-58's L1** passes its D148 round. Its gate head is 881cdc2c, its independent acceptance is running, and it is gated
+  after the nightly (D443).
+- **FR-61 and FR-62 fail** `rotary-load-v1` on arm 3's line (D439, D441). Diagnosed post-verdict as a defect of the
+  registered rounding bound (D442). A version 2 and the engine fix are the user's decision.
+- **FR-39's A2 is running.** XC1 has no failable test on permitted public data (D440); its options are with the user.
 
 ## 29 November 2026 (night)
 
@@ -19,7 +38,7 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 - **Landed:** FR-56 and FR-60 (5797c801), the X2 cache-key fix (c35d708a), FR-66 (e7252d96), a tier-3 readers fix
   (8a7ccb82). FR-61/62's protocol in its fourth dated round (D434).
 
-## Open FR and core work (25 November 2026, morning)
+## Open FR and core work (written 25 November 2026; see the 29 November block above for today's state)
 
 Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/FEATURE_REQUESTS.md) and the tags of 22 to
 25 November.
@@ -61,7 +80,7 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
       judge's agent was stopped by a safeguard, and how to continue it is with the user.
     - **FR-49's C4 passes and is landed** (D431, 03f217e2): every criterion passes and every plant is caught. The
       four-way form is admitted.
-  - FR-45 next: a fresh review of the engine-table contract and the lead's remaining rulings, then the binding tag and the build.
+  - FR-45 v1 passed its judged run (D416); nothing of FR-45 is open.
 - **26 November, evening: four landings.**
   - FR-43 part 3's co-writers engine build (D395, 4be34f74).
   - The test slimming, with tier 3 now weekly (D396, 033bde25).
@@ -105,7 +124,7 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
     rename. The protocol and spec are tagged (`liquid-routing-criteria-2026-11-25`), and amendment 5
     (with amendment 6, dd21509b) settles an independent audit's findings (D383). The references are tagged
     (`liquid-routing-references-2026-11-25`, D384), and the line holds. FR-45's W2 and W7 (D416) and FR-49's World B and C1
-    (D426) have run, so the wash's retirement waits only on liquid routing's takeover.
+    (D426) have run, and liquid routing's takeover (arm 7) passed (D435), so the wash's retirement landing is unblocked.
     **X2 (D412, D417, D424):** arms 1 to 6 judge heats on ARS(2,2,2), and the tagged spec selects no X2 (D412's listing
     missed it).
     - The plan recommends a reasoned waiver, since T4 already bounds the default heat's step error.
@@ -142,8 +161,8 @@ Sources: [Decisions](docs/DECISIONS.md) D318 to D386, the [feature index](docs/F
   - **FR-45** (D327, D377, D394, D416): **its judged run passes,** run from 3e4635cb.
     - All 15 criteria pass on 904 entries, and the 120 baseline entries pass too.
     - All nine plants are caught.
-  - **FR-49's World B and combination checks C1 and C2 pass** (D426, f2cca425). C4's four-way form comes next, by amendment,
-    written against the wash (D424).
+  - **FR-49's World B and combination checks C1 and C2 pass** (D426, f2cca425), and C4's four-way form passed and landed
+    (D431, 03f217e2).
   - **GJ-N1** (D330, D337, D338, D388): judged on 25 November 2026, passed on the line and on the 2D field. The references land with the next landing; the 3D field is not run.
   - **FR-30** (D343, D344, D350, D366): parked as development-only, narrowly reopened for two phases at a declared
     voltage. Ek-Vitorín 2016 is undetermined by structure (D341, D342), so nothing is fitted (D379); D366's
@@ -249,7 +268,21 @@ Passes are as recorded; the failures stay on record beside any later pass.
     [verdict](/mnt/workspaces/Cells/ol6-protocol-d-v2-checker-20261124/verdict/verdict.json)).
   - FR-47: the frozen scorer and, separately, the schedule supplement (D373,
     [verdict](/mnt/workspaces/Cells/fr47-checker-20261124/judgement/verdict.json)).
+  - FR-43 part 3's co-writers (D403, [records](/mnt/workspaces/Cells/fr43-part3-cowriters-20261125/)), FR-50 phase 2
+    (D405), FR-45 v1 (D416), FR-49's World B, C1 and C2 (D426) and C4 (D431): each passes every criterion with
+    every plant caught.
+  - **Liquid routing, `liquid-routing-v1`: FR-54 and FR-57 both pass** (D435), every plant caught, the independent
+    checker confirming ([phase 1](/mnt/workspaces/Cells/liquid-routing-judge-20261128/phase1-20261129/record/),
+    [phase 2](/mnt/workspaces/Cells/liquid-routing-judge-20261128/phase2-20261129/record/),
+    [checker](/mnt/workspaces/Cells/lr-checker-20261129/)).
+  - **FR-39 Phase B, A1** (D434): landing 1's opening statistics on 1,536 vesicles, every count in its band and every
+    plant caught ([record](/mnt/workspaces/Cells/fr39-acceptance-a1-20261129/)); an independent acceptance, not a
+    registered comparison.
 - **Failed or inconclusive, kept on record:**
+  - **`rotary-load-v1`, FR-61 and FR-62** (D439, D441): arm 3 fails on 13 C3.1 entries of the `reverse` series at
+    h = 1/256. Arms 4, 5 and 6 pass, and all 21 plants are caught, with the independent checker confirming
+    ([judge](/mnt/workspaces/Cells/rotary-load-registered-runs-20261129/judge/),
+    [checker](/mnt/workspaces/Cells/rotary-load-checker-20261129/)). A diagnosis follows; the fail stands.
   - FR-38's first comparison (D313): R1 failed, R2 inconclusive. The failures are definitional, with no engine or
     reference defect found (D316). A later pass would sit beside it, never in place of it.
   - OL6 Protocol D's first registration (D318): failed on D6's criterion M alone (10.47 against 6), an arithmetic

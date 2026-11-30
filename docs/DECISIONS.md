@@ -15044,3 +15044,353 @@ adviser's.
   `/mnt/workspaces/Cells/lr-checker-20261129/`.
 - **Next:** the wash's retirement landing (protocol §3.3), once FR-49's B and C1 have run; and the collector's opening as
   a node, later.
+
+## D436: the afternoon's rulings of 29 November: A2's go, FR-59's plan, FR-38 v3's second audit round, and the rotor's format sample
+
+2026-11-29, written at 15:05 UTC. The lead's rulings under D430's delegation. The adviser timed out, so each was made
+on the stricter reading.
+
+- **FR-39 landing 2's acceptance A2 is running** (route (a), D433), from 14:49:47 UTC, as seven units in cells.slice.
+  - **Bound before any registered run:** `spec/a2-seeds.json` (6237a7a2…), `spec/a2-spec.json` (4918b2cb…) and
+    `registered/manifest.json` (792da519…). They bind the sheet's amendment 5 tag (30a057a8), the build 6f7e3ccb and
+    `conditioned_am7.py` in its default form.
+  - **The seed check departs from A1's method, accepted.** No integer literal lies inside the seed block, which was
+    chosen before the new reference outputs existed. A1's 10⁷ margin below the block can no longer be met: the new
+    float-heavy outputs leave no gap that wide anywhere in [10⁹, 2³²), the largest being 7.4 × 10⁶. The margin's 16
+    hits are each classified, per file, as a float fragment, none seed-like. Both scans are bound in the seeds file.
+  - The lanes are CPUs 12, 13, 22, 28, 29 and 31, with 28 in place of the planned 30.
+- **FR-59: the plan step's rulings,** for landing 1 (`/mnt/workspaces/Cells/fr59-build-20261129/PLAN.md`).
+  - **L1 (c):** the trapezoid below the floor, with the excess recorded. **L3:** no composite operator beside the
+    booking. **The calcium pumps:** under Q3 (a), the exact pick is refused by name; admitting it later takes its own
+    D327 check.
+  - **The order is the note's:** landing 1 first, then the protocol, tagged after Q2, with no registered world stepped
+    before its tag. The independent acceptance of landing 1's identity claims comes before landing 1 lands.
+  - **The held bath:** the note's §5.2 adds zFφ_b to a voltage that already holds it. The general form is adopted: each
+    end's divided potential (RT ln c_b at a held node) and the patch's mean voltage. On the engine's own rows the general
+    form closes @3's ledger within 2.4 ε of the flows, and the doubled form misses by about 9.5 %, which gives the
+    acceptance a sized plant. The booking makes the ledger an identity, so the closure is consistency, not evidence.
+    Arm 3, a held bath at +20 mV, joins the registered comparison as its outside reference (D430's rule).
+  - **The price, accepted:** landing 1 at 2.55 to 3.6 agent-days and about 3 to 4 CPU-hours, against the note's 2.15 to
+    2.65. The excess is D148's round, D327's probe and X2's development run, which the note did not price. FR-59 in all
+    is 6.45 to 9.2 agent-days with Q2 (a), against the note's 4.8 to 6.1, or 4.4 to 6.3 with Q2 (b). Q2 is decided after
+    landing 1.
+- **FR-38 v3: the spec audit's second round** (`/mnt/workspaces/Cells/fr38-v3-protocol-20261129/AUDITOR-ROUND2-RELAY.md`).
+  - **κ_M is 128**, the engine's declared share domain (`SHARE_ULPS`), replacing N_ℓ/2. On synthetic share states the
+    auditor showed that the filed bound fails states the engine's own check accepts. A bound below the engine's domain
+    can fail an honest engine. N_ℓ/2 stays in the constants note as the expected value, with residuals reported
+    against it beside the verdict.
+  - **F13 is narrowed:** E, F, `int_S` and `int_J_I` keep their C2 judged, and only their order (C3) is reported. The
+    auditor's engine-like stand-in found no resolved order outside [2.5, 3.5], so dropping C2 was not supported.
+  - **The residuals R01 to R10 are ruled:**
+    - a plant is caught only where the honest entry at h passes;
+    - a table refused for its `SHA256SUMS` still has its entries judged, and the refusal caps the verdict;
+    - the judge forms the export's net itself;
+    - C0's label series are required at cells and finite nodes only.
+    Four of them wait on engine facts from the builder (R02, R03, R05, R06). Seven sub-rules gain owed self-tests.
+- **The rotor's format sample** (TABLE.md §7): the judge's structure-only parse of the sample at 983f16bf found one
+  departure, and it is the sample's.
+  - **The departure:** a parse-refused run echoes the raw definition's `"rpm"`, where TABLE §4 wants the registered
+    block's `"rad_per_s"`. §7's "must find no fault" is read strictly: the builder fixes the exporter, the sample is
+    regenerated with a second dated note of its sha256s, and the judge's tag follows a clean parse.
+  - Arm 6's empty `checks`, with each lane's closure under the record's `extra`, is accepted.
+  - The judge's reader refuses to judge when any note line is malformed, so that no malformed line can drop a sample's
+    refusal.
+- **The lead's privacy scan** (outside the checkout) compared main with main when run as `main HEAD` from a worktree. It
+  now defaults to the worktree it runs in and refuses a range that adds no commit. Every scan quoted today was rerun or
+  named its branch.
+- **Two test splits and their quiet measure.** The splits are FR-39 landing 1's permeating-lumen file and the rotor's
+  runs file. They are gated as stack 12 on main b96cab59, with the rotor's tooling, on lane A's CPUs 0, 2, 16 and 18.
+  - **The measure:** cold, at cap 90 s, on the trial tree. The new worlds file measured 89.46 s, under the cap but
+    without margin at the day's load, and is to be re-measured on a quiet machine.
+  - **The timed block's figures:** from about 14:04 UTC jobs outside Cells were pinned to the timed cores' siblings, so
+    the block's figures from then on are void under its own rule.
+
+## D437: FR-58's plan step: its fresh price and the lead's rulings, and the wash's retirement begins
+
+2026-11-29, written at 15:35 UTC. These are the lead's rulings under D430's delegation, on the plan
+`/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md`. The design note of record landed at 2a06bac5 (tag
+`fr58-note-landed-2026-11-29`, docs only).
+
+- **The landings:**
+  - **L1:** groups carried through the reactions by K1.
+  - **L2a:** an addendum to the note, docs and a probe, giving (b)'s frozen values, its plants and its kernel. It comes
+    before any (b) code.
+  - **L2:** option (b) on the cycle kind.
+  - Each landing has an independent acceptance before it lands.
+- **L2 is built, not held for row fuel.** D385 ruled (b), and D430 approved its limited claim with no row fuel now.
+  - Without row fuel, (b) reaches no phosphoryl carrier in any world in the checkout. It does reach the unheld redox
+    rows (NADH and NAD, Q and QH2, cytochrome c), O2 and AMP of the one world that declares the one-end cycle laws.
+  - Until L2 lands, a carrier that a cycle mode changes at one end is refused by name.
+  - Holding L2 would save 2.5 to 3.5 agent-days now. That is the user's to choose.
+- **The rulings on the plan's ten questions (§8):**
+  1. The names are as proposed.
+  2. L1 and L2 are built in turn, and L2a whenever an agent is free.
+  3. L2's kernel is K4, the step's departures solved at their exact fixed point, if L2a's probe confirms that it keeps
+     totals exact, stays non-negative and is second order. K2 drifts label totals between unequal pools. Conserved
+     accounting decides between them, and K2's lower cost does not.
+  4. A group row's ID is `<group>/<carrier id>`, which can never be a species ID.
+  5. The compiled rows go in the existing neutral-arrival world. They move out only if a quiet re-measure passes 80 s.
+  6. The allow-list is as listed: nine partners are admitted, each with its check, and the rest are refused by name,
+     each a priced door.
+  7. X2 and the projective mode beside groups are refused by name in version 1.
+  8. There is one independent acceptance per landing, each before its landing.
+  9. **The order:** L1 after the wash's retirement lands. L2 after FR-59's landing 1, since both edit
+     `surface_pump_v3.py`.
+  10. **The two domain claims under D430's rule:** each is an inequality with a proof, so each is treated as a proved
+      bound. The acceptance checks the proof and runs the row, and a plant shows that the check can fail.
+- **The fresh price, accepted:**
+  - L1: 4.9 to 6.05 agent-days, against the note's 4 to 4.75. L2: 3.35 to 4.7, against 1.5 to 2.
+  - FR-58 in all: 8.25 to 10.75 agent-days and about 18.5 to 28.5 CPU-hours, against the note's 5.5 to 6.75 and no
+    CPU figure.
+  - **L1's gap:** an allow-list with a check per partner, the D327 probe, the partners added since the note's revision,
+    and the plants.
+  - **L2's gap:** the kinds' hook reports only a row crossing between nodes, so a carry from row to row needs its own
+    report. K1 does not apply inside the IMEX step, and (b) had no frozen values or plants.
+  - The price is reported to the user.
+- **The wash's retirement begins** (`docs/LIQUID_ROUTING_DESIGN.md` §3.1; protocol §3.3). Its three conditions are met:
+  arm 7's bitwise check passed (D435), FR-49's B and C1 runs have finished (D426), and FR-45's W2 and W7 have finished
+  (D416).
+  - `scheduled_compartment_wash@1` becomes a refusal at parse that names the router.
+  - Its tests are renamed with the operator, and the frozen checkpoints of washed worlds are renewed (D350).
+  - Tagged registrations and old tags keep their names.
+
+## D438: the Xenopus bioelectric cancer lane restarts at XC1 as the highest priority, with the user's decision on its options
+
+2026-11-29, written at about 18:10 UTC. The user, on the lane idle since XC0's pass (D359): "lets get it back with highest
+priority", and "get adviser also in on the restart of XC". On the plan step's report: "Lets go as you see fit and I accept
+the options you and adviser agree on".
+- **The plan step** (`/mnt/workspaces/Cells/xenopus-xc1-plan-20261129/`; D226's order: the evidence ledger, then a
+  parse-only probe of the carrier) found, for Chernet and Levin 2013's matched three KRAS arms:
+  - fold changes in incidence, Table 2's 1.32 (P = 0.01) for Kir4.1 and 1.02 (P = 0.4) with the SLC5A8 block, the
+    1.3-fold figure confirmed;
+  - no sample sizes, intervals or voltages for those arms. KRAS's depolarisation is "data not shown".
+  - Counting each published number's role, the free parameters (at least 6) exceed the scored numbers that bear on
+    transport (2) in every counting. **So on the KRAS arms XC1 cannot fail as a replication.** Its result there is worded
+    "tested physics plus conditional projections" (D226), and the user accepts that wording.
+- **The scored part is the paper's Xrel3 and GlyR family:** five membrane voltages (n = 5 each), kept separate from the
+  KRAS arms, as the lane's review requires. The plan's engine probe covered the carrier and the inward rectifier, not
+  that family's chloride side, so a parse-only probe of the chloride side comes next.
+- **The options, as the lead and the adviser agree them:**
+  - **now:** option 0, the repair of XC0's builder, whose IDs predate the rename of 25 November (validation only);
+  - **then** the chloride-side probe;
+  - **then** option B: the carrier's and the inward rectifier's physics, qualified against independent oocyte
+    electrophysiology by a code-blind references agent, in one-cell, two-cell and mosaic worlds, with a fitted response
+    layer on the validation side whose KRAS incidences are projections only. It stops at D226's decision point.
+  - Option C, HDAC and incidence inside the engine, waits for the data question. Writing to the 2013 authors for the
+    supplement's table, the raw counts and any KRAS voltages is the user's own choice.
+- **Butyrate inside the cell** starts at a small non-zero value, as XC0 did, which keeps FR-59's empty-pool work off the
+  path.
+- **The carrier's stoichiometry** has no butyrate-specific source. Lactate's 2:1 comes from two laboratories' abstracts, an
+  indication only, so the sodium count stays a declared parameter, shown at 2, 3 and 4 (the single-study rule).
+- **The engine gaps found are general features, each its own landing with its acceptance:**
+  - a material term for the charged trace rows a carrier moves;
+  - the parameter on every edge of the diagram form (the gap queued at D310 and D329);
+  - the carrier's anion leak;
+  - sourced kinetics.
+  HDAC binding with charged ligands, and any incidence model, are new engine work for option C.
+- **The roles:** the plan agent read both the scored numbers and the engine, so it is neither XC1's builder nor its
+  references agent. A fresh references agent works from the physics alone (D226), and the builder never receives the
+  withheld numbers. The lane's agents run on Sonnet (D226).
+- **Capacity:** XC1 takes the next free agent slot and gate lane. FR-38 v3's work yields first.
+
+## D439: rotary-load-v1's registered judgement: FR-61 and FR-62 fail on arm 3's line; arms 4, 5 and 6 pass
+
+2026-11-29, written at about 22:30 UTC. The judge's first pass on the registered tables. It owes no retry, so it is the
+whole judgement. The independent checker confirms it next.
+- **The registration:** `rotary-load-registered-2026-11-29` (3aae7f44), with the strings note `rotary-load-strings-2026-11-29`
+  (a141b6ed).
+- **The runs:** all 55, from the tag's clean frozen snapshot. The lead recorded the four tables' sha256 values before any
+  judge read them. The judge ran from a clean extraction of its tag (009c3b9c), and C0 passed on every reference file.
+- **Arm 3 fails.** 13 C3.1 entries of the `reverse` series (the population's reverse one-way record) exceed their tolerance,
+  by 1.13 to 1.82 times, all at the finest step h = 1/256, in worlds L1-0 and L1-1.
+  - The same worlds pass at h = 1/16, L1-h passes at both steps, and every other series passes.
+  - The judge's separate recomputation of those 13 tolerances, from CRITERIA §1 and LAWS §9 without its own code, agrees
+    to six printed digits.
+- **Arms 4, 5 and 6 pass, and all 21 plants are caught** by their named paths.
+- **The verdicts:** FR-61 and FR-62 each fail on line 3, the loop with a chemical source at a held drive (protocol §6).
+  - **The fail is final** for this registration, and the fail stands on record beside any later pass.
+  - **No bound is corrected after a registered run** (CRITERIA §10). The rehearsal met this bound, with `reverse` at
+    0.50 of it, so CRITERIA §10's rule that no final fail rests on an unmet rounding bound does not apply.
+- **Next:**
+  - the independent checker (protocol §5 step 13);
+  - a diagnosis, non-blind and labelled post-verdict, by an agent who is not the author, the judge or the checker:
+    whether the cause is the engine's arithmetic for the reverse record, the bound's rounding count, the reference or the
+    scale. It changes no verdict.
+  - Any new run is a new registration, the user's decision.
+
+## D440: no request to any paper's authors; XC1 works around the missing data from published and independent sources
+
+2026-11-29, written at about 22:45 UTC. The user: "So we're not sending anything to authors in this resarch we must work
+around it get adviser in on it".
+- **No request to any paper's authors,** for raw counts, supplements, constructs or unpublished values. This replaces
+  D438's "writing to the 2013 authors … is the user's own choice". The plan's option 0 and the XC2 ranking proposed such
+  requests; both are superseded. The letter drafted in the lane folder is kept for the record, marked never to be sent.
+- **The adviser's constraint:** a test counts only if its scored numbers exceed its free parameters and its outcome is not
+  already known. The lane's agents have now seen every 2013 voltage and the closed-form results, so anything re-run on those
+  voltages is labelled analysis, not a registered test.
+- **The workaround, in order:**
+  1. **The one author-free comparison that can fail:** option B's qualification of the carrier and the inward rectifier
+     against independent oocyte electrophysiology.
+     - Each source's availability and licence is checked through Europe PMC's metadata, not inferred from a blocked fetch.
+     - The full texts pass D421's countability gate (fit form, error type, n). With lactate's 2:1 from two laboratories,
+       the two-studies rule then applies.
+     - What an oocyte current–voltage world needs (the charged-row material term, the parameter on every diagram edge, a
+       clamp or held-drive form) is probed by parse, and only those engine gaps are unheld.
+  2. **The 2014 counts as a held-out test.** They carry n, so intervals exist. The question is whether a model calibrated on
+     2013 predicts a 2014 arm blind: the same oncogene, readout and stage, and an arm that does not rest on the
+     unmeasured chloride. If the response observer's free parameters are at least the scored arms, these are projections
+     again.
+  3. **The 2013 voltages as projections over declared alternatives:** the recording bath, the balancing cation, and steady
+     state against transient. Only statements that hold in all of them are drawn.
+  4. **"No n" is verified** against the public record, Table 2's footnotes and the supplement's availability, before
+     anything rests on it.
+- **The note on main is corrected** (ac349e00). The published GlyR hyperpolarisation needs either a transporter at steady
+  state or an impalement within minutes of the bath change, since a passive cell shows a transient of about 12 to 16 mV.
+  The published data cannot choose between them.
+
+## D441: rotary-load-v1's independent checker confirms the registered fail
+
+2026-11-29, written at about 22:55 UTC. The checker wrote its own code from CRITERIA, LAWS and READOUTS. It hashed its
+results before it opened the judge's record (`/mnt/workspaces/Cells/rotary-load-checker-20261129/`, `checker_record.json`).
+- **All seven duties are confirmed:**
+  1. **Provenance:** the snapshot equals the tag's tree, the tables equal the lead's hashes, and all 55 records are bound.
+  2. **Every run's `definition` agrees with its `inputs`.**
+  3. **The strings note** holds against every run's IDs.
+  4. **The engine constants** are found in the snapshot's source where the derivation says.
+  5. **Every `host_patch`** matches its patch file.
+  6. **The checker's own recomputation of every entry, plant and verdict** agrees with the judge throughout. The 13 failing `reverse` entries agree to the judge's six printed digits, each formed three ways.
+  7. **The first-run rule** held.
+- **The verdicts stand (D439).** Arm 3 fails, and arms 4, 5 and 6 pass. All 21 plants are caught, and FR-61 and FR-62 each fail
+  on line 3. The fail stays on record beside any later pass.
+- **The failing entries' size:** errors of about 4 × 10⁻²² to 4 × 10⁻²¹ fmol against tolerances about 1.1 to 1.8 times
+  smaller, at the finest step only. The other 51 `reverse` entries of the two worlds pass, the largest at 0.95 of its
+  tolerance. A post-verdict diagnosis, labelled and non-blind, is running.
+- **Three departures of letter, none touching a verdict:**
+  - The constants note's derivation names `src/cells/laws/forms.py` where it means `src/cells/laws/cycles/forms.py`. The file
+    is equal at both revisions, and the constants are where the derivation says.
+  - Plants P5 and P9 differ from the reviewed head (6998240e) in docstring lines only, which reading 6 asked for. Their code
+    is equal by syntax tree.
+  - The lead filed no separate record of the patches' sha256s (protocol §5 step 6). Each run's `host_patch` sha256 equals the
+    snapshot's patch file, which binds the same thing.
+
+## D442: rotary-load-v1's fail is diagnosed: a defect of the registered rounding bound, not of the engine's physics
+
+2026-11-29, written at about 23:05 UTC. The diagnosis is non-blind and labelled post-verdict, by an agent who is not the
+comparison's author, judge or checker. It changes no verdict: the fail of D439 and D441 stands
+(`/mnt/workspaces/Cells/rotary-load-diagnosis-20261129/DIAGNOSIS-POST-VERDICT.md`).
+- **The cause:** LAWS.md §9.3's rounding count leaves out a path the engine's `reverse` record takes.
+  - FR-50's one-way closure (`one_way_split.close_one_way`) adds to `reverse`, each step, its own trapezoid and the closure
+    gap's negative part. The gap carries the rounding of the net count's two adds per step, so it is rounded at the net
+    count's size, here about 200 times the record's own.
+  - §9.3's premise, that every rounding is relative to at most the record's own scale, fails for the roundings the
+    closure imports. At a held drive the gap keeps its sign within a binade of the count, so the excess accumulates.
+  - It grows linearly with the step count S, at a slope up to about 400 units of the record's scale per step against the
+    count's 32. So the coarse step passes, and only the finest fails.
+- **The evidence:**
+  - A pure-Python replay of the engine's arithmetic matches it bit for bit at every step of nine runs.
+  - On a 48-world scan of the same shape, 23 fail at h = 1/256 and none at h = 1/16, so L1-0 and L1-1 are typical, not
+    outliers.
+  - An exact decomposition shows the net count's rounding as the term that grows.
+  - The reference meets its 40-digit requirement, and the record's own scale is right for its own roundings.
+- **A corrected count, for a later registration only** (CRITERIA §10 allows none for this one). The bound adds 2(S + 1) u times
+  the net count's total variation, and a term per unit time for the gap's other parts. It is derived, not fitted. Under it,
+  every registered arm 3 `reverse` entry lies at most at 0.03 of its tolerance.
+- **Why the rehearsal passed:** its one strong-drive world spent its steps in binades where the count's two adds nearly
+  cancelled, peaking at 0.50 of the bound. CRITERIA §10's condition was met, so the fail stands.
+- **A separate engine finding:** the one-sided closure makes the smaller one-way record inherit the net count's rounding. Its
+  relative error grows as about S u (J/J⁻), reaching 1.4 × 10⁻⁷ in an invented world at a concentration ratio of 10⁶.
+  - **A candidate fix,** tested only in the replay: put the gap, of either sign, on the larger record.
+  - It changes FR-50's closure, the rule FR-42 shares, so it is an engine change with its own D148 round and qualification.
+- **What follows is the user's decision:** whether there is a version 2 of the comparison, with the corrected count and new
+  runs as a new registration, and whether the engine fix comes first.
+
+## D443: the night of 29 to 30 November: FR-59's landing 1 passes its independent acceptance, FR-38 v3's judge is tagged and its label constant re-filed, and FR-58's L1 passes its D148 round
+
+2026-11-30, written at about 00:35 UTC (committed 00:39).
+- **FR-59's landing 1: the independent acceptance.** D436's order puts the acceptance of landing 1's identity claims
+  before it lands. A fresh reviewer, with its own worlds, harness and 50-digit yardstick, read the code at 66ced021
+  (`/mnt/workspaces/Cells/fr59-acceptance-20261129/out/results_index.json`).
+  - **The five claims hold:**
+    1. the raw sum closes on every step (13 honest runs, at most 0.0102 of its bound);
+    2. the energy ledger less the recorded excess closes to rounding (at most 0.108 B_K, where the default booking on the
+       same worlds is at 2.7 × 10⁴ to 2.7 × 10¹⁴ B_K);
+    3. the state is bit for bit the default's outside the picked heat fields and the excess, on the host, jitted and
+       compiled paths;
+    4. a restart is bit for bit, in the same process and in a fresh one;
+    5. X2 holds an exact step whose excess changes, out of band and counted toward the cap.
+  - **Four qualifications, ruled by the lead as fixes before landing:**
+    1. **The bound:** B_K = 2.5 ε (K·M_K + S_K), from X2's M and the shares' floor terms, not from the flows. S_K is
+       carried in `exact_heat_terms_pJ`.
+    2. **X2's mirror case,** where either half's excess changes while the full step's does not. The doubled step returns a
+       sixth flag only where the state carries the excess, and the step is held out of band and counted toward the cap.
+    3. **A run-time identity check.** `validate_checkpoint` had accepted a checkpoint with the excess dropped, since the
+       ledger did not read it.
+       - A new ledger, `exact_energy`, is the energy ledger less the excess.
+       - Exact-alone worlds are held to B_K. Mixed worlds are held to today's energy bound (ruling (iii); (i) was the
+         fallback, had an honest mixed world failed).
+       - X2's residual stays the raw ledger (ruling (a)).
+    4. **The note:**
+       - the patch-wide swap is accepted as L1 (c);
+       - "grows" becomes "changes";
+       - the flows-relative figures are marked world-dependent;
+       - the trapezoid plant is named as the exemption's removal;
+       - a compiled default-against-exact row goes in tier 3.
+  - **Built and re-checked.** The builder's one `src/` commit is 4f4c1947, at head 7fa7400e. The same reviewer re-checked
+    it on its own worlds (`out7/results_index_7fa7400e.json`).
+    - **Items 1 to 3 are confirmed:** each plant is refused at its row, and every honest and mixed world passes, so
+      (iii)'s condition held.
+    - **Item 4 is confirmed but for one sentence.** Removing the swap alone is caught by the dissipation check where an
+      element's heat would fall by more than its 10⁻¹² pJ resolution, and by no check below it, not "only by the
+      registered comparison's heat".
+    - That sentence and four docstrings were corrected at 121d4282, docs and tests only.
+  - **Disclosed:** in a mixed world a dropped level is caught only when it is large against today's bound: 10× is
+    caught and 0.1× is admitted.
+  - **D148's round,** at cc9fe22f against main 1ea8ab80: 16 of 16 worlds are identical, and X2's three worlds' doubled-step
+    programs are byte-equal. The D327 probe is unchanged.
+  - **Tests (D224):**
+    - `test_exact_charged_heat_runs.py`, tier 2: the claims' honest worlds and plants at run time. It took 33.95 s cold,
+      on two CPUs at a load of about 21.
+    - `test_exact_charged_heat_x2.py`, tier 3, at the 90 s cap: the mirror flag and the compiled default-against-exact
+      row.
+    - A quiet re-measure is owed.
+  - **What remains:** the stack gate with FR-58's L1 after the nightly, then the landing.
+- **FR-38 v3: the judge is tagged.**
+  - **The format sample** was assembled from `fr38-v3-build` at 236e6c7c, against the spec at 23bf48ee. It holds 36
+    records, run at 8ec89c02 from a clean worktree, in nine files, with one refused entry of each kind. The lead's note
+    of its sha256s (9152d441) was recomputed independently.
+  - **Reading 5** (cfd35c1f) answers the judge's parse:
+    - an entry refused at parse is one of refusal kind `definition`;
+    - `checks` is null at a refused entry.
+
+    Under it the sample conforms with no regeneration. The judge also gained a check that `checks` is an object at a
+    completed entry.
+  - **The tag,** `fr38-v3-judge-2026-11-30` at d55d0dc8:
+    - C0 passes the six reference files with 0 faults;
+    - the EXECUTION-KEYS note passes;
+    - the self-tests give 266 of 266.
+  - **An order departure, the lead's.** Protocol §6 item 8 puts the non-builder reviewer's confirmation of the engine
+    constants before the judge's tag, and the judge was tagged first. The judge reads the latest constants note at
+    judgement, so its code does not depend on the values.
+  - **The constants review** (`/mnt/workspaces/Cells/fr38-v3-review-20261130/REVIEW.md` §1). The reviewer derived each
+    constant from `src/` at 3cb45223 before reading the builder's draft. All seven values agree with the code.
+    - κ_A's derivation left out the export's backward part, whose relative error reaches 2¹³ u in A and 2¹⁴ u in C.
+      κ_A stays 4.
+    - With that term, the filed count for κ_L gives 5.2 per step at C's `space_0` labels, above the filed 5.
+  - **The lead's ruling: κ_L = 6,** the corrected count's value.
+    - **Why:** CRITERIA §7 allows no filed value an honest run can exceed, and the rotor's bound failed an honest engine
+      on an omitted path (D442).
+    - The reviewer's projection count, about 3.5 there, is recorded as tighter, and nothing relies on it.
+    - Every plant margin is formed at the ceilings, so no plant changes. The change is looser by one unit at labels.
+    - The author files `ENGINE-CONSTANTS-2026-11-30`, and the judge's tag stands.
+  - **Disclosed by the judge:** reading 5 makes a domain refusal a run-time kind, while TABLE's line on a domain refusal at
+    parse remains. Such an entry would be refused under C0, the same outcome, and no registered run can reach one.
+- **FR-58's L1 passes its D148 round:** head 08b6c3bc against main 55cc9d76, with no `src/` change on main since.
+  - The label compare passes per world, 17 of 17, with only the six zero-size layout leaves new.
+  - 261 derivative programs are identical.
+  - The tier-3 readers are 6 of 6 unchanged.
+  - The D327 probe is as listed.
+  - FR's bitwise landing set passed.
+  - Disclosed: the round script's compare call passed the wrong folders, and the compare was redone per world from the same
+    traces.
+  - **Test cost:** tier 2 would rise about 95 s against the plan's 20 to 31 s. The lead asked for at most about 45 s, or
+    each row's seconds and reason.

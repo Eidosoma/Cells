@@ -47,6 +47,14 @@ Usage (from a snapshot's root, PYTHONPATH=src, JAX_ENABLE_X64=1, JAX_PLATFORMS=c
   python -B -m validation.fr49.driver_c4 jobs OUT_DIR
   python -B -m validation.fr49.driver_c4 run JOB_JSON RECORD_DIR [--judged]
 (`run-here` is the fresh process that `run` starts; called directly, it refuses.)
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): its
+builder (worlds_c4) emits the wash's block for C4 as registered (fr49-compartment-compositions-v1,
+amendment 2). Main refuses the wash at parse since the retirement, so run this module from a
+snapshot of main at 96e9e318, the retirement's parent revision, which holds the wash
+(scripts/gates/freeze_snapshot.py). Its tests on main re-declare its worlds on
+cells.operator.liquid_routing@1 through the takeover (validation/liquid_routing/takeover.py,
+router_side), or were removed with a reason (the retirement's README).
 """
 
 import argparse

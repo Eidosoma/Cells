@@ -258,6 +258,47 @@ def one_way_record_errors(pairs, spec):
     ]
 
 
+# FR-61 and FR-62 beside the composite's operators (D327; the lead's ruling of 29 November 2026,
+# docs/ROTARY_LOAD_DESIGN.md §14.3): an allow-list. cells.operator.cell_owned_compartments@1 is
+# admitted beside a rotor, with tests/unit/test_rotary_load_runs.py's world B as its check; every
+# other operator is refused by name beside one until a world qualifies the pair.
+ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
+
+
+def rotor_errors(pairs, spec):
+    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
+    (the transporter kind's rotor axis); [] without rotors."""
+    rotors = [
+        r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
+    ]  # fmt: skip
+    if not rotors:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        for op, _ in pairs
+        if op.LAW_ID not in ROTOR_ADMITTED
+    ]
+
+
+def exact_patch_errors(pairs, spec):
+    """FR-59's landing 1, the composite's admission (version 1; the lead's ruling L3, D430): one
+    message per operator where the definition picks cells.heat.exact_free_energy_heat@1 for @3's
+    membranes, channels or pumps (surface_pump_v3.exact_patch_picks). No operator runs beside the
+    exact charged booking until a world qualifies the pair: an in-step writer would move rows whose
+    exact shares split only the inner movers' changes, and a volume or slot changer would move what
+    the divided potentials read. The composite with no operator is admitted; [] without the pick."""
+    picks = pump3.ionic.exact_patch_picks(getattr(spec.model, "heat_bookings", ()))
+    if not picks:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+        f"{', '.join(picks)} (FR-59, version 1: no composite operator runs beside the exact "
+        "charged booking; the lead's ruling L3, D430)"
+        for op, _ in pairs
+    ]
+
+
 def block_slot_errors(pairs, spec):
     """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
     blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
@@ -409,6 +450,14 @@ def refuse_kinds(model_id, declared):
             f"{model_id} does not run @3's own one_way records (one_way_records): it builds the "
             "inner model's states, layouts and controls with today's fixed fields, which drop them "
             "(FR-50; fails closed)"
+        )
+    picks = pump3.ionic.exact_patch_picks(getattr(declared, "heat_bookings", ()))
+    if picks:
+        raise ConfigError(
+            f"{model_id} does not run {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+            f"{', '.join(picks)}: it builds the inner model's states, layouts and controls with "
+            "today's fixed fields, which drop the booking's recorded excess (FR-59, version 1; "
+            "fails closed)"
         )
 
 
@@ -1921,9 +1970,16 @@ class Composition:
             if not labelled:
                 return op.half_step(at, h, control, p, xp=xp, **keywords)
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            if op.LABEL_CONVERSIONS and self.label_owner.has_groups(p):  # Static (FR-58): K1.
+                new, ok, moves, stages = op.half_step(
+                    at, h, control, p, xp=xp, labels=labels, stages=True, **keywords
+                )
+                report = (stages, labels[1])  # The stages, and this step's arrival labels.
+                new = self.label_owner.advance(at, new, moves, p, xp=xp, kind=kind, stages=report)
+                return new, ok
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
             return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)
@@ -2179,6 +2235,12 @@ class Composition:
         recorded = one_way_record_errors(pairs, spec)  # FR-50 phase 2 beside FR-52 (D327).
         if recorded:
             raise ConfigError("Invalid operator composition: " + "; ".join(recorded))
+        turned = rotor_errors(pairs, spec)  # FR-61 and FR-62's allow-list (D327).
+        if turned:
+            raise ConfigError("Invalid operator composition: " + "; ".join(turned))
+        charged = exact_patch_errors(pairs, spec)  # FR-59's landing 1 (L3): no operator beside it.
+        if charged:
+            raise ConfigError("Invalid operator composition: " + "; ".join(charged))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.

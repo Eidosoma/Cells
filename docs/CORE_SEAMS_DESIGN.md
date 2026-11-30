@@ -503,7 +503,7 @@ same mechanism, and the closure is its rapid limit. Both take K from the registr
 | --- | --- | --- | --- | --- |
 | Tableau (the default) | The tableau's quadrature of the dissipation rate | No. ARS(2,2,2)'s δ < 0 books a negative increment where a power falls by more than about 59% within a step (cardiac §3.8) | Within `ENERGY_RTOL`, second order | Every route |
 | `trapezoid_nonnegative@1` | ½ dt (q_start + q_end), each power non-negative at its own state | Yes, by construction | Within `ENERGY_RTOL`, second order | Junctions (`surface_pump_v3.py`:1202–1213); the opt-in membrane process (:1240) |
-| `exact_free_energy_heat@1` | Each route's divided-difference share of each row's exact free-energy decrease | A step with a negative share is refused ("negative exact share") | To rounding | Neutral passive routes alone on their rows (§7.5); @3's faces, where a definition picks it (D280, §6.5) |
+| `exact_free_energy_heat@1` | Each route's divided-difference share of each row's exact free-energy decrease | A step with a negative share is refused ("negative exact share") | To rounding | Neutral passive routes alone on their rows (§7.5); @3's faces, where a definition picks it (D280, §6.5); @3's patches, channel populations and Na/K pumps, charged rows included, where a definition picks it (FR-59's landing 1, §6.3) |
 
 - **Selection.**
   - Each law declares the bookings it admits.
@@ -564,6 +564,17 @@ same mechanism, and the closure is its rapid limit. Both take K from the registr
     whole world.
 - **When:** built only if P1 shows the energy ledger binding before the stage rule. Its split goes
   to the lead first, since §7.5's version-1 rulings (no groups, no scaling) bind it.
+- **Built (29 November 2026), for @3's own patches, channel populations and Na/K pumps** (FR-59's
+  landing 1, approved by D430; docs/EMPTY_POOL_TRANSPORT_DESIGN.md §15 and §16). Its scope is the
+  rows that exact-booked movers alone move, not the whole world. Each move's electrical part reads
+  the mean voltage of the patch it crosses. By the node identity ΔE = φ̄ · Δq, that part is exact
+  whatever else moves charge, so the energy ledger closes to rounding wherever exact-booked movers
+  alone move every charged row.
+  - **Held baths:** a held node's divided potential is RT ln c_b, and needs no case of its own.
+  - **A reversing mover:** where its share falls below its floor, it books its trapezoid, and a
+    recorded excess keeps the difference (the lead's ruling L1 (c)).
+  - **Refused by name:** a row another mover also moves, N2, the projective mode, every composite
+    operator (the lead's ruling L3), and the pick on calcium pumps.
 
 ### 6.4 Step 0: two probes, each criterion written first
 

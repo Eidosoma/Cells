@@ -35,6 +35,13 @@ a refusal by name). It is run, like FR-64's, on frozen snapshots of a head and i
 
 Usage, from a checkout that holds this file, against any tree (a checkout or a frozen snapshot):
     python validation/fr49/d327_probe.py <tree> <out.json>
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): its
+worlds wash, as FR-49's registered worlds do. Main refuses the wash at parse since the retirement,
+so run this module from a snapshot of main at 96e9e318, the retirement's parent revision, which
+holds the wash (scripts/gates/freeze_snapshot.py). Its tests on main re-declare its worlds on
+cells.operator.liquid_routing@1 through the takeover (validation/liquid_routing/takeover.py,
+router_side), or were removed with a reason (the retirement's README).
 """
 
 import copy

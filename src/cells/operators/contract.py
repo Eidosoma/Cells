@@ -270,7 +270,7 @@ Declarations (class attributes):
     the amount before the event times its shares just before it, cumulative from t = 0, rows
     (``label_removed_fmol``) and pools (``label_pool_removed_fmol``) apart; a pool reporter
     whose event takes no labels is refused there.
-  - **An event that exchanges a node's liquid** (FR-44, D327: the compartment wash) reports the
+  - **An event that exchanges a node's liquid** (FR-44, D327: the liquid router's) reports the
     exchange: its ``event`` with ``labels=rows`` returns ``(state, valid, LiquidExchange)``,
     removed and supplied [m, outside node] >= 0, the amounts of each labelled row that this
     step's sample took away and its buffer brought, zero at every node not exchanged in the step.
@@ -293,7 +293,8 @@ Declarations (class attributes):
     destination [entity])``: carried's source and destination outside nodes, collected's source
     an outside node, or -1 for an inlet's liquid (which joins the base), and its destination a
     collector, on the owner's collector axis (label_collectors). Both are () where the reporter
-    moves no such liquid (the wash's report), and the owner then reads the report as today.
+    moves no such liquid (a wash-form exchange's report), and the owner then reads the report as
+    FR-44's.
     ``removed`` is what went into sinks.
   - **Each reporting half-step has one report kind** (``LABEL_HALF_STEP``, one of
     LABEL_HALF_STEP_KINDS; label_half_step, static): "moved" (the default) is the one-way moves
@@ -304,6 +305,18 @@ Declarations (class attributes):
     (label_half_step_error). A reporter whose liquid reaches collectors names them
     (``label_collectors(declaration)``, collector ids in its order), so that the owner can record
     what reached each.
+  - **Conversions' stages** (FR-58; docs/EXCHANGEABLE_LABEL_DESIGN.md §6): a reporter that converts
+    species declares ``LABEL_CONVERSIONS`` (static, by class) and
+    ``label_conversions(declaration)``, host side: ((route id, reaction, node kind, node, ((species,
+    count), ...) reactants, products, "closed" | "source" | "sink"), ...), in its route order, and
+    ``label_moieties(declaration)``, its species' declared moieties' counts. Its half-step then
+    takes ``stages=`` (static). Where the label owner declares groups, the composite passes
+    ``stages=True`` and the call returns ``(state, valid, moves, ConversionStages)``: its state,
+    validity and moves are the call without it, bit for bit, and the stages are the labelled rows'
+    amounts at the scheme's three stages and each route's one-way amounts there, which the owner's
+    groups take (K1). It reads no share and knows no group. A flag on a part whose half-step takes
+    no labels or no stages, or on an exchanged or pool or source reporter, is refused
+    (label_conversions_error).
 * The run view (docs/RUN_VIEW_DESIGN.md §3; cells/records/run_view.py reads them, host side only):
   - ``VIEW_LAYERS``: its layers, each {"id", "label", "representation"}; None: undeclared,
     which the run-view writer refuses;
@@ -431,6 +444,21 @@ class LiquidExchange(NamedTuple):
     supplied: object
     carried: object = ()
     collected: object = ()
+
+
+class ConversionStages(NamedTuple):
+    """A converting reporter's stages over one half-step (FR-58; module docstring), for the label
+    owner's groups: the scheme's three stages, read where the reporter computed them.
+
+    amounts: [3, labelled row, node] fmol, each labelled row's amount at stages 1, 2 and 3 (stage 1
+    the half-step's start), on the reporter's node axis (cells, then outside nodes); 1 where the
+    reporter holds no such row or node (benign, and never read). forward and reverse: [3, route]
+    fmol, h times each route's one-way rates at that stage, each >= 0 (a driven route's reverse
+    0)."""
+
+    amounts: object
+    forward: object
+    reverse: object
 
 
 class ViewFunction:
@@ -585,6 +613,20 @@ def label_half_step_error(operator):
     return None
 
 
+def label_conversions_error(operator):
+    """Why an operator's LABEL_CONVERSIONS contradicts its declarations, or None (FR-58; module
+    docstring; fail closed: no reporter's stages are read unless its half-step gives them)."""
+    if not operator.LABEL_CONVERSIONS:
+        return None
+    if not reports_labels(operator):
+        return "it declares LABEL_CONVERSIONS, which only a half-step taking labels= has"
+    if "stages" not in inspect.signature(operator.half_step).parameters:
+        return "it declares LABEL_CONVERSIONS, and its half-step takes no stages="
+    if label_half_step(operator) != MOVED or operator.LABEL_SOURCES or operator.LABEL_POOLS:
+        return "conversions' stages are a moved reporter's, with no sources or pools"
+    return None
+
+
 def writes_rows(operator):
     """Whether an operator's half-steps write species rows (FR-43 part 3; module docstring): a split
     part with an amount write (AMOUNT_FIELDS) that is not an event's replacement (EVENT_REPLACES).
@@ -707,6 +749,9 @@ class Operator:
     # FR-57: a reporting half-step's report kind, one of LABEL_HALF_STEP_KINDS, where it is not
     # the default "moved" (label_half_step): "exchanged" is declared.
     LABEL_HALF_STEP = None
+    # FR-58: a reporter whose half-step reports its conversions' stages (ConversionStages) when
+    # the composite passes stages=True, and lists its conversions (label_conversions).
+    LABEL_CONVERSIONS = False
 
     @classmethod
     def observed_columns(cls):
@@ -871,6 +916,18 @@ class Operator:
     def label_collectors(self, declaration):
         """FR-57 (module docstring): the ids of the collectors its reported liquid reaches, in the
         order its reports' collected destinations index; ()."""
+        return ()
+
+    def label_conversions(self, declaration):
+        """FR-58 (module docstring): its conversions, one per route in its route order, each
+        (route id, reaction, node kind, node, reactants, products, kind); () for a reporter that
+        declares no LABEL_CONVERSIONS."""
+        return ()
+
+    def label_moieties(self, declaration):
+        """FR-58 (module docstring): the species it converts, each with its declared moieties'
+        counts, ((species, ((moiety, count), ...)), ...); () for a reporter that declares no
+        LABEL_CONVERSIONS."""
         return ()
 
     def species_identities(self, declaration):
@@ -1231,6 +1288,9 @@ def check_declarations(operator):
     error = label_half_step_error(operator)
     if error:
         raise ValueError(f"{name}: {error} (FR-57)")
+    error = label_conversions_error(operator)
+    if error:
+        raise ValueError(f"{name}: {error} (FR-58)")
     for field in operator.STATE_AXES:
         booked = field in operator.HEAT_FIELDS or field in operator.WORK_FIELDS
         if field.endswith((HEAT_SUFFIX, WORK_SUFFIX)) != booked:
