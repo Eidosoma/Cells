@@ -1464,8 +1464,15 @@ def group_conversions(spec, declaration):
     for g in declaration.groups:
         for c in g.carriers:
             if c.species not in moieties and g.cycles is None:  # (b): group_cycle_conversions.
+                hint = (
+                    "; a cycle mode changes it at one end, so the group may state \"cycles\": "
+                    "\"complete\" (FR-58's option (b))"
+                    if c.species in _one_end_species(spec)
+                    else ""
+                )
                 raise _group_refusal(
-                    g.id, f"carrier {c.id} is {c.species}, a species the network does not list"
+                    g.id,
+                    f"carrier {c.id} is {c.species}, a species the network does not list{hint}",
                 )
         if g.moiety is not None:
             holders = {
@@ -1569,6 +1576,17 @@ def group_conversions(spec, declaration):
                 "species",
             )
     return tuple(out)
+
+
+def _one_end_species(spec):
+    """The species a declared kind's cycle mode changes at one end (label_conversions)."""
+    return {
+        name
+        for _, kind, d in kind_registry.declared_kinds(getattr(spec.model, "kinds", ()))
+        if kind.label_conversions is not None
+        for *_, changes in kind.label_conversions(d)
+        for name, *_ in changes
+    }
 
 
 def cycle_carriers(declaration):

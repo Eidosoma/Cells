@@ -37,6 +37,7 @@ from cells.definitions.specs import ConfigError, parse_spec
 from cells.numerics import label_shares as ls
 from cells.operators import species_labels as sl
 from cells.registry.models import get_model
+from validation.labels import cycle_fixtures as cf
 from validation.labels import group_fixtures as gf
 
 EPS = math.ulp(1.0)
@@ -1111,3 +1112,165 @@ def test_k4_stays_in_its_domain_and_keeps_each_total_on_random_graphs_where_a_ca
         assert np.abs(totals).max() <= bound, (np.abs(totals).max(), bound)
         negative += bool(explicit_carry(shares, n0, amount, src, dst).min() < 0)
     assert tried >= 100 and negative > 0, (tried, negative)
+
+
+# ------------------------------------------------------------------ option (b): the engine's seams
+
+
+@pytest.fixture(scope="module")
+def bodies():
+    """host_p_world's three bodies, bound once (validation/labels/cycle_fixtures.py)."""
+    spec = parse_spec(cf.bodies_world(steps=1))
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    return spec, model, state, p
+
+
+def cycled(bodies, f, g, *, crossing=0.0, on_layout=None):
+    """One hand-built inner step through the owner's advance_inner (ruling 3 (a)): c1's forward
+    cycles f and c4's g (fmol of cycles) as the kind's CycleConversions, and the bodies' amounts
+    moved by them; NADH crossing from the cell to the lumen, and reduced cytochrome c from the
+    lumen to the cell by 4 g, as much as c4 converts; (spec, layout, the state after it)."""
+    from cells.registry.kind_registry import CycleConversions
+
+    spec, model, state, p = bodies
+    if on_layout is not None:
+        p = on_layout(p)
+    ids = list(spec.model.species_ids)
+    (decl,) = [d for k, d in spec.model.kinds if k == "cells.kind.transporter@1"]
+    pops = [t.id for t in decl]
+    lumen = [c.id for c in spec.model.extracellular].index("lumen_0")
+    ci = np.array(state.amount_increment, copy=True)
+    co = np.array(state.extracellular_amount_increment, copy=True)
+    for name, change in (("NADH", -f - crossing), ("NAD", f), ("Q", -f), ("QH2", f)):
+        ci[ids.index(name), 0] += change
+    co[ids.index("NADH"), lumen] += crossing
+    co[ids.index("cytc_red"), lumen] -= 8 * g  # 4 g converted, 4 g crossing to the cell.
+    ci[ids.index("cytc_red"), 0] += 4 * g
+    co[ids.index("cytc_ox"), lumen] += 4 * g
+    end = state._replace(amount_increment=ci, extracellular_amount_increment=co)
+    forward = np.zeros(np.asarray(state.cycle_count).shape)
+    forward[0, pops.index("c1")], forward[0, pops.index("c4")] = f, g
+    rows = [r.id for r in sl.labelled_rows(_declaration(spec))]
+    at_lumen = spec.execution.capacity + lumen
+    amount = np.zeros((len(rows), 2))
+    amount[rows.index("nad/NADH"), 0] = crossing
+    amount[rows.index("cytc/cytc_red"), 1] = 4 * g
+    transfers = ((amount, np.array([0, at_lumen]), np.array([at_lumen, 0])),)
+    cycles = (CycleConversions(forward, np.zeros_like(forward)),)
+    new = model.label_owner.advance_inner(state, end, transfers, p, xp=np, cycles=cycles)
+    return spec, p, new
+
+
+def test_the_owners_cycle_map_carries_each_bodys_copies_by_the_kinds_report(bodies):
+    """Option (b)'s engine seam on the host (the lead's ruling 3 (a)): hand-built CycleConversions
+    through the owner's advance_inner on host_p_world's three bodies. One step of one carry from
+    an all-tracer donor moves exactly its copies:
+    - c1's forward cycles f put f tracer copies on NAD and on QH2;
+    - c4's g put 4 g on oxidised cytochrome c at the lumen, beside reduced cytochrome c's crossing
+      of 4 g to the cell, so the donor's departures split by the counts;
+    - NADH's crossing to the lumen puts its copies there, in the same solve.
+    The closure stays at rounding and the shares a partition. Planted at the layout's seams, the
+    map transposed leaves NAD unlabelled, and counts read as 1 give oxidised cytochrome c about
+    a fifth of the donor's 8 g, not a half.
+    Seconds and reason (D224): about 3 s, one parse and bind; the report-and-map path, which no
+    kernel row reaches."""
+    f, g, crossing = 1e-3, 1e-4, 1e-3
+    spec, p, new = cycled(bodies, f, g, crossing=crossing)
+    assert gf.copies_of(spec, p, new, "nad/NAD", "cell_0") == pytest.approx(f, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "q/QH2", "cell_0") == pytest.approx(f, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "cytc/cytc_ox", "lumen_0") == pytest.approx(4 * g, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "nad/NADH", "lumen_0") == pytest.approx(crossing, rel=1e-12)
+    assert np.asarray(new.label_closure_relative).max() <= 64 * EPS
+    for shares in (np.asarray(new.label_share), np.asarray(new.label_outside_share)):
+        assert np.all(shares >= 0) and np.abs(shares.sum(axis=1) - 1).max() <= 64 * EPS
+
+    def transposed(q):
+        return q._replace(label_cycle_source=q.label_cycle_destination,
+                          label_cycle_destination=q.label_cycle_source)  # fmt: skip
+
+    spec, p, planted = cycled(bodies, f, g, on_layout=transposed)
+    assert gf.copies_of(spec, p, planted, "nad/NAD", "cell_0") < 1e-3 * f
+
+    def as_one(q):
+        return q._replace(label_cycle_count=np.ones_like(q.label_cycle_count))
+
+    spec, p, planted = cycled(bodies, f, g, on_layout=as_one)
+    ox = gf.copies_of(spec, p, planted, "cytc/cytc_ox", "lumen_0")
+    assert abs(ox - 4 * g) > 2 * g  # About 1.6 g: a fifth of the donor's 8 g, not a half.
+
+
+def body(gid, *species, start="cell_0", copies=None, **kw):
+    """A group of the light or full world: its carriers, the first all tracer at `start`."""
+    copies = copies or [1] * len(species)
+    carriers = [cf.carrier(s, [start] if k == 0 else [], copies=c)
+                for k, (s, c) in enumerate(zip(species, copies, strict=True))]  # fmt: skip
+    return cf.group(gid, carriers, **kw)
+
+
+CYCLE_REFUSALS = {  # name: (the world, its groups, the refusal's words)
+    "no statement": ("light", [body("nad", "NADH", "NAD", cycles=None)],
+                     'may state "cycles": "complete"'),
+    "a statement other than complete": ("light", [body("nad", "NADH", "NAD", cycles="partial")],
+                                        'cycles is "complete"'),
+    "a cycle map without the statement": (
+        "light", [body("nad", "NADH", "NAD", cycles=None, conversions=[
+            dict(population="c1", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        'needs its "cycles": "complete"'),
+    "a declared map resolved by rule": (
+        "light", [body("nad", "NADH", "NAD", conversions=[
+            dict(population="c1", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        "resolved by rule"),
+    "two legal maps undeclared": ("light", [body("e", "NADH", "Q", "NAD", "QH2")],
+                                  "two or more legal maps"),
+    "a map naming an unlisted mode": (
+        "light", [body("nad", "NADH", "NAD", conversions=[
+            dict(population="c9", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        "which no kind lists"),
+    "a carrier nothing converts": ("light", [body("nad", "NADH", "NAD", "K")],
+                                   "which no cycle mode converts"),
+    "an unbalanced mode": ("light", [body("e", "cytc_red", "O2", start="lumen_0", copies=[1, 4])],
+                           "not complete cycles of its carriers"),
+    "unequal crossing counts": ("light", [body("h", "NADH", "NAD", "H")],
+                                "which no cycle mode converts"),
+    "a cross-node map": ("c3", [body("e", "QH2", "cytc_red", copies=[2, 1])], "a cross-node map"),
+    "a held carrier": ("full", [body("s", "S_red", "S_ox")], "a held row"),
+    "a closure's row": ("full", [body("a", "ADP", "ATP", "AMP", start="lumen_0")], "closure"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", list(CYCLE_REFUSALS))
+def test_each_option_b_refusal_is_by_name_at_the_definition(name):
+    """§16.4's refusals and the lead's rulings (P11 to P13 of §16.6): each malformed complete-cycle
+    group is refused by name when its definition is checked, on the cheapest world that reaches
+    the refusal. The light world (host_p_world without its closure, c1 and c4) parses but never
+    steps; c3, dh and the closure's rows need the full world. Seconds and reason (D224): about 0.1
+    to 2 s each, parses only; one row per refusal."""
+    where, groups, words = CYCLE_REFUSALS[name]
+    if where == "light":
+        world = cf.light_world(groups)
+    elif where == "c3":
+        world = cf.bodies_world(steps=1, groups=groups, one_way=False,
+                                laws={"c3": cf.mt.ALL["c3"]})  # fmt: skip
+    else:
+        world = cf.bodies_world(steps=1, groups=groups, one_way=False)
+    with pytest.raises(ConfigError, match=words.replace("(", r"\(").replace(")", r"\)")):
+        spec = parse_spec(world)
+        get_model(spec.model).initial_values(spec)
+
+
+def test_k4s_sites_are_capped_by_name():
+    """The lead's ruling 2: K4's sites (rows times nodes not held) above K4_MAX_SITES are refused
+    by name at the definition. Seconds and reason (D224): under 0.1 s, no world; the cap."""
+    from types import SimpleNamespace
+
+    spec = SimpleNamespace(
+        execution=SimpleNamespace(capacity=40, extracellular_capacity=1),
+        model=SimpleNamespace(extracellular=(SimpleNamespace(reservoir=True),)),
+    )
+    entries = ((0, 0, 0, 1, 1.0, 0),)
+    with pytest.raises(ConfigError, match="above version 1's cap of 64"):
+        sl.k4_sites(spec, None, entries)
+    small = SimpleNamespace(execution=SimpleNamespace(capacity=1, extracellular_capacity=1),
+                            model=spec.model)  # fmt: skip
+    assert sl.k4_sites(small, None, entries) == ([0, 1], [0])
