@@ -787,6 +787,10 @@ These are synthetic encoding examples, not biological results. They establish na
       "runs/control-0/replay.json": {
         "byte_length": 1203,
         "sha256": "0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff0"
+      },
+      "runs/control-0/evidence.json": {
+        "byte_length": 512,
+        "sha256": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5c4b"
       }
     }
   }],
