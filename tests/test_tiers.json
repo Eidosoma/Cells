@@ -443,7 +443,8 @@
   "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured-quiet-a22711e4/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-2e9a2e1f/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json",
-  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json"
+  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json",
+  "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3792,6 +3793,13 @@
    "root": "/mnt/workspaces/Cells/fr58-l2-build-20261130/snap-head-7a40c308",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T07:32:42+00:00"
+  },
+  {
+   "git_revision": "acf4547e56d830a15b5d113db8e27f2f4322365e",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/quiet-remeasure-20261130/wt",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T08:46:38+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5025,7 +5033,7 @@
    },
    {
     "file": "tests/unit/test_heat_bookings.py",
-    "seconds": 6.48,
+    "seconds": 4.12,
     "exit_code": 0,
     "counts": {
      "passed": 24
@@ -5177,7 +5185,7 @@
    },
    {
     "file": "tests/unit/test_kind_contract_hooks.py",
-    "seconds": 3.12,
+    "seconds": 1.87,
     "exit_code": 0,
     "counts": {
      "passed": 15
@@ -5313,7 +5321,7 @@
    },
    {
     "file": "tests/unit/test_liquid_routing_wash_form.py",
-    "seconds": 8.73,
+    "seconds": 9.93,
     "exit_code": 0,
     "counts": {
      "passed": 49
@@ -6500,7 +6508,7 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_permeating_lumen_worlds.py",
-    "seconds": 89.46,
+    "seconds": 69.36,
     "exit_code": 0,
     "counts": {
      "passed": 9
@@ -6863,7 +6871,7 @@
    },
    {
     "file": "tests/unit/test_exact_charged_heat_runs.py",
-    "seconds": 33.95,
+    "seconds": 21.26,
     "exit_code": 0,
     "counts": {
      "passed": 1
@@ -7031,7 +7039,7 @@
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 55.93,
+    "seconds": 33.13,
     "exit_code": 0,
     "counts": {
      "passed": 25
@@ -7175,7 +7183,7 @@
    },
    {
     "file": "tests/unit/test_liquid_routing_labelled_resume.py",
-    "seconds": 59.01,
+    "seconds": 52.92,
     "exit_code": 0,
     "counts": {
      "passed": 1
@@ -7223,7 +7231,7 @@
    },
    {
     "file": "tests/unit/test_liquid_routing_wash_runs.py",
-    "seconds": 76.17,
+    "seconds": 69.86,
     "exit_code": 0,
     "counts": {
      "passed": 4
@@ -7839,7 +7847,7 @@
    },
    {
     "file": "tests/unit/test_step_doubled_energy_windows.py",
-    "seconds": 70.85,
+    "seconds": 39.85,
     "exit_code": 0,
     "counts": {
      "passed": 6
