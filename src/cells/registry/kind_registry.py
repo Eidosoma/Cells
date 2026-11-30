@@ -444,13 +444,14 @@ class Kind:
       its own transfers. A kind declares it only beside label_refusals.
     - FR-58's option (b) (docs/EXCHANGEABLE_LABEL_DESIGN.md §16 and §18), two more, declared
       together and only beside label_transfers, for a group's carrier that a mode changes at one
-      end: `label_conversions(declaration)` -> ((population, mode, ((species, end, count), ...)),
-      ...), host side, each population's modes that change a row at one end only, with the row's
-      change per forward cycle (a row changed at both ends by equal and opposite counts crosses,
-      and is label_transfers'); and `label_cycles(start, end, p, dt, *, weight=None, xp)` ->
+      end: `label_conversions(declaration)` -> ((population, mode, (m, j), ((species, end,
+      count), ...)), ...), host side, each population's modes that change a row at one end only,
+      (m, j) the mode's place in label_cycles' [mode, population], with the row's change per
+      forward cycle (a row changed at both ends by equal and opposite counts crosses, and is
+      label_transfers'); and `label_cycles(start, end, p, dt, *, weight=None, xp)` ->
       CycleConversions, traced only where a label owner asks: the step's forward and backward
       cycles of every population and mode, the same ends, weight and closing rule as
-      label_transfers. `label_refusals` then takes `carriers`, the names that are only a
+      label_transfers, with each population's two end nodes. `label_refusals` then takes `carriers`, the names that are only a
       complete-cycle group's carriers (label_refusal_errors passes it only where there is one).
 
     FR-50's one-way records (D327; the FR-49/50/51 design note §2.3; the registered protocol
@@ -608,12 +609,15 @@ class KindRates(NamedTuple):
 
 
 class CycleConversions(NamedTuple):
-    """FR-58's option (b): one kind's cycles over one inner step (label_cycles), fmol of cycles,
-    each >= 0, forward less backward the booked cycles at rounding: [mode, population] on the
-    population axis."""
+    """FR-58's option (b): one kind's cycles over one inner step (label_cycles). forward and
+    backward [mode, population], fmol of cycles, each >= 0, forward less backward the booked cycles
+    at rounding; n_node and p_node [population], each population's N and P end on the combined
+    node axis (cells, then outside nodes), from the layout."""
 
     forward: object
     backward: object
+    n_node: object
+    p_node: object
 
 
 class LabelView(NamedTuple):
