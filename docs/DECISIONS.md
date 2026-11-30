@@ -15596,3 +15596,32 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
     version 1, and would need a generic one-end law in `src/`. That would be a new feature for the user to log, with its
     own note, D148 round and acceptance.
   - **Tests (D224):** tier 2 rises about 67 s. Both compiled rows are kept, as each is the only check of its claim.
+
+## D448: completions and corrections to D446 and D447, from the adviser's review of the night
+
+2026-11-30, written at about 08:55 UTC.
+- **D446, the constants against the registered snapshot** (CRITERIA §7 gives the checker this check).
+  - The checker read `SHARE_ULPS` and `FLOOR_FMOL` at the snapshot. The non-builder reviewer's line check of every cited
+    range ran at dac491a2.
+  - Every cited source file is byte-identical between dac491a2 and the registration's 7dfa17c2: `templated_polymerisation.py`,
+    `label_shares.py`, `species_labels.py`, `species_reactions.py`, `contract.py`, `pump_composite.py`,
+    `cell_replacement.py`, `records/io.py` and `execution/runner.py`. The only `src/` between them is FR-39's landing 2, in
+    `assembly_lineages_v2` and `model_table.py`.
+  - So the reviewer's line check stands at the registered snapshot.
+- **D446, a departure the lead left out: the memory scope.** The protocol (§9, at the tag) says every run of family A,
+  the retry's included, runs in a scope of at least 8 GB.
+  - The lead's queue units ran at `MemoryMax=7G`. That is the lead's departure.
+  - The peak was at most 2.71 GiB, under either figure, and no run was refused, so no verdict depends on it.
+- **D447, what carried L2's D148 round to the landed head.** The round ran at 6f577f35. `src/` changed after it, with
+  F1's and F9's K4, F5's refusal and `ALL_OUT`, so D229's no-src carry-over does not apply.
+  - What carried it is three things:
+    - the developer re-traced three of the round's worlds (`fr42_kinds_world`, `fr49_c4` and `labels_kinds`) at the
+      fixed heads, identical against both the round's head and base traces;
+    - the changed code runs only behind a `"cycles": "complete"` group, which no round world declares;
+    - the final gate passed: crossrev 11 of 11, G1 113 of 113, tiers 1+2.
+  - D327's probe and FR's bitwise set were not re-run after the fix.
+- **The quiet tier rows (8d52150e)** went through the landing script's trial and guards, not a stack gate. The three test
+  files that read `tests/test_tiers.json` pass at main, 247 tests. PROGRESS no longer lists the change among the
+  independently accepted landings.
+- **Two new tier-3 files have no entry yet** in `tests/tier3_record.json`: L2's twin and FR-59's x2 file. Its diff reports
+  a new file as information, not as a block, so they are frozen at the record's next refresh.

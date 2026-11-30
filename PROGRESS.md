@@ -18,7 +18,8 @@ G1 113 of 113):
 - **FR-58 L1** at dac491a2 (groups through the reactions by K1) and **L2** at acf3826d (option (b) by K4) (D444, D447).
   L2's acceptance found a slow-carry defect in K4, fixed and re-checked before landing.
 - **FR-39 Phase B landing 2** at 777bc319: pore episodes, accepted by A2 (128 of 128 honest runs, every plant caught; D444).
-- **Quiet tier rows** for nine files measured under load (8d52150e).
+
+**Maintenance:** quiet tier rows for nine files measured under load (8d52150e; the landing script's trial and guards; D448).
 
 **FR-38 v3 passes its registered comparison** (tag `fr38-v3-registered-2026-11-30`; D445, D446):
 - the three readout controls hold, every run passes, and all 15 plants are caught;
