@@ -16,7 +16,8 @@ NOTE_KIND = "cells.fr38_v3.engine_constants@1"
 CEILINGS = {"kappa_A": 64, "kappa_L": 64, "kappa_M": 256, "kappa_I": 64, "FLOOR_fmol": 1e-20, "kappa_R": 64}
 P_FALLBACK = 2
 VALUE_KEYS = ["kappa_A", "kappa_L", "kappa_M", "kappa_I", "FLOOR_fmol", "kappa_R", "p_int_E_fwd", "p_int_E_bwd"]
-NOTE_NAME = re.compile(r"^ENGINE-CONSTANTS-(\d{4}-\d{2}-\d{2})\.json$")
+# A second note on one date takes -2, as the format-sample notes do; a bare date counts as 1
+NOTE_NAME = re.compile(r"^ENGINE-CONSTANTS-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json$")
 
 
 class Constants:
@@ -49,7 +50,8 @@ class Constants:
 def latest_note(spec_dir):
     if not os.path.isdir(spec_dir):
         return None
-    names = sorted((m.group(1), n) for n in os.listdir(spec_dir) if (m := NOTE_NAME.match(n)))
+    # The latest note: by date, then by its -n suffix
+    names = sorted(((m.group(1), int(m.group(2) or 1)), n) for n in os.listdir(spec_dir) if (m := NOTE_NAME.match(n)))
     return os.path.join(spec_dir, names[-1][1]) if names else None
 
 

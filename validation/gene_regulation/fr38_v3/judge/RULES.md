@@ -531,8 +531,10 @@ catches the plant, and a check over several readouts catches at any one of them 
 
 **The engine constants** (CRITERIA.md §7).
 - **The judge holds every constant as a symbol.** It reads the values from the latest
-  `spec/ENGINE-CONSTANTS-<date>.json`, and holds CRITERIA.md §7's ceilings as its own literals: κ_A, κ_L, κ_I
+  `spec/ENGINE-CONSTANTS-<date>[-n].json`, and holds CRITERIA.md §7's ceilings as its own literals: κ_A, κ_L, κ_I
   and κ_R 64; κ_M 256; FLOOR 10⁻²⁰ fmol.
+  - A second note on one date takes `-2`, as the format-sample notes do, and a bare date counts as 1.
+  - The latest note is by date, then by suffix.
 - **It refuses the note, naming the fault,** where:
   - it is missing or does not parse, or has a duplicate key (named);
   - its `kind` is not `cells.fr38_v3.engine_constants@1`;

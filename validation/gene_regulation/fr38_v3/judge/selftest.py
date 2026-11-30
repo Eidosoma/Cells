@@ -1447,6 +1447,28 @@ def test_notes(w):
                 "a wrong kind": "kind"}[label]
         check(0, f"the constants note: {label} refuses it, named", nt.refused and faults_have(nt.faults, want),
               nt.faults[:2])
+    # A second note on one date takes -2; the latest is by date, then suffix
+    order_dir = os.path.join(w.tmp, "notes_order")
+    os.makedirs(order_dir, exist_ok=True)
+
+    def file_note(name, kappa_l):
+        g = copy.deepcopy(good)
+        g["values"]["kappa_L"] = kappa_l
+        with open(os.path.join(order_dir, name), "w") as h_:
+            json.dump(g, h_)
+    file_note("ENGINE-CONSTANTS-2026-11-30.json", 6)
+    file_note("ENGINE-CONSTANTS-2026-11-30-2.json", 7)
+    with open(os.path.join(order_dir, "ENGINE-CONSTANTS-2026-11-30-2.md"), "w") as h_:
+        h_.write("not a note\n")
+    nt = notes.read_constants(order_dir)
+    check(0, "the constants note: a -2 note beats the bare date on the same date, and is the one read",
+          os.path.basename(nt.path) == "ENGINE-CONSTANTS-2026-11-30-2.json" and not nt.refused
+          and nt.values["kappa_L"] == 7, (nt.path, nt.faults))
+    file_note("ENGINE-CONSTANTS-2026-12-01.json", 8)
+    nt = notes.read_constants(order_dir)
+    check(0, "the constants note: a later bare date beats an earlier date's -2",
+          os.path.basename(nt.path) == "ENGINE-CONSTANTS-2026-12-01.json" and nt.values["kappa_L"] == 8,
+          (nt.path, nt.faults))
     nt = notes.read_constants(os.path.join(w.tmp, "nowhere"))
     v = nt.for_family("A", 11)
     check(0, "a missing constants note forms every entry at the ceilings, p = 2 for the one-way counters",
