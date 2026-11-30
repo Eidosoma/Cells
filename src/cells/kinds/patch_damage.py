@@ -326,10 +326,11 @@ def domain(state, p, *, xp):
     return valid & xp.all(xp.where(p.patch_damage_present, True, d == 0))
 
 
-def label_refusals(declaration, species):
+def label_refusals(declaration, species, *, carriers=()):
     """FR-42 (D303 item 6): none. Its rates hook moves no species row (it has no moved_rows), so
-    no labelled species is moved by it and it reports no transfers."""
-    del declaration, species
+    no labelled species is moved by it and it reports no transfers; nor any group's carrier
+    (FR-58's option (b))."""
+    del declaration, species, carriers
     return []
 
 

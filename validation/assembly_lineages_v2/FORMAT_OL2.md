@@ -19,6 +19,37 @@ where a value without a source says so, its provenance beginning "unsourced".
   - **An area** may add `sourced_m2` and `source`, given together (§0.2e rule 5). With a sourced
     area the rounding is the nearest quantum: |k − sourced_m2/q| ≤ ½, either integer at a tie.
     Without one, k is declared directly and no rounding check applies.
+  - **A footprint that follows the temperature** (FR-56, D430;
+    `docs/LIPID_TEMPERATURE_FOOTPRINT_DESIGN.md`). A sourced area may add `thermal_rows`, one
+    preparation's measured rows `[[T_K, area_m2], ...]`, all from its `source`:
+    `{"quanta": 643, "provenance": "sourced", "sourced_m2": 6.43e-19, "source": "...",
+    "thermal_rows": [[303.15, 6.43e-19], [323.15, 6.73e-19]]}`.
+    - The rows number two or more, rise strictly in T, and have positive areas, with each T within
+      200 to 400 K. The first row is the reference: its area is `sourced_m2`, and `quanta` is its
+      integer.
+    - At the world's temperature T, the area a(T) is a row's own area at that row's temperature.
+      Elsewhere it is linear between the first pair of rows that holds T, in 50-digit decimal
+      arithmetic on the declared doubles.
+    - The integer k(T) is `quanta` where a(T) is the first row's area. Elsewhere it is the integer
+      nearest a(T)/q, ties to even.
+    - k(T) is the footprint everywhere a k is read: W, A, R, the extents, the floor's test, V_sph,
+      σ, the divisions and the records. The floor stays in quanta, a fixed area.
+      `world.json` writes the declaration back, `quanta` and rows as declared.
+    - Refused by name:
+      - rows without `sourced_m2` and `source`, or with a first row that is not `sourced_m2`;
+      - fewer than two rows, rows that do not rise, a non-positive area, or a T outside
+        200 to 400 K (kelvin, not °C);
+      - a world temperature outside 200 to 400 K, or outside a species' rows;
+      - a quantum whose half exceeds 2% of the change between the rows that bracket T, decided
+        exactly in rational arithmetic on the declared doubles (q/2 > Δa/50), so equality is
+        admitted;
+      - k(T) outside 1 to 2²⁰;
+      - a step that keeps W with the declared integers and changes it at k(T);
+      - rows beside `cells.assembly_hazard.pore_nucleation@1`, and so beside a tension hold,
+        until a qualification covers them (the lead's ruling, D430);
+      - rows on a prescribed shell, which declares no `area_per_leaflet`.
+    - A world has one temperature per run. No key changes it, and a resumed world keeps it
+      (`checkpoints.MAY_DIFFER`).
   - **The closure cost** is `closure_cost_kT: {value, provenance}`, or the bending moduli
     `kappa_kT` and `kappa_bar_kT`, each `{value, provenance}`, from which the engine computes the
     closed sphere's 8πκ + 4πκ̄ (k_BT). A negative cost is refused. world.json's `derived.geometry`
@@ -54,6 +85,13 @@ where a value without a source says so, its provenance beginning "unsourced".
 - **run.json:** the laws include `cells.assembly_geometry.bilayer_geometry@1`, and `records` names the footprint.
 - **world.json `derived`** gains `geometry`: `rho0_per_m3`, `log_area_constant` (ln(q·ρ0/2)),
   `log_radius_constant` (ln(4π·ρ0) + ½ ln(q/(8π))), `floor_quanta` and `closure_kT`.
+  - Where a species declares `thermal_rows` (FR-56), and only there, it also gains `footprints`:
+    `{law, temperature_K, species: {name: ...}}`, with `law` the rule above in words.
+  - A species with rows gives `{footprint: "rows", quanta: k(T), declared_quanta, area_m2: a(T),
+    alpha_per_K, bracket_K: [T_i, T_i+1]}`. Here α = (a_i+1/a_i − 1)/(T_i+1 − T_i) between the
+    bracketing rows.
+  - A species without rows gives `{footprint: "fixed", quanta}`, so a footprint that the
+    temperature leaves unchanged is visible.
 - **free_energy_kT** includes C_close once, for the one living vesicle (§0.2c rule 8). The ledger's
   closure is unchanged.
 

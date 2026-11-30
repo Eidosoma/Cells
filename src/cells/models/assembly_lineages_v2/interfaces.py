@@ -31,6 +31,7 @@ from cells.models.assembly_lineages_v2 import (
     FREE_ENERGY_INTERFACE,
     GEOMETRY_INTERFACE,
     HAZARD_INTERFACE,
+    MECHANICS_INTERFACE,
     MODEL_ID,
     OPERATOR_INTERFACE,
     POPULATION_INTERFACE,
@@ -266,6 +267,49 @@ class AssemblyHazard(Law):
             out.append(f"its outcome is one of {', '.join(HAZARD_OUTCOMES)}")
         if not isinstance(self.formulas, dict) or not self.formulas:
             out.append("its formulas state its rate in words and symbols")
+        return out
+
+
+MECHANICS_ROLES = ("lumen", "elasticity", "episode")  # FR-39 Phase B (landing 2: the pore's)
+
+
+@dataclass(frozen=True)
+class AssemblyMechanics(Law):
+    """cells.assembly_mechanics@1: a vesicle's mechanics (FR-39 Phase B;
+    docs/VESICLE_PORES_PHASE_B_LAWS.md, tagged fr39-phase-b-laws-2026-11-28).
+
+    A law of this interface states a part of the vesicle's continuous free energy F_cont that
+    reads more than the counts: the lumen's volume V, a coordinate of
+    cells.assembly_representation.rate_equations@1 under `lumen_volume: permeating`, and the
+    membrane's projected area A_proj = 4πR² − πr² with R = (3V/(4π))^(1/3). Its `role` says which
+    part: `lumen`, the volume, its osmotic term and water's flow through the membrane;
+    `elasticity`, the tension from the projected area's strain against the reference area A_ref =
+    q·W/2; `episode` (landing 2), an open pore of radius r, its edge, its friction, the leak through
+    it and its reseal. A world declares them in its `mechanics` list, each at most once. The laws
+    are passive: every flow they drive is a gradient of F_cont, booked as heat (U2, D199), and the
+    exact kernel runs none of them (it has no volume coordinate)."""
+
+    energy_role: str
+    energy_source: object
+    role: str  # one of MECHANICS_ROLES
+    reads: tuple  # what its part of F_cont reads, in words
+    data: tuple  # The keys of its mechanics entry beside `law`.
+    parse_data: Callable  # (raw entry, world) -> parsed data; ConfigError on refusal.
+    data_to_dict: Callable
+    energy: Callable  # its part of F_cont (k_BT), traceable
+    formulas: dict
+
+    interface: ClassVar[str] = MECHANICS_INTERFACE
+
+    def errors(self):
+        out = super().errors() + _host_and_role(self)
+        out += _callables(self, ("parse_data", "data_to_dict", "energy"))
+        if self.role not in MECHANICS_ROLES:
+            out.append(f"its role is one of {', '.join(MECHANICS_ROLES)}")
+        if not self.reads or not all(isinstance(r, str) and r for r in self.reads):
+            out.append("it states what it reads")
+        if not isinstance(self.formulas, dict) or not self.formulas:
+            out.append("its formulas state its laws in words and symbols")
         return out
 
 

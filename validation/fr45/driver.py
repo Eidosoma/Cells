@@ -25,6 +25,13 @@ Usage (PYTHONPATH at a snapshot, JAX_ENABLE_X64=1, JAX_PLATFORMS=cpu):
 SPEC_JSON: {"run", "inputs", "plant" (a module of validation/fr45/plants, or null), "start" (W1eq's start file, or
 null), "time_limit_step" (a harness condition for development, or null), "judged" (false)}; an invented world's
 job may add "map_at_start" (its event map applied to the start as well, as W7's is).
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): its worlds' builder
+emits the wash's block for W2 and W7, and it reads the wash's records and plant seam, as registered
+(fr45-site-competition-v1). Main refuses the wash at parse since the retirement, so run this module from a snapshot of
+main at 96e9e318, the retirement's parent revision, which holds the wash (scripts/gates/freeze_snapshot.py). Its tests
+on main re-declare its worlds on cells.operator.liquid_routing@1 through the takeover
+(validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the retirement's README).
 """
 
 import argparse
@@ -62,10 +69,14 @@ def book(check):
 
 
 def failed_check(message, checks, failure_message):
-    """The check whose failure the engine raised: its message matched exactly, since the engine raises the bare
-    message (surface_pump, pump_composite); a prefix would name electrode_work's failure electrode. None for any
-    other message."""
-    return next((c for c in checks if message == failure_message(c)), None)
+    """The check whose failure the engine raised: its message's head matched whole
+    (cells.execution.errors.failed_check), never a prefix, which would name electrode_work's
+    failure electrode. The engine's stop keeps today's message as its head and adds M1's numbers
+    after " | " (FR-54, item 2; this driver's erratum of 28 November 2026,
+    addenda/refusal-mapping-erratum-2026-11-28.md). None for any other message."""
+    from cells.execution.errors import failed_check as engine_failed_check
+
+    return engine_failed_check(message, checks, failure_message)
 
 
 def numerical_refusal(message, checks, failure_message, stage):

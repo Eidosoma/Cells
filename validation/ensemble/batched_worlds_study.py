@@ -48,6 +48,7 @@ jax.config.update("jax_enable_x64", True)
 
 from cells.definitions.specs import parse_spec  # noqa: E402
 from cells.execution.batch import BatchSpec, WorldSpec  # noqa: E402
+from cells.execution.errors import message_head  # noqa: E402
 from cells.execution.windows import WindowPolicy  # noqa: E402
 from cells.numerics import surface_imex as imex  # noqa: E402
 from validation.tissue import resolved_scale_world as world  # noqa: E402
@@ -595,7 +596,7 @@ def part_checks(args):
             agree=host_first is not None
             and first == host_first[0]
             and model.device_failure_message(model.DEVICE_CHECKS[int(np.argmax(failed[first]))])
-            == host_first[1],
+            == message_head(host_first[1]),  # FR-54, item 2: the host's stop adds M1's clause.
         )
         write(args, label + ".json", report | dict(faults=faults))
     report["faults"] = faults

@@ -37,7 +37,12 @@ population axis), so the kind can run any declared cycle with one generic progra
     temperature); an exponent is a number or an Affine of a parameter (never a count). The kind's
     domain for it is one-sided, x <= 80 (complex IV's affinity falls far below -80);
 - its **pH bands** (a row's pH within a declared band, the proton law's fuel band, §5.2) and its
-  temperature domain, if it has one.
+  temperature domain, if it has one;
+- its **rotation** (FR-62; Rotation), or None: each mode's steps of a rotor per forward cycle, one
+  turning mode in version 1, and the names of the parameters that hold the steps per turn and the
+  turning mode's load and voltage shares. It is admitted on the monomial form alone, whose turning
+  mode's rate has share 1 and no factors. The kind's rotor axis loads that mode by the work its step
+  does on the rotor and solves the loop (kinds/transporter.py; laws/mechanics/overdamped_rotor.py).
 
 No form carries a standard free energy: the kind computes every mode's from the species registry
 (B3). A form holds data only, so the declarations manifest writes it whole.
@@ -334,6 +339,27 @@ def _numeric(diagram, signed=None, *, zeta=True):
         )
 
 
+class Rotation(NamedTuple):
+    """A cycle form's rotation (FR-61, FR-62; docs/ROTARY_LOAD_DESIGN.md §3.2 and §14): how its
+    modes turn a rotor of the cycle kind's rotor axis. Data only, as every form is.
+    - steps: one signed integer per mode, the steps of its rotor that one forward cycle of the mode
+      turns; 0 for a mode that turns nothing (a slip). Version 1 has exactly one turning mode.
+    - steps_per_turn: the name of a positive integer parameter, c, the steps of one turn.
+    - load_share: per mode, the name of a parameter in [0, 1], λ, the share of the load's work in
+      the forward rate (kinetics, which detailed balance does not fix), or None for a mode that
+      turns nothing.
+    - voltage_share: per mode, the name of a parameter in [0, 1], ζ, the share of the mode's charge
+      term in its forward rate, or None. A turning mode's rates are then
+      J+ = k a S e^(ζ q ψ) e^(−λ w) and J− = J+ e^(x + w), q the charge it moves from N to P.
+    Version 1 admits it on the monomial form alone, with each turning mode's rate of share 1 and no
+    factors; the kind refuses a population of such a law that turns no rotor."""
+
+    steps: tuple
+    steps_per_turn: str
+    load_share: tuple
+    voltage_share: tuple
+
+
 class CycleForm(NamedTuple):
     """A cycle law's general form (module docstring)."""
 
@@ -349,6 +375,7 @@ class CycleForm(NamedTuple):
     ph_bands: tuple = ()
     temperature_K: tuple | None = None  # (low, high) in K, or None: no domain of its own
     monomial: MonomialForm | None = None  # The monomial kinetics' data (K6).
+    rotation: Rotation | None = None  # How its modes turn a rotor (FR-62), or None.
 
     @property
     def role_names(self):
@@ -502,6 +529,8 @@ class CycleForm(NamedTuple):
             out += monomial_errors(self)
         else:
             out += self._flux_term_errors()
+        if self.rotation is not None:
+            out += rotation_errors(self, by_name)
         return out
 
     def _saturation_errors(self, by_name):
@@ -1186,6 +1215,72 @@ def monomial_errors(form):
                     "Affine)"
                 )
     return out
+
+
+def rotation_errors(form, by_name):
+    """Why a form's rotation breaks its contract (Rotation's docstring; version 1's limits)."""
+    r = form.rotation
+    if not isinstance(r, Rotation):
+        return ["its rotation is a Rotation"]
+    out = []
+    n = len(form.modes)
+    if form.kinetics != "monomial":
+        return [f"a rotation is admitted on the monomial form alone in version 1, not {form.kinetics}"]
+    if not (isinstance(r.steps, tuple) and len(r.steps) == n and all(map(_int, r.steps))):
+        return ["its rotation gives one integer step count per mode"]
+    turning = [k for k, s in enumerate(r.steps) if s != 0]
+    if len(turning) != 1:
+        out.append("its rotation has exactly one turning mode (a nonzero step count) in version 1")
+    c = by_name.get(r.steps_per_turn) if _named(r.steps_per_turn) else None
+    if c is None or not (c.integer and c.positive):
+        out.append("its rotation's steps_per_turn names a positive integer parameter")
+    for name, shares in (("load_share", r.load_share), ("voltage_share", r.voltage_share)):
+        if not (isinstance(shares, tuple) and len(shares) == n):
+            out.append(f"its rotation gives one {name} entry per mode")
+            continue
+        for k, share in enumerate(shares):
+            if r.steps[k] == 0:
+                if share is not None:
+                    out.append(f"its rotation's {name} of a mode that turns nothing is None")
+                continue
+            p = by_name.get(share) if _named(share) else None
+            if p is None or p.low is None or p.high is None or p.low < 0 or p.high > 1:
+                out.append(f"its rotation's {name} names a parameter declared within [0, 1]")
+    if isinstance(form.monomial, MonomialForm) and len(form.monomial.rates) == n:
+        for k in turning:
+            rate = form.monomial.rates[k]
+            if rate.share != 1 or rate.factors:
+                out.append(
+                    "a turning mode's monomial rate has share 1 and no factors in version 1 (its "
+                    "load and voltage shares would need a split of each factor)"
+                )
+    return out
+
+
+class RotationValues(NamedTuple):
+    """A rotation resolved for one population: the turning mode's index, its steps per cycle, the
+    steps per turn, and its load and voltage shares."""
+
+    mode: int
+    steps: int
+    steps_per_turn: int
+    load_share: float
+    voltage_share: float
+
+
+def rotation_values(form, values):
+    """A form's rotation at one population's parameter values ({name: value}), or None."""
+    r = form.rotation
+    if r is None:
+        return None
+    (mode,) = [k for k, s in enumerate(r.steps) if s != 0]
+    return RotationValues(
+        mode,
+        int(r.steps[mode]),
+        int(values[r.steps_per_turn]),
+        float(values[r.load_share[mode]]),
+        float(values[r.voltage_share[mode]]),
+    )
 
 
 class Monomial(NamedTuple):

@@ -1,0 +1,33 @@
+{
+ "criteria_tag": "rotary-load-criteria-2026-11-29",
+ "decimal": "1.70",
+ "files_sha256": {
+  "inputs_invented.json": "e3af74b383ae8a24f61266a9c981edf403a1cb667b7255c0e2c9a03f70fac1c2",
+  "reference_arm3.json": "5cd90948875b0f69150e1c7da32de1bf00e218237f27147eb1b6d768ccfce1ed",
+  "reference_arm4.json": "23650272fd114a8816a87a7d05ecb9f726ab234205d56854846c337579a8aa2c",
+  "reference_arm5.json": "0639e8b18acc4687d45f91758be8383480c3c315bab303d17a75ff30160d4e1b",
+  "reference_arm6.json": "f2839df785f26dda1d80d85c3b4d4133bb3b986262401dc71a12e3282b60c979",
+  "reference_invented.json": "eda6dd368f0af0e55440274cfdf6dc5be1a66388deaf5dd0b0fc5b940ba95ece"
+ },
+ "inputs_sha256": "d316bacf3cff96fe4c09f5f0ec3655ac1acbfc93cc97c3848c2c95b77ef6ec95",
+ "kind": "rotary-load references provenance, version 1",
+ "libmpdec": "2.5.1",
+ "libraries": "the standard library alone (decimal, fractions, math, json, hashlib)",
+ "machine": "x86_64",
+ "platform": "Linux-6.12.117+deb13-cloud-amd64-x86_64-with-glibc2.41",
+ "precision_digits": {
+  "arm 4 trajectories": 70,
+  "arms 3, 5, 6 and roots": 100,
+  "self-check": 60
+ },
+ "python": "3.13.5",
+ "pythonhashseed": {
+  "byte_identical": true,
+  "others": [
+   0,
+   4242
+  ],
+  "own": 20261129
+ },
+ "writer_revision": "dd99cdd2b179ebdb441ca0f2fe6f1f7d5fe41ab4"
+}

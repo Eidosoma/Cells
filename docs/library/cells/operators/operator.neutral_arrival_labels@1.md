@@ -10,8 +10,8 @@ substance stays one [species row](../../GLOSSARY.md#species-row), and the operat
 cell and [finite node](../../GLOSSARY.md#finite-node), the shares of it that arrived in each window.
 No law reads the shares, so labelling never changes the dynamics, the energy or a physical record.
 Each process that moves the substance reports its one-way moves, and the shares follow them. At
-events, a replaced cell's material takes the label in force, and a wash removes every label in
-proportion while its fresh buffer joins the unlabelled base. Surface sites that bind only unlabelled
+events, a replaced cell's material takes the label in force; liquid washed out or routed between
+wells carries its labels, and fresh liquid joins the unlabelled base. Surface sites that bind only unlabelled
 substances may sit beside it. Left out: movers that do not report, such as charged faces, channels
 and pumps, sites binding a labelled substance, and an exchange of a cell's own liquid.
 
@@ -21,8 +21,9 @@ and pumps, sites binding a labelled substance, and an exchange of a cell's own l
 - **Chemistry:** isotope-free bookkeeping: material is split by arrival time, and every label
   carries the same chemical potential.
 - **Physics:** a passive scalar carried on the material's flows, with no free energy of its own.
-- **Computing:** shares advanced from each reporter's one-way moves and each event's typed
-  report; no part of its own, and zero-size records where no event of their kind is declared.
+- **Computing:** shares advanced from each reporter's one-way moves and each typed report of an
+  event or a routed half-step; no part of its own, and zero-size records where nothing of their
+  kind is declared.
 
 ## At a glance
 
@@ -52,10 +53,11 @@ and pumps, sites binding a labelled substance, and an exchange of a cell's own l
 | `label_removed_fmol` | Owns | label_removed_species, label_slot, cell_slot | fmol | Not stated |
 | `label_pool_removed_fmol` | Owns | label_removed_pool_owner, label_slot, label_pool | fmol | Not stated |
 | `label_outside_removed_fmol` | Owns | label_outside_removed_species, label_slot, extracellular_slot | fmol | Not stated |
+| `label_collected_fmol` | Owns | label_collected_species, label_slot, label_collector | fmol | Not stated |
 | `label_arrival` | Controls | | Not stated | |
 | `label_source_arrival` | Controls | | Not stated | |
 
-Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative) and `label_outside_removed_fmol` (cumulative).
+Writes into other pieces' fields: none. Ledgers: none. Records: `label_share` (level), `label_outside_share` (level), `label_closure_relative` (level), `label_pool_share` (level), `label_removed_fmol` (cumulative), `label_pool_removed_fmol` (cumulative), `label_outside_removed_fmol` (cumulative) and `label_collected_fmol` (cumulative).
 
 <!-- /generated -->
 
@@ -103,6 +105,34 @@ before the event times the shares just before it.
 **Refused, never repaired:** a labelled row moved by a mover that does not report, and an event
 whose report kind is missing or contradicts its declarations.
 
+**A group** (FR-58) is a part of a molecule that the reactions move whole between species, such as
+X in A−X + B ⇌ A + B−X. Each of its carriers is one more labelled row, holding the group's copies
+$x = c\,n\,s$ by label, with $c$ copies per molecule. The reactions report their three stages, and
+each stage's one-way amounts $D_s$ move copies at their donor's stage share
+$x_s / (c\,y_s)$:
+
+$$x_2 = x + D_1, \qquad x_3 = x + \tfrac{1}{4}(D_1 + D_2), \qquad x' = x + \tfrac{1}{6}(D_1 + D_2 + 4\,D_3)$$
+
+- Each label's total within a node is kept at rounding, and so is the partition.
+- Under the reactions' own stage condition no share leaves $[0, 1]$.
+- A carrier where nothing arrives keeps its shares bit for bit.
+- The steady exchange curve is met at third order, the reactions' own.
+
+**Complete cycles** (FR-58's option (b)). A group may state `"cycles": "complete"`. Then a cycle
+mode that changes its carriers at one end carries the group too: complex I's NADH to NAD, say.
+- Each such mode's forward and backward cycles over the inner step come from the cycle kind's
+  report, and the group's own map turns them into one-way moves between its rows at the mode's end.
+- After the step, each converted row at each node not held is a site, $i$. The step's departures
+  by label are solved at their exact fixed point, with the rows' crossings in the same solve:
+
+$$D = (I - B)^{-1} a, \qquad B_{ji} = \bigl(1 - \phi(u_j)\bigr)\,A_{i \to j} / O_i$$
+
+- Each site's survival exponent $u$ comes from the step's reported losses, so a slow carry keeps its relative
+  precision. A site that every copy leaves passes them all on.
+- Each label's total is exact to the solve's rounding.
+- No share leaves $[0, 1]$, under the condition that every other site's $u$ stays below about $10^{14}$.
+- The update is second order, as the inner step is.
+
 ## Sources
 
 <!-- generated: provenance -->
@@ -135,6 +165,16 @@ Declared test: not yet extracted; the composite's operator contract has no test 
   pairing not yet qualified is refused by name. A compiled run of sites with four partners keeps
   every physical record of its unlabelled twin bit for bit, and its labels follow each partner
   exactly.
+- **Groups** (FR-58): the design note's ten cases on the reactions' own half-step, each against its
+  frozen 60-digit value or its identity, with a planted error that breaks it; the refusals by name;
+  and each admitted partner beside groups, stepped. A compiled run with two groups at two nodes
+  holds the frozen values at rounding, beside its unlabelled twin bit for bit.
+- **Complete cycles** (option (b)):
+  - the kernel holds five steady cases' frozen values at second order, with a planted error for each
+    of its seams, and stays in its domain on random graphs;
+  - in the one world with the one-end laws, the NAD, Q and cytochrome c bodies follow their
+    populations' one-way cycles in a compiled run;
+  - an unlabelled twin of that run matches it bit for bit.
 - **Compiled runs** keep every physical record of their unlabelled twins bit for bit:
   - the dN/dt = −N² reference, a window's cohort against its analytic solution, a replacement's
     record by label, and labels across five washes;

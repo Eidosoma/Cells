@@ -6,16 +6,24 @@
 #   1. @1's freeze test (tests/unit/test_assembly_lineages_freeze.py);
 #   2. @1's twelve part-1 reference runs against reference-96643762 (0 differences);
 #   3. @1's probe driver frozen from TREE, run on G2's registered inputs, and compared with the
-#      final set probes-c6dd5956, by the frozen tool and by the checkout's
+#      final set (G1_SET), by the frozen tool and by the checkout's
 #      validation/assembly_lineages/compare_probes.py, whose exempted paths must be the frozen
 #      tool's;
 #   4. G2's ten rows on the regenerated set;
 #   5. OL1's probe driver frozen from TREE, run on OL1's registered inputs, and compared with OL1's
-#      landing set by the checkout's tool (arrays bitwise, JSON leaf by leaf but for provenance,
-#      other files byte for byte). The set is probes-48c8d2a9, renewed for OL5's precision fix
-#      (D281): direct logarithms in the rates moved OL1's rates and event times by rounding (18
-#      array files, no integer array; its compare-vs-3e39bcc5.json), and OL1's six rows pass on
-#      it. probes-3e39bcc5, the set it renews, is kept.
+#      landing set (OL1_SET) by the checkout's tool (arrays bitwise, JSON leaf by leaf but for
+#      provenance, other files byte for byte).
+# Both sets are probes-b96cab59, renewed for the law-ID rename (D345, D346, D383). The sets they
+# renew predate it: each spells six IDs the old way and holds the world ids, fingerprints,
+# checkpoint digests and run qualifiers hashed from those spellings, so every head failed at
+# step 3, and would have at step 5. Each renewal is its step's run at main b96cab59. Translated
+# through the rename's committed map (scripts/moves/id-rename-map.json), with those hashes
+# recomputed from the translated preimages, each old set is identical to its renewal but for
+# provenance by this gate's tools: every difference is the map's or provenance (each renewal's
+# compare-vs-<old set>/), and OL1's six rows pass on OL1's renewal. The sets they renew are kept:
+# probes-c6dd5956, @1's final set, and probes-48c8d2a9, OL1's set renewed for OL5's precision fix
+# (D281: rates and event times moved by rounding in 18 array files, no integer array; it renewed
+# probes-3e39bcc5, also kept).
 # Steps 1-4 are D188 move 2's invariance_m2.sh, on these CPUs. The frozen evidence stays under
 # /mnt/workspaces/Cells; EVIDENCE overrides its root.
 # Usage (a run_detached unit's command): scripts/assembly_lineages_invariance.sh TREE OUT
@@ -28,12 +36,14 @@ CPU1=${CPUS%%,*}
 P2=$E/gard-g1-part2-20261117
 FROZEN=$E/ol1-laws-20261117/tools/compare_probes.py
 TOOL=$TREE/validation/assembly_lineages/compare_probes.py
+G1_SET=probes-b96cab59  # the law-ID rename's renewal of probes-c6dd5956 (the header)
+OL1_SET=probes-b96cab59  # the law-ID rename's renewal of probes-48c8d2a9 (the header)
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1
 mkdir -p "$OUT"
 log() { echo "$(date -u +%FT%TZ) $*" >> "$OUT/gate.log"; }
 fail() { log "$1"; echo 1 > "$OUT/done"; exit 1; }
 run() { taskset -c "$1" nice -n 10 "${@:2}"; }
-log "tree $TREE at $(git -C "$TREE" rev-parse HEAD); CPUs $CPUS at nice 10"
+log "tree $TREE at $(git -C "$TREE" rev-parse HEAD); CPUs $CPUS at nice 10; sets $G1_SET (@1), $OL1_SET (OL1)"
 [ -z "$(git -C "$TREE" status --short)" ] || { log "refused: the tree is not clean"; echo 2 > "$OUT/done"; exit 2; }
 
 (cd "$TREE" && PYTHONPATH="$TREE/src:$TREE" run "$CPUS" "$PY" -B -m pytest -q -p no:cacheprovider \
@@ -54,11 +64,11 @@ rc=$?; log "2 part-1 references exit $rc: $(tail -n 1 "$OUT/2-references.log")"
   > "$OUT/3-probes-run.log" 2>&1)
 rc=$?; log "3 @1's probe driver exit $rc"
 [ $rc -eq 0 ] || fail "3 failed"
-"$PY" -I "$FROZEN" "$P2/probes-c6dd5956/probes" "$OUT/3-probes/probes" "$OUT/3-compare-frozen.json" \
+"$PY" -I "$FROZEN" "$P2/$G1_SET/probes" "$OUT/3-probes/probes" "$OUT/3-compare-frozen.json" \
   > "$OUT/3-compare-frozen.log" 2>&1
 rc=$?; log "3 @1's set, the frozen tool, exit $rc: $(tail -n 1 "$OUT/3-compare-frozen.log")"
 [ $rc -eq 0 ] || fail "3 failed"
-"$PY" -I "$TOOL" "$P2/probes-c6dd5956/probes" "$OUT/3-probes/probes" "$OUT/3-compare-checkout.json" \
+"$PY" -I "$TOOL" "$P2/$G1_SET/probes" "$OUT/3-probes/probes" "$OUT/3-compare-checkout.json" \
   > "$OUT/3-compare-checkout.log" 2>&1
 rc=$?
 "$PY" -I -c "import json,sys; a=json.load(open(sys.argv[1])); b=json.load(open(sys.argv[2])); sys.exit(0 if a['exempted_paths']==b['exempted_paths'] else 1)" \
@@ -82,7 +92,6 @@ mkdir -p "$OUT/ol1"
   "$OUT/ol1/probes" > "$OUT/ol1/run.log" 2>&1)
 rc=$?; log "5 OL1's probe driver exit $rc"
 [ $rc -eq 0 ] || fail "5 failed"
-OL1_SET=probes-48c8d2a9
 "$PY" -I "$TOOL" "$E/ol1-laws-20261117/$OL1_SET/probes" "$OUT/ol1/probes" \
   "$OUT/ol1/compare-vs-$OL1_SET.json" > "$OUT/ol1/compare.log" 2>&1
 rc=$?; log "5 OL1 compare with $OL1_SET exit $rc: $(tail -n 1 "$OUT/ol1/compare.log")"

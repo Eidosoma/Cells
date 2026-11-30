@@ -86,7 +86,9 @@ anticipate (§7; the options and the recommendation are in §8):
   and the inventory's rows do not yet. ATP synthase fits as designed. A proteasome needs a node host
   (N2) and protein rows, and a translocon needs rows for nascent chains.
 - **It cannot host two kinds of output:**
-  - mechanical output: there is no torque or momentum ledger (MODULE_SYSTEM §7, rule (a));
+  - mechanical output: there is no torque or momentum ledger (MODULE_SYSTEM §7, rule (a)). Since
+    29 November 2026 a rotor's work is booked, by the cycle kind's rotor axis and its own energy and
+    angle ledgers (FR-61, FR-62; docs/ROTARY_LOAD_DESIGN.md), with no momentum ledger;
   - work along a template, such as a ribosome's place on an mRNA (F10).
 - **It holds no cycle states.** Hill's diagram method gives a cycle's steady-state flux, and seam A
   keeps only that flux. Channels hold states as mean gate fractions [main]. Their gates are
@@ -268,7 +270,7 @@ rates set by the free concentrations c and the voltage V it sees.
 | **RNA polymerase** | **No:** NTPs, the DNA template and transcripts are absent | Not searched | 4 of 4 | With the ribosome |
 | **Proteasome** | **Partly:** ATP yes; protein substrates and peptides as rows, no | Mouse 26S proteasomes: 50–80 ATP per ubiquitinated DHFR, 90–140 when folate stabilises it, 100–160 per ubiquitinated Sic1 (Peth, Nathan and Goldberg 2013, *JBC*, PMC3790020, Table 1; read, §10.3). Assembly kinetics not searched | 3 of 4: not Syn3A, whose annotation lists the proteases FtsH and Lon (viewer `syn3a.json`) | **Second:** D140's named case, a node machine and an assembly case |
 | **Translocon (Sec)** | **Partly:** ATP and the proton-motive force yes; nascent chains no | Not searched | 4 of 4: Syn3A's Sec translocon and YidC (viewer); Sec61 in the three animals | After the ribosome, whose products it moves |
-| **Flagellar motor** | **Partly:** H⁺ and voltage yes; no torque or momentum ledger | Torque–speed data exist (Berg's group; from memory, access not checked) | 0 of 4 (*E. coli*) | Defer. The viewer already draws it, as illustration |
+| **Flagellar motor** | **Partly:** H⁺ and voltage yes; since 29 November 2026 a rotor in a viscous load turned by an ion's step (FR-61, FR-62), with no momentum ledger | Torque–speed data exist (Berg's group; from memory, access not checked) | 0 of 4 (*E. coli*) | Defer. The viewer already draws it, as illustration |
 | **Chemoreceptor arrays** | **Partly:** ligands as neutral rows; no phosphorylation relay | Not searched | 0 of 4 (*E. coli*) | Defer |
 | **Attachment organelle** (*M. pneumoniae*) | **No:** mechanics and adhesion are absent | Not searched; its mechanism is less settled | 0 of 4: *M. pneumoniae* only, a validation organism (D173) | Defer |
 
@@ -372,7 +374,8 @@ its @2 is designed, not built). The viewer's Machines tab binds to it once it ex
 - **B8's fields and the "represents" key (D175):** reserved in the law template and refused until a
   first consumer; MODULE_SYSTEM §4 outlines them as stage 3 [none].
 - **Kinds that own pools:** MODULE_SYSTEM §7's rule (c), rated "moderate" [none].
-- **A torque or momentum ledger,** for motors [none].
+- **A torque or momentum ledger,** for motors [a rotor's energy and angle ledgers, FR-61 and FR-62,
+  29 November 2026; no momentum ledger, since inertia is neglected (docs/ROTARY_LOAD_DESIGN.md)].
 
 ## 8. Options for the user, and the recommendation
 

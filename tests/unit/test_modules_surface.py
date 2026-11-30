@@ -67,6 +67,7 @@ HOMES = {  # Each name's own module: where it is defined.
         "FreeEnergyEntry",
         "TEMPERATURE_INDEPENDENT",
         "OneWayRecord",
+        "CycleConversions",
         "parse_series",
         "series_to_dict",
         "qualified",

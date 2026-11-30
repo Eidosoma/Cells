@@ -3,9 +3,10 @@ values only, FR-45's first-run rule).
 
 Seconds and reason (D224): about 36 s on one core, measured at landing (the run 16 s, the windows 17 s).
 It is the only compiled path through the shared-set half-step and its bookings; the paths FR-45's runs take
-(runner.run, windows of one step, a resume) are asserted bitwise against each other, and the wash's
-compiled event map is checked alone on a set world. The batch paths are test_site_competition_batch_runs.py's,
-split from here to keep each file under the tier cap on one core.
+(runner.run, windows of one step, a resume) are asserted bitwise against each other, and the
+router's compiled wash-form event map (the retired wash's, D437) is checked alone on a set world.
+The batch paths are test_site_competition_batch_runs.py's, split from here to keep each file under
+the tier cap on one core.
 
 The world (site_occupancy_fixtures.chase_world): ecs_0's own sites, a set of 18 fmol shared by Q1, bound at
 its own equilibrium with Q2 at its trace, and Q2. At 0.36 s 0.4 of the liquid is washed for a buffer
@@ -17,6 +18,7 @@ the dissipation check).
 from decimal import Decimal, getcontext
 
 import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 
@@ -24,7 +26,7 @@ from cells.definitions import pump_composite_spec as cs
 from cells.definitions.specs import parse_spec
 from cells.execution.runner import run
 from cells.execution.windows import WindowPolicy, iter_windows
-from cells.operators import wash_schedule as wash
+from cells.operators import liquid_routing as lr
 from cells.registry.models import get_model
 from validation.tissue import site_occupancy_fixtures as sfx
 
@@ -75,8 +77,8 @@ def test_bind_wash_unbind_keeps_every_book_and_meets_the_post_wash_root(ran):
             np.asarray(p.extracellular_amount_reference)[row, node]
             + np.asarray(h.extracellular_amount_increment)[:, row, node]
         )
-        collected = np.asarray(h.wash_collected_fmol)[:, row, node]
-        supplied = np.asarray(h.wash_supplied_fmol)[:, row, node]
+        collected = np.asarray(h.routing_removed_fmol)[:, row, node]
+        supplied = np.asarray(h.routing_supplied_fmol)[:, row, node]
         books = free + B[:, j] + collected - supplied
         assert np.all(np.abs(books - books[0]) <= 1e-12), g  # fmol (the plan's §4); ~2e-14 seen.
     # The end state is the free-site root of its own totals, to the relaxation's 1e-9.
@@ -95,19 +97,20 @@ def test_the_compiled_event_map_keeps_every_set_bit_for_bit(ran):
     model = get_model(spec.model)
     _, p = model.initial_values(spec)
     node = [c.id for c in spec.model.extracellular].index("ecs_0")
-    applied = np.asarray(result.history.wash_applied)[:, node]
+    applied = np.asarray(result.history.routing_events_applied)[:, 0]
     k = int(np.flatnonzero(applied == 0)[-1])  # The last row before the wash.
     assert applied[k + 1] == 1
     state = model.STATE_TYPE(*_fields(result.history, k))
     controls = cs.control_values(spec, [T_E])
     control = type(controls)(*(np.asarray(v[0]) for v in controls))
-    after, ok = jax.jit(lambda s, c: wash.apply_events(s, c, p))(state, control)
-    assert bool(ok) and np.asarray(after.wash_applied)[node] == 1
+    step = jax.jit(lambda s, c, q: lr.apply_events(s, c, q, xp=jnp)[:2])  # The layout passed in.
+    after, ok = step(state, control, p)
+    assert bool(ok) and np.asarray(after.routing_events_applied)[0] == 1
     for name in ("site_free_increment_fmol", "site_bound_increment_fmol"):
         assert (
             np.asarray(getattr(after, name)).tobytes() == np.asarray(getattr(state, name)).tobytes()
         )
-    assert np.asarray(after.wash_collected_fmol)[:, node].sum() > 0
+    assert np.asarray(after.routing_removed_fmol)[:, node].sum() > 0
 
 
 def _one_step_windows(spec, start, stop):

@@ -529,6 +529,10 @@ and schedule, so a schedule can no longer disagree with the events (operators/sp
 
 ## 13. Liquid exchanges (FR-44, D327)
 
+**Since D437** the wash is retired and `cells.operator.liquid_routing@1` takes its place: its
+wash-form exchange reports the wash's own report, and the owner reads it as below (§15 for the
+router's carried and collected liquid). This section keeps the wash's record.
+
 **What it admits:** the label owner beside the compartment wash (`scheduled_compartment_wash@1`),
 in either order.
 - **Before FR-44 each refused the other.** The owner refused an event that writes amounts without
@@ -618,11 +622,11 @@ twin row checks this on every row.
 **What it admits:** `cells.operator.site_occupancy@1` beside the label owner where no ligand of its
 populations is labelled, beside a subset of one of two qualified sets (`BY_SPECIES`'s sets), each
 qualified together by its own check:
-- **FR-44 step 3's:** the wash, D152's reactions, turnover and exchange
-  (`test_neutral_labels_sites.py`, D425);
+- **FR-44 step 3's:** the wash (since D437 the router beside its events, in the wash's place),
+  D152's reactions, turnover and exchange (`test_neutral_labels_sites.py`, D425);
 - **FR-49's C4:** `cells.operator.cell_owned_compartments@1`,
   `cells.operator.templated_polymerisation@1` with its routes in cells only, turnover and the wash
-  (fr49-compartment-compositions-v1, amendment 2). It is anchored on the compartments: it applies
+  (since D437 the router beside its events) (fr49-compartment-compositions-v1, amendment 2). It is anchored on the compartments: it applies
   only where they are declared, since C4 qualifies its laws in a compartment world. The lift lands
   with C4's passing verdict, judged on the wash.
 
@@ -681,3 +685,91 @@ qualifies it:
 - `same_physics`'s set is unchanged;
 - D148's criteria hold by construction, since only definition-time and binding-time checks
   change.
+
+## 15. Routed liquid (FR-57; liquid routing's label path)
+
+**What it admits:** the label owner beside `cells.operator.liquid_routing@1`, in either order. The
+router moves liquid between finite nodes, inlets, sinks and growing collectors, by events and by
+flows ([liquid routing design](LIQUID_ROUTING_DESIGN.md) §3.5).
+
+**The report** (`operators/contract.py`). The router's event and its half-step both report what
+they move, `(state, valid, LiquidExchange)`, and both declare the kind "exchanged". The half-step's
+kind is `LABEL_HALF_STEP`, a contract amendment that landed with its handling: a reporting
+half-step's report is read by its kind, "moved" (FR-42's one-way moves, the default) or "exchanged".
+The report has four parts, each in fmol:
+- `removed` [labelled species, outside node]: what went into sinks, at events;
+- `supplied` [labelled species, outside node]: what came from inlets;
+- `carried`, `(amount, source, destination)`: liquid moved from node to node;
+- `collected`, `(amount, source, destination)`: liquid that reached a collector, its source an
+  outside node, or -1 for an inlet's liquid.
+
+The wash's report keeps its two parts, `carried` and `collected` defaulting to (), and the owner
+reads it as before (§13), op for op.
+
+**How the router reports:**
+- **At a wash-form exchange** it gives the wash's own report: this step's level records at the
+  nodes exchanged. So the takeover's labelled pair is bit for bit the wash's.
+- **At general portions and at each half-step of a flow,** each portion is the step's own
+  expression, recomputed from barriered copies of its inputs. So a labelled run's physical program
+  keeps its fusions and its bits.
+- **The state and validity are the unlabelled call's,** bit for bit.
+
+**The exact map** (`numerics/label_shares.routed_exchange`; the wash's `exchange` is unchanged, so
+FR-49's plant copy of it still matches). At a node, x_k = kept s_k + Σ carried s_source,k + supplied
+[k = 0], where kept = n − removed − every portion out. The shares are x over its sum.
+- **It is exact for a flow, not only for an event.** Each label's material obeys the same linear,
+  species-blind system, so carrying the start shares along the propagator's portions gives the end
+  materials. FR-42's continuous update and `advance_transfers`' predictor-corrector are not used.
+- **Carried liquid keeps its source's shares** just before the event or half-step.
+- **An inlet's liquid joins the base,** even while a window is open, as a buffer does (§13).
+
+**The record** `label_collected_fmol` [labelled species, label, collector] holds what reached each
+collector, by label, cumulative from t = 0.
+- **It is attributed by origin.** Each step adds every node's portion that ended in the collector,
+  at that node's start shares, plus the inlets' liquid at the base. So a chain's upstream liquid,
+  which can reach the collector within one step, keeps its own shares. Keying the record by the
+  node that a collector's link leaves would book that liquid at the wrong shares (the design's
+  §3.5).
+- **Its axes:** its own collector axis (`label_collector`, the router's collectors read through the
+  contract's `label_collectors`), so it is well formed without the router. It is zero-size along
+  its first axis without a collector.
+- `same_physics`'s exact set gains it. So does FR-49's judge, by its erratum 2.
+
+**What stays refused:**
+- **Sites beside the labels and the router:** the router is on no qualified set of the admission
+  by species (§14), so `NOT_A_PARTNER` refuses it there.
+- **Ions:** they never move with a flow. At a wash-form exchange a labelled ion is booked as the
+  wash books it (§13).
+
+**Tests (D224):**
+
+| File | Rows |
+| --- | --- |
+| `test_neutral_arrival_labels.py` (NumPy) | The exact map with a carried portion and a loss, exact in Fractions |
+| `test_liquid_routing.py` (NumPy) | The labelled chain's half-step, with plant 11's three cases failing: a carried portion at its destination's shares, an inlet at the open window's label, a collector's portion at its outlet's shares. Also a sink and a collector booked apart at one event, and the labelled calls bit for bit the unlabelled |
+| `test_liquid_routing_labels.py` (compiled) | A labelled flow and event against the unlabelled twin (`same_physics`), the tag conserved on every row, and the wash and its router form labelled alike, bit for bit |
+
+## 16. Groups (FR-58, landing L1; D437)
+
+A label on an exchangeable group: a part of a molecule, such as X in A−X, that the reactions move
+whole from one species to another. The design is `docs/EXCHANGEABLE_LABEL_DESIGN.md` (§1 to §15),
+and the build's plan `/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md` (§3.1), ruled by D437.
+
+- **The rows.** A group's carriers are rows of this owner's labelled axis, after the species' own
+  rows, each named `<group>/<carrier id>`. Each holds the group's copies on that carrier by label.
+  Every reporter moves a group row as any labelled row, its carrier whole: turnover, exchange,
+  replacement@1, the router, and the inner step's faces and routes.
+- **The conversions.** The reactions alone convert a group (`LABEL_CONVERSIONS`). The map is fixed at
+  the definition: one legal table by rule, and two or more by the group's declared `conversions`.
+  Asked for its stages (`stages=True`), the reactions' half-step reports its three stages' amounts
+  and one-way amounts (`contract.ConversionStages`), which the group rows take by K1
+  (`label_shares.advance_conversions`). This replaces the arrival-label rule for those rows.
+- **What K1 keeps.** Within a node, each label's total is kept at rounding, the labels sum to the
+  row's copies at rounding, and a row where nothing arrives keeps its shares bit for bit. Under the
+  reactions' own stage condition no share leaves [0, 1].
+- **Beside groups,** only `GROUP_PARTNERS` are admitted, each with its check, and every other operator
+  law is refused by name. X2, the projective mode, fine windows and batches are refused.
+- **Without groups** nothing of them is bound or traced: the six group layout fields are zero-size,
+  and the reactions' half-step returns its old tuple, so every labelled world keeps its programs.
+- **The readout** is `cells/assays/group_amounts.py`: copies × amount × share per group, carrier,
+  label and node, with totals.

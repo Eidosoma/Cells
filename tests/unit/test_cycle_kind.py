@@ -59,6 +59,7 @@ import dataclasses
 import functools
 import math
 from decimal import Decimal, localcontext
+from types import SimpleNamespace
 from typing import NamedTuple
 
 import jax
@@ -73,9 +74,11 @@ from cells.kinds import transporter
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.laws.cycles import forms
 from cells.laws.cycles import electroneutral_symport_reversible_tanh as salt
+from cells.laws.cycles import ion_rotary_step
 from cells.laws.cycles import na_k_2anion_symport_reversible_tanh as nkcc
 from cells.laws.cycles import sodium_calcium_exchange_symmetric_barrier as na_ca
 from cells.laws.cycles.forms import CycleForm, Diagram, FluxTerm, Saturation
+from cells.laws.mechanics import overdamped_rotor as rotor_law
 from cells.laws.pumps import atp_transporter_v2 as atp_pump
 from cells.models import surface_pump_v3
 from cells.registry import kind_registry
@@ -284,14 +287,18 @@ def test_version_1_form_keeps_todays_entry_fields_and_hooks():
     # with role_species, §5.2's admission's reading, which both layouts carry (host-side), the
     # schedule's two definition-time hooks (D228 item 5): parse_schedule returns None without its
     # key and refuses it on version 1's layout, so its programs and change records are today's;
-    # and FR-42's two (D303 item 6), traced only where rows are labelled.
+    # and FR-42's two (D303 item 6), traced only where rows are labelled; and FR-58's option (b)'s
+    # two, which list nothing on version 1's layout and are never asked there (its carriers are
+    # refused by name).
     hooks = [f.name for f in dataclasses.fields(bound) if callable(getattr(bound, f.name))]
     assert sorted(hooks) == sorted(
         ["parse", "to_dict", "structure_entry", "initial", "control_values", "rates",
          "stage_term", "bound_rate", "held_rows", "ledger_terms", "domain", "readouts",
          "moved_rows", "check_definition", "role_species", "parse_schedule", "schedule_to_dict",
-         "label_refusals", "label_transfers"]
+         "label_refusals", "label_transfers", "label_conversions", "label_cycles"]
     )  # fmt: skip
+    ((_, declaration),) = spec.model.kinds
+    assert transporter.label_conversions(declaration) == ()  # Version 1's lists none.
     # Planted: an entry that keeps the axis's hooks gives version 1 a material_term.
     def keeps(entry):
         return transporter.declared_fields(entry)._replace(without=())
@@ -3004,6 +3011,15 @@ def test_the_four_laws_read_a_closures_free_rows():
             for law, case in zip(planted, cases.values(), strict=True):
                 with pytest.raises(ConfigError, match=reason):
                     parse_spec(world(dict(case.entry, law=law.law_id)))
+        # FR-62's rotary step reads no closure and declares no base forms in version 1, so a
+        # turning population at a closure's row is refused by name (docs/ROTARY_LOAD_DESIGN.md §14.4).
+        turning = world(cases["exchange"].entry)
+        turning["model"]["transporters"] = {
+            "populations": [rotary("rot_0", ion="K", k=1e-6)],
+            "rotors": [shaft("s_0", "rot_0")],
+        }
+        with pytest.raises(ConfigError, match="lack cells.binding.rapid_binding@1|no base forms"):
+            parse_spec(turning)
     assert bool(ok) and bool(valid)
     m = transporter.probe(read, volts, control, p, xp=np).modes
     nodes = (*raw["model"]["cells"], *raw["model"]["extracellular"])
@@ -3388,6 +3404,13 @@ def test_a_row_that_version_1s_proton_buffer_holds_is_refused_to_a_law_with_the_
     for entry in (uniports[1], pump):
         with pytest.raises(ConfigError, match="moves H at cell_0, a row that version 1's proton"):
             parsed(entry)
+    # FR-62's rotary step declares the material term (§14.4): its proton row is refused alike.
+    raw = tk.charged_world()
+    raw["model"]["transporters"] = {
+        "populations": [rotary("rot_0", ion="H", k=1e-9)], "rotors": [shaft("s_0", "rot_0")],
+    }
+    with tk.scoped(*tk.CHARGED_KINDS), pytest.raises(ConfigError, match="a row that version 1's proton"):
+        parse_spec(raw)
 
 
 # ------------------------------------------------------------------ M2 on this device (amendment 2)
@@ -3428,3 +3451,609 @@ def test_the_transcendental_functions_keep_m2_under_jit_on_this_device_and_in_nu
     off = np.nextafter(np.exp(draws["exp"]), np.inf)
     worst = max(float(abs(Decimal(float(y)) - _exact("exp", x)) / Decimal(math.ulp(float(_exact("exp", x))))) for x, y in zip(draws["exp"], off, strict=True))
     assert worst > 0.5
+
+
+# ------------------------------------------------------------------ FR-61, FR-62: the rotor axis
+
+ROTARY = ion_rotary_step.DECLARED_ID
+SI_KB = Decimal("1.380649e-23")  # J/K, exact (SI 2019): k_B T in pN nm is 1e21 k_B T.
+N_PER_FMOL = Decimal(602214076)  # Cycles per fmol, N_A 1e-15, exact.
+
+
+def rotary(name="motor_0", ion="X", c=3, lam=0.3, zeta=0.4, k=2e-6, n_end="b", **over):
+    """A turning population of the rotary step (one_way, as a turning population must keep)."""
+    entry = dict(
+        id=name, host="membrane_0", law=ROTARY, orientation={"N": n_end}, capacity_fmol_s=k,
+        roles={"ion": ion}, parameters={"steps_per_turn": c, "load_share": lam, "voltage_share": zeta},
+        held_rows=[], one_way=True,
+    )  # fmt: skip
+    entry.update(over)
+    return entry
+
+
+def shaft(name="shaft_0", turned_by="motor_0", drag=(0.01, "Hz"), count=1, **over):
+    entry = dict(id=name, host="membrane_0", count=count, drag=dict(value=drag[0], per=drag[1]))
+    if turned_by is not None:
+        entry["turned_by"] = turned_by
+    entry["external_source"] = "hand"
+    entry.update(over)
+    return {k: v for k, v in entry.items() if v is not None}
+
+
+def rotor_world(populations, rotors, controls=None, *, end=None, **mM):
+    """exchange_world with a rotor declaration, and its rotor_controls."""
+    raw = exchange_world(**mM)
+    raw["model"][transporter.MODEL_KEY] = {"populations": list(populations), "rotors": list(rotors)}
+    if controls is not None:
+        raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = controls
+    if end is not None:
+        raw["experiment"]["end_time"] = end
+        raw["experiment"]["observation_times"] = [0.0, end]
+        raw["execution"]["max_steps"] = int(round(end / raw["execution"]["dt"])) + 4
+    return raw
+
+
+def torque(name, *points):
+    return dict(rotor_id=name, torque=[{"time": t, "torque_pN_nm": v} for t, v in points])
+
+
+class RotaryCase(NamedTuple):
+    """A turning population and its rotor, as the reference reads them."""
+
+    entry: dict
+    rotor: dict
+    z: int
+
+
+def rotary_exact(case, cP, cN, psi, tau, T):
+    """The loaded root at 50 digits from the law as written (ion_rotary_step's docstring): J+, J-,
+    the loaded X and w, the rate of one rotor j (cycles/s), and the slopes over the loop's f′.
+    Inputs are doubles; psi is F (phi_N - phi_P) / RT."""
+    with localcontext() as ctx:
+        ctx.prec = 50
+        d = lambda v: Decimal(float(v))  # noqa: E731
+        e, r_ = case.entry, case.rotor
+        lam, zeta = d(e["parameters"]["load_share"]), d(e["parameters"]["voltage_share"])
+        theta = 2 * Decimal(math.pi) / d(e["parameters"]["steps_per_turn"])
+        per = r_["drag"]["per"]
+        gamma = d(r_["drag"]["value"]) / (2 * Decimal(math.pi) if per == "Hz" else 1)
+        kbt = SI_KB * d(T) * Decimal("1e21")
+        s = N_PER_FMOL / d(r_["count"])
+        q, psi = -case.z, d(psi)
+        x = (d(cN) / d(cP)).ln() - q * psi
+        w0, r = -theta * d(tau) / kbt, theta * theta * gamma / kbt
+        free_plus = d(e["capacity_fmol_s"]) * d(cP) * (zeta * q * psi).exp()
+
+        def ones(j):
+            w = w0 + r * j
+            plus = free_plus * (-lam * w).exp()
+            return plus, plus * (x + w).exp(), w
+
+        def g(j):
+            plus, minus, _ = ones(j)
+            return j - s * (plus - minus)
+
+        free = -g(Decimal(0))
+        if r == 0:
+            j = free
+        else:
+            end = min(abs(free), abs(x + w0) / r) * (1 if free >= 0 else -1)
+            low, high = sorted((Decimal(0), end))
+            for _ in range(190):
+                middle = (low + high) / 2
+                low, high = (middle, high) if g(middle) < 0 else (low, middle)
+            j = (low + high) / 2
+        plus, minus, w = ones(j)
+        slope = 1 + s * r * (lam * plus + (1 - lam) * minus)
+        return SimpleNamespace(
+            plus=plus, minus=minus, net=plus - minus, x=x, w=w, X=x + w, j=j, theta=theta,
+            gamma=gamma, s=s, d_psi=(zeta * q * (plus - minus) + q * minus) / slope,
+            d_ln_c=(plus / slope, -minus / slope),  # The rows' order: (ion, P), (ion, N).
+        )  # fmt: skip
+
+
+ROTARY_CASES = (  # Loads, shares, steps, counts and orientations that differ.
+    RotaryCase(rotary("m0"), shaft("r0", "m0"), 1),
+    RotaryCase(rotary("m1", c=8, lam=0.0, zeta=1.0), shaft("r1", "m1", (2e-3, "rad_per_s")), 1),
+    RotaryCase(rotary("m2", c=2, lam=1.0, zeta=0.0, n_end="a"), shaft("r2", "m2", (0.05, "Hz"), 3), 1),
+    RotaryCase(rotary("m3", ion="W", c=4, lam=0.5, zeta=0.5, k=5e-6), shaft("r3", "m3", (0.0, "Hz")), 0),
+    RotaryCase(rotary("m4", ion="W", c=3, lam=0.7), shaft("r4", "m4", (0.2, "Hz"), 2), 0),
+)
+ROTARY_TORQUES = (8.0, 4.0, 3.0, 2.0, 1.0)  # pN nm: each rotor's torque scale in the drawn states.
+ROTARY_STATES = drawn(10, 20261129, X=(-0.5, 2.3), W=(-1.0, 1.5))
+
+
+def _turning_plant(change):
+    """A plant of the kind's turning modes: change(Turning) -> Turning."""
+    original = transporter._turning
+    return lambda *a, **k: change(original(*a, **k))
+
+
+ROTARY_PLANTS = {  # name: ([(module, attribute, value)], the criteria it must miss, and no other)
+    "J- without its load": ([(transporter, "_turning", _turning_plant(
+        lambda t: t._replace(j_minus=t.j_minus * np.exp(-t.w))))], {"rate", "balance"}),
+    "the heat at x": ([(transporter, "_turning", _turning_plant(  # The guard, Σ J x, refuses too.
+        lambda t: t._replace(w=0.0 * t.w)))], {"balance", "domain"}),
+    "slopes not over f'": ([(transporter, "_turning", _turning_plant(
+        lambda t: t._replace(d_j_d_psi=t.d_j_d_psi * t.f_prime,
+                             d_j_d_ln_c=t.d_j_d_ln_c * t.f_prime[None])))], {"slopes"}),
+    "a short solve": ([(rotor_law, "BISECTIONS", 12), (rotor_law, "POLISH", 0)],
+                      {"rate", "balance", "slopes", "domain"}),
+    "no argument bound": ([(rotor_law, "ARGUMENT_BOUND", math.inf)], {"domain"}),
+    "psi's parts as |psi|": ([(transporter, "_psi_parts", lambda pots, v, n, pp, p, *, xp: (
+        F / (R * p.temperature)) * xp.abs(pots[n] - pots[pp]))], {"domain"}),
+}  # fmt: skip
+
+
+def rotary_edges():
+    """(case, mM, volts (cell, bath), torque, admitted) about the bound on a turning mode's arguments,
+    ARGUMENT_BOUND in the absolute sum of each one's parts, which holds |x| and |X| within it: by a
+    concentration and the load, by the voltage at a negative x, and at a common potential, where ψ
+    is 0 and its parts are (F/RT)(|φ_N| + |φ_P|). One population, k = 1 fmol/s, λ = ζ = 0, and a
+    drag-free rotor (X = x + w0), so that ln J-'s parts are x's and the load's alone."""
+    case = RotaryCase(rotary("e0", ion="X", c=1, lam=0.0, zeta=0.0, k=1.0), shaft("s0", "e0", (0.0, "Hz")), 1)
+    kbt = float(SI_KB * Decimal(CORE_T_K) * Decimal("1e21"))
+    bound = rotor_law.ARGUMENT_BOUND
+    tau = lambda w: -w * kbt / (2 * math.pi)  # noqa: E731  (w0 = -Θ τ / k_BT, Θ = 2π)
+    out = []
+    for parts, admitted in ((bound - 1e-6, True), (bound + 1e-6, False)):
+        # x = 25 by the bath's level (each concentration raised, never lowered: put's increments
+        # would cancel), and w0 = 25 - parts: X = 50 - parts.
+        out.append((case, dict(X=(1.0, math.exp(25.0))), (0.0, 0.0), tau(25.0 - parts), admitted))
+        # x = -40 by the bath's potential (x = -q ψ = ψ at c_N = c_P), and |w0| = parts - 40.
+        out.append((case, dict(X=(1.0, 1.0)), (0.0, -40.0 * CORE_RT_F), tau(parts - 40.0), admitted))
+        # ψ = 0 at a common potential, its parts 2 x 20, with x = 15: |w0| = parts - 55.
+        common = 20.0 * CORE_RT_F
+        out.append((case, dict(X=(1.0, math.exp(15.0))), (common, common), tau(parts - 55.0), admitted))
+    return out
+
+
+def rotary_misses(world, cases, states, edge_world, edges):
+    """{criterion: whether some case misses it} (CRITERIA's names, on the turning modes):
+    - rate: J, J+ and J- are the reference's (JUDGED_TOL of J+ + J-), and ω = Θ j;
+    - balance: the loaded X and ln(J-/J+) are the reference's X (JUDGED_TOL of its parts), the heat
+      is -RT J X >= 0, the guard holds, and the rotor's powers are the reference's, RT J w and
+      N_r γ ω²;
+    - slopes: dJ/dψ and dJ/d ln c at both rows are the reference's over f′ (1e-12 of J+ + J-);
+    - domain: valid at every drawn state, and at each edge exactly where admitted."""
+    spec, _, state, p, control = world
+    misses = dict.fromkeys(sorted(CRITERIA - {"reversal", "cycle"}), False)
+    T = spec.model.temperature_K
+    rt = float(SI_R * Decimal(T))
+
+    def near(name, value, exact, scale, tol=JUDGED_TOL):
+        misses[name] |= not abs(Decimal(float(value)) - exact) <= Decimal(tol) * abs(scale)
+
+    for (mM, volts), torques in zip(states, ROTARY_TORQUE_DRAWS, strict=True):
+        s, given = put(spec, state, p, mM)
+        pots = np.array([volts, 0.0])
+        c = control._replace(rotor_torque_pN_nm=np.array(torques))
+        with np.errstate(all="ignore"):
+            pr = transporter.probe(s, pots, c, p, xp=np)
+            e = transporter._evaluate(s, pots, c, p, xp=np)
+            kr = transporter._population_rates(s, pots, c, p, xp=np)
+            omega, _ = transporter._population_readouts(s, pots, c, p, xp=np)[-2:]
+        misses["domain"] |= not bool(np.all(pr.populations.valid))
+        misses["balance"] |= not bool(np.all((pr.populations.heat_pJ_s >= 0) & (pr.populations.guard <= pr.populations.allowance)))
+        for n, case in enumerate(cases):
+            at_b = case.entry["orientation"]["N"] == "b"
+            ion = case.entry["roles"]["ion"]
+            cP, cN = given[ion][int(at_b) ^ 1], given[ion][int(at_b)]
+            phi_n, phi_p = (0.0, volts) if at_b else (volts, 0.0)
+            psi = SI_F * Decimal(phi_n - phi_p) / (SI_R * Decimal(T))
+            ref = rotary_exact(case, cP, cN, psi, torques[n], T)
+            scale = ref.plus + ref.minus
+            near("rate", pr.modes.j[0, n], ref.net, scale)
+            near("rate", pr.modes.j_plus[0, n], ref.plus, ref.plus)
+            near("rate", pr.modes.j_minus[0, n], ref.minus, ref.minus)
+            near("rate", omega[n], ref.theta * ref.j, ref.theta * ref.s * scale)
+            parts = abs(ref.x) + abs(ref.w) + 30
+            near("balance", pr.modes.loaded_x[0, n], ref.X, parts)
+            ratio = np.log(pr.modes.j_minus[0, n] / pr.modes.j_plus[0, n])
+            near("balance", ratio, ref.X, parts)
+            energy = Decimal(rt) * scale * parts / 1000
+            work = Decimal(rt) * ref.net * ref.w / 1000
+            near("balance", kr.derivatives["rotor_population_energy_pJ"][n], work, energy)
+            heat = -Decimal(rt) * ref.net * ref.X / 1000
+            near("balance", pr.populations.heat_pJ_s[n], heat, energy)
+            count = Decimal(case.rotor["count"])
+            om = ref.theta * ref.j
+            drag = count * ref.gamma * om * om * Decimal("1e-9")
+            power = count * ref.gamma * abs(om) * (abs(om) + abs(ref.theta * ref.s * scale)) * Decimal("1e-9")
+            near("balance", kr.derivatives["rotor_dissipated_energy_pJ"][n], drag, power + Decimal("1e-300"), 1e-12)
+            near("slopes", e.d_j_d_psi[0, n], ref.d_psi, scale, 1e-12)
+            for row in range(2):
+                near("slopes", e.d_j_d_ln_c[0, row, n], ref.d_ln_c[row], scale, 1e-12)
+    spec, _, state, p, control = edge_world
+    for case, mM, volts, tau, admitted in edges:
+        s, _ = put(spec, state, p, mM)
+        c = control._replace(rotor_torque_pN_nm=np.array([tau]))
+        with np.errstate(all="ignore"):
+            valid = transporter.probe(s, np.array(volts), c, p, xp=np).populations.valid
+        misses["domain"] |= bool(valid[0]) != admitted
+    return {name for name, missed in misses.items() if missed}
+
+
+ROTARY_TORQUE_DRAWS = [
+    tuple(float(v) for v in np.random.default_rng(seed).uniform(-1, 1, len(ROTARY_CASES)) * ROTARY_TORQUES)
+    for seed in range(len(ROTARY_STATES))
+]
+
+
+@pytest.fixture(scope="module")
+def rotary_worlds():
+    raw = rotor_world([c.entry for c in ROTARY_CASES], [c.rotor for c in ROTARY_CASES])
+    edge = rotary_edges()
+    raw_edge = rotor_world([edge[0][0].entry], [edge[0][0].rotor])
+    with scoped():
+        worlds = []
+        for r in (raw, raw_edge):
+            spec = parse_spec(r)
+            _, state, p, control = start(spec)
+            worlds.append((spec, None, state, p, control))
+    return worlds[0], worlds[1], edge
+
+
+@pytest.mark.parametrize("plant", [None, *ROTARY_PLANTS], ids=str)
+def test_the_rotary_step_holds_detailed_balance_under_its_load_and_each_plant_misses_it(
+    plant, rotary_worlds, monkeypatch
+):
+    """FR-62 (docs/ROTARY_LOAD_DESIGN.md §13, §14.4): each turning population of five, with drags
+    from none to heavy, both orientations, a charged and a neutral ion, at ten drawn states with
+    drawn torques, is the 50-digit root of its loop (rotary_exact): its rates, ω, the loaded X, its
+    heat -RT J X and the rotor's powers, and its slopes over f′; its domain bounds each argument's
+    parts, ψ's at both potentials (B10, B15), which holds x and X within the bound on both sides.
+    Each plant of the turning modes misses its criteria and no other. Host only, NumPy: about 5 s
+    (the references' roots)."""
+    world, edge_world, edges = rotary_worlds
+    expected = set()
+    if plant is not None:
+        patches, expected = ROTARY_PLANTS[plant]
+        for module, name, value in patches:
+            monkeypatch.setattr(module, name, value)
+    with scoped():
+        found = rotary_misses(world, ROTARY_CASES, ROTARY_STATES, edge_world, edges)
+    assert found == expected, (plant, found)
+
+
+def rotor_steps(raw, steps, *, kinds=()):
+    """(spec, impl, p, [the states at each step's end, the start first], [each step's control]):
+    @3's own IMEX step on the host, each step holding its schedules' values at its start, as the
+    runner's breakpoints do."""
+    with scoped(*kinds):
+        spec = parse_spec(copy.deepcopy(raw))
+        impl = get_model(spec.model)
+        state, p = impl.initial_values(spec)
+        dt, states, controls = spec.execution.dt, [state], []
+        for k in range(steps):
+            control = impl.Control(*(v[0] for v in control_values(spec, [k * dt])))
+            state, valid = impl.imex_step(state, dt, control, p, xp=np)
+            assert bool(valid), k
+            states.append(state)
+            controls.append(control)
+        history = impl.STATE_TYPE(*(np.stack(v) for v in zip(*states, strict=True)))
+        diagnostics = impl.check_values(history, spec, steps=np.arange(steps + 1))
+    return spec, impl, p, states, controls, diagnostics
+
+
+def test_a_free_rotor_turns_exactly_under_its_schedules_and_a_lock_holds_it():
+    """FR-61 (§14.4: a free rotor, with no population; the torque and lock schedules): two free rotors
+    on a population axis of length zero, one torque switching at a breakpoint and one locked at
+    another. On each step ω = τ/γ, so the angle, the drag heat N γ ω² and the work N τ ω are exact
+    sums; a locked rotor's records hold bit for bit and it reads ω = 0; both ledgers close (the
+    host's checks of every row). A drag per Hz is γ = value / 2π. Host only: about 1.5 s."""
+    rotors = [
+        shaft("r0", None, (1.5, "rad_per_s"), 2),
+        shaft("r1", None, (0.5, "Hz"), 1),
+    ]
+    controls = [
+        torque("r0", (0.0, 3.0), (0.002, -1.5)),
+        dict(torque("r1", (0.0, 2.0)), lock=[{"time": 0.0, "locked": 0}, {"time": 0.003, "locked": 1}]),
+    ]
+    raw = rotor_world([], rotors, controls, end=0.005)
+    spec, impl, p, states, used, diagnostics = rotor_steps(raw, 5)
+    dt = spec.execution.dt
+    gamma = np.array([1.5, 0.5 / (2 * math.pi)])
+    assert np.array_equal(p.rotor_gamma, gamma) and list(p.rotor_count) == [2, 1]
+    tau = [np.array([3.0, 2.0])] * 2 + [np.array([-1.5, 2.0])] * 3
+    held = [np.array([1.0, 1.0])] * 3 + [np.array([1.0, 0.0])] * 2  # r1 locked from 3 ms.
+    omega = [t / gamma * h for t, h in zip(tau, held, strict=True)]
+    final = states[-1]
+    turned = sum(np.abs(w) * dt for w in omega)  # r0 reverses: its angle's rounding is of this.
+    assert np.all(np.abs(final.rotor_angle_rad - sum(w * dt for w in omega)) <= 4 * EPS * turned)
+    drag = sum(np.array([2, 1]) * gamma * w * w * dt * 1e-9 for w in omega)
+    work = sum(np.array([2, 1]) * t * w * dt * 1e-9 for t, w in zip(tau, omega, strict=True))
+    assert np.allclose(final.rotor_dissipated_energy_pJ, drag, rtol=1e-15, atol=0)
+    assert np.allclose(final.rotor_external_work_pJ, work, rtol=1e-15, atol=0)
+    for name in ("rotor_angle_rad", "rotor_dissipated_energy_pJ", "rotor_external_work_pJ"):
+        assert np.asarray(getattr(states[3], name))[1] == np.asarray(getattr(final, name))[1], name
+    with scoped():
+        columns = transporter._population_readouts(final, None, used[-1], p, xp=np)
+    assert list(columns[-2]) == [-1.5 / 1.5, 0.0] and list(columns[-1]) == [0.0, 0.0]
+    assert diagnostics["max_rotor_energy_error_pJ"] <= 1e-24
+    assert diagnostics["max_rotor_turns_error_rad"] == 0.0  # A free rotor's: θ - 0.
+    assert spec.model.kinds[0][1].rotors[1].drag_per == "Hz"  # Kept as declared, converted once.
+
+
+def held_drive(name="m0", lam=0.3, **over):
+    """A turning population at a held neutral drive: W held at both its ends (cell 0.8, bath 0.2)."""
+    return rotary(name, ion="W", lam=lam, zeta=0.0, held_rows=[["ion", "P"], ["ion", "N"]], **over)
+
+
+def held_reference(spec, entry, rotor, tau):
+    """rotary_exact at held_drive's drive, at the world's temperature."""
+    case = RotaryCase(entry, rotor, 0)
+    return rotary_exact(case, 0.8, 0.2, 0.0, tau, spec.model.temperature_K)
+
+
+def test_a_turned_rotor_at_a_held_drive_books_its_root_and_closes_both_ledgers():
+    """FR-62 (§14.4: one-way records on a turning population; the availability schedule): at a
+    held drive and a constant torque the root is constant, so over five steps the angle, the
+    cycles, the one-way records, the heat -RT J X, the population's work RT J w, the drag heat and
+    the external work are the 50-digit root's rates times the time, and both ledgers close. At
+    the stall torque J+ = J- != 0: no cycles and no turn, while both records grow. An availability
+    of 0 holds the rotor (ω 0, its records still), and a lock holds the population's records and
+    the rotor's bit for bit. Host only: about 3 s."""
+    rotor = shaft("r0", "m0", (0.01, "Hz"), 2)
+    rt = float(SI_R * Decimal(CORE_T_K))
+    for tau in (-1.0, None):  # A load against the motor, and its stall.
+        entry = held_drive()
+        raw = rotor_world([entry], [rotor], end=0.005)
+        with scoped():
+            spec = parse_spec(copy.deepcopy(raw))
+        if tau is None:  # Stall: X = 0, tau = -k_B T x / Θ.
+            kbt = SI_KB * Decimal(spec.model.temperature_K) * Decimal("1e21")
+            x = (Decimal(0.2) / Decimal(0.8)).ln()
+            tau = float(kbt * x / (2 * Decimal(math.pi) / 3))
+        raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [torque("r0", (0.0, tau))]
+        spec, impl, p, states, _, diagnostics = rotor_steps(raw, 5)
+        ref = held_reference(spec, entry, rotor, tau)
+        t, f = Decimal(5 * spec.execution.dt), states[-1]
+        scale = (ref.plus + ref.minus) * t
+        checks = dict(
+            cycle_count=(f.cycle_count[0, 0], ref.net * t, scale),
+            cycle_forward_fmol=(f.cycle_forward_fmol[0, 0], ref.plus * t, ref.plus * t),
+            cycle_backward_fmol=(f.cycle_backward_fmol[0, 0], ref.minus * t, ref.minus * t),
+            rotor_angle_rad=(f.rotor_angle_rad[0], ref.theta * ref.j * t, ref.theta * ref.s * scale),
+            cycle_dissipated_energy_pJ=(
+                f.cycle_dissipated_energy_pJ[0], -Decimal(rt) * ref.net * ref.X * t / 1000,
+                Decimal(rt) * scale * (abs(ref.x) + abs(ref.w) + 1) / 1000,
+            ),
+            rotor_population_energy_pJ=(
+                f.rotor_population_energy_pJ[0], Decimal(rt) * ref.net * ref.w * t / 1000,
+                Decimal(rt) * scale * (abs(ref.w) + 1) / 1000,
+            ),
+        )  # fmt: skip
+        for name, (value, exact, size) in checks.items():
+            assert abs(Decimal(float(value)) - exact) <= Decimal(JUDGED_TOL) * size, (tau, name)
+        assert diagnostics["max_rotor_energy_error_pJ"] <= 1e-22, tau
+        assert diagnostics["max_rotor_turns_error_rad"] <= 1e-12, tau
+        if abs(ref.X) < Decimal("1e-12"):  # The stall: both records grow, no turn.
+            assert float(f.cycle_forward_fmol[0, 0]) > 0 and float(f.cycle_backward_fmol[0, 0]) > 0
+            assert abs(float(f.rotor_angle_rad[0])) <= 1e-10 * float(ref.theta * ref.s * scale)
+    # An availability of 0 from 2 ms, and a lock from 3 ms: each holds what it holds, bit for bit.
+    raw = rotor_world([held_drive()], [rotor], [torque("r0", (0.0, -1.0))], end=0.005)
+    raw["experiment"][transporter.SCHEDULE_KEY] = [
+        dict(transporter_id="m0", schedule=[{"time": 0.0, "availability": 1.0},
+                                            {"time": 0.002, "availability": 0.0}])
+    ]  # fmt: skip
+    _, _, p, states, used, _ = rotor_steps(raw, 5)
+    for name in ("rotor_angle_rad", "cycle_count", "cycle_forward_fmol", "rotor_external_work_pJ"):
+        assert np.array_equal(np.asarray(getattr(states[2], name)), np.asarray(getattr(states[5], name)))
+    with scoped():
+        assert transporter._population_readouts(states[5], None, used[-1], p, xp=np)[-2][0] == 0.0
+    raw["experiment"].pop(transporter.SCHEDULE_KEY)
+    raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+        dict(torque("r0", (0.0, -1.0)), lock=[{"time": 0.0, "locked": 0}, {"time": 0.003, "locked": 1}])
+    ]
+    _, _, p, states, _, _ = rotor_steps(raw, 5)
+    names = ("rotor_angle_rad", "rotor_dissipated_energy_pJ", "rotor_population_energy_pJ",
+             "rotor_external_work_pJ", "cycle_count", "cycle_forward_fmol", "cycle_backward_fmol",
+             "cycle_dissipated_energy_pJ")  # fmt: skip
+    for name in names:
+        assert np.array_equal(np.asarray(getattr(states[3], name)), np.asarray(getattr(states[5], name))), name
+    assert float(states[3].rotor_angle_rad[0]) != 0.0
+
+
+def test_a_turning_populations_current_is_its_loaded_rates_and_vanishes_at_its_stall_voltage():
+    """FR-34 beside FR-62 (§14.4: the current readout and clamped rates; the proton readout): an
+    asking turning population of a cation reads out e q J at its loaded rate, which clamped_rates
+    gives at the row's own voltage, and 0 at the voltage where its loaded X is 0. A turning
+    population that names its proton row reads out Δψ and Δp that no load changes. Host only, no
+    step: about 1 s."""
+    entry = rotary("m0", c=3, lam=0.4, zeta=0.25, **{transporter.CURRENT_READOUT_KEY: True})
+    rotor = shaft("r0", "m0", (0.02, "Hz"))
+    raw = rotor_world([entry], [rotor], [torque("r0", (0.0, -2.0))])
+    with scoped():
+        spec = parse_spec(raw)
+        _, state, p, control = start(spec)
+        volts = np.array([-0.05, 0.0])
+        columns = transporter._population_readouts(state, volts, control, p, xp=np)
+        e = transporter._evaluate(state, volts, control, p, xp=np)
+        current = columns[len(transporter.GENERAL_READOUT_COLUMNS)][0]
+        # N is the bath (end b): a cation's forward cycle moves charge from the cell outward.
+        assert current == pytest.approx(CHARGE_PER_FMOL * float(e.j[0, 0]), rel=1e-15, abs=0)
+        cycles, clamped = transporter.clamped_rates(state, control, p, volts[0] - volts[1], xp=np)
+        assert cycles[0, 0] == pytest.approx(float(e.j[0, 0]), rel=1e-14, abs=0)
+        assert clamped[0] == pytest.approx(current, rel=1e-14, abs=0)
+        # The stall voltage: X = x + w = 0, by bisection on the cell's potential.
+        low, high = -0.3, 0.3
+        for _ in range(80):
+            middle = (low + high) / 2
+            t = transporter._evaluate(state, np.array([middle, 0.0]), control, p, xp=np).turning
+            low, high = (middle, high) if float(t.loaded[0]) > 0 else (low, middle)
+        at_stall = transporter._population_readouts(state, np.array([low, 0.0]), control, p, xp=np)
+        assert abs(at_stall[len(transporter.GENERAL_READOUT_COLUMNS)][0]) <= 1e-12 * abs(current)
+    raw = rotor_world([rotary("m0", ion="X", proton_readout="X")], [rotor])
+    with scoped():
+        spec = parse_spec(raw)
+        _, state, p, control = start(spec)
+        volts = np.array([-0.05, 0.0])
+        free = transporter._population_readouts(state, volts, control, p, xp=np)
+        loaded = transporter._population_readouts(
+            state, volts, control._replace(rotor_torque_pN_nm=np.array([-5.0])), p, xp=np
+        )
+    first = len(transporter.GENERAL_READOUT_COLUMNS)
+    for k in range(first, first + len(transporter.PROTON_READOUT_COLUMNS)):
+        assert np.array_equal(free[k], loaded[k]), k
+    assert free[0][0, 0] != loaded[0][0, 0]  # The load moves the rate.
+
+
+ROTOR_REFUSALS = {  # name: (populations, rotors, rotor_controls, the reason)
+    "version 1's keys turn no rotor": (
+        [tk.population()], [shaft("r0", "pump_0")], None, "an entry in version 1's keys turns no rotor"),
+    "a population that turns two rotors": (
+        [rotary("m0"), rotary("m1")], [shaft("r0", "m0"), shaft("r1", "m0")], None,
+        "already turns rotor"),
+    "a rotating population that turns no rotor": (
+        [rotary("m0")], [shaft("r0", None)], None, "turns exactly one rotor"),
+    "a rotor turned by a law without a rotation": (
+        [exchanger()], [shaft("r0", "exchanger_0")], None, "whose form declares no rotation"),
+    "a turning population without its records": (
+        [rotary("m0", one_way=False)], [shaft("r0", "m0")], None, "keeps its one-way records"),
+    "a rotor on another patch": (
+        [rotary("m0")], [shaft("r0", "m0", host="membrane_1")], None, "unknown host|is not its population's"),
+    "a free rotor without drag": ([], [shaft("r0", None, (0.0, "Hz"))], None, "a free rotor's drag is positive"),
+    "a negative drag": ([], [shaft("r0", None, (-1.0, "Hz"))], None, "drag.value must be finite and nonnegative"),
+    "a drag per revolution": ([], [shaft("r0", None, (1.0, "rev"))], None, "drag.per is"),
+    "a count of zero": ([], [shaft("r0", None, count=0)], None, "count"),
+    "no supplier": ([], [shaft("r0", None, external_source=None)], None, "names its torque's supplier"),
+    "a repeated rotor ID": ([], [shaft("r0", None), shaft("r0", None)], None, "must be unique"),
+    "no rotors": ([rotary("m0")], [], None, "non-empty list of rotors"),
+    "a torque without its source": (
+        [rotary("m0")], [shaft("r0", "m0", external_source=None)], [torque("r0", (0.0, 1.0))],
+        "external_source"),
+    "a torque that is not finite": ([], [shaft("r0", None)], [torque("r0", (0.0, math.inf))], "finite"),
+    "a lock of 2": ([], [shaft("r0", None)], [dict(rotor_id="r0", lock=[{"time": 0.0, "locked": 2}])],
+                    "the integer 0 \\(free\\) or 1"),
+    "a lock written as a real": ([], [shaft("r0", None)], [dict(rotor_id="r0", lock=[{"time": 0.0, "locked": 1.0}])],
+                                 "the integer 0 \\(free\\) or 1"),
+    "a lock written as a boolean": ([], [shaft("r0", None)], [dict(rotor_id="r0", lock=[{"time": 0.0, "locked": True}])],
+                                    "the integer 0 \\(free\\) or 1"),
+    "an empty rotor entry": ([], [shaft("r0", None)], [dict(rotor_id="r0")], "schedules a torque, a lock or both"),
+    "an unknown rotor": ([], [shaft("r0", None)], [torque("r9", (0.0, 1.0))], "unknown rotor"),
+    "a rotor scheduled twice": ([], [shaft("r0", None)], [torque("r0", (0.0, 1.0))] * 2, "at most once|twice"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ROTOR_REFUSALS)
+def test_a_rotor_declaration_is_refused_with_its_reason(name):
+    """FR-61, FR-62 (§14.4): each refusal of the rotor axis's parse and schedules, by name. Parses
+    only: about 0.1 s each."""
+    populations, rotors, controls, reason = ROTOR_REFUSALS[name]
+    raw = rotor_world(populations, rotors, controls)
+    with scoped(), pytest.raises(ConfigError, match=reason):
+        parse_spec(raw)
+
+
+def test_labels_the_trapezoid_and_every_operator_but_one_are_refused_beside_a_rotor_by_name():
+    """FR-61, FR-62 (§14.3, §14.4): version 1 refuses FR-42's labels on a row a turning population
+    moves (its label_refusals; the labels' operator is refused beside a rotor before them), the
+    trapezoid heat booking beside a rotor, and a rotor schedule on a world without rotors, by name;
+    the composite's allow-list admits cells.operator.cell_owned_compartments@1 alone beside a rotor,
+    and refuses every other registered operator by name. Parses only: about 0.5 s."""
+    from cells.models import pump_composite
+    from cells.registry import operators
+
+    raw = rotor_world([rotary("m0", ion="W")], [shaft("r0", "m0")])
+    picked = copy.deepcopy(raw)
+    picked["model"]["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+    stray = exchange_world(exchanger(capacity=1e-6))
+    stray["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [torque("r0", (0.0, 1.0))]
+    for world, reason in (
+        (picked, "is refused beside a rotor in version 1"),
+        (stray, "schedules a declaration's rotors; it declares none"),
+    ):
+        with scoped(), pytest.raises(ConfigError, match=reason):
+            parse_spec(world)
+    with scoped():
+        spec = parse_spec(raw)
+    declaration = dict(spec.model.kinds)[transporter.KIND_ID]
+    (reason,) = transporter.label_refusals(declaration, ("W",))
+    assert reason.startswith("m0 turns a rotor and moves the labelled W")
+    assert transporter.label_refusals(declaration, ("X",)) == []
+    laws = sorted(op.LAW_ID for op in operators.active().operators())
+    assert pump_composite.ROTOR_ADMITTED[0] in laws and len(laws) > 10
+    for law in laws:
+        errors = pump_composite.rotor_errors([(SimpleNamespace(LAW_ID=law), None)], spec)
+        assert (errors == []) == (law in pump_composite.ROTOR_ADMITTED), law
+        assert all(law in e and "['r0']" in e for e in errors), law
+    rotorless = SimpleNamespace(model=SimpleNamespace(kinds=()))
+    assert pump_composite.rotor_errors([(SimpleNamespace(LAW_ID=laws[0]), None)], rotorless) == []
+
+
+def _leak(raw, *, block=False, shift=False, records=False):
+    """A gate-free K leak population on membrane_0 beside the rotor: FR-51's block, FR-64's shift
+    of it, and @3's own one-way records of the patch's K route and the population's."""
+    m, e, x = raw["model"], raw["experiment"], raw["execution"]
+    channel = dict(
+        id="leak_0", membrane_id="membrane_0", kinetic_law="cells.channel.kleak_always_open@1",
+        max_permeability_m_per_s=1e-10, abundance=1.0, initial_gate=[],
+        permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
+    )  # fmt: skip
+    if block:
+        channel["block"] = dict(
+            law="cells.channel_block.open_channel_block_weighted_modes@1",
+            blocker=dict(id="blocker", valence=4, side="inside", concentration_mM=5e-3),
+            modes=[dict(weight=0.6, k0_mM=1e-3, electrical_distance=0.85),
+                   dict(weight=0.4, k0_mM=1e-1, electrical_distance=0.30)],
+        )  # fmt: skip
+    if shift:
+        channel["voltage_shift"] = {"block": {"reversal_of": "K"}}
+    m["channels"] = [*m.get("channels", []), channel]
+    e["channel_controls"] = [
+        *e.get("channel_controls", []), dict(channel_id="leak_0", schedule=[dict(time=0.0, availability=1.0)])
+    ]
+    x["channel_capacity"] = len(m["channels"])
+    if records:
+        m["one_way_records"] = [
+            dict(entity="membrane", id="membrane_0", species=["K"]),
+            dict(entity="channel", id="leak_0", species=["K"]),
+        ]
+    return raw
+
+
+ROTOR_OPTIONS = {  # The D327 probe's admitted options beside a rotor (§14.4, §15): a host row each.
+    "IMEX Euler": lambda r: r["execution"].update(solver="cells.solver.imex_euler_face_electromigration@1"),
+    "implicit conductances": lambda r: r["execution"].update(
+        solver="cells.solver.imex_ars222_implicit_conductances@1"),
+    "the floor field solver": lambda r: r["execution"].update(
+        field_solver="cells.solver.capacitive_reduction_gauged_damped_newton@3"),
+    "the sparse field solver": lambda r: r["execution"].update(
+        field_solver="cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"),
+    "FR-51's block": lambda r: _leak(r, block=True),
+    "FR-64's shift": lambda r: _leak(r, block=True, shift=True),
+    "@3's own one-way records": lambda r: _leak(r, records=True),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("option", ROTOR_OPTIONS)
+def test_a_turned_rotor_steps_and_closes_both_ledgers_under_each_admitted_option(option):
+    """D327 (§14.4, §15): each option the probe admits beside a rotor, on a turned rotor at a held
+    drive beside a switching torque: three of @3's host steps, each valid, and every ledger closes
+    on every row, the rotor's two among them. Host only: about 0.7 s each."""
+    raw = rotor_world([held_drive()], [shaft("r0", "m0", (0.01, "Hz"), 2)],
+                      [torque("r0", (0.0, -1.0), (0.002, -2.0))], end=0.005)  # fmt: skip
+    ROTOR_OPTIONS[option](raw)
+    _, _, _, states, _, diagnostics = rotor_steps(raw, 3)
+    assert float(states[-1].rotor_angle_rad[0]) > 0.0
+    assert diagnostics["max_rotor_energy_error_pJ"] <= 1e-22
+    assert diagnostics["max_rotor_turns_error_rad"] <= 1e-12
+
+
+def test_turning_refusals_names_a_refused_stage_and_no_admitted_one(rotary_worlds):
+    """The rotary-load protocol's naming pass (its TABLE.md §5): at each edge of the argument bound, the rotor axis's
+    turning_refusals names "the argument bound" exactly where the stage is refused, and nothing where it is admitted;
+    a world without rotors gives []. Host only: under 0.5 s."""
+    _, edge_world, edges = rotary_worlds
+    spec, _, state, p, control = edge_world
+    with scoped():
+        for case, mM, volts, tau, admitted in edges:
+            s, _ = put(spec, state, p, mM)
+            c = control._replace(rotor_torque_pN_nm=np.array([tau]))
+            with np.errstate(all="ignore"):
+                names = transporter.turning_refusals(s, np.array(volts), c, p)
+            assert names == ([] if admitted else [(0, "the argument bound")]), (mM, volts, tau)
+        plain = parse_spec(exchange_world(exchanger(capacity=1e-6)))
+        _, s, q, c = start(plain)
+        assert transporter.turning_refusals(s, potentials_for(q), c, q) == []

@@ -18,6 +18,8 @@ Host rows on parsed worlds (no compile; a few seconds): exchange's export and a 
 route report the material they move (stage 3), a replaced slot takes the newcomer label, a
 wash and a replacement in the composite's event stage (NumPy) commute, with the buffer joining
 the base, and turnover's clearance at a washed node keeps the shares the wash diluted (FR-44).
+Each washed world is the retired wash's as declared, re-declared on the router through the
+takeover (D437; validation/liquid_routing/takeover.py, router_side).
 
 One compiled world, run labelled and unlabelled (two compiles, about 80 s on a light CPU; FR-42's
 own checks as engine rows, so a regression in the composite's hook or a reporter shows here).
@@ -61,6 +63,8 @@ from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution.runner import run
 from cells.numerics import label_shares as ls
 from cells.registry.inventory_species import add_inventory_species
+from validation.liquid_routing import takeover
+from validation.liquid_routing.retirement import routed as _routed
 from validation.tissue import bath_schedule_fixtures as bfx
 from validation.tissue import secreted_species_fixtures as fx
 from validation.tissue import species_reactions_fixtures as rfx
@@ -114,6 +118,7 @@ def same_physics(labelled, plain):
         "label_removed_fmol",  # Erratum E's records: zero-size without a replacing event.
         "label_pool_removed_fmol",
         "label_outside_removed_fmol",  # FR-44's: zero-size without an exchanging event.
+        "label_collected_fmol",  # FR-57's: zero-size without a collector of routed liquid.
     }
 
 
@@ -456,6 +461,32 @@ def test_an_exchange_dilutes_each_label_exactly(row, plant):
     assert holds == (plant is None)
 
 
+def test_routed_liquid_keeps_each_portions_shares_exactly():
+    """FR-57's exact map (label_shares.routed_exchange; docs/
+    LIQUID_ROUTING_DESIGN.md §3.5), in NumPy: node 0 (60 fmol at 2/3 and 1/3) sends 10 to node 1
+    and loses 5 to a collector; node 1 (30 fmol, base only) keeps its own, takes node 0's 10 at
+    node 0's shares and 4 from an inlet at the base. Each label's material is kept s_k + carried
+    s_source,k + supplied [k = 0], within 4 ulps of the new amount; a node nothing reaches keeps its
+    bits."""
+    shares = np.array([[[2 / 3, 1.0, 0.5], [1 / 3, 0.0, 0.5]]])
+    n0 = np.array([[60.0, 30.0, 8.0]])
+    present = np.ones((1, 2), dtype=bool)
+    transfers = ((np.array([[10.0]]), np.array([0]), np.array([1])),)
+    lost = np.array([[5.0, 0.0, 0.0]])
+    supplied = np.array([[0.0, 4.0, 0.0]])
+    new = ls.routed_exchange(shares, n0, 0.0 * n0, supplied, present, transfers, lost, xp=np)
+    after = (45.0, 44.0)  # The engine's new amounts: 60 - 10 - 5, and 30 + 10 + 4.
+    exact = (
+        (45 * Fraction(2, 3), 45 * Fraction(1, 3)),
+        (30 + 10 * Fraction(2, 3) + 4, 10 * Fraction(1, 3)),
+    )
+    for node, (amount, want) in enumerate(zip(after, exact, strict=True)):
+        material = [Fraction(amount) * Fraction(float(x)) for x in new[0, :, node]]
+        bound = 4 * Fraction(float(np.spacing(amount)))
+        assert all(abs(m - e) <= bound for m, e in zip(material, want, strict=True)), node
+    assert bits(new[:, :, 2]) == bits(shares[:, :, 2])  # Nothing reached node 2.
+
+
 def replaced_and_washed(wash_first):
     """The wash fixtures' well without sites (sites are refused beside labels): the specimen
     replaced by a fresh template and half the well washed for a rich buffer (S at 1e-5 mM, 5 fmol
@@ -472,7 +503,7 @@ def replaced_and_washed(wash_first):
     out["model"]["operators"] += [wash, replacement] if wash_first else [replacement, wash]
     out["experiment"]["compartment_wash_events"] = washed["experiment"]["compartment_wash_events"]
     return with_labels(
-        out,
+        takeover.router_side(out),  # The router in the wash's place (D437), in either order.
         [
             (wfx.TRACER, ("base", "cohort"), {"well": {"base": 2 / 3, "cohort": 1 / 3},
                                               "specimen": {"base": 0.25, "cohort": 0.75}}),
@@ -558,8 +589,10 @@ def test_a_wash_and_a_replacement_in_one_step_commute_and_the_buffer_joins_the_b
 def test_clearance_at_a_washed_node_keeps_the_shares_the_wash_diluted():
     """FR-44 (D327): the labels, the wash and turnover at the washed node, a triple FR-44 newly
     admits, in NumPy (a parse and two calls; about a second).
-    - **The composite's event stage at 0.02 s** half washes the well for a rich buffer. It dilutes
-      S's shares exactly: label_shares.exchange on the bound amounts and the wash's own records.
+    - **The composite's event stage at 0.02 s** half washes the well for a rich buffer (the
+      router's wash-form event, the wash's world re-declared through the takeover, D437). It
+      dilutes S's shares exactly: label_shares.exchange on the bound amounts and the router's own
+      records.
     - **Turnover's half-step** then clears S at the well at 1 /s. That is a reported loss with no
       arrivals, so it keeps those shares bit for bit while S's amount there falls."""
     from cells.definitions import pump_composite_spec as cs
@@ -567,7 +600,9 @@ def test_clearance_at_a_washed_node_keeps_the_shares_the_wash_diluted():
 
     raw = wfx.well(sites=False, dt=0.01, end=0.1)
     raw = fx.with_turnover(raw, [("clear", "well", "clearance")], [("clear", None, [(0.0, 1.0)])])
-    raw = wfx.with_wash(raw, ["well"], [(0.02, "well", 0.5, {wfx.TRACER: 1e-5})])
+    raw = takeover.router_side(  # The router in the wash's place (D437).
+        wfx.with_wash(raw, ["well"], [(0.02, "well", 0.5, {wfx.TRACER: 1e-5})])
+    )
     spec = parse_spec(
         with_labels(raw, [(wfx.TRACER, ("base", "cohort"), {"well": {"base": 2 / 3,
                                                                      "cohort": 1 / 3}})])
@@ -581,8 +616,8 @@ def test_clearance_at_a_washed_node_keeps_the_shares_the_wash_diluted():
     rows = p.label_rows
     at = np.arange(p.outside_active.shape[0]) == w
     n0 = (p.extracellular_amount_reference + state.extracellular_amount_increment)[rows]
-    removed = np.where(at, washed.wash_last_sample_fmol[rows], 0.0)
-    supplied = np.where(at, washed.wash_last_supply_fmol[rows], 0.0)
+    removed = np.where(at, washed.routing_last_removed_fmol[rows], 0.0)
+    supplied = np.where(at, washed.routing_last_supplied_fmol[rows], 0.0)
     expected = ls.exchange(state.label_outside_share, n0, removed, supplied, p.label_present, xp=np)
     assert bits(washed.label_outside_share) == bits(expected)
     assert washed.label_outside_share[0, 1, w] < 1 / 3  # Diluted: the buffer joined the base.
@@ -1060,7 +1095,8 @@ def _part(law, **over):
     base = dict(
         LAW_ID=law, LABEL_OWNER=False, LABEL_POOLS=False, EVENT=False, SPLIT=False,
         RETIRES=False, CLOSES=False, EVENT_REPLACES={}, STATE_RESETS=(), ENTITY_WRITES=(),
-        VIEW_FIELDS=(), LABEL_EVENT=None, event=lambda state, control, p, *, xp: None,
+        VIEW_FIELDS=(), LABEL_EVENT=None, LABEL_HALF_STEP=None,
+        event=lambda state, control, p, *, xp: None,
     )  # fmt: skip
     return SimpleNamespace(**(base | over))
 
@@ -1167,7 +1203,8 @@ def test_a_labelled_definition_is_refused_where_labels_cannot_follow_it(case):
 # the owner and its four partners are tests/unit/test_neutral_labels_sites.py's.
 
 SITES = "cells.operator.site_occupancy@1"
-WASH = "cells.operator.scheduled_compartment_wash@1"
+WASH = "cells.operator.scheduled_compartment_wash@1"  # The pinned builders' law (C4's subsets).
+ROUTER = "cells.operator.liquid_routing@1"  # The wash's place in the qualified sets (D437).
 COMPARTMENTS = "cells.operator.cell_owned_compartments@1"
 EXPRESSION = "cells.operator.templated_polymerisation@1"
 TURNOVER = "cells.operator.scheduled_species_turnover@1"
@@ -1200,7 +1237,9 @@ def _writer(law, written, moves="conversion", populations=()):
 def _owner(*species):
     from types import SimpleNamespace
 
-    declaration = SimpleNamespace(species=tuple(SimpleNamespace(id=s) for s in species))
+    declaration = SimpleNamespace(
+        species=tuple(SimpleNamespace(id=s) for s in species), groups=()  # FR-58: none.
+    )
     return _part(LAW, LABEL_OWNER=True), declaration
 
 
@@ -1264,7 +1303,7 @@ BY_SPECIES_CASES = {  # (the planted entries besides the owner of S, the refusal
     ),
     "C4's whole set beside a listed writer": (
         [_writer(SITES, [("L", "n")])]
-        + [(_part(law), None) for law in (COMPARTMENTS, EXPRESSION, TURNOVER, WASH)],
+        + [(_part(law), None) for law in (COMPARTMENTS, EXPRESSION, TURNOVER, ROUTER)],
         None,
     ),
     "expression beside a listed writer, no compartment declared (C4's anchor)": (
@@ -1527,7 +1566,7 @@ def _four_way(wash, monkeypatch):
     from validation.tissue import compartment_fixtures as cfx
     from validation.tissue import site_occupancy_fixtures as sfx
 
-    monkeypatch.setattr(compartments, "ADMITTED", (*compartments.ADMITTED, SITES, WASH))
+    monkeypatch.setattr(compartments, "ADMITTED", (*compartments.ADMITTED, SITES, ROUTER))
     raw = cfx.loaded_compartment()
     if wash:
         m, e, x = raw["model"], raw["experiment"], raw["execution"]
@@ -1541,7 +1580,9 @@ def _four_way(wash, monkeypatch):
         x["membrane_capacity"] = len(m["membranes"])
         for c in [c for c in e["membrane_controls"] if c["membrane_id"] == cfx.PATCH]:
             e["membrane_controls"].append(dict(copy.deepcopy(c), membrane_id=patch["id"]))
-        raw = wfx.with_wash(raw, ["well"], [(0.01, "well", 0.5, {wfx.TRACER: 1e-9})])
+        raw = takeover.router_side(  # The router in the wash's place (D437).
+            wfx.with_wash(raw, ["well"], [(0.01, "well", 0.5, {wfx.TRACER: 1e-9})])
+        )
     raw = sfx.with_site_occupancy(raw, [sfx.population("lumen_sites", patch=cfx.PATCH)])
     return with_labels(raw, [("Cl", ["base", "cohort"], {})])
 
@@ -1563,7 +1604,12 @@ def test_fr44s_invented_world_loading_the_compartment_by_exchange_is_not_togethe
 
 
 def _c4_world(name):
-    """FR-49's C4 worlds (validation/fr49/worlds_c4.py) and their variants, for the D327 rows."""
+    """FR-49's C4 worlds (validation/fr49/worlds_c4.py, pinned with the wash) and their variants,
+    for the D327 rows, each on the router (_routed)."""
+    return _routed(_c4_builder(name))
+
+
+def _c4_builder(name):
     from validation.fr49 import worlds as fw
     from validation.fr49 import worlds_bc as wb
     from validation.fr49 import worlds_c4 as w4
@@ -1731,8 +1777,8 @@ def test_fr49s_c4_node_owned_population_binds_as_c4s_own_layout():
     from validation.fr49 import worlds as fw
     from validation.fr49 import worlds_c4 as w4
 
-    facing = _site_layout(w4.world_c4())
-    other = _site_layout(w4.world_c4(placement=dict(patch=None, face=None, node=fw.NODE)))
+    facing = _site_layout(_routed(w4.world_c4()))
+    other = _site_layout(_routed(w4.world_c4(placement=dict(patch=None, face=None, node=fw.NODE))))
     assert len(facing) > 10 and facing.keys() == other.keys()
     same = {
         f: facing[f].dtype == other[f].dtype

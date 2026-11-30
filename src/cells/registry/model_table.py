@@ -118,6 +118,7 @@ MODELS = MappingProxyType(
                 # Two manufactured forms of electroneutral symport (no outside source).
                 "cells.laws.cycles.na_k_2anion_symport_reversible_tanh",
                 "cells.laws.cycles.electroneutral_symport_reversible_tanh",
+                "cells.laws.cycles.ion_rotary_step",  # FR-62: an ion's step that turns a rotor.
                 # The general binding closure (cells.binding.rapid_binding@1), seam C's: the binding owner's
                 # line, a recorded exception (the lead, 18 November 2026).
                 "cells.laws.reactions.rapid_binding",
@@ -201,6 +202,9 @@ MODELS = MappingProxyType(
                 "cells.models.assembly_lineages_v2.gate_factor",  # FR-21
                 "cells.models.assembly_lineages_v2.pore_nucleation",  # FR-31 (D287)
                 "cells.models.assembly_lineages_v2.rate_equations",  # OL6 (D304)
+                "cells.models.assembly_lineages_v2.permeating_lumen",  # FR-39 Phase B (D432)
+                "cells.models.assembly_lineages_v2.area_elasticity",  # FR-39 Phase B (D432)
+                "cells.models.assembly_lineages_v2.pore_episode",  # FR-39 Phase B, landing 2
             ),
             operator_homes=(
                 "cells.models.assembly_lineages_v2.division",
@@ -209,6 +213,7 @@ MODELS = MappingProxyType(
                 "cells.models.assembly_lineages_v2.withdrawal",  # FR-35 (D261)
                 "cells.models.assembly_lineages_v2.tension_hold",  # FR-31 (D287)
                 "cells.models.assembly_lineages_v2.size_division",  # OL6 S7 (D304)
+                "cells.models.assembly_lineages_v2.potential_change",  # FR-60 (D430)
             ),
             interfaces=(
                 "cells.reaction_law@1",
@@ -219,6 +224,7 @@ MODELS = MappingProxyType(
                 "cells.population_structure@1",
                 "cells.assembly_hazard@1",  # FR-31 (D287)
                 "cells.assembly_representation@1",  # OL6 (D304)
+                "cells.assembly_mechanics@1",  # FR-39 Phase B (D432)
             ),
             runner="cells.models.assembly_lineages_v2.runner:run",
         ),

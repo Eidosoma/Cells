@@ -44,8 +44,8 @@ whose path does not move, re-exporting what a law, kind or module needs from Cel
 - the array helpers kinds use: scatter (numerics/extracellular_field.py), species_sum and
   entity_sum (numerics/species_sums.py), and physical_amounts (models/surface_tissue.py);
 - the one-way step rule FR-42's labels and FR-50's records share: step_one_way_amounts and
-  close_one_way (numerics/one_way_split.py), with OneWayRecord, a kind's record pair
-  (registry/kind_registry.py).
+  close_one_way (numerics/one_way_split.py), with OneWayRecord, a kind's record pair, and
+  CycleConversions, a kind's cycles for FR-58's option (b) (registry/kind_registry.py).
 - the general closure's free_log_sensitivity, d ln c_free / d n_total at a stage, for a kind's
   material term (kinds/proton_buffer.py, the binding owner's).
 
@@ -100,6 +100,7 @@ HOMES = MappingProxyType(
             "FreeEnergyEntry",
             "TEMPERATURE_INDEPENDENT",
             "OneWayRecord",
+            "CycleConversions",
             "parse_series",
             "series_to_dict",
             "qualified",
@@ -163,6 +164,7 @@ __all__ = (
     "FreeEnergyEntry",
     "TEMPERATURE_INDEPENDENT",
     "OneWayRecord",  # FR-50: a kind's one-way record pair.
+    "CycleConversions",  # FR-58's option (b): a kind's cycles over one inner step.
     # The law readers a kind uses.
     "hosted_laws",
     "cycle_changes",
