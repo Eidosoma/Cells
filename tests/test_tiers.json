@@ -435,7 +435,8 @@
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
   "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json",
   "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas/measured.json",
-  "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json"
+  "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json",
+  "/mnt/workspaces/Cells/fr58-l1-build-20261129/measure/l1-63906cf8/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3723,6 +3724,13 @@
    "root": ".claude/worktrees/fr38-v3-tooling",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T18:38:25+00:00"
+  },
+  {
+   "git_revision": "63906cf8a437ddf4ddb3adc7fc80247583ca92bc",
+   "dirty": false,
+   "root": ".claude/worktrees/fr58-l1",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T00:00:59+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4111,6 +4119,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 4
+    }
+   },
+   {
+    "file": "tests/unit/test_cell_owned_compartments.py",
+    "seconds": 13.6,
+    "exit_code": 0,
+    "counts": {
+     "passed": 247
     }
    },
    {
@@ -6577,14 +6593,6 @@
     }
    },
    {
-    "file": "tests/unit/test_cell_owned_compartments.py",
-    "seconds": 25.03,
-    "exit_code": 0,
-    "counts": {
-     "passed": 244
-    }
-   },
-   {
     "file": "tests/unit/test_cell_owned_compartments_batch.py",
     "seconds": 40.86,
     "exit_code": 0,
@@ -6774,6 +6782,22 @@
     "exit_code": 0,
     "counts": {
      "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_exchangeable_labels.py",
+    "seconds": 26.31,
+    "exit_code": 0,
+    "counts": {
+     "passed": 45
+    }
+   },
+   {
+    "file": "tests/unit/test_exchangeable_labels_runs.py",
+    "seconds": 52.81,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
@@ -7186,7 +7210,7 @@
    },
    {
     "file": "tests/unit/test_neutral_arrival_labels.py",
-    "seconds": 66.55,
+    "seconds": 64.98,
     "exit_code": 0,
     "counts": {
      "passed": 103
