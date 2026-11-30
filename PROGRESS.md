@@ -28,8 +28,8 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
   - D's `H@rel` is third order, disclosed with no amendment;
   - the constants move to κ_A 7 and κ_L 8 on a completeness sweep, with no verdict moving (D444). An independent check
     of the sweep runs before the note's final form.
-- **FR-58's L1 is landed** at dac491a2 (tag `fr58-l1-landed-2026-11-30`). It is accepted by an independent reviewer, and
-  its stack gate passed (D444).
+- **FR-58's L1 and L2 are landed:** L1 at dac491a2 (D444), and L2 at acf3826d (tag `fr58-l2-landed-2026-11-30`; D447).
+  L2's independent acceptance found a slow-carry defect in K4, which was fixed and re-checked before landing.
 - **FR-39's landing 2 is landed** at 777bc319 (tag `fr39-phase-b-landing-2-landed-2026-11-30`): pore episodes, accepted by
   A2 (128 of 128 honest runs pass, and every plant is caught). Stack gate: tiers 1+2, 521 files, 0 changed; crossrev
   11 of 11; G1 113 of 113 (D444).

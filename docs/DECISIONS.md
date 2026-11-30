@@ -15547,3 +15547,52 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
     affects only the git details stamped in each file, and they came out identical.
 - **FR-38's registered comparisons now stand as:** the first failed (D313), and the second (D381) and the third pass, each
   checked independently.
+
+## D447: FR-58's L2 is landed after its independent acceptance found and confirmed the fix of one defect; FR-58's reach, for the user
+
+2026-11-30, written at about 08:47 UTC.
+- **L2 is landed** at acf3826d (tag `fr58-l2-landed-2026-11-30`). It is option (b) on the cycle kind (D385, D437): a label
+  carried through a cycle kind's one-end changes by K4, once per inner step, as a row split.
+  - **The kernel:** K4, capped at 64 sites, a larger world refused by name.
+  - **The kinds' contract:** the one-end listing, the traced cycles report and the complete-cycle carriers.
+  - **The transporter:** it admits those carriers, and reports crossings alone when cycles are asked. That fixed a
+    double count found during the build. It sits behind a static switch, so today's program is unchanged.
+  - **The owner:** its map, its refusals by name, and the cross-node map refused.
+- **The evidence, split by the lead's ruling (with the adviser).** Physics the engine lacks stays out of `validation/`.
+  - **The kernel's arithmetic,** at array level with nothing registered: §16.5's five frozen cases hold to 7.9e-16, and
+    plants P1 to P10 are each caught.
+  - **The engine path, on registered laws only,** in `host_p_world`, whose one-end laws need its closure, with raised
+    capacities as test inputs:
+    - the tracers follow FR-50's one-way records;
+    - the twin is bit for bit;
+    - restart is bitwise.
+  - **D148's round,** per world: 17 of 17 label worlds and 13 of 13 kinds' worlds, with the 11 new layout leaves all
+    zero-size; 261 derivative programs identical; FR's bitwise set passed; D327 with 30 stepped and none failed.
+  - **The gate:** tiers 1+2, 522 files, 0 changed; crossrev 11 of 11; G1 113 of 113. The landed tree differs from the
+    gated trial only by main's later docs.
+- **The independent acceptance (IA2)** confirmed all six claims on its own worlds and an 80-digit reference, and found
+  one real defect, F1.
+  - **F1:** K4 took 1 − e^−u by subtraction, from the stored amounts, so slow carries lost relative accuracy. In engine
+    runs the slow tracers were off by 24% to 45%, though at most 5e-15 of the pools in absolute terms.
+  - **The lead's ruling:** fix it, not just disclose it, since a tracer of a slow exchange would be wrong in its own terms.
+  - **The fix:** u solved from the step's reported losses, with expm1 and a series. A site every copy leaves passes its
+    labels on (F9).
+  - **IA2's re-check:**
+    - the slow tracers now sit within 1.3e-7, 6.1e-8 and 6.7e-10 of the records;
+    - its small-u probe is within 5.8e-16;
+    - the domain holds to u = 9.3 × 10¹⁶;
+    - F9 holds under strict float traps.
+  - **Fixed alongside:**
+    - F5: two converting kinds are refused by name across groups, a latent misread before;
+    - F2: a refusal row that tested the wrong refusal;
+    - F7: a docstring.
+  - IA2 disclosed one error in its own tooling: three of its saved runs were overwritten after their analyses were made,
+    then re-run and restored.
+- **For the user, one item:**
+  - **The reach:** (b) reaches the NAD, Q and cytochrome c bodies of `host_p_world`, not O2 or AMP as D437 recorded.
+    Those fail the map's balance, are held by the closure, or have no partner carrier.
+  - **The price:** about 4.15 to 5.7 agent-days with L2a, against D437's 3.35 to 4.7.
+  - **The case (b) cannot reach:** a cross-node map, which no registered law reaches today. It is refused by name in
+    version 1, and would need a generic one-end law in `src/`. That would be a new feature for the user to log, with its
+    own note, D148 round and acceptance.
+  - **Tests (D224):** tier 2 rises about 67 s. Both compiled rows are kept, as each is the only check of its claim.
