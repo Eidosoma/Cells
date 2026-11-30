@@ -14,8 +14,8 @@ spec audit's 22 findings, under the lead's rulings, and the builder's answers to
 - **The spec folder,** `validation/gene_regulation/fr38_v3/spec/`: `README.md`, `SPEC.md`, `LAWS.md`,
   `READOUTS.md`, `CRITERIA.md`, `TABLE.md` (the engine export contract), `inputs.json`, which governs every
   number, the engine constants' dated notes and `CHANGES-2026-11-29.md`. The constants notes are
-  `ENGINE-CONSTANTS-2026-11-29.json` and, from 30 November, `ENGINE-CONSTANTS-2026-11-30.json`, which supersedes it
-  with κ_L 6 (reading 6).
+  `ENGINE-CONSTANTS-2026-11-29.json`, then, on 30 November, `ENGINE-CONSTANTS-2026-11-30.json` (κ_L 6, reading 6)
+  and `ENGINE-CONSTANTS-2026-11-30-2.json` (κ_A 7, κ_L 8). The latest governs, by date and then by suffix.
   With this document it fixes the worlds, criteria, bands and plants before any reference exists
   (tagged `fr38-v3-criteria-2026-11-29` after the spec audit, and re-tagged after amendment 1 as
   `fr38-v3-criteria-amendment-1-2026-11-29`).
@@ -187,14 +187,20 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 7. **The builder:** the worlds and the exporter from `TABLE.md`, by parse only; the engine constants'
    derivation from its code; the step smoke at every registered step with X2 on; the plant smoke of every
    plant run; and the format sample, all on invented worlds (CRITERIA.md §9).
-8. **The engine constants' dated notes,** filed by the author from the builder's derivation, the second as the
-   non-builder review corrected it:
+8. **The engine constants' dated notes,** filed by the author from the builder's derivation, the later ones as the
+   non-builder review and an independent check corrected it:
    - **The first note,** `spec/ENGINE-CONSTANTS-2026-11-29.json`, was filed in the dated round, for the non-builder
      reviewer's confirmation against `src/`.
    - **The review** came after the judge's tag (D443). It found every value consistent with the code, and two
      departures in the derivations (D1, D2).
-   - **The second note,** `spec/ENGINE-CONSTANTS-2026-11-30.json`, came of D2, with κ_L 6. It supersedes the first
-     note before the registration tag, and the judge reads the latest note at judgement (reading 6).
+   - **The second note,** `spec/ENGINE-CONSTANTS-2026-11-30.json`, came of D2, with κ_L 6 (reading 6).
+   - **The third note,** `spec/ENGINE-CONSTANTS-2026-11-30-2.json`, came of the review's sweep. The sweep found D3,
+     the free machines' stored rounding, and then took in every path by which rounding is inherited from a stored
+     state that feeds another row's flux. A fresh agent checked the sweep independently.
+     - Its values are κ_A 7, taken at the registration's domain bound under F07, and κ_L 8.
+     - It supersedes the earlier notes before the registration tag.
+     - The judge reads the latest note at judgement, by date and then by suffix. A suffixed name needs the judge's
+       reader at `fr38-v3-judge` dc7090f5 or later, which neither judge tag yet holds.
 
    **The format sample's dated note,** with its hashes, was filed by the lead before the judge's tag.
 9. **The judge's reader:** its first read of the invented files; C0 on the references; the format sample
@@ -334,7 +340,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B8, the one-way counters | Exist, cumulative from t = 0, booked by the gene unit's three-stage update | p = 3 by the constants' note, 2 where none settles it |
 | B9, the removal records | Exist for rows and holds at every output; the hold carries its durable row's labels and, marked at release, is recorded at the base in full | Erratum J's item 5 stands |
 | B10, the derived labels | Eleven per row, SPEC.md §2's names and order; MAX_LABELS 64 | None |
-| B11, the engine constants | Derived from the code: κ_A 4; κ_L 5 on 29 November and 6 from 30 November (the review's D2: with the export's backward part, D1, the filed count gives 5.2 at C's `space_0` labels); κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it); κ_I 8; FLOOR 10⁻²² fmol; κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check. The review, at main 3cb45223, found every value consistent with the code. Its findings D1 and D2 brought `spec/ENGINE-CONSTANTS-2026-11-30.json`, which supersedes the first note (reading 6) |
+| B11, the engine constants | Derived from the code: κ_A 4, then 7 in the third note (taken at the registration's domain bound under F07, every inherited-rounding path counted); κ_L 5, then 6 (the review's D2: with the export's backward part, D1, the filed count gives 5.2 at C's `space_0` labels), then 8 (the sweep: 7.02 to 7.56); κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it); κ_I 8; FLOOR 10⁻²² fmol; κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check. The review, at main 3cb45223, found every value consistent with the code. Its findings D1 and D2 brought `spec/ENGINE-CONSTANTS-2026-11-30.json` (reading 6). Its sweep, which found D3, and an independent check of the sweep brought `spec/ENGINE-CONSTANTS-2026-11-30-2.json`, which supersedes both |
 | B12, the layout | Cells reaching only the node are refused, and the node as gauge is refused at a replacement; a held bath behind zero-permeability patches binds | A held bath `bath_0` in A (a patch from each cell) and in C |
 | B13, X2 and storage | X2 completes on C's and D's shapes at every step; on an invented world of A's shape, the trace's admission estimate is about 2.6 GiB at h and 5.2 GiB at 0.25 s (illustrative; §9) | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
 | B14, D's compositions | Compile and run at every step; R_s's re-synthesised class exactly 0 | None |
@@ -348,9 +354,17 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | R05, a held bath | The label state keeps a column there that never moves | The labels C0 requires are at cells and finite nodes; a bath is exempt |
 | R06, the trace cap (corrected in the fourth round) | Checked once at admission against the estimate for the whole grid from t = 0, 8·[W·(S + 1 + N_out) + 4(S + 1)] + 80(S + 1) bytes; the estimate bounds no process's memory; the builder's figures are from invented worlds at the registered timing | One cap per family, at least the estimate at the retry's 0.25 s on the final registered definition, recorded with its W; A in scopes of at least 8 GB, on measured peaks |
 
-**What still rests on a later check:** every band, on the step and plant smokes before the registration tag. The
-non-builder reviewer's check of the constants note against `src/` came after the judge's tag (D443), and brought
-the second note of 30 November, with κ_L 6 (reading 6).
+**What still rests on a later check:**
+- **Every band,** on the step and plant smokes before the registration tag.
+- **The third constants note:**
+  - the reviewer's confirmation of it, against its §6.5 and §7;
+  - its check against FR-58's landed revision.
+- **A judge tag that holds `fr38-v3-judge` dc7090f5,** whose reader takes the `-2` name.
+
+**Checks already made after the judge's tag (D443):**
+- the non-builder reviewer's check of the constants note against `src/`, which brought the second note of 30
+  November, with κ_L 6 (reading 6);
+- the reviewer's sweep, with its independent check, which brought the third note, with κ_A 7 and κ_L 8.
 
 ## 12. Disclosures: what this registration's author has seen
 
@@ -477,13 +491,25 @@ None of these is engine source, and none holds a value of a registered world.
   - file-name listings of the judge's and the builder's branches, filtered for the strict reader and the
     constants notes;
   - the commit and tag times that order the notes against the judge's tag;
-  - the author's own session log again, to compile this record.
+  - the author's own session log again, to compile this record;
+  - for the third note: `REVIEW.md`'s §6 header, §6.5 and §7, and not §6.2 to §6.4, whose per-step figures are
+    withdrawn;
+  - the independent checker's four outputs, `/mnt/workspaces/Cells/fr38-v3-premise-check-20261130/scripts/*.out`,
+    and its folder's listing, but not its scripts;
+  - the head of the lead's reading 7;
+  - git metadata on the judge's tags and the commits that touch its `notes.py`, names and times only;
+  - one search, for the phrase "non-expansive", in the builder's draft constants note of 29 November. It matched
+    nothing, so none of its content was seen, and it should not have been run.
 - **Throughout:** the lead's messages, which relayed the engine facts and the rulings: the execution keys'
   table, the review's findings D1 and D2, and its §1.4 wording slip.
 
-**Not opened since the fourth round:** any other file of the builder's, the auditor's or the reviewer's
-folders (the reviewer's `extract/` and `scripts/` among them); any `references/` folder; any judge code but
-`strictjson.py`; any engine source.
+**Not opened since the fourth round:**
+- any other file of the builder's, the auditor's or the reviewer's folders (the reviewer's `extract/` and `scripts/`
+  among them), but the one search above;
+- the independent checker's scripts and extracts;
+- any `references/` folder;
+- any judge code but `strictjson.py`;
+- any engine source.
 
 **Computed since the fourth round,** in the author's `scratch/` folder, each in a 4 GB scope: on CPU 29 on 29
 November, and on CPU 6 on 30 November.
@@ -496,6 +522,11 @@ November, and on CPU 6 on 30 November.
 - **`round5/constants_note_2.py`** (sha256 a3c6f4f8ca3e939dff4a6430b027789142bf1b186db7f00671182e5982328ce3) and
   **`round5/check_note_2.py`** (sha256 a0d23ce9d4774c30237c24d33c2ab01582f81e5c11877e90508e434736fbadf2): write the
   second constants note from the first, parse both with the judge's strict reader, and diff them leaf by leaf.
+- **`round5/constants_note_3.py`** (sha256 c28e3d160affe3674edf0fbcb8458ece2ecae8841e08bf48bfbe3b89a198cf80) wrote the
+  third note's first filing (sha256 8d003e76…, kept as `round5/ENGINE-CONSTANTS-2026-11-30-2.first-filing.json`).
+- **`round5/constants_note_4.py`** (sha256 84e09fbf803386ddc92057df45ab8176984e30ab1118a07a7b0b83f5b54b6b51) writes
+  its final form. `check_note_2.py`, re-run, parses both and diffs each against the 30 November note and the
+  first filing.
 - **The review's sums,** redone.
 - As in earlier rounds, a few JSON reads and one-liners ran unpinned.
 

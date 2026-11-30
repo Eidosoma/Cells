@@ -60,9 +60,10 @@ silent change.
 | `READOUTS.md` | Every published quantity: its name, unit, definition and scale, and whether each family judges, reports or does not compare it |
 | `CRITERIA.md` | The criteria, bands, engine constants, plants and verdicts, fixed before any reference exists |
 | `TABLE.md` | The engine export contract: the table that the builder's exporter writes and the judge's reader parses |
-| `ENGINE-CONSTANTS-2026-11-29.json` | The first note of CRITERIA.md §7's engine constants, filed on 29 November from the builder's derivation from the code, before the judge's tag. Kept unedited; the note of 30 November supersedes it |
-| `ENGINE-CONSTANTS-2026-11-30.json`, `ENGINE-CONSTANTS-2026-11-30.md` | The second note, with its derivation beside it. It was filed on 30 November after the non-builder review checked the first note against `src/`; the review and this note both came after the judge's tag (D443, reading 6). κ_L is 6, on the review's finding D2; the other values are unchanged. It supersedes the first note before the registration tag, and the judge reads the latest note at judgement (reading 6) |
-| `CHANGES-2026-11-29.md` | The dated rounds of 29 and 30 November, in six sections: the spec audit's findings and the builder's answers, folded in before the criteria tag; amendment 1 after it; and the second constants note. Each change has its reason and its flags |
+| `ENGINE-CONSTANTS-2026-11-29.json` | The first note of CRITERIA.md §7's engine constants, filed on 29 November from the builder's derivation from the code, before the judge's tag. Kept unedited; the notes of 30 November supersede it |
+| `ENGINE-CONSTANTS-2026-11-30.json`, `ENGINE-CONSTANTS-2026-11-30.md` | The second note, with its derivation beside it. It was filed on 30 November after the non-builder review checked the first note against `src/`; the review and this note both came after the judge's tag (D443, reading 6). κ_L is 6, on the review's finding D2; the other values are unchanged. It superseded the first note, and is kept unedited; the `-2` note of the same date supersedes it |
+| `ENGINE-CONSTANTS-2026-11-30-2.json`, `ENGINE-CONSTANTS-2026-11-30-2.md` | The third note, with its derivation beside it. It was filed on 30 November after the non-builder review swept every path by which rounding is inherited from a stored state that feeds another row's flux (its finding D3 among them), and after a fresh agent checked that sweep independently. κ_A is 7, taken at the registration's domain bound, and κ_L is 8; the other values are unchanged. A second note on one date takes `-2`, and the judge's reader takes the latest note by date, then by suffix, from `fr38-v3-judge` dc7090f5 on. It supersedes the earlier notes before the registration tag |
+| `CHANGES-2026-11-29.md` | The dated rounds of 29 and 30 November, in seven sections: the spec audit's findings and the builder's answers, folded in before the criteria tag; amendment 1 after it; and the second and third constants notes. Each change has its reason and its flags |
 | `READING-1-2026-11-29.md` | The lead's reading 1, after the criteria tag: the references' layout questions, read as the text stands. It changes no band, criterion or plant. Amendment 1 supersedes its item 2 for the quantities that a plant's C2 check names |
 | `AMENDMENT-1-2026-11-29.md` | Amendment 1, after the criteria tag: the judge's questions ruled, with the engine facts E1 to E3 relayed. It covers the execution keys and their dated note, `checks`, `Pd4`'s C4 catch, C0's scale tolerance, the sample notes, the type rule's scope, the plants' distances over stepped entries, a refused run's rows, the summed loss at t = 0, the restart's S and every readout's order p. It governs where it differs from the files above |
 | `READING-2-2026-11-29.md` | The lead's reading 2: three readings of amendment 1 for the judge's code. They cover the missing-note stop, κ_A for reported readouts, and a refused entry that carries rows. It changes no band, criterion or plant |
@@ -87,6 +88,9 @@ silent change.
   earlier file where they differ. Nothing changes after a registered run.
 - **The engine constants** (CRITERIA.md §7) arrive by their own dated notes, `ENGINE-CONSTANTS-<date>.json`, and
   the latest governs (reading 6).
+  - **A second note on one date** takes the suffix `-2`. The latest is taken by date, then by suffix.
   - **The first note** was filed before the judge's tag.
-  - **The non-builder review** of it against `src/`, and the second note that the review brought, came after that
-    tag (D443, reading 6). The judge reads the latest note at judgement, so its tagged code is unaffected.
+  - **The non-builder review** of it against `src/`, and the second and third notes that the review brought, came
+    after that tag (D443, reading 6).
+  - **The judge reads the latest note at judgement.** A suffixed note needs its reader at `fr38-v3-judge` dc7090f5
+    or later, which neither judge tag yet holds.
