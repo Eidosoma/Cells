@@ -183,3 +183,82 @@ def test_refusal_kind_domain_by_the_models_check(world):
         == "domain"
     )
     assert readout.failed_step(NumericalError(f"{message} | accepted step 7")) == 7
+
+
+@pytest.mark.parametrize("case", ["parse", "runner", "cap", "load", "unregistered"])
+def test_refused_entry_forms(case, tmp_path, monkeypatch):
+    """Reading 7's forms of a refusal before any row (with readings 4 and 5), and an unregistered
+    (run, key) refused at launch, through campaign.run and campaign.entry. Host side: each case
+    fails before any step, so nothing is compiled.
+    - parse: the declaration refused at parse: kind `definition`, reading 4's forms;
+    - runner: a ConfigError inside the runner before its first row: `definition`, reading 4's forms;
+    - cap: the driver's admission against the cap: `harness`, the parsed forms, `time_s` null;
+    - load: part 2's checkpoint load fails: `harness`, the parsed forms with the declared restart;
+    - unregistered: refused at launch, naming the (run, key), and nothing written."""
+    import json
+
+    from cells.execution import runner
+    from validation.gene_regulation.fr38_v3 import campaign, worlds
+
+    raw = chase.chase_world(labelled=True)
+    if case == "parse":
+        raw = {"schema_version": 1, "model": {}, "experiment": {}, "execution": {}, "unknown": 1}
+    elif case == "cap":
+        raw["execution"]["max_trace_bytes"] = 1
+    elif case == "runner":
+
+        def refuse(*args, **kwargs):
+            raise ConfigError("a step check of the declaration, before any row")
+
+        monkeypatch.setattr(runner, "timeline", refuse)
+    common = dict(plant_kind=None, change=None, judged_as=None)
+    runs = [
+        dict(name="D unlabelled", family="D", role="twin", labelled=False, keys=["2.0"], **common),
+        dict(
+            name="A restart",
+            family="A",
+            role="restart",
+            labelled=True,
+            **common,
+            keys=["part 1", "part 2"],
+        ),
+    ]
+    grid = {"horizon_s": 4800.0}
+    inputs = {
+        "runs": runs,
+        "families": {f: {"grid": grid, "restart": {"checkpoint_s": 2400.0}} for f in ("A", "D")},
+    }
+    monkeypatch.setattr(worlds, "load", lambda path=None: (inputs, "inputs.json", "0" * 64))
+    monkeypatch.setattr(worlds, "definition", lambda *args, **kwargs: copy.deepcopy(raw))
+    monkeypatch.setattr(campaign, "source", lambda: {})
+    if case == "unregistered":
+        with pytest.raises(ValueError, match=r"\('D unlabelled', '0\.25'\) is not registered"):
+            campaign.run(None, "D unlabelled", "0.25", tmp_path)
+        assert not any(tmp_path.iterdir())
+        return
+    name, key = ("A restart", "part 2") if case == "load" else ("D unlabelled", "2.0")
+    record = json.loads(campaign.run(None, name, key, tmp_path).read_text())
+    parsed = case in ("cap", "load")
+    kind = "harness" if parsed else "definition"
+    assert (record["status"], record["refusal"]["kind"], record["refusal"]["time_s"]) == (
+        "refused",
+        kind,
+        None,
+    )
+    assert (record["t"], record["series"], record["checks"]) == ([], {}, None)
+    if parsed:  # The parsed forms: the parse kept, the declaration's events among them.
+        assert record["parsed"] and record["events"]
+        if case == "load":  # And part 2's restart block as declared, read from no checkpoint.
+            dt = record["definition"]["execution"]["dt"]
+            declared = {
+                "time_s": 2400.0,
+                "step_index": int(2400.0 / dt),
+                "through": campaign.THROUGH,
+            }
+            assert record["restart"] == declared
+        return
+    entry = campaign.entry(
+        record, tmp_path / name.replace(" ", "-") / key.replace(".", "-") / "record.json", inputs
+    )
+    assert entry["definition"] == json.loads(json.dumps(raw)) and entry["events"] == []
+    assert [entry[k] for k in ("inputs", "execution", "energy_check", "restart")] == [None] * 4

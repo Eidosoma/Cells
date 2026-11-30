@@ -1979,3 +1979,97 @@ one name (D313, D316), so that the engine side, the references and the judge rea
    - the step-start rule;
    - erratum C's split;
    - erratum F's definition of the cohort and route 2's gross loss.
+
+### 9.23 Erratum J: membership across the export, several loss routes, and the producer's generations
+
+*29 November 2026, for FR-38's third registered comparison (D354, D381). Docs only, tagged before that
+comparison's criteria. It extends erratum I's membership classes to the worlds that comparison runs: a
+fate row exported into a finite node and returning from it (§9.17, erratum H, item 3 (a)), several loss
+routes on one row, a row with no loss route, and producer labels derived from the replacement events
+(§9.16, §9.20 option (a), erratum E). It states no new law: each item follows from the one-way parts that
+FR-42's label owner already follows. Where it and erratum I differ, it governs.*
+
+1. **Places and one-way parts.** A fate row f of chain ρ at cell c may be exported by export e into a
+   finite node o (§9.17.2). Each place q, a cell or a node, holds its own amount n_q of f. The moves that
+   touch f are:
+   - the release Q_f into f at c (§9.2);
+   - each loss route r of f at its place q, a degradation at a cell (§4.4) or an outside degradation at
+     a node (§9.17.2), with declared first-order rate k_r. Its forward part k_r n_q removes molecules.
+     Its re-synthesis k_r n_q e^(y_r) makes new ones from route r's own monomers, at route r's own
+     per-residue affinity y_r;
+   - each export e from c to o, in its two one-way parts (erratum H, item 3 (a)): the forward part
+     J⁺_e = k_E n_c φ_E, from c to o, and the backward part J⁻_e = J⁺_e e^(x_E), from o to c. Their
+     difference is the booked J_E;
+   - at a replacement of c (§9.16), the removal of everything at c, and the supply of the newcomer's
+     rows.
+2. **Membership** (replacing erratum I, item 2's "It leaves its class only by a forward move"). Each
+   molecule belongs to exactly one class, fixed by how and when it first entered f, and keeps it wherever
+   it moves.
+   - It leaves its class only when it leaves the world's rows: by a loss route's forward part at its
+     place, or by removal at a replacement.
+   - The export's forward part moves it from c to o, and the backward part from o back to c. These are
+     the same molecules, in their classes. A member released in a window, exported and returned, is
+     still a member.
+   - So each class has an amount X_q at each place, and the class's total is Σ_q X_q.
+3. **The classes and their laws.** Let s_X,q = X_q / n_q be class X's share at place q, and
+   K_q = Σ_(r at q) k_r the summed gross rate of f's loss routes there.
+
+   | Class | Its members | Its inflow |
+   | --- | --- | --- |
+   | Pre-existing, P | present at t = 0, at any place | none |
+   | Re-synthesised or supplied, B | made by any loss route's re-synthesis, at any place; or supplied with a newcomer's rows (item 5) | Σ_(r at q) k_r n_q e^(y_r) at q; the supply at the event |
+   | Released, C(g, I) | released by generation g of chain ρ during interval I | Q_f 1_I(t) at c while g lives |
+
+   For each class X, at a cell c with its exports e, and at a node o with the exports into it:
+
+       dX_c/dt = inflow_c − K_c X_c − Σ_(e from c) k_E,e φ_E,e X_c + Σ_(e from c) J⁻_e s_X,o(e)
+       dX_o/dt = inflow_o − K_o X_o + Σ_(e into o) [ k_E,e φ_E,e X_c(e) − J⁻_e s_X,o ]
+
+   - The classes sum to the row at every place: n_q = P_q + B_q + Σ C_q(g, I).
+   - **Several loss routes on one row.** A member leaves at the summed gross rate K_q, whatever the
+     routes return. Each route's re-synthesis enters B at its own affinity y_r.
+   - **A row with no loss route,** or one whose only routes are at rate 0: K_q = 0, and B receives nothing
+     at q. A route at rate 0 moves nothing and books nothing, as §9.2's idle route.
+   - **The backward part per node molecule** is J⁻_e / n_o = k_E,e φ_E,e e^(a_e) V_c / V_o, where
+     a_e = Σ_k ν_k μ_k,c / RT is the coupling's own term in x_E (§9.17.2; F's standard term cancels). It is
+     first order in the node's amount, as the forward part is in the cell's.
+4. **Released classes on derived producers** (§9.20.1, option (a)). For each generation g of the chain's
+   cell the label owner derives the label `<cell>-g<g>-<chain>`, and for each declared window w the label
+   `<cell>-g<g>-<chain>-<w>`. A release joins the label in force at the start of its step (§9.12, reading
+   7; erratum F).
+   - Generation g's releases during window w, while g lives, enter C(g, w). Its releases outside every
+     window enter C(g, ∅), its own label.
+   - **Structural zeros** (erratum I, item 7). Every class of a generation is exactly zero at every place
+     before its birth. The class of a window that opens after its generation's death, or closes before
+     its birth, is exactly zero throughout. So is every released class at a place that no export of the
+     row reaches, and a window's class at every time up to the window's start.
+5. **Across a replacement of cell c at t_e** (§9.16, item 2; erratum E).
+   - A row at t_e is the state before the event, which acts at the start of the step leaving t_e.
+   - Every class's amount at c is removed then. The label owner records the departing material by
+     label, each row's pre-event amount times its shares, in cumulative records from t = 0, apart from
+     loss. The departing generation's own totals are booked through the operator's counters (§9.16,
+     item 3).
+   - Each hold that the operator empties is recorded at the base label (erratum E).
+   - The newcomer's supplied rows at c enter B, the species' label in force (§9.20.3). That label is the
+     species' own arrival label, from its own schedule, one per species at every place; a chain's
+     producer schedule never applies to re-synthesis or to supplied rows.
+   - Nothing at a node changes. The departed generation's exported RNA keeps its labels (§9.17.3), and
+     can return into c by the newcomer's export, still in its class.
+6. **The cohort and its survival** (§9.8, erratum F). This replaces §9.17.5, item 2's "applies at o".
+   - FR-38's cohort of generation g and window w is C(g, w), and its count is its total over the world's
+     places, Σ_q C_q(g, w).
+   - **The survival readout** is that count at the window's end t2 and at a later ts, and their ratio,
+     undefined at a zero denominator. Members removed at a replacement are no longer counted after it; a
+     count at ts = t_e reads the row at t_e, the state before the event (item 5).
+   - A place's own class amount is read as an amount at every output, and never as survival. Members
+     move between places, so the amount at ts is not a count of the same molecules as at t2.
+7. **Route 2 at the gross rates** (§9.8; erratum F, item 3; erratum H, item 2).
+   - The generation's own release counter, over the window, enters its cell.
+   - At each place the cohort leaves at that place's declared gross rate K_q.
+   - Between places it moves at the export's forward rate per cell molecule and its backward rate per
+     node molecule, each taken from the run's own one-way counters.
+   - At a replacement its amount at the replaced cell is removed.
+   - At a row with no loss route, K = 0, the known-rate form's limit.
+   - It is exact for constant per-molecule rates in well-mixed places, up to its grid error.
+8. **Unchanged:** release-marking; the step-start rule; erratum C's split; erratum F's gross definitions;
+   erratum I's items 1 and 3 to 8; and every law, counter and identity of §9.16 and §9.17.
