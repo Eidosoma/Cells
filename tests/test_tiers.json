@@ -441,7 +441,8 @@
   "/mnt/workspaces/Cells/fr58-l1-build-20261129/after/measure/host-febcbd15/measured.json",
   "/mnt/workspaces/Cells/fr39-build-20261128/round/gate-inputs-landing2-67cd0cb8/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-2e9a2e1f/measured.json",
-  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json"
+  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json",
+  "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3775,6 +3776,14 @@
    "root": "/mnt/workspaces/Cells/fr58-l2-build-20261130/snap-head-2e9a2e1f",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T05:56:44+00:00"
+  },
+  {
+   "git_revision": "7a40c3089a736b8df3add622a0776deb22c1c56a",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr58-l2-build-20261130/snap-head-7a40c308",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T07:32:42+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6854,15 +6863,15 @@
    },
    {
     "file": "tests/unit/test_exchangeable_labels.py",
-    "seconds": 42.84,
+    "seconds": 46.22,
     "exit_code": 0,
     "counts": {
-     "passed": 82
+     "passed": 85
     }
    },
    {
     "file": "tests/unit/test_exchangeable_labels_cycles.py",
-    "seconds": 56.09,
+    "seconds": 54.68,
     "exit_code": 0,
     "counts": {
      "passed": 2

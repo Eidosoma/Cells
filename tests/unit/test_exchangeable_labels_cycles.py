@@ -2,7 +2,7 @@
 bodies as groups that state complete cycles (validation/labels/cycle_fixtures.py), carried by K4
 inside the compiled inner step over 64 steps of 1 ms.
 
-Seconds and reason (D224): 56.09 s measured quietly and cold on one core at 2e9a2e1f (tier 2), one
+Seconds and reason (D224): 54.68 s measured quietly and cold on one core at 7a40c308 (tier 2), one
 compile and 64 steps. It is the only compiled run of option (b)'s path: the kinds' cycles
 report, the owner's map and K4 inside the jitted step. Registered laws only (the lead's ruling 3
 (b)); it runs in host_p_world because the one-end laws need its closure. Its twin, every physical
