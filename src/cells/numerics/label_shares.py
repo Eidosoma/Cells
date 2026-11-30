@@ -317,7 +317,9 @@ def advance_conversions(shares, copies, amounts, forward, reverse, pairs, arriva
 
 
 K4_MAX_SITES = 64  # Version 1's static cap on K4's sites (the lead's ruling, 30 November 2026).
-ALL_OUT = 1e300  # K4's survival exponent where every copy leaves a site over the step (F9).
+# K4's survival exponent where every copy leaves a site over the step (F9): e^-u = 0 and
+# 1 - phi(u) = 1 in float64, while u * u stays finite in phi's series branch (no host overflow).
+ALL_OUT = 1e150
 ONE_MINUS_PHI_SERIES = 0.1  # 1 - phi(u) by its series to u^10 below it (truncation below 1e-18).
 _ONE_MINUS_PHI_TERMS = tuple((-1.0) ** (k + 1) / math.factorial(k + 1) for k in range(1, 11))
 

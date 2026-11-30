@@ -951,7 +951,7 @@ Where §17 differs from §1 to §16 for L1, it holds.
      to 7.9e-16.
    - **The partition, the other way round.** Σ_l D_il = O_i now follows from step 1's equation itself, and
      Σ_l x_il = N0_i + I_i − O_i, which the closure makes N1_i.
-   - **A site that every copy leaves** (O_i ≥ N0_i + I_i) takes u = 10³⁰⁰, so all its copies pass on. Before, u was 0
+   - **A site that every copy leaves** (O_i ≥ N0_i + I_i) takes u = 10¹⁵⁰, so all its copies pass on. Before, u was 0
      there, and an emptied donor's labels vanished.
      - Such a site adds no margin to the columns that send to it, so the domain condition above is on the other
        sites' u.
