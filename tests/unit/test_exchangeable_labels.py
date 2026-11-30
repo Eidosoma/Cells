@@ -931,3 +931,183 @@ def test_a_group_rows_id_can_never_be_a_species_id():
         spec, [d for o, d, _ in cs.entries(spec) if o.LABEL_OWNER][0])  # fmt: skip
     assert sets["label_species"]["ids"] == ("GX", "X/GX", "X/HX", "Y/GX", "Y/G")
     assert sets["label_species"]["carries"] == ("GX", "GX", "HX", "GX", "G")
+
+
+# ------------------------------------------------------------------ option (b): K4 at array level
+
+# §16.5's five steady cases, at array level with nothing registered (the lead's ruling 3 (a), 30
+# November 2026): copies n, one-way rates {(i, j): r}, sinks {i: r}, a held bath's inflow {i: r},
+# labelled copies at t = 0, and the frozen values at t = 1 s from 60-digit references
+# (fr58-plan-20261129/l2a/reference_b.out): K4 at 64 and 128 steps, and the analytic curve.
+K4_CASES = {
+    "i": ([1, 3], {(0, 1): 1.5, (1, 0): 1.5}, {}, {}, [1, 0],
+          [0.35149526694841646365, 0.64850473305158353635],
+          [0.35149991361796673516, 0.64850008638203326484],
+          [0.35150146242745951892, 0.64849853757254048108]),
+    "ii": ([1, 2, 4], {(0, 1): 1.25, (1, 0): 0.25, (1, 2): 1.25, (2, 1): 0.25, (2, 0): 1.25,
+                       (0, 2): 0.25}, {}, {}, [1, 0, 0],
+           [0.27532167010292977747, 0.44434794360267119910, 0.28033038629439902343],
+           [0.27532400894818395980, 0.44434150414581345605, 0.28033448690600258416],
+           [0.27532478855874926014, 0.44433935771091626330, 0.28033585373033447656]),
+    "iii": ([1, 2, 1], {(0, 1): 1.0, (1, 0): 1.0, (1, 2): 0.5, (2, 1): 0.5}, {}, {}, [1, 0, 0],
+            [0.47354361202339398910, 0.46404624514225395896, 0.06241014283435205194],
+            [0.47354636681155216419, 0.46404221895349806425, 0.06241141423494977156],
+            [0.47354728503433814869, 0.46404087694468101169, 0.06241183802098083962]),
+    "iv": ([2, 1], {(0, 1): 2.0, (1, 0): 2.0}, {}, {}, [2, 0],
+           [1.36651660825470968743, 0.63348339174529031257],
+           [1.36652268636508860133, 0.63347731363491139867],
+           [1.36652471224524262865, 0.63347528775475737135]),
+    "v": ([1, 3], {(0, 1): 1.5, (1, 0): 1.5}, {1: 0.5}, {1: 0.5}, [1, 0],
+          [0.34341101997413108840, 0.58954770171874920668],
+          [0.34341508667243058292, 0.58954212747378381939],
+          [0.34341644215605273320, 0.58954026948052846241]),
+}  # fmt: skip
+
+
+def k4_run(case, steps, plant=None):
+    """The tracer's copies at t = 1 s from `steps` K4 steps of label_shares.advance_sites_k4 at
+    a steady state (n0 = n1), with a plant at its seam (§16.6), or K2 (plant "k2")."""
+    n, rates, sinks, sources, x0 = case[:5]
+    count, h = len(n), 1.0 / steps
+    n = np.asarray(n, dtype=float)
+    pairs = list(rates)
+    src = np.array([i for i, _ in pairs])
+    dst = np.array([j for _, j in pairs])
+    amount = np.array([rates[e] for e in pairs]) * h
+    if plant == "net_reader":  # P1: only the net moves, each way.
+        back = np.array([rates.get((j, i), 0.0) for i, j in pairs]) * h
+        amount = np.maximum(amount - back, 0.0)
+    elif plant == "halved":  # P2: J+ and J- both halved, the absolute one-way-rate plant.
+        amount = 0.5 * amount
+    elif plant == "backward_dropped":  # P3: J- dropped.
+        amount = np.where(np.arange(len(pairs)) % 2 == 1, 0.0, amount)
+    elif plant == "swapped":  # P4: J+ and J- swapped.
+        src, dst = dst, src
+    elif plant == "destination":  # P9: the cross-node destination read at the donor's node.
+        src, dst = src.copy(), dst.copy()
+        dst[0], src[1] = 2, 2
+    sink = np.array([sinks.get(i, 0.0) for i in range(count)]) * h
+    fixed = np.zeros((count, 2))
+    for i, r in sources.items():  # A held bath's inflow at the base (P10: at the tracer's).
+        fixed[i, 1 if plant == "bath_labelled" else 0] = r * h
+    tracer = np.asarray(x0, dtype=float) / n
+    shares = np.stack([1.0 - tracer, tracer], axis=1)
+    present = np.ones((count, 2), dtype=bool)
+    for _ in range(steps):
+        if plant == "k2":  # P6: today's site kernel, the sites as one row's nodes.
+            transfers = ((amount[None, :], src, dst),)
+            shares = ls.advance_transfers(
+                shares.T[None], n[None], n[None], transfers, present[:1], np.zeros(count, bool),
+                xp=np,
+            )[0].T  # fmt: skip
+            continue
+        new, arrived, _ = ls.advance_sites_k4(
+            shares, n, n, amount, src, dst, fixed, sink, present, xp=np
+        )
+        if plant == "receiver_shares":  # P5: arrivals at the receiver's shares.
+            u = ls.survival_exponent(n, n, arrived, xp=np)
+            by_edges = np.bincount(dst, weights=amount, minlength=count)
+            x = n[:, None] * shares * np.exp(-u)[:, None] + (
+                by_edges[:, None] * shares + fixed) * ls.phi(u, xp=np)[:, None]  # fmt: skip
+            new = np.where((arrived > 0)[:, None], x / x.sum(axis=1)[:, None], shares)
+        shares = new
+    return n * shares[:, 1]
+
+
+def k4_departure(case, x):
+    frozen = np.asarray(K4_CASES[case][5])
+    return float(np.max(np.abs(x - frozen) / np.abs(frozen)))
+
+
+@pytest.mark.parametrize("case", list(K4_CASES))
+def test_k4_meets_the_frozen_values_of_the_five_steady_cases_at_second_order(case):
+    """§16.5 (claims 2, 3 and 5 of IA2's list): K4 at 64 and 128 steps meets the frozen K4 rows at
+    rel 1e-12 (abs 1e-15 fmol), its error against the analytic curve falls 3.6 to 4.4 times per
+    halving, and each label's total stays where the sinks leave it (exact at rounding). At array
+    level, nothing registered (the lead's ruling 3 (a)). Seconds and reason (D224): about 0.3 s
+    each; the kernel's claims, which no world reaches whole."""
+    rows = K4_CASES[case]
+    x64, x128 = k4_run(rows, 64), k4_run(rows, 128)
+    assert x64 == pytest.approx(rows[5], rel=1e-12, abs=1e-15)
+    assert x128 == pytest.approx(rows[6], rel=1e-12, abs=1e-15)
+    analytic = np.asarray(rows[7])
+    ratio = np.max(np.abs(x64 - analytic)) / np.max(np.abs(x128 - analytic))
+    assert 3.6 <= ratio <= 4.4, ratio
+    if not rows[2]:  # No sink: the tracer's total is the start's, at rounding.
+        assert abs(x64.sum() - sum(rows[4])) <= 64 * 64 * EPS * sum(rows[0])
+
+
+@pytest.mark.parametrize(("plant", "case"), [
+    ("net_reader", "i"), ("halved", "i"), ("backward_dropped", "i"), ("swapped", "ii"),
+    ("receiver_shares", "ii"), ("k2", "i"), ("destination", "iii"), ("bath_labelled", "v"),
+])  # fmt: skip
+def test_each_kernel_seam_plant_misses_the_frozen_values(plant, case):
+    """§16.6's P1 to P6, P9 and P10 at the kernel's seams: each departs from its case's frozen K4
+    values by far more than their rel 1e-12. P6 (K2) departs by about 2e-5 at 1/64 s. Seconds and
+    reason (D224): about 0.1 s each; each shows its check can fail (D430, D432)."""
+    assert k4_departure(case, k4_run(K4_CASES[case], 64, plant)) > 1e-6
+
+
+def test_p8_copies_read_as_one_misses_the_frozen_value():
+    """§16.6's P8 on (iv): PP read with one copy a molecule, so one copy a cycle, departs from
+    (iv)'s frozen K4 values. Seconds and reason (D224): 0.1 s; the copies' plant."""
+    wrong = ([1, 1], {(0, 1): 1.0, (1, 0): 1.0}, {}, {}, [1, 0])
+    assert k4_departure("iv", k4_run(wrong, 64)) > 1e-2
+
+
+def random_graph(rng):
+    """A random site graph from traces at the step's edge (§16.3's Part C): 2 to 8 sites, three
+    labels, pools 1e-12 to 10 fmol, each donor losing up to 50 times its amount over the step, its
+    closure exact by construction; None where a row would not stay positive."""
+    count = int(rng.integers(2, 9))
+    n0 = 10.0 ** rng.uniform(-12, 1, count)
+    edges = [(i, j) for i in range(count) for j in range(count) if i != j and rng.random() < 0.4]
+    if not edges:
+        return None
+    src = np.array([i for i, _ in edges])
+    dst = np.array([j for _, j in edges])
+    amount = n0[src] * 10.0 ** rng.uniform(-3, np.log10(50), len(edges))
+    n1 = n0 + np.bincount(dst, weights=amount, minlength=count)
+    n1 = n1 - np.bincount(src, weights=amount, minlength=count)
+    if np.any(n1 <= 0):
+        return None
+    shares = rng.dirichlet(np.ones(3), count)
+    return n0, n1, amount, src, dst, shares
+
+
+def explicit_carry(shares, n0, amount, src, dst):
+    """§16.6's P7: an explicit carry at each donor's start shares (the copies by label after it)."""
+    x = n0[:, None] * shares
+    moved = amount[:, None] * shares[src]
+    np.add.at(x, dst, moved)
+    np.add.at(x, src, -moved)
+    return x
+
+
+def test_k4_stays_in_its_domain_and_keeps_each_total_on_random_graphs_where_a_carry_goes_negative():
+    """§16.2's proved bound (D437 ruling 10) and claim 4: on random site graphs from traces at the
+    step's edge, K4's shares stay in [0, 1] and sum to 1 within SHARE_ULPS, and each label's total
+    is the start's within the stated bound, (2S + 16) eps sum(N0 + I + O) plus the closure's
+    residual. Planted (P7), the explicit donor-start carry goes negative on some. Seconds and
+    reason (D224): about 1 s, 600 draws; the domain claim, a proved inequality with its row."""
+    rng = np.random.default_rng(58)
+    negative, tried = 0, 0
+    for _ in range(600):
+        graph = random_graph(rng)
+        if graph is None:
+            continue
+        tried += 1
+        n0, n1, amount, src, dst, shares = graph
+        count = n0.size
+        new, arrived, lost = ls.advance_sites_k4(
+            shares, n0, n1, amount, src, dst, np.zeros((count, 3)), np.zeros(count),
+            np.ones((count, 3), dtype=bool), xp=np,
+        )  # fmt: skip
+        assert np.all(new >= 0) and np.all(new <= 1)
+        assert np.abs(new.sum(axis=1) - 1).max() <= ls.SHARE_ULPS * EPS
+        closure = np.abs(n1 - (n0 + arrived - lost)).sum()
+        bound = (2 * count + 16) * EPS * (n0 + arrived + lost).sum() + closure
+        totals = (n1[:, None] * new).sum(axis=0) - (n0[:, None] * shares).sum(axis=0)
+        assert np.abs(totals).max() <= bound, (np.abs(totals).max(), bound)
+        negative += bool(explicit_carry(shares, n0, amount, src, dst).min() < 0)
+    assert tried >= 100 and negative > 0, (tried, negative)
