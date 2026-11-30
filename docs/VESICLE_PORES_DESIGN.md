@@ -323,6 +323,25 @@ and the user's and the Lean lane's time on data.
 8. **σ_max beside the hazard** (§3.6).
 9. **The order:** Phase A before OL6, which §3.5 shows is possible.
 
+## 4a. As built: FR-39 Phase B, landing 2 (29 November 2026)
+
+The pore's episode is built as `cells.assembly_mechanics.pore_episode@1` in the deterministic
+representation (docs/VESICLE_PORES_PHASE_B_LAWS.md §5.3 and §6–§10 with its amendments 1–3;
+validation/assembly_lineages_v2/FORMAT_RATE_EQUATIONS.md, "The pore's episode"). Two readings the
+lead accepted on 29 November 2026 are recorded here, as the format pages record them:
+- **A σ_max lysis while a pore is open** releases the vesicle from its open state, its edge
+  included. The sheet's §A1.7 writes "the closed state for a σ_max lysis", the case where the pore
+  is closed; it is silent on an open one.
+- **No refusal reads the world's free-energy terms.** The convective heat (the sheet's amendment 2,
+  §A2.3) is the ideal lumen's. The builder's design first refused any excess term beside the
+  episode law, but every excess term of the family reads the membrane (regular mixing), the
+  osmotic lumen's term is refused under `permeating`, and a lumen potential is refused outside a
+  prescribed shell, so no declarable world reached that refusal, and it would have barred membrane
+  mixing for nothing. The world's own check guards the ideal form instead: at drawn open states it
+  ties the three channels' heats to F_cont's gradients, so a term that made the lumen nonideal
+  would be refused there. A test-only planted lumen term shows it refused
+  (tests/unit/test_assembly_lineages_v2_pore_episode.py).
+
 ## 5. Sources, and how each was checked
 
 **Confirmed this session:**

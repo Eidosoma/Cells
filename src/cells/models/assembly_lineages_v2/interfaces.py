@@ -270,7 +270,7 @@ class AssemblyHazard(Law):
         return out
 
 
-MECHANICS_ROLES = ("lumen", "elasticity")  # FR-39 Phase B, landing 1 (landing 2 adds the pore's)
+MECHANICS_ROLES = ("lumen", "elasticity", "episode")  # FR-39 Phase B (landing 2: the pore's)
 
 
 @dataclass(frozen=True)
@@ -281,12 +281,13 @@ class AssemblyMechanics(Law):
     A law of this interface states a part of the vesicle's continuous free energy F_cont that
     reads more than the counts: the lumen's volume V, a coordinate of
     cells.assembly_representation.rate_equations@1 under `lumen_volume: permeating`, and the
-    membrane's projected area A_proj = 4πR² with R = (3V/(4π))^(1/3). Its `role` says which part:
-    `lumen`, the volume, its osmotic term and water's flow through the membrane; `elasticity`, the
-    tension from the projected area's strain against the reference area A_ref = q·W/2. A world
-    declares them in its `mechanics` list, each at most once. The laws are passive: every flow they
-    drive is a gradient of F_cont, booked as heat (U2, D199), and the exact kernel runs none of
-    them (it has no volume coordinate)."""
+    membrane's projected area A_proj = 4πR² − πr² with R = (3V/(4π))^(1/3). Its `role` says which
+    part: `lumen`, the volume, its osmotic term and water's flow through the membrane;
+    `elasticity`, the tension from the projected area's strain against the reference area A_ref =
+    q·W/2; `episode` (landing 2), an open pore of radius r, its edge, its friction, the leak through
+    it and its reseal. A world declares them in its `mechanics` list, each at most once. The laws
+    are passive: every flow they drive is a gradient of F_cont, booked as heat (U2, D199), and the
+    exact kernel runs none of them (it has no volume coordinate)."""
 
     energy_role: str
     energy_source: object

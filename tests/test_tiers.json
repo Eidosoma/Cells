@@ -438,7 +438,8 @@
   "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json",
   "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas/measured.json",
   "/mnt/workspaces/Cells/fr58-l1-build-20261129/measure/l1-63906cf8/measured.json",
-  "/mnt/workspaces/Cells/fr58-l1-build-20261129/after/measure/host-febcbd15/measured.json"
+  "/mnt/workspaces/Cells/fr58-l1-build-20261129/after/measure/host-febcbd15/measured.json",
+  "/mnt/workspaces/Cells/fr39-build-20261128/round/gate-inputs-landing2-67cd0cb8/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3748,6 +3749,14 @@
    "root": "/mnt/workspaces/Cells/fr58-l1-build-20261129/after/snap-head-febcbd15",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T02:49:27+00:00"
+  },
+  {
+   "git_revision": "67cd0cb8c4bf9682484bd1bc1aabf805a1000f61",
+   "dirty": false,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "root": "/mnt/workspaces/Cells/fr39-build-20261128/round/snap-head-67cd0cb8",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T04:03:44+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -3900,7 +3909,7 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_registration.py",
-    "seconds": 8.55,
+    "seconds": 8.08,
     "exit_code": 0,
     "counts": {
      "passed": 6
@@ -3908,10 +3917,10 @@
    },
    {
     "file": "tests/unit/test_assembly_lineages_v2_spec.py",
-    "seconds": 10.8,
+    "seconds": 9.14,
     "exit_code": 0,
     "counts": {
-     "passed": 110
+     "passed": 118
     }
    },
    {
@@ -6460,6 +6469,22 @@
     "exit_code": 0,
     "counts": {
      "passed": 11
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_pore_episode.py",
+    "seconds": 61.07,
+    "exit_code": 0,
+    "counts": {
+     "passed": 8
+    }
+   },
+   {
+    "file": "tests/unit/test_assembly_lineages_v2_pore_episode_stops.py",
+    "seconds": 72.64,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
