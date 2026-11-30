@@ -19,8 +19,8 @@ each the note's case, stepped through the reactions' own half-step and the owner
   attached options and batches refused, and the one accessor's completeness row.
 - The readout (cells.assays.group_amounts) and the group rows' IDs.
 
-Seconds and reason (D224): 26.31 s measured quiet and cold on one core at 63906cf8 (45 rows, tier 2:
-host rows only, the note's cases with their plants); each row added since states its own.
+Seconds and reason (D224): 46.22 s measured quietly and cold on one core at 7a40c308 (85 rows, tier
+2: host rows only, the note's cases with their plants); each row added since L1 states its own.
 """
 
 import ast
@@ -37,6 +37,7 @@ from cells.definitions.specs import ConfigError, parse_spec
 from cells.numerics import label_shares as ls
 from cells.operators import species_labels as sl
 from cells.registry.models import get_model
+from validation.labels import cycle_fixtures as cf
 from validation.labels import group_fixtures as gf
 
 EPS = math.ulp(1.0)
@@ -851,6 +852,7 @@ ROWS_READERS = {  # Functions that read declaration.species for its species rows
     "derived": "amendment G's producers: species rows only",
     "_species_to_dict": "writes the species rows",
     "labels_to_dict": "the types check",
+    "cycle_carriers": "option (b)'s carriers that are not also species rows",
     "parse_arrivals": "species rows' schedules by species ID",
     "source_controls": "a source reporter's species (refused beside groups)",
     "bind": "pool positions by species (the gene unit, refused beside groups)",
@@ -930,3 +932,397 @@ def test_a_group_rows_id_can_never_be_a_species_id():
         spec, [d for o, d, _ in cs.entries(spec) if o.LABEL_OWNER][0])  # fmt: skip
     assert sets["label_species"]["ids"] == ("GX", "X/GX", "X/HX", "Y/GX", "Y/G")
     assert sets["label_species"]["carries"] == ("GX", "GX", "HX", "GX", "G")
+
+
+# ------------------------------------------------------------------ option (b): K4 at array level
+
+# §16.5's five steady cases and a slow carry, at array level with nothing registered (the lead's
+# ruling 3 (a), 30 November 2026): copies n, one-way rates {(i, j): r}, sinks {i: r}, a held
+# bath's inflow {i: r}, labelled copies at t = 0, and the frozen values at t = 1 s from 60-digit
+# references (fr58-plan-20261129/l2a/reference_b.out): K4 at 64 and 128 steps, and the analytic
+# curve.
+K4_CASES = {
+    "i": ([1, 3], {(0, 1): 1.5, (1, 0): 1.5}, {}, {}, [1, 0],
+          [0.35149526694841646365, 0.64850473305158353635],
+          [0.35149991361796673516, 0.64850008638203326484],
+          [0.35150146242745951892, 0.64849853757254048108]),
+    "ii": ([1, 2, 4], {(0, 1): 1.25, (1, 0): 0.25, (1, 2): 1.25, (2, 1): 0.25, (2, 0): 1.25,
+                       (0, 2): 0.25}, {}, {}, [1, 0, 0],
+           [0.27532167010292977747, 0.44434794360267119910, 0.28033038629439902343],
+           [0.27532400894818395980, 0.44434150414581345605, 0.28033448690600258416],
+           [0.27532478855874926014, 0.44433935771091626330, 0.28033585373033447656]),
+    "iii": ([1, 2, 1], {(0, 1): 1.0, (1, 0): 1.0, (1, 2): 0.5, (2, 1): 0.5}, {}, {}, [1, 0, 0],
+            [0.47354361202339398910, 0.46404624514225395896, 0.06241014283435205194],
+            [0.47354636681155216419, 0.46404221895349806425, 0.06241141423494977156],
+            [0.47354728503433814869, 0.46404087694468101169, 0.06241183802098083962]),
+    "iv": ([2, 1], {(0, 1): 2.0, (1, 0): 2.0}, {}, {}, [2, 0],
+           [1.36651660825470968743, 0.63348339174529031257],
+           [1.36652268636508860133, 0.63347731363491139867],
+           [1.36652471224524262865, 0.63347528775475737135]),
+    "v": ([1, 3], {(0, 1): 1.5, (1, 0): 1.5}, {1: 0.5}, {1: 0.5}, [1, 0],
+          [0.34341101997413108840, 0.58954770171874920668],
+          [0.34341508667243058292, 0.58954212747378381939],
+          [0.34341644215605273320, 0.58954026948052846241]),
+    # A slow carry (IA2's F1): (i)'s pools at 1e-12 fmol/s each way, u = 1.6e-14 a step at
+    # 1/64 s. Solving u from the stored amounts missed the carry by 1.2 % at 64 steps and 1.9 % at
+    # 128 (fr58-l2-build-20261130/ia2fix/teeth_slow.py). Values from reference_b.py's own
+    # k4_matrix and expm at 60 digits.
+    "slow": ([1, 3], {(0, 1): 1e-12, (1, 0): 1e-12}, {}, {}, [1, 0],
+             [0.999999999999, 9.9999999999933333333333e-13],
+             [0.999999999999, 9.9999999999933333333333e-13],
+             [0.999999999999, 9.9999999999933333333333e-13]),
+}  # fmt: skip
+
+
+def k4_run(case, steps, plant=None):
+    """The tracer's copies at t = 1 s from `steps` K4 steps of label_shares.advance_sites_k4 at
+    a steady state (n0 = n1), with a plant at its seam (§16.6), or K2 (plant "k2")."""
+    n, rates, sinks, sources, x0 = case[:5]
+    count, h = len(n), 1.0 / steps
+    n = np.asarray(n, dtype=float)
+    pairs = list(rates)
+    src = np.array([i for i, _ in pairs])
+    dst = np.array([j for _, j in pairs])
+    amount = np.array([rates[e] for e in pairs]) * h
+    if plant == "net_reader":  # P1: only the net moves, each way.
+        back = np.array([rates.get((j, i), 0.0) for i, j in pairs]) * h
+        amount = np.maximum(amount - back, 0.0)
+    elif plant == "halved":  # P2: J+ and J- both halved, the absolute one-way-rate plant.
+        amount = 0.5 * amount
+    elif plant == "backward_dropped":  # P3: J- dropped.
+        amount = np.where(np.arange(len(pairs)) % 2 == 1, 0.0, amount)
+    elif plant == "swapped":  # P4: J+ and J- swapped.
+        src, dst = dst, src
+    elif plant == "destination":  # P9: the cross-node destination read at the donor's node.
+        src, dst = src.copy(), dst.copy()
+        dst[0], src[1] = 2, 2
+    sink = np.array([sinks.get(i, 0.0) for i in range(count)]) * h
+    fixed = np.zeros((count, 2))
+    for i, r in sources.items():  # A held bath's inflow at the base (P10: at the tracer's).
+        fixed[i, 1 if plant == "bath_labelled" else 0] = r * h
+    tracer = np.asarray(x0, dtype=float) / n
+    shares = np.stack([1.0 - tracer, tracer], axis=1)
+    present = np.ones((count, 2), dtype=bool)
+    for _ in range(steps):
+        if plant == "k2":  # P6: today's site kernel, the sites as one row's nodes.
+            transfers = ((amount[None, :], src, dst),)
+            shares = ls.advance_transfers(
+                shares.T[None], n[None], n[None], transfers, present[:1], np.zeros(count, bool),
+                xp=np,
+            )[0].T  # fmt: skip
+            continue
+        new, arrived, _ = ls.advance_sites_k4(
+            shares, n, n, amount, src, dst, fixed, sink, present, xp=np
+        )
+        if plant == "receiver_shares":  # P5: arrivals at the receiver's shares.
+            u = ls.survival_exponent(n, n, arrived, xp=np)
+            by_edges = np.bincount(dst, weights=amount, minlength=count)
+            x = n[:, None] * shares * np.exp(-u)[:, None] + (
+                by_edges[:, None] * shares + fixed) * ls.phi(u, xp=np)[:, None]  # fmt: skip
+            new = np.where((arrived > 0)[:, None], x / x.sum(axis=1)[:, None], shares)
+        shares = new
+    return n * shares[:, 1]
+
+
+def k4_departure(case, x):
+    frozen = np.asarray(K4_CASES[case][5])
+    return float(np.max(np.abs(x - frozen) / np.abs(frozen)))
+
+
+@pytest.mark.parametrize("case", list(K4_CASES))
+def test_k4_meets_the_frozen_values_of_the_five_steady_cases_at_second_order(case):
+    """§16.5 (claims 2, 3 and 5 of IA2's list): K4 at 64 and 128 steps meets the frozen K4 rows at
+    rel 1e-12 element by element, its error against the analytic curve falls 3.6 to 4.4 times per
+    halving, and each label's total stays where the sinks leave it (exact at rounding). The slow
+    case (IA2's F1) moves 1e-12 copies, so it holds them at rel 1e-12 too: K4 with u from the
+    stored amounts missed by 1.2 %. At array level, nothing registered (the lead's ruling 3 (a)).
+    Seconds and reason (D224): about 0.3 s each; the kernel's claims, which no world reaches
+    whole."""
+    rows = K4_CASES[case]
+    x64, x128 = k4_run(rows, 64), k4_run(rows, 128)
+    assert x64 == pytest.approx(rows[5], rel=1e-12, abs=0.0)
+    assert x128 == pytest.approx(rows[6], rel=1e-12, abs=0.0)
+    analytic = np.asarray(rows[7])
+    error = np.max(np.abs(x128 - analytic))
+    if error > 1e-13 * np.max(np.abs(analytic)):  # The slow case's lies below float resolution.
+        ratio = np.max(np.abs(x64 - analytic)) / error
+        assert 3.6 <= ratio <= 4.4, ratio
+    if not rows[2]:  # No sink: the tracer's total is the start's, at rounding.
+        assert abs(x64.sum() - sum(rows[4])) <= 64 * 64 * EPS * sum(rows[0])
+
+
+@pytest.mark.parametrize(("plant", "case"), [
+    ("net_reader", "i"), ("halved", "i"), ("backward_dropped", "i"), ("swapped", "ii"),
+    ("receiver_shares", "ii"), ("k2", "i"), ("destination", "iii"), ("bath_labelled", "v"),
+])  # fmt: skip
+def test_each_kernel_seam_plant_misses_the_frozen_values(plant, case):
+    """§16.6's P1 to P6, P9 and P10 at the kernel's seams: each departs from its case's frozen K4
+    values by far more than their rel 1e-12. P6 (K2) departs by about 2e-5 at 1/64 s. Seconds and
+    reason (D224): about 0.1 s each; each shows its check can fail (D430, D432)."""
+    assert k4_departure(case, k4_run(K4_CASES[case], 64, plant)) > 1e-6
+
+
+def test_p8_copies_read_as_one_misses_the_frozen_value():
+    """§16.6's P8 on (iv): PP read with one copy a molecule, so one copy a cycle, departs from
+    (iv)'s frozen K4 values. Seconds and reason (D224): 0.1 s; the copies' plant."""
+    wrong = ([1, 1], {(0, 1): 1.0, (1, 0): 1.0}, {}, {}, [1, 0])
+    assert k4_departure("iv", k4_run(wrong, 64)) > 1e-2
+
+
+def random_graph(rng):
+    """A random site graph from traces at the step's edge (§16.3's Part C): 2 to 8 sites, three
+    labels, pools 1e-12 to 10 fmol, each donor losing up to 50 times its amount over the step, its
+    closure exact by construction; None where a row would not stay positive."""
+    count = int(rng.integers(2, 9))
+    n0 = 10.0 ** rng.uniform(-12, 1, count)
+    edges = [(i, j) for i in range(count) for j in range(count) if i != j and rng.random() < 0.4]
+    if not edges:
+        return None
+    src = np.array([i for i, _ in edges])
+    dst = np.array([j for _, j in edges])
+    amount = n0[src] * 10.0 ** rng.uniform(-3, np.log10(50), len(edges))
+    n1 = n0 + np.bincount(dst, weights=amount, minlength=count)
+    n1 = n1 - np.bincount(src, weights=amount, minlength=count)
+    if np.any(n1 <= 0):
+        return None
+    shares = rng.dirichlet(np.ones(3), count)
+    return n0, n1, amount, src, dst, shares
+
+
+def explicit_carry(shares, n0, amount, src, dst):
+    """§16.6's P7: an explicit carry at each donor's start shares (the copies by label after it)."""
+    x = n0[:, None] * shares
+    moved = amount[:, None] * shares[src]
+    np.add.at(x, dst, moved)
+    np.add.at(x, src, -moved)
+    return x
+
+
+def test_k4_stays_in_its_domain_and_keeps_each_total_on_random_graphs_where_a_carry_goes_negative():
+    """§16.2's proved bound (D437 ruling 10) and claim 4: on random site graphs from traces at the
+    step's edge, K4's shares stay in [0, 1] and sum to 1 within SHARE_ULPS, and each label's total
+    is the start's within the stated bound, (2S + 16) eps sum(N0 + I + O) plus the closure's
+    residual. Planted (P7), the explicit donor-start carry goes negative on some. A donor every
+    copy leaves passes all its labels on (IA2's F9). Seconds and reason (D224): about 1 s, 600
+    draws; the domain claim, a proved inequality with its row."""
+    rng = np.random.default_rng(58)
+    negative, tried = 0, 0
+    for _ in range(600):
+        graph = random_graph(rng)
+        if graph is None:
+            continue
+        tried += 1
+        n0, n1, amount, src, dst, shares = graph
+        count = n0.size
+        new, arrived, lost = ls.advance_sites_k4(
+            shares, n0, n1, amount, src, dst, np.zeros((count, 3)), np.zeros(count),
+            np.ones((count, 3), dtype=bool), xp=np,
+        )  # fmt: skip
+        assert np.all(new >= 0) and np.all(new <= 1)
+        assert np.abs(new.sum(axis=1) - 1).max() <= ls.SHARE_ULPS * EPS
+        closure = np.abs(n1 - (n0 + arrived - lost)).sum()
+        bound = (2 * count + 16) * EPS * (n0 + arrived + lost).sum() + closure
+        totals = (n1[:, None] * new).sum(axis=0) - (n0[:, None] * shares).sum(axis=0)
+        assert np.abs(totals).max() <= bound, (np.abs(totals).max(), bound)
+        negative += bool(explicit_carry(shares, n0, amount, src, dst).min() < 0)
+    assert tried >= 100 and negative > 0, (tried, negative)
+    # IA2's F9: a donor every copy leaves passes all its labels on.
+    new, _, _ = ls.advance_sites_k4(
+        np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([1.0, 3.0]), np.array([0.0, 4.0]),
+        np.array([1.0]), np.array([0]), np.array([1]), np.zeros((2, 2)), np.zeros(2),
+        np.ones((2, 2), dtype=bool), xp=np,
+    )  # fmt: skip
+    assert 4.0 * new[1, 1] == pytest.approx(1.0, rel=1e-15)
+
+
+# ------------------------------------------------------------------ option (b): the engine's seams
+
+
+@pytest.fixture(scope="module")
+def bodies():
+    """host_p_world's three bodies, bound once (validation/labels/cycle_fixtures.py)."""
+    spec = parse_spec(cf.bodies_world(steps=1))
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    return spec, model, state, p
+
+
+def cycled(bodies, f, g, *, crossing=0.0, on_layout=None):
+    """One hand-built inner step through the owner's advance_inner (ruling 3 (a)): c1's forward
+    cycles f and c4's g (fmol of cycles) as the kind's CycleConversions, and the bodies' amounts
+    moved by them; NADH crossing from the cell to the lumen, and reduced cytochrome c from the
+    lumen to the cell by 4 g, as much as c4 converts; (spec, layout, the state after it)."""
+    from cells.registry.kind_registry import CycleConversions
+
+    spec, model, state, p = bodies
+    if on_layout is not None:
+        p = on_layout(p)
+    ids = list(spec.model.species_ids)
+    (decl,) = [d for k, d in spec.model.kinds if k == "cells.kind.transporter@1"]
+    pops = [t.id for t in decl]
+    lumen = [c.id for c in spec.model.extracellular].index("lumen_0")
+    ci = np.array(state.amount_increment, copy=True)
+    co = np.array(state.extracellular_amount_increment, copy=True)
+    for name, change in (("NADH", -f - crossing), ("NAD", f), ("Q", -f), ("QH2", f)):
+        ci[ids.index(name), 0] += change
+    co[ids.index("NADH"), lumen] += crossing
+    co[ids.index("cytc_red"), lumen] -= 8 * g  # 4 g converted, 4 g crossing to the cell.
+    ci[ids.index("cytc_red"), 0] += 4 * g
+    co[ids.index("cytc_ox"), lumen] += 4 * g
+    end = state._replace(amount_increment=ci, extracellular_amount_increment=co)
+    forward = np.zeros(np.asarray(state.cycle_count).shape)
+    forward[0, pops.index("c1")], forward[0, pops.index("c4")] = f, g
+    rows = [r.id for r in sl.labelled_rows(_declaration(spec))]
+    at_lumen = spec.execution.capacity + lumen
+    amount = np.zeros((len(rows), 2))
+    amount[rows.index("nad/NADH"), 0] = crossing
+    amount[rows.index("cytc/cytc_red"), 1] = 4 * g
+    transfers = ((amount, np.array([0, at_lumen]), np.array([at_lumen, 0])),)
+    cycles = (CycleConversions(forward, np.zeros_like(forward)),)
+    new = model.label_owner.advance_inner(state, end, transfers, p, xp=np, cycles=cycles)
+    return spec, p, new
+
+
+def test_the_owners_cycle_map_carries_each_bodys_copies_by_the_kinds_report(bodies):
+    """Option (b)'s engine seam on the host (the lead's ruling 3 (a)): hand-built CycleConversions
+    through the owner's advance_inner on host_p_world's three bodies. One step of one carry from
+    an all-tracer donor moves exactly its copies:
+    - c1's forward cycles f put f tracer copies on NAD and on QH2;
+    - c4's g put 4 g on oxidised cytochrome c at the lumen, beside reduced cytochrome c's crossing
+      of 4 g to the cell, so the donor's departures split by the counts;
+    - NADH's crossing to the lumen puts its copies there, in the same solve.
+    The closure stays at rounding and the shares a partition. Planted at the layout's seams, the
+    map transposed leaves NAD unlabelled, and counts read as 1 give oxidised cytochrome c about
+    a fifth of the donor's 8 g, not a half.
+    Seconds and reason (D224): about 3 s, one parse and bind; the report-and-map path, which no
+    kernel row reaches."""
+    f, g, crossing = 1e-3, 1e-4, 1e-3
+    spec, p, new = cycled(bodies, f, g, crossing=crossing)
+    assert gf.copies_of(spec, p, new, "nad/NAD", "cell_0") == pytest.approx(f, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "q/QH2", "cell_0") == pytest.approx(f, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "cytc/cytc_ox", "lumen_0") == pytest.approx(4 * g, rel=1e-12)
+    assert gf.copies_of(spec, p, new, "nad/NADH", "lumen_0") == pytest.approx(crossing, rel=1e-12)
+    assert np.asarray(new.label_closure_relative).max() <= 64 * EPS
+    for shares in (np.asarray(new.label_share), np.asarray(new.label_outside_share)):
+        assert np.all(shares >= 0) and np.abs(shares.sum(axis=1) - 1).max() <= 64 * EPS
+
+    def transposed(q):
+        return q._replace(label_cycle_source=q.label_cycle_destination,
+                          label_cycle_destination=q.label_cycle_source)  # fmt: skip
+
+    spec, p, planted = cycled(bodies, f, g, on_layout=transposed)
+    assert gf.copies_of(spec, p, planted, "nad/NAD", "cell_0") < 1e-3 * f
+
+    def as_one(q):
+        return q._replace(label_cycle_count=np.ones_like(q.label_cycle_count))
+
+    spec, p, planted = cycled(bodies, f, g, on_layout=as_one)
+    ox = gf.copies_of(spec, p, planted, "cytc/cytc_ox", "lumen_0")
+    assert abs(ox - 4 * g) > 2 * g  # About 1.6 g: a fifth of the donor's 8 g, not a half.
+
+
+def body(gid, *species, start="cell_0", copies=None, **kw):
+    """A group of the light or full world: its carriers, the first all tracer at `start`."""
+    copies = copies or [1] * len(species)
+    carriers = [cf.carrier(s, [start] if k == 0 else [], copies=c)
+                for k, (s, c) in enumerate(zip(species, copies, strict=True))]  # fmt: skip
+    return cf.group(gid, carriers, **kw)
+
+
+CYCLE_REFUSALS = {  # name: (the world, its groups, the refusal's words)
+    "no statement": ("light", [body("nad", "NADH", "NAD", cycles=None)],
+                     'may state "cycles": "complete"'),
+    "a statement other than complete": ("light", [body("nad", "NADH", "NAD", cycles="partial")],
+                                        'cycles is "complete"'),
+    "a cycle map without the statement": (
+        "light", [body("nad", "NADH", "NAD", cycles=None, conversions=[
+            dict(population="c1", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        'needs its "cycles": "complete"'),
+    "a declared map resolved by rule": (
+        "light", [body("nad", "NADH", "NAD", conversions=[
+            dict(population="c1", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        "resolved by rule"),
+    "two legal maps undeclared": ("light", [body("e", "NADH", "Q", "NAD", "QH2")],
+                                  "two or more legal maps"),
+    "a map naming an unlisted mode": (
+        "light", [body("nad", "NADH", "NAD", conversions=[
+            dict(population="c9", mode="oxidation", pairs=[["NADH", "NAD", 1]])])],
+        "which no kind lists"),
+    "a carrier nothing converts": ("light", [body("nad", "NADH", "NAD", "K")],
+                                   "which no cycle mode converts"),
+    "an unbalanced mode": ("light", [body("e", "cytc_red", "O2", start="lumen_0", copies=[1, 4])],
+                           "not complete cycles of its carriers"),
+    "unequal crossing counts": ("light species H", [body("nad", "NADH", "NAD")],
+                                "unequal counts at the two ends"),
+    "a carrier nothing converts, with unequal counts": ("light", [body("h", "NADH", "NAD", "H")],
+                                                        "which no cycle mode converts"),
+    "two converting kinds across groups": (
+        "two kinds", [body("nad", "NADH", "NAD"), body("cytc", "cytc_red", "cytc_ox",
+                                                       start="lumen_0")],
+        "converted by more than one kind"),
+    "a cross-node map": ("c3", [body("e", "QH2", "cytc_red", copies=[2, 1])], "a cross-node map"),
+    "a held carrier": ("full", [body("s", "S_red", "S_ox")], "a held row"),
+    "a closure's row": ("full", [body("a", "ADP", "ATP", "AMP", start="lumen_0")], "closure"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", list(CYCLE_REFUSALS))
+def test_each_option_b_refusal_is_by_name_at_the_definition(name, monkeypatch):
+    """§16.4's refusals and the lead's rulings (P11 to P13 of §16.6): each malformed complete-cycle
+    group is refused by name when its definition is checked, on the cheapest world that reaches
+    the refusal. The light world (host_p_world without its closure, c1 and c4) parses but never
+    steps; c3, dh and the closure's rows need the full world. H's unequal counts reach the
+    transporter's own refusal on a species row beside a valid group (IA2's F2): as a carrier, the
+    map's coverage refuses it first. Two converting kinds across groups (IA2's F5) are planted, a
+    copy of the transporter listing c4's conversions and the transporter c1's. Seconds and reason
+    (D224): about 0.1 to 2 s each, parses only; one row per refusal."""
+    where, groups, words = CYCLE_REFUSALS[name]
+    if where == "two kinds":
+        import dataclasses
+
+        real = sl.kind_registry.declared_kinds
+
+        def split(declared):
+            for kind_id, kind, d in real(declared):
+                if kind.label_conversions is None:
+                    yield kind_id, kind, d
+                    continue
+                for planted, keep in ((kind_id, "c1"), ("planted.kind.transporter_copy@1", "c4")):
+                    listing = tuple(e for e in kind.label_conversions(d) if e[0] == keep)
+                    yield planted, dataclasses.replace(
+                        kind, label_conversions=lambda _, listing=listing: listing), d
+
+        monkeypatch.setattr(sl.kind_registry, "declared_kinds", split)
+        where = "light"
+    if where == "light species H":
+        world = cf.light_world(groups)
+        (owner,) = [o for o in world["model"]["operators"] if o["law"] == cf.LAW]
+        owner["species"] = [dict(id="H", labels=list(cf.LABELS),
+                                 initial=[dict(node="cell_0", shares={"tracer": 1.0})])]
+    elif where == "light":
+        world = cf.light_world(groups)
+    elif where == "c3":
+        world = cf.bodies_world(steps=1, groups=groups, one_way=False,
+                                laws={"c3": cf.mt.ALL["c3"]})  # fmt: skip
+    else:
+        world = cf.bodies_world(steps=1, groups=groups, one_way=False)
+    with pytest.raises(ConfigError, match=words.replace("(", r"\(").replace(")", r"\)")):
+        spec = parse_spec(world)
+        get_model(spec.model).initial_values(spec)
+
+
+def test_k4s_sites_are_capped_by_name():
+    """The lead's ruling 2: K4's sites (rows times nodes not held) above K4_MAX_SITES are refused
+    by name at the definition. Seconds and reason (D224): under 0.1 s, no world; the cap."""
+    from types import SimpleNamespace
+
+    spec = SimpleNamespace(
+        execution=SimpleNamespace(capacity=40, extracellular_capacity=1),
+        model=SimpleNamespace(extracellular=(SimpleNamespace(reservoir=True),)),
+    )
+    entries = ((0, 0, 0, 1, 1.0, 0),)
+    with pytest.raises(ConfigError, match="above version 1's cap of 64"):
+        sl.k4_sites(spec, None, entries)
+    small = SimpleNamespace(execution=SimpleNamespace(capacity=1, extracellular_capacity=1),
+                            model=spec.model)  # fmt: skip
+    assert sl.k4_sites(small, None, entries) == ([0, 1], [0])

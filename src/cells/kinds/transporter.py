@@ -248,6 +248,7 @@ from cells.modules import (
     CYCLE_LAW,
     AxisHost,
     ConfigError,
+    CycleConversions,
     Kind,
     KindFields,
     KindView,
@@ -3546,7 +3547,24 @@ def _population_ends(p, *, xp):
     return xp.where(p.cycle_n_at_b, b_node, a_node), xp.where(p.cycle_n_at_b, a_node, b_node)
 
 
-def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
+def _closed_cycles(start, end, p, dt, *, weight=None, xp):
+    """(forward, backward) cycles over one step, fmol of cycles, each >= 0: the trapezoid of J+ and
+    J- at the step's two ends (under the Euler IMEX, `weight` times the start's), closed to the
+    booked net (transporter_cycles or cycle_count, end less start) on the side its sign gives,
+    by the shared rule (FR-42, FR-50): [membrane] in version 1, [mode, population] on the axis.
+    label_transfers and label_cycles both read it."""
+    axis = MARK in type(p)._fields  # Static: the population axis's layout.
+    one_way = _population_one_way if axis else _version_1_one_way
+    at_start = one_way(start, p, xp=xp)
+    at_end = one_way(end, p, xp=xp) if weight is None else None
+    forward, backward = step_one_way_amounts(at_start, at_end, dt, weight=weight)
+    booked = "cycle_count" if axis else "transporter_cycles"
+    net = getattr(end.state, booked) - getattr(start.state, booked)
+    split = close_one_way(forward, backward, net, xp=xp)  # The shared rule (FR-42, FR-50).
+    return split.forward, split.backward
+
+
+def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=False):
     """FR-42's kinds hook (D303 item 6): the labelled rows' one-way amounts over one step, fmol,
     each >= 0, ends on the combined node axis. Each mode's forward and backward cycles are the
     trapezoid of its J+ and J- at the step's two ends (under the Euler IMEX, `weight` times the
@@ -3557,16 +3575,12 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
     - The population axis: (N to P [m, population]) and (P to N): a row consumed at N per forward
       cycle (nu at N < 0) moves its forward cycles N to P and its backward ones P to N; a row made
       at N moves the other way. label_refusals admits only rows that cross so, with equal and
-      opposite counts at the two ends, by a flux-force form, on moved rows."""
+      opposite counts at the two ends, by a flux-force form, on moved rows.
+    conversions (FR-58's option (b), static, only where the owner also asks for label_cycles):
+    a mode's change of a row at one end is a conversion, label_cycles', not a crossing, so only
+    rows a mode changes at both ends are reported here."""
     axis = MARK in type(p)._fields  # Static: the population axis's layout.
-    one_way = _population_one_way if axis else _version_1_one_way
-    at_start = one_way(start, p, xp=xp)
-    at_end = one_way(end, p, xp=xp) if weight is None else None
-    forward, backward = step_one_way_amounts(at_start, at_end, dt, weight=weight)
-    booked = "cycle_count" if axis else "transporter_cycles"
-    net = getattr(end.state, booked) - getattr(start.state, booked)
-    split = close_one_way(forward, backward, net, xp=xp)  # The shared rule (FR-42, FR-50).
-    forward, backward = split.forward, split.backward
+    forward, backward = _closed_cycles(start, end, p, dt, weight=weight, xp=xp)
     idx = xp.asarray(rows)
     if not axis:
         role = (p.transporter_role[None, :] == idx[:, None]) & p.transporter_present[None, :]
@@ -3579,11 +3593,58 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp):
     at_n = (p.cycle_row_species[None] == idx[:, None, None]) & p.cycle_row_at_n[None]
     at_n = at_n & (p.cycle_row_present & ~p.cycle_row_held)[None]  # [m, K, P]: moved, at N.
     nu = entity_sum(xp.where(at_n[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)  # [m, M, P]
+    if conversions:  # FR-58's option (b) (static): a row changed at N alone is converted there.
+        at_p = (p.cycle_row_species[None] == idx[:, None, None]) & ~p.cycle_row_at_n[None]
+        at_p = at_p & (p.cycle_row_present & ~p.cycle_row_held)[None]
+        nu_p = entity_sum(xp.where(at_p[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)
+        nu = xp.where(nu_p != 0, nu, 0.0)
     leaves, enters = xp.maximum(-nu, 0.0), xp.maximum(nu, 0.0)  # N's per forward cycle.
     to_p = entity_sum(leaves * forward[None] + enters * backward[None], axis=1, xp=xp)
     to_n = entity_sum(enters * forward[None] + leaves * backward[None], axis=1, xp=xp)
     n_node, p_node = _population_ends(p, xp=xp)
     return ((to_p, n_node, p_node), (to_n, p_node, n_node))
+
+
+def label_cycles(start, end, p, dt, *, weight=None, xp):
+    """FR-58's option (b) (kind_registry.Kind): every population's forward and backward cycles
+    over one step, CycleConversions [mode, population], the same ends, weight and closing rule as
+    label_transfers (_closed_cycles). Only the population axis carries a complete-cycle group:
+    label_refusals refuses one in version 1's layout, so version 1 never asks."""
+    if MARK not in type(p)._fields:  # Static: version 1's layout is refused at the definition.
+        raise ValueError(f"{KIND_ID}: label_cycles runs on the population axis only")
+    return CycleConversions(*_closed_cycles(start, end, p, dt, weight=weight, xp=xp))
+
+
+def label_conversions(declaration):
+    """FR-58's option (b) (kind_registry.Kind), host side: ((population, mode, (m, j), ((species,
+    end, node, count), ...)), ...), each population's modes that change a row at one end only,
+    (m, j) the mode's place in label_cycles' [mode, population], node the end's node ID (the host
+    patch's, resolved at the parse), with the row's change per forward cycle, in declared order.
+    A row changed at both ends by equal and opposite counts crosses (label_transfers'), and one
+    changed unequally at both is refused when labelled (label_refusals); neither is listed.
+    Version 1's layout lists none."""
+    if not isinstance(declaration, PopulationAxis):
+        return ()
+    out = []
+    for j, t in enumerate(declaration):
+        form, roles = cycle_form(t.law), dict(t.roles)
+        counts = _counts(form, dict(t.parameters))  # [mode, row]
+        node = {"N": t.inside if t.n_end == "a" else t.outside}
+        node["P"] = t.outside if t.n_end == "a" else t.inside
+        for m, (mode, _) in enumerate(form.modes):
+            ends = {}
+            for k, (role, end) in enumerate(form.rows):
+                if counts[m, k]:
+                    ends.setdefault(roles[role], {"N": 0.0, "P": 0.0})[end] += float(counts[m, k])
+            changes = tuple(
+                (name, end, node[end], at[end])
+                for name, at in ends.items()
+                for end in ("N", "P")
+                if at[end] and not at["N" if end == "P" else "P"]
+            )
+            if changes:
+                out.append((t.id, mode, (m, j), changes))
+    return tuple(out)
 
 
 def record_fluxes(view, p, *, xp):
@@ -3608,7 +3669,7 @@ def record_nets(state, p, *, xp):
     return {"transporter_cycles": xp.where(p.transporter_one_way, state.transporter_cycles, 0.0)}
 
 
-def label_refusals(declaration, species):
+def label_refusals(declaration, species, *, carriers=()):
     """FR-42 (D303 item 6): why the populations cannot carry the labelled species (IDs, in the
     label rows' order), or []. A species a population's law changes, on its moved or held rows
     (moved_rows, held_rows), is carried only where it crosses: changed at its N and P ends by equal
@@ -3616,7 +3677,12 @@ def label_refusals(declaration, species):
     through its general form (version 1's through the one-to-one map, as role_species reads it).
     Refused: a net-flow form (no one-way cycle rates); a species changed at one end only (chemistry
     there); a held row the law changes (held fuel: its maintenance's new material is not
-    reported); unequal counts at the two ends. A species a population only reads is not moved."""
+    reported); unequal counts at the two ends. A species a population only reads is not moved.
+    carriers (FR-58's option (b)): the names that are only a complete-cycle group's carriers. A
+    change at one end is admitted for them on the population axis, where label_cycles reports the
+    mode's cycles; every other refusal stands, and version 1's layout, which runs held fuel only,
+    refuses them."""
+    carriers = set(carriers)
     if isinstance(declaration, PopulationAxis):
         populations = tuple(declaration)
     else:
@@ -3664,6 +3730,15 @@ def label_refusals(declaration, species):
                     continue
                 if ends["N"] == 0.0 or ends["P"] == 0.0:
                     side = "N" if ends["N"] else "P"
+                    if name in carriers and isinstance(declaration, PopulationAxis):
+                        continue  # FR-58's option (b): label_cycles reports its cycles.
+                    if name in carriers:
+                        out.append(
+                            f"{t.id} changes the group carrier {name} at its {side} end in "
+                            "version 1's layout, which runs held fuel only: a complete-cycle group "
+                            "needs the population axis"
+                        )
+                        continue
                     out.append(
                         f"{t.id}'s mode {mode} changes the labelled {name} at its {side} end only "
                         "(chemistry there, not a crossing)"
@@ -4214,5 +4289,8 @@ TRANSPORTER = BUILTIN.register(
         # FR-42's hook (D303 item 6), both layouts: traced only where rows are labelled.
         label_refusals=label_refusals,
         label_transfers=label_transfers,
+        # FR-58's option (b): a complete-cycle group's one-end conversions and their cycles.
+        label_conversions=label_conversions,
+        label_cycles=label_cycles,
     )
 )

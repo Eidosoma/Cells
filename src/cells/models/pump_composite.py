@@ -1924,6 +1924,8 @@ class Composition:
         (None without one)."""
         labels = self.label_owner.rows(p)
         applied = heat = None
+        if self.label_owner.has_cycles(p):  # Static (FR-58's option (b)): the kinds' cycles too.
+            return self._cycled_inner(current, inputs, dt, process, control, p, labels, xp=xp)
         if process is None:
             moved, ok, transfers = self.inner.checked_step(
                 inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels
@@ -1944,6 +1946,36 @@ class Composition:
             )
         end = current._replace(**moved._asdict())
         return self.label_owner.advance_inner(current, end, transfers, p, xp=xp), ok, applied, heat
+
+    def _cycled_inner(self, current, inputs, dt, process, control, p, labels, *, xp):
+        """_labelled_inner's step where a group states complete cycles (FR-58's option (b)): the
+        inner step also returns each reporting kind's cycles, which the owner's advance_inner
+        takes (K4)."""
+        applied = heat = None
+        if process is None:
+            moved, ok, transfers, cycles = self.inner.checked_step(
+                inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels, cycles=True
+            )
+            moved, ok, transfers, cycles = self.inner.barrier(
+                (moved, ok, transfers, cycles), xp=xp
+            )
+        else:
+            moved, ok, (applied, heat), transfers, cycles = self.inner.imex_step(
+                inputs[0],
+                dt,
+                inputs[1],
+                inputs[2],
+                xp=xp,
+                membrane_process=process.process(control, p),
+                labels=labels,
+                cycles=True,
+            )
+            moved, ok, applied, heat, transfers, cycles = self.inner.barrier(
+                (moved, ok, applied, heat, transfers, cycles), xp=xp
+            )
+        end = current._replace(**moved._asdict())
+        new = self.label_owner.advance_inner(current, end, transfers, p, xp=xp, cycles=cycles)
+        return new, ok, applied, heat
 
     def _inner_keyword(self, op):
         """{"inner": the inner implementation object} for an operator that declares USES_INNER,

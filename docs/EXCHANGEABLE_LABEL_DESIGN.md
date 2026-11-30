@@ -7,6 +7,8 @@
   its frozen values and its plants, before any (b) code (§16). Where §16 differs from §1 to §15 for (b), it holds.
 - **L1 as built, 29 November 2026** (D437), on branch `fr58-l1` from main 55cc9d76 (§17). Where §17 differs from §1 to
   §16 for L1, it holds.
+- **L2 as built, 30 November 2026** (D437 and the lead's rulings of that day), on branch `fr58-l2` from main dac491a2
+  (§18). Where §18 differs from §1 to §17 for option (b), it holds.
 
 Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
 are those before the rename (D345, D346); §15 gives today's where they differ.
@@ -509,7 +511,8 @@ own.
 1. **The survival exponent.** u_i ≥ 0 solves N1_i = N0_i e^−u + I_i φ(u), with φ(u) = (1 − e^−u)/u and φ(0) = 1.
    - I_i is the site's arrivals over the step: its in-edges, plus its copies from outside the graph.
    - Where 0 < N1_i < N0_i + I_i, the root is unique. Elsewhere u_i = 0, since nothing is lost.
-   - This is `advance`'s own equation, `survival_exponent`.
+   - This is `advance`'s own equation, `survival_exponent`. As built, K4 solves it in its losses' form, from the
+     step's reported losses (§18.2 item 5).
 2. **The routing.** B[j][i] = (1 − φ(u_j)) A(i→j)/O_i. O_i is the site's one-way losses, its sinks included.
 3. **The start's departures.** a_il = X_il (1 − e^−u_i) + F_il (1 − φ(u_i)). X = N0 s is the start's copies by label,
    and F the copies that arrive from outside the graph, by label.
@@ -773,8 +776,13 @@ check that no plant can fail is a rejection (D432).
 - **The map's chemistry.** The engine checks counts, never chemistry. Which atoms move is the definition's statement,
   and so is complete cycling.
 - **No phosphoryl carrier is reachable now.** Without row fuel, no world in the checkout holds an unheld fuel row: the
-  one world with the one-end laws holds ATP, ADP and Pi in its closure. Its reachable rows are redox carriers, O2 and
-  AMP (D437).
+  one world with the one-end laws holds ATP, ADP and Pi in its closure.
+- **What it reaches, as built** (§18, from L2's bind check, `fr58-l2-build-20261130/probe/host_p_labels.out`): three
+  groups close there, the NAD, Q and cytochrome c bodies. O2 and AMP do not, though D437 recorded them:
+  - O2 has no partner carrier;
+  - AMP's partners, ADP and ATP, are held by the closure;
+  - a reducing equivalent is not a closed group either: the held supply makes NADH's from its own pair, and complex IV
+    sends cytochrome c's to water.
 - **Nothing beyond §16.2's condition on u,** and no isotope effect, with expected amounts only, as §12 states for K1.
 
 ## 17. As built: L1 (29 November 2026, D437)
@@ -874,3 +882,96 @@ Where §17 differs from §1 to §16 for L1, it holds.
   - The readers search on the final diff found one more tier-3 reader, `tests/unit/test_shared_inventory_volume.py`.
   - The 17 label definitions keep their fingerprints.
   - The D327 probe was re-run with its face world (`fr58-l1-build-20261129/after/`).
+
+## 18. As built: L2 (30 November 2026, D437 and the lead's rulings)
+
+**Built on branch `fr58-l2`,** from main dac491a2 (L1 landed, FR-59's landing 1 before it, D437 ruling 9), by the plan
+`/mnt/workspaces/Cells/fr58-l2-build-20261130/PLAN.md` and the lead's rulings on it. Integration grants no acceptance
+(D143). L2's independent acceptance comes before it lands (ruling 8). Where §18 differs from §1 to §17 for option
+(b), it holds.
+
+### 18.1 What is built
+
+- **The statement** (`operators/species_labels.py`). A group may state `"cycles": "complete"` (§16.4). It may then
+  declare a mode's map, `{population, mode, pairs}`, beside K1's `{reaction, pairs}`. Both are written by `to_dict`
+  only where declared, so every other definition keeps its fingerprint.
+- **The kinds' contract** (`registry/kind_registry.py`). Two hooks are declared together, only beside `label_transfers`:
+  - `label_conversions(declaration)`, host side: each population's modes that change a row at one end, with each
+    change's end, node and count per forward cycle, and the mode's place (m, j);
+  - `label_cycles(start, end, p, dt, *, weight, xp)`, traced only where asked: `CycleConversions(forward, backward)`
+    [mode, population], the step's cycles by `label_transfers`' own ends, weight and closing rule (`_closed_cycles`).
+  - `label_refusal_errors` passes `carriers`, the names that are only a complete-cycle group's carriers, so a kind may
+    admit a change at one end for them. The transporter does, on the population axis.
+- **The map** (`group_cycle_conversions`, at the definition) follows §16.4's rule. Its refusals by name are:
+  - an unbalanced mode, two legal maps undeclared, a declared map resolved by rule, a carrier on both sides;
+  - **a cross-node map** (the lead's ruling 3 (c): no registered definition reaches one, so version 1 refuses it);
+  - a conversion at a held node, a declared map naming an unlisted mode, a carrier nothing converts;
+  - two converting kinds.
+- **The limit.** K4's sites are capped at 64 (`K4_MAX_SITES`, the lead's ruling 2). Eleven layout fields carry the map
+  and K4's rows and sites, zero-size without (b) (`CYCLE_LAYOUT_FIELDS`).
+- **The report and K4.**
+  - @3's labelled tail returns each kind's cycles beside the transfers where the owner asks (`cycles=True`, static),
+    in both branches. The composite's `_cycled_inner` passes them to `advance_inner`.
+  - There, every other row keeps today's update on its own rows, bit for bit, with nothing computed and discarded.
+    The group rows that a cycle converts take K4 (`label_shares.advance_sites_k4`), with their crossings, sources and
+    sinks in the same solve.
+- **What it reaches:** §16.8's three bodies.
+
+### 18.2 Departures from §16 and the plan
+
+1. **The kernel's evidence is split** (the lead's ruling 3; no planted law, in `validation/` or in `src/`):
+   - §16.5's five cases are checked at array level, through `advance_sites_k4` with nothing registered, against their
+     frozen values;
+   - the engine path uses registered laws only: `host_p_world`'s three bodies (`validation/labels/cycle_fixtures.py`);
+   - what no registered definition reaches, such as case (iii)'s cross-node map, is refused by name.
+2. **The compiled check runs in `host_p_world`,** because the one-end laws need its closure:
+   - c3 reads Pi's total, which only a closure gives;
+   - without the closure the stored rows are not a valid state, and even c1 and c4 alone fail @3's first step.
+
+   So its compile, about 50 s, sets the cost. The twin is a tier-3 file of its own (ruling (C')).
+3. **Capacities are test inputs** (ruling (C')): c1, c3, c4 and dh run at 3e-12 fmol/s.
+   - 6.2e-11 fmol/s is the parse-time limit, where the initial domain check refuses the world; the first step already
+     fails @3's domain at 3e-11.
+   - 3e-12 holds every one of 64 steps and moves the bodies' labels 1.6e-6 to 1.4e-4 of their pools.
+   - The arbitrary state is far from equilibrium, so the compiled check mostly tests forward carries. Equal exchange,
+     J₊ = J₋, is case (i)'s, at array level.
+4. **`label_transfers` reports crossings alone where cycles are asked.**
+   - Before, it read every row a mode changes at N as crossing to P, which was right only while one-end rows were
+     refused.
+   - It now takes a static `conversions=True`, which the tail passes only with cycles, so every other call and program
+     is today's.
+5. **K4's survival exponent comes from the step's reported losses** (L2's independent acceptance, F1 and F9), not from
+   its stored end amounts. u_i solves O_i = N0_i (1 − e^−u) + I_i (1 − φ(u)), which is step 1's equation by the closure.
+   - **Why.** Solving it from N1 lost about ε/u of a slow carry. A tracer of a slow exchange came out −45 % in the
+     acceptance's engine run. The slow row of K4's frozen-value test, at u = 1.6e-14 a step, came out −1.2 % at 64
+     steps and −1.9 % at 128.
+   - **No cancellation.** 1 − e^−u is −expm1(−u), and 1 − φ(u) is a series to u¹⁰ below 0.1. Against 60 digits the
+     latter is within 1.5e-15 on the host and 6.1e-15 jitted. The slow row now holds at rel 1e-12, element by element.
+     The acceptance's own probe of the moved label is within 5.8e-16 for u from 0.1 to 1e-16, and §16.5's cases hold
+     to 7.9e-16.
+   - **The partition, the other way round.** Σ_l D_il = O_i now follows from step 1's equation itself, and
+     Σ_l x_il = N0_i + I_i − O_i, which the closure makes N1_i.
+   - **A site that every copy leaves** (O_i ≥ N0_i + I_i) takes u = 10¹⁵⁰, so all its copies pass on. Before, u was 0
+     there, and an emptied donor's labels vanished.
+     - Such a site adds no margin to the columns that send to it, so the domain condition above is on the other
+       sites' u.
+     - Only a closed set of such sites with no sink would make the solve singular. Its copies would all be zero, and
+       no valid step reports it.
+6. **No host row of the transporter's report in `test_neutral_labels_kinds.py`.** A host step of `host_p_world` takes
+   about 28 s. The report is checked end to end by the compiled file, against FR-50's own one-way records, and by the
+   seam rows.
+
+### 18.3 Tests (D224), and the round
+
+- **`tests/unit/test_exchangeable_labels.py`** (tier 2, 46.22 s quiet for 85 rows, against 33.77 s), the rows added:
+  - §16.5's five cases, a slow carry (L2's acceptance, F1) and the kernel-seam plants P1 to P10;
+  - the domain on random graphs, and a donor that every copy leaves (F9);
+  - the owner's `advance_inner` with hand-built `CycleConversions`, and its two layout plants;
+  - fourteen refusals by name, among them two converting kinds across groups (F5) and H's unequal counts on a species
+    row (F2), and the cap.
+- **`tests/unit/test_exchangeable_labels_cycles.py`** (new, tier 2, 54.68 s quiet): the compiled bodies, with every step
+  valid, the closure, the partition, each body's tracer against FR-50's records, each total, and the readout.
+- **`tests/unit/test_exchangeable_labels_cycles_twin.py`** (new, tier 3, 105.44 s quiet in two compiles): every physical
+  field bit for bit with the label owner removed (claim 1).
+- **D148's round and the gate:** recorded with the landing.
+
