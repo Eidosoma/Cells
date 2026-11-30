@@ -15456,3 +15456,48 @@ comparison's author, judge or checker. It changes no verdict: the fail of D439 a
   - **The carry-over:** the rehearsal's engine is main at 9da99611, before the wash's retirement.
     - The builder traces FR-38 v3's invented worlds there and at the registration head, which is main with FR-59 and FR-58.
     - The reviewer checks every cited code line at the landed revision.
+
+## D445: FR-38 v3 is registered and passes its registered judgement; the independent checker follows
+
+2026-11-30, written at about 07:05 UTC. This is the third registered comparison of FR-38 (D354), the three readout
+controls.
+- **The registration** (protocol §6, item 12): `fr38-v3-registered-2026-11-30`, at 7dfa17c2.
+  - **The head:** main, the spec, the references (`fr38-v3-references-2026-11-29`), the build and the judge. It
+    landed through one stack gate with two heads: tiers 1+2, 521 files, 0 changed; crossrev 11 of 11; G1 113 of 113.
+    The landed trees equal the gated trials.
+  - **The spec carries:**
+    - the criteria at their amendment 1 tag;
+    - readings 1 to 9;
+    - the EXECUTION-KEYS note;
+    - the engine constants of record, `ENGINE-CONSTANTS-2026-11-30-2` (κ_A 7, κ_L 8; D444);
+    - both format-sample notes.
+  - **The judge:** `fr38-v3-judge-fix-2-2026-11-30` (2c5eb88b), the only judge that reads the note of record.
+  - **The re-checks at the head:**
+    - parse_check, with no cap risen;
+    - the builder's tests and the guards;
+    - the judge's self-tests and C0;
+    - the format sample, regenerated, whose structure equals the 29 November sample's;
+    - a nine-world trace against the rehearsal's engine, identical apart from FR-58's six declared zero-size leaves.
+- **The runs** (item 13): 37, from a clean frozen snapshot of the registration tag, one cold process each on its own
+  CPU (6, 7, 13, 22, and lane A's free half, 0, 2, 16 and 18, under its lock), from 06:40 to 06:59 UTC.
+  - Every record names the snapshot and revision 7dfa17c2, with a clean checkout.
+  - None was refused.
+- **The table** (item 14): built from the records alone at 06:59:35, with A 17 entries, C 9 and D 11, nothing missing.
+  The lead hashed it, and committed and pushed the hashes (700645a8, 07:01 UTC), before any reference value was read.
+  The table folder is read-only.
+- **The judgement** (item 15): the judge's code ran from a clean frozen snapshot of its fix-2 tag, with the
+  registration snapshot's spec and references (07:02 UTC). **FR-38 v3 passes:**
+  - all nine runs pass, with no fail, inconclusive, held entry, refusal or open confirmation;
+  - the support runs' flags are their designed differences;
+  - all 15 plants are caught by their named checks;
+  - the controls (a), (c) and (d) pass, and no run is owed the retry;
+  - the constants read are the note of record, and the execution keys raise no fault or flag.
+
+  The record is `/mnt/workspaces/Cells/fr38-v3-registered-runs-20261130/judge/first-table.json`, read-only, with its
+  sha256 beside it.
+- **What the pass means.** FR-38's release into two pools, and its labels and per-producer accounting, now hold
+  against code-blind references on the three readout controls. Their rounding bounds were derived from the engine's
+  code and confirmed independently before the tag. The disclosures of D443 and D444 stand. That includes the
+  first triple's nearest C3 edge, C's `int_Q@tx` at a margin of 0.025.
+- **What follows:** protocol item 16, the independent checker, which has started. Its confirmation, or not, is the next
+  decision.
