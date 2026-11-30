@@ -15303,3 +15303,94 @@ comparison's author, judge or checker. It changes no verdict: the fail of D439 a
   - It changes FR-50's closure, the rule FR-42 shares, so it is an engine change with its own D148 round and qualification.
 - **What follows is the user's decision:** whether there is a version 2 of the comparison, with the corrected count and new
   runs as a new registration, and whether the engine fix comes first.
+
+## D443: the night of 29 to 30 November: FR-59's landing 1 passes its independent acceptance, FR-38 v3's judge is tagged and its label constant re-filed, and FR-58's L1 passes its D148 round
+
+2026-11-30, written at about 00:55 UTC.
+- **FR-59's landing 1: the independent acceptance.** D436's order puts the acceptance of landing 1's identity claims
+  before it lands. A fresh reviewer, with its own worlds, harness and 50-digit yardstick, read the code at 66ced021
+  (`/mnt/workspaces/Cells/fr59-acceptance-20261129/out/results_index.json`).
+  - **The five claims hold:**
+    1. the raw sum closes on every step (13 honest runs, at most 0.0102 of its bound);
+    2. the energy ledger less the recorded excess closes to rounding (at most 0.108 B_K, where the default booking on the
+       same worlds is at 2.7 × 10⁴ to 2.7 × 10¹⁴ B_K);
+    3. the state is bit for bit the default's outside the picked heat fields and the excess, on the host, jitted and
+       compiled paths;
+    4. a restart is bit for bit, in the same process and in a fresh one;
+    5. X2 holds an exact step whose excess changes, out of band and counted toward the cap.
+  - **Four qualifications, ruled by the lead as fixes before landing:**
+    1. **The bound:** B_K = 2.5 ε (K·M_K + S_K), from X2's M and the shares' floor terms, not from the flows. S_K is
+       carried in `exact_heat_terms_pJ`.
+    2. **X2's mirror case,** where either half's excess changes while the full step's does not. The doubled step returns a
+       sixth flag only where the state carries the excess, and the step is held out of band and counted toward the cap.
+    3. **A run-time identity check.** `validate_checkpoint` had accepted a checkpoint with the excess dropped, since the
+       ledger did not read it.
+       - A new ledger, `exact_energy`, is the energy ledger less the excess.
+       - Exact-alone worlds are held to B_K. Mixed worlds are held to today's energy bound (ruling (iii); (i) was the
+         fallback, had an honest mixed world failed).
+       - X2's residual stays the raw ledger (ruling (a)).
+    4. **The note:**
+       - the patch-wide swap is accepted as L1 (c);
+       - "grows" becomes "changes";
+       - the flows-relative figures are marked world-dependent;
+       - the trapezoid plant is named as the exemption's removal;
+       - a compiled default-against-exact row goes in tier 3.
+  - **Built and re-checked.** The builder's one `src/` commit is 4f4c1947, at head 7fa7400e. The same reviewer re-checked
+    it on its own worlds (`out7/results_index_7fa7400e.json`).
+    - **Items 1 to 3 are confirmed:** each plant is refused at its row, and every honest and mixed world passes, so
+      (iii)'s condition held.
+    - **Item 4 is confirmed but for one sentence.** Removing the swap alone is caught by the dissipation check where an
+      element's heat would fall by more than its 10⁻¹² pJ resolution, and by no check below it, not "only by the
+      registered comparison's heat".
+    - That sentence and four docstrings were corrected at 121d4282, docs and tests only.
+  - **Disclosed:** in a mixed world a dropped level is caught only when it is large against today's bound: 10× is
+    caught and 0.1× is admitted.
+  - **D148's round,** at cc9fe22f against main 1ea8ab80: 16 of 16 worlds are identical, and X2's three worlds' doubled-step
+    programs are byte-equal. The D327 probe is unchanged.
+  - **Tests (D224):**
+    - `test_exact_charged_heat_runs.py`, tier 2: the claims' honest worlds and plants at run time. It took 33.95 s cold,
+      on two CPUs at a load of about 21.
+    - `test_exact_charged_heat_x2.py`, tier 3, at the 90 s cap: the mirror flag and the compiled default-against-exact
+      row.
+    - A quiet re-measure is owed.
+  - **What remains:** the stack gate with FR-58's L1 after the nightly, then the landing.
+- **FR-38 v3: the judge is tagged.**
+  - **The format sample** was assembled from `fr38-v3-build` at 236e6c7c, against the spec at 23bf48ee. It holds 36
+    records, run at 8ec89c02 from a clean worktree, in nine files, with one refused entry of each kind. The lead's note
+    of its sha256s (9152d441) was recomputed independently.
+  - **Reading 5** (cfd35c1f) answers the judge's parse:
+    - an entry refused at parse is one of refusal kind `definition`;
+    - `checks` is null at a refused entry.
+
+    Under it the sample conforms with no regeneration. The judge also gained a check that `checks` is an object at a
+    completed entry.
+  - **The tag,** `fr38-v3-judge-2026-11-30` at d55d0dc8:
+    - C0 passes the six reference files with 0 faults;
+    - the EXECUTION-KEYS note passes;
+    - the self-tests give 266 of 266.
+  - **An order departure, the lead's.** Protocol §6 item 8 puts the non-builder reviewer's confirmation of the engine
+    constants before the judge's tag, and the judge was tagged first. The judge reads the latest constants note at
+    judgement, so its code does not depend on the values.
+  - **The constants review** (`/mnt/workspaces/Cells/fr38-v3-review-20261130/REVIEW.md` §1). The reviewer derived each
+    constant from `src/` at 3cb45223 before reading the builder's draft. All seven values agree with the code.
+    - κ_A's derivation left out the export's backward part, whose relative error reaches 2¹³ u in A and 2¹⁴ u in C.
+      κ_A stays 4.
+    - With that term, the filed count for κ_L gives 5.2 per step at C's `space_0` labels, above the filed 5.
+  - **The lead's ruling: κ_L = 6,** the corrected count's value.
+    - **Why:** CRITERIA §7 allows no filed value an honest run can exceed, and the rotor's bound failed an honest engine
+      on an omitted path (D442).
+    - The reviewer's projection count, about 3.5 there, is recorded as tighter, and nothing relies on it.
+    - Every plant margin is formed at the ceilings, so no plant changes. The change is looser by one unit at labels.
+    - The author files `ENGINE-CONSTANTS-2026-11-30`, and the judge's tag stands.
+  - **Disclosed by the judge:** reading 5 makes a domain refusal a run-time kind, while TABLE's line on a domain refusal at
+    parse remains. Such an entry would be refused under C0, the same outcome, and no registered run can reach one.
+- **FR-58's L1 passes its D148 round:** head 08b6c3bc against main 55cc9d76, with no `src/` change on main since.
+  - The label compare passes per world, 17 of 17, with only the six zero-size layout leaves new.
+  - 261 derivative programs are identical.
+  - The tier-3 readers are 6 of 6 unchanged.
+  - The D327 probe is as listed.
+  - FR's bitwise landing set passed.
+  - Disclosed: the round script's compare call passed the wrong folders, and the compare was redone per world from the same
+    traces.
+  - **Test cost:** tier 2 would rise about 95 s against the plan's 20 to 31 s. The lead asked for at most about 45 s, or
+    each row's seconds and reason.
