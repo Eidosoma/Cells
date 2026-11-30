@@ -17,8 +17,8 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
   - Stack gate `/mnt/workspaces/Cells/stack-fr59-l1-20261130/out-2`: tiers 1+2 517 files, 0 changed; crossrev 11 of 11
     identical; G1 113 of 113 identical. Its first gate refused at A7's entity-sum guard, fixed by three reviewed rows.
 - **FR-38 v3 is registered and passes its registered judgement** (tag `fr38-v3-registered-2026-11-30`, 7dfa17c2;
-  D445). All nine runs pass, all 15 plants are caught, and (a), (c) and (d) pass, with no retry owed. The independent
-  checker follows.
+  D445). All nine runs pass, all 15 plants are caught, and (a), (c) and (d) pass, with no retry owed. **The independent
+  checker confirms it** (D446): it rescored every entry from the criteria and reproduced the judgement byte for byte.
 - **FR-38 v3, the steps before the tag:**
   - the judge is tagged (`fr38-v3-judge-2026-11-30`, d55d0dc8);
   - κ_L is re-filed at 6 on the non-builder review (`ENGINE-CONSTANTS-2026-11-30`);

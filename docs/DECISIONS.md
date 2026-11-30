@@ -15501,3 +15501,42 @@ controls.
   first triple's nearest C3 edge, C's `int_Q@tx` at a margin of 0.025.
 - **What follows:** protocol item 16, the independent checker, which has started. Its confirmation, or not, is the next
   decision.
+
+## D446: FR-38 v3's independent checker confirms the registered pass; departures of letter and a correction to D445
+
+2026-11-30, written at about 08:00 UTC. The checker is a fresh agent, not the comparison's author, builder, references
+agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
+- **It confirms the registered pass of FR-38 v3.**
+  - **Its own scoring:** it rescored every entry from the criteria's text, not a sample, and froze and hashed its numbers
+    before reading the judge's per-entry detail or code. Its scores agree with the judge's readout for readout.
+  - **The verdict it reaches:** all nine runs pass, all 15 plants are caught by their named checks, (a), (c) and (d)
+    pass, and no run is owed the retry.
+  - **Its own plant sizes:** the record holds catch lists, not sizes. Pa1 is caught at 1.2 × 10⁹ τ_h, Pc3 at 3,333 to
+    24,895 τ_h, Pd1 at 320 of 321 outputs, and Pd2 by C0. Every negative control holds bit for bit.
+  - **The judge reproduced:** it re-ran the judge from the fix-2 snapshot with the recorded arguments, and got the
+    record byte for byte (5d452404…).
+- **Its provenance checks:**
+  - **The records:** every record names the registration snapshot and revision 7dfa17c2, clean, with one CPU each and
+    the compilation cache off.
+  - **The snapshot:** every one of its files equals git at the tag.
+  - **The table:** its hashes equal the lead's note, which was pushed at 07:01:29 before the judge started at 07:02:24.
+  - **The echoes:** every echo equals its own definition and the registered blocks.
+  - **The keys:** every entry's execution keys equal the EXECUTION-KEYS note leaf for leaf, with the trace estimate equal
+    to `max_trace_bytes` to the byte.
+- **Its departures of letter,** none of which can move a verdict:
+  1. **`A reordered`'s controls:** its recorded definition lists `membrane_controls` and `polymerisation_controls` in
+     reverse order, where the protocol keeps the controls' order. E3 holds bit for bit, labels included, and its `checks`
+     differ, so the reordering reached the engine.
+  2. **Pd4's count:** its catch count includes R_s's summed-loss identity, which the plant cannot move.
+  3. **The table's build was relaunched:** the lead's first table-builder unit ended at once and built nothing. Its
+     script was overwritten and not preserved. The relaunch built the table once.
+  4. **The checkpoint's identity** in `A restart` rests on its content and timing, not on a recorded hash.
+  5. **The EXECUTION-KEYS note** was filed at engine revision f7d7b60f. The builder's parse_check at the registration
+     head found W unchanged.
+- **A correction to D445.** "C's `int_Q@tx` at a margin of 0.025" was the rehearsal's figure, on invented inputs (D444),
+  not the registered table's.
+  - In the registered table, C's `int_Q@tx` is unresolved.
+  - The nearest C3 edges are D's `H@rel`, resolved at q 3.132 inside its window, and D's `int_Q@tx`, unresolved.
+- **What follows:** the protocol's checker row also lists the references' regeneration. The lead's brief left it out, and
+  the checker is now running it. FR-38's registered comparisons now stand as: the first failed (D313), and the second
+  (D381) and third pass, each checked independently.
