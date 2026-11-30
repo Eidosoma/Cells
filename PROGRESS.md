@@ -27,8 +27,9 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
     of the sweep runs before the note's final form.
 - **FR-58's L1 is landed** at dac491a2 (tag `fr58-l1-landed-2026-11-30`). It is accepted by an independent reviewer, and
   its stack gate passed (D444).
-- **FR-39's landing 2 is accepted by A2:** 128 of 128 honest runs pass, and every plant is caught. Its gate on today's
-  main follows (D444).
+- **FR-39's landing 2 is landed** at 777bc319 (tag `fr39-phase-b-landing-2-landed-2026-11-30`): pore episodes, accepted by
+  A2 (128 of 128 honest runs pass, and every plant is caught). Stack gate: tiers 1+2, 521 files, 0 changed; crossrev
+  11 of 11; G1 113 of 113 (D444).
 - **FR-61 and FR-62 fail** `rotary-load-v1` on arm 3's line (D439, D441). Diagnosed post-verdict as a defect of the
   registered rounding bound (D442). A version 2 and the engine fix are the user's decision.
 - XC1 has no failable test on permitted public data (D440); its options are with the user.
