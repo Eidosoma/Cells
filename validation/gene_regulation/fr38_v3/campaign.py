@@ -18,9 +18,20 @@ record with it on an honest run); part 2, in a second process, loads them
 (cells.records.io.load_snapshot) and runs the whole world from that checkpoint.
 
 **A refused run** keeps no row: the plain path raises before it returns any (an engine stop
-validates the rollout whole), so the entry's `t` is [] and its `series` {}; `time_s` is the
-failing row's time, read from the stop's message (its accepted step, or the failing interval's
-end), and null at parse.
+validates the rollout whole), so the entry's `t` is [] and its `series` {}, and `checks` is null.
+Its kind follows reading 7, by stage and exception (refusal_kind; the README's table):
+- the engine refusing the declaration before any row (a `ConfigError` at parse and bind, at the
+  runner's timeline, or inside `runner.run`) is `definition`, in reading 4's forms;
+- the driver or runner failing before any row without the engine refusing the declaration (the
+  admission against the family's cap, part 2's checkpoint load, memory, a crash, the exporter) is
+  `harness`, with the parsed forms, a part 2's declared `restart` block among them;
+- `domain` and `check` are run-time kinds, with the failing row's time read from the stop's
+  message (its accepted step, or the failing interval's end). `time_s` is null at every other
+  kind, since a failed run writes no row.
+
+An unregistered (run, key) is refused at launch, naming it, and writes nothing. Each run folder
+also holds `run_manifest.json`, outside the table: the process's CPU affinity and its JAX
+compilation-cache state.
 
 **The table** (`table`): per family `table_<F>.json` and `SHA256SUMS`, by TABLE.md §1 to §5, from
 the records alone: each entry's keys, the series the records hold, the echo of the definition in
@@ -35,6 +46,7 @@ validation.gene_regulation.fr38_v3.campaign run --inputs FILE --run NAME --key K
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import resource
@@ -48,6 +60,7 @@ from validation.gene_regulation import world_readouts as readout
 from validation.gene_regulation.fr38_v3 import worlds
 
 RECORD = "cells.fr38_v3.engine_run@1"
+MANIFEST = "cells.fr38_v3.run_manifest@1"
 TABLE = "cells.fr38_v3.engine_table@1"
 UNITS = {"amount": "fmol", "energy": "pJ", "time": "s", "volume": "pL"}
 PARTS = ("part 1", "part 2")
@@ -553,11 +566,80 @@ def failed_time(error, times):
     return None if found is None else float(found.group(2))
 
 
+class DriverRefusal(Exception):
+    """The driver's own refusal before any row (reading 7, item 2: kind `harness`)."""
+
+
+def admit(spec):
+    """The driver's admission against its family's cap (reading 7, item 2): the engine's own
+    whole-grid estimate, resources.trace_bytes + energy_check.trace_bytes as runner._trace_budget
+    forms it, against max_trace_bytes. Returns the estimate; above the cap, a DriverRefusal."""
+    from cells.execution import energy_check as energy
+    from cells.execution.grid import EventGrid
+    from cells.execution.resources import trace_bytes
+
+    steps = len(EventGrid(spec)) - 1
+    estimate = int(trace_bytes(spec, steps) + energy.trace_bytes(spec, steps))
+    if estimate > spec.execution.max_trace_bytes:
+        raise DriverRefusal(
+            f"the admission estimate, {estimate} bytes over {steps} steps, exceeds the family's "
+            f"cap, max_trace_bytes {spec.execution.max_trace_bytes}"
+        )
+    return estimate
+
+
+def declared_restart(inputs, family, spec):
+    """A part 2's `restart` block as its declaration states it (TABLE.md §3; reading 7, item 2, at
+    a failed load): the registered checkpoint time (the family's `restart.checkpoint_s`), that
+    time's step index on the parsed definition's own grid, and `through`. Nothing is read from
+    a checkpoint."""
+    from cells.execution.grid import EventGrid
+
+    time_s = float(inputs["families"][family]["restart"]["checkpoint_s"])
+    return dict(time_s=time_s, step_index=int(EventGrid(spec).exact_index(time_s)), through=THROUGH)
+
+
+def refusal_kind(error, stage, model):
+    """(kind, at_parse) of a refusal at `stage`, by reading 7 (the README's table); at_parse: the
+    entry takes reading 4's forms."""
+    from cells.definitions.specs import ConfigError
+    from cells.execution.errors import NumericalError
+
+    if stage in ("cap", "load", "export") or isinstance(error, DriverRefusal):
+        return "harness", False  # The driver or runner failed, the declaration not refused.
+    if isinstance(error, ConfigError) and stage in ("definition", "admission", "run"):
+        return "definition", True  # The engine refused the declaration before any row.
+    if isinstance(error, NumericalError) and stage == "run":
+        return readout.refusal_kind(error, "run", model), False  # domain or check, at run time.
+    return "harness", False  # Memory, a crash, anything else the engine did not raise.
+
+
+def compilation_cache():
+    """This process's JAX compilation-cache state: the environment's switches and JAX's settings."""
+    import jax
+
+    env = {
+        k: os.environ.get(k) for k in ("JAX_ENABLE_COMPILATION_CACHE", "JAX_COMPILATION_CACHE_DIR")
+    }
+    settings = {}
+    for name in ("jax_enable_compilation_cache", "jax_compilation_cache_dir"):
+        value = getattr(jax.config, name, None)
+        settings[name] = value if value is None or isinstance(value, (bool, str)) else str(value)
+    return dict(environment=env, jax=settings)
+
+
 def run(inputs_path, name, key, out, *, retry=False, part=None):
-    """One run into its record (module docstring); returns the record's path."""
+    """One run into its record (module docstring); returns the record's path. An unregistered
+    (run, key) is refused at launch, naming it, and writes nothing."""
     started = time.perf_counter()
     inputs, path, sha = worlds.load(inputs_path)
-    run_ = worlds.run_of(inputs, name)
+    run_ = worlds.run_of(inputs, name)  # Refuses an unregistered run, by name.
+    registered = worlds.keys(inputs, name, retry)
+    if key not in registered:
+        where = "the retry's" if retry else "the first rungs'"
+        raise ValueError(
+            f"({name!r}, {key!r}) is not registered: {where} keys of {name!r} are {registered}"
+        )
     step = _step(inputs, run_, key, retry)
     part = key if key in PARTS else None
     folder = record_dir(out, name, key)
@@ -586,7 +668,7 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
         steps=None,
         source=None,
     )
-    stage, spec, model, grid = "definition", None, None, None
+    stage, spec, model, grid, submitted = "definition", None, None, None, None
     try:
         record["source"] = source()
         from cells.definitions.specs import parse_spec
@@ -595,7 +677,8 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
 
         raw = worlds.definition(inputs, name, step, part)
         # As submitted, until the engine has parsed it (reading 4: a parse refusal keeps it).
-        record["definition"] = json.loads(json.dumps(raw, allow_nan=False))
+        submitted = json.loads(json.dumps(raw, allow_nan=False))
+        record["definition"] = submitted
         spec = parse_spec(raw)
         record.update(
             definition=_definition(spec),
@@ -603,24 +686,33 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
             events=events_of(spec),
             energy_check=energy_declaration(spec),
         )
+        if part == "part 2":  # Its parsed form carries the declared restart block (TABLE:59).
+            record["restart"] = declared_restart(inputs, run_["family"], spec)
         model = get_model(spec.model)
         model.initial_values(spec)
         if run_["plant_kind"] == "in-process patch":  # After the parse, before the first compile.
             from validation.gene_regulation.fr38_v3 import plants
 
             record["host_patch"] = plants.apply(name, part, spec, run_["change"]["change"])
+        stage = "cap"
+        admit(spec)
         stage = "admission"
         grid = runner.timeline(spec, energy_check=True)
         checkpoint = None
         if part == "part 2":
+            stage = "load"
             from cells.records.io import load_snapshot
 
-            loaded = load_snapshot(record_dir(out, name, "part 1") / "checkpoint")
-            checkpoint = loaded.checkpoint
-            record["restart"] = dict(
-                time_s=float(checkpoint.time),
-                step_index=int(checkpoint.step_index),
-                through=THROUGH,
+            checkpoint = load_snapshot(record_dir(out, name, "part 1") / "checkpoint").checkpoint
+            declared = record["restart"]
+            found = (float(checkpoint.time), int(checkpoint.step_index))
+            if found != (declared["time_s"], declared["step_index"]):
+                raise DriverRefusal(
+                    f"the checkpoint at {found[0]} s, step {found[1]}, is not the declared one at "
+                    f"{declared['time_s']} s, step {declared['step_index']}"
+                )
+            runner.validate_checkpoint(
+                spec, runner.with_energy_record(spec, checkpoint), grid, energy_check=True
             )
         stage = "run"
         result = runner.run(spec, checkpoint)
@@ -651,25 +743,33 @@ def run(inputs_path, name, key, out, *, retry=False, part=None):
             timings={k: float(v) for k, v in result.timings.items()},
         )
     except Exception as error:  # noqa: BLE001 - every failure is recorded with its kind
-        kind = (
-            readout.refusal_kind(error, stage if stage in readout.STAGES else "run", model)
-            if stage != "export"
-            else "harness"
-        )
+        kind, at_parse = refusal_kind(error, stage, model)
+        if at_parse:  # Reading 4's forms: nothing parsed is read back.
+            record.update(
+                definition=submitted, parsed=False, events=[], energy_check=None, restart=None
+            )
         times = [] if grid is None else list(np.asarray(grid))
         record["refusal"] = dict(
             kind=kind,
             message=f"{type(error).__name__}: {error}",
             stage=stage,
-            time_s=None if stage == "definition" else failed_time(error, times),
+            # A failed run writes no row, so only a run-time kind has a row's time (readings 5, 7).
+            time_s=failed_time(error, times) if kind in ("domain", "check") else None,
         )
-        record["t"], record["series"] = [], {}
+        record["t"], record["series"], record["checks"] = [], {}, None
     rss, peak = memory_peak()
     record.update(
         peak_rss_bytes=rss, scope_memory_peak_bytes=peak, wall_s=time.perf_counter() - started
     )
     target = folder / "record.json"
     target.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n")
+    manifest = dict(  # The run folder's own manifest, outside the table (the review's item 3).
+        kind=MANIFEST,
+        record=target.name,
+        cpu_affinity=sorted(os.sched_getaffinity(0)),
+        compilation_cache=compilation_cache(),
+    )
+    (folder / "run_manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     return target
 
 

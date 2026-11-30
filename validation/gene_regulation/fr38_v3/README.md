@@ -40,6 +40,8 @@ reads every place's series of a composite run keyed by ID.
   - the engine's checks at the end;
   - the restart's checkpoint and a patch plant's `host_patch`;
   - the refusal, and the source (`engine_run.provenance`, the versions, the BLAS threads);
+  - beside it, outside the table, `run_manifest.json`: the process's CPU affinity
+    (`os.sched_getaffinity`) and its JAX compilation-cache state;
   - the process's peak resident memory and its scope's `memory.peak`, and the wall times.
 
   Run inside one systemd unit, `memory.peak` is the unit's cumulative peak, so a run's own peak is
@@ -49,25 +51,43 @@ reads every place's series of a composite run keyed by ID.
   second process, loads it with `load_snapshot` and runs the whole definition from it. The plain path
   admits a restart against the whole grid from t = 0, so part 2 needs its family's full trace cap.
 
-## The refusal kinds (`spec/TABLE.md` §5)
+## The refusal kinds (`spec/TABLE.md` §5; readings 4, 5 and 7)
 
-The exporter sets the kind from the stage that raised and what was raised
-(`world_readouts.refusal_kind`):
+`campaign.refusal_kind` sets the kind from the stage that raised and the exception's class. The
+checker confirms it against each refused run's own record (`refusal.stage`, `refusal.message`) and
+log.
 
-| Stage | Raised | Kind |
-| --- | --- | --- |
-| `definition` (parse, bind, a patch's install) | `ConfigError` | `definition` |
-| `admission` | `ConfigError` naming `max_trace_bytes` (the trace budget) | `definition` |
-| `admission` | any other `ConfigError` (a step check, X2's admission of a step) | `domain` |
-| `run` | `NumericalError` that is a domain stop: the stepper's refusal of a step outside the operators' domains (the runner's "domain failure" messages), or a row whose head is the model's `domain` check (x_E or a loss's y above −1, c above 1 M, a non-positive amount) | `domain` |
-| `run` | any other `NumericalError`: a ledger, the heat's monotonicity, X2's per-row cap or whole-run conditions | `check` |
-| any | anything else: the exporter, the driver, memory, a crash | `harness` |
+| Stage (`refusal.stage`) | What runs there | Raised | Kind | Forms | `time_s` |
+| --- | --- | --- | --- | --- | --- |
+| `definition` | the declaration built, parsed and bound; a patch plant's install | `ConfigError` | `definition` | reading 4's | null |
+| `definition` | the same | any other exception | `harness` | parsed, where the parse succeeded; else reading 4's | null |
+| `cap` | the driver's admission against its family's cap (`campaign.admit`: the engine's whole-grid estimate against `max_trace_bytes`) | `DriverRefusal` | `harness` | parsed | null |
+| `admission` | `cells.execution.runner.timeline`: the step checks, X2's admission of a step, the path's own refusals | `ConfigError` | `definition` | reading 4's | null |
+| `admission` | the same | any other exception | `harness` | parsed | null |
+| `load` | part 2's checkpoint load (`cells.records.io.load_snapshot`), its declared time and step index, and its validation (`runner.validate_checkpoint`) | any exception | `harness` | parsed, with the declared `restart` | null |
+| `run` | `cells.execution.runner.run` | `ConfigError` (inside the runner, before its first row) | `definition` | reading 4's | null |
+| `run` | the same | `NumericalError` that is a domain stop: the stepper's "domain failure" (x_E or a loss's y above −1, c above 1 M, a non-positive amount), or the model's `domain` check | `domain` | parsed | the failing row's |
+| `run` | the same | any other `NumericalError`: a ledger, the heat's monotonicity, X2's per-row cap or whole-run conditions | `check` | parsed | the failing row's |
+| `run` | the same | any other exception (memory, a crash) | `harness` | parsed | null |
+| `export` | the series, the checks and the record | any exception | `harness` | parsed | null |
 
-A refused run has no rows (E3): `t` is [] and `series` {}. At a parse refusal (reading 4)
-`definition` holds the declaration as submitted, while `inputs`, `execution`, `energy_check` and a
-part 2's `restart` are null and `events` is []. `refusal.time_s` is the failing row's
-time, read from the stop's message (`accepted step k`, or the failing interval's end), and null at
-parse.
+- **Reading 4's forms:** `definition` the declaration as submitted; `inputs`, `execution`,
+  `energy_check` and a part 2's `restart` null; `events` []. Only kind `definition` takes them.
+- **The parsed forms:** the whole parsed definition (`spec.to_dict()`), its events and X2's
+  declaration, with `inputs` and `execution` read back from it. A part 2's `restart` is its
+  declared block: `time_s` the family's registered `restart.checkpoint_s`, `step_index` that
+  time's index on the parsed definition's own grid, and `through`. None of it is read from a
+  checkpoint.
+- **Every refused entry** has `t` [], `series` {} and `checks` null (E3; reading 5). A failed run
+  writes no row, so `time_s` is null at every kind but `domain` and `check`.
+- **A failed load:** a loaded checkpoint at another time or step index than the declared ones is
+  refused at `load` too.
+- **An unregistered (run, key)** is refused at launch, naming it, and writes nothing. A run
+  killed from outside (memory, a signal) writes no record, so the table lists its (run, key)
+  under `missing`.
+
+`world_readouts.refusal_kind`, the shared tooling's, supplies only the `run` stage's split between
+`domain` and `check`.
 
 ## The echo (`spec/TABLE.md` §3.1)
 

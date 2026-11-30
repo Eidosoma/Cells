@@ -7,13 +7,17 @@ no step taken (CRITERIA.md §9's first-run rule: a parse of a registered declara
   them);
 - its echo (campaign.echo) equals its role's echo of the file (campaign.role_echo) under C0's rule;
 - its working size W (the model's working_size) and its admission estimate at that step,
-  resources.trace_bytes + energy_check.trace_bytes over the whole grid from t = 0 (R06).
+  resources.trace_bytes + energy_check.trace_bytes over the whole grid from t = 0 (R06), formed
+  before the admission, so that an estimate above its cap is recorded by its size.
 
 Per family:
 - its execution block, the same at every run and key but `dt` and `energy_check` (amendment 1,
   item 1);
 - its W: the largest over its runs, the labelled honest run's;
-- the largest estimate at the retry's 0.25 s, which `max_trace_bytes` must cover.
+- its largest estimate over every run and key, the retry's included, which its one
+  `max_trace_bytes` must equal to the byte (the review's item 4). An estimate above the cap fails
+  the check, and is reported for a new dated EXECUTION-KEYS note: a cap is never raised in code;
+- its execution block and W against the latest filed `spec/EXECUTION-KEYS-<date>.json`.
 
 The draft note (amendment 1, item 1: `cells.fr38_v3.execution_keys@1`) is written for the author
 to file: `families` maps each family to `{"execution": its keys without dt and energy_check, "W"}`.
@@ -48,8 +52,10 @@ def check_one(inputs, name, key, retry):
         spec = parse_spec(worlds.definition(inputs, name, step, part))
         model = get_model(spec.model)
         model.initial_values(spec)
-        runner.timeline(spec, energy_check=True)
         steps = len(EventGrid(spec)) - 1
+        estimate = int(trace_bytes(spec, steps) + energy.trace_bytes(spec, steps))
+        row.update(estimate_bytes=estimate, W=int(model.working_size(spec)), steps=steps)
+        runner.timeline(spec, energy_check=True)
         execution = spec.to_dict()["execution"]  # The whole definition's, X2's block included.
         faults = campaign.compare_echo(
             campaign.echo(spec), campaign.role_echo(inputs, name, step, part)
@@ -57,9 +63,6 @@ def check_one(inputs, name, key, retry):
         row.update(
             ok=not faults,
             echo_faults=faults,
-            W=int(model.working_size(spec)),
-            steps=steps,
-            estimate_bytes=int(trace_bytes(spec, steps) + energy.trace_bytes(spec, steps)),
             execution={k: v for k, v in execution.items() if k not in ("dt", "energy_check")},
             energy_check=execution.get("energy_check"),
         )
@@ -76,26 +79,48 @@ def check(inputs_path=None):
         for run in inputs["runs"]
         for key in worlds.keys(inputs, run["name"], retry)
     ]
+    note, filed = latest_note()
     families = {}
     for family in inputs["families"]:
-        mine = [r for r in rows if r["family"] == family and "W" in r]
-        blocks = {json.dumps(r["execution"], sort_keys=True) for r in mine}
-        retry = [r["estimate_bytes"] for r in mine if r["step_s"] == 0.25]
+        mine = [r for r in rows if r["family"] == family and "estimate_bytes" in r]
+        done = [r for r in mine if "execution" in r]
+        blocks = {json.dumps(r["execution"], sort_keys=True) for r in done}
+        cap = int(worlds.MAX_TRACE_BYTES[family])
+        largest = max((r["estimate_bytes"] for r in mine), default=None)
+        execution = done[0]["execution"] if done else None
+        W = max((r["W"] for r in mine), default=None)
+        on_file = (filed or {}).get("families", {}).get(family)
         families[family] = dict(
             execution_blocks=len(blocks),
-            execution=mine[0]["execution"] if mine else None,
-            W=max(r["W"] for r in mine) if mine else None,
+            execution=execution,
+            W=W,
             W_by_run={r["run"]: r["W"] for r in mine},
-            max_estimate_at_0_25=max(retry) if retry else None,
-            cap=mine[0]["execution"]["max_trace_bytes"] if mine else None,
-            cap_covers_every_run=all(
-                r["estimate_bytes"] <= r["execution"]["max_trace_bytes"] for r in mine
+            max_estimate_at_0_25=max(
+                (r["estimate_bytes"] for r in mine if r["step_s"] == 0.25), default=None
             ),
+            largest_estimate=largest,
+            cap=cap,
+            cap_minus_largest_estimate=None if largest is None else cap - largest,
+            cap_equals_largest_estimate=largest == cap,
+            cap_covers_every_run=all(r["estimate_bytes"] <= cap for r in mine),
+            filed_note=note,
+            matches_filed_note=None
+            if on_file is None
+            else (on_file.get("execution") == execution and on_file.get("W") == W),
         )
     ok = all(r["ok"] for r in rows) and all(
         f["execution_blocks"] == 1 and f["cap_covers_every_run"] for f in families.values()
     )
     return dict(inputs=str(path), inputs_sha256=sha, ok=ok, families=families, rows=rows)
+
+
+def latest_note():
+    """(name, content) of the latest dated EXECUTION-KEYS note in the tree's spec folder, or
+    (None, None) where none is filed."""
+    notes = sorted((worlds.INPUTS.parent).glob("EXECUTION-KEYS-*.json"))
+    if not notes:
+        return None, None
+    return notes[-1].name, json.loads(notes[-1].read_text())
 
 
 def draft(result):
@@ -138,9 +163,11 @@ def main(argv=None):
                         for k in (
                             "execution_blocks",
                             "W",
-                            "max_estimate_at_0_25",
+                            "largest_estimate",
                             "cap",
+                            "cap_equals_largest_estimate",
                             "cap_covers_every_run",
+                            "matches_filed_note",
                         )
                     }
                     for f, v in result["families"].items()

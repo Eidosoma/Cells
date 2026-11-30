@@ -48,9 +48,9 @@ import numpy as np
 EPS = 2.0**-52
 KAPPA = {
     "A": 4,
-    "L": 5,
+    "L": 6,
     "R": 7,
-}  # The filed engine constants (spec/ENGINE-CONSTANTS-2026-11-29.json).
+}  # The filed engine constants, the latest note's (spec/ENGINE-CONSTANTS-2026-11-30.json).
 E_REF = 1e-11  # The reference's accuracy ceiling over s_y (CRITERIA.md §3.0).
 H = 0.5
 RUNGS = ("2.0", "1.0", "0.5")  # 4h, 2h, h.
