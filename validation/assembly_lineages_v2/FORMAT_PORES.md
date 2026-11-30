@@ -209,3 +209,18 @@ ln(A_ref·n_s), then the release from the open state, the lumen's volume returne
 (`volume_released_m3`). σ_max's lysis and the pore's opening both stand: whichever crosses first
 acts. The clock is the representation's (FORMAT_RATE_EQUATIONS.md), out of step selection, so a
 pore world takes exactly its pore-free twin's steps until its first opening.
+
+## The pore's episode: an opening that need not rupture (FR-39 Phase B, landing 2)
+
+With `cells.assembly_mechanics.pore_episode@1` declared (FORMAT_RATE_EQUATIONS.md, "The pore's
+episode"), the opening at H = E_k no longer ruptures the vesicle: its pore starts at r_0 = Γ/σ_open
++ (k_BT/(πσ_open))^(1/2), σ_open the closed state's at the located crossing (amendment 1's G13),
+and the opening books q_open = −ΔF_open (the same pair as above, w = 0) and q_settle, each at this
+event. While the pore is open H is frozen at E_k exactly and no second opening is drawn (one pore
+at a time); at the reseal the counter c ← c + 1, E_c+1 = −ln u(7, key, c + 1) and H ← 0, so a key
+draws the same thresholds in every run. The rupture is the limit, at r = R/2 (the release from the
+open state, cause `pore`), which the strain's own relief keeps out of the domain (r ≤ 2R·α^(1/2) ≤
+0.447R at α ≤ α_max). **A σ_max lysis while the pore is open** releases the vesicle from its open
+state, its edge included: the builder's reading, accepted by the lead (29 November 2026), of a case
+the sheet's §A1.7 leaves silent ("the closed state for a σ_max lysis" is the case where the pore is
+closed).

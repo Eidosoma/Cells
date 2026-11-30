@@ -15394,3 +15394,65 @@ comparison's author, judge or checker. It changes no verdict: the fail of D439 a
     traces.
   - **Test cost:** tier 2 would rise about 95 s against the plan's 20 to 31 s. The lead asked for at most about 45 s, or
     each row's seconds and reason.
+
+## D444: 30 November, early: FR-59's landing 1 and FR-58's L1 are landed, A2 accepts FR-39's landing 2, and FR-38 v3's rehearsal passes, its constants moving to κ_A 7 and κ_L 8
+
+2026-11-30, written at about 03:50 UTC.
+- **FR-59's landing 1 is landed** at d299b46f (tag `fr59-landing-1-2026-11-30`; D443).
+  - **The first stack gate refused** at A7's entity-sum guard: three new entity sums were not listed. The builder reviewed them and added the rows (87f933e0, tests only).
+  - **The second gate passed:** tiers 1+2, 517 files, 0 changed; crossrev 11 of 11 identical; G1 113 of 113 identical.
+  - The landed tree equals the gated trial. The 02:30 nightly ran on it and passed, which refreshed the scope map.
+  - **The lead's landing tool:** a mistyped revision made its trial merge fail silently, and its real merge then refused, so nothing was committed. The tool now resolves the revision first, and refuses a trial merge that did not start.
+- **FR-58's L1 is landed** at dac491a2 (tag `fr58-l1-landed-2026-11-30`).
+  - **The independent acceptance,** at c81e7153 (src = 08b6c3bc), on the reviewer's own worlds and a 60-digit reference: all six claims are confirmed, each with a plant its own check catches, and no engine departure (`/mnt/workspaces/Cells/fr58-l1-acceptance-20261130/`, `verdicts.json` and `results_index.json`).
+  - **Its four note findings,** folded at febcbd15:
+    - §9's shares are bitwise only on the host or where nothing arrives;
+    - fine windows and the projective mode are refused by their own rules;
+    - §6.4 is corrected;
+    - §7.1's cost is recorded as a known item.
+
+    A parse-only row now checks the X2 and batch refusals from real definitions.
+  - **The refused write:** the harness refused the reviewer's write of its `REPORT.md`. The reviewer did not retry, and the lead did not write the file on its behalf. Its report stands in its records and here.
+  - **Tests:** the partners' seam row was restored at the lead's ask (0.95 s). Tier 2 rises about 87 s, with the compiled twin kept, since it is the only compiled check that groups leave the physics bit for bit.
+  - **The stack gate passed:** tiers 1+2, 519 files, 0 changed; crossrev 11 of 11 identical; G1 113 of 113 identical. The landed tree equals the gated trial.
+- **FR-39's landing 2: A2 accepts** (`/mnt/workspaces/Cells/fr39-acceptance-a2-20261129/registered/out/a2_verdict.json`).
+  - 128 of 128 honest runs pass, the plants Q1 to Q6 are caught by their named checks, and there are no first-check failures.
+  - **The decade repeat was not admitted:** the pore clock's bound refuses at the repeat setting. The laws sheet's A1.3 allows that outcome, and the per-vesicle check and the bands then stand alone.
+  - Its inputs were bound before the runs (D436). Its builder merges today's main into landing 2 and re-checks it before its gate.
+- **FR-38 v3: the review and the rehearsal.**
+  - **The non-builder review** finished with no blocker, including its re-check of the driver at eb134358.
+  - **Readings 7 and 8** set the kind of a refusal before the first accepted step. No verdict depends on them.
+    - Where the engine refuses the declaration, the kind is `definition`, in reading 4's forms.
+    - The driver's admission, the restart's load, memory and crashes are `harness`.
+  - **The rehearsal** (protocol §6 item 11) ran at `fr38-v3-build` 1a7b4498 on the references' invented inputs.
+    - The first table passes FR-38 v3: every run passes, and all 15 plants are caught.
+    - The retry table has no C0 fault.
+    - The restart reproduces the uninterrupted run bit for bit, at h and at 0.25 s.
+  - **The judge's defect in invented mode:** its EXECUTION-KEYS confirmations were formed from the invented horizons. It was fixed, and the judge re-tagged `fr38-v3-judge-fix-1-2026-11-30` at 928a506e.
+  - **D's hold `H@rel` resolves at q 2.32 at the retry. It is third order, so no amendment:**
+    - in the code it is the SSPRK(3,3) extents;
+    - at fixed output times it converges at third order: 8.67, 8.33 and 8.16 at 60 s, and rising to 6.63 at 30 s, where an opposing h⁴ term shows;
+    - the 2.32 is the max norm pairing two output times;
+    - at the registered horizon the first triple sits in its window (3.12), and the retry is made only for inconclusive runs (CRITERIA §1).
+  - **Disclosed as a class:** C's `int_Q@tx` sits at a margin of 0.025 in the first triple, the likeliest trigger of a retry.
+- **FR-38 v3: a third omitted term (D3), and the constants.**
+  - **D3** is the free machines' stored rounding, which E, H, the counters and R inherit.
+  - **The reviewer's sweep** covers the whole class: every rounding inherited from a stored state that feeds another row's flux. It bounds every path at once in the max-relative norm. On the filed count:
+    - κ_A needs 5.27 at the declared-rate e^x and 6.09 at the domain bound;
+    - κ_L needs 7.02;
+    - the other five constants are unchanged.
+  - **The lead's ruling, with the adviser: κ_A 7 and κ_L 8.**
+    - The value is what the filed counting method gives once the omitted terms are in, D2's rule. Keeping 4 and 6 on a tighter count found only now would read as fitting.
+    - κ_A is taken at the domain bound: F07 allows no filed value an honest run can exceed, and the declared-rate e^x is not guaranteed over a run. κ_M is likewise the declared domain.
+    - Within the hour this replaced two earlier rulings: 5 and 7, on the reviewer's withdrawn figure of 4.78, and 6 and 8, on the declared e^x.
+  - **The effects at 7 and 8,** from the judge's re-score of both rehearsal tables:
+    - no verdict moves;
+    - 12 of 710 readouts become unresolved, nine of them judged;
+    - plant sizing is unchanged, since every margin is formed at the ceilings;
+    - τ_h is wider at the amount- and label-named plants.
+  - **Before the note's final form,** an independent agent checks the sweep's premise and arithmetic.
+    - The note is filed as `ENGINE-CONSTANTS-2026-11-30-2` (542a2d54, with κ_A 6 as first filed), and is updated to 7 after the check.
+    - The judge's reader accepts a same-date `-2` (dc7090f5), and the judge is re-tagged with it.
+  - **The carry-over:** the rehearsal's engine is main at 9da99611, before the wash's retirement.
+    - The builder traces FR-38 v3's invented worlds there and at the registration head, which is main with FR-59 and FR-58.
+    - The reviewer checks every cited code line at the landed revision.

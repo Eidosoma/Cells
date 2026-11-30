@@ -1236,3 +1236,393 @@ Nothing else in the sheet or its amendments changes. How the records map onto th
 the episode's end (§5.3).
 - The next threshold, E_k+1, is drawn only at the reseal, and H restarts from 0 then.
 - While the pore is open, H's band scale is max(1, E_k).
+
+## Amendment 4 (29 November 2026)
+
+**Why.** This band issue was found before any run.
+- §A1.1 compares one founder's H under §A1.2's band form, and §A2.2 gives H the scale max(1, E)
+  with atol_y = rtol × scale.
+- So in A1's swelling and in A2's swelling segments, H would be judged at an rtol band.
+- But rtol does not control H. §A1.1 tests the clock at D309's accuracy "and no tighter one", and
+  §A1.3 keeps H out of step selection.
+- An honest engine's H can therefore sit at D309's bound, far outside an rtol band. That is the
+  same class of failure as A-F1.
+
+**How it reads.** As before: requirements only, no value that a reference computes, the strict side.
+Nothing else changes.
+
+**1. H in a swelling is judged at D309's declared accuracy, not at rtol.** At every row where H is
+compared in a swelling, H agrees within
+
+    |H − H_ref| ≤ 2 × 10⁻³·H_ref + 10⁻¹⁰·N_acc + e_H
+
+- **Where:** A1's swelling, and A2's swelling-segment rows, including the event rows in a swelling
+  segment.
+- **Where the form comes from.** It is D309's per-step bound, |U^H| ≤ 10⁻¹⁰ + 2 × 10⁻³·|ΔH|,
+  summed over the accepted steps since the segment's start, where H starts from 0. Since H only
+  grows, the increments sum to H. It is the same numerator §A1.1's δt_H uses.
+- **N_acc** is the number of accepted steps since the segment's start, which is t = 0 or the
+  reseal. Where that count is not recorded, the run's total is used, an upper bound.
+- **e_H** is the reference's own error in H.
+- **This replaces H's rtol band.** §A2.1's after-end term |dH/dt|·δt*_end still adds to it after an
+  episode, and so does amendment 3's term |dH/dt|·(δt* + e_t) at an event row.
+
+**2. While a pore is open,** H stays frozen at E_k, as amendment 3 says. Only rows in a swelling
+change.
+
+**3. V, σ and every other quantity** keep their bands.
+
+**4. A1's swelling.**
+- The acceptance's spec fixes the compared founder, by its run and slot, before any run.
+- Every observation time before that founder's own recorded opening is compared. Its V and σ keep
+  §A2.2's bands, and its H takes rule 1's.
+
+## Amendment 5 (29 November 2026)
+
+**Why.** The sheet holds every moiety to a fixed 10⁻¹² (§9). §9 also reads the volume book "to
+rounding" and gives no form for it.
+- In an episode world over R1-episode's horizon, an honest engine's moiety book passes the fixed
+  10⁻¹², and its volume book reaches it. So the engine would refuse its own honest A2 runs.
+- **The drift is the integrator's rounding, not a leak.** The build's development runs show this:
+  - it grows only inside episodes, where the steps are, and stays flat across every swelling;
+  - no opening or reseal changes the volume total or any moiety total;
+  - on an rtol ladder of one episode it falls with the step count, which a per-molecule leak would
+    not do.
+
+**How it reads.** As before: requirements only, no value that a reference computes, the strict side.
+The energy ledger keeps OL6 §2.2's tolerance (§A2.2). §A5.1–§A5.3 hold the linear books; §A5.4–§A5.8
+give A2's bands the engine's rounding, measure e_t and e_y within the conditioned segment, and
+restate the plants and their power. Nothing else changes.
+
+### A5.1 The rounding bound, in episode worlds only
+
+**Scope.** This applies in a world that declares `cells.assembly_mechanics.pore_episode@1`. Every
+other world keeps the fixed 10⁻¹² for both books, landing 1's permeating worlds included.
+
+**The bound.** At every row, each linear book's relative residual holds to
+
+    max(10⁻¹², ε·(4N + 2n_c)·S)
+
+- **ε** = 2⁻⁵², binary64's epsilon.
+- **N** is the run's accepted steps since t = 0: the record's `statistics.accepted`, the run's total.
+  One N serves every row of the run, as the engine applies it.
+- **S** is the book's components' largest total over its scale, formed below.
+- **n_c** is the number of terms in the book's total.
+
+**Why this form (a worst case, re-derived for six roundings).**
+- Each accepted step adds the method's six terms onto every component of y, one at a time. So each
+  component rounds six times per step, each time by at most half an ulp of a partial sum (§A5.6).
+  Summed over the book's components, one step moves the residual by at most 3ε times the
+  components' largest total in that step.
+- S is formed at the rows. The constant 4 in place of 3 covers a step's total above S, between rows
+  or within its additions, up to a third of S: the condition of §A5.6.
+- Forming each total from the records, a sum of n_c terms after a unit conversion and a product
+  each, rounds by at most (n_c + 1)·(ε/2)·S. For the two totals that is at most 2n_c·ε·S.
+- So under that condition ε·(4N + 2n_c)·S bounds any rounding, and rounding alone cannot trip it.
+  The fixed 10⁻¹² stays as its floor, so a short run is judged as before.
+- The draft's 2ε·N·S counted one rounding per step. It is withdrawn, and the engine's own book
+  takes this form.
+
+**The moiety book.** For each moiety m, the total at a row is
+
+    T_m(t) = Σ_i a_m,i·n_i(t) − Σ_i a_m,i·supplied_i(t) + out_m(t)
+
+- **The terms:**
+  - the first sum runs over the pool's places and every living vesicle's places;
+  - a_m,i is the moiety count of place i's species, from the world's declaration;
+  - supplied_i is a held place's net supply;
+  - out_m is the moiety's net loss to the sinks. That is 0 in every acceptance world, since no sink
+    acts there (G16). A world with a sink must record out_m per row before this bound can be formed
+    from its records.
+- **The residual** is |T_m(t) − T_m(0)| / max(1, |T_m(0)|).
+- **S_m** is the maximum over the rows of
+  [Σ_i |a_m,i·n_i(t)| + Σ_i |a_m,i·supplied_i(t)| + |out_m(t)|] / max(1, |T_m(0)|).
+- **Record fields:**
+  - `counts` (a single lineage), or `pool_counts` and `slot_counts` (a population), with `alive`;
+  - `supplied`;
+  - the world's species moieties.
+
+**The volume book.** The identity at a row is
+
+    Σ_living V(t) + V_released(t) + ∫Q dt − Σ V(0) = ∫J_w dt
+
+- **The terms:**
+  - ∫Q dt is summed over the slots, and is what left through the pores;
+  - V_released is the volume of the vesicles released.
+- **The residual** is |(Σ_living V(t) + V_released(t) + ∫Q(t)) − Σ V(0) − ∫J_w(t)| / Σ V(0).
+- **S_V** is the maximum over the rows of [Σ_living V(t) + V_released(t) + ∫Q(t) + |∫J_w(t)|] /
+  Σ V(0).
+  - The engine keeps this book in a volume count and floors its scale at one unit of that count.
+    No reference world comes near that floor, so the form in m³ is exact for them.
+- **Record fields:**
+  - `volume_m3` (each slot's, 0 when empty);
+  - `volume_released_m3`;
+  - `water_in_m3` (∫J_w);
+  - `pore_out_m3` (∫Q, summed over the slots);
+  - the volume book's `founder_volume_m3`, each founder's V(0).
+
+**The acceptance forms each tolerance itself,** from these records, never from a tolerance field the
+engine writes. The engine's own book must agree with it.
+
+### A5.2 Power, and its plant
+
+**What the bound can catch.** It refuses an accounting defect whose relative size exceeds the
+bound. A smaller defect passes.
+- The bound sits far above the drift an honest engine shows. That gap is the price of a bound that
+  rounding alone can never trip.
+- It is the engine's declared accuracy for these books, as D309's is for the clock.
+
+**A plant must be refused** (D430). In an episode world, each in the engine only, each injected once
+inside an episode:
+- a moiety defect of twice the bound;
+- a volume defect of twice the bound.
+
+Each is sized from the honest run's own N and S. The plant run's own books must refuse it, at the
+plant run's own bound.
+
+### A5.3 A clock refusal in A2
+
+A refusal by D309's clock bound in A2's honest set fails A2. It is reported as an engine gap under
+§A1.3. §A1.2's fail list gains it, beside runs that stop `stalled`, `step_limit` or
+`outside_domain` and runs refused for a tie.
+
+### A5.4 A2's bands: why they change
+
+- **The integrals the engine carries beside the state are not error-controlled.** Each heat by
+  channel, each leaked count by channel, ∫Q and ∫J_w enter step selection at weight 0. Their sums,
+  Q_c and W_c, and the state (counts, V, x, r) are controlled.
+- **Their error is rounding, not truncation.** On an engine-only rtol ladder they move with the
+  number of steps, not tenfold per decade of rtol, while the controlled r moves tenfold. Controlling
+  them would add no steps and cure nothing, so no engine change follows.
+- **The reference's own error was overstated.** Measured within the conditioned segment, rather than
+  as drift over many cycles, the references' e_t and e_y fall far below their former values (§A5.5).
+- **So every numerical band gains the engine's rounding** (§A5.6). The engine's own part,
+  10·(rtol·|y_ref| + atol_y) and that rounding, then sets most of each band. 10·(rtol·|y_ref| +
+  atol_y) stays.
+- **A frozen channel had no time term.** At a reseal a pore channel's rate falls to 0. So §A2.1's
+  after-end term gave its heat no time allowance on the swelling rows that follow, although the heat
+  it holds depends on when the pore closed. §A5.7 takes the open side's rate.
+- **An ordinary row inside an episode had no phase term.** Close to a reseal, r moves fast enough
+  that the trajectory's own phase error, the small time shift that its controlled error amounts
+  to, moves r far beyond the row band. λ covers only the clock's rounding lag. So an honest run
+  could fail by chance wherever a row falls close to a reseal. §A5.7 gives these rows amendment 3's
+  time term.
+
+**Scope.** A2's bands, and A1's that share them: amendment 4's founder swelling and §A1.1's
+per-vesicle opening band. The binomial bands of the draws count events, and take no rounding term.
+
+### A5.5 e_t and e_y, the reference's own error
+
+- **e_t** is the reference's own error in a compared event's time, for each event.
+- **e_y** is its own error in a judged quantity, for each quantity and each channel separately (each
+  heat channel, each leaked count by channel). At each of a record's own compared rows, the
+  engine's row times, it is the larger of the reference's measurement at that row and its tabled
+  figure for that quantity and channel. The tabled figure, and this rule, are fixed before any run,
+  so a per-row difference that crosses zero never understates e_y. Where a reference cannot measure
+  it at a row, the tabled figure alone serves. Amendment 4's e_H is H's e_y.
+- **Where they are measured:** within the conditioned segment (§A2.1), from the segment's start at
+  the engine's recorded state; in A1, from t = 0. Never as drift over many cycles, which is not an
+  error the conditioned comparison carries.
+- **How:** the larger of the change when the reference's rung is tightened a decade and, where the
+  reference has two methods, their difference. Each is rounded up to one significant figure.
+- **They replace** every earlier e_t, e_y and e_H of §A1.1, §A1.2, §A2.1 and amendments 3 and 4.
+
+### A5.6 The engine's rounding, derived
+
+**The mechanism** (the build's reading of the engine's code):
+- **Every component of the state y, the integrals included,** is updated once per accepted step by
+  the method's combination: six additions onto the running value, one at a time, all six weights
+  nonzero. A crossing's re-step recomputes its step from the start, so it too rounds six times, and
+  the discarded step leaves none.
+- **Each addition rounds by at most half an ulp of the partial sum,** that is by at most ε/2 times
+  its magnitude. So each component rounds by at most 3ε times its largest partial sum per step. The
+  stage terms' own rounding is at the scale of the step's terms, not of the running value, and is
+  counted with them.
+- **Host edits** at openings, reseals and releases copy y exactly, except the radius and a released
+  slot's x. Units are converted only when rows are written.
+  - One step rewrites a component: a step from an E2 zero (FR-47), in a world that declares E2
+    places, books Q_c by the closure identity. It touches no judged channel, and the ledger's
+    tolerance covers it.
+- **The clock H** is carried outside y. Each step's increment is formed from its six terms, then
+  added once.
+- **Time** is accumulated as t ← t + h, one rounding per ordinary step. A stop sets t exactly to the
+  stop, and a crossing adds θ·h.
+
+**The condition** (for (a) and for §A5.1's books). Each takes a magnitude M formed at the rows. It
+is a worst case when, at every step it covers, the step's partial sums stay within 4M/3 in
+magnitude.
+- A partial sum exceeds M only by the step's own terms, or by a running value's rise above its row
+  values between two rows.
+- The integrals' rates have one sign: each heat channel's by the second law, and ∫Q's and each
+  convective leak's since Q ≥ 0. So their running values lie between their row values, and for them
+  the condition asks only that each step's terms stay below a third of the cumulative value.
+
+**(a) An accumulated component c** (a count, V, r, ∫J_w, ∫Q, a leaked count by channel, a heat by
+channel), judged at a row as its value or as its change since the segment's start:
+
+    ρ_c = ε·(4n + 2)·M_c
+
+- **n** is the accepted steps over which the judged value accumulated: from the segment's start (the
+  opening in A2, t = 0 in A1) to the row. For a pore's integral that the end freezes (a heat or a
+  leak channel, or ∫Q), the range ends at the episode's end.
+  - If the record carries the run's accepted-step count at each row, n is the difference between
+    the range's ends.
+  - Otherwise n is the run's total N, `statistics.accepted`, an upper bound.
+- **M_c** is c's largest magnitude at the rows of that range, its ends included.
+  - An integral's running value is cumulative since t = 0, not the episode's own amount. So M_c is
+    its cumulative magnitude, and a late episode's is the larger.
+- **The constant:**
+  - 3 from the six half-ulp roundings per step at M_c;
+  - 1 for the condition's third;
+  - 2 for the record's unit conversion of the range's two ends, ε/2 each, and their difference, at
+    most ε.
+- **A worst case** under the condition.
+
+**(b) A quantity formed from the state,** g(y): σ, α, Re, r/R, or an event's booking.
+
+    ρ_g = Σ_c |∂g/∂y_c|·ρ_c + 64ε·Σ_j |g_j|
+
+- The partial derivatives are the reference's, at its own row or event.
+- **The g_j** are the terms g is formed from. The second part is g's own evaluation, the allowance
+  F6 makes for a closed form: up to 128 operations, each rounding by at most half an ulp of a term.
+- **A worst case to first order in ε.**
+
+**(c) H in a swelling:**
+
+    ρ_H = ε·n·H_ref
+
+- n is the accepted steps since H's own start, t = 0 or the reseal, as amendment 4's N_acc. The same
+  fallback holds.
+- **The constant.** Adding each step's increment rounds H once, by at most (ε/2)·H_ref, since H only
+  grows: a hazard rate is ≥ 0, so H at every step up to a row is at most H there. Forming the
+  increment from its six terms rounds at the increment's own scale. That is at most as much again
+  while each step's terms stay below a fifth of H_ref.
+- **A worst case** under that condition. It is far below D309's terms, and is stated so that every
+  band carries its rounding.
+
+**(d) Time:**
+
+    λ = (ε/2)·(n + n_x + 1)·|t|
+
+- **n** is the accepted steps from the comparison's origin, as in (a), to the row or event.
+- **n_x** is the located crossings in that range: from a per-row count if the record carries one,
+  otherwise the run's total, `statistics.crossings`.
+- **|t|** is the absolute time at the row or event. t only grows, so |t| bounds every step's.
+- **The state's lag** (this sheet's reading of the step loop, where a landing step is taken as
+  h = stop − t and t is then set to the stop). The state at a label t sits at the exact sum of its
+  steps' h. The difference is its lag, and each accepted step moves it by at most half an ulp of
+  |t|:
+  - an ordinary step rounds t ← t + h once;
+  - a step that lands on a stop is taken as h = stop − t, and t is then set to the stop. The label
+    is exact, but the state arrives with the lag it had, and forming h can add half an ulp of the
+    stop;
+  - a crossing step adds θ·h, a product and a sum, so it counts twice (n_x);
+  - the time since the opening, t − t_k, is one more subtraction: the 1.
+- **So the lag accumulates over every step since the comparison's origin, not only since the last
+  stop.** A stop makes the label exact, not the state's time.
+- **The origin** is the segment's start because none of this sheet's laws reads the absolute time,
+  and R1 declares no schedule (§11.3). A world with a schedule takes n from t = 0.
+- **A worst case.**
+
+**Where λ enters.** A label is compared with a time on the reference's own clock in two places:
+- an event's time since its opening or its segment's start, and an opening's time;
+- a row at a label, where the engine's state sits within λ of the label, on either side. So its
+  band takes |ẏ_ref|·λ, or, inside an episode, §A5.7's larger time term, which contains λ.
+
+An event row and an event's booking are compared at the events themselves, the engine's at its own
+and the reference's at its own. So λ does not enter them.
+
+### A5.7 A2's bands, restated
+
+Each band is the existing part, the reference's part and the engine's rounding. Whatever this list
+does not change stands as amendments 2 to 4 have it.
+
+- **A row that is not an event row,** within an episode or after it:
+
+      |y − y_ref| ≤ 10·(rtol·|y_ref| + atol_y) + e_y + ρ_y + |ẏ_ref|·λ
+
+  - ρ_y is ρ_c, or ρ_g for a quantity formed from the state, and atol_y is §A2.2's.
+- **An ordinary row inside an episode,** from its opening to its end, takes |ẏ_ref|·(δt_eng + e_t)
+  in place of |ẏ_ref|·λ (§A5.4). This is amendment 3's event-row term, now on ordinary rows:
+
+      δt_eng = 10·rtol·max(1 s, |τ|) + λ
+
+  - **δt_eng** is the engine's own time allowance for the row. |τ| is the time since the
+    episode's opening, as for its events (§A2.2).
+  - **e_t** is the larger e_t of the episode's two events that bracket the row: the opening, whose
+    e_t is 0 by the conditioning, the refined peak, or the end. A row past the reference's end
+    takes the end's.
+  - **ẏ_ref** is the reference's rate at the row. Where one of the reference's events lies within
+    δt_eng + e_t of the row, it is the largest of that rate and the reference's two one-sided
+    rates at the event, as the one-sided rule takes them.
+  - **A row that falls between the two sides' times of an episode's end** does not compare r, since
+    one side's pore is closed there. Every other quantity is compared, under this rule.
+- **After an episode's end,** §A2.1's term |ẏ|·δt*_end is added. Here |ẏ| is the largest of the
+  reference's rate at the row and its two one-sided rates at its end. So a pore's integral that the
+  reseal freezes (a heat or a leak channel, or ∫Q) keeps the rate it had while the pore was open.
+- **An event row** (amendment 3) takes the same band, with |ẏ_ref|·(δt* + e_t) in place of
+  |ẏ_ref|·λ. Here |ẏ_ref| is the larger of the reference's one-sided rates at its event.
+- **An event that a guard locates** (an opening, a reseal, a rupture, a σ_max lysis, a domain stop)
+  pins the guarded quantity g on both sides: H − E, r, r/R, σ, or the domain's quantity.
+  - At that event's row, g takes no ρ, and its ρ enters no booking there.
+  - Its rounding moves the located crossing instead. So that event's time band gains ρ_g/|ġ_ref|,
+    with ġ_ref the reference's rate of g at its event: δt* for a state event, and the opening's
+    band below.
+- **An event's time,** since its episode's opening or its segment's start:
+
+      |τ − τ_ref| ≤ δt* + λ,   δt* = 10·(rtol·max(1 s, |τ|) + e_t)
+
+  - |τ| is as in §A2.2.
+- **An opening's time** (§A1.1 in A1, and the next opening in A2 by §A2.1): δt_H + e_t + λ +
+  ρ_H/k_ref, the last being the guard's term above, with Ḣ = k.
+- **An event's booking** (q_open, q_settle, q_reseal, a release): amendment 3's band, plus ρ_g.
+- **H in a swelling** (amendment 4): 2 × 10⁻³·H_ref + 10⁻¹⁰·N_acc + e_H + ρ_H, plus |Ḣ_ref|·λ at a
+  row. At an event row, amendment 3's term replaces |Ḣ_ref|·λ.
+- **The leaked counts by channel** are judged at every in-episode row, as their change since the
+  opening, with the row band and §A2.2's scale. They are also judged at the episode's end.
+- **Unchanged:**
+  - the energy ledger's tolerance (§A2.2), which judges the controlled sums Q_c and W_c;
+  - q_settle's closed form (F6), which is evaluated at recorded values and accumulates nothing;
+  - each channel's margin;
+  - the binomial bands.
+
+### A5.8 The plants and their power, restated
+
+**Q1 is replaced:**
+- **Q1: C × 2,** twice the aqueous friction's constant, applied to §6's law as a whole: the radius
+  equation and its dissipation. The plant run's books are then those of a law with that friction.
+- **Its named catch:** the in-episode bands of r and of the friction heat.
+- It replaces C = 0.
+
+**No refusal by the engine's own books** (the ledger, a moiety or the volume book), no stop and no
+refusal for a tie is ever a plant's catch. A plant run that the engine refuses or stops shows
+nothing. The plant is then replaced by another of the same kind, and the replacement is recorded.
+
+**Q4's catch is named:**
+- **Q4: the reseal located at its step's end.** Its booking is then taken at the step's end, with r
+  past r_min.
+- **Its named catch:** q_reseal's band (§A5.7).
+- **The reseal's event-time band** is a second named catch only if the power check shows the plant
+  outside it. λ is a worst case, and may hold the plant inside it.
+
+**The other plants' catches,** under §A5.7's bands:
+- **Q2** (the leak-out off): ∫Q, the convective leaks and the convection heat, at in-episode rows;
+- **Q3** (the pore's diffusion off): the diffusive leaks and the diffusion heat, at in-episode rows;
+- **Q5:** the u_1 < u_0 band, unchanged;
+- **Q6:** the in-episode bands and the state events' times.
+
+**The power, restated** (D430). Each plant's named catch is shown to fire under §A5.7's bands,
+before the honest comparison is evaluated. It is shown from the reference alone, with no engine run,
+before this amendment is tagged:
+- **A change of law (Q1–Q3, Q6).** The reference runs with the plant applied, from the same
+  conditioned starts, and is compared with the honest reference at the honest run's row times.
+  - Each band is formed from the honest run's records (its n, n_x, M and row times) and from the
+    reference's e_t and e_y.
+- **Q5, by construction.** With u_1 = u_0 in every run, the count of runs with u_1 < u_0 is 0, below
+  the band's lower end.
+- **Q4, as a threshold.** At each reseal, the reference gives the smallest move past its crossing,
+  along its own trajectory, that takes q_reseal out of its band. When the plant runs, its own
+  records must show a step-end reseal beyond that threshold, at one reseal at least.
+- **To fire,** the plant leaves its named band at one judged row or event at least. A plant that
+  cannot is replaced before the honest comparison by a stronger one of the same kind, and the
+  replacement is recorded.
