@@ -42,7 +42,6 @@ The in-process patches' worlds are their honest runs' (fr38_v3/plants/ holds the
 import copy
 import hashlib
 import json
-import math
 from pathlib import Path
 
 from cells.definitions import pump_composite_spec as cs
@@ -74,6 +73,11 @@ FINEST_STEP_S = 0.25  # The retry's finest rung: max_steps covers it at every fa
 # parse only: each family's largest whole-grid estimate at 0.25 s, its labelled honest run's.
 MAX_TRACE_BYTES = {"A": 5_589_095_792, "C": 1_111_661_808, "D": 668_460_656}
 WORKING_SIZE = {"A": 14_480, "C": 3_176, "D": 2_144}
+# The family's one max_steps (amendment 1, item 1): its registered horizon at the retry's finest
+# step, ceil(horizon / FINEST_STEP_S) + 8, fixed for every inputs file. So an invented world's
+# execution keys are its family's filed ones, and a ceiling above a shorter world's steps is
+# harmless (parse_check checks both).
+MAX_STEPS = {"A": 48_008, "C": 43_208, "D": 38_408}
 
 
 def load(path=None):
@@ -133,7 +137,7 @@ def family_execution(inputs, family, step):
         precision="float64",
         solver=IMEX,
         field_solver=FIELD,
-        max_steps=int(math.ceil(b["grid"]["horizon_s"] / FINEST_STEP_S)) + 8,
+        max_steps=int(MAX_STEPS[family]),
         max_trace_bytes=int(MAX_TRACE_BYTES[family]),
         material_balance_atol_fmol=atol,
     )

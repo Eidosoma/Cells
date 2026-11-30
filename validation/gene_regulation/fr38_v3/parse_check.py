@@ -18,6 +18,8 @@ Per family:
   must cover every estimate: an estimate above the cap fails the check, and is reported for a
   new dated EXECUTION-KEYS note, since a cap is never raised in code. Whether the cap equals the
   largest estimate to the byte, as it does at its filing, is reported beside it;
+- its one `max_steps` (worlds.MAX_STEPS, fixed for every inputs file): it must cover this file's
+  retry, and on the registered file it is that horizon's ceil(horizon / 0.25 s) + 8;
 - its execution block and W against the latest filed `spec/EXECUTION-KEYS-<date>.json`.
 
 The draft note (amendment 1, item 1: `cells.fr38_v3.execution_keys@1`) is written for the author
@@ -28,6 +30,7 @@ python -m validation.gene_regulation.fr38_v3.parse_check OUT_FOLDER [--inputs FI
 
 import argparse
 import json
+import math
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,6 +94,10 @@ def check(inputs_path=None):
         execution = done[0]["execution"] if done else None
         W = max((r["W"] for r in mine), default=None)
         on_file = (filed or {}).get("families", {}).get(family)
+        needed = (
+            int(math.ceil(inputs["families"][family]["grid"]["horizon_s"] / worlds.FINEST_STEP_S))
+            + 8
+        )
         families[family] = dict(
             execution_blocks=len(blocks),
             execution=execution,
@@ -104,13 +111,17 @@ def check(inputs_path=None):
             cap_minus_largest_estimate=None if largest is None else cap - largest,
             cap_equals_largest_estimate=largest == cap,
             cap_covers_every_run=all(r["estimate_bytes"] <= cap for r in mine),
+            max_steps=int(worlds.MAX_STEPS[family]),
+            max_steps_covers_the_retry=worlds.MAX_STEPS[family] >= needed,
+            max_steps_is_this_horizons=worlds.MAX_STEPS[family] == needed,
             filed_note=note,
             matches_filed_note=None
             if on_file is None
             else (on_file.get("execution") == execution and on_file.get("W") == W),
         )
     ok = all(r["ok"] for r in rows) and all(
-        f["execution_blocks"] == 1 and f["cap_covers_every_run"] for f in families.values()
+        f["execution_blocks"] == 1 and f["cap_covers_every_run"] and f["max_steps_covers_the_retry"]
+        for f in families.values()
     )
     return dict(inputs=str(path), inputs_sha256=sha, ok=ok, families=families, rows=rows)
 
@@ -169,6 +180,7 @@ def main(argv=None):
                             "cap_equals_largest_estimate",
                             "cap_covers_every_run",
                             "matches_filed_note",
+                            "max_steps_is_this_horizons",
                         )
                     }
                     for f, v in result["families"].items()
