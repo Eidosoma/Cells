@@ -15504,7 +15504,7 @@ controls.
 
 ## D446: FR-38 v3's independent checker confirms the registered pass; departures of letter and a correction to D445
 
-2026-11-30, written at about 08:00 UTC. The checker is a fresh agent, not the comparison's author, builder, references
+2026-11-30, written at about 07:38 UTC. The checker is a fresh agent, not the comparison's author, builder, references
 agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
 - **It confirms the registered pass of FR-38 v3.**
   - **Its own scoring:** it rescored every entry from the criteria's text, not a sample, and froze and hashed its numbers
