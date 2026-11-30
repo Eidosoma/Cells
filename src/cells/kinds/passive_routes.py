@@ -870,11 +870,13 @@ def record_nets(state, p, *, xp):
     return {"passive_transferred": xp.where(p.passive_one_way, net, 0.0)}
 
 
-def label_refusals(declaration, species):
+def label_refusals(declaration, species, *, carriers=()):
     """FR-42 (D303 item 6): the labelled species (IDs) these routes cannot carry. Of its moved
     rows (moved_rows: a route that moves its row), only an inward rectifier's: its flux
     q(V - E)(V - E) reads both ends through E, so it has no one-way form. Every other route's law
-    is linear in its ends."""
+    is linear in its ends. carriers (FR-58's option (b)) changes nothing here: a route only
+    crosses, and a group's carrier it moves is judged as any labelled name."""
+    del carriers
     return [
         f"{route.id} runs {RECTIFIER_LAW_ID}, whose flux has no one-way form (its driving force "
         f"reads both ends), and moves the labelled {route.species}"
