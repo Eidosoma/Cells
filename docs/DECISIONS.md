@@ -15671,7 +15671,7 @@ agent, judge or reviewer (`/mnt/workspaces/Cells/fr38-v3-checker-20261130/`).
 
 ## D450: XC2's design note, option C started, and option A's gate fixed before C reports (the lead's rulings with the adviser, under the user's delegation)
 
-2026-11-30, written at about 16:00 UTC. The user delegated the Xenopus lane's options to what the lead and the adviser
+2026-11-30, written at about 15:44 UTC. The user delegated the Xenopus lane's options to what the lead and the adviser
 agree (D438, D449). These rulings are the user's to overrule.
 - **The XC2 design note** (`docs/lanes/XC2_REMOTE_INFLUENCE_DESIGN.md`, branch `xc2-design`).
   - It ran on Sonnet, after Opus 5.5's safeguards had stopped the first attempt (D449).
