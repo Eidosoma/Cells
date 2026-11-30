@@ -53,6 +53,12 @@ def parse(entry, world):
     return division.Schedule(index, "transfer", None, times, None, None, keep, fresh)
 
 
+def to_dict(s):
+    """A transfer's declaration (division.SCHEDULE_KINDS' writer)."""
+    return {"index": s.index, "kind": s.kind, "times_s": list(s.times), "K_keep": s.keep,
+            "fresh_pool": list(s.fresh)}  # fmt: skip
+
+
 def _refuse_above_c_ext(world, finite, fresh):
     """§0.2c rule 6: the fresh pool's solutes may not exceed c_ext."""
     from cells.models.assembly_lineages_v2 import lumen

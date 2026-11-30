@@ -19,7 +19,7 @@ import pytest
 from cells.definitions.specs import parse_spec
 from cells.execution.batch import BatchSpec, WorldSpec
 from cells.execution.batch_windows import run_batch_windowed
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.grid import EventGrid
 from cells.execution.schedule import control_values
 from cells.execution.state import initialise
@@ -200,9 +200,10 @@ def test_injected_failure_stops_both_paths_at_the_same_step(kind, monkeypatch):
         assert f"World 2: numerical failure on {interval}" in str(sequential.value)
         assert f"World 2: numerical failure on {interval}" in str(error)
     else:  # The first failed check in host order is the host's failure.
-        assert surface_pump.device_failure_message(error.checks[0]) == message
-        assert str(sequential.value).startswith(f"World 2: {message}")
-        assert str(error).startswith(f"World 2: {message}")
+        head = message_head(message)  # FR-54, item 2: the host's stop adds M1's clause.
+        assert surface_pump.device_failure_message(error.checks[0]) == head
+        assert str(sequential.value).startswith(f"World 2: {head}")
+        assert str(error).startswith(f"World 2: {head}")
         assert f"at accepted time {grid[row]}; vectorized batch refused" in str(error)
 
 

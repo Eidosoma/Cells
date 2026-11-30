@@ -22,12 +22,17 @@ jax.config.update("jax_enable_x64", True)
 
 
 def test_a_two_world_batch_and_vector_windows_are_the_scalar_runs_bits():
-    """The compiled file's world beside a second world of another chase, through run_batch and
-    run_vector_windowed: the first is the scalar run's bits on every row, the second the same on
-    both paths and its own (its books are the paths' host checks)."""
-    spec = parse_spec(sfx.chase_world())
+    """The compiled file's world with its chase declared from t = 0 at the level its wash leaves,
+    instead of washed in, beside a second world of another chase declared the same way, through
+    run_batch and run_vector_windowed: the first is the scalar run's bits on every row, the second
+    the same on both paths and its own (its books are the paths' host checks). Since the wash's
+    retirement (D437) the wash is the router's portion event, and the router refuses a batch in
+    version 1 (D327), so the chase is the initial condition here (the lead's ruling of 29 November
+    2026, option (b)); the wash itself is incidental to the batch paths' claim. Router batches, an
+    events-only batch with a schedule-aware signature and twin rows, are a named follow-up."""
+    spec = parse_spec(sfx.chase_world(wash=False))
     result = run(spec)
-    other = parse_spec(sfx.chase_world(chase_mM=2.6e-4))
+    other = parse_spec(sfx.chase_world(chase_mM=2.6e-4, wash=False))
     batch = BatchSpec((WorldSpec(1, spec), WorldSpec(2, other)), 2, 2**53 - 1, 2**53 - 1)
     batched = run_batch(batch)
     names = type(result.history)._fields

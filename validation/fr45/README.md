@@ -112,4 +112,6 @@ Run it from a frozen snapshot (`validation/source_snapshot.py`) of `src/cells`, 
 ## Tests
 
 Measured cold on one timed core at the landing: `tests/unit/test_fr45_judge.py`, 1 s, pure Python, no engine (tier
-1); `tests/unit/test_fr45_driver.py`, 38 to 61 s, two invented engine runs in their own processes (tier 2).
+1); `tests/unit/test_fr45_driver.py`, 38 to 61 s, two invented engine runs in their own processes (tier 2). The
+driver's file left main at the wash's retirement (D437): the driver is pinned with the wash, so its end-to-end runs
+from a snapshot of main at 96e9e318, the retirement's parent revision, where the file still is.

@@ -56,8 +56,9 @@ import numpy as np
 from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.pump_composite_spec import MODEL_ID, entries, identity, projection
 from cells.definitions.specs import ChannelChange, ConfigError
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, ledger_unit, stop_message
 from cells.models import pump_composite_adapter as pump3
+from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
@@ -71,6 +72,7 @@ from cells.operators.contract import (
     ViewFunction,
     factor_reads,
     label_event,
+    label_half_step,
     monotone_heat,
     part_reads,
     part_stages,
@@ -256,6 +258,47 @@ def one_way_record_errors(pairs, spec):
     ]
 
 
+# FR-61 and FR-62 beside the composite's operators (D327; the lead's ruling of 29 November 2026,
+# docs/ROTARY_LOAD_DESIGN.md §14.3): an allow-list. cells.operator.cell_owned_compartments@1 is
+# admitted beside a rotor, with tests/unit/test_rotary_load_runs.py's world B as its check; every
+# other operator is refused by name beside one until a world qualifies the pair.
+ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
+
+
+def rotor_errors(pairs, spec):
+    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
+    (the transporter kind's rotor axis); [] without rotors."""
+    rotors = [
+        r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
+    ]  # fmt: skip
+    if not rotors:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        for op, _ in pairs
+        if op.LAW_ID not in ROTOR_ADMITTED
+    ]
+
+
+def exact_patch_errors(pairs, spec):
+    """FR-59's landing 1, the composite's admission (version 1; the lead's ruling L3, D430): one
+    message per operator where the definition picks cells.heat.exact_free_energy_heat@1 for @3's
+    membranes, channels or pumps (surface_pump_v3.exact_patch_picks). No operator runs beside the
+    exact charged booking until a world qualifies the pair: an in-step writer would move rows whose
+    exact shares split only the inner movers' changes, and a volume or slot changer would move what
+    the divided potentials read. The composite with no operator is admitted; [] without the pick."""
+    picks = pump3.ionic.exact_patch_picks(getattr(spec.model, "heat_bookings", ()))
+    if not picks:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+        f"{', '.join(picks)} (FR-59, version 1: no composite operator runs beside the exact "
+        "charged booking; the lead's ruling L3, D430)"
+        for op, _ in pairs
+    ]
+
+
 def block_slot_errors(pairs, spec):
     """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
     blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
@@ -407,6 +450,14 @@ def refuse_kinds(model_id, declared):
             f"{model_id} does not run @3's own one_way records (one_way_records): it builds the "
             "inner model's states, layouts and controls with today's fixed fields, which drop them "
             "(FR-50; fails closed)"
+        )
+    picks = pump3.ionic.exact_patch_picks(getattr(declared, "heat_bookings", ()))
+    if picks:
+        raise ConfigError(
+            f"{model_id} does not run {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+            f"{', '.join(picks)}: it builds the inner model's states, layouts and controls with "
+            "today's fixed fields, which drop the booking's recorded excess (FR-59, version 1; "
+            "fails closed)"
         )
 
 
@@ -1391,6 +1442,9 @@ class Composition:
             op for op in operators if self.label_owner is not None and reports_labels(op)
         )
         self.label_reporters = frozenset(self.label_reporters_in_order)
+        # FR-57: each reporter's half-step report kind, by which the owner reads its report
+        # (static; contract.label_half_step: "moved" unless it declares "exchanged").
+        self.label_half_step_kinds = {op: label_half_step(op) for op in self.label_reporters}
         # D296: each source reporter's and pool reporter's position among them (static), the
         # label owner's axes (species_labels.reporters).
         self.label_sources = {
@@ -1870,6 +1924,8 @@ class Composition:
         (None without one)."""
         labels = self.label_owner.rows(p)
         applied = heat = None
+        if self.label_owner.has_cycles(p):  # Static (FR-58's option (b)): the kinds' cycles too.
+            return self._cycled_inner(current, inputs, dt, process, control, p, labels, xp=xp)
         if process is None:
             moved, ok, transfers = self.inner.checked_step(
                 inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels
@@ -1890,6 +1946,36 @@ class Composition:
             )
         end = current._replace(**moved._asdict())
         return self.label_owner.advance_inner(current, end, transfers, p, xp=xp), ok, applied, heat
+
+    def _cycled_inner(self, current, inputs, dt, process, control, p, labels, *, xp):
+        """_labelled_inner's step where a group states complete cycles (FR-58's option (b)): the
+        inner step also returns each reporting kind's cycles, which the owner's advance_inner
+        takes (K4)."""
+        applied = heat = None
+        if process is None:
+            moved, ok, transfers, cycles = self.inner.checked_step(
+                inputs[0], dt, inputs[1], inputs[2], p.active, labels=labels, cycles=True
+            )
+            moved, ok, transfers, cycles = self.inner.barrier(
+                (moved, ok, transfers, cycles), xp=xp
+            )
+        else:
+            moved, ok, (applied, heat), transfers, cycles = self.inner.imex_step(
+                inputs[0],
+                dt,
+                inputs[1],
+                inputs[2],
+                xp=xp,
+                membrane_process=process.process(control, p),
+                labels=labels,
+                cycles=True,
+            )
+            moved, ok, applied, heat, transfers, cycles = self.inner.barrier(
+                (moved, ok, applied, heat, transfers, cycles), xp=xp
+            )
+        end = current._replace(**moved._asdict())
+        new = self.label_owner.advance_inner(current, end, transfers, p, xp=xp, cycles=cycles)
+        return new, ok, applied, heat
 
     def _inner_keyword(self, op):
         """{"inner": the inner implementation object} for an operator that declares USES_INNER,
@@ -1916,9 +2002,17 @@ class Composition:
             if not labelled:
                 return op.half_step(at, h, control, p, xp=xp, **keywords)
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            if op.LABEL_CONVERSIONS and self.label_owner.has_groups(p):  # Static (FR-58): K1.
+                new, ok, moves, stages = op.half_step(
+                    at, h, control, p, xp=xp, labels=labels, stages=True, **keywords
+                )
+                report = (stages, labels[1])  # The stages, and this step's arrival labels.
+                new = self.label_owner.advance(at, new, moves, p, xp=xp, kind=kind, stages=report)
+                return new, ok
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool), ok
+            return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)
         if routes and op.LAW_ID in self.midpoint:  # Static: a self-moved route's target.
@@ -2173,6 +2267,12 @@ class Composition:
         recorded = one_way_record_errors(pairs, spec)  # FR-50 phase 2 beside FR-52 (D327).
         if recorded:
             raise ConfigError("Invalid operator composition: " + "; ".join(recorded))
+        turned = rotor_errors(pairs, spec)  # FR-61 and FR-62's allow-list (D327).
+        if turned:
+            raise ConfigError("Invalid operator composition: " + "; ".join(turned))
+        charged = exact_patch_errors(pairs, spec)  # FR-59's landing 1 (L3): no operator beside it.
+        if charged:
+            raise ConfigError("Invalid operator composition: " + "; ".join(charged))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.
@@ -2440,6 +2540,7 @@ class Composition:
             dissipation=self.DISSIPATION_FIELDS,
             steps=steps,
             ledgers=self.inner,  # The inner ledgers' lists, from its object (§7.4 (p)).
+            also=lambda row, count: [f[1:] for f in self._own_failures(row, p, count)],
         )
         if not self.own_ledger_operators:
             return diagnostics
@@ -2454,21 +2555,38 @@ class Composition:
         extra = {"max_" + k: 0.0 for op in self.own_ledger_operators for k in op.LEDGER_DIAGNOSTICS}
         with np.errstate(all="ignore"):
             for row, count in zip(rows, counts, strict=True):
+                failing = self._own_failures(row, p, count)
+                if failing:  # FR-54, item 2: the first one's head, then every failing ledger.
+                    op, name = failing[0][0], failing[0][1]
+                    clauses = [surface_pump.failure_clause(spec, *f[1:]) for f in failing]
+                    head = op.LEDGER_MESSAGE + name
+                    raise NumericalError(stop_message(head, clauses, step=count))
                 for op in self.own_ledger_operators:
                     values = self._own_ledgers(op, row, p, xp=np)
-                    bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
-                    for (name, value), key, bound in zip(
-                        values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
-                    ):
-                        if (
-                            not np.isfinite(value).all()
-                            or not np.isfinite(bound).all()  # The fourth review's finding 2.
-                            or np.any(np.abs(value) > bound)
-                        ):
-                            raise NumericalError(op.LEDGER_MESSAGE + name)
+                    named = zip(values.values(), op.LEDGER_DIAGNOSTICS, strict=True)
+                    for value, key in named:
                         key = "max_" + key
                         extra[key] = max(extra[key], float(np.max(np.abs(value), initial=0)))
         return diagnostics | extra
+
+    def _own_failures(self, row, p, count):
+        """((operator, name, value, bound, unit), ...): every operator's own ledger that fails on
+        a row, in declared order (a value or bound not finite, or |value| above its bound)."""
+        found = []
+        with np.errstate(all="ignore"):
+            for op in self.own_ledger_operators:
+                values = self._own_ledgers(op, row, p, xp=np)
+                bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
+                for (name, value), key, bound in zip(
+                    values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
+                ):
+                    if (
+                        not np.isfinite(value).all()
+                        or not np.isfinite(bound).all()  # The fourth review's finding 2.
+                        or np.any(np.abs(value) > bound)
+                    ):
+                        found.append((op, name, value, bound, ledger_unit(key)))
+        return found
 
     def _check_actual_domains(self, state, p):
         """A retiring composition's domain, on each actual row at its view (S5 design §2): the

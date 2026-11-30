@@ -49,6 +49,7 @@ __all__ = (
     "AXIS_HOST_KINDS",
     "SHARED_AXES",
     "AxisHost",
+    "CycleConversions",
     "EntityBinding",
     "FreeEnergyEntry",
     "EnergyRole",
@@ -441,6 +442,19 @@ class Kind:
       cumulative field, end less start) is added on the side its sign gives, so forward less
       backward is the booked move at rounding and both stay >= 0. The core appends these after
       its own transfers. A kind declares it only beside label_refusals.
+    - FR-58's option (b) (docs/EXCHANGEABLE_LABEL_DESIGN.md §16 and §18), two more, declared
+      together and only beside label_transfers, for a group's carrier that a mode changes at one
+      end: `label_conversions(declaration)` -> ((population, mode, (m, j), ((species, end, node,
+      count), ...)), ...), host side, each population's modes that change a row at one end only,
+      (m, j) the mode's place in label_cycles' [mode, population], node the end's node ID, with
+      the row's change per forward cycle (a row changed at both ends by equal and opposite counts
+      crosses, and is label_transfers'); and `label_cycles(start, end, p, dt, *, weight=None, xp)`
+      -> CycleConversions, traced only where a label owner asks: the step's forward and backward
+      cycles of every population and mode, the same ends, weight and closing rule as
+      label_transfers, and the tail then calls label_transfers with conversions=True, so a row a
+      mode changes at one end is left out there. `label_refusals` then takes
+      `carriers`, the names that are only a complete-cycle group's carriers (label_refusal_errors
+      passes it only where there is one).
 
     FR-50's one-way records (D327; the FR-49/50/51 design note §2.3; the registered protocol
     fr50-one-way-records-v1), opt-in per route, so every definition without them keeps its fields,
@@ -524,6 +538,9 @@ class Kind:
     # FR-42's hook (the docstring's last list; D303 item 6): traced only where rows are labelled.
     label_refusals: Callable | None = None  # (declaration, species) -> [reason, ...]
     label_transfers: Callable | None = None  # (start, end, p, dt, rows, *, weight, xp) -> transfers
+    # FR-58's option (b) (the docstring's list): declared together, only beside label_transfers.
+    label_conversions: Callable | None = None  # (declaration) -> ((population, mode, changes), ...)
+    label_cycles: Callable | None = None  # (start, end, p, dt, *, weight, xp) -> CycleConversions
     # FR-50's one-way records (the docstring's last list): only where a declaration declares one.
     one_way_records: tuple = ()  # (OneWayRecord, ...), bound per declaration (declared_fields).
     one_way_fluxes: Callable | None = None  # (view, p, *, xp) -> {net: (forward, backward)}
@@ -591,6 +608,15 @@ class KindRates(NamedTuple):
     membrane_flux: object = None
     valid: object = True
     stored_pJ_s: object = None
+
+
+class CycleConversions(NamedTuple):
+    """FR-58's option (b): one kind's cycles over one inner step (label_cycles), fmol of cycles,
+    each >= 0, forward less backward the booked cycles at rounding: [mode, population] on the
+    population axis."""
+
+    forward: object
+    backward: object
 
 
 class LabelView(NamedTuple):
@@ -1129,6 +1155,16 @@ def declaration_errors(kind):
             "it declares label_transfers only beside label_refusals, which say what its transfers "
             "cannot carry"
         )
+    cycles = (kind.label_conversions, kind.label_cycles)  # FR-58's option (b).
+    if any(h is not None and not callable(h) for h in cycles) or (cycles[0] is None) != (
+        cycles[1] is None
+    ):
+        out.append("it declares label_conversions and label_cycles together, each a callable")
+    elif cycles[0] is not None and labels[1] is None:
+        out.append(
+            "it declares label_conversions and label_cycles only beside label_transfers, whose "
+            "split they share"
+        )
     one_way = (kind.one_way_fluxes, kind.one_way_nets)  # FR-50's hooks.
     if any(h is not None and not callable(h) for h in one_way) or (one_way[0] is None) != (
         one_way[1] is None
@@ -1455,20 +1491,24 @@ def declared_kinds(declared):
     return tuple(out)
 
 
-def label_refusal_errors(declared, species):
+def label_refusal_errors(declared, species, *, carriers=()):
     """FR-42's kinds hook at the definition (D303 item 6): why the declared kinds (a model's
     ((kind ID, declaration), ...)) cannot carry the labelled species (their IDs, in the label rows'
     order), each reason naming its kind; [] where they can, and always where nothing is labelled.
     A kind's own label_refusals give its reasons. A kind with a rates hook and no label_refusals is
     refused whenever any species is labelled (fail-closed: nothing says which of its moves it
-    could report)."""
+    could report). carriers (FR-58's option (b)): the labelled names that are only a
+    complete-cycle group's carriers, passed to each kind's label_refusals only where there is one,
+    so a kind may admit a change at one end for them."""
     species = tuple(species)
     if not species:
         return []
+    carriers = tuple(carriers)
+    extra = {"carriers": carriers} if carriers else {}
     out = []
     for kind_id, kind, declaration in declared_kinds(declared):
         if kind.label_refusals is not None:
-            reasons = kind.label_refusals(declaration, species)
+            reasons = kind.label_refusals(declaration, species, **extra)
             if not isinstance(reasons, list) or not all(isinstance(r, str) and r for r in reasons):
                 raise ValueError(f"Kind {kind_id}'s label_refusals returns a list of its reasons")
             out += [f"{kind_id}: {reason}" for reason in reasons]

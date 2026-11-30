@@ -27,6 +27,7 @@ from cells.operators import OPERATORS, species_common
 from cells.operators import site_occupancy as so
 from cells.operators.contract import check_declarations
 from cells.registry.models import get_model
+from validation.liquid_routing.retirement import routed as _routed
 from validation.tissue import bath_schedule_fixtures as bfx
 from validation.tissue import compartment_fixtures as cfx
 from validation.tissue import secreted_species_fixtures as fx
@@ -435,9 +436,11 @@ REFUSALS.update(
             lambda: _labelled(set_world()),
             f"{so.PARTNER_BESIDE_SETS}: cells.operator.neutral_arrival_labels@1",
         ),
+        # The router's inlet (the wash's buffer, re-declared through the takeover, D437).
         "FR-45: a wash buffer with a member's ligand below its trace": (
             lambda: _wash(set_world(), {"Q1": sfx.SET_TRACE_mM, "Q2": 1.5e-12}),
-            "the buffer of the wash of ecs_0 at 0.01 s, below its declared trace",
+            "ligand Q2 is declared at 1.5e-12 mM at inlet buffer from 0 s, below its declared "
+            "trace",
         ),
     }
 )
@@ -460,9 +463,13 @@ def _labelled(raw):
 
 
 def _wash(raw, ligands_mM):
+    """raw with ecs_0 washed at 0.01 s on the router (the retired wash's world re-declared through
+    the takeover, D437)."""
+    from validation.liquid_routing import takeover
     from validation.tissue import wash_schedule_fixtures as wfx
 
-    return wfx.with_wash(raw, ["ecs_0"], [(0.01, "ecs_0", 0.4, {wfx.TRACER: 3e-12, **ligands_mM})])
+    events = [(0.01, "ecs_0", 0.4, {wfx.TRACER: 3e-12, **ligands_mM})]
+    return takeover.router_side(wfx.with_wash(raw, ["ecs_0"], events))
 
 
 def rcfx_with_coupling_v1(raw):
@@ -1328,16 +1335,15 @@ def test_fr45_the_booked_heat_is_minus_the_lattice_free_energy_change(planted, m
 
 
 def test_fr45_the_wash_leaves_every_set_bit_for_bit():
-    """The compartment wash's event map alone (NumPy) on a set world at a nonzero occupancy: every
-    set's R and every member's B keep their bits; the liquid's ligands change."""
-    from cells.operators import wash_schedule as wash
-    from validation.tissue import wash_schedule_fixtures as wfx
+    """The router's wash-form event map alone (NumPy; the retired wash's row, its world re-declared
+    through the takeover, D437) on a set world at a nonzero occupancy: every set's R and every
+    member's B keep their bits; the liquid's ligands change."""
+    from cells.operators import liquid_routing as lr
 
     pops = [sfx.member("m1", ligand="Q1", theta0=0.3), sfx.member("m2", ligand="Q2", theta0=0.15)]
-    buffer = {wfx.TRACER: 3e-12, "Q1": sfx.SET_TRACE_mM, "Q2": 4e-3}
-    raw = wfx.with_wash(set_world(pops), ["ecs_0"], [(0.01, "ecs_0", 0.4, buffer)])
+    raw = _wash(set_world(pops), {"Q1": sfx.SET_TRACE_mM, "Q2": 4e-3})
     spec, state, p, control = _bound(raw, time=0.01)
-    after, ok = wash.apply_events(state, control, p, xp=np)
+    after, ok, _ = lr.apply_events(state, control, p, xp=np)
     assert bool(ok)
     for name in ("site_free_increment_fmol", "site_bound_increment_fmol"):
         assert (
@@ -1354,11 +1360,11 @@ def test_fr45_the_wash_leaves_every_set_bit_for_bit():
 )
 def test_fr45_the_partners_beside_sets_parse(partner):
     """D327, the lead's ruling 2: the design note's §15 partners parse beside a site set (their
-    runs are checked in test_site_competition_*runs.py); every other operator law is refused by
-    name (the REFUSALS rows). The compartments are FR-49's partner (its site pairing, D327): the
-    set faces the compartment on its bounding patch, and the facing rule is their check
+    runs are checked in test_site_competition_*runs.py), the wash's place taken by the router
+    beside its events (D437); every other operator law is refused by name (the REFUSALS rows).
+    The compartments are FR-49's partner (its site pairing, D327): the set faces the compartment
+    on its bounding patch, and the facing rule is their check
     (test_fr49_sites_beside_a_compartment), with FR-49's C2 the registered one."""
-    from validation.tissue import wash_schedule_fixtures as wfx
 
     raw = set_world()
     if partner == "turnover":
@@ -1380,9 +1386,8 @@ def test_fr45_the_partners_beside_sets_parse(partner):
     elif partner == "bath":
         raw = bfx.with_bath_schedule(set_world(dt=1e-3), ["bath"], bfx.CARGO,
                                      [(bfx.on_grid(0.01, 1e-3), ["bath"], {"cargo": 9e-12})])  # fmt: skip
-    elif partner == "wash":
-        buffer = {wfx.TRACER: 3e-12, "Q1": sfx.SET_TRACE_mM, "Q2": sfx.SET_TRACE_mM}
-        raw = wfx.with_wash(raw, ["ecs_0"], [(0.01, "ecs_0", 0.4, buffer)])
+    elif partner == "wash":  # The router's wash-form event (D437).
+        raw = _wash(raw, {"Q1": sfx.SET_TRACE_mM, "Q2": sfx.SET_TRACE_mM})
     elif partner == "compartments":  # contact_0 bounds ecs_0, the compartment the set faces.
         raw = cfx.with_compartments(raw, [cfx.compartment()])
     else:
@@ -1433,21 +1438,25 @@ def test_fr45_the_inner_options_beside_sets_are_refused_by_name(option):
 # ------------------------------------------------------------ FR-49: sites beside a compartment
 
 # FR-49's site pairing (D327; validation/fr49/REGISTRATION.md, Part H's Sites row; rulings 2 and 3),
-# on its registered worlds (validation/fr49/worlds_bc.py). Host only: parses and bindings, no
-# compile. Rows: (build, None for admitted, or the refusal's message).
+# on its registered worlds (validation/fr49/worlds_bc.py, pinned with the wash; each washed world
+# here is re-declared on the router through the takeover, _routed, D437). Host only: parses and
+# bindings, no compile. Rows: (build, None for admitted, or the refusal's message).
+
+
+
 FR49_SITES = {
     "World B's population facing the compartment on its bounding patch": (
-        lambda wb: wb.world_b(),
+        lambda wb: _routed(wb.world_b()),
         None,
     ),
     "World B's population owned by the compartment's node (ruling 2)": (
-        lambda wb: wb.world_b(owner="node"),
+        lambda wb: _routed(wb.world_b(owner="node")),
         None,
     ),
     "C2's shared set facing the compartment": (lambda wb: wb.world_c2(), None),
     "C2's shared set owned by the compartment's node": (lambda wb: wb.world_c2(owner="node"), None),
     "an inward population on the bounding patch (ruling 3)": (
-        lambda wb: wb.world_b(face="inside"),
+        lambda wb: _routed(wb.world_b(face="inside")),
         f"{so.INWARD_ON_BOUNDING_PATCH}: population lumen_sites faces the cytosol of 'specimen'",
     ),
     "an inward shared set on the bounding patch": (
@@ -1479,7 +1488,7 @@ def test_fr49_the_facing_rule_names_the_refusal(monkeypatch):
     from validation.fr49 import worlds_bc as wb
 
     monkeypatch.setattr(so, "check_compartments", lambda spec, declaration: None)
-    parse_spec(wb.world_b(face="inside"))
+    parse_spec(_routed(wb.world_b(face="inside")))
     parse_spec(wb.world_c2(face="inside"))
 
 
@@ -1492,7 +1501,7 @@ def test_fr49_b6_node_owned_sites_have_the_facing_ones_layout(sites):
     from validation.fr49 import worlds_bc as wb
 
     build = wb.world_b if sites == "population" else wb.world_c2
-    facing, owned = (_bound(build(owner=owner))[2] for owner in ("patch", "node"))
+    facing, owned = (_bound(_routed(build(owner=owner)))[2] for owner in ("patch", "node"))
     fields = [f for f in type(facing)._fields if f.startswith("site_")]
     assert len(fields) > 10
     for f in fields:
@@ -1545,14 +1554,16 @@ def test_fr49_coupling_v2_reads_a_lumen_facing_population_as_its_owners(owner):
 
 def test_fr49_sets_at_a_compartment_keep_every_bit_across_a_wash_elsewhere():
     """D424 (FR-49's Q10): FR-45's shared sets at a compartment beside the wash of another node
-    (C2's world with World B's wash of the well). It parses, and the wash's event map alone
-    (NumPy), at the wash's time, leaves every set's R and every member's B, and every row at the
-    compartment's node, bit for bit, while it applies at the well: B5's claim, on sets."""
-    from cells.operators import wash_schedule as wash
+    (C2's world with World B's wash of the well), on the router (re-declared through the takeover,
+    D437). It parses, and the router's event map alone (NumPy), at the wash's time, leaves every
+    set's R and every member's B, and every row at the compartment's node, bit for bit, while it
+    applies at the well: B5's claim, on sets."""
+    from cells.operators import liquid_routing as lr
     from validation.fr49 import worlds_bc as wb
+    from validation.liquid_routing import takeover
 
-    spec, state, p, control = _bound(wb.world_c2(wash=True), time=300.0)
-    after, ok = wash.apply_events(state, control, p, xp=np)
+    spec, state, p, control = _bound(takeover.router_side(wb.world_c2(wash=True)), time=300.0)
+    after, ok, _ = lr.apply_events(state, control, p, xp=np)
     assert bool(ok)
     for name in ("site_free_increment_fmol", "site_bound_increment_fmol"):
         assert (
@@ -1562,13 +1573,16 @@ def test_fr49_sets_at_a_compartment_keep_every_bit_across_a_wash_elsewhere():
     lys, well = nodes.index(wb.LYS), nodes.index(wb.WELL)
     kept = np.asarray(state.extracellular_amount_increment)[:, lys]
     assert np.asarray(after.extracellular_amount_increment)[:, lys].tobytes() == kept.tobytes()
-    assert int(np.asarray(after.wash_applied)[well]) == 1
-    assert int(np.asarray(after.wash_applied)[lys]) == 0
+    assert int(np.asarray(after.routing_events_applied)[0]) == 1
+    assert np.asarray(after.routing_removed_fmol)[:, well].sum() > 0  # The well's sample.
+    assert not np.any(np.asarray(after.routing_removed_fmol)[:, lys])  # lys is never routed.
 
 
 def _fr49_alone(law):
-    """World B's compartment with only its sites (law "sites"), or only the well's wash ("wash")."""
+    """World B's compartment with only its sites (law "sites"), or only the well's wash ("wash"),
+    on the router (re-declared through the takeover, D437)."""
     from validation.fr49 import worlds_bc as wb
+    from validation.liquid_routing import takeover
     from validation.tissue import wash_schedule_fixtures as wfx
 
     raw = wb.set_amount(wb.topology(dt=0.1, end=1.0, every=0.5), wb.LYS, wb.LIGAND, 1e-4)
@@ -1576,7 +1590,8 @@ def _fr49_alone(law):
         population = wb.lumen_population()
         ligand = sfx.ligand(trace_mM=wb.B_TRACE_mM)
         return sfx.with_site_occupancy(raw, [population], ligands=[ligand])
-    return wfx.with_wash(raw, [wb.WELL], [(0.5, wb.WELL, 0.5, {wb.LIGAND: wb.B_TRACE_mM})])
+    events = [(0.5, wb.WELL, 0.5, {wb.LIGAND: wb.B_TRACE_mM})]
+    return takeover.router_side(wfx.with_wash(raw, [wb.WELL], events))
 
 
 FR49_OPTIONS = {  # name: (the probe's builder's name, the refusal's words, at binding)
@@ -1601,9 +1616,10 @@ def _option(name):
 @pytest.mark.parametrize("option", sorted(FR49_OPTIONS))
 def test_fr49_the_later_options_are_refused_beside_sites_or_the_wash(option, law):
     """D424 (FR-49's D327 probe, validation/fr49/d327_probe.py): beside a compartment, site
-    occupancy and the wash are qualified without the inner model's later options, so each is
-    refused by name beside either (compartments.refuse_later_options) until a world qualifies the
-    pair; X2, attached after the definition's checks, at binding. Host only."""
+    occupancy and the wash (the router since D437, the wash's world re-declared through the
+    takeover) are qualified without the inner model's later options, so each is refused by name
+    beside either (compartments.refuse_later_options) until a world qualifies the pair; X2,
+    attached after the definition's checks, at binding. Host only."""
     from cells.operators import compartments as comp
 
     _, words, at_binding = FR49_OPTIONS[option]
@@ -1615,7 +1631,7 @@ def test_fr49_the_later_options_are_refused_beside_sites_or_the_wash(option, law
 
 
 def test_fr49_a_compartment_world_with_neither_keeps_the_later_options():
-    """The refusal's control: World B's compartment alone (neither site occupancy nor the wash)
+    """The refusal's control: World B's compartment alone (neither site occupancy nor the router)
     still takes X2, which binds, and a gate's voltage shift."""
     from validation.fr49 import d327_probe as probe
     from validation.fr49 import worlds_bc as wb
@@ -1636,10 +1652,13 @@ def _without_compartment(raw):
 def _fr49_identity_worlds():
     from validation.fr49 import d327_probe as probe
     from validation.fr49 import worlds_bc as wb
+    from validation.liquid_routing import takeover
 
-    return {
-        "sites facing the well, the well washed": lambda: probe.sites_at_the_well(wb, sfx),
-        "World B with a K leak on the owner's wall": lambda: probe.with_leak(wb.world_b()),
+    return {  # The washed world on the router, re-declared through the takeover (D437).
+        "sites facing the well, the well washed": lambda: takeover.router_side(
+            probe.sites_at_the_well(wb, sfx)
+        ),
+        "World B with a K leak on the owner's wall": lambda: _routed(probe.with_leak(wb.world_b())),
     }
 
 
@@ -1666,7 +1685,7 @@ def test_fr49_a_channel_population_off_the_bounding_patch_parses_and_on_it_is_re
 
     builds = {"World B, node-owned": lambda: wb.world_b(owner="node"), "C1": wb.world_c1,
               "C2": wb.world_c2}  # fmt: skip
-    parse_spec(probe.with_leak(builds[world]()))
+    parse_spec(_routed(probe.with_leak(builds[world]())))
     refused = "carries an ion route refusal 4 refuses there, probe_leak"
     with pytest.raises(ConfigError, match=refused):
-        parse_spec(probe.with_leak(wb.world_b(), patch=wb.LYS_FACE))
+        parse_spec(_routed(probe.with_leak(wb.world_b(), patch=wb.LYS_FACE)))

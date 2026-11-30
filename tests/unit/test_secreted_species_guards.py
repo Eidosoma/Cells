@@ -32,7 +32,7 @@ import pytest
 
 from cells.definitions import pump_composite_spec as cs
 from cells.definitions.specs import parse_spec
-from cells.execution.errors import NumericalError
+from cells.execution.errors import NumericalError, message_head
 from cells.execution.runner import run
 from cells.registry.models import get_model
 from validation.tissue import secreted_species_fixtures as fx
@@ -92,7 +92,7 @@ def face_heat_control(result, label):
         model.check_values(wrong, result.spec, steps=steps_of(result))
         refused = False
     except NumericalError as failure:
-        refused = str(failure).endswith("energy")
+        refused = message_head(str(failure)).endswith("energy")  # Its head: M1's tail follows.
     record("face_heat_control", world=label, refused=refused, max_ratio=np.max(ratio))
     return refused, float(np.max(ratio))
 
@@ -162,7 +162,7 @@ def test_a_misbooked_work_fails_the_species_only_world_and_passes_unseen_in_the_
         except NumericalError as failure:
             report[label] = str(failure)
         report[label + "_ratio"] = (float(ratio[-1]), float(np.max(ratio)))
-    assert report["species_only"].endswith("energy"), report
+    assert message_head(report["species_only"]).endswith("energy"), report  # M1's tail follows.
     assert report["species_only_ratio"][0] > 1, report  # Caught at the end, not only at an onset.
     assert report["mixed"] == "passed" and report["mixed_ratio"][1] < 1e-2, report
 

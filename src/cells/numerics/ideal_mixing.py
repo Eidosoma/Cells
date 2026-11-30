@@ -3,7 +3,7 @@ within rounding of 0 (FR-27; the cleft fix's form).
 
 The heat of mixing two ideal liquids of one species, at concentrations c and c_b into c', is
 RT c' [V phi(c / c') + dV phi(c_b / c')] (restricted_lumen.fill_energy) or, for a wash,
-RT V c' [(1 - f) phi(c / c') + f phi(c_b / c')] (operators/wash_schedule.py). Each argument
+RT V c' [(1 - f) phi(c / c') + f phi(c_b / c')] (liquid_routing.wash_terms). Each argument
 r = 1 + e is formed twice by its caller without cancellation: e, as a scaled difference of
 concentrations, and r itself, as a quotient of positive concentrations.
 

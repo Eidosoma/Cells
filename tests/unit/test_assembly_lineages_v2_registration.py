@@ -27,6 +27,7 @@ from cells.models.assembly_lineages import GARD_SINGLE_EVENT, factors, gard
 from cells.models.assembly_lineages import runner as v1_runner
 from cells.models.assembly_lineages.spec import LineageModel
 from cells.models.assembly_lineages_v2 import (
+    AREA_ELASTICITY,
     BILAYER_GEOMETRY,
     FREE_ENERGY_INTERFACE,
     GATE_FACTOR,
@@ -34,10 +35,13 @@ from cells.models.assembly_lineages_v2 import (
     HAZARD_INTERFACE,
     IDEAL_MIXING,
     MASS_ACTION,
+    MECHANICS_INTERFACE,
     MEMBRANE_PERMEATION,
     MODEL_ID,
     OPERATOR_INTERFACE,
     OSMOTIC_LUMEN,
+    PERMEATING_LUMEN,
+    PORE_EPISODE,
     PHASE_EXCHANGE,
     POPULATION_INTERFACE,
     PORE_NUCLEATION,
@@ -53,6 +57,7 @@ from cells.models.assembly_lineages_v2 import (
     SIZE_THRESHOLD_DIVISION,
     TENSION_HOLD,
     TRANSITION_STATE,
+    area_elasticity,
     division,
     exchange,
     gate_factor,
@@ -61,9 +66,12 @@ from cells.models.assembly_lineages_v2 import (
     interfaces,
     lumen,
     mass_action,
+    permeating_lumen,
     permeation,
     population,
+    pore_episode,
     pore_nucleation,
+    potential_change,
     prescribed_shell,
     rate_equations,
     regular_mixing,
@@ -111,6 +119,15 @@ HOMES = {
     # OL6 (D304): the deterministic representation, a level of detail.
     RATE_EQUATIONS: (rate_equations, interfaces.AssemblyRepresentation, REPRESENTATION_INTERFACE,
                      "10.1063/1.1678692"),
+    # FR-39 Phase B, landing 1 (D432): the vesicle's mechanics, in (d) only; each law's works'
+    # DOIs in order (None for a work cited by its URL).
+    PERMEATING_LUMEN: (permeating_lumen, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                       (None,)),
+    AREA_ELASTICITY: (area_elasticity, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                      (None, "10.1016/S0006-3495(81)84817-5")),
+    # landing 2: the pore's episode
+    PORE_EPISODE: (pore_episode, interfaces.AssemblyMechanics, MECHANICS_INTERFACE,
+                   ("10.1016/j.bpj.2011.11.009", "10.1016/S0006-3495(03)74981-9", None)),
 }  # fmt: skip
 OPERATORS = {  # OL3 milestone 1, then OL2 milestone 3
     SHEAR_FISSION: (division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
@@ -128,6 +145,12 @@ OPERATORS = {  # OL3 milestone 1, then OL2 milestone 3
     TENSION_HOLD: (tension_hold, interfaces.AssemblyOperator, OPERATOR_INTERFACE),  # FR-31
     # OL6 S7 (D304): the size-threshold division.
     SIZE_THRESHOLD_DIVISION: (size_division, interfaces.AssemblyOperator, OPERATOR_INTERFACE),
+    # FR-60 (D430): a scheduled change of a state's energy.
+    "cells.operator.potential_change@1": (
+        potential_change,
+        interfaces.AssemblyOperator,
+        OPERATOR_INTERFACE,
+    ),
 }
 
 
@@ -152,7 +175,7 @@ def test_the_four_laws_are_template_declarations_of_the_family_s_interfaces():
         assert interface in law_registry.FAMILY_INTERFACES and law.host == MODEL_ID
         assert law.provenance == "cited" and law.test and registry.module(law_id) == home.__name__
         works = [w.doi for w in law.source.works]
-        assert works == ([] if doi is None else [doi])
+        assert works == (list(doi) if isinstance(doi, tuple) else [] if doi is None else [doi])
     assert {law.law_id for law in registry.laws(REACTION_INTERFACE, MODEL_ID)} == {
         MASS_ACTION,
         PHASE_EXCHANGE,

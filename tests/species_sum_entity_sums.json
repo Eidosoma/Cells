@@ -1,5 +1,5 @@
 {
- "_note": "A7's frozen allow-list of entity sums (tests/unit/test_species_sum_sites.py; the summation SPEC.md section 4): every entity_sum call in models/surface_pump_v3.py, operators/*.py and kinds/*.py as [module (its path under src/cells, the folders of D188 move 2), enclosing function, expression text]. Each sums entity axes only, never the species axis (the tag's site classification, operators/summation/SITES.md, regenerated on integration-d172, and the kinds' seams; the core, 16 November 2026), except the three entries of partition's summary: its host-only end-of-run figures (live, record and total) reduce each retired field whole (axis=None), so on the [species, slot] transfer fields they sum over species too, while the heat fields are [slot]. Those figures enter no ledger, check or program, and G1 compares none of them (the lead's ruling, 16 November 2026: the wording fixed, the sums kept). A full reduce over a species-leading array is entity_sum(species_sum(...)). A new entry is reviewed once before it is added. The population axis of kinds/transporter.py (seam A) sums over its own law-internal axes only (its modes, its law's rows, a net-flow mode's terms and a diagram's edge directions) and, for the kind's produced record, over nodes, never over the species axis (the kinds owner, 19 November 2026). Reviewed for calcium step 5 (25 November 2026): _material_slopes sums |nu dJ/d ln c| over the modes (cycle_mode, axis 0 of [M, K, P]) and a population's own rate over its moved rows (cycle_row, axis 0 of [K, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES). Reviewed for FR-52 (26 November 2026): cohort_readout's five host-only sums run over a site's unit states (its subunits; a route's conductance times the record), over one state's four cohort labels, or over the class's states; the record [cohort, state, label] holds no species axis, and nothing in a program, ledger or check reads them.",
+ "_note": "A7's frozen allow-list of entity sums (tests/unit/test_species_sum_sites.py; the summation SPEC.md section 4): every entity_sum call in models/surface_pump_v3.py, operators/*.py and kinds/*.py as [module (its path under src/cells, the folders of D188 move 2), enclosing function, expression text]. Each sums entity axes only, never the species axis (the tag's site classification, operators/summation/SITES.md, regenerated on integration-d172, and the kinds' seams; the core, 16 November 2026), except the three entries of partition's summary: its host-only end-of-run figures (live, record and total) reduce each retired field whole (axis=None), so on the [species, slot] transfer fields they sum over species too, while the heat fields are [slot]. Those figures enter no ledger, check or program, and G1 compares none of them (the lead's ruling, 16 November 2026: the wording fixed, the sums kept). A full reduce over a species-leading array is entity_sum(species_sum(...)). A new entry is reviewed once before it is added. The population axis of kinds/transporter.py (seam A) sums over its own law-internal axes only (its modes, its law's rows, a net-flow mode's terms and a diagram's edge directions) and, for the kind's produced record, over nodes, never over the species axis (the kinds owner, 19 November 2026). Reviewed for calcium step 5 (25 November 2026): _material_slopes sums |nu dJ/d ln c| over the modes (cycle_mode, axis 0 of [M, K, P]) and a population's own rate over its moved rows (cycle_row, axis 0 of [K, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES). Reviewed for FR-52 (26 November 2026): cohort_readout's five host-only sums run over a site's unit states (its subunits; a route's conductance times the record), over one state's four cohort labels, or over the class's states; the record [cohort, state, label] holds no species axis, and nothing in a program, ledger or check reads them. Reviewed for liquid routing (28 November 2026): cells.operator.liquid_routing@1's sums run over its holders' axes (a moved amount's destination or source, a holder's portions, an inlet's links) and over whole [node], [collector], [sink] or [inlet] records, never the species axis, which its species_sum folds. Its label report (label_report, c8 of the same day) sums the labelled rows' portions over their destinations (into sinks) and over the inlets that feed a node, axes 1 and 2 of [labelled row, destination, node or inlet], never the labelled-row axis. Reviewed for FR-61 and FR-62 (29 November 2026): _evaluate's two new sums form a turning mode's argument parts for the rotor axis's domain refusal, over a law's rows (cycle_row, axis 1 of [M, K, P]) and over a monomial form's free slots (cycle_read, axis 1 of [M, R, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES), never the species axis. Reviewed for FR-59's landing 1 (30 November 2026, the lead's gate): balances' and device_balances' sums of exact_heat_excess_pJ and exact_identity_bound's of exact_heat_terms_pJ each reduce a [membrane_slot] field of per-patch energies (pJ) to a scalar, over the patch axis alone. exact_patch_heat folds the species axis of each mover's terms with species_sum before the patch sums are booked, so none of the three sums the species axis. Reviewed for FR-58's L2 (30 November 2026, the lead's stack gate): label_transfers' sum of the P-end counts, under conversions=True alone, reduces axis 2 of [labelled row, mode, form row, population], the population's form rows K of cycle_nu [M, K, P] (an internal axis of the kind, transporter.INTERNAL_AXES), as its at_n twin does; never the species axis.",
  "entity_sums": [
   [
    "kinds/passive_routes.py",
@@ -219,12 +219,27 @@
   [
    "kinds/transporter.py",
    "label_transfers",
+   "entity_sum(xp.where(at_p[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "label_transfers",
    "entity_sum(leaves * forward[None] + enters * backward[None], axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
    "label_transfers",
    "entity_sum(enters * forward[None] + leaves * backward[None], axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(xp.abs(nu) * xp.abs(ln_c[None]), axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(xp.abs(p.cycle_mono_orders) * magnitude[None], axis=1, xp=xp)"
   ],
   [
    "operators/bath_schedule.py",
@@ -1048,6 +1063,21 @@
   ],
   [
    "models/surface_pump_v3.py",
+   "balances",
+   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "device_balances",
+   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "exact_identity_bound",
+   "entity_sum(getattr(row, EXACT_TERMS), axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
    "imex_step",
    "entity_sum(explicit_matrix[i], axis=None, xp=xp)"
   ],
@@ -1167,24 +1197,219 @@
    "entity_sum(row.site_replacement_energy_magnitude_pJ, axis=None, xp=xp)"
   ],
   [
-   "operators/wash_schedule.py",
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(volume, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(weight[None] * delta, axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, :r, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r + c:, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[r + c:], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part, axis=0, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(per_portion, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[r:r + c], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part[r:r + c], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[:r], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part[:r], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "magnitude_terms",
+   "entity_sum(row.routing_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r + c:, :] * g_node[:, None, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(terms[r:, 1:], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
    "ledger_terms",
    "entity_sum(out, axis=1, xp=xp)"
   ],
   [
-   "operators/wash_schedule.py",
+   "operators/liquid_routing.py",
    "ledger_terms",
-   "entity_sum(row.wash_mixing_heat_pJ - exchanged, axis=None, xp=xp)"
+   "entity_sum(row.routing_mixing_heat_pJ - exchanged, axis=None, xp=xp)"
   ],
   [
-   "operators/wash_schedule.py",
+   "operators/liquid_routing.py",
    "magnitude_terms",
    "entity_sum(moved, axis=1, xp=xp)"
   ],
   [
-   "operators/wash_schedule.py",
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:r + c, :] * g_node[:, None, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "ledger_terms",
+   "entity_sum(pooled, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
    "magnitude_terms",
-   "entity_sum(row.wash_energy_magnitude_pJ, axis=None, xp=xp)"
+   "entity_sum(row.routing_collector_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(xp.where(on & neutral, booked, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(xp.where(on & neutral, moved, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
@@ -1435,6 +1660,16 @@
    "models/surface_pump_v3.py",
    "readouts",
    "entity_sum(forms.dissipation_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "label_report",
+   "entity_sum(m[:, r + c:, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "label_report",
+   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
   ]
  ]
 }

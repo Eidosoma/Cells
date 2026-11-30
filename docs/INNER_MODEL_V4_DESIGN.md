@@ -1951,6 +1951,9 @@ active), with check_onsets' refusal kept.
     linear capacitor through the step's mean patch voltage (V̄ Δq), split in the same way. The
     implicit patch, the first charged consumer, fixes it in its own module (FR45's
     `patch_booking_pJ`);
+    - **Built for @3's own patches, channel populations and Na/K pumps (29 November 2026):**
+      FR-59's landing 1, where a definition picks it (CORE_SEAMS_DESIGN §6.3;
+      `models/surface_pump_v3.exact_patch_heat`);
   - **sign and refusal, ruled for version 1 (15 November)** (after FR45's probe, two rounds, and
     the advisor's review; this replaces f81f213d's proposal and the earlier group rule, and R3's
     clamp is dropped):

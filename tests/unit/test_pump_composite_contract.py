@@ -633,8 +633,10 @@ def _bath():
     return t.definition(), t.EVENT  # 10 ms on the 1 ms clock.
 
 
-def _wash():
-    from tests.unit import test_wash_schedule as t
+def _routed():
+    """The router's wash-form event (the retired wash's row, D437: its world re-declared through
+    the takeover, tests/unit/test_liquid_routing_wash_form.py's washed)."""
+    from tests.unit import test_liquid_routing_wash_form as t
 
     return t.washed(), t.T_E  # 1 s on the 10 ms clock (a power of two: ulps differ either side).
 
@@ -736,7 +738,7 @@ def _replacement():
 # a valid world with one of the operator's event times at its point k * dt.
 ON_GRID_ROWS = {
     "bath_schedule": _bath,
-    "wash_schedule": _wash,
+    "liquid_routing": _routed,
     "current_injection": _injection,
     "membrane_trafficking": _trafficking,
     "population_unit_turnover": _unit_turnover,

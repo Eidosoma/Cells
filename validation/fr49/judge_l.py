@@ -64,6 +64,10 @@ LABELS_ONLY = {
     # FR-44 (D327; judge erratum 1, JUDGE_ERRATUM-1.md): the label owner's record of what left at
     # liquid exchanges, zero-size without a wash, as World L is.
     "label_outside_removed_fmol",
+    # FR-57 (liquid routing's label path; judge erratum 2, JUDGE_ERRATUM-2.md): the label owner's
+    # record of what reached each collector of routed liquid, zero-size without one, as every
+    # FR-49 world is.
+    "label_collected_fmol",
 }
 
 
