@@ -1215,6 +1215,14 @@ def test_round2(w):
     x = w.entry("C", "C", "0.5")
     x["energy_check"]["cap"] = 0
     check(13, "an integer energy_check.cap is a fault", faults_have(w.c0("C", "C", "0.5", x).faults, "cap"))
+    for bad in (None, [], "x"):
+        x = w.entry("C", "C", "0.5")
+        x["checks"] = bad
+        ent = w.c0("C", "C", "0.5", x)
+        ent_s = check_entry(C, "C", "0.5", x, structure_only=True)
+        check(13, f"checks {bad!r} at a completed entry is a fault, in judgement and structure-only (amendment 1, "
+                  f"item 2)", faults_have(ent.faults, "checks is not a JSON object")
+              and faults_have(ent_s.faults, "checks is not a JSON object"))
     t2 = synth.synth_table(C)
     raw2 = synth.dumps(t2)
     hsh = hashlib.sha256(raw2).hexdigest()

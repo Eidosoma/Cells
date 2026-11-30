@@ -509,6 +509,9 @@ def check_entry(fam, run, key, raw, retry=False, structure_only=False, labelled=
                 ent.departing.append("energy_check departs from CRITERIA.md section 1's")
     if isinstance(ec, dict) and "cap" in ec and not is_real(ec["cap"]):
         f.append("energy_check cap is not a JSON real")
+    # checks (amendment 1, item 2): a JSON object at a completed entry; the type rule does not reach inside it
+    if status == "completed" and not isinstance(raw["checks"], dict):
+        f.append("checks is not a JSON object (amendment 1, item 2)")
     # restart
     rs = raw["restart"]
     part2 = key == "part 2"

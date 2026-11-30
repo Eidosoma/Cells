@@ -246,6 +246,7 @@ Each check names the fault it finds. A C0 refusal of an entry refuses that rung,
    - `energy_check` is null or `{id, cap, other}`; `restart` is null or `{time_s, step_index, through}`;
      `host_patch` is null or `{id, target, change}`; `refusal` is null or `{kind, message, time_s}`.
    - `execution` is an object, and null at a refusal at parse.
+   - `checks` is a JSON object at a completed entry (amendment 1, item 2).
    - `source` is checked by item 4.
    - `record` is a string, and `record_sha256` 64 hexadecimal digits.
 2. **Status:** `completed` has `refusal` null. `refused` has a `refusal` whose `kind` is TABLE.md §5's
