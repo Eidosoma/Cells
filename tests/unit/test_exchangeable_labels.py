@@ -449,8 +449,9 @@ def test_a_resume_from_a_written_snapshot_continues_the_group_rows_bit_for_bit()
     snapshot carries label_share and the layout's group arrays). Planted, the group rows reset to
     the base at the resume: the comparison catches it. Host only; no compiled resume with groups
     is run (the compiled resume of labels, without groups, is
-    tests/unit/test_neutral_labels_resume.py's). Seconds and reason (D224): about 5 s, four short host runs and a snapshot
-    written and read; the only check that a snapshot carries the group rows."""
+    tests/unit/test_neutral_labels_resume.py's). Seconds and reason (D224): about 5 s, four short
+    host runs and a snapshot written and read; the only check that a snapshot carries the group
+    rows."""
     import tempfile
 
     from cells.execution.runner import Checkpoint
