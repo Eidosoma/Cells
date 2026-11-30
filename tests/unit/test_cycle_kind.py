@@ -287,14 +287,18 @@ def test_version_1_form_keeps_todays_entry_fields_and_hooks():
     # with role_species, §5.2's admission's reading, which both layouts carry (host-side), the
     # schedule's two definition-time hooks (D228 item 5): parse_schedule returns None without its
     # key and refuses it on version 1's layout, so its programs and change records are today's;
-    # and FR-42's two (D303 item 6), traced only where rows are labelled.
+    # and FR-42's two (D303 item 6), traced only where rows are labelled; and FR-58's option (b)'s
+    # two, which list nothing on version 1's layout and are never asked there (its carriers are
+    # refused by name).
     hooks = [f.name for f in dataclasses.fields(bound) if callable(getattr(bound, f.name))]
     assert sorted(hooks) == sorted(
         ["parse", "to_dict", "structure_entry", "initial", "control_values", "rates",
          "stage_term", "bound_rate", "held_rows", "ledger_terms", "domain", "readouts",
          "moved_rows", "check_definition", "role_species", "parse_schedule", "schedule_to_dict",
-         "label_refusals", "label_transfers"]
+         "label_refusals", "label_transfers", "label_conversions", "label_cycles"]
     )  # fmt: skip
+    ((_, declaration),) = spec.model.kinds
+    assert transporter.label_conversions(declaration) == ()  # Version 1's lists none.
     # Planted: an entry that keeps the axis's hooks gives version 1 a material_term.
     def keeps(entry):
         return transporter.declared_fields(entry)._replace(without=())
