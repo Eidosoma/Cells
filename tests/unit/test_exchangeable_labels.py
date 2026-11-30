@@ -851,6 +851,7 @@ ROWS_READERS = {  # Functions that read declaration.species for its species rows
     "derived": "amendment G's producers: species rows only",
     "_species_to_dict": "writes the species rows",
     "labels_to_dict": "the types check",
+    "cycle_carriers": "option (b)'s carriers that are not also species rows",
     "parse_arrivals": "species rows' schedules by species ID",
     "source_controls": "a source reporter's species (refused beside groups)",
     "bind": "pool positions by species (the gene unit, refused beside groups)",
