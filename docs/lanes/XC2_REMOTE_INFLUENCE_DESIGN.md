@@ -306,3 +306,22 @@ Only desk arithmetic in plain Python (delta-method intervals, a cable attenuatio
 point-source field) on CPU 7 in a 4G scope, importing nothing of the engine. No engine call, no compile, no
 step, no test. The arithmetic's inputs are in sections 1 and 2; the baseline incidence of 0.35 and the reference N
 equal to the treated N are the S assumptions that matter.
+
+## 9. Option C's first results (30 November 2026)
+
+Europe PMC REST only, abstract-level, nothing countable yet (the full texts are not read). Details are in the lane
+folder, `xc2-search/C_FINDINGS_20261130.md`.
+- **No independent remote or mosaic dataset was found.** Independent neighbours: an open Xenopus paper on mechanical
+  strain from kRasV12 clusters on neighbouring host cells (Moruzzi et al. 2021, CC BY; a mechanical carrier, M7, not
+  bioelectric), and an open zebrafish paper on a millisecond long-range depolarisation after injury (Liu et al. 2026,
+  CC BY-NC, analysis only).
+- **Junction coupling in embryos:** every classic source is closed and held; none concerns ectoderm at tailbud stages.
+  P1 must sweep the coupling.
+- **Medium resistivity** follows from the bath composition (about 10 ohm-m, S). **Butyrate loss in embryo tissue:** no
+  source. **Effective diffusivities:** only protein morphogens in zebrafish are open.
+- **Correction to section 2's M2 reading.** The thermal-noise limit for a direct cellular response to a field is about
+  1e-3 V/cm broadband and about 1e-6 V/cm narrow band (Weaver and Astumian 1990, abstract only). On assumed inputs (S) a
+  point current reaches the broadband limit at about 2 uA and the narrow-band limit at about 2 nA at 4 mm. So a field
+  falls short at the broadband limit for currents below about 2 uA, and is **not** excluded at the narrow-band limit.
+- **The threshold at the oncogene site** can come only from the incidence data in what was found. Option A is therefore
+  a test only for statements with a physics floor, and a projection for anything stated against the pathway's threshold.
