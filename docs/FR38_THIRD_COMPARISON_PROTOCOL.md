@@ -13,7 +13,9 @@ spec audit's 22 findings, under the lead's rulings, and the builder's answers to
   tag before the criteria (proposed `gr1-sheet-fr38-erratum-j-2026-11-29`).
 - **The spec folder,** `validation/gene_regulation/fr38_v3/spec/`: `README.md`, `SPEC.md`, `LAWS.md`,
   `READOUTS.md`, `CRITERIA.md`, `TABLE.md` (the engine export contract), `inputs.json`, which governs every
-  number, the engine constants' dated note `ENGINE-CONSTANTS-2026-11-29.json`, and `CHANGES-2026-11-29.md`.
+  number, the engine constants' dated notes and `CHANGES-2026-11-29.md`. The constants notes are
+  `ENGINE-CONSTANTS-2026-11-29.json` and, from 30 November, `ENGINE-CONSTANTS-2026-11-30.json`, which supersedes it
+  with κ_L 6 (reading 6).
   With this document it fixes the worlds, criteria, bands and plants before any reference exists
   (proposed tag `fr38-v3-criteria-2026-11-2x`, after the spec audit).
 - **At the registration tag** (`fr38-v3-registered-2026-11-2x`), before any registered run: the references,
@@ -183,10 +185,16 @@ Each role is a different agent, and its work goes through the lead (the plan's �
 7. **The builder:** the worlds and the exporter from `TABLE.md`, by parse only; the engine constants'
    derivation from its code; the step smoke at every registered step with X2 on; the plant smoke of every
    plant run; and the format sample, all on invented worlds (CRITERIA.md §9).
-8. **The engine constants' dated note,** filed by the author from the builder's derivation: filed in the
-   dated round, `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the non-builder reviewer's confirmation against
-   `src/` before the judge's tag. **The format sample's dated note,** with its hashes, by the lead, also
-   before the judge's tag.
+8. **The engine constants' dated notes,** filed by the author from the builder's derivation, the second as the
+   non-builder review corrected it:
+   - **The first note,** `spec/ENGINE-CONSTANTS-2026-11-29.json`, was filed in the dated round, for the non-builder
+     reviewer's confirmation against `src/`.
+   - **The review** came after the judge's tag (D443). It found every value consistent with the code, and two
+     departures in the derivations (D1, D2).
+   - **The second note,** `spec/ENGINE-CONSTANTS-2026-11-30.json`, came of D2, with κ_L 6. It supersedes the first
+     note before the registration tag, and the judge reads the latest note at judgement (reading 6).
+
+   **The format sample's dated note,** with its hashes, was filed by the lead before the judge's tag.
 9. **The judge's reader:** its first read of the invented files; C0 on the references; the format sample
    parsed structure-only; its self-tests. Tag `fr38-v3-judge-2026-11-2x`.
 10. **The non-builder review** of the patches, world data, engine constants and the judge's literals.
@@ -323,7 +331,7 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | B8, the one-way counters | Exist, cumulative from t = 0, booked by the gene unit's three-stage update | p = 3 by the constants' note, 2 where none settles it |
 | B9, the removal records | Exist for rows and holds at every output; the hold carries its durable row's labels and, marked at release, is recorded at the base in full | Erratum J's item 5 stands |
 | B10, the derived labels | Eleven per row, SPEC.md §2's names and order; MAX_LABELS 64 | None |
-| B11, the engine constants | Derived from the code: κ_A 4, κ_L 5, κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it), κ_I 8, FLOOR 10⁻²² fmol, κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check |
+| B11, the engine constants | Derived from the code: κ_A 4; κ_L 5 on 29 November and 6 from 30 November (the review's D2: with the export's backward part, D1, the filed count gives 5.2 at C's `space_0` labels); κ_M 128 (the engine's declared share domain, a code fact; its expected value (N_ℓ + 1)/2 beside it); κ_I 8; FLOOR 10⁻²² fmol; κ_R 7 | Filed in `spec/ENGINE-CONSTANTS-2026-11-29.json`, for the reviewer's check. The review, at main 3cb45223, found every value consistent with the code. Its findings D1 and D2 brought `spec/ENGINE-CONSTANTS-2026-11-30.json`, which supersedes the first note (reading 6) |
 | B12, the layout | Cells reaching only the node are refused, and the node as gauge is refused at a replacement; a held bath behind zero-permeability patches binds | A held bath `bath_0` in A (a patch from each cell) and in C |
 | B13, X2 and storage | X2 completes on C's and D's shapes at every step; on an invented world of A's shape, the trace's admission estimate is about 2.6 GiB at h and 5.2 GiB at 0.25 s (illustrative; §9) | An execution rule (CRITERIA.md §3.7: every execution key but the step held fixed across a family's honest runs, the builder's reading confirmed), the lane's memory (§9), and the step smoke at each family's registered horizon |
 | B14, D's compositions | Compile and run at every step; R_s's re-synthesised class exactly 0 | None |
@@ -337,8 +345,9 @@ folder). Each change they make is in the spec folder's `CHANGES-2026-11-29.md`.
 | R05, a held bath | The label state keeps a column there that never moves | The labels C0 requires are at cells and finite nodes; a bath is exempt |
 | R06, the trace cap (corrected in the fourth round) | Checked once at admission against the estimate for the whole grid from t = 0, 8·[W·(S + 1 + N_out) + 4(S + 1)] + 80(S + 1) bytes; the estimate bounds no process's memory; the builder's figures are from invented worlds at the registered timing | One cap per family, at least the estimate at the retry's 0.25 s on the final registered definition, recorded with its W; A in scopes of at least 8 GB, on measured peaks |
 
-**What still rests on a later check:** the constants' note on the non-builder reviewer's confirmation against
-`src/` before the judge's tag, and every band on the step and plant smokes before the registration tag.
+**What still rests on a later check:** every band, on the step and plant smokes before the registration tag. The
+non-builder reviewer's check of the constants note against `src/` came after the judge's tag (D443), and brought
+the second note of 30 November, with κ_L 6 (reading 6).
 
 ## 12. Disclosures: what this registration's author has seen
 

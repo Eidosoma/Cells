@@ -61,7 +61,7 @@ the export's backward part.
 **The filed count, corrected by D1.**
 - The share path gives 3.2 ε per step: three per-label roundings per share update and at most 0.19 u for the
   arrivals' own error, over two updates per step.
-- The label's own row then adds s_l times its row's move, κ_A's row figure at that place:
+- The label's own row then adds s_l times its row's rounding error, s_l δn, which is κ_A's row figure at that place:
   - about 1.0 at most places;
   - 1.2 at C's `cell_0`;
   - about 2.0 at C's `space_0`, where the backward part leaves the node with the node's shares (D1).
