@@ -15306,7 +15306,7 @@ comparison's author, judge or checker. It changes no verdict: the fail of D439 a
 
 ## D443: the night of 29 to 30 November: FR-59's landing 1 passes its independent acceptance, FR-38 v3's judge is tagged and its label constant re-filed, and FR-58's L1 passes its D148 round
 
-2026-11-30, written at about 00:55 UTC.
+2026-11-30, written at about 00:35 UTC (committed 00:39).
 - **FR-59's landing 1: the independent acceptance.** D436's order puts the acceptance of landing 1's identity claims
   before it lands. A fresh reviewer, with its own worlds, harness and 50-digit yardstick, read the code at 66ced021
   (`/mnt/workspaces/Cells/fr59-acceptance-20261129/out/results_index.json`).
