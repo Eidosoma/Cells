@@ -5,8 +5,8 @@ test_assembly_lineages_v2_pore_episode.py, whose R1-episode world this file read
   above the pore's peak, near 3.3 µm) stops the run `outside_domain`, the episode ending so;
 - **two slots** that open at their own draws, each its own episode, every book closed.
 A new file (D224): the lead's 90 s limit for a tier-2 file splits the episode's tests in two; this
-half compiles two (d) worlds with an open pore. 83 to 94 s on two CPUs at a load of 5 to 11 (29
-November 2026; tier 2, the round's quiet measurement to come), mostly the two compiles.
+half compiles two (d) worlds with an open pore. 72.9 s cold on one quiet core (CPU 8, its sibling
+idle, 30 November 2026; tier 2), mostly the two compiles.
 """
 
 import pytest

@@ -22,9 +22,9 @@ file, from the sheet alone), never the acceptance's references, which are code-b
 - **one Γ and one η_m**, the pore law's, for the barrier and the edge, the damping and the pore.
 The domain stops and two slots are test_assembly_lineages_v2_pore_episode_stops.py's.
 A new file (D224): it compiles a (d) world with an open pore, which no existing file builds; the
-lead's 90 s limit for a tier-2 file splits the episode's tests in two. 86 s on two CPUs at a load
-of 9 to 17 (29 November 2026; tier 2, the round's quiet measurement to come): the compile, the
-run at rtol 1e-8 (about 1.6·10³ steps) and three independent solves.
+lead's 90 s limit for a tier-2 file splits the episode's tests in two. 61.5 s cold on one quiet
+core (CPU 8, its sibling idle, 30 November 2026; tier 2): the compile, the run at rtol 1e-8 (about
+1.6·10³ steps) and three independent solves.
 """
 
 import copy
