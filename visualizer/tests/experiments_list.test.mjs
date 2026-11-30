@@ -94,7 +94,7 @@ test("the page's overlay holds the replication's entry and GARD's door, each sou
   assert.deepEqual([entry.development, entry.outcome.judged, entry.summary, entry.opens], [true, false, "summary.json", { run: "figure5-network-g1", record: ["stated.concentration", "amount.mR"], layers: ["junction-coupling"], part: "gap-junction-tissue-sheet" }]);
   assert.match(entry.units, /the Norton form's runs in mM, the as-written runs in µM .* never converts one to the other\.$/);
   assert.match(entry.outcome.status, /^Development work, not judged/);
-  assert.match(entry.plain, /^How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state, and how do the tumor's membrane voltage and connexin expression change that\?/);
+  assert.match(entry.plain, /^How does gap-junction coupling change concentrations in the simplified linear model\?/);
   assert.match(entry.plain, /J\. Grodstein, J\. Mathews and M\. Levin, "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer", bioRxiv, 2026, doi:10\.64898\/2026\.09\.02\.748840/);
   // Every source of a listed entry carries its own revision: a commit (a link is built at it) or "pending" (no link until it lands).
   for (const source of [...entry.sources, ...entry.outcome.sources]) assert.ok(typeof source.revision === "string" && (/^[0-9a-f]{7,40}$/.test(source.revision) || source.revision === "pending"), JSON.stringify(source));
