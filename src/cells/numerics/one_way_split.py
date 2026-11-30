@@ -27,6 +27,14 @@ Over one step:
 - **the relative gap** r = |g| / max(F_t + B_t, |g|), 0 where all three are 0, in [0, 1]
   (`one_way_gap_relative`). r = 1 flags a booked net with no one-way flow.
 
+**Binary64 domain.** The exact-closure, bit-preservation and host-vs-compiled CPU bit-identity
+guarantees above hold on finite zero and normal binary64 values whose intermediates stay in that
+range (|x| == 0 or |x| >= np.finfo(np.float64).tiny = 2^-1022 ~ 2.225e-308, without overflow).
+Compiled XLA:CPU flushes binary64 subnormal inputs and intermediates to zero (FTZ/DAZ) whereas host
+NumPy preserves them; on subnormals, compiled `close_one_way` and `one_way_gap_relative` flush
+benignly to zero while keeping non-negativity, finiteness and closure under FTZ/DAZ, and any
+overflowing intermediate is caught passively by `_record_step` (`ONE_WAY_UNRESOLVED`).
+
 **What the records cannot see.** The larger closed amount never reads its own trapezoid, so a
 one-sided error in the larger direction's kernel is restored in both amounts and shows only in the
 gap. The rule before D453 had the mirror blind spot, a deflation of either kernel (FR-50's probe A).
