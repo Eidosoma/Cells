@@ -112,7 +112,7 @@ matrix or long regression job was launched for this isolated adapter.
 
 ## REF-003b1: native preparation, currently rejected
 
-[Result](../../reports/REF003B1_PREPARATION.md), [design](../../docs/BETSE_INITIALIZATION_ALIGNMENT.md),
+[Result](../../reports/REF003B1_PREPARATION.md), [design](../../docs/history/betse/BETSE_INITIALIZATION_ALIGNMENT.md),
 [prospective protocol, revision 2](alignment_protocol.json), [driver](alignment.py).
 The native v1.5.0 single-cell configuration seeds seven cells / 30 membrane
 faces; the unchanged one-cell guard stops before numerical alignment or a
@@ -202,7 +202,7 @@ rejection without model imports; all 119 files are preserved. The original
 source capsule, protocol, launch report and numerical rejection are immutable.
 The original engineering description follows; v2 is a separate panel below.
 
-[Design](../../docs/BETSE_PASSIVE_TRAJECTORY_PLAN.md),
+[Design](../../docs/history/betse/BETSE_PASSIVE_TRAJECTORY_PLAN.md),
 [protocol](trajectory_protocol.json), [launch report](../../reports/REF003D_TRAJECTORY_LAUNCH.md).
 All **228 adapter tests pass**, including 57 new observer, synthetic accounting,
 clock/field-coverage and static production readout tests. These preflights do not
@@ -426,7 +426,7 @@ launched automatically; long jobs and subsequent audits remain user-polled.
 
 ## REF-003e0: narrow full-loop pilot (D075)
 
-[Contract](../../docs/BETSE_FULL_LOOP_BRIDGE.md),
+[Contract](../../docs/history/betse/BETSE_FULL_LOOP_BRIDGE.md),
 [prelaunch handoff](../../reports/REF003E0_FULL_LOOP_PILOT.md),
 [plan](full_loop_bridge_plan.json), [adapter](full_loop_bridge.py),
 [lifecycle observer](full_loop_observer.py), [saved-data gates](full_loop_bridge_check.py).
@@ -632,7 +632,7 @@ D081 below now supplies that separately approved implementation.
 
 ## REF-003e1: first fixed-input response pilot (D081)
 
-[Contract](../../docs/BETSE_HELD_RESPONSE_PILOT.md),
+[Contract](../../docs/history/betse/BETSE_HELD_RESPONSE_PILOT.md),
 [handoff](../../reports/REF003E1_RESPONSE_PILOT.md),
 [plan](held_response_plan.json), [context](held_response_context.py),
 [native capture](held_response_native.py), [Cells checks](held_response_cells_check.py),
@@ -706,12 +706,12 @@ closeout verifies the rejection, not physical qualification. The actual
 [joint closeout](../../runs/ref-003e1-response-audit-2026-09-13/audit-01/completion.json)
 now completes in 50.390 s, with the original 345,576 comparisons reproduced,
 all 147,312 surfaces independently rebuilt and all 150 failures retained.
-The [refinement plan](../../docs/BETSE_HELD_RESPONSE_REFINEMENT.md) separates
+The [refinement plan](../../docs/history/betse/BETSE_HELD_RESPONSE_REFINEMENT.md) separates
 native integration from input sampling; D083 below starts its first bounded step.
 
 ## REF-003e1: finer-input preparation/dispatch preflight (D083)
 
-[Contract](../../docs/BETSE_REFINED_DISPATCH_PREFLIGHT.md),
+[Contract](../../docs/history/betse/BETSE_REFINED_DISPATCH_PREFLIGHT.md),
 [handoff](../../reports/REF003E1_REFINED_DISPATCH_HANDOFF.md),
 [plan/context](response_refinement/refined_dispatch_context.py),
 [checker](response_refinement/refined_dispatch_check.py),
@@ -748,7 +748,7 @@ warnings or integration. All 1042 files remain intact.
 
 ## REF-003e1: finer held-response panels (D084)
 
-[Contract](../../docs/BETSE_REFINED_RESPONSE_PANEL.md),
+[Contract](../../docs/history/betse/BETSE_REFINED_RESPONSE_PANEL.md),
 [handoff](../../reports/REF003E1_REFINED_RESPONSE_HANDOFF.md),
 [plan/context](response_panel/refined_response_context.py),
 [native capture](response_panel/refined_response_native.py),
@@ -790,7 +790,7 @@ do not qualify BETSE parity, biology, organs, native/forcing convergence or GPU.
 
 ## REF-003e1: trace-budget continuation (D085)
 
-[Contract](../../docs/BETSE_TRACE_BUDGET_CONTINUATION.md),
+[Contract](../../docs/history/betse/BETSE_TRACE_BUDGET_CONTINUATION.md),
 [handoff](../../reports/REF003E1_TRACE_RESUME_HANDOFF.md),
 [scope/context](response_resume/trace_resume_context.py),
 [production resource probe](response_resume/trace_resume_probe.py),
@@ -836,7 +836,7 @@ separately requested independent closeout; nothing was launched automatically.
 
 ## REF-003e1: independent finer-response closeout (D086)
 
-[Contract](../../docs/BETSE_REFINED_RESPONSE_AUDIT.md),
+[Contract](../../docs/history/betse/BETSE_REFINED_RESPONSE_AUDIT.md),
 [handoff](../../reports/REF003E1_REFINED_AUDIT_HANDOFF.md),
 [context](response_closeout/refined_audit_context.py),
 [independent surfaces](response_closeout/refined_audit_surfaces.py),
@@ -906,7 +906,7 @@ establish execution state. Production and all old evidence remain unchanged.
 ## REF-004a: independent isolated-channel closeout (D088)
 
 [Result](../../reports/REF004A_KV1P5_CLOSEOUT.md),
-[audit contract](../../docs/BETSE_VOLTAGE_GATE_CLOSEOUT.md),
+[audit contract](../../docs/history/betse/BETSE_VOLTAGE_GATE_CLOSEOUT.md),
 [source/receipt audit](voltage_gate_audit/gate_audit.py),
 [independent arithmetic](voltage_gate_audit/gate_independent.py),
 [actual-packet tests](voltage_gate_audit/test_gate_audit.py).
@@ -927,7 +927,7 @@ below is the separately requested next implementation.
 
 ## REF-004b: native channel setup and single transfer (D089)
 
-[Contract](../../docs/BETSE_CHANNEL_TRANSPORT_PREFLIGHT.md),
+[Contract](../../docs/history/betse/BETSE_CHANNEL_TRANSPORT_PREFLIGHT.md),
 [handoff](../../reports/REF004B_TRANSPORT_PREFLIGHT_HANDOFF.md),
 [protocol](channel_transport_preflight/protocol.json),
 [separated workers](channel_transport_preflight/transport_workers.py),
@@ -966,7 +966,7 @@ The original source, 22-file failure packet and historical handoff stay frozen.
 
 ## REF-004b: configuration-only empty-sequence correction (D090)
 
-[Contract](../../docs/BETSE_CHANNEL_SETUP_FIX.md),
+[Contract](../../docs/history/betse/BETSE_CHANNEL_SETUP_FIX.md),
 [handoff](../../reports/REF004B_SETUP_FIX_HANDOFF.md),
 [amendment](channel_transport_setup_fix/amendment.json),
 [configuration/preservation](channel_transport_setup_fix/setup_context.py),
@@ -1004,7 +1004,7 @@ the accepted runtime records absence. No Cells transfer or comparison ran.
 
 ## REF-004b: registered worker-environment correction (D091)
 
-[Contract](../../docs/BETSE_CHANNEL_RUNTIME_FIX.md),
+[Contract](../../docs/history/betse/BETSE_CHANNEL_RUNTIME_FIX.md),
 [handoff](../../reports/REF004B_RUNTIME_FIX_HANDOFF.md),
 [amendment](channel_transport_runtime_fix/amendment.json),
 [environment/preservation](channel_transport_runtime_fix/runtime_context.py),
@@ -1048,13 +1048,13 @@ the original `capture_pass_pending_audit` status.
 
 ## REF-004b: independent saved-transfer audit (D092)
 
-[Contract](../../docs/BETSE_CHANNEL_TRANSPORT_CLOSEOUT.md),
+[Contract](../../docs/history/betse/BETSE_CHANNEL_TRANSPORT_CLOSEOUT.md),
 [handoff](../../reports/REF004B_TRANSPORT_AUDIT_HANDOFF.md),
 [plan](channel_transport_audit/plan.json),
 [provenance/partial records](channel_transport_audit/transport_audit_context.py),
 [independent arithmetic](channel_transport_audit/transport_independent.py),
 [detached audit](channel_transport_audit/transport_audit_job.py),
-[conditional next pilot](../../docs/BETSE_CHANNEL_DYNAMIC_PILOT.md).
+[conditional next pilot](../../docs/history/betse/BETSE_CHANNEL_DYNAMIC_PILOT.md).
 
 Replay the frozen comparison exactly and independently rebuild every one of
 its 37,068 numerical rows with 80-digit arithmetic from raw data. Check each
@@ -1085,7 +1085,7 @@ simulator rerun, polling, retry or automatic pilot followed.
 
 ## REF-004b: full-loop preparation and feedback-pilot readiness (D093)
 
-See [preparation protocol](../../docs/BETSE_CHANNEL_LOOP_PREPARATION.md) and
+See [preparation protocol](../../docs/history/betse/BETSE_CHANNEL_LOOP_PREPARATION.md) and
 [feedback design](../../docs/BETSE_CHANNEL_FEEDBACK_DESIGN.md). The new nested
 `channel_loop_preparation/` adapter keeps the original flat source inventory and
 all accepted production unchanged. Eight real native INIT runs, four controls
@@ -1124,7 +1124,7 @@ Its original 74-file packet retains the pending-audit completion.
 
 ## REF-004b: independent preparation/readiness audit (D094)
 
-The nested `channel_loop_audit/` implements a [separate saved-data closeout](../../docs/BETSE_CHANNEL_LOOP_CLOSEOUT.md),
+The nested `channel_loop_audit/` implements a [separate saved-data closeout](../../docs/history/betse/BETSE_CHANNEL_LOOP_CLOSEOUT.md),
 with frozen replay and independent reconstruction of **all 74,092 rows**.
 It also checks 204 float64 array records, 36 direct charge snapshots, four
 observer pairs and twelve complete definition/state/RHS/grid-resource contracts.
@@ -1156,7 +1156,7 @@ readiness contracts. Its nine-file packet and 101 source inputs authenticate.
 
 ## REF-004b: reference-gated coupled feedback pilot (D095)
 
-The nested `channel_feedback_pilot/` implements the [two requested stages](../../docs/BETSE_CHANNEL_FEEDBACK_PILOT.md)
+The nested `channel_feedback_pilot/` implements the [two requested stages](../../docs/history/betse/BETSE_CHANNEL_FEEDBACK_PILOT.md)
 as one registered capture: independent reference convergence first, then the
 small native/Cells trajectory panel only if that gate passes. No automatic
 follow-up audit is scheduled. Preserve all older source inputs and packets.
@@ -1190,7 +1190,7 @@ The user-reviewed D095 capture passes in 338.424 s: all 5,181,760 native identit
 refinement, four restart pairs and four eager/JIT pairs. Fourteen coarse native
 diagnostic misses remain. Its original status stays `capture_pass_pending_audit`.
 
-The new `channel_feedback_audit/` implements the [separate saved-data closeout](../../docs/BETSE_CHANNEL_FEEDBACK_CLOSEOUT.md).
+The new `channel_feedback_audit/` implements the [separate saved-data closeout](../../docs/history/betse/BETSE_CHANNEL_FEEDBACK_CLOSEOUT.md).
 It authenticates all 284 files / 112 capture source inputs and the complete
 historical chain. Frozen replay uses guarded, redirected output sinks; independent
 math checks every numerical identity. Native reconstruction is streamed one step
@@ -1212,7 +1212,7 @@ the 122-input source capsule and the single-use detached launch procedure.
 
 ## REF-004c: equal-current, different-history preparation (D097)
 
-The [new preparation](../../docs/BETSE_CHANNEL_HISTORY_PREFLIGHT.md) uses paired
+The [new preparation](../../docs/history/betse/BETSE_CHANNEL_HISTORY_PREFLIGHT.md) uses paired
 m/h settings (0.2/0.6 and 0.6/0.2), with otherwise identical active or blocked
 definitions from the audited physical fixture. It checks complete production
 initial state/RHS on NumPy/eager/JIT, candidate grids/resources and six fresh
@@ -1242,7 +1242,7 @@ checks and 528 layout-array hashes authenticated against audited full checkpoint
 All twelve review tests pass in 0.38 s. No simulator or reference integration
 is rerun, and the original pending-review receipt stays unchanged.
 
-D099's [paired-history contract](../../docs/BETSE_CHANNEL_HISTORY_PILOT.md) and
+D099's [paired-history contract](../../docs/history/betse/BETSE_CHANNEL_HISTORY_PILOT.md) and
 [handoff](../../reports/REF004C_PAIRED_HISTORY_HANDOFF.md) implement the user's
 requested paired references followed by detached own-state capture. Sources are
 in `channel_history_pilot/`; the two already executed D098 review sources there
@@ -1277,7 +1277,7 @@ The [D099 capture](../../reports/REF004C_PAIRED_HISTORY_CAPTURE.md) now passes i
 contrast checks. Preserve 21 coarse misses (a: fourteen, b: seven), 24 complete
 checkpoints / 1,296 arrays and the original pending-audit receipt.
 
-The separately requested [D100 audit](../../docs/BETSE_CHANNEL_HISTORY_CLOSEOUT.md)
+The separately requested [D100 audit](../../docs/history/betse/BETSE_CHANNEL_HISTORY_CLOSEOUT.md)
 is in `channel_history_audit/`. It uses explicit per-history reconstruction,
 independent numerical columns, signed paired responses, eight refinement
 decisions and a raw checkpoint-byte route distinct from the capture's value
@@ -1305,7 +1305,7 @@ authenticate. This closes only the fixed paired-history numerical scope.
 
 ## REF-004d: suppression/release input design (D101)
 
-The [design](../../docs/BETSE_CHANNEL_RELEASE_DESIGN.md) and
+The [design](../../docs/history/betse/BETSE_CHANNEL_RELEASE_DESIGN.md) and
 `channel_release_design/` add numeric schedules, pinned native source contracts,
 and real Cells control/RHS probes without modifying production. The proposed
 native input is absolute `maxDm = baseline * availability`, not a tissue event,
@@ -1325,7 +1325,7 @@ automatic expansion, biology or GPU promotion.
 
 ## REF-004d: actual native input preflight (D102)
 
-The [contract](../../docs/BETSE_CHANNEL_RELEASE_PREFLIGHT.md) and
+The [contract](../../docs/history/betse/BETSE_CHANNEL_RELEASE_PREFLIGHT.md) and
 [handoff](../../reports/REF004D_RELEASE_PREFLIGHT_HANDOFF.md) cover
 `channel_release_preflight/`. This is a separate validation adapter, not a
 production or upstream patch. One active priming update creates nonzero native
@@ -1354,7 +1354,7 @@ the controller rejected exact bath identity after zero-flux averaging at 52.782 
 All [failed capture evidence](../../reports/REF004D_RELEASE_PREFLIGHT_FAILURE.md)
 is preserved. Do not modify the executed `channel_release_preflight/` sources.
 
-The [D103 contract](../../docs/BETSE_CHANNEL_RELEASE_REVIEW.md) is implemented
+The [D103 contract](../../docs/history/betse/BETSE_CHANNEL_RELEASE_REVIEW.md) is implemented
 separately in `channel_release_review/`. It reconstructs the pinned native
 float64 mean exactly, including successive blocked/ordinary remixing, and
 records signed roundoff within unchanged material budgets. No captured value
@@ -1379,7 +1379,7 @@ input/two-single-update scope only, without simulator integration.
 
 ## REF-004d: independent piecewise release reference (D104)
 
-The [reference contract](../../docs/BETSE_CHANNEL_RELEASE_REFERENCE.md) and
+The [reference contract](../../docs/history/betse/BETSE_CHANNEL_RELEASE_REFERENCE.md) and
 `channel_release_reference/` implement a reference-only next gate. Two histories,
 four conditions and three solver settings give **24 paths / 48 integrations**.
 Keep all 28 state coordinates continuous across block/release, gate evolution
@@ -1412,7 +1412,7 @@ receipt remains unchanged.
 
 ## REF-004d: reference-gated timed block/release comparison (D105)
 
-The [contract](../../docs/BETSE_CHANNEL_TIMED_RELEASE.md) and `channel_release_pilot/`
+The [contract](../../docs/history/betse/BETSE_CHANNEL_TIMED_RELEASE.md) and `channel_release_pilot/`
 first independently reconstruct the saved D104 numerical columns without a
 simulator or reference integrator. Only a hash-linked review pass enables native
 and Cells workers. Both are explicitly authorized parts of this single job;
@@ -1461,7 +1461,7 @@ See [capture result](../../reports/REF004D_TIMED_RELEASE_CAPTURE.md).
 
 ## REF-004d: independent saved timed-response audit (D106)
 
-The [audit contract](../../docs/BETSE_CHANNEL_RELEASE_CLOSEOUT.md) and
+The [audit contract](../../docs/history/betse/BETSE_CHANNEL_RELEASE_CLOSEOUT.md) and
 `channel_release_audit/` implement the next separately authorized gate. Rebuild
 both numeric columns of 15,042,946 identities / 182 groups using alternate
 algebra and complete state/byte checks. Preserve 28,280 exact zero-flux means,
@@ -1676,7 +1676,7 @@ concentration updates, native histories and exact observer pairs. The sodium-rat
 diagnostic is explicitly not ATP consumption. No Cells trajectory runs here.
 
 **29 software checks pass in 2.70 s**, including all six real native YAML loads.
-[Contract](../../docs/BETSE_PUMP_LOOP_PREFLIGHT.md) and
+[Contract](../../docs/history/betse/BETSE_PUMP_LOOP_PREFLIGHT.md) and
 [detached handoff](../../reports/REF005B_PUMP_PREFLIGHT_HANDOFF.md) define the
 new source context, immutable prerequisites, bounds and launch command.
 Return after launching; successful producer checks still need an independent
@@ -1708,7 +1708,7 @@ compiled execution and complete-checkpoint restart. Production is unchanged.
 .venv/bin/python -B validation/betse/pump_matched_pilot/pilot_job.py launch runs/ref-005c-matched-pump-2026-09-16/pilot-01 --tests reports/ref-005c-pilot-checks-01.xml
 ```
 
-The [contract](../../docs/BETSE_MATCHED_PUMP_PILOT.md) and
+The [contract](../../docs/history/betse/BETSE_MATCHED_PUMP_PILOT.md) and
 [handoff](../../reports/REF005C_MATCHED_PUMP_HANDOFF.md) register a 1 ms six-control
 scope: 144 held-state backend evaluations, 18 independent reference solves,
 36 native runs / 18 observer pairs, 24 Cells trajectories and six exact restart
@@ -1769,7 +1769,7 @@ Receipt 01 retains the earlier 41-check scope; receipt 02 binds the final source
 .venv/bin/python -B validation/betse/pump_pilot_refinement/refinement_job.py launch runs/ref-005c-refined-pump-2026-09-16/refinement-01 --tests reports/ref-005c-refinement-checks-02.xml
 ```
 
-[Contract](../../docs/BETSE_PUMP_REFINEMENT.md) and
+[Contract](../../docs/history/betse/BETSE_PUMP_REFINEMENT.md) and
 [handoff](../../reports/REF005C_REFINEMENT_HANDOFF.md) bind 641 inputs and one
 detached campaign: 36 native runs / 18 observer pairs / 6,720 observed updates.
 CPUs 0–3, one BLAS thread; 1,260 s total, hard 256 MiB/file and checked 2 GiB disk
@@ -1833,7 +1833,7 @@ Review completion SHA-256:
 `e2e67df2b6118cdacfcbf4f23357a972bcb6ecae7d4eacad3f02956ab4369bc1`.
 No simulator or high-precision review rerun occurs at formal closeout.
 
-The [D122 plan](../../docs/BETSE_PUMP_RELAXATION_PLAN.md) and
+The [D122 plan](../../docs/history/betse/BETSE_PUMP_RELAXATION_PLAN.md) and
 [`pump_relaxation_plan/proposal.json`](pump_relaxation_plan/proposal.json) are
 explicitly design-only. Qualify bounded, lossless native recording and matched
 Cells window/restart behavior first; then register a 10 ms numerical extension

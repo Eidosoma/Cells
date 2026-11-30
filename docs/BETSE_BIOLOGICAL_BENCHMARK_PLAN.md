@@ -61,7 +61,7 @@ three distinct tasks.
 The bounded millisecond comparisons do not qualify ionic relaxation over many
 minutes. The [refined 1 ms pump–leak pilot](../reports/REF005C_PUMP_PILOT_CLOSEOUT.md)
 is now independently closed, but not biologically calibrated. The
-[longer-duration plan](BETSE_PUMP_RELAXATION_PLAN.md) qualifies recording, then
+[longer-duration plan](history/betse/BETSE_PUMP_RELAXATION_PLAN.md) qualifies recording, then
 proposes a separate 10 ms numerical extension and reference-led relaxation.
 Measure stiffness, positivity and solver/refinement error on explicit windows.
 Consider a dedicated equilibrium solve and/or an appropriate stiff integrator

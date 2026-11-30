@@ -41,7 +41,7 @@ D114's bounded trajectory/lifecycle/regression acceptance and independent
 review now pass. D116 closes the native pump lifecycle; D121
 [closes the refined matched 1 ms pilot](../reports/REF005C_PUMP_PILOT_CLOSEOUT.md),
 with its original failed attempt preserved. D122's
-[longer-duration design](BETSE_PUMP_RELAXATION_PLAN.md) qualifies lossless
+[longer-duration design](history/betse/BETSE_PUMP_RELAXATION_PLAN.md) qualifies lossless
 recording before a separate 10 ms extension, then relaxation and recovery.
 D123 adds the [offline lossless codec](../validation/betse/native_recording/README.md),
 132 passing checks and an exact largest-row resource probe. The full 36-row
@@ -95,7 +95,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    its 73-minute simulation capture or promote a stable release implicitly.
 2. Make direct, bounded contact with BETSE's unmodified passive-flux function.
    Keep the reference environment and adapter outside the Cells runtime.
-3. Complete the [REF-003d v2 refinement](BETSE_PASSIVE_TRAJECTORY_PLAN.md)
+3. Complete the [REF-003d v2 refinement](history/betse/BETSE_PASSIVE_TRAJECTORY_PLAN.md)
    and its independent saved-data closeout. Both now pass with unchanged criteria;
    the [closeout report](../reports/REF003D_CLOSEOUT.md) retains v1's rejection.
    The counterpart uses the existing finite-bath family; the native nonspatial
@@ -107,7 +107,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
 5. The [REF-003e0 v2 preparation](BETSE_PROFILE_BRIDGE_PREFLIGHT.md) now passes:
    six native preparations / 30 direct dispatches and 87 focused tests, with
    separate profiles-off/default-profile-on/zero-amplitude controls. D075 adds
-   the [narrow full-loop pilot](BETSE_FULL_LOOP_BRIDGE.md) and 100 passing focused
+   the [narrow full-loop pilot](history/betse/BETSE_FULL_LOOP_BRIDGE.md) and 100 passing focused
    checks before its separate 12-run detached capture, which now passes in
    26.139 s. D076's [independent closeout](../runs/ref-003e0-loop-audit-2026-09-12/audit-01/completion.json)
    now passes 88,956 numerical comparisons and 165 tests in 32.682 s.
@@ -121,21 +121,21 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    observation-side contracts. D080's [actual nonzero SIM dispatch preflight](BETSE_NONZERO_DISPATCH_PREFLIGHT.md)
    now passes four preparations / 160 dispatches in 24.463 s and 75 focused
    tests, without transport or integration. D081 now implements the
-   [eight-native / 24-Cells control-aware response pilot](BETSE_HELD_RESPONSE_PILOT.md)
+   [eight-native / 24-Cells control-aware response pilot](history/betse/BETSE_HELD_RESPONSE_PILOT.md)
    under a prospective 42-minute cap. All 32 runs completed in 715.769 s, then
    comparison rejected 150 of 345,576 checks. D082's [offline audit](BETSE_HELD_RESPONSE_AUDIT.md)
    now closes in 50.390 s, preserving that result and separating a reporting-list
    correction from physics. All 70 new tests pass; the unchanged legacy suite
    records 121 passes / one expected metadata-guard failure from the user's
-   ignore-rule edit. D083 implements the [finer-input preflight](BETSE_REFINED_DISPATCH_PREFLIGHT.md)
-   from the [refinement design](BETSE_HELD_RESPONSE_REFINEMENT.md): eight fresh
+   ignore-rule edit. D083 implements the [finer-input preflight](history/betse/BETSE_REFINED_DISPATCH_PREFLIGHT.md)
+   from the [refinement design](history/betse/BETSE_HELD_RESPONSE_REFINEMENT.md): eight fresh
    preparations / 960 dispatches at 12.5/6.25 µs, without integration. All 109
    software tests pass; the actual native result passes in 116.002 s without
-   integration. D084 implements the [two finer response panels](BETSE_REFINED_RESPONSE_PANEL.md).
+   integration. D084 implements the [two finer response panels](history/betse/BETSE_REFINED_RESPONSE_PANEL.md).
    The separate detached 114-test software result now passes in 95.688 s total,
    with no failures/errors/skips, and was user-reviewed. The subsequent capture
    stopped at its 16 MiB trace guard after 16 native / 26 Cells runs. D085's
-   [resource-only continuation](BETSE_TRACE_BUDGET_CONTINUATION.md) changes only
+   [resource-only continuation](history/betse/BETSE_TRACE_BUDGET_CONTINUATION.md) changes only
    eight unexecuted definitions to 64 MiB; all 48 resource probes and 47 focused
    tests pass. Reuse completed results and launch only 22 remaining Cells runs,
    then the unchanged comparison (two-hour / 1 GiB combined artifact cap).
@@ -146,7 +146,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    from a single passing finest-h comparison.
    The continuation now completes in 2239.322 s, with 2,298,936 required checks
    passing and all 4173 diagnostic failures retained. D086's
-   [independent closeout](BETSE_REFINED_RESPONSE_AUDIT.md) replays the full saved
+   [independent closeout](history/betse/BETSE_REFINED_RESPONSE_AUDIT.md) replays the full saved
    comparison and rebuilds 1,121,904 surface checks separately. All 105 new
    preflight tests pass. The user-reviewed
    [joint result](../runs/ref-003e1-refined-response-audit-2026-09-13/audit-01/completion.json)
@@ -162,40 +162,40 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    now passes in 0.979 s: all numerical rows independently rebuilt, 102 focused
    tests passing, no simulator rerun or change to old evidence. Only the isolated
    channel scope is qualified.
-8. D089 implements the [REF-004b configuration/transport preflight](BETSE_CHANNEL_TRANSPORT_PREFLIGHT.md)
+8. D089 implements the [REF-004b configuration/transport preflight](history/betse/BETSE_CHANNEL_TRANSPORT_PREFLIGHT.md)
    at 298.15 K: four minimal-network controls, actual face-target and cell ownership,
    matched-state channel permeability/flux, one conservative update and explicit
    current/charge/voltage accounting. All 76 focused software tests pass in 2.03 s.
    The [handoff](../reports/REF004B_TRANSPORT_PREFLIGHT_HANDOFF.md) binds one detached
    300-second / 128 MiB attempt; it stopped after 4.672 s on the null biomolecule
-   input, before channel/Cells comparisons. D090's [correction](BETSE_CHANNEL_SETUP_FIX.md)
+   input, before channel/Cells comparisons. D090's [correction](history/betse/BETSE_CHANNEL_SETUP_FIX.md)
    changes only that entry to an empty list. All 107 focused tests pass, including
    actual native YAML/type-contract checks. The [new handoff](../reports/REF004B_SETUP_FIX_HANDOFF.md)
    binds a fresh capture under unchanged limits; prior failure and criteria stay
    frozen. That attempt completed all twelve native cases but stopped after
    7.084 s before any Cells transfer, on the launcher's explicit-false/unset
-   runtime mismatch. D091's [environment correction](BETSE_CHANNEL_RUNTIME_FIX.md)
+   runtime mismatch. D091's [environment correction](history/betse/BETSE_CHANNEL_RUNTIME_FIX.md)
    preserves the strict guard and both failures. All 152 focused tests and five
    real-worker startup probes pass; the [new handoff](../reports/REF004B_RUNTIME_FIX_HANDOFF.md)
    binds a fresh capture under identical numerical/resource bounds. That capture
-   now passes all 37,068 comparisons in 21.272 s. D092's [independent audit](BETSE_CHANNEL_TRANSPORT_CLOSEOUT.md)
+   now passes all 37,068 comparisons in 21.272 s. D092's [independent audit](history/betse/BETSE_CHANNEL_TRANSPORT_CLOSEOUT.md)
    adds exact replay and a separate 80-digit reconstruction of every row;
    all 220 focused tests pass. Its actual closeout now passes in 3.215 s.
-   D093's [full-loop preparation](BETSE_CHANNEL_LOOP_PREPARATION.md) checks native
+   D093's [full-loop preparation](history/betse/BETSE_CHANNEL_LOOP_PREPARATION.md) checks native
    initialization and read-only observation; [pilot readiness](BETSE_CHANNEL_FEEDBACK_DESIGN.md)
    checks candidate Cells definitions/resources and independent initial rates.
    The actual preparation passes in 18.031 s, with 73,744 native and 348 Cells
-   initial-rate comparisons and zero failures. D094's [saved-data closeout](BETSE_CHANNEL_LOOP_CLOSEOUT.md)
+   initial-rate comparisons and zero failures. D094's [saved-data closeout](history/betse/BETSE_CHANNEL_LOOP_CLOSEOUT.md)
    independently rebuilds every row and audits full-state, byte, clock and
    resource contracts. No simulator is rerun; qualification follows only from
    the actual separate audit receipt.
-   That audit now passes in 5.541 s. D095's [reference-gated coupled pilot](BETSE_CHANNEL_FEEDBACK_PILOT.md)
+   That audit now passes in 5.541 s. D095's [reference-gated coupled pilot](history/betse/BETSE_CHANNEL_FEEDBACK_PILOT.md)
    implements base/tight DOP853 and Radau comparison before a 2 ms native/Cells
    panel. It preserves independently evolving states, checked production eager/
    compiled RK4, complete checkpoint resumes and all native observed boundaries.
    Passing capture and independent saved-data closeout remain separate gates.
    D095's actual capture passes in 338.424 s, with zero required failures and
-   fourteen retained coarse native diagnostics. D096's [independent audit](BETSE_CHANNEL_FEEDBACK_CLOSEOUT.md)
+   fourteen retained coarse native diagnostics. D096's [independent audit](history/betse/BETSE_CHANNEL_FEEDBACK_CLOSEOUT.md)
    reconstructs its saved numerical evidence, complete checkpoints and refinement
    decisions, without a simulator or continuous-reference integration rerun.
    The actual D096 [closeout](../reports/REF004B_FEEDBACK_CLOSEOUT.md) now passes
@@ -204,7 +204,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    No Cells trajectory or automatically launched dynamic panel follows from
    preparation. Physiological data, gap-junction communication and a small
    tissue remain subsequent distinct questions.
-9. D097's [history preparation](BETSE_CHANNEL_HISTORY_PREFLIGHT.md) changes only
+9. D097's [history preparation](history/betse/BETSE_CHANNEL_HISTORY_PREFLIGHT.md) changes only
    initial m/h within paired active/blocked definitions. Check complete initial
    states/RHS, equal visible state/current, distinct opening tendency, candidate
    resources and fresh isolated native gate updates before paired coupled
@@ -212,7 +212,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
    [review](../reports/REF004C_HISTORY_PREPARATION_CLOSEOUT.md) closes the saved
    preparation in 3.062 s, with all replay rows, 1,404 alternate rates and 528
    layout-array hashes checked. No integration or production change.
-10. D099's [paired-history workflow](BETSE_CHANNEL_HISTORY_PILOT.md) implements the
+10. D099's [paired-history workflow](history/betse/BETSE_CHANNEL_HISTORY_PILOT.md) implements the
     explicitly requested references and detached comparison as one gated job.
     Twelve actual reference solves must meet convergence/domain/signal criteria
     before native/Cells evolve independently. Preserve per-history accounting,
@@ -222,7 +222,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     no polling, automatic retry or automatic post-capture audit.
     The actual [capture](../reports/REF004C_PAIRED_HISTORY_CAPTURE.md) now passes
     in 391.917 s, with zero required failures and all 21 coarse misses retained.
-11. D100's [independent paired audit](BETSE_CHANNEL_HISTORY_CLOSEOUT.md) replays
+11. D100's [independent paired audit](history/betse/BETSE_CHANNEL_HISTORY_CLOSEOUT.md) replays
     frozen checks and separately reconstructs both histories, complete native/
     Cells state, reference mathematics, full checkpoint bytes, contrasts and
     refinement decisions. No integration or production change. The original
@@ -231,13 +231,13 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     Its actual [closeout](../reports/REF004C_PAIRED_HISTORY_CLOSEOUT.md) now passes
     in 240.629 s with 8,036,300 independent comparisons, zero mismatches and
     all 21 coarse misses preserved. Only the registered 2 ms paired scope closes.
-12. D101's [channel suppression/release input design](BETSE_CHANNEL_RELEASE_DESIGN.md)
+12. D101's [channel suppression/release input design](history/betse/BETSE_CHANNEL_RELEASE_DESIGN.md)
     passes 107 software checks, including 54 real instantaneous CPU probes at
     saved states and 24 candidate Cells grids. It uses existing availability
     controls and proposes an explicit native `maxDm` parameter input, not a
     built-in tissue event or a drug model. No new trajectory/native dispatch.
     D102 supplies the separately implemented native preflight below.
-13. D102's [native input preflight](BETSE_CHANNEL_RELEASE_PREFLIGHT.md) checks
+13. D102's [native input preflight](history/betse/BETSE_CHANNEL_RELEASE_PREFLIGHT.md) checks
     fresh native preparation, one active priming update, state-preserving input
     prefixes and one subsequent update. All 71 software tests pass, including
     real block/release smoke cases and observer partners. The detached full
@@ -247,7 +247,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     dynamic response. No polling, automatic follow-up or production changes.
     Its actual native work completed without warnings, but the checker rejected
     a one-ULP zero-flux bath change; [failure retained](../reports/REF004D_RELEASE_PREFLIGHT_FAILURE.md).
-14. D103's [saved-input review](BETSE_CHANNEL_RELEASE_REVIEW.md) checks the exact
+14. D103's [saved-input review](history/betse/BETSE_CHANNEL_RELEASE_REVIEW.md) checks the exact
     native averaging operation without normalizing captured data or widening
     physical tolerances. All 66 software tests pass, including 198 actual pinned
     NumPy mean probes and eight saved rows. Freeze all 605 original files and
@@ -256,7 +256,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     No simulator integration, automatic follow-up or dynamic-response claim.
     The actual [closeout](../reports/REF004D_RELEASE_INPUT_CLOSEOUT.md) passes
     916,176 comparisons in 24.469 s; all 104 original guard rejections remain.
-15. D104's [independent piecewise reference](BETSE_CHANNEL_RELEASE_REFERENCE.md)
+15. D104's [independent piecewise reference](history/betse/BETSE_CHANNEL_RELEASE_REFERENCE.md)
     keeps the fixed 2 ms window and two history/four condition design. Three solver
     settings yield 24 paths / 48 segment integrations, with exact state carry,
     one-sided switch records, analytic blocked gates and no-op splitting controls.
@@ -266,7 +266,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     and timed full-loop comparison remain later gates; no polling or automatic retry.
     The actual [reference capture](../reports/REF004D_RELEASE_REFERENCE_CAPTURE.md)
     now passes all 1,485,380 comparisons in 160.675 s, pending independent review.
-16. D105's [timed release contract](BETSE_CHANNEL_TIMED_RELEASE.md) combines the
+16. D105's [timed release contract](history/betse/BETSE_CHANNEL_TIMED_RELEASE.md) combines the
     newly authorized saved-reference review and a gated simulator experiment.
     No simulator starts until independent numerical-column review passes. Keep
     all physical budgets, the 2 ms horizon, four conditions and two histories.
@@ -277,7 +277,7 @@ without waiting for organ models, GPU execution, or every BETSE mechanism.
     retry, reference reintegration, production change or GPU work.
     The actual capture subsequently passes in 1,004.27 s, with 49 coarse misses
     retained and the reference review closed.
-17. D106's [saved timed-capture audit](BETSE_CHANNEL_RELEASE_CLOSEOUT.md) is now
+17. D106's [saved timed-capture audit](history/betse/BETSE_CHANNEL_RELEASE_CLOSEOUT.md) is now
     separately authorized: reconstruct all 15,042,946 numeric columns and complete
     checkpoint/state/input evidence, preserving all coarse misses and original
     diagnostics. Reuse the closed reference review without repeating integration
@@ -388,7 +388,7 @@ outside concentrations still evolve, so the amended candidate uses the already
 implemented `finite_extracellular@1` family. The native geometry guard
 rejects seven cells where one was requested; a literal one-centre SVG also fails
 the native triangulator. A genuine one-cell configuration remains unresolved;
-see the [alignment design and explicit limitations](BETSE_INITIALIZATION_ALIGNMENT.md).
+see the [alignment design and explicit limitations](history/betse/BETSE_INITIALIZATION_ALIGNMENT.md).
 The spatial family is not needed for this comparison. Keep passive Na/K/Cl
 transport with pumps, voltage-gated channels, gap-junction exchange, water,
 mechanics, regulation and dynamic extracellular fields absent or disabled.
@@ -446,7 +446,7 @@ checks. See the [independent closeout](../reports/REF003D_CLOSEOUT.md).
 The original model/measurement requirements below still apply. The v1 numerical
 packet remains failed and immutable; v2 has a separate registration and result.
 
-The [implemented design](BETSE_PASSIVE_TRAJECTORY_PLAN.md) and
+The [implemented design](history/betse/BETSE_PASSIVE_TRAJECTORY_PLAN.md) and
 [prospective protocol](../validation/betse/trajectory_protocol.json) specify a
 1 ms baseline and all-blocked control, with a read-only native observer and
 independent step refinement. All 228 short adapter tests pass, including 57 new
@@ -513,7 +513,7 @@ Partial records survive optional metadata failure. This resolves preparation,
 not full-loop noninterference or trajectory correspondence. Register the latter
 separately with its own coverage, runtime/storage budget and unchanged criteria.
 
-D075 implements that boundary first as a [12-run pilot](BETSE_FULL_LOOP_BRIDGE.md)
+D075 implements that boundary first as a [12-run pilot](history/betse/BETSE_FULL_LOOP_BRIDGE.md)
 using D074's exact input coverage and observed/unobserved partners. No additional
 Cells trajectory is needed for the phase/profile/no-op comparison against
 retained INIT. Its 100 focused tests pass in 7.45 s; the
@@ -544,7 +544,7 @@ physical state is unchanged at dispatch. The 201-file attempt and 80-source
 capsule are retained. This still does not run a response trajectory or qualify
 nonzero full-loop observer noninterference, refinement or biological recovery.
 
-D081's [response pilot](BETSE_HELD_RESPONSE_PILOT.md) is the separate integration
+D081's [response pilot](history/betse/BETSE_HELD_RESPONSE_PILOT.md) is the separate integration
 step, with four input conditions, six Cells solver/backend combinations per
 condition and observed/unobserved native partners. Its new saved-data checker
 uses the actual per-interval permeability, independently prescribed controls,
