@@ -15749,3 +15749,63 @@ second refers to the safety classifiers that had stopped work in the lane.
 - **Kept as they are:** the XC2 design note landed at c5d6cc1d, and D449 to D451.
 - **Not affected:** the rotor's closure-fix plan, which is not XC work. With FR-70 paused, the closure fix no longer
   waits for FR-70's landing (D449).
+
+## D453: the rotor's closure fix is shared and in place, with its round's pass rule fixed before it runs; a correction to D447
+
+2026-11-30, written at 16:57 UTC. These are the lead's rulings with the adviser, under the user's delegation (D449), and they are
+the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-plan-20261130/PLAN.md`.
+- **Why the gap is one-sided today.** It was a deliberate rule: FR-42 stage 2 put the O(dt³) gap "on the side its sign
+  gives", so both one-way records stay ≥ 0, and FR-50 inherited the rule (its design §2.1; D327, ruling 3).
+  - At a held drive, the gap is the net count's rounding at the count's size.
+  - The side its sign gives can be the record 200 to 10⁶ times smaller. That is what failed `rotary-load-v1` (D442).
+- **D442's candidate fails the constraint.** Putting the gap on the larger record goes negative in 11,505 of 52,000
+  adversarial cases.
+- **The chosen rule, "larger, clamped":**
+  - where F_t ≥ B_t: f = max(B_t + net, 0) and b = max(B_t, −net);
+  - otherwise: f = max(F_t, net) and b = max(F_t − net, 0).
+- **What the rule guarantees:**
+  - every increment ≥ 0;
+  - f − b = net, with one rounding, and exactly when the clamp acts;
+  - the smaller record bit for bit wherever the net agrees with F_t − B_t;
+  - the gap fields unchanged.
+- **What the replays show:** the failing scan goes from 23 of 48 worlds to 0, with the worst ratio from 2.06 to 0.026.
+- **Ruling (i), shared:** all five callers of `close_one_way` change together, labels included. Records only would
+  break FR-58 L2's tier-2 tracer check.
+- **Ruling (ii), in place, with no new ID** (D449; the pre-alpha rule that reproducibility rests on tags, not old code).
+  One-way records and label shares move in every world that declares them. These passed comparisons would not reproduce
+  at the head, though they stand at their tags:
+  - FR-50's registered comparison;
+  - `rotary-load-v1` arms 3 to 5;
+  - FR-49's World L;
+  - liquid routing's labelled worlds;
+  - FR-38's, if the round finds them changed.
+- **What it supersedes, by name:** FR-42 stage 2's one-sided rule and D327's ruling 3. FR-50's design §2.1 is updated in
+  the same landing.
+- **The round's pass rule for changed worlds, fixed before it runs.** D148's identity cannot apply to them. A world with
+  records or labels passes when:
+  - every other field is bit for bit, and so are the gap fields;
+  - forward − reverse meets the net as today;
+  - each record lies within the recorded gap of its base value;
+  - label closure and the partition hold.
+
+  The round also classifies each of these as identical or changed: FR's bitwise set, the 261 derivative programs, the
+  17 label worlds, the 13 kinds' worlds, and FR-38 v3's nine invented worlds.
+- **The acceptance, by a fresh agent:**
+  - an exact reference for forward and reverse separately, at a held drive and a fine step;
+  - the tie case F_t = B_t, with its rule stated and the host equal to the compiled run;
+  - plants: today's rule, a smaller-kernel error that the records must catch, and a larger-kernel error that only the gap
+    sees.
+- **A correction to D447.** In FR-58 L2's compiled world, c1's backward flow of about 1.4 × 10⁻³ of the forward was this
+  closure's gap, not chemistry.
+  - So IA2's engine-level slow-tracer figures were measured on that artefact.
+  - K4's fix rests on the array-level probe and the seam rows, so L2 is not reopened.
+- **FR-70** (paused, D452): its staged snapshots and rehearsal traces go stale when this fix lands, and its resume
+  freezes them again.
+- **Version 2,** after the fix lands:
+  - redrawn worlds, with the draw bound before any reference output exists;
+  - a bound re-derived for the new closure;
+  - a sweep of every inherited rounding, and an independent check before its tag;
+  - a rehearsal on the failing-shape scan;
+  - a disclosure of who has seen version 1.
+- **Prices:** the fix at 2.75 to 3.75 agent-days and 6 to 9 CPU-hours; version 2 at 4.75 to 6.75 agent-days and 11 to 16
+  CPU-hours.
