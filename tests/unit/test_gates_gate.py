@@ -87,12 +87,20 @@ Host only: no world runs here.
   environment, then only what each test sets. A landing gate runs this file with its own
   ADDITIONS_FROM, LANE and the rest (T66, 20 November): planted in this process's environment, they
   reach neither a test's gate nor its stack, and the list covers every variable the tools read.
-- **Cold by construction** (D321 R1 and R2; JAX's persistent compilation cache):
-  - a caller's cache settings reach none of a gate's processes, and the cold check runs after the
-    pre-lock tests, crossrev, the tiers and G1;
+- **Compilation cache governance** (D321 R1, R2 and Step 2; JAX's persistent compilation cache):
+  - with `GATE_JAX_CACHE=cold` (or fallback when `PY` has no `jaxlib` dist-info, or `GATE_CACHE=""`
+    with `GATE_JAX_CACHE` unset), a caller's cache settings reach none of a gate's processes, and the
+    cold check runs after the pre-lock tests, crossrev, the tiers and G1;
+  - with `GATE_JAX_CACHE=shared` (the default for ordinary gates, resolved via `jax_cache.py folder`
+    and `CELLS_JAX_CACHE_ROOT`) or an explicit folder path, `gate.sh` and `stack.sh` (including bisect
+    reruns and restack) export the qualified D321 CPU environment, pass `--jax-cache` to
+    `test_tiers.py run`, ignore ambient caller cache folders/eviction settings, refuse a cache folder
+    inside `OUT`, and still refuse stray cache entries planted under `OUT`;
   - a cache entry planted under the gate's outputs at each stage refuses the gate there, as its own
     fault (not bisected);
-  - every gate script disables the cache, and the check finds entries by their names only;
+  - every gate script starts cold and runs `jax-entries`, and the always-cold scripts
+    (`nightly_tiers.sh`, `weekly_tier3.sh`, `fr_landing_set.sh`, `fr_landing_holder.sh`) never enable
+    a cache or accept `GATE_JAX_CACHE`;
   - on the real tier runner, a caller's settings reach no test process, measure marks its record
     cold, and only run --jax-cache FOLDER runs warm, its record naming the folder;
   - the nightly logs the cache disabled and its cold check.
@@ -133,14 +141,14 @@ steps = load()
 # every invocation here, and from this process for the steps run in it. Each test then sets only
 # what it means to (T66, 20 November 2026: the landing gate's ADDITIONS_FROM reached the tests' gates).
 TOOL_ENV = frozenset((
-    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CELLS_SCOPE_LOG",
-    "CELLS_SCOPE_ROOT", "CHECKS", "CPUS_A", "CPUS_B", "CPUS_VIZ", "CROSSREV_EXPECTED",
-    "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS", "GATE_LOCK", "HOSTPY", "LANE",
-    "LEASE_WINDOW", "LOCK_A", "LOCK_B", "LOCK_VIZ", "NIGHTLY", "POLL", "PRELOCK", "PRELOCK_CPU",
-    "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS", "PRE_CPU", "PY", "REC",
-    "REMOVED_OK_FILE", "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED", "SELECT_ALWAYS",
-    "TIERS", "TRACE", "WAIT_FREE"))
-LOCALS = frozenset(("TR", "GD"))  # gate.sh's and stack.sh's own, assigned before they are expanded
+    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CELLS_JAX_CACHE_ROOT",
+    "CELLS_SCOPE_LOG", "CELLS_SCOPE_ROOT", "CHECKS", "CPUS_A", "CPUS_B", "CPUS_VIZ",
+    "CROSSREV_EXPECTED", "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS", "GATE_JAX_CACHE",
+    "GATE_LOCK", "HOSTPY", "LANE", "LEASE_WINDOW", "LOCK_A", "LOCK_B", "LOCK_VIZ", "NIGHTLY",
+    "POLL", "PRELOCK", "PRELOCK_CPU", "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS",
+    "PRE_CPU", "PY", "REC", "REMOVED_OK_FILE", "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED",
+    "SELECT_ALWAYS", "TIERS", "TRACE", "WAIT_FREE"))
+LOCALS = frozenset(("TR", "GD", "JAX_CACHE_DIR"))  # gate.sh's and stack.sh's own, assigned before they are expanded
 
 
 def scrubbed(name):
@@ -636,6 +644,19 @@ def through(a):  # The table of renamed IDs a G1 call is given, in its tree.
 if args[:2] == ["-I", "-c"]:  # The interpreter's identity.
     print("0.0.1 0.0.1 0.0.1"); sys.exit(0)
 a = [x for x in args if x not in ("-B", "-u")]
+if os.environ.get("STUB_ENV_LOG"):
+    with open(os.environ["STUB_ENV_LOG"], "a") as f:
+        f.write(json.dumps({
+            "argv": a,
+            "cwd": cwd.name,
+            "env": {k: os.environ.get(k) for k in (
+                "JAX_ENABLE_COMPILATION_CACHE", "JAX_COMPILATION_CACHE_DIR",
+                "JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS",
+                "JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES",
+                "JAX_COMPILATION_CACHE_MAX_SIZE", "CELLS_JAX_CACHE",
+                "JAX_PLATFORMS", "CUDA_VISIBLE_DEVICES",
+            )},
+        }) + "\n")
 if os.environ.get("JAX_ENABLE_COMPILATION_CACHE") != "false" or "JAX_COMPILATION_CACHE_DIR" in os.environ:
     note("warm " + " ".join(a[:2]))  # A process that would use a compilation cache (D321 R2).
 PLANT = (cwd / "jax_entry.txt").read_text().strip() if (cwd / "jax_entry.txt").exists() else ""
@@ -660,6 +681,7 @@ if a[:2] == ["scripts/test_tiers.py", "run"]:
     if "--skip-files" in a:
         skip = {line.strip() for line in Path(a[a.index("--skip-files") + 1]).read_text().splitlines()
                 if line.strip()}
+    jax_cache = a[a.index("--jax-cache") + 1] if "--jax-cache" in a else "disabled"
     failing = set((cwd / "fail.txt").read_text().split()) if (cwd / "fail.txt").exists() else set()
     files, changed = [], []
     for t in tiers:
@@ -674,7 +696,7 @@ if a[:2] == ["scripts/test_tiers.py", "run"]:
     out = Path(a[a.index("--out") + 1]); out.mkdir(parents=True, exist_ok=True)
     if (PLANT == "prelock" and "9" in tiers) or (PLANT == "tiers" and tiers == ["1", "2"]):
         plant(out / "outputs" / "x" / "Cells" / "cache" / "jax")
-    (out / "run.json").write_text(json.dumps({"files": files}))
+    (out / "run.json").write_text(json.dumps({"files": files, "jax_compilation_cache": jax_cache}))
     (out / "summary.json").write_text(json.dumps({"changed_vs_record": changed}))
     note("tiers " + " ".join(tiers) + " " + cwd.name)
     print(json.dumps({"files": len(files), "changed": len(changed)})); sys.exit(int(bool(changed)))
@@ -780,15 +802,148 @@ def test_prelock_only_stops_before_queueing(gate):
 
 
 def test_the_gate_runs_every_process_cold_whatever_its_callers_environment(gate):
-    """D321 R2: a caller's cache settings (an opted-in shell) reach none of a gate's processes, and
-    the cold check runs after every stage."""
-    code, calls, log = run_gate(gate, gate["tmp"] / "out", JAX_ENABLE_COMPILATION_CACHE="true",
-                                JAX_COMPILATION_CACHE_DIR=str(gate["tmp"] / "shared"))
+    """D321 R2: with GATE_JAX_CACHE=cold (or fallback to cold when PY has no jaxlib, or empty
+    GATE_CACHE with GATE_JAX_CACHE unset), a caller's cache settings reach none of a gate's
+    processes, --jax-cache is not passed to test_tiers.py, and the cold check runs after every stage."""
+    env_log = gate["tmp"] / "cold-env.jsonl"
+    out = gate["tmp"] / "out-cold"
+    rogue = gate["tmp"] / "shared"
+    code, calls, log = run_gate(
+        gate, out, GATE_JAX_CACHE="cold", STUB_ENV_LOG=str(env_log),
+        JAX_ENABLE_COMPILATION_CACHE="true", JAX_COMPILATION_CACHE_DIR=str(rogue),
+        JAX_COMPILATION_CACHE_MAX_SIZE="123")
     assert code == 0, log
     assert not [c for c in calls if c.startswith("warm")], calls
     assert "persistent compilation cache disabled in every process" in log
     for stage in ("the pre-lock tests", "crossrev", "the tiers", "G1"):
         assert f"cold check after {stage}: " in log, stage
+    records = [json.loads(line) for line in env_log.read_text().splitlines()]
+    assert records
+    for rec in records:
+        assert rec["env"]["JAX_ENABLE_COMPILATION_CACHE"] == "false", rec
+        assert rec["env"]["JAX_COMPILATION_CACHE_DIR"] is None, rec
+        assert rec["env"]["JAX_COMPILATION_CACHE_MAX_SIZE"] is None, rec
+        assert rec["env"]["CELLS_JAX_CACHE"] is None, rec
+        assert "--jax-cache" not in rec["argv"], rec
+    cfg = (out / "config.env").read_text()
+    assert "GATE_JAX_CACHE=cold\n" in cfg and "JAX_CACHE_DIR=''\n" in cfg
+    assert not rogue.exists()
+
+    # Default GATE_JAX_CACHE=shared with fake stub PY (no jaxlib dist-info) falls back cleanly to cold.
+    code_fb, calls_fb, log_fb = run_gate(
+        gate, gate["tmp"] / "out-fallback",
+        JAX_ENABLE_COMPILATION_CACHE="true", JAX_COMPILATION_CACHE_DIR=str(rogue))
+    assert code_fb == 0, log_fb
+    assert not [c for c in calls_fb if c.startswith("warm")], calls_fb
+    assert "fallback to cold:" in log_fb
+
+    # Empty GATE_CACHE with GATE_JAX_CACHE unset defaults to cold.
+    code_nc, calls_nc, log_nc = run_gate(gate, gate["tmp"] / "out-nocache", GATE_CACHE="")
+    assert code_nc == 0, log_nc
+    assert not [c for c in calls_nc if c.startswith("warm")], calls_nc
+    assert "GATE_JAX_CACHE=cold" in log_nc
+
+
+def _fake_venv_python(tmp, stub_py, version="0.11.1"):
+    """A fake venv layout with jaxlib dist-info metadata whose bin/python runs STUB_PY."""
+    venv = tmp / f"venv-{version}"
+    meta = venv / "lib" / "python3.13" / "site-packages" / f"jaxlib-{version}.dist-info" / "METADATA"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(f"Metadata-Version: 2.1\nName: jaxlib\nVersion: {version}\n")
+    py = venv / "bin" / "python"
+    py.parent.mkdir(parents=True, exist_ok=True)
+    py.write_text(f'#!/bin/bash\nexec "{sys.executable}" -I "{stub_py}" "$@"\n')
+    py.chmod(0o755)
+    return py
+
+
+def test_the_gate_adopts_qualified_cpu_cache_by_default_and_with_explicit_folder(gate):
+    """D321 Step 2: ordinary gates default to GATE_JAX_CACHE=shared (resolved via jax_cache.py
+    folder --python PY), accept an explicit folder path, export the qualified CPU env to G1 and
+    crossrev, pass --jax-cache to test_tiers.py in pre-lock and tiers, ignore ambient caller cache
+    settings, refuse a cache folder inside OUT, and still reject stray cache entries under OUT."""
+    spec = importlib.util.spec_from_file_location("jax_cache", ROOT / "scripts" / "jax_cache.py")
+    jc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(jc)
+
+    tmp = gate["tmp"]
+    fake_py = _fake_venv_python(tmp, tmp / "stub.py", "0.11.1")
+    cache_root = tmp / "jax-root"
+    expected_shared = jc.folder(cache_root, fake_py)
+    rogue = tmp / "ambient-rogue"
+    env_log = tmp / "shared-env.jsonl"
+    out_shared = tmp / "out-shared"
+
+    # 1. Default GATE_JAX_CACHE=shared (unset in caller) with CELLS_JAX_CACHE_ROOT and fake venv PY.
+    code, calls, log = run_gate(
+        gate, out_shared, PY=str(fake_py), CELLS_JAX_CACHE_ROOT=str(cache_root),
+        STUB_ENV_LOG=str(env_log), JAX_ENABLE_COMPILATION_CACHE="false",
+        JAX_COMPILATION_CACHE_DIR=str(rogue), JAX_COMPILATION_CACHE_MAX_SIZE="99")
+    assert code == 0, log
+    assert expected_shared.is_dir() and not rogue.exists()
+    assert f"enabled on CPU (qualified shared folder {expected_shared}; D321 step 2)" in log
+    for stage in ("the pre-lock tests", "crossrev", "the tiers", "G1"):
+        assert f"cold check after {stage}: " in log, stage
+    records = [json.loads(line) for line in env_log.read_text().splitlines()]
+    want_env = {
+        "JAX_ENABLE_COMPILATION_CACHE": "true",
+        "JAX_COMPILATION_CACHE_DIR": str(expected_shared),
+        "JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS": "0",
+        "JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES": "0",
+        "JAX_COMPILATION_CACHE_MAX_SIZE": None,
+        "CELLS_JAX_CACHE": str(expected_shared),
+        "JAX_PLATFORMS": "cpu",
+        "CUDA_VISIBLE_DEVICES": "",
+    }
+    tier_calls = [r for r in records if r["argv"][:2] == ["scripts/test_tiers.py", "run"]]
+    save_calls = [r for r in records if r["argv"][:2] == ["validation/results_baseline.py", "save"]]
+    xrev_calls = [r for r in records if r["argv"][:1] == ["-m"] and r["argv"][1] != "pytest"]
+    assert len(tier_calls) == 2 and save_calls and xrev_calls, records
+    for rec in tier_calls + save_calls + xrev_calls:
+        assert rec["env"] == want_env, rec
+    for rec in tier_calls:
+        i = rec["argv"].index("--jax-cache")
+        assert rec["argv"][i + 1] == str(expected_shared), rec
+    assert json.loads((out_shared / "prelock" / "tests" / "run.json").read_text())[
+        "jax_compilation_cache"] == str(expected_shared)
+    assert json.loads((out_shared / "tiers-1+2" / "run.json").read_text())[
+        "jax_compilation_cache"] == str(expected_shared)
+    cfg = (out_shared / "config.env").read_text()
+    assert "GATE_JAX_CACHE=shared\n" in cfg and f"JAX_CACHE_DIR={expected_shared}\n" in cfg
+
+    # 2. Explicit GATE_JAX_CACHE=<dir> works even with cache entries already present in <dir>.
+    explicit = tmp / "explicit-jax-cache"
+    explicit.mkdir()
+    (explicit / ("jit_existing-" + "a" * 64 + "-cache")).write_bytes(b"cached")
+    env_log2 = tmp / "explicit-env.jsonl"
+    out_explicit = tmp / "out-explicit"
+    code2, _, log2 = run_gate(
+        gate, out_explicit, GATE_JAX_CACHE=str(explicit), STUB_ENV_LOG=str(env_log2))
+    assert code2 == 0, log2
+    assert f"enabled on CPU (explicit folder {explicit}; D321 step 2)" in log2
+    recs2 = [json.loads(line) for line in env_log2.read_text().splitlines()]
+    tiers2 = [r for r in recs2 if r["argv"][:2] == ["scripts/test_tiers.py", "run"]]
+    assert len(tiers2) == 2 and all(
+        r["argv"][r["argv"].index("--jax-cache") + 1] == str(explicit) for r in tiers2)
+    saves2 = [r for r in recs2 if r["argv"][:2] == ["validation/results_baseline.py", "save"]]
+    assert saves2 and all(r["env"]["JAX_COMPILATION_CACHE_DIR"] == str(explicit) for r in saves2)
+
+    # 3. Stray cache entry under OUT is STILL refused while running warm.
+    (gate["head"] / "jax_entry.txt").write_text("tiers")
+    out_stray = tmp / "out-warm-stray"
+    code3, _, log3 = run_gate(gate, out_stray, GATE_JAX_CACHE=str(explicit))
+    assert code3 == 1, log3
+    assert "JAX compilation cache entries appeared after the tiers (the cold check)" in log3
+    assert steps.stack_failure(out_stray)["stage"] is None
+    (gate["head"] / "jax_entry.txt").unlink()
+
+    # 4. GATE_JAX_CACHE inside OUT is refused before running anything.
+    out_bad = tmp / "out-bad-cache"
+    done = subprocess.run(
+        ["bash", str(GATE), str(gate["head"]), str(gate["base"]), str(out_bad)],
+        env=clean_env(gate["envs"], GATE_JAX_CACHE=str(out_bad / "inside")),
+        capture_output=True, text=True, timeout=60)
+    assert done.returncode == 2 and "must not be inside OUT" in done.stderr
 
 
 @pytest.mark.parametrize("plant, stage", [
@@ -798,7 +953,7 @@ def test_a_cache_entry_under_the_gates_outputs_refuses_it(gate, plant, stage):
     gate's own fault, not a head's, so a stack does not bisect it."""
     (gate["head"] / "jax_entry.txt").write_text(plant)
     out = gate["tmp"] / "out"
-    code, calls, log = run_gate(gate, out)
+    code, calls, log = run_gate(gate, out, GATE_JAX_CACHE="cold")
     assert code == 1, log
     assert f"JAX compilation cache entries appeared after {stage} (the cold check)" in log
     assert ("lock held" in log) == (plant != "prelock")
@@ -1037,6 +1192,46 @@ def test_a_planted_failure_bisects_to_its_head_rerunning_only_the_failing_check(
         # Each tree's own table of renamed IDs (D345), and none for a tree before it.
         assert saves[2] and all(c.endswith("registry/renamed_ids.py") for c in saves[2]), calls
         assert saves[1] and not any("through" in c for c in saves[1]), calls
+
+
+def test_stack_propagates_jax_cache_to_gate_bisect_and_restack(stack):
+    """D321 Step 2 in stack.sh: GATE_JAX_CACHE propagates to gate.sh, OUT/gate/config.env records
+    JAX_CACHE_DIR, bisect reruns apply the exact same cache setting, and restack inherits it."""
+    heads = [add_head(stack, "h1", H1),
+             add_head(stack, "h2", {"fail.txt": "tests/unit/test_other.py\n"}),
+             add_head(stack, "h3", {"docs/h3.md": "three\n"})]
+    declared = [{"name": f"h{k}", "rev": rev} for k, rev in enumerate(heads, 1)]
+    declared[0]["additions_from"] = ["tests/unit/test_h1.py"]
+    cache_dir = stack["tmp"] / "stack-jax-cache"
+    env_log = stack["tmp"] / "stack-env.jsonl"
+    code, _, out, doc = run_stack(
+        stack, declared, name="warm-stack", RESTACK="1",
+        GATE_JAX_CACHE=str(cache_dir), STUB_ENV_LOG=str(env_log))
+    log = (out / "stack.log").read_text()
+    assert code == 1 and doc["failure"]["stage"] == "tiers", log
+    assert doc["bisect"]["blamed_heads"] == [2], log
+    assert doc["restack"]["without"] == ["h2"] and doc["restack"]["done"] == "0", log
+    assert f"JAX_CACHE_DIR={cache_dir}\n" in (out / "gate" / "config.env").read_text()
+    assert f"JAX_CACHE_DIR={cache_dir}\n" in (out / "restack" / "gate" / "config.env").read_text()
+    assert f"jax_cache {cache_dir}" in log
+    assert "cold check after the bisect:" in log
+    records = [json.loads(line) for line in env_log.read_text().splitlines()]
+    bisect_tiers = [
+        r for r in records
+        if r["argv"][:2] == ["scripts/test_tiers.py", "run"]
+        and "/bisect/" in r["argv"][r["argv"].index("--out") + 1]
+    ]
+    restack_tiers = [
+        r for r in records
+        if r["argv"][:2] == ["scripts/test_tiers.py", "run"]
+        and "/restack/gate/" in r["argv"][r["argv"].index("--out") + 1]
+    ]
+    assert len(bisect_tiers) == 2 and len(restack_tiers) == 2, records
+    for rec in bisect_tiers + restack_tiers:
+        assert rec["argv"][rec["argv"].index("--jax-cache") + 1] == str(cache_dir), rec
+        assert rec["env"]["JAX_ENABLE_COMPILATION_CACHE"] == "true", rec
+        assert rec["env"]["JAX_COMPILATION_CACHE_DIR"] == str(cache_dir), rec
+        assert rec["env"]["CELLS_JAX_CACHE"] == str(cache_dir), rec
 
 
 def test_a_conflicting_merge_refuses_the_stack_with_its_paths(stack):
@@ -1375,7 +1570,7 @@ def test_the_recorder_keeps_what_os_supports_says_of_its_wrappers(tmp_path):
 RUNNER = ("scripts/test_tiers.py", "scripts/gates/gate.sh", "scripts/gates/stack.sh",
           "scripts/gates/nightly_tiers.sh", "scripts/run_detached.sh", "scripts/gates/freeze_snapshot.py",
           "validation/source_snapshot.py", "scripts/gates/scope_inject/sitecustomize.py",
-          "scripts/gates/scope.py", "scripts/gates/gate_steps.py")
+          "scripts/gates/scope.py", "scripts/gates/gate_steps.py", "scripts/jax_cache.py")
 
 
 @pytest.mark.parametrize("plant, words", [
@@ -1704,6 +1899,8 @@ def test_a_gate_with_a_selection_runs_only_its_files_and_may_drop_crossrev_and_g
 OUTER = {"ADDITIONS_FROM": "tests/unit/test_gates_gate.py", "LANE": "A", "TIERS": "tests/absent.json",
          "REMOVED_OK_FILE": "/absent/removed-ok.txt", "CROSSREV_EXPECTED": "/absent/expected.txt",
          "CHECKS": "g1", "PRELOCK_ONLY": "1", "SELECT": "auto", "BASE_S": "/absent/base",
+         "GATE_JAX_CACHE": "/nonexistent/outer-jax-cache",
+         "CELLS_JAX_CACHE_ROOT": "/nonexistent/outer-jax-root",
          "GIT_DIR": "/absent/repo.git"}
 
 
@@ -1745,21 +1942,26 @@ def test_every_variable_the_tools_read_is_dropped_from_the_tests():
 
 # --------------------------------------------------------------- cold by construction (D321)
 
-@pytest.mark.parametrize("script, guard, checks", [
-    ("gate.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("stack.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("nightly_tiers.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("weekly_tier3.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("fr_landing_set.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("fr_landing_holder.sh", "--env JAX_ENABLE_COMPILATION_CACHE=false", False),  # Its queue units.
+@pytest.mark.parametrize("script, guard, checks, always_cold", [
+    ("gate.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, False),
+    ("stack.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, False),
+    ("nightly_tiers.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("weekly_tier3.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("fr_landing_set.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("fr_landing_holder.sh", "--env JAX_ENABLE_COMPILATION_CACHE=false", False, True),  # Its queue units.
 ])
-def test_every_gate_script_disables_the_compilation_cache(script, guard, checks):
-    """R2: each gate disables the cache for all it starts, drops any folder it was given, and runs
-    the cold check (the holder's units are checked by fr_landing_set.sh)."""
+def test_every_gate_script_disables_the_compilation_cache(script, guard, checks, always_cold):
+    """D321 R2 & Step 2: every gate script starts cold (dropping any caller folder) and runs
+    jax-entries on its outputs (the holder's units are checked by fr_landing_set.sh); the
+    always-cold scripts (nightly control, weekly tier 3, FR bitwise sets) never enable a cache."""
     text = (GATES / script).read_text()
     assert guard in text
     assert ("unset JAX_COMPILATION_CACHE_DIR" in text) == guard.startswith("export")
     assert ("jax-entries" in text) == checks
+    if always_cold:
+        assert "JAX_ENABLE_COMPILATION_CACHE=true" not in text
+        assert "--jax-cache" not in text
+        assert "GATE_JAX_CACHE" not in text
 
 
 def test_the_cold_check_finds_cache_entries_by_their_names(tmp_path):

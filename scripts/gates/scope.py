@@ -125,7 +125,8 @@ RUNNER = (
     "validation/source_snapshot.py",  # SNAPSHOT.json whose states the map and the selection compare.
     "scripts/gates/scope_inject/sitecustomize.py",  # What the map records,
     "scripts/gates/scope.py",  # how it is built, checked and read,
-    "scripts/gates/gate_steps.py",  # and the guard set, the src/ rule and the interpreter it goes by.
+    "scripts/gates/gate_steps.py",  # the guard set, the src/ rule and the interpreter it goes by,
+    "scripts/jax_cache.py",  # and the shared CPU compilation cache folder that gate.sh resolves (D321 Step 2).
 )
 SKIP = ("__pycache__",)
 RECORDER = "scripts/gates/scope_inject"  # In every recorded process; none of its code asked for it.

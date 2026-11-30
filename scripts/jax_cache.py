@@ -1,9 +1,10 @@
-"""This VM's shared JAX compilation cache for development runs (D321, step 1). Host only: the
-standard library, no JAX.
+"""This VM's shared JAX compilation cache on CPU (D321, steps 1 and 2). Host only: the standard
+library, no JAX.
 
 The cache was qualified on this machine's CPU on 20 November 2026 in JAX's default mode (no lock,
-no eviction, every compile written; /mnt/workspaces/Cells/cache-qualify-20261119/run-1). This tool
-keeps it in that mode:
+no eviction, every compile written; /mnt/workspaces/Cells/cache-qualify-20261119/run-1), and its
+two-lane / two-tree concurrent write replay passed on 30 November 2026
+(/mnt/workspaces/Cells/d321-step2-replay-20261130/verdict.json). This tool keeps it in that mode:
 - one CPU-only folder per jaxlib version and CPU model, ROOT/cpu-jaxlib<VERSION>-<CPU>. JAX's key
   covers the jaxlib version but not the host CPU's features, so a VM moved to another CPU type, or a
   venv upgrade, starts a fresh folder instead of loading another machine's executables;
@@ -12,9 +13,13 @@ keeps it in that mode:
 - size by a nightly sweep, not JAX's own eviction: JAX's LRUCache needs the filelock package, was
   never qualified here, and scans every entry under its lock on each write.
 
-Who opts in: development units through `scripts/run_detached.sh --jax-cache`, and one command
-through `scripts/with_jax_cache.sh`. Nothing else: every other run_detached unit, the tier runner and
-the gates run with the cache disabled, so tier seconds stay cold and judged runs stay as registered.
+Who uses it: development units through `scripts/run_detached.sh --jax-cache`, one command through
+`scripts/with_jax_cache.sh`, and ordinary landing gates (`scripts/gates/gate.sh` and `stack.sh`,
+default `GATE_JAX_CACHE=shared`, overridable to `cold` or an explicit folder; D321 Step 2). Nothing
+else: `scripts/test_tiers.py measure`, `nightly_tiers.sh`, `weekly_tier3.sh`, `fr_landing_set.sh` /
+`fr_landing_holder.sh`, and `run_detached.sh` without `--jax-cache` always run with the cache
+disabled, so tier seconds, the nightly control, weekly tier 3, FR bitwise sets, and registered or
+judged runs stay cold.
 
   folder [--root ROOT] [--python PY]
       This machine's folder for PY's jaxlib (default venv-cpu's). ROOT defaults to

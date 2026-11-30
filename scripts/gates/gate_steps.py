@@ -71,10 +71,11 @@ subprocesses, and crossrev's set actions run through crossrev_sets.py's commands
       The cache qualification's tier-3 stage subset of RECORD, rows only (cache_qualify.sh):
       OUT/tier3-tiers.json.
   jax-entries DIR [DIR ...]
-      The cold check (D321 R2): JAX persistent compilation cache entries anywhere under the DIRs,
-      by their file name (a program's name, a 64-hex key, "-cache"). Exit 1 when any is found. The
-      gates disable the cache (JAX_ENABLE_COMPILATION_CACHE=false), so an entry under a gate's
-      outputs means something turned it back on and the gate's seconds are no longer cold.
+      The cold check (D321 R2, Step 2): JAX persistent compilation cache entries anywhere under the
+      DIRs, by their file name (a program's name, a 64-hex key, "-cache"). Exit 1 when any is found.
+      Cold runs (nightly_tiers.sh, weekly_tier3.sh, fr_landing_set.sh, GATE_JAX_CACHE=cold) disable
+      the cache, so an entry under their outputs means something turned it back on; warm ordinary
+      gates check OUT (never JAX_CACHE_DIR) so no stray local cache folder is written under outputs.
   cache-verdict OUT
       The cache qualification's verdict on its arms (cache_qualify.sh), into OUT/verdict.json:
       every criterion, each listed with what failed, and notes (the cross-revision hit rate, the
