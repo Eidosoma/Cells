@@ -9,33 +9,29 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
 
-## 30 November 2026 (early)
+## 30 November 2026 (morning)
 
-- **FR-59's landing 1 is landed** at d299b46f (tag `fr59-landing-1-2026-11-30`): the exact charged heat booking, with its
-  recorded excess and a run-time identity check.
-  - An independent reviewer accepted it; its four qualifications were built and re-checked (D436, D443).
-  - Stack gate `/mnt/workspaces/Cells/stack-fr59-l1-20261130/out-2`: tiers 1+2 517 files, 0 changed; crossrev 11 of 11
-    identical; G1 113 of 113 identical. Its first gate refused at A7's entity-sum guard, fixed by three reviewed rows.
-- **FR-38 v3 is registered and passes its registered judgement** (tag `fr38-v3-registered-2026-11-30`, 7dfa17c2;
-  D445). All nine runs pass, all 15 plants are caught, and (a), (c) and (d) pass, with no retry owed. **The independent
-  checker confirms it** (D446): it rescored every entry from the criteria and reproduced the judgement byte for byte.
-- **FR-38 v3, the steps before the tag:**
-  - the judge is tagged (`fr38-v3-judge-2026-11-30`, d55d0dc8);
-  - κ_L is re-filed at 6 on the non-builder review (`ENGINE-CONSTANTS-2026-11-30`);
-  - the review is finished, with no blocker;
-  - readings 5 to 8 are filed;
-  - the rehearsal passes: every run passes, and all 15 plants are caught;
-  - D's `H@rel` is third order, disclosed with no amendment;
-  - the constants move to κ_A 7 and κ_L 8 on a completeness sweep, with no verdict moving (D444). An independent check
-    of the sweep runs before the note's final form.
-- **FR-58's L1 and L2 are landed:** L1 at dac491a2 (D444), and L2 at acf3826d (tag `fr58-l2-landed-2026-11-30`; D447).
-  L2's independent acceptance found a slow-carry defect in K4, which was fixed and re-checked before landing.
-- **FR-39's landing 2 is landed** at 777bc319 (tag `fr39-phase-b-landing-2-landed-2026-11-30`): pore episodes, accepted by
-  A2 (128 of 128 honest runs pass, and every plant is caught). Stack gate: tiers 1+2, 521 files, 0 changed; crossrev
-  11 of 11; G1 113 of 113 (D444).
-- **FR-61 and FR-62 fail** `rotary-load-v1` on arm 3's line (D439, D441). Diagnosed post-verdict as a defect of the
-  registered rounding bound (D442). A version 2 and the engine fix are the user's decision.
-- XC1 has no failable test on permitted public data (D440); its options are with the user.
+**Landed overnight, each accepted by an independent reviewer and gated** (tiers 1+2 with 0 changed, crossrev 11 of 11,
+G1 113 of 113):
+- **FR-59 landing 1** at d299b46f: the exact charged heat booking, with its recorded excess and a run-time identity
+  check (D443).
+- **FR-58 L1** at dac491a2 (groups through the reactions by K1) and **L2** at acf3826d (option (b) by K4) (D444, D447).
+  L2's acceptance found a slow-carry defect in K4, fixed and re-checked before landing.
+- **FR-39 Phase B landing 2** at 777bc319: pore episodes, accepted by A2 (128 of 128 honest runs, every plant caught; D444).
+- **Quiet tier rows** for nine files measured under load (8d52150e).
+
+**FR-38 v3 passes its registered comparison** (tag `fr38-v3-registered-2026-11-30`; D445, D446):
+- the three readout controls hold, every run passes, and all 15 plants are caught;
+- the independent checker rescored every entry from the criteria, reproduced the judgement byte for byte, and
+  regenerated the references byte for byte;
+- its rounding constants were derived from the code, swept for every inherited path, and confirmed independently before
+  the tag (κ_A 7, κ_L 8).
+
+**With the user:**
+- XC1's options (D440);
+- the rotor's version 2 and its engine fix (D442);
+- FR-58's reach and the optional generic one-end law (D447);
+- an agent's refused deletion of stale scratch folders.
 
 ## 29 November 2026 (night)
 
