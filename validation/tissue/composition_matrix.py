@@ -1933,6 +1933,35 @@ RULES = (
         "at binding",
     ),
     dict(
+        rule=f"beside {LABELS}'s groups (FR-58), only its nine partners are admitted, each with "
+        "its check: D152's reactions, turnover, exchange, replacement@1, the router, the compartments, "
+        "water and the coupling's two versions; every other operator law is refused by name, and "
+        "X2, the projective mode, fine windows and batches are refused",
+        laws=(
+            LABELS,
+            REACTIONS,
+            TURNOVER,
+            EXCHANGE,
+            REPLACEMENT_1,
+            ROUTER,
+            COMPARTMENTS,
+            WATER,
+            COUPLING,
+            COUPLING_2,
+        ),  # fmt: skip
+        level="data",
+        check=OPS + "species_labels.py::partner_errors",
+        test=TESTS + "test_exchangeable_labels.py::"
+        "test_beside_groups_only_the_partners_are_admitted_and_the_rest_refused_by_name",
+        tag=REAL,
+        why="D327 and D437: a group's carriers are labelled rows, which only the reactions convert "
+        "by K1 and every partner moves whole. Each partner is checked beside groups by "
+        "test_exchangeable_labels.py::test_each_partner_beside_groups_parses_binds_and_steps (four "
+        "host steps of the composite) and the D327 probe (validation/labels/d327_groups.py). The "
+        "gene unit (its holds and exports on K1, a priced door), the site operator (sites as "
+        "reporters) and the four that move no amount are refused by name, each a priced door",
+    ),
+    dict(
         rule=f"beside site_sets, {SITES} admits only the design note's §15 partners: the router "
         "beside its events (the wash's place since D437), @2, the bath schedule, replacement@1, "
         "turnover, exchange and D152's reactions (FR-45), and the compartments (FR-49)",

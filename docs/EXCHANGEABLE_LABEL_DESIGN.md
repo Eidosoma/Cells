@@ -5,6 +5,8 @@
   branch (§15). Where §15 differs from §1 to §14, it holds.
 - **Addendum, 29 November 2026** (D437, landing L2a), at main 96e9e318 on branch `fr58-l2a`: option (b)'s kernel K4,
   its frozen values and its plants, before any (b) code (§16). Where §16 differs from §1 to §15 for (b), it holds.
+- **L1 as built, 29 November 2026** (D437), on branch `fr58-l1` from main 55cc9d76 (§17). Where §17 differs from §1 to
+  §16 for L1, it holds.
 
 Integration grants no acceptance (D143). **S** marks this note's own reading or derivation. Paths and IDs in §1 to §14
 are those before the rename (D345, D346); §15 gives today's where they differ.
@@ -193,7 +195,8 @@ Where an analytic curve exact to rounding matters more than these, Q1 gives the 
 - **Another carrier is the pool:** a carry each way. Nothing enters or leaves the group's books.
 - **A source or a sink:** arrivals at the arrival label, losses at the carrier's shares.
 - **A washed node (FR-44):** x = (n − r) s + a at the base, exactly. `label_outside_removed_fmol` counts molecules of
-  the carrier, and the readout multiplies by its copies.
+  the carrier. `group_amounts` reads no removed or collected record, so for a group row those records stay in molecules
+  of the carrier, and a reader multiplies by the row's copies itself.
 - **A held bath** keeps its base. What enters it is not recorded by label: today's limit, unchanged.
 
 ### 6.5 The updates considered
@@ -228,6 +231,11 @@ Where an analytic curve exact to rounding matters more than these, Q1 gives the 
 - **Cost when declared (S):** no extra rate evaluation, and three passes over conversions × labels per half-step. Each
   saved row grows by the group rows' labels × nodes. **Undeclared: nothing.** `to_dict` omits `groups`, so today's
   labelled definitions keep their fingerprints.
+- **A known cost, for a later fix (not built in L1).** With groups, the stages path first runs today's update over
+  every row, group rows included (`species_labels.py:1735`), then overwrites the group rows by K1 (`advance_groups`).
+  - The discarded update costs time.
+  - Its closure residual enters the group rows' diagnostic, which keeps the running maximum, at rounding.
+  - L1's independent acceptance found it (30 November 2026).
 - **Arrival labels do not change,** so FR-38 v2's and FR-49's numbers do not move. The state's field names are today's,
   so FR-49's `LABELS_ONLY` needs no erratum. The alternative, fields of the groups' own, would need one, as D364's does.
 
@@ -269,7 +277,8 @@ copies × amount × share at each saved row, and their totals. It reads saved co
 
 | Readout | Class |
 | --- | --- |
-| Every physical field, observation and diagnostic, with and without groups. A restart. A world without groups. Zero and base-only shares, and a donor's shares where nothing arrives | Bitwise |
+| Every physical field, observation and diagnostic, with and without groups. A restart. A world without groups. Zero shares, base-only shares on the host or where nothing arrives, and a donor's shares where nothing arrives | Bitwise |
+| Base-only shares where something arrives, compiled. `x / total` (`label_shares.py:302`, and the same form at :132, :193 and :221) may compile as x · (1/total), so a base share can read 1 − 2⁻⁵³. L1's independent acceptance saw it in its availability@1 world | Rounding, one ulp |
 | Partition, each label's total, explicit label rows, one-way identities, the wash, the scheme's closed form | Rounding: 32 (S + 8) u × the group's copies at the node, u = 2⁻⁵³, S half-steps (S; the build re-derives the constant from its operation count) |
 | The analytic curve; a net conversion | Order window 7 to 9 per halving, and a size |
 | The same beside transport | Second order (today's transport update), window 3.6 to 4.4 |
@@ -767,3 +776,101 @@ check that no plant can fail is a rejection (D432).
   one world with the one-end laws holds ATP, ADP and Pi in its closure. Its reachable rows are redox carriers, O2 and
   AMP (D437).
 - **Nothing beyond §16.2's condition on u,** and no isotope effect, with expected amounts only, as §12 states for K1.
+
+## 17. As built: L1 (29 November 2026, D437)
+
+**Built on branch `fr58-l1`,** from main 55cc9d76, by the plan's §3.1 (`/mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md`)
+and D437's rulings. Integration grants no acceptance (D143). L1's independent acceptance comes before it lands (D437).
+Where §17 differs from §1 to §16 for L1, it holds.
+
+### 17.1 What is built
+
+- **The declaration** (`operators/species_labels.py`). An optional `groups` list, each `{id, moiety, labels, carriers[,
+  conversions]}`, as §5 gives it. Each carrier is `{species, copies, initial[, id]}`, and a declared map is
+  `{reaction, pairs: [[from, to, count], ...]}`. A group row's own arrival schedule is a `label_arrivals` entry
+  `{group, carrier, schedule}`.
+- **The rows.** Each carrier is one more row of the labelled axis, after the species' own rows, named
+  `<group>/<carrier id>`. An identifier cannot hold `/`, so a group row's ID is never a species ID.
+- **The map** (`group_conversions`, at the definition): §5's rule and §8's refusals, each by name. It is bound as six
+  layout fields, zero-size without groups (`GROUP_LAYOUT_FIELDS`).
+- **K1.**
+  - The contract gains the typed `ConversionStages`, the flag `LABEL_CONVERSIONS` and two host hooks,
+    `label_conversions` and `label_moieties`.
+  - The reactions' labelled half-step returns its stages where the composite passes `stages=True`, which it does only
+    where the owner declares groups.
+  - The owner's group rows take them through `label_shares.advance_conversions`. Every other reporter moves a group
+    row as any labelled row.
+- **The one accessor.** Every check of what is labelled reads `labelled_rows` or `species_names`, so a carrier counts
+  as labelled.
+- **Beside groups:**
+  - only `GROUP_PARTNERS`, nine laws, are admitted, and every other operator law is refused by name in one message
+    (`partner_errors`);
+  - X2, the projective mode, fine windows, batch execution and vector windows are refused by name. X2 and batches meet
+    groups' own refusal; the projective mode and fine windows meet their own admission rules first (§17.2 item 3).
+- **The readout:** `cells/assays/group_amounts.py`.
+
+### 17.2 Departures from the note and the plan
+
+1. **`species` may be omitted** where `groups` is declared: the groups alone are labelled. An empty `species` list is
+   still refused (D371).
+2. **A second host hook, `label_moieties`,** beside `label_conversions`. §5's moiety rule needs the network's moiety
+   counts.
+3. **Fine windows and the projective mode never reach groups' refusal from a definition.** Their own admission rules
+   refuse first:
+   - fine windows admit only `ADMITTED_OPERATORS` (`fine_window_spec.py:54`), which leaves out the label owner;
+   - the projective mode admits only `SUPPORTED_MODELS` (`projective_spec.py`, its parse at :154), none of them a
+     composite.
+
+   Groups' own branch for them (`species_labels.py:2283`) is unreachable from a definition. It is kept, failing
+   closed, and tested through the owner's own call. From a definition:
+   - X2 parses and meets groups' own refusal at binding (`initial_values`), by name, before any step;
+   - a batch is refused at `parse_batch`, by the owner's batch signature.
+4. **The compiled rows have their own tier-2 file,** `tests/unit/test_exchangeable_labels_runs.py`. D437's ruling 5
+   applied: the widened neutral-arrival file re-measured at 115.75 s on CPU 7, past 80 s. That file and the D148
+   round's stage-1 world keep main's form.
+5. **The partner rows in the host file parse and bind each partner's world,** and one row runs the seams of
+   turnover, exchange and replacement@1. The composite steps of all nine partners belong to the D327 probe
+   (`validation/labels/d327_groups.py`): four steps a world, each valid, with the host's checks, the closure diagnostic
+   within 1e-12 and the shares a partition. Four host steps cost about 30 s a world. The probe also steps a carrier on
+   an uncharged face, which `in_step_errors` follows.
+6. **A compiled resume with groups is not added.** The restart carries `label_share`, whose group rows are more rows of
+   the same field. The host file resumes from a written and loaded snapshot and equals the uninterrupted run bit for
+   bit, with a planted reset. The compiled resume of labels is `tests/unit/test_neutral_labels_resume.py`'s.
+7. **The plants** are §10's, with three forms fixed in the build:
+   - copies read as 1 is planted in the layout, since its declaration is refused as unbalanced;
+   - the receiver's share is planted from the kernel's own source, with its one line changed;
+   - N7's domain plant runs the stages at ten times the stage condition, past which R(z) is negative.
+
+### 17.3 Tests (D224), and the round
+
+- **`tests/unit/test_exchangeable_labels.py`** (new, tier 2, host only), 26.31 s measured quiet and cold on one core at
+  63906cf8, then 45 rows. It holds:
+  - N1 to N10 with their plants, and the refusals;
+  - the allow-list with its nine partner rows, the attached options, and the completeness row and its plant;
+  - the readout and the IDs.
+- **Added since, at the lead's D224 ask** (30 November), each row stating its seconds and the claim only it checks:
+  - the resume (about 5 s);
+  - a group's arrival schedule (about 1 s);
+  - one species at two positions (about 3 s);
+  - the round trip (0.2 s);
+  - the seams of turnover, exchange and replacement@1, each with the closure within 1e-12, the partition and its
+    plant (about 1 s for the three), restored at the lead's word so that a later change at a seam is caught by a
+    tier test, not only by the probe at landing.
+- **`tests/unit/test_exchangeable_labels_runs.py`** (new, tier 2): 52.81 s measured quiet and cold at 63906cf8, in two
+  compiles of about 0.64 and 0.36 of it:
+  - the labelled run, the only compiled run of K1;
+  - its twin, the only compiled check that groups leave the physics bit for bit.
+- **Re-measured:** `tests/unit/test_neutral_arrival_labels.py` 64.98 s, and `tests/unit/test_cell_owned_compartments.py`
+  13.6 s, which holds three new cases for the contract's names.
+- **Tier 2 rises by about 79 s** (26.31 + 52.81), against the plan's 20 to 31 s. The widened compiled world cost far
+  more than §11 priced.
+- **D148's round** ran from clean snapshots of head 08b6c3bc and base 55cc9d76, under lane A's lock
+  (`/mnt/workspaces/Cells/fr58-l1-build-20261129/round/SUMMARY.md`), and passed:
+  - the label worlds, 17 of 17;
+  - the derivative programs, 261 identical;
+  - the tier-3 readers, 6 of 6 unchanged;
+  - FR's bitwise set.
+- **After the round:**
+  - The readers search on the final diff found one more tier-3 reader, `tests/unit/test_shared_inventory_volume.py`.
+  - The 17 label definitions keep their fingerprints.
+  - The D327 probe was re-run with its face world (`fr58-l1-build-20261129/after/`).

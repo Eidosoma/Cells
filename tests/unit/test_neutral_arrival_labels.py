@@ -1237,7 +1237,9 @@ def _writer(law, written, moves="conversion", populations=()):
 def _owner(*species):
     from types import SimpleNamespace
 
-    declaration = SimpleNamespace(species=tuple(SimpleNamespace(id=s) for s in species))
+    declaration = SimpleNamespace(
+        species=tuple(SimpleNamespace(id=s) for s in species), groups=()  # FR-58: none.
+    )
     return _part(LAW, LABEL_OWNER=True), declaration
 
 
