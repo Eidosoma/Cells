@@ -812,10 +812,11 @@ Where §17 differs from §1 to §16 for L1, it holds.
 4. **The compiled rows have their own tier-2 file,** `tests/unit/test_exchangeable_labels_runs.py`. D437's ruling 5
    applied: the widened neutral-arrival file re-measured at 115.75 s on CPU 7, past 80 s. That file and the D148
    round's stage-1 world keep main's form.
-5. **The partner rows in the host file parse and bind each partner's world.** Their host steps belong to the D327
-   probe (`validation/labels/d327_groups.py`): four composite steps a world, each valid, with the host's checks, the
-   closure diagnostic within 1e-12 and the shares a partition. Four host steps cost about 30 s a world. The probe also
-   steps a carrier on an uncharged face, which `in_step_errors` follows.
+5. **The partner rows in the host file parse and bind each partner's world,** and one row runs the seams of
+   turnover, exchange and replacement@1. The composite steps of all nine partners belong to the D327 probe
+   (`validation/labels/d327_groups.py`): four steps a world, each valid, with the host's checks, the closure diagnostic
+   within 1e-12 and the shares a partition. Four host steps cost about 30 s a world. The probe also steps a carrier on
+   an uncharged face, which `in_step_errors` follows.
 6. **A compiled resume with groups is not added.** The restart carries `label_share`, whose group rows are more rows of
    the same field. The host file resumes from a written and loaded snapshot and equals the uninterrupted run bit for
    bit, with a planted reset. The compiled resume of labels is `tests/unit/test_neutral_labels_resume.py`'s.
@@ -835,7 +836,10 @@ Where §17 differs from §1 to §16 for L1, it holds.
   - the resume (about 5 s);
   - a group's arrival schedule (about 1 s);
   - one species at two positions (about 3 s);
-  - the round trip (0.2 s).
+  - the round trip (0.2 s);
+  - the seams of turnover, exchange and replacement@1, each with the closure within 1e-12, the partition and its
+    plant (about 1 s for the three), restored at the lead's word so that a later change at a seam is caught by a
+    tier test, not only by the probe at landing.
 - **`tests/unit/test_exchangeable_labels_runs.py`** (new, tier 2): 52.81 s measured quiet and cold at 63906cf8, in two
   compiles of about 0.64 and 0.36 of it:
   - the labelled run, the only compiled run of K1;

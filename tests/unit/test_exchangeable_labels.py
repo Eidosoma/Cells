@@ -15,8 +15,8 @@ each the note's case, stepped through the reactions' own half-step and the owner
   the definition's round trip with a declared map.
 - The refusals by name (§8), the allow-list beside groups (D327, D437) with each admitted partner's
   parse and bind (their composite steps, held to the closure and the partition, are D327's probe:
-  validation/labels/d327_groups.py), the attached options and batches refused, and the one
-  accessor's completeness row.
+  validation/labels/d327_groups.py), the seams of turnover, exchange and replacement@1, the
+  attached options and batches refused, and the one accessor's completeness row.
 - The readout (cells.assays.group_amounts) and the group rows' IDs.
 
 Seconds and reason (D224): 26.31 s measured quiet and cold on one core at 63906cf8 (45 rows, tier 2:
@@ -701,6 +701,91 @@ def test_each_partner_beside_groups_parses_and_binds_its_map(partner):
     nodes = np.concatenate((np.asarray(p.active), np.asarray(p.outside_active)))
     assert np.all(nodes[np.asarray(p.label_conversion_node)])
     assert np.asarray(state.label_share).shape[0] == len(rows)
+
+
+@pytest.mark.parametrize("partner", ["turnover", "exchange", "replacement"])
+def test_each_partners_own_seam_keeps_the_group_rows_closed_and_a_partition(partner, monkeypatch):
+    """D437 ruling 6 at the partner's own seam, a regression row (host, one operator, nothing
+    compiled). Beside groups, 20 of the partner's half-steps run through the composite's label seam
+    (_half_step): turnover's H-X made in the cell, or exchange's G-X exported to ecs_0, with X's
+    G-X labelled in the cell alone. Replacement@1's event at 2/64 s runs through advance_event.
+    Each keeps the closure diagnostic within 1e-12 (the D327 probe's CLOSURE) and every row's
+    shares a partition. Turnover's made H-X joins its arrival label, the base; the export carries
+    the cell's tracer to ecs_0; the replaced cell's group rows take the newcomer's label, the base.
+    Planted, the owner's updates leave the group rows' shares as they were, as a seam that skipped
+    them would: each case fails. Seconds and reason (D224): about 1 s for the three with their
+    plants (0.47 s without them, measured quietly). A later change at one of these seams would
+    break the group rows there, and otherwise only D327's probe steps them, at landing."""
+    seam_holds(partner)
+    for name in ("advance", "advance_event"):
+        real = getattr(sl.NeutralArrivalLabels, name)
+        monkeypatch.setattr(sl.NeutralArrivalLabels, name, groups_left_as_they_were(real, name))
+    with pytest.raises(AssertionError):
+        seam_holds(partner)
+
+
+def seam_holds(partner):
+    """The seam row's world, steps and checks (assertions)."""
+    raw = gf.partner_world(partner)
+    if partner == "exchange":  # X's G-X labelled in the cell alone, so the export carries it.
+        (block,) = [o for o in raw["model"]["operators"] if o["law"] == gf.LAW]
+        block["groups"][0]["carriers"][0]["initial"] = [
+            dict(node="cell_0", shares={"tracer": 1.0})
+        ]
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    owner = model.label_owner
+    tracer = gf.copies_of(spec, p, state, "X/HX", "cell_0")
+    if partner == "replacement":
+        (op,) = [o for o in model.events if o in model.label_events]
+        values = cs.control_values(spec, [2 / 64])
+        control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in values))
+        new, ok, report = op.event(state, control, p, xp=np, labels=owner.rows(p))
+        assert bool(ok) and np.asarray(report).any()
+        state = owner.advance_event(state, new, report, control, p, xp=np,
+                                    kind=model.label_event_kinds[op],
+                                    pool=model.label_pools.get(op))  # fmt: skip
+    else:
+        law = gf.TURNOVER if partner == "turnover" else gf.EXCHANGE
+        (op,) = [o for o in model.operators if o.LAW_ID == law]
+        assert op in model.label_reporters
+        values = cs.control_values(spec, [0.0])
+        control = model.CONTROL_TYPE(*(np.asarray(v)[0] for v in values))
+        for _ in range(20):
+            state, ok = model._half_step(op, state, gf.H, control, p, xp=np)
+            assert bool(ok)
+    assert np.asarray(state.label_closure_relative).max() <= 1e-12
+    assert bool(sl.labels_domain_valid(state, p, xp=np))
+    for shares in (np.asarray(state.label_share), np.asarray(state.label_outside_share)):
+        assert np.all(shares >= 0) and np.abs(shares.sum(axis=1) - 1).max() <= 64 * EPS
+    if partner == "turnover":
+        after = gf.copies_of(spec, p, state, "X/HX", "cell_0")
+        made = gf.copies_of(spec, p, state, "X/HX", "cell_0", label=0) + after
+        assert after == pytest.approx(tracer, rel=1e-12) and made > 1.01  # Made at the base.
+    if partner == "exchange":
+        assert gf.copies_of(spec, p, state, "X/GX", "ecs_0") > 0.01  # The cell's tracer arrived.
+    if partner == "replacement":
+        first = p.label_rows.shape[0] - p.label_group_copies.shape[0]
+        assert np.asarray(state.label_share)[first:, :, 0].tolist() == [[1.0, 0.0]] * (
+            p.label_group_copies.shape[0])  # fmt: skip
+
+
+def groups_left_as_they_were(real, name):
+    """Plant: the owner's update `name` (advance or advance_event) with the group rows' shares
+    put back as they were before it."""
+
+    def planted(self, start, end, *args, **kwargs):
+        out = real(self, start, end, *args, **kwargs)
+        p = args[2] if name == "advance_event" else args[1]
+        first = p.label_rows.shape[0] - p.label_group_copies.shape[0]
+        share = np.array(out.label_share, copy=True)
+        outside = np.array(out.label_outside_share, copy=True)
+        share[first:] = np.asarray(start.label_share)[first:]
+        outside[first:] = np.asarray(start.label_outside_share)[first:]
+        return out._replace(label_share=share, label_outside_share=outside)
+
+    return planted
 
 
 @pytest.mark.parametrize("option", ["energy_check", "projective", "fine_windows", "batch"])
