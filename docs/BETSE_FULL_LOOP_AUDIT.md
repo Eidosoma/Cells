@@ -5,7 +5,7 @@
 > `pre-cleanup-2026-11-25` keeps it. The record, its protocols and its reports stay. Old records pin this
 > page's bytes by their hash: the pinned bytes are the tag's, without this note.
 
-2026-09-12. The [D075 pilot](BETSE_FULL_LOOP_BRIDGE.md) completed all 12 native
+2026-09-12. The [D075 pilot](history/betse/BETSE_FULL_LOOP_BRIDGE.md) completed all 12 native
 runs / 240 observed steps in **26.139 seconds**, with its predeclared capture
 controls passing. Its capture receipt still correctly says pending independent
 audit. This separate audit does not change that receipt, rerun either simulator,

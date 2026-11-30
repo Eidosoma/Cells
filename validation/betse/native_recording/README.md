@@ -5,7 +5,7 @@
 
 2026-09-17, D123. This is a **validation-side storage layer**, not a change to
 Cells, BETSE, numerical tolerances or the accepted 1 ms pilot. It implements the
-first stage of the [longer-duration plan](../../../docs/BETSE_PUMP_RELAXATION_PLAN.md).
+first stage of the [longer-duration plan](../../../docs/history/betse/BETSE_PUMP_RELAXATION_PLAN.md).
 The full offline matrix must finish and be reviewed before a separately
 registered live observer replay. Nothing here qualifies a longer trajectory.
 
