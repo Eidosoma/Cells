@@ -13,6 +13,13 @@ ion composition with a zero charge anchor), so no ion moves.
 The sets: a shared set (`shared` true) is a `site_sets` entry, owned by a node or by a patch's face, and its
 populations are members; a one-population set (`shared` false) is its population's own inline sites, keyed in
 the engine by the population's ID and mapped back to the set's name by `World.set_of_engine_key`.
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3): it builds W2's and W7's
+wash as registered (fr45-site-competition-v1). Main refuses the wash at parse since the retirement, so run this module
+from a snapshot of main at 96e9e318, the retirement's parent revision, which holds the wash
+(scripts/gates/freeze_snapshot.py). Its tests on main re-declare its worlds on cells.operator.liquid_routing@1 through
+the takeover (validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the retirement's
+README).
 """
 
 import copy

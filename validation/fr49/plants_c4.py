@@ -21,6 +21,14 @@ the judge's substitution. Each must fail at least one named criterion:
   C4-5 is reported.
 
 Plants (d) and (e) are reviewed by an agent who is not the builder before the judge's tag (D424).
+
+Pinned with the retired cells.operator.scheduled_compartment_wash@1 (D437, the lead's ruling 3):
+plant (d) plants the wash's binding, importing the wash's module, which main no longer holds. Main
+refuses the wash at parse since the retirement, so run this module from a snapshot of main at
+96e9e318, the retirement's parent revision, which holds the wash (scripts/gates/freeze_snapshot.py).
+Its tests on main re-declare its worlds on cells.operator.liquid_routing@1 through the takeover
+(validation/liquid_routing/takeover.py, router_side), or were removed with a reason (the
+retirement's README).
 """
 
 import contextlib

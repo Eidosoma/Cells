@@ -7,14 +7,21 @@ test_heat_bookings_probe.py, the booked heat's form in test_heat_bookings_formul
   checks @3 without its structure;
 - the faces' exact booking (cells.heat.exact_free_energy_heat@1, D280) refuses a face that carries a charged
   row, touches a held bath, or carries a row another mover moves in the step (version 1's scope);
+- the exact charged booking on @3's membranes, channels and Na/K pumps (FR-59's landing 1, D430)
+  refuses a row another mover also moves (an unpicked class, a calcium pump, a junction or a face),
+  N2, every composite operator (the lead's ruling L3) and the water family, and its pick on the
+  calcium pumps; an admitted world carries the recorded excess, a world without the pick today's
+  types;
 - the dissipation check and the run view read declared energy roles, with today's suffix rule as
   the default.
 """
 
+import copy
 import dataclasses
 import math
 
 import jax
+import numpy as np
 import pytest
 
 from cells.definitions import surface_pump_v3_spec as spec3
@@ -23,7 +30,10 @@ from cells.laws.electrochemistry import F, R
 from cells.models import surface_pump_v3
 from cells.registry import kind_registry
 from cells.registry.models import get_model
+from validation.empty_pool_transport import worlds as pool_worlds
+from validation.tissue import pump_water_fixtures as water_fixtures
 from validation.tissue import secreted_species_fixtures as sfx
+from validation.tissue import surface_pump_v2_fixtures as calcium_fixtures
 from validation.tissue import surface_pump_v3_fixtures as fx
 
 TRAPEZOID = spec3.TRAPEZOID_JUNCTION_HEAT
@@ -152,9 +162,9 @@ def test_the_default_is_omitted_and_the_key_round_trips():
     [
         ({"junctions": TRAPEZOID}, "junction_heat_booking, not heat_bookings"),
         ({"channels": "explicit_tableau"}, "the tableau .* is the default"),
-        (
-            {"channels": "cells.heat.exact_free_energy_heat@1"},
-            "admit cells.heat.trapezoid_nonnegative@1 beyond the tableau",
+        (  # FR-59, Q3 (a): the calcium cycle is outside version 1.
+            {"calcium_pumps": "cells.heat.exact_free_energy_heat@1"},
+            "calcium_pumps admit cells.heat.trapezoid_nonnegative@1 beyond the tableau",
         ),
         ({"walls": TRAPEZOID}, "neither one of @3's own mover classes"),
         ({"channels": 1}, "maps mover classes to booking IDs"),
@@ -202,6 +212,222 @@ def test_the_faces_exact_booking_refuses_rows_outside_its_scope(edit, message):
         parse_spec(raw)
     raw["model"].pop(spec3.HEAT_BOOKINGS_KEY)  # The same world books the tableau without it.
     parse_spec(raw)
+
+
+# ------------------------------------------------------------------ FR-59: exact charged booking
+
+
+def charged_world(**kw):
+    """FR-59's bath world (validation/empty_pool_transport/worlds.py): a cell, a finite pool at a
+    trace of potassium and a held bath at +20 mV, with the Na/K pump, a Cl route and K and Na leak
+    populations, exact for membranes, channels and pumps."""
+    return pool_worlds.cell_pool(
+        1e-15, bath=True, phi_b=0.02, bookings=pool_worlds.EXACT_PICKS, **kw
+    )
+
+
+def _channels_unpicked(raw):  # The leak populations' rows meet the exact pump's at the cell.
+    raw["model"]["heat_bookings"] = {"membranes": EXACT, "pumps": EXACT}
+
+
+def _calcium_pump(raw):  # Ca through the patch's own route and its calcium pump.
+    m = raw["model"]
+    m["species"].append(dict(id="Ca", valence=2))
+    for owner, mM in ((m["cells"][0], 1e-4), *((node, 2.0) for node in m["extracellular"])):
+        owner["initial_amount_fmol"]["Ca"] = mM  # 1 pL.
+        owner["fixed_charge_equivalent_fmol"] -= 2 * mM
+    for patch in m["membranes"]:
+        patch["permeability_m_per_s"]["Ca"] = 0.0
+    m["membranes"][0]["permeability_m_per_s"]["Ca"] = 1e-11
+    m["membranes"][0]["calcium_pump"] = calcium_fixtures.calcium_pump(0)
+    raw["experiment"]["calcium_pump_controls"] = [
+        dict(pump_id="calcium_pump_0", schedule=[dict(time=0.0, availability=1.0)])
+    ]
+    raw["execution"]["material_balance_atol_fmol"]["Ca"] = 1e-10
+
+
+def _junction(raw):  # A second cell on the bath, joined to the first by a junction moving K.
+    from cells.laws.junctions import junction_gate
+
+    m, e, x = raw["model"], raw["experiment"], raw["execution"]
+    q = pool_worlds.CAPACITANCE_F * pool_worlds.VOLTAGE_V
+    cell = copy.deepcopy(m["cells"][0])
+    amounts = cell["initial_amount_fmol"]
+    cell.update(
+        id="cell_b",
+        initial_charge_C=q,
+        fixed_charge_equivalent_fmol=q / pool_worlds.CHARGE_PER_FMOL
+        - math.fsum(z * amounts[s] for s, z in pool_worlds.VALENCE.items()),
+    )
+    m["cells"].append(cell)
+    wall = dict(m["membranes"][1], id="wall_b", inside="cell_b")
+    wall["permeability_m_per_s"] = dict(Na=0.0, K=0.0, Cl=0.0)
+    m["membranes"].append(wall)
+    params = junction_gate.Parameters(0.015, 0.1)
+    m["junctions"] = [
+        dict(
+            id="gap", sender="cell", receiver="cell_b", area_m2=1e-11,
+            permeability_m_per_s=dict(Na=0.0, K=1e-9, Cl=0.0), law="cells.route.constant_field@1",
+            gate=dict(law=junction_gate.LAW_ID, threshold_voltage_V=0.015,
+                      minimum_open_fraction=0.1,
+                      initial_gate=float(junction_gate.kinetics(0.0, params, xp=np).target)),
+        )
+    ]  # fmt: skip
+    always = [dict(time=0.0, availability=1.0)]
+    e["membrane_controls"].append(dict(membrane_id="wall_b", schedule=always))
+    e["junction_controls"] = [dict(junction_id="gap", schedule=copy.deepcopy(always))]
+    x.update(capacity=2, edge_capacity=1, membrane_capacity=3)
+
+
+def _face(raw):  # A face from the pool to the bath carrying K.
+    raw["model"]["faces"] = [
+        dict(id="drain", sender="pool", receiver="bath", area_m2=1e-10, length_m=1e-5,
+             diffusivity_m2_per_s=dict(Na=0.0, K=1e-12, Cl=0.0),
+             law="cells.route.logmean_electrodiffusion@1")
+    ]  # fmt: skip
+    raw["execution"]["face_capacity"] = 1
+
+
+def _n2(raw):
+    raw["execution"]["solver"] = "cells.solver.imex_ars222_implicit_conductances@1"
+
+
+ROWS = "version 1 books rows that exact-booked movers alone move in the step"
+
+
+@pytest.mark.parametrize(
+    "edit,message",
+    [
+        (_channels_unpicked, f"channel na_leak moves Na at cell, which pump patch .*{ROWS}"),
+        (_calcium_pump, f"calcium pump patch moves Ca at cell, which membrane patch .*{ROWS}"),
+        (_junction, f"junction gap moves K at cell, which channel k_leak .*{ROWS}"),
+        (_face, f"face drain moves K at pool, which pump patch .*{ROWS}"),
+        (_n2, "runs on the plain IMEX tableaux in version 1, not under N2"),
+    ],
+)
+def test_the_exact_charged_booking_refuses_what_lies_outside_its_scope(edit, message):
+    raw = charged_world()
+    edit(raw)
+    with pytest.raises(ConfigError, match=message):
+        parse_spec(raw)
+    raw["model"].pop(spec3.HEAT_BOOKINGS_KEY)  # The same world books the tableau without it.
+    parse_spec(raw)
+
+
+def _kinds_world():  # The passive routes' closed pair (a declared kind), picking the booking.
+    from tests.unit.test_passive_routes_kind import closed_pair
+
+    raw = closed_pair()
+    raw["model"][spec3.HEAT_BOOKINGS_KEY] = dict(pool_worlds.EXACT_PICKS)
+    return raw
+
+
+def _forms_world():  # A forms face's world (the rapid-binding world's), picking the booking.
+    from tests.unit import test_rapid_binding_world as rapid
+
+    raw = rapid.face_world(rapid.FORMS, floating=True)
+    raw["model"][spec3.HEAT_BOOKINGS_KEY] = dict(pool_worlds.EXACT_PICKS)
+    return raw
+
+
+@pytest.mark.parametrize(
+    "build,message",
+    [
+        (_kinds_world, "refuses declared kinds .* in version 1"),
+        (_forms_world, "refuses forms faces .* in version 1"),
+    ],
+)
+def test_the_exact_charged_booking_refuses_declared_kinds_and_forms_faces(build, message):
+    """D327: a kind's stage read or closure, or a binder's forms on a forms face, can make the free
+    amounts differ from the stored totals the shares read; both are refused by name in version 1,
+    and each world parses without the pick."""
+    raw = build()
+    with pytest.raises(ConfigError, match=message):
+        parse_spec(raw)
+    raw["model"].pop(spec3.HEAT_BOOKINGS_KEY)
+    parse_spec(raw)
+
+
+def test_the_exact_charged_booking_runs_beside_no_operator_and_no_fixed_family():
+    """The lead's ruling L3 (D430): the composite refuses every operator beside the booking, and the
+    water family, whose fixed fields drop the recorded excess, refuses the booking itself. The
+    composite with no operator is admitted, and two of its host steps pass its host checks."""
+    from cells.definitions import pump_composite_spec as cs
+
+    family = water_fixtures.with_water(water_fixtures.heredity_cell("D", end_time=0.01))
+    family["model"][spec3.HEAT_BOOKINGS_KEY] = dict(pool_worlds.EXACT_PICKS)
+    with pytest.raises(ConfigError, match="does not run cells.heat.exact_free_energy_heat@1 on"):
+        parse_spec(family)
+    composite = cs.frozen_definition(family)
+    with pytest.raises(ConfigError, match="is refused beside cells.heat.exact_free_energy_heat@1"):
+        parse_spec(composite)
+    alone = parse_spec(cs.frozen_definition(charged_world(steps=2)))
+    assert alone.model.heat_bookings == tuple(sorted(pool_worlds.EXACT_PICKS.items()))
+    from cells.execution.schedule import control_values
+    from validation.empty_pool_transport.d327_probe import host_step
+
+    model = get_model(alone.model)  # D327's check: two host steps, the composite's host checks.
+    state, p = model.initial_values(alone)
+    controls = control_values(alone, [0.0])
+    control = type(controls)(*(v[0] for v in controls))
+    rows = [state]
+    for _ in range(2):
+        state, valid = host_step(model, state, alone.execution.dt, control, p)
+        assert bool(valid)
+        rows.append(state)
+    history = model.STATE_TYPE(*(np.stack(v) for v in zip(*rows, strict=True)))
+    model.check_values(history, alone, steps=np.arange(3))
+    assert not np.any(np.asarray(history.exact_heat_excess_pJ))
+
+
+def test_the_exact_charged_booking_binds_x2_and_refuses_the_projective_mode_and_batch_paths():
+    """D327: X2 binds beside the booking, which holds a step whose recorded excess changes (the
+    lead's ruling (a); its rows are in test_step_doubled_energy_windows.py); the projective mode is
+    refused at its parse; a batch, vector windows included, at its parse."""
+    from cells.execution import batch
+    from validation.empty_pool_transport import d327_probe
+
+    raw = charged_world()
+    raw["execution"]["energy_check"] = copy.deepcopy(d327_probe.X2)
+    spec = parse_spec(raw)
+    state, _ = get_model(spec.model).initial_values(spec)
+    assert hasattr(state, surface_pump_v3.EXACT_EXCESS)
+    raw = charged_world()
+    raw["execution"]["projective"] = copy.deepcopy(d327_probe.PROJECTIVE)
+    with pytest.raises(ConfigError, match="execution.projective refuses cells.heat.exact_free"):
+        parse_spec(raw)
+    data = dict(
+        schema_version=1, kind="independent_worlds",
+        worlds=[dict(world_id=1, simulation=charged_world())],
+        execution=dict(mapping="lax_map", max_worlds=1, max_padded_steps=10**6,
+                       max_working_bytes=2**33),
+    )  # fmt: skip
+    with pytest.raises(ConfigError, match="runs on the scalar runner and its windows in version 1"):
+        batch.parse_batch(data)
+
+
+def test_the_exact_charged_booking_carries_its_recorded_excess_only_where_picked():
+    spec = parse_spec(charged_world())
+    model = get_model(spec.model)
+    assert surface_pump_v3.exact_patches(model.structure)
+    assert surface_pump_v3.exact_patch_picks(spec.model.heat_bookings) == (
+        "channels",
+        "membranes",
+        "pumps",
+    )
+    state, _ = model.initial_values(spec)
+    excess = getattr(state, surface_pump_v3.EXACT_EXCESS)
+    assert excess.shape == state.membrane_dissipated_energy_pJ.shape and not np.any(excess)
+    assert surface_pump_v3.EXACT_EXCESS in model.OBSERVATION_FIELDS
+    assert model.RECORD_KINDS[surface_pump_v3.EXACT_EXCESS] == "cumulative"
+    assert surface_pump_v3.EXACT_EXCESS not in surface_pump_v3.dissipation_fields(model.structure)
+    plain = charged_world()
+    plain["model"].pop(spec3.HEAT_BOOKINGS_KEY)
+    structure = surface_pump_v3.structure(parse_spec(plain).model)
+    assert not surface_pump_v3.exact_patches(structure)
+    assert surface_pump_v3.kind_types(structure) is surface_pump_v3.TODAYS_TYPES  # D148.
+    trapezoid = parse_spec(probe_world(CROSSING, bookings={"channels": TRAPEZOID}))
+    assert not surface_pump_v3.exact_patches(surface_pump_v3.structure(trapezoid.model))
 
 
 def test_rk4_refuses_a_booking():

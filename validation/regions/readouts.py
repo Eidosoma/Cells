@@ -43,9 +43,9 @@ The export's transfer columns would miss those moves. For the tracer it is worse
 movement can leave every net record at zero while labelled material goes one way and unlabelled
 the other (two equal nodes exchanging by diffusion keep both totals and the net face flux at 0).
 The tracer would then report no movement at all. A law that moves every species at its nodes
-without naming one (the wash, cells.operator.scheduled_compartment_wash@1) is refused too: a check that looked
-for a species field would miss it, and the tracer would keep the washed-out label (a review
-finding, 21 November 2026).
+without naming one (the liquid router, cells.operator.liquid_routing@1, which took the retired
+wash's place, D437) is refused too: a check that looked for a species field would miss it, and the
+tracer would keep the washed-out label (a review finding on the wash, 21 November 2026).
 
 **The tracer** (trace) carries cohorts within the species' row, beside it, from the movers'
 per-step records. It reads every accepted step, and changes no flux, so it applies where no law
@@ -235,7 +235,6 @@ REFUSED = {
     "cells.operator.restricted_cleft_lumen@2": "fills a lumen node with bath fluid as it grows",
     "cells.operator.scheduled_bath_composition@1": "sets held baths' compositions at its events",
     "cells.operator.scheduled_membrane_trafficking@1": "moves membrane, and the charges on it, between nodes",
-    "cells.operator.scheduled_compartment_wash@1": "collects and refills every free species at its nodes",
     "cells.operator.liquid_routing@1": "routes its nodes' liquid to records and between nodes, "
     "by portions and flows",
     # Gene regulation's option A (G4): a recorded exception naming the table's owner.

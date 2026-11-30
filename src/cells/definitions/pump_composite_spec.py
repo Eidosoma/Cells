@@ -24,6 +24,9 @@ judged status comes only from a registered protocol (D143).
 frozen_definition(raw) rewrites a cells.model.resolved_pump_tissue@3, cells.model.resolved_pump_water@1,
 cells.model.resolved_pump_water@2 or cells.model.resolved_pump_replacement@1 definition as the equivalent
 composition (their frozen experiment keys are the operators' keys).
+
+A retired operator law (RETIRED; pre-alpha, superseded mechanisms leave once their replacement
+lands) is refused at parse by name, the message naming what takes its place.
 """
 
 import copy
@@ -44,6 +47,18 @@ DEVELOPMENT_STATUS = (
     "development composition: integration grants no acceptance; judged status only "
     "from a registered protocol for this composition"
 )
+# Retired operator laws, each with what its refusal says after the ID. A definition that declares
+# one runs from a snapshot of a revision before the law's retirement.
+RETIRED = {
+    "cells.operator.scheduled_compartment_wash@1": (
+        "retired (D437): cells.operator.liquid_routing@1 takes its place. Each wash (time, node, "
+        "fraction, buffer_mM) is one of its portion events, the node's sample to a sink and the "
+        "buffer from an inlet into the node at the wash's fraction, bit for bit "
+        "(the takeover: validation/liquid_routing/takeover.py's router_side re-declares a washed "
+        "definition). A washed definition as declared runs from a snapshot before the retirement "
+        "(main 96e9e318 holds the wash)"
+    ),
+}
 
 
 def _model_fields():
@@ -177,6 +192,8 @@ def parse(data):
         raise ConfigError("Composite operators require an explicit list")
     operators = []
     for block in declared:
+        if isinstance(block, dict) and block.get("law") in RETIRED:
+            raise ConfigError(f"{block['law']} is {RETIRED[block['law']]}")
         if not isinstance(block, dict) or block.get("law") not in OPERATORS:
             raise ConfigError(
                 "Each operator names a registered law: " + ", ".join(sorted(OPERATORS))

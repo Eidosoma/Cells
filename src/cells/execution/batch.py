@@ -26,6 +26,7 @@ from cells.definitions.specs import (
     parse_spec,
     read_json,
 )
+from cells.definitions.surface_pump_v3_spec import EXACT_FREE_ENERGY_HEAT, exact_patch_picks
 from cells.execution import blas_threads, phases
 from cells.execution.devices import execution_device
 from cells.execution.errors import NumericalError
@@ -163,6 +164,13 @@ def parse_batch(data):
                 f"World {w.world_id}: the cycle kind's rotors ({', '.join(rotors)}) run on the scalar "
                 "runner and its windows in version 1, so a batch, vector windows included, refuses "
                 "them (FR-61, FR-62; D327)"
+            )
+        picks = exact_patch_picks(getattr(w.simulation.model, "heat_bookings", ()))
+        if picks:  # FR-59's landing 1 (D327): its recorded excess runs on the scalar runner.
+            raise ConfigError(
+                f"World {w.world_id}: {EXACT_FREE_ENERGY_HEAT} on @3's {', '.join(picks)} runs on "
+                "the scalar runner and its windows in version 1, so a batch, vector windows "
+                "included, refuses it (FR-59; D327)"
             )
     first = worlds[0].simulation
     model = get_model(first.model)

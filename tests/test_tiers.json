@@ -433,7 +433,10 @@
   "/mnt/workspaces/Cells/fr61-62-land-20261129/measure/measured.json",
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-rotor/measured.json",
   "/mnt/workspaces/Cells/stack-fr56-60-66-x2-20261128/meas-12-fr39/measured.json",
-  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json"
+  "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60/measured.json",
+  "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas/measured.json",
+  "/mnt/workspaces/Cells/fr38-v3-build-20261129/gate/measured.json/measured.json",
+  "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3707,6 +3710,27 @@
    "root": "/mnt/workspaces/Cells/fr61-62-build-20261128/meas-72784b60-tree",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-29T16:45:14+00:00"
+  },
+  {
+   "git_revision": "fa540b73f33ec69f01e2f309cd4d27d9d365248b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/xc0-rename-repair-20261129/meas-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T17:45:37+00:00"
+  },
+  {
+   "git_revision": "7218a87b61d5e241db40d5d55fc1ba899c1d4856",
+   "dirty": false,
+   "root": ".claude/worktrees/fr38-v3-tooling",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-29T18:38:25+00:00"
+  },
+  {
+   "git_revision": "7bc493ae32544bff02dee46f765798b35551fe3b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/fr59-build-20261129/lead-gate/meas-tree",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T00:28:07+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4924,10 +4948,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings.py",
-    "seconds": 4.25,
+    "seconds": 6.48,
     "exit_code": 0,
     "counts": {
-     "passed": 14
+     "passed": 24
     }
    },
    {
@@ -5076,7 +5100,7 @@
    },
    {
     "file": "tests/unit/test_kind_contract_hooks.py",
-    "seconds": 4.47,
+    "seconds": 3.12,
     "exit_code": 0,
     "counts": {
      "passed": 15
@@ -5208,6 +5232,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 7
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_wash_form.py",
+    "seconds": 8.73,
+    "exit_code": 0,
+    "counts": {
+     "passed": 49
     }
    },
    {
@@ -6228,27 +6260,11 @@
     }
    },
    {
-    "file": "tests/unit/test_wash_schedule.py",
-    "seconds": 8.73,
-    "exit_code": 0,
-    "counts": {
-     "passed": 51
-    }
-   },
-   {
     "file": "tests/unit/test_window_key.py",
     "seconds": 3.93,
     "exit_code": 0,
     "counts": {
      "passed": 2
-    }
-   },
-   {
-    "file": "tests/unit/test_xenopus_xc0_references.py",
-    "seconds": 6.03,
-    "exit_code": 0,
-    "counts": {
-     "passed": 5
     }
    }
   ],
@@ -6761,6 +6777,14 @@
     }
    },
    {
+    "file": "tests/unit/test_exact_charged_heat_runs.py",
+    "seconds": 33.95,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
     "file": "tests/unit/test_exchange_current_area_runs.py",
     "seconds": 29.41,
     "exit_code": 0,
@@ -6801,11 +6825,11 @@
     }
    },
    {
-    "file": "tests/unit/test_fr45_driver.py",
-    "seconds": 37.88,
+    "file": "tests/unit/test_fr38_v3_build.py",
+    "seconds": 31.45,
     "exit_code": 0,
     "counts": {
-     "passed": 1
+     "passed": 12
     }
    },
    {
@@ -6906,10 +6930,10 @@
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 37.28,
+    "seconds": 55.93,
     "exit_code": 0,
     "counts": {
-     "passed": 11
+     "passed": 25
     }
    },
    {
@@ -7049,8 +7073,8 @@
     }
    },
    {
-    "file": "tests/unit/test_liquid_routing_labelled_wash.py",
-    "seconds": 44.21,
+    "file": "tests/unit/test_liquid_routing_labelled_resume.py",
+    "seconds": 59.01,
     "exit_code": 0,
     "counts": {
      "passed": 1
@@ -7085,7 +7109,7 @@
     "seconds": 54.76,
     "exit_code": 0,
     "counts": {
-     "passed": 2
+     "passed": 1
     }
    },
    {
@@ -7094,6 +7118,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_liquid_routing_wash_runs.py",
+    "seconds": 76.17,
+    "exit_code": 0,
+    "counts": {
+     "passed": 4
     }
    },
    {
@@ -7706,10 +7738,10 @@
    },
    {
     "file": "tests/unit/test_step_doubled_energy_windows.py",
-    "seconds": 92.54,
+    "seconds": 70.85,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 6
     }
    },
    {
@@ -7820,22 +7852,6 @@
     }
    },
    {
-    "file": "tests/unit/test_wash_schedule_resume.py",
-    "seconds": 59.01,
-    "exit_code": 0,
-    "counts": {
-     "passed": 1
-    }
-   },
-   {
-    "file": "tests/unit/test_wash_schedule_runs.py",
-    "seconds": 76.17,
-    "exit_code": 0,
-    "counts": {
-     "passed": 4
-    }
-   },
-   {
     "file": "tests/unit/test_window_row_checks.py",
     "seconds": 63.68,
     "exit_code": 0,
@@ -7857,6 +7873,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_xenopus_xc0_references.py",
+    "seconds": 26.08,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
     }
    }
   ],
@@ -7998,6 +8022,12 @@
    {
     "file": "tests/unit/test_event_world_adapter.py",
     "seconds": 90.25,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_exact_charged_heat_x2.py",
+    "seconds": 90.15,
     "exit_code": null,
     "counts": {}
    },

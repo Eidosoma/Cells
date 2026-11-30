@@ -280,7 +280,7 @@ or out. A held bath is not one.
 
 <!-- generated: used-by finite-node -->
 
-- **Used by:** [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) and [`cells.operator.scheduled_compartment_wash@1`](cells/operators/operator.scheduled_compartment_wash@1.md).
+- **Used by:** [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
 
 <!-- /generated -->
 
@@ -355,7 +355,7 @@ What flows into or out of it is booked as supply, with its work.
 
 <!-- generated: used-by held-bath -->
 
-- **Used by:** [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md) and [`cells.operator.scheduled_compartment_wash@1`](cells/operators/operator.scheduled_compartment_wash@1.md).
+- **Used by:** [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md).
 
 <!-- /generated -->
 
@@ -639,7 +639,7 @@ as osmotic water flow. A definition lists the operators it uses, in order.
 
 <!-- generated: used-by operator -->
 
-- **Used by:** [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md), [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md), [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) and [`cells.operator.scheduled_compartment_wash@1`](cells/operators/operator.scheduled_compartment_wash@1.md).
+- **Used by:** [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md), [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) and [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
 
 <!-- /generated -->
 

@@ -71,8 +71,9 @@ label (source_controls); replacement@1's event reports the slots it replaced, wh
 newcomer label, and a pool reporter's event the pools it emptied, which take the base label, what
 left recorded by label (advance_event; erratum E, TEMPLATED_POLYMERISATION_LAWS §9.18).
 
-Liquid exchanges (FR-44, D327; docs/NEUTRAL_LABELS_DESIGN.md §13): an exchanging event (the
-compartment wash) reports a LiquidExchange at the outside nodes. The owner reads each report by
+Liquid exchanges (FR-44, D327; docs/NEUTRAL_LABELS_DESIGN.md §13): an exchanging event (the liquid
+router's, which took the compartment wash's place, D437) reports a LiquidExchange at the outside
+nodes. The owner reads each report by
 its event's declared kind (contract.label_event), never by its shape.
 - The sample is well mixed, so it leaves with the node's shares; what left is recorded by label at
   the shares just before the event.
@@ -94,13 +95,14 @@ write amounts only at its pools, which are its written rows, and keep every othe
 bit. Beside such a writer and the owner, the other operator laws must all lie in one of the
 writer's qualified sets (BY_SPECIES), any subset of one, each set qualified together by its own
 check:
-- FR-44 step 3's: the wash, D152's reactions, turnover and exchange, qualified by
-  tests/unit/test_neutral_labels_sites.py's twin (D425);
+- FR-44 step 3's: the router beside its events (the wash's place, D437), D152's reactions,
+  turnover and exchange, qualified by tests/unit/test_neutral_labels_sites.py's twin (D425) and
+  the takeover's pair;
 - FR-49's C4 (fr49-compartment-compositions-v1, amendment 2): the compartments
   (cells.operator.cell_owned_compartments@1), expression
-  (cells.operator.templated_polymerisation@1) with its routes in cells only, turnover and the wash,
-  anchored on the compartments: it applies only where they are declared, since C4 qualifies its
-  laws in a compartment world.
+  (cells.operator.templated_polymerisation@1) with its routes in cells only, turnover and the
+  router beside its events (the wash's place, D437), anchored on the compartments: it applies
+  only where they are declared, since C4 qualifies its laws in a compartment world.
 Each of these is refused by name (by_species_errors, fail closed) until a world qualifies it:
 - an operator law in no set, all named in one message (NOT_A_PARTNER);
 - laws each in some set but in no one set together, expression with no compartment declared among
@@ -282,12 +284,13 @@ BY_SPECIES = MappingProxyType(
                 QualifiedSet(
                     "FR-44 step 3",
                     (
-                        "cells.operator.scheduled_compartment_wash@1",
+                        "cells.operator.liquid_routing@1",  # The wash's place (D437), events only.
                         "cells.operator.local_species_reactions@1",
                         "cells.operator.scheduled_species_turnover@1",
                         "cells.operator.scheduled_species_exchange@1",
                     ),
-                    "tests/unit/test_neutral_labels_sites.py, D425",
+                    "tests/unit/test_neutral_labels_sites.py, D425; the router's takeover pair "
+                    "(D437)",
                 ),
                 QualifiedSet(
                     "FR-49's C4",
@@ -295,9 +298,10 @@ BY_SPECIES = MappingProxyType(
                         COMPARTMENTS_LAW,
                         EXPRESSION_LAW,
                         "cells.operator.scheduled_species_turnover@1",
-                        "cells.operator.scheduled_compartment_wash@1",
+                        "cells.operator.liquid_routing@1",  # The wash's place (D437), events only.
                     ),
-                    "fr49-compartment-compositions-v1, amendment 2",
+                    "fr49-compartment-compositions-v1, amendment 2; the router's takeover pair "
+                    "(D437)",
                     anchor=COMPARTMENTS_LAW,
                     channels=False,  # C4's world declares none (the lead's ruling, D327).
                 ),
@@ -996,8 +1000,9 @@ def replacing(spec):
 
 def exchanging(spec):
     """Whether the composition declares an event that exchanges liquid and reports it (FR-44: the
-    compartment wash), static: the record of what left at an exchange exists only then, zero-size
-    elsewhere, so every other labelled world keeps its fields (D148 case 2)."""
+    liquid router's, the wash's until its retirement, D437), static: the record of what left at an
+    exchange exists only then, zero-size elsewhere, so every other labelled world keeps its fields
+    (D148 case 2)."""
     return any(label_event(op) == EXCHANGED for op, _, _ in composite_spec.entries(spec))
 
 
@@ -1268,17 +1273,17 @@ def advance_exchange(before, end, report, p, *, xp=jnp):
     - The buffer (supplied) joins the base, whatever window is open (label_shares.exchange).
     - Where nothing is exchanged the shares and the record keep their bits, and cells' shares are
       never touched.
-    - Routed liquid (FR-57; the report's carried and collected, () in the wash's report, which is
-      then read as above, op for op): each carried portion keeps its source's shares just before
-      the event or half-step, and a collected one leaves its node with them (an inlet's at the
-      base), recorded by label in label_collected_fmol [m, label, collector]
+    - Routed liquid (FR-57; the report's carried and collected, () in a wash-form exchange's
+      report, which is then read as above, op for op): each carried portion keeps its source's
+      shares just before the event or half-step, and a collected one leaves its node with them
+      (an inlet's at the base), recorded by label in label_collected_fmol [m, label, collector]
       (label_shares.routed_exchange, the exact map)."""
     if not isinstance(report, LiquidExchange):
         raise ValueError(f"{LAW_ID}: an exchanged report is a LiquidExchange (operators/contract)")
     removed, supplied = report.removed, report.supplied
     shares = before.label_outside_share  # [m, label, outside node] just before the event.
     n0 = amounts(before, p, xp=xp)[1]  # [m, outside node], the rows the sample was taken from.
-    if not (report.carried or report.collected):  # Static: the wash's report (FR-44).
+    if not (report.carried or report.collected):  # Static: a wash-form report (FR-44).
         new = label_shares.exchange(shares, n0, removed, supplied, p.label_present, xp=xp)
         record = end.label_outside_removed_fmol + removed[:, None, :] * shares
         return end._replace(label_outside_share=new, label_outside_removed_fmol=record)

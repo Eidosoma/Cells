@@ -270,7 +270,7 @@ Declarations (class attributes):
     the amount before the event times its shares just before it, cumulative from t = 0, rows
     (``label_removed_fmol``) and pools (``label_pool_removed_fmol``) apart; a pool reporter
     whose event takes no labels is refused there.
-  - **An event that exchanges a node's liquid** (FR-44, D327: the compartment wash) reports the
+  - **An event that exchanges a node's liquid** (FR-44, D327: the liquid router's) reports the
     exchange: its ``event`` with ``labels=rows`` returns ``(state, valid, LiquidExchange)``,
     removed and supplied [m, outside node] >= 0, the amounts of each labelled row that this
     step's sample took away and its buffer brought, zero at every node not exchanged in the step.
@@ -293,7 +293,8 @@ Declarations (class attributes):
     destination [entity])``: carried's source and destination outside nodes, collected's source
     an outside node, or -1 for an inlet's liquid (which joins the base), and its destination a
     collector, on the owner's collector axis (label_collectors). Both are () where the reporter
-    moves no such liquid (the wash's report), and the owner then reads the report as today.
+    moves no such liquid (a wash-form exchange's report), and the owner then reads the report as
+    FR-44's.
     ``removed`` is what went into sinks.
   - **Each reporting half-step has one report kind** (``LABEL_HALF_STEP``, one of
     LABEL_HALF_STEP_KINDS; label_half_step, static): "moved" (the default) is the one-way moves

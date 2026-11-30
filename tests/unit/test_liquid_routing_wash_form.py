@@ -1,21 +1,37 @@
-"""cells.operator.scheduled_compartment_wash@1 (FR-27, D246) in NumPy and a compiled kernel, no world compiled.
+"""cells.operator.liquid_routing@1's wash-form exchange in NumPy and a compiled kernel, no world
+compiled: the rows of the retired cells.operator.scheduled_compartment_wash@1 (FR-27, D246),
+renamed with the operator (D437; docs/LIQUID_ROUTING_DESIGN.md §8.4).
 
-docs/COMPARTMENT_WASH_DESIGN.md. Rows, each a claim: every refusal fires with its reason; the event
-map on the review's well (60 fmol free, 30 on the specimen's sites and 10 on the wall's, half
-washed with buffer at the trace) books the sample, the supply and the free-energy split, keeps
-every site field and every ion amount bit for bit, and closes @3's ledgers at the event; the
-whole wash is FR-20's booking; the mixing heat stands against a 50-digit reference, at the trace
-too, and each plant breaks it; the host's domain check reads every event's heat; two washes of one
-node keep their own fractions and buffers. FR-44 (D327): the label owner beside the wash parses in
-either order; with labels= the event reports its own sample and supply, in NumPy and compiled;
-a whole wash after an earlier one leaves no label behind, where the cumulative gain (plant 5)
-would; a labelled gene unit's export and a labelled exchange route at the washed node are refused,
-each parsing beside a wash of another node. FR-49's wash narrowing (D327;
-validation/fr49/REGISTRATION.md, Part H's Wash row): a compartment's node among the washed nodes is
-refused by name, before the surface rule, whether or not an event names it; a wash of another
-finite node beside a compartment parses: FR-49's C1 world (labels beside a compartment and a wash
-at another node, also the inherited three-way composition) and World B, each judged by its
-registered run. About 10 s together.
+Each washed world is the wash's as declared (validation/tissue/wash_schedule_fixtures.py, pinned
+with FR-45 and FR-49) re-declared through the takeover (validation/liquid_routing/takeover.py,
+router_side: each wash a portion event with a sample to a sink and the buffer from an inlet, at
+its fraction), so every row reads the router's own bits and names. The takeover's harness showed
+each such world bit for bit against the wash at one revision (validation/liquid_routing/
+retirement.py; the retirement's README lists the seven record-level differences XLA's contraction
+makes and the no-FMA run that attributes them); these rows hold the physics, at the router.
+
+docs/COMPARTMENT_WASH_DESIGN.md. Rows, each a claim: the wash's own ID is refused at parse, naming
+the router and the takeover; every refusal fires with its reason, the router's by name; the event map on the review's well (60 fmol free, 30 on the specimen's sites and
+10 on the wall's, half exchanged with buffer at the trace) books the sample, the supply and the
+free-energy split, keeps every site field and every ion amount bit for bit, and closes @3's ledgers
+at the event; the whole exchange is FR-20's booking; the mixing heat stands against a 50-digit
+reference, at the trace too, and each plant breaks it; the host's domain check reads every
+event's heat; two exchanges of one node keep their own fractions and buffers. FR-44 (D327): the
+label owner beside the router parses in either order; with labels= the event reports its own
+sample and supply, in NumPy and compiled; a whole exchange after an earlier one leaves no label
+behind, where the cumulative gain (plant 5) would; a labelled gene unit's export and a labelled
+exchange route at the routed node are refused, each parsing beside an exchange of another node.
+FR-49's narrowing (D327; validation/fr49/REGISTRATION.md, Part H's Wash row, taken over): a
+compartment's node among the routed nodes is refused by name, before the surface rule, whether or
+not an event names it; an exchange of another finite node beside a compartment parses: FR-49's C1
+world and World B, each judged by its registered run on the wash. About 10 s together.
+
+Removed with the wash (D224's list, in the retirement's README): "a face at the node" (the router
+admits an event at a faced node in the lift's form, FR-54's item 3; test_liquid_routing.py's
+faced-node rows hold both sides), "times not increasing" (the router's events are one per
+instant, in any declared order), and the draw from chosen regions (FR-37's synthetic draw, whose
+three worlds are the takeover's draw pairs, bit for bit in the harness; the router's own
+collector rows draw portions from chosen nodes).
 """
 
 import copy
@@ -35,11 +51,12 @@ from cells.models import surface_pump as first
 from cells.numerics import ideal_mixing
 from cells.numerics import label_shares as ls
 from cells.operators import OPERATORS
+from cells.operators import liquid_routing as lr
 from cells.operators import site_occupancy as so
-from cells.operators import wash_schedule as ws
 from cells.registry.models import get_model
 from validation.gene_regulation import kernel as gene_kernel
 from validation.gene_regulation import worlds as gene_worlds
+from validation.liquid_routing import takeover
 from validation.tissue import bath_schedule_fixtures as bfx
 from validation.tissue import compartment_fixtures as cfx
 from validation.tissue import secreted_species_fixtures as fx
@@ -51,7 +68,10 @@ EPS = np.finfo(float).eps
 
 
 def washed(raw=None, events=((T_E, "well", 0.5, {S: wfx.TRACE_mM}),), nodes=("well",), **kw):
-    return wfx.with_wash(wfx.well() if raw is None else raw, nodes, events, **kw)
+    """The wash's world as declared, re-declared on the router (takeover.router_side)."""
+    return takeover.router_side(
+        wfx.with_wash(wfx.well() if raw is None else raw, nodes, events, **kw)
+    )
 
 
 def changed(raw, edit):
@@ -174,15 +194,16 @@ def _c1_world():
     owner["species"][0]["initial"].append(dict(node="well", shares={"x": 0.6, "base": 0.4}))
     neutral = [s["id"] for s in m["species"] if s["valence"] == 0]
     buffer = {s: node["initial_amount_fmol"][s] / node["volume_pL"] for s in neutral}
-    return wfx.with_wash(raw, ["well"], [(900.0, "well", 0.5, buffer | {fr49.S: 1e-9})])
+    events = [(900.0, "well", 0.5, buffer | {fr49.S: 1e-9})]
+    return takeover.router_side(wfx.with_wash(raw, ["well"], events))
 
 
 def _world_b_lys_declared():
-    """FR-49's World B with the compartment's node lys among the wash's nodes, its event at the
+    """FR-49's World B with the compartment's node lys among the routed nodes, its event at the
     well only: the narrowing reads the declaration's nodes, not only the events."""
     from validation.fr49 import worlds_bc
 
-    return worlds_bc.world_b(nodes=("well", worlds_bc.LYS))
+    return takeover.router_side(worlds_bc.world_b(nodes=("well", worlds_bc.LYS)))
 
 
 def _washed_at(raw, node):
@@ -192,40 +213,76 @@ def _washed_at(raw, node):
     entry = next(n for n in m["extracellular"] if n["id"] == node)
     neutral = [s["id"] for s in m["species"] if s["valence"] == 0]
     buffer = {s: entry["initial_amount_fmol"][s] / entry["volume_pL"] for s in neutral}
-    return wfx.with_wash(raw, [node], [(300.0, node, 0.5, buffer)])
+    return takeover.router_side(wfx.with_wash(raw, [node], [(300.0, node, 0.5, buffer)]))
 
 
+def _named(name, words):
+    """A router refusal's whole head and the words after it (lr.refusal_name reads the head)."""
+    return f"{lr.LAW_ID}: {name}: {words}"
+
+
+# The wash's refusals, each re-declared on the router and refused by the router's name (the site
+# operator's own rule for an inlet below a ligand's trace, which reads the router's inlets).
 REFUSALS = {
-    "a held bath": (lambda: washed(nodes=("bath",), events=[]), "is a held bath"),
-    "an undeclared node": (lambda: washed(nodes=("pond",), events=[]), "undeclared outside node"),
-    "a node twice": (lambda: washed(nodes=("well", "well"), events=[]), "lists a node twice"),
-    "ions not the node's own": (lambda: washed(ions="formula_units"), "declares its ions"),
-    "a buffer without a species": (lambda: washed(events=[_event(buffer={})]), "missing \\['S'\\]"),
+    # The retirement (D437): the wash's own ID, as declared, is refused at parse, the message naming
+    # the router and the takeover.
+    "the wash's own ID": (
+        lambda: wfx.with_wash(wfx.well(), ["well"], [_event()]),
+        "cells.operator.scheduled_compartment_wash@1 is retired \\(D437\\): "
+        "cells.operator.liquid_routing@1 takes its place.*takeover.*router_side",
+    ),
+    "a held bath": (
+        lambda: washed(nodes=("bath",), events=[]),
+        _named(lr.NODE, "'bath' is a held bath"),
+    ),
+    "an undeclared node": (
+        lambda: washed(nodes=("pond",), events=[]),
+        _named(lr.NODE, "'pond' is not a finite outside node"),
+    ),
+    "a node twice": (
+        lambda: washed(nodes=("well", "well"), events=[]),
+        _named(lr.LINK, "holder 'well' is declared twice"),
+    ),
+    "ions not the node's own": (lambda: washed(ions="formula_units"), _named(lr.IONS, "version 1")),
+    "a buffer without a species": (
+        lambda: washed(events=[_event(buffer={})]),
+        _named(lr.INLET, "inlet buffer declares no S"),
+    ),
     "a buffer with an ion": (
         lambda: washed(events=[_event(buffer={S: 1e-9, "K": 5.0})]),
-        "other \\['K'\\]",
+        _named(lr.INLET, "inlet buffer declares 'K', which is no neutral species"),
     ),
-    "an exact zero": (lambda: washed(events=[_event(buffer={S: 0.0})]), "an exact zero"),
-    "a fraction of 0": (lambda: washed(events=[_event(fraction=0.0)]), "fraction lies in"),
-    "a fraction above 1": (lambda: washed(events=[_event(fraction=1.5)]), "fraction lies in"),
-    "a time off the grid": (lambda: washed(events=[_event(time=1.005)]), "on the clock's grid"),
-    "a time at 0": (lambda: washed(events=[_event(time=0.0)]), "after time 0"),
-    "a time at the end": (lambda: washed(events=[_event(time=2.0)]), "before the end time"),
-    "times not increasing": (
-        lambda: washed(events=[_event(time=1.0), _event(time=0.5)]),
-        "increase strictly",
+    "an exact zero": (
+        lambda: washed(events=[_event(buffer={S: 0.0})]),
+        _named(lr.INLET, "inlet buffer's S is 0 mM from 0 s; no species is set to an exact zero"),
+    ),
+    "a fraction of 0": (
+        lambda: washed(events=[_event(fraction=0.0)]),
+        _named(lr.SCHEDULE, "a portion's fraction lies in"),
+    ),
+    "a fraction above 1": (
+        lambda: washed(events=[_event(fraction=1.5)]),
+        _named(lr.SCHEDULE, "a portion's fraction lies in"),
+    ),
+    "a time off the grid": (
+        lambda: washed(events=[_event(time=1.005)]),
+        _named(lr.SCHEDULE, "an event at 1.005 s: inside \\(0, end\\) and on the clock's grid"),
+    ),
+    "a time at 0": (
+        lambda: washed(events=[_event(time=0.0)]),
+        _named(lr.SCHEDULE, "an event at 0.0 s"),
+    ),
+    "a time at the end": (
+        lambda: washed(events=[_event(time=2.0)]),
+        _named(lr.SCHEDULE, "an event at 2.0 s"),
     ),
     "an event at a node not declared": (
         lambda: washed(events=[_event(node="bath")]),
-        "does not declare",
-    ),
-    "a face at the node": (
-        lambda: wfx.with_wash(fx.world(), ["ecs_0"], [(0.002, "ecs_0", 0.5, {S: 1e-9})]),
-        "face face_0 touches node ecs_0",
+        _named(lr.NODE, "link bath -> sample: 'bath' is not routed"),
     ),
     "a neutral species across a facing patch": (
         lambda: washed(changed(wfx.well(sites=False), _permeant)),
-        "S crosses patch specimen_face",
+        _named(lr.SURFACE, "S may cross node well's surface by patch specimen_face"),
     ),
     # D263 finding 2 (a second review): the same crossing by a registered route was admitted.
     "a neutral species across the surface by an exchange route": (
@@ -249,23 +306,24 @@ REFUSALS = {
     ),
     "a gene unit's outside degradation at the node": (
         lambda: _washed_at(_gene_unit(), "space_0"),
-        "by cells.operator.templated_polymerisation@1's outside degradation deg_R_space_0",
+        "also R by cells.operator.templated_polymerisation@1's outside degradation deg_R_space_0",
     ),
     "a buffer below a site ligand's trace": (
         lambda: washed(events=[_event(buffer={S: 1e-13})]),
-        "below its declared trace",
+        "cells.operator.site_occupancy@1: ligand S is declared at 1e-13 mM at inlet buffer from 0 "
+        "s, below its declared trace",
     ),
-    # FR-49's wash narrowing (ruling 5): a compartment's node is refused by name, before the
+    # FR-49's narrowing (ruling 5), taken over: a compartment's node is refused by name, before the
     # surface rule that its load route would meet (the plant row below).
     "beside the compartments": (
-        lambda: wfx.with_wash(
-            cfx.loaded_compartment(), ["ecs_0"], [(0.01, "ecs_0", 0.5, {S: 1e-6})]
+        lambda: takeover.router_side(
+            wfx.with_wash(cfx.loaded_compartment(), ["ecs_0"], [(0.01, "ecs_0", 0.5, {S: 1e-6})])
         ),
-        f"{ws.COMPARTMENT_NODE}: 'ecs_0' is compartment 'lys_0' of 'cell_0'",
+        _named(lr.COMPARTMENT_NODE, "'ecs_0' is compartment 'lys_0' of 'cell_0'"),
     ),
     "a compartment's node among the nodes, with no event there": (
         _world_b_lys_declared,
-        f"{ws.COMPARTMENT_NODE}: 'lys' is compartment 'lys_0' of 'specimen'",
+        _named(lr.COMPARTMENT_NODE, "'lys' is compartment 'lys_0' of 'specimen'"),
     ),
     # FR-44 (D327): the paths that FR-44's labels would follow unmeasured stay refused by name.
     "a labelled gene unit's export into the node": (
@@ -291,11 +349,12 @@ def test_each_refusal_fires_with_its_reason(name):
 def _fr49(name, **kwargs):
     from validation.fr49 import worlds_bc
 
-    return lambda: getattr(worlds_bc, name)(**kwargs)
+    return lambda: takeover.router_side(getattr(worlds_bc, name)(**kwargs))
 
 
-# FR-49's wash narrowing (D327): a wash of another finite node beside a compartment parses, each
-# composition judged by its registered run (validation/fr49/REGISTRATION.md §4 and §5).
+# FR-49's narrowing (D327), taken over: an exchange of another finite node beside a compartment
+# parses on the router, each composition judged by its registered run on the wash
+# (validation/fr49/REGISTRATION.md §4 and §5), its router form bit for bit in the harness.
 FR49_ADMITTED = {
     "FR-49's C1 world: labels beside a compartment and a wash at another node (FR-44's shape)": (
         _c1_world
@@ -309,16 +368,16 @@ FR49_ADMITTED = {
 
 @pytest.mark.parametrize("name", sorted(FR49_ADMITTED))
 def test_fr49_a_wash_elsewhere_beside_a_compartment_parses(name):
-    """Part H's Wash row, its admitted half: a wash of another finite node in a compartment world
-    parses, the inherited three-way composition (C1's world) included."""
+    """Part H's Wash row, its admitted half, on the router: an exchange of another finite node in a
+    compartment world parses, the inherited three-way composition (C1's world) included."""
     parse_spec(FR49_ADMITTED[name]())
 
 
 def test_fr49_the_compartment_node_refusal_names_the_reason(monkeypatch):
-    """Part H's Wash plant: without the narrowing's check, the case 'beside the compartments' meets
-    the surface rule instead (its load route crosses ecs_0's surface), so the compartment's reason
-    comes from the check alone."""
-    monkeypatch.setattr(ws, "refuse_compartment_nodes", lambda spec, declaration: None)
+    """Part H's Wash plant, on the router: without the narrowing's check, the case 'beside the
+    compartments' meets the surface rule instead (its load route crosses ecs_0's surface), so the
+    compartment's reason comes from the check alone."""
+    monkeypatch.setattr(lr, "refuse_compartment_nodes", lambda spec, declaration: None)
     build, _ = REFUSALS["beside the compartments"]
     with pytest.raises(
         ConfigError,
@@ -331,15 +390,15 @@ def test_fr49_the_compartment_node_refusal_names_the_reason(monkeypatch):
 def test_every_path_across_a_washed_surface_is_classified(monkeypatch):
     """D263 finding 2, fail closed (host only, parse): every registered operator law is read for its
     routes (exchange, sites, the gene unit's exports and outside degradations), shown local or
-    refused with its reason, so a new law is refused beside the wash until it is classified here.
-    Planted: turnover unclassified, a world with it is refused. The review's well with its sites,
-    a route-free wash, and the gene unit's export world washed at a node it neither exports into
-    nor degrades at (D327's passing control) stay admitted."""
+    refused with its reason, so a new law is refused beside the router until it is classified here
+    (the wash's classification, the router's since D437). Planted: turnover unclassified, a world
+    with it is refused. The review's well with its sites, a route-free exchange, and the gene unit's
+    export world exchanged at a node it neither exports into nor degrades at (D327's passing
+    control) stay admitted."""
     from cells.operators import OPERATORS
-    from cells.operators import wash_schedule as wash
 
-    read = set(wash.READ)
-    lists = [read, set(wash.SHOWN_LOCAL), set(wash.REFUSED)]
+    read = set(lr.READ)
+    lists = [read, set(lr.SHOWN_LOCAL), set(lr.REFUSED)]
     assert sorted(set(OPERATORS) - set().union(*lists)) == [], "classify the new law here"
     assert sum(len(x) for x in lists) == len(set().union(*lists))
     parse_spec(washed())
@@ -353,10 +412,10 @@ def test_every_path_across_a_washed_surface_is_classified(monkeypatch):
     parse_spec(washed(raw))
     shown = {
         k: v
-        for k, v in wash.SHOWN_LOCAL.items()
+        for k, v in lr.SHOWN_LOCAL.items()
         if k != "cells.operator.scheduled_species_turnover@1"
     }
-    monkeypatch.setattr(wash, "SHOWN_LOCAL", shown)
+    monkeypatch.setattr(lr, "SHOWN_LOCAL", shown)
     with pytest.raises(
         ConfigError, match="cells.operator.scheduled_species_turnover@1, which is not classified"
     ):
@@ -364,26 +423,24 @@ def test_every_path_across_a_washed_surface_is_classified(monkeypatch):
 
 
 def test_admitted_beside_a_dose_at_a_held_bath_and_the_declaration_round_trips():
-    """Door S: the wash reads the well alone, so the bath schedule's dose at the held bath (a
-    measured KCl-for-NaCl step, on its 1 ms grid) is admitted beside it and the sites."""
+    """Door S: the router's event reads the well alone, so the bath schedule's dose at the held
+    bath (a measured KCl-for-NaCl step, on its 1 ms grid) is admitted beside it and the sites."""
     raw = washed(wfx.well(dt=1e-3, end=1.5))
     raw = bfx.with_bath_schedule(
         raw, ["bath"], bfx.SALTS, [(0.5, ["bath"], {"KCl": 2.5, "NaCl": -2.5})]
     )
     spec = parse_spec(raw)
     assert parse_spec(cs.to_dict(spec)) == spec
-    ((op, declaration, _),) = [e for e in cs.entries(spec) if e[0].LAW_ID == ws.LAW_ID]
+    ((op, declaration, _),) = [e for e in cs.entries(spec) if e[0].LAW_ID == lr.LAW_ID]
     well = [c.id for c in spec.model.extracellular].index("well")
-    assert op.read_slots(spec, declaration) == dict.fromkeys(
-        ws.ScheduledCompartmentWash.SCOPED_READS, (well,)
-    )
+    assert op.read_slots(spec, declaration) == dict.fromkeys(lr.LiquidRouting.SCOPED_READS, (well,))
 
 
 @pytest.mark.parametrize("owner_first", [False, True])
 def test_admitted_beside_the_label_owner_in_either_order(owner_first):
-    """FR-44 (D327; parses only): the label owner beside the wash parses with either one declared
-    first. The owner is shown local to the wash, and it admits the wash's exchanging event. Its
-    record of what left is then sized [labelled species, label, outside node]."""
+    """FR-44 (D327; parses only): the label owner beside the router parses with either one declared
+    first. The owner is shown local to the router, and it admits the router's exchanging event.
+    Its record of what left is then sized [labelled species, label, outside node]."""
     raw = washed(wfx.well(sites=False))
     block = dict(law="cells.operator.neutral_arrival_labels@1", species=[dict(
         id=S, labels=["base", "cohort"], initial=[dict(node="well", shares={"cohort": 1.0})]
@@ -394,14 +451,14 @@ def test_admitted_beside_the_label_owner_in_either_order(owner_first):
     spec = parse_spec(raw)
     laws = [op.LAW_ID for op, _, _ in cs.entries(spec)]
     assert (
-        laws.index("cells.operator.neutral_arrival_labels@1") < laws.index(ws.LAW_ID)
+        laws.index("cells.operator.neutral_arrival_labels@1") < laws.index(lr.LAW_ID)
     ) == owner_first
     state, _ = get_model(spec.model).initial_values(spec)
     shape = (1, 2, spec.execution.extracellular_capacity)
     assert np.shape(state.label_outside_removed_fmol) == shape
 
 
-LABELLED_ELSEWHERE = {  # FR-44 (D327): each refused path above, labelled, beside a wash elsewhere.
+LABELLED_ELSEWHERE = {  # FR-44 (D327): each refused path above, labelled, beside one elsewhere.
     "the gene unit, its export node unwashed": lambda: _washed_at(
         _labelled(_gene_unit(other_node=True), ["R", "R_s"]), "space_1"
     ),
@@ -416,9 +473,9 @@ LABELLED_ELSEWHERE = {  # FR-44 (D327): each refused path above, labelled, besid
 @pytest.mark.parametrize("case", sorted(LABELLED_ELSEWHERE))
 def test_a_labelled_path_beside_a_wash_of_another_node_is_admitted(case):
     """FR-44 (D327; parses only): the passing controls of the two labelled refusals above. The gene
-    unit with labelled R and R_s, and an exchange route with labelled S, each parse beside a wash
-    of a node their paths do not cross. These are the newly admitted triples of the labels, the
-    wash and each of the two laws."""
+    unit with labelled R and R_s, and an exchange route with labelled S, each parse beside the
+    router's exchange of a node their paths do not cross: the triples of the labels, the router
+    (the wash's, D437) and each of the two laws."""
     parse_spec(LABELLED_ELSEWHERE[case]())
 
 
@@ -433,7 +490,9 @@ def at_event(raw, time=T_E, count=None):
     state, p = model.initial_values(spec)
     control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [time])))
     if count is not None:
-        control = control._replace(wash_count=np.full_like(control.wash_count, count))
+        control = control._replace(
+            routing_events_due=np.full_like(control.routing_events_due, count)
+        )
     after, valid = state, True
     for op in model.events:
         after, ok = op.event(after, control, p, xp=np)
@@ -442,13 +501,17 @@ def at_event(raw, time=T_E, count=None):
 
 
 def energy(spec, model, row, p, steps=1):
-    """(@3's energy residual with the operators' terms, its bound at `steps`, and the wash's own
+    """(@3's energy residual with the operators' terms, its bound at `steps`, and the router's own
     term) at `row`."""
     tol = np.asarray(spec.execution.material_balance_atol_fmol)
     rtol = first.ENERGY_RTOL[spec.execution.solver]
     magnitudes = model.magnitudes(row, p)
     _, limits = model.ledger_limits(row, p, tol, rtol, steps=steps, magnitudes=magnitudes)
-    own = row.wash_mixing_heat_pJ - row.wash_buffer_free_energy_pJ + row.wash_sample_free_energy_pJ
+    own = (
+        row.routing_mixing_heat_pJ
+        - row.routing_supplied_free_energy_pJ
+        + row.routing_removed_free_energy_pJ
+    )
     return float(model.inner_balances(row, p)["energy"]), float(limits[6]), float(np.sum(own))
 
 
@@ -492,8 +555,8 @@ def close(value, expected, ulps, rel=0.0):
 
 def test_the_wash_books_the_sample_the_buffer_and_its_free_energy_and_keeps_the_rest():
     """The review's well at t_e: 60 fmol free become 30 plus the buffer's trace, the sample is 30,
-    the sites and the ions keep their bits, and @3's ledgers close at the event with the wash's
-    terms (the energy residual about 1e-13 pJ, its bound 2e-8 pJ), while the wash's energy term
+    the sites and the ions keep their bits, and @3's ledgers close at the event with the router's
+    terms (the energy residual about 1e-13 pJ, its bound 2e-8 pJ), while the router's energy term
     alone is about 4e10 times that bound."""
     spec, model, state, p, control, after, valid = at_event(washed())
     assert valid
@@ -503,8 +566,8 @@ def test_the_wash_books_the_sample_the_buffer_and_its_free_energy_and_keeps_the_
         state.extracellular_amount_increment
     )
     collected, supplied = (
-        np.asarray(after.wash_collected_fmol),
-        np.asarray(after.wash_supplied_fmol),
+        np.asarray(after.routing_removed_fmol),
+        np.asarray(after.routing_supplied_fmol),
     )
     assert collected[s, w] == 0.5 * n[s, w] == 30.0
     assert supplied[s, w] == 0.5 * wfx.V_WELL * wfx.TRACE_mM
@@ -526,14 +589,14 @@ def test_the_wash_books_the_sample_the_buffer_and_its_free_energy_and_keeps_the_
     heat, f_sample, f_buffer = reference(
         n[s, w], wfx.V_WELL, 0.5, wfx.TRACE_mM, spec.model.temperature_K
     )
-    assert close(float(after.wash_mixing_heat_pJ[w]), heat, 64)
-    assert after.wash_last_mixing_heat_pJ[w] == after.wash_mixing_heat_pJ[w] > 0
-    assert close(float(after.wash_sample_free_energy_pJ[w]), f_sample, 8)
-    assert close(float(after.wash_buffer_free_energy_pJ[w]), f_buffer, 8)
-    assert after.wash_applied[w] == 1 and np.count_nonzero(after.wash_applied) == 1
-    op = next(op for op in model.events if op.LAW_ID == ws.LAW_ID)
-    assert not np.any(op.own_ledgers(after, p, xp=np)["wash_ions"])
-    # @3's ledgers at the event, with the wash's terms: the chemical jump against the split.
+    assert close(float(after.routing_mixing_heat_pJ[w]), heat, 64)
+    assert after.routing_last_mixing_heat_pJ[w] == after.routing_mixing_heat_pJ[w] > 0
+    assert close(float(after.routing_removed_free_energy_pJ[w]), f_sample, 8)
+    assert close(float(after.routing_supplied_free_energy_pJ[w]), f_buffer, 8)
+    assert after.routing_events_applied[0] == 1
+    op = next(op for op in model.events if op.LAW_ID == lr.LAW_ID)
+    assert not np.any(op.own_ledgers(after, p, xp=np)["routing_ions"])
+    # @3's ledgers at the event, with the router's terms: the chemical jump against the split.
     b = model.inner_balances(after, p)
     tol = np.asarray(spec.execution.material_balance_atol_fmol)
     rtol = first.ENERGY_RTOL[spec.execution.solver]
@@ -544,9 +607,9 @@ def test_the_wash_books_the_sample_the_buffer_and_its_free_energy_and_keeps_the_
     assert abs(b["energy"]) <= 1e-3 * limits[6]
     split = float(
         np.sum(
-            after.wash_mixing_heat_pJ
-            - after.wash_buffer_free_energy_pJ
-            + after.wash_sample_free_energy_pJ
+            after.routing_mixing_heat_pJ
+            - after.routing_supplied_free_energy_pJ
+            + after.routing_removed_free_energy_pJ
         )
     )
     assert abs(b["energy"] - split) > 1e9 * limits[6]  # Without its term the ledger fails.
@@ -590,10 +653,10 @@ def test_the_whole_wash_is_fr20s_booking_and_the_trace_limit_of_its_amounts():
         np.asarray(p.extracellular_amount_reference)[s, w]
         + np.asarray(state.extracellular_amount_increment)[s, w]
     )
-    assert after.wash_mixing_heat_pJ[w] == 0.0 and after.wash_collected_fmol[s, w] == n
+    assert after.routing_mixing_heat_pJ[w] == 0.0 and after.routing_removed_fmol[s, w] == n
     _, f_old, f_fresh = reference(n, wfx.V_WELL, 1.0, 1e-9, spec.model.temperature_K)
-    assert close(float(after.wash_sample_free_energy_pJ[w]), f_old, 8)
-    assert close(float(after.wash_buffer_free_energy_pJ[w]), f_fresh, 8)
+    assert close(float(after.routing_removed_free_energy_pJ[w]), f_old, 8)
+    assert close(float(after.routing_supplied_free_energy_pJ[w]), f_fresh, 8)
     left = float(
         np.asarray(p.extracellular_amount_reference)[s, w]
         + np.asarray(after.extracellular_amount_increment)[s, w]
@@ -605,21 +668,21 @@ def test_the_whole_wash_is_fr20s_booking_and_the_trace_limit_of_its_amounts():
         washed(one, [_event(fraction=0.5, buffer={S: trace})])
     )
     heat, _, _ = reference(n, wfx.V_WELL, 0.5, trace, spec.model.temperature_K)
-    assert valid and close(float(after.wash_mixing_heat_pJ[w]), heat, 8)
+    assert valid and close(float(after.routing_mixing_heat_pJ[w]), heat, 8)
 
 
 def test_the_domain_check_reads_every_events_heat():
-    """The host's row check (the composite's check_values): the row after the wash passes; with a
-    negative heat at the latest event it fails the domain, though the cumulative record stays
+    """The host's row check (the composite's check_values): the row after the exchange passes; with
+    a negative heat at the latest event it fails the domain, though the cumulative record stays
     positive (the host check of H_mix >= 0 at every event, D246)."""
     spec, model, _, _, _, after, _ = at_event(washed())
     w = [c.id for c in spec.model.extracellular].index("well")
     model.check_values(after, spec)
-    last = np.array(after.wash_last_mixing_heat_pJ)
+    last = np.array(after.routing_last_mixing_heat_pJ)
     last[w] = -1e-9
-    assert after.wash_mixing_heat_pJ[w] > 0
+    assert after.routing_mixing_heat_pJ[w] > 0
     with pytest.raises(NumericalError, match="Invalid"):
-        model.check_values(after._replace(wash_last_mixing_heat_pJ=last), spec)
+        model.check_values(after._replace(routing_last_mixing_heat_pJ=last), spec)
 
 
 def test_two_washes_of_one_node_keep_their_own_fractions_and_buffers():
@@ -636,29 +699,29 @@ def test_two_washes_of_one_node_keep_their_own_fractions_and_buffers():
         np.asarray(p.extracellular_amount_reference)[s, w]
         + np.asarray(first_wash.extracellular_amount_increment)[s, w]
     )
-    assert second.wash_applied[w] == 2
-    assert second.wash_collected_fmol[s, w] == first_wash.wash_collected_fmol[s, w] + 0.25 * left
+    assert second.routing_events_applied[0] == 2
+    assert second.routing_removed_fmol[s, w] == first_wash.routing_removed_fmol[s, w] + 0.25 * left
     supply = 0.25 * wfx.V_WELL * 2e-5
-    assert second.wash_supplied_fmol[s, w] == first_wash.wash_supplied_fmol[s, w] + supply
+    assert second.routing_supplied_fmol[s, w] == first_wash.routing_supplied_fmol[s, w] + supply
     heat, _, _ = reference(left, wfx.V_WELL, 0.25, 2e-5, spec.model.temperature_K)
-    assert close(float(second.wash_last_mixing_heat_pJ[w]), heat, 64)
-    total = first_wash.wash_mixing_heat_pJ[w] + second.wash_last_mixing_heat_pJ[w]
-    assert second.wash_mixing_heat_pJ[w] == total
+    assert close(float(second.routing_last_mixing_heat_pJ[w]), heat, 64)
+    total = first_wash.routing_mixing_heat_pJ[w] + second.routing_last_mixing_heat_pJ[w]
+    assert second.routing_mixing_heat_pJ[w] == total
     residual, bound, _ = energy(spec, model, second, p)
     assert abs(residual) <= 1e-3 * bound
 
 
 def test_with_labels_the_event_reports_its_own_sample_and_supply():
-    """FR-44 (D327), the wash alone on the review's well at t_e, in NumPy and compiled (the event
+    """FR-44 (D327), the router alone on the review's well at t_e, in NumPy and compiled (the event
     map alone; about 1 s). With labels= (S's and Cl's rows):
     - the state and validity are the unlabelled call's, bit for bit;
-    - the LiquidExchange report is the two per-event level records at those rows where the wash is
-      due: S's 30 fmol sample and its buffer, and Cl's sample twice, since an ion's supply is its
-      sample. It is zero at the held bath.
+    - the LiquidExchange report is the two per-event level records at those rows where the event
+      is due: S's 30 fmol sample and its buffer, and Cl's sample twice, since an ion's supply is
+      its sample. It is zero at the held bath, and it carries and collects nothing.
     Called again at the same control, nothing is due: the report is zero, though the records
     persist."""
     spec, model, state, p, control, _, _ = at_event(washed())
-    op = next(op for op in model.events if op.LAW_ID == ws.LAW_ID)
+    op = next(op for op in model.events if op.LAW_ID == lr.LAW_ID)
     ids = list(spec.model.species_ids)
     rows = np.array([ids.index(S), ids.index("Cl")])
     w = [c.id for c in spec.model.extracellular].index("well")
@@ -667,9 +730,9 @@ def test_with_labels_the_event_reports_its_own_sample_and_supply():
             lambda s: op.event(s, control, p, xp=np, labels=rows),
             lambda s: op.event(s, control, p, xp=np),
         ),
-        "compiled": (
-            jax.jit(lambda s: op.event(s, control, p, xp=jnp, labels=rows)),
-            jax.jit(lambda s: op.event(s, control, p, xp=jnp)),
+        "compiled": (  # The layout passed in, on the device, as the runner's step takes it.
+            lambda s: jax.jit(lambda s, q: op.event(s, control, q, xp=jnp, labels=rows))(s, p),
+            lambda s: jax.jit(lambda s, q: op.event(s, control, q, xp=jnp))(s, p),
         ),
     }
     for name, (labelled, plain) in calls.items():
@@ -681,8 +744,9 @@ def test_with_labels_the_event_reports_its_own_sample_and_supply():
         ), name
         assert bool(ok) and bool(ok_plain), name
         removed, supplied = np.asarray(report.removed), np.asarray(report.supplied)
-        sample = np.asarray(new.wash_last_sample_fmol)[rows]
-        supply = np.asarray(new.wash_last_supply_fmol)[rows]
+        sample = np.asarray(new.routing_last_removed_fmol)[rows]
+        supply = np.asarray(new.routing_last_supplied_fmol)[rows]
+        assert report.carried == () and report.collected == (), name
         assert removed[:, w].tobytes() == sample[:, w].tobytes(), name
         assert supplied[:, w].tobytes() == supply[:, w].tobytes(), name
         assert removed[0, w] == 30.0 and supplied[0, w] == 0.5 * wfx.V_WELL * wfx.TRACE_mM, name
@@ -693,12 +757,12 @@ def test_with_labels_the_event_reports_its_own_sample_and_supply():
         assert bool(ok_again), name
         assert not np.any(np.asarray(nothing.removed)), name
         assert not np.any(np.asarray(nothing.supplied)), name
-        assert np.asarray(again.wash_last_sample_fmol)[rows[0], w] == 30.0, name  # It persists.
+        assert np.asarray(again.routing_last_removed_fmol)[rows[0], w] == 30.0, name  # Persists.
 
 
 @pytest.mark.parametrize("free, buffer, sign", [(60.0, 3e-5, -1.0), (70.0, 1e-5, 1.0)])
 def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, sign):
-    """FR-44's regression (D327), the wash alone in NumPy: 3/7 of the well at 1 s, then all of it
+    """FR-44's regression (D327), the router alone in NumPy: 3/7 of the well at 1 s, then all of it
     at 1.5 s.
     - The second report removes that event's own sample, fl(1.0 n) = n, so the kept part is
       exactly 0. The label map then leaves the cohort's share exactly 0 and the base's exactly 1.
@@ -710,7 +774,7 @@ def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, 
     spec = parse_spec(washed(wfx.well(free=free), events=events))
     model = get_model(spec.model)
     state, p = model.initial_values(spec)
-    op = next(op for op in model.events if op.LAW_ID == ws.LAW_ID)
+    op = next(op for op in model.events if op.LAW_ID == lr.LAW_ID)
     rows = np.array([list(spec.model.species_ids).index(S)])
     w = [c.id for c in spec.model.extracellular].index("well")
     states, reports = [state], []
@@ -729,7 +793,7 @@ def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, 
     present = np.ones((1, 2), dtype=bool)
     new = ls.exchange(shares, n0, removed, supplied, present, xp=np)
     assert new[0, 1, w] == 0.0 and new[0, 0, w] == 1.0
-    gain = (states[2].wash_collected_fmol - states[1].wash_collected_fmol)[rows]  # Plant 5.
+    gain = (states[2].routing_removed_fmol - states[1].routing_removed_fmol)[rows]  # Plant 5.
     kept = n0[0, w] - gain[0, w]
     assert np.sign(kept) == sign and abs(kept) < 1e-13
     planted = ls.exchange(shares, n0, gain, supplied, present, xp=np)
@@ -741,7 +805,8 @@ def test_a_whole_wash_after_an_earlier_one_leaves_no_label_behind(free, buffer, 
 
 
 def kernel(n, volume, fraction, buffer, compiled):
-    """(H_mix, F_sample, F_buffer) per column of one neutral species, from wash_terms."""
+    """(H_mix, F_sample, F_buffer) per column of one neutral species, from the router's
+    wash_terms (the retired wash's kernel, moved verbatim, D437)."""
     args = (
         np.asarray(n, float)[None, :],
         np.asarray(volume, float)[None, :],
@@ -750,10 +815,10 @@ def kernel(n, volume, fraction, buffer, compiled):
     )
     ion = np.zeros((1, 1), dtype=bool)
     if compiled:
-        out = jax.jit(lambda *a: ws.wash_terms(*a, ion, 310.0, xp=jnp))(*args)
+        out = jax.jit(lambda *a: lr.wash_terms(*a, ion, 310.0, xp=jnp))(*args)
     else:
         with np.errstate(all="ignore"):
-            out = ws.wash_terms(*args, ion, 310.0, xp=np)
+            out = lr.wash_terms(*args, ion, 310.0, xp=np)
     return np.asarray(out[5])[0], np.asarray(out[3])[0], np.asarray(out[4])[0]
 
 
@@ -830,39 +895,21 @@ def test_the_mixing_heat_against_a_50_digit_reference_and_each_plant_breaks_it(
 
 
 def test_it_registers_with_its_run_view():
-    op = OPERATORS[ws.LAW_ID]
+    """The router's run view (docs/RUN_VIEW_DESIGN.md §3): one prescribed layer, and each wash, now
+    a portion event, viewed as its two portions: the sample from the well into the sink, and the
+    buffer from its inlet into the well (the wash's view was one event at the well, D437)."""
+    op = OPERATORS[lr.LAW_ID]
     assert op.IDENTITY_ROLE == "user" and [layer["representation"] for layer in op.VIEW_LAYERS] == [
         "prescribed"
     ]
     spec = parse_spec(washed(events=[_event(time=0.5), _event(time=1.5, fraction=1.0)]))
-    ((_, declaration, schedule),) = [e for e in cs.entries(spec) if e[0].LAW_ID == ws.LAW_ID]
+    ((_, declaration, schedule),) = [e for e in cs.entries(spec) if e[0].LAW_ID == lr.LAW_ID]
     events = op.view_events(spec, declaration, schedule)
-    assert [(e["time"], e["at"], e["layer"]) for e in events] == [
-        (0.5, {"outside": "well"}, "wash"),
-        (1.5, {"outside": "well"}, "wash"),
+    assert [(e["time"], e["at"], e["from"], e["layer"]) for e in events] == [
+        (t, at, source, "routing")
+        for t in (0.5, 1.5)
+        for at, source in (  # In the view's order, by each portion's label.
+            ({"outside": "well"}, {"routing_inlet": "buffer"}),
+            ({"routing_sink": "sample"}, {"outside": "well"}),
+        )
     ]
-
-
-def test_a_draw_from_chosen_regions_of_an_uneven_liquid():
-    """FR-37 (D274), its synthetic test with existing operators (validation/sampling/uneven_draw.py;
-    host only, the composite's own event maps on the bound state, about 1 s): two 100 pL regions,
-    each a finite node, 8 and 2 fmol of S above the buffer's background; 100 pL collected by
-    per-region wash events, refilled with buffer at the background.
-    - unmixed, all 100 pL from A: sample 8, left 0 and 2;
-    - mixed (declared, 5 and 5), 50 pL from each: sample 5, left 2.5 and 2.5;
-    - the port's, 75 pL from A and 25 from B: sample 6.5, left 2 and 1.5.
-    Each reports the drawn volumes, the sample and its concentration, the remainders and the refill
-    separately, and accounts for the 10 fmol within rounding."""
-    from validation.sampling import uneven_draw as draw
-
-    expected = {"unmixed": (8.0, (0.0, 2.0)), "mixed": (5.0, (2.5, 2.5)), "port": (6.5, (2.0, 1.5))}
-    for case, (sample, left) in expected.items():
-        out = draw.report(case)
-        assert sum(out["drawn_pL"].values()) == 100.0
-        assert out["sample_above_background_fmol"] == pytest.approx(sample, abs=1e-12), case
-        assert out["sample_mM"] == pytest.approx(out["sample_fmol"] / 100.0, rel=1e-15)
-        for region, amount in zip(draw.REGIONS, left, strict=True):
-            got = out["remainder_above_background_fmol"][region]
-            assert got == pytest.approx(amount, abs=1e-12), (case, region)
-        assert out["refill_supplied_fmol"] == pytest.approx(draw.BACKGROUND_mM * 100.0, rel=1e-12)
-        assert abs(out["account_residual_fmol"]) <= 1e-15, case

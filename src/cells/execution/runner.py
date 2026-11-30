@@ -614,7 +614,7 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
         )
     if energy.selected(spec):  # After the model's checks; the analysis calls stay today's.
         final, diagnostics = _energy_segment(
-            spec, model, checkpoint, times, energy_values, final, diagnostics
+            spec, model, checkpoint, times, energy_values, final, diagnostics, accepted_history
         )
     timings = {
         "preparation_seconds": prepared - started,
@@ -660,10 +660,12 @@ def check_steps(model, first, rows):
     return {"steps": first + np.arange(rows)} if takes_steps(model) else {}
 
 
-def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagnostics):
+def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagnostics, history):
     """The step-doubled energy check of a segment's accepted steps, after the model's checks:
     (the final checkpoint with its record after them, the diagnostics with the check's), and at
-    the run's end its whole-run conditions. A segment without steps carries its record over."""
+    the run's end its whole-run conditions. A segment without steps carries its record over.
+    history: the segment's accepted states, whose recorded excess (FR-59) X2 holds where it grows
+    (energy_check.excess_mask; None for every world without one)."""
     record, extra = checkpoint.energy_check, {}
     if record.rows is not None:  # Its rows are the previous segment's.
         record = replace(record, rows=None)
@@ -676,6 +678,7 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
             energy_values,
             energy.event_mask(spec, times, model),
             rtol=rtol,
+            excess=energy.excess_mask(history),
         )
     final = replace(final, energy_check=record)
     if float(times[-1]) >= float(spec.experiment.end_time):

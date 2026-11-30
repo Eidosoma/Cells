@@ -281,6 +281,24 @@ def rotor_errors(pairs, spec):
     ]
 
 
+def exact_patch_errors(pairs, spec):
+    """FR-59's landing 1, the composite's admission (version 1; the lead's ruling L3, D430): one
+    message per operator where the definition picks cells.heat.exact_free_energy_heat@1 for @3's
+    membranes, channels or pumps (surface_pump_v3.exact_patch_picks). No operator runs beside the
+    exact charged booking until a world qualifies the pair: an in-step writer would move rows whose
+    exact shares split only the inner movers' changes, and a volume or slot changer would move what
+    the divided potentials read. The composite with no operator is admitted; [] without the pick."""
+    picks = pump3.ionic.exact_patch_picks(getattr(spec.model, "heat_bookings", ()))
+    if not picks:
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+        f"{', '.join(picks)} (FR-59, version 1: no composite operator runs beside the exact "
+        "charged booking; the lead's ruling L3, D430)"
+        for op, _ in pairs
+    ]
+
+
 def block_slot_errors(pairs, spec):
     """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
     blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
@@ -432,6 +450,14 @@ def refuse_kinds(model_id, declared):
             f"{model_id} does not run @3's own one_way records (one_way_records): it builds the "
             "inner model's states, layouts and controls with today's fixed fields, which drop them "
             "(FR-50; fails closed)"
+        )
+    picks = pump3.ionic.exact_patch_picks(getattr(declared, "heat_bookings", ()))
+    if picks:
+        raise ConfigError(
+            f"{model_id} does not run {pump3.ionic.EXACT_FREE_ENERGY_HEAT} on @3's "
+            f"{', '.join(picks)}: it builds the inner model's states, layouts and controls with "
+            "today's fixed fields, which drop the booking's recorded excess (FR-59, version 1; "
+            "fails closed)"
         )
 
 
@@ -2205,6 +2231,9 @@ class Composition:
         turned = rotor_errors(pairs, spec)  # FR-61 and FR-62's allow-list (D327).
         if turned:
             raise ConfigError("Invalid operator composition: " + "; ".join(turned))
+        charged = exact_patch_errors(pairs, spec)  # FR-59's landing 1 (L3): no operator beside it.
+        if charged:
+            raise ConfigError("Invalid operator composition: " + "; ".join(charged))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.

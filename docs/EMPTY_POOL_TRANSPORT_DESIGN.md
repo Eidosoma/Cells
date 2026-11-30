@@ -3,6 +3,7 @@
 **Status: a design, written 25 November 2026 at main 0767867f on branch `fr59-design`. Nothing is built.**
 - **Answered on 28 November 2026** (D430), and recorded on 29 November at main 407e9ed3, on branch `fr59-build`
   (§15). Where §15 differs from §1 to §14, it holds.
+- **Landing 1 built on 29 November 2026,** on branch `fr59-build` (§16). Where §16 differs from §1 to §15, it holds.
 
 Integration would grant no acceptance (D143). **S** marks this note's own reading, derivation or desk figure. Paths,
 lines and IDs in §1 to §14 are those of 0767867f, before the rename (D345, D346).
@@ -260,6 +261,17 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
 - **Held baths.** A patch to a held bath is booked with the bath's own potential, RT ln c_b + z F φ_b. Probe F is the
   evidence, at φ_b = 0; a nonzero φ_b is this note's derivation (S) and has its row in landing 1, which depends on it,
   since most pump worlds on main face held baths. A scheduled bath (FR-10) is refused.
+  - **Corrected 29 November 2026,** at the build's plan, with the lead's adoption.
+    - **The fault.** Paired with the patch's mean voltage V̄, the added z F φ_b counts φ_b twice. At a bath patch, V̄
+      is already φ_cell − φ_b.
+    - **The form.** The booking is the general one: each end's divided potential and the patch's mean voltage, with
+      no case of its own for a bath. At a held node, whose amount the supply holds, that potential is exactly
+      RT ln c_b.
+    - **The evidence.** On the engine's own rows at φ_b = 0, +20 and −30 mV, the general form closes @3's ledger within
+      2.4 eps of the flows. With z F φ_b added, it misses by 9.2 to 9.8% of the flows. The probes are 1 and 3 in
+      `/mnt/workspaces/Cells/fr59-build-20261129/plan/`.
+    - **What follows.** The added z F φ_b is a plant for landing 1's independent acceptance. A held bath at +20 mV
+      joins the registered comparison as arm 3, its outside reference.
 - **The picks** are `heat_bookings: {"membranes": …, "channels": …, "pumps": …}` (and `calcium_pumps`), each
   `exact_free_energy_heat@1`: no new booking ID. A row that a tableau mover also moves is refused, as D280 rules for
   faces. A listed row's movers must all be under it.
@@ -290,6 +302,23 @@ own form (V₀ + δV). The capacitor energy is quadratic in the charges, so Σ V
   is defined at row 0.
 - **X2** (`step_doubled_energy@1`, required of registered runs) applies unchanged. The booking closes to rounding, so
   only a step with a recorded excess is counted, as X2 counts any step (its held cap allows up to 8, or 2%).
+  - **Corrected 29 November 2026,** at the build, with the lead's ruling (a).
+    - **The fault.** X2 does not apply unchanged. Take a full step that books a reversing mover's trapezoid while
+      its two half steps book exactly. X2 neither counted nor held that step, and its a = 4/3 d over-corrected by
+      d/3. That is four times its allowance, whatever the excess's size (an invented world: the build's
+      development run 7).
+    - **The fix.** X2 now holds a step whose recorded excess changes, as it holds an operator's event step: a =
+      0, today's bound at its row. Such a step is never counted, and it counts toward the held cap.
+    - **What does not change.** The mask is read on the host from the segment's accepted states
+      (`execution/energy_check.excess_mask`), so no rollout program changes. A world without the booking has no
+      mask.
+  - **Corrected again 29 November 2026,** after the independent acceptance (its qualification 2; the lead's
+    ruling).
+    - **The mirror case.** A half can change the excess while the full step does not, and X2 then refused an
+      honest run. It never occurred in the reviewer's 2,181 honest doubled steps.
+    - **The fix.** The doubled step returns a sixth value, whether either half changed the excess. It does so only
+      where the state carries the excess field, so every other world's doubled program is today's. The hold
+      covers that step too.
 
 ## 6. Composition and restart
 
@@ -385,6 +414,16 @@ of Q):
 | 2 Na : 3 K | The stoichiometry row | 50% |
 | A wrong sign of the capacitor term; the 1 M standard state dropped | Total heat; initial current | To be sized at registration |
 | The trapezoid removed at a reversal | A host step whose phase makes the share negative (probe E) refuses | — |
+
+- **Corrected 29 November 2026,** after the independent acceptance (its qualification 4; the lead's ruling).
+  - **The trapezoid plant, named as it acts.** The row above is the reversal exemption's removal: any share below its
+    floor refuses, and the acceptance caught it.
+  - **Removing the swap alone is a different plant.** There a reversing mover books its own negative share.
+    Removing the swap alone is caught by the dissipation check wherever an element's heat would fall by more than
+    its 10⁻¹² pJ resolution, and changes no checked quantity below it. Holding each mover's heat non-negative
+    above resolution is the swap's purpose (the reviewer's re-check at 7fa7400e).
+  - **The swap as built is patch-wide for a patch's own routes** (§16.1). The recorded excess is then dominated by
+    the routes that do not reverse. This is accepted as L1 (c) for landing 1.
 
 Every sized plant stands at least 90 times its honest error (93 for V at the start, 97 for the missing K_K²). The
 heat plants are read against arm 1's quadrature, and arm 2 repeats them where several movers share the row.
@@ -511,3 +550,233 @@ before the build's plan.
      acceptance, and its plants.
 5. **The points for the lead (§13, L1 to L5)** were not among D430's rulings. They stay open, for the lead at the plan
    step. L1 and L3 bind landing 1; L2, L4 and L5 bind landing 2.
+
+## 16. As built: landing 1 (29 November 2026)
+
+**The build.** Landing 1 was built on branch `fr59-build` after the plan
+(`/mnt/workspaces/Cells/fr59-build-20261129/PLAN.md`), which the lead accepted on 29 November.
+
+**The lead's rulings of 29 November:**
+- L1 (c);
+- L3: no composite operator beside the booking;
+- the calcium pumps' pick refused by name;
+- the note's order;
+- the independent acceptance before landing;
+- the held bath's general form (§5.2, as corrected);
+- the scope read by `moved_rows`' law IDs;
+- X2's option (a) (§5.3, as corrected).
+
+**Where this section holds:** where it differs from §1 to §15. Integration grants no acceptance (D143).
+
+### 16.1 What it does
+
+- **Seam D's table** (`models/inner_laws.OWN_HEAT_BOOKINGS`): membranes, channels and pumps admit
+  `cells.heat.exact_free_energy_heat@1` beside the trapezoid. Calcium pumps keep the trapezoid alone (Q3 (a)).
+- **The booking** (`models/surface_pump_v3.exact_patch_heat`). Each patch's own route, per species, each channel
+  population, per species, and each Na/K pump books its share of the step's exact free-energy change.
+  - The share reads d_s = RT(μ̄_in − μ̄_out) + z_s F V̄.
+  - Each end contributes its divided potential. At a held bath that potential is RT ln c_b.
+  - V̄ is the patch's mean voltage in the ledger's own form.
+  - The floors and raw sums are the faces' (D280).
+- **A reversing mover.** A mover reverses where its rate does not keep one sign at the step's start, its explicit
+  stages and its end.
+  - Where its share is below its floor, it books its trapezoid instead.
+  - The state field `exact_heat_excess_pJ` [membrane slot] records the trapezoid less the share. The field is
+    present only where the booking is picked.
+  - **The swap is patch-wide for a patch's own routes,** as built. A patch's routes keep one heat field per patch,
+    so when any route of a patch reverses below its floor, the whole patch books its trapezoid. The recorded excess
+    is then dominated by the routes that do not reverse: in the reviewer's RB world, about 4,900 times the
+    reversing route's own share. A channel population swaps per species, and a pump alone.
+  - This is accepted as L1 (c) for landing 1 (the lead's ruling after the acceptance). A swap per route would be a
+    later refinement.
+- **Refused by name:**
+  - a row another mover also moves;
+  - N2;
+  - the projective mode, at its parse;
+  - a batch and vector windows, at their parse;
+  - every composite operator (L3); the composite with no operator is admitted;
+  - the water and replacement families, whose fixed fields drop the recorded excess;
+  - declared kinds and forms faces, whose closures and stage reads can make free amounts differ from the stored
+    totals the shares read (D327);
+  - the pick on calcium pumps.
+- **X2** (`execution/energy_check.py`). A step whose recorded excess changes, in its full step or in either half,
+  is held as an out-of-band step.
+  - It is never counted.
+  - It counts toward the held cap.
+  - The full step's change is read on the host from the segment's accepted states (`excess_mask`).
+  - The halves' change comes from a sixth value of the doubled step, present only where the state carries the
+    excess (§5.3, as corrected again).
+- **The identity's check at run time** (the acceptance's qualification 3; the lead's ruling (iii)). It is a ledger
+  of its own, `exact_energy`: the energy ledger less the recorded excess, on the host and the device alike, and
+  under X2.
+  - **In an exact-alone world** (`InnerStructure.exact_alone`: every mover in the world books exactly) the ledger
+    is held to B_K = 2.5 ε (K·M_K + S_K), the reviewer's form (`surface_pump_v3.exact_identity_bound`):
+    - K is the row's accepted steps, at least 1;
+    - M_K is X2's magnitude, the energy flows and the stored terms;
+    - S_K is the shares' floor terms summed over the steps, a second state field, `exact_heat_terms_pJ`.
+  - **In a mixed world** (a tableau mover beside the booking, on other rows) it is held to today's energy bound.
+  - **Where the booking is picked,** today's bound is no verdict on the raw ledger, which would count the recorded
+    excess, an honest booking difference, as error. X2's residual stays the raw ledger.
+  - **The limit:** in a mixed world, a dropped level is caught only when it is large against the truncation of the
+    tableau movers.
+- **Unchanged:** a definition without the pick keeps its fingerprint, structure, types, layouts and programs
+  (§16.4).
+
+### 16.2 Findings at the build
+
+1. **The held bath's term.** §5.2's wording counted φ_b twice. It is corrected there (probes 1 and 3).
+2. **X2 at a step with a recorded excess.** X2 refused such a step at four times its allowance (development run 7).
+   It is corrected in §5.3 and built as the lead ruled.
+3. **ARS(2,2,2) near a large pump's stall.**
+   - The world: an invented one, with a pump of 10 fmol/s and steps of 50 ms.
+   - At such a step, the applied cycles can oppose all three of the pump's rates. A mover that does not reverse
+     then has a share below its floor, and the step is refused, with no clamp.
+   - Today's booking of the same steps fails its own energy ledger (422 times its tolerance) and its dissipation
+     check (development run 6).
+   - The step rule does not count the pump's own relaxation, a known gap (N2's notes in `surface_pump_v3`). The
+     booking fails closed there.
+4. **An engine reversal.**
+   - On the same world, steps 28 to 30 hold the stall's crossing. The pump books its trapezoid there.
+   - The energy ledger equals the recorded excess within 2.14 eps of the flows on every row. That figure is
+     world-dependent: the rounding scales with X2's magnitude M, not with the flows. The reviewer's
+     near-equilibrium world reached 2.6 × 10⁴ ε of the flows, but only 0.42 ε of M.
+   - X2, compiled through the runner, holds the three steps, counts none, and passes (development run 10).
+
+The development runs are in `/mnt/workspaces/Cells/fr59-build-20261129/dev/`, each an invented world.
+
+### 16.3 D327: what the landing admits
+
+`validation/empty_pool_transport/d327_probe.py`, host only, at the head's and the base's frozen snapshots.
+- **At the base** every option is refused at its parse, so each admission at the head is new. The records are in
+  `/mnt/workspaces/Cells/fr59-build-20261129/d327/`.
+- **The worlds:**
+  - E: a cell, a finite pool at a trace of 10⁻¹⁵ mM, and a held bath at +20 mV;
+  - C: E under the composite with no operator;
+  - K: a declared kind's world;
+  - F: a forms face's world.
+
+| Beside the booking | At the head | Its check |
+| --- | --- | --- |
+| E as declared; IMEX Euler | Admitted | `test_heat_bookings_formula.py`: the ledger to rounding on trace starts, with and without a held bath, under both tableaux |
+| The device's row checks, windows, a restart | Admitted | `test_exact_charged_heat_runs.py`: host and device windows bit for bit from a checkpoint |
+| X2 | Admitted | `test_step_doubled_energy_windows.py`'s three rows (the hold, the hold patched out, the cap); development run 10, compiled |
+| FR-51's block, FR-64's shift, @3's own one-way records | Admitted | A host row each, with the ledger to rounding |
+| The field solvers @3 and sparse (@2 is the default) | Admitted | A host row each, with the ledger to rounding |
+| A calcium pump, or a neutral face, on rows no exact mover moves | Admitted | A host row each: the host checks pass |
+| The composite with no operator | Admitted | Two host steps and its host checks (`test_heat_bookings.py`) |
+| RK4 | Refused | Existing: any booking needs an IMEX solver |
+| N2; the projective mode; a batch; vector windows | Refused by name | Rows in `test_heat_bookings.py` |
+| Every one of the 28 composite operators (L3) | Refused by name | The composite's refusal (`pump_composite.exact_patch_errors`) |
+| The water and replacement families | Refused by name | A row in `test_heat_bookings.py` (the water family; the replacement family shares the refusal) |
+| A junction, a face, an unpicked class or a calcium pump moving an exact row; the pick on calcium pumps | Refused by name | Rows in `test_heat_bookings.py` |
+| A declared kind (K, the passive routes' closed pair); a forms face (F, the rapid-binding world's) | Refused by name | A row each in `test_heat_bookings.py` |
+
+### 16.4 D148's round
+
+- **The setup:**
+  - the worlds: `validation/empty_pool_transport/d148_round.py` writes 16 that do not pick the booking;
+  - the tool: `validation/fr43_part3/pair_check.py` reads them at frozen guards-scope snapshots of the head
+    (cc9fe22f, after the acceptance's qualifications and main 1ea8ab80 merged) and of main 1ea8ab80;
+  - the lane: lane B's CPUs 8 and 11, under its lock, from 23:45:48 to 23:58:56 UTC on 29 November;
+  - the record: `/mnt/workspaces/Cells/fr59-build-20261129/d148-5/`.
+  - The later commits change the note and a test's docstring alone.
+- **Verdict: pass, 16 of 16.** For each world:
+  - the four traced programs (the checked step, the right-hand side, the device's row checks and their margins)
+    are identical in full text and after dead-code elimination, with their constants;
+  - all 2,004 bindings are equal;
+  - every state field at every step is equal bit for bit, over 154 rows;
+  - no field is on one side only.
+- **X2's records and its doubled program** (`x2`) are identical at both revisions on the three worlds that
+  select X2:
+  - FR-18's network at 3e-2, X2's own;
+  - the cycle kind's exchange and the N2 world at 2e-3, as registered protocols carry it.
+
+  The doubled step's jaxpr text is byte-equal on all three (1.0 to 1.9 million characters each), so a world
+  without the booking keeps the five-value doubled program. pair_check does not trace that program, so the round
+  shows it directly.
+- **The worlds:**
+  - the booking probe's world, by the tableau, the trapezoid, and the trapezoid under N2;
+  - the faces' world, by the tableau and by D280's exact booking;
+  - FR-59's invented worlds, by the tableau and the trapezoid;
+  - FR-18's network under X2;
+  - the exact passive routes;
+  - the water operator under the composite;
+  - FR-51's block and FR-64's shift;
+  - the cycle kind, by the trapezoid, with its records, and under X2.
+- **Earlier passes:**
+  - Two stopped at a world of the round's own making, not at a difference:
+    - the faces' default world at a trace start, which the tableau refuses by design;
+    - the N2 world without X2, which N2 requires.
+
+    Both are fixed, and each world now plans before it is written.
+  - Round 3, at 62b4237a, passed in the same way, before the refusal of kinds and forms faces (`d148-3/`).
+  - Round 4, at 2e51f240, passed in the same way, before the acceptance's qualifications (`d148-4/`).
+
+### 16.5 Tests (D224)
+
+The seconds below were measured on CPU 6 beside other jobs, at a machine load average of 29 to 70 on 32 CPUs, and
+the lead's cold measurement replaces them. A fix adds a row; there are two new files. At the head cc9fe22f, all 73
+IDs of the six files passed in 9 min 9 s.
+
+| File (tier) | IDs, base to head | What it gains | Seconds, beside other jobs |
+| --- | --- | --- | --- |
+| `test_heat_bookings.py` (1) | 14 to 24 | The calcium pumps' refused pick (the renamed row), the scope's five refusals with their no-pick control, declared kinds and forms faces refused, the composite with no operator (two host steps) and the water family, X2 binding beside the projective mode's and the batch paths' refusals, and the recorded excess only where picked | 15.4 wall (4.25 cold before) |
+| `test_kind_contract_hooks.py` (1) | 15 to 15 | Three plants flipped to admissions; the calcium pumps stay planted | 5.9 wall (4.47 cold before) |
+| `test_heat_bookings_formula.py` (2) | 11 to 25 | Four trace starts, default against exact, within B_K; the floor, trapezoid and raw-sum plants; the share at 0.99 of its floor, refused by the identity's ledger; seven D327 admissions, mixed ones under today's bound; the engine reversal, with its dropped level refused | 81.5 wall (37.28 cold before; its two old compiled tests took 133 s to 205 s of it under load) |
+| **New** `test_exact_charged_heat_runs.py` (2) | 0 to 1 | One compiled world: host and device windows, a restart, bit for bit, within B_K | 50.5 wall, 40.6 to 42.9 in its call |
+| `test_step_doubled_energy_windows.py` (2) | 5 to 6 | X2's hold, the hold patched out, the cap; the mirror case held, refused with its flag patched out, and counted toward the cap | 82.0 wall (92.54 cold before) |
+| **New** `test_exact_charged_heat_x2.py` (3) | 0 to 2 | The reversal world under X2, compiled, within B_K, with the dropped level refused at its cut row; the compiled state against the default's (claim 3) | 139 in its two calls (84.5 and 54.7) |
+
+**Why two new files:**
+- the tier-2 one is the only compiled path through the booking and its recorded excess.
+  `test_heat_bookings_probe.py`, at 67 s, could not take it under the 90 s cap;
+- the tier-3 one compiles X2's doubled program on a booked world, which is too slow for tier 2.
+
+### 16.6 What rests on development evidence alone
+
+**Now covered.** The lead asked for one tier-3 row, and `tests/unit/test_exact_charged_heat_x2.py` is it: the
+reversal world under X2, through the windows. It covers two items:
+- the trapezoid's values on the compiled path;
+- the runner handing a booked world's history to X2. With the hold patched out, the same run is refused at
+  accepted step 29.
+
+**Still without a committed test:**
+- **The composite's device row checks:** planned only.
+- **The replacement family's refusal.** It shares the water family's code, and only the water family has a row.
+
+Three stated limits of what is tested:
+- **The held cap's row** seeds a record with six held steps. It is not a world with nine.
+- **`held_out_of_band`** and its stop message now also count the steps held for a recorded excess.
+- **The round's X2 worlds are stand-ins** for the registered protocols': FR-18's own world, FR-61/62's D148
+  world and the N2 world. Rung 1, XC0 and X2's qualification harness are not among them. The hold is decided
+  on the host, and its mask is None wherever no recorded excess exists, so every X2 world's record goes through
+  today's arithmetic. The lead ruled on 29 November that this suffices.
+
+**Blindness.** The committed worlds reuse the design probes' constants, so FR-59's registration must choose
+other inputs (§9).
+
+### 16.7 For the independent acceptance
+
+The claims below are identities. Each comes with its plants.
+- **The raw sum of the shares on every step:** a raw-sum miss (cycles that the amounts do not carry).
+- **The energy ledger less the recorded excess on every row**, within B_K (§16.1):
+  - a share planted below its floor, and one planted at 0.99 of it, which its floor admits and the identity's
+    ledger refuses;
+  - the reversal exemption removed (any share below its floor refuses). Removing the swap alone is caught by the
+    dissipation check wherever an element's heat would fall by more than its 10⁻¹² pJ resolution (§9, as
+    corrected);
+  - the bath's z F φ_b counted twice (0.09 of the flows in the committed world, a world-dependent figure).
+- **The state bit for bit the default's under the booking:** a booking that moves one transfer by one ulp. Also
+  compiled, in tier 3.
+- **The restart:** a restart that drops the recorded level is refused at its cut row by the identity's check.
+- **X2's hold:** the hold patched out, for the full step's change and for the halves' (the mirror case).
+
+**The acceptance,** by a reviewer who is not the builder, at 66ced021: all five claims held on the reviewer's own
+invented worlds, and every plant was caught. The record is in `/mnt/workspaces/Cells/fr59-acceptance-20261129/out/`.
+Its four qualifications are built here (§16.1, §5.3 and §9 as corrected, and §16.5's rows), and the reviewer
+re-checks the changed parts.
+
+**The figures quoted against the flows are world-dependent:** §4.2's 3.3 ε, §5.2's 2.4 ε and 9.2 to 9.8 %, and
+§16.2's 2.14 ε. The identity's rounding scales with X2's magnitude M, as B_K does.
+
+Work and heat keep the registered comparison's code-blind references, with arm 3 for the held bath (§15, item 4).

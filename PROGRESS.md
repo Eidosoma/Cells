@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-29 UTC.
+Last updated: 2026-11-30 UTC.
 
 This is the source of current implementation status. Milestone definitions live
 in [Roadmap](docs/ROADMAP.md), scientific updates in
@@ -8,6 +8,25 @@ in [Roadmap](docs/ROADMAP.md), scientific updates in
 [Decisions](docs/DECISIONS.md). The complete status history up to 8 November
 2026, with every earlier run summary and its evidence links, is preserved in
 [the archived progress file](docs/history/PROGRESS_BEFORE_2026-11-08.md).
+
+## 30 November 2026 (early)
+
+- **FR-59's landing 1 is landed** at d299b46f (tag `fr59-landing-1-2026-11-30`): the exact charged heat booking, with its
+  recorded excess and a run-time identity check.
+  - An independent reviewer accepted it; its four qualifications were built and re-checked (D436, D443).
+  - Stack gate `/mnt/workspaces/Cells/stack-fr59-l1-20261130/out-2`: tiers 1+2 517 files, 0 changed; crossrev 11 of 11
+    identical; G1 113 of 113 identical. Its first gate refused at A7's entity-sum guard, fixed by three reviewed rows.
+- **FR-38 v3:**
+  - the judge is tagged (`fr38-v3-judge-2026-11-30`, d55d0dc8);
+  - κ_L is re-filed at 6 on the non-builder review (`ENGINE-CONSTANTS-2026-11-30`);
+  - the review is finished, with no blocker;
+  - readings 5 to 8 are filed;
+  - the rehearsal is running (D443).
+- **FR-58's L1** passes its D148 round. Its gate head is 881cdc2c, its independent acceptance is running, and it is gated
+  after the nightly (D443).
+- **FR-61 and FR-62 fail** `rotary-load-v1` on arm 3's line (D439, D441). Diagnosed post-verdict as a defect of the
+  registered rounding bound (D442). A version 2 and the engine fix are the user's decision.
+- **FR-39's A2 is running.** XC1 has no failable test on permitted public data (D440); its options are with the user.
 
 ## 29 November 2026 (night)
 
@@ -260,6 +279,10 @@ Passes are as recorded; the failures stay on record beside any later pass.
     plant caught ([record](/mnt/workspaces/Cells/fr39-acceptance-a1-20261129/)); an independent acceptance, not a
     registered comparison.
 - **Failed or inconclusive, kept on record:**
+  - **`rotary-load-v1`, FR-61 and FR-62** (D439, D441): arm 3 fails on 13 C3.1 entries of the `reverse` series at
+    h = 1/256. Arms 4, 5 and 6 pass, and all 21 plants are caught, with the independent checker confirming
+    ([judge](/mnt/workspaces/Cells/rotary-load-registered-runs-20261129/judge/),
+    [checker](/mnt/workspaces/Cells/rotary-load-checker-20261129/)). A diagnosis follows; the fail stands.
   - FR-38's first comparison (D313): R1 failed, R2 inconclusive. The failures are definitional, with no engine or
     reference defect found (D316). A later pass would sit beside it, never in place of it.
   - OL6 Protocol D's first registration (D318): failed on D6's criterion M alone (10.47 against 6), an arithmetic
