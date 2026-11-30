@@ -451,8 +451,9 @@ class Kind:
       label_transfers'); and `label_cycles(start, end, p, dt, *, weight=None, xp)` ->
       CycleConversions, traced only where a label owner asks: the step's forward and backward
       cycles of every population and mode, the same ends, weight and closing rule as
-      label_transfers, with each population's two end nodes. `label_refusals` then takes `carriers`, the names that are only a
-      complete-cycle group's carriers (label_refusal_errors passes it only where there is one).
+      label_transfers, with each population's two end nodes. `label_refusals` then takes
+      `carriers`, the names that are only a complete-cycle group's carriers (label_refusal_errors
+      passes it only where there is one).
 
     FR-50's one-way records (D327; the FR-49/50/51 design note §2.3; the registered protocol
     fr50-one-way-records-v1), opt-in per route, so every definition without them keeps its fields,
