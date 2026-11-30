@@ -1496,7 +1496,47 @@ def _thermal(w):
     entry.update(sourced_m2=q, source="test", thermal_rows=[[298.15, q], [308.15, 27 * q]])
 
 
+def _episode(change=None):
+    """R1 with the pore law and landing 2's episode law (its test file's world), then `change`."""
+
+    def plant(w):
+        from tests.unit import test_assembly_lineages_v2_pore_episode as episode
+
+        w.clear()
+        w.update(episode.episode_world())
+        if change is not None:
+            change(w)
+
+    return plant
+
+
+def _finite_bath(w):
+    w["phases"]["pool"]["species"][2] = {"id": "G", "kind": "finite"}
+    w["founder"]["G@pool"] = 1000
+    w["mechanics"][0]["outside_osmolarity_mM"]["value"] = 152.0
+
+
 MECHANICS_REFUSALS = {
+    "the episode law before the elasticity": (
+        _episode(lambda w: w["mechanics"].insert(1, w["mechanics"].pop(2))),
+        "may add cells.assembly_mechanics.pore_episode@1 after them"),
+    "the episode law without the pore law": (_episode(lambda w: w.pop("hazard")),
+                                             "so the world declares that hazard"),
+    "a crossing species' finite bath": (_episode(_finite_bath),
+                                        "G crosses the pore, so its bath place is held"),
+    "a lumen species without its D": (
+        _episode(lambda w: w["mechanics"][2]["diffusivity_m2_per_s"].pop("G")),
+        "missing=\\['G'\\]"),
+    "a D for a species not in the lumen": (
+        _episode(lambda w: w["mechanics"][2]["diffusivity_m2_per_s"].update(
+            L={"value": 1e-10, "provenance": "test"})), "unknown=\\['L'\\]"),
+    "an episode value that is not positive": (_episode(_value(2, "aqueous_friction_C", 0.0)),
+                                              "aqueous_friction_C must be finite and positive"),
+    "a reseal radius not below R/2": (_episode(_value(2, "reseal_radius_m", 6e-6)),
+                                      "is not below the burst radius R/2"),
+    "an unknown episode key": (_episode(lambda w: w["mechanics"][2].update(
+        line_tension_N={"value": 1e-11, "provenance": "test"})),
+        "unknown=\\['line_tension_N'\\]"),
     "a count beyond 2^53": (_founder_bound, "world: founder S@lumen must be an integer in \\[0, "
                             "9007199254740992\\]"),
     "R1's counts under the osmotic lumen (the old bound stands)": (

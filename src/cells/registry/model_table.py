@@ -204,6 +204,7 @@ MODELS = MappingProxyType(
                 "cells.models.assembly_lineages_v2.rate_equations",  # OL6 (D304)
                 "cells.models.assembly_lineages_v2.permeating_lumen",  # FR-39 Phase B (D432)
                 "cells.models.assembly_lineages_v2.area_elasticity",  # FR-39 Phase B (D432)
+                "cells.models.assembly_lineages_v2.pore_episode",  # FR-39 Phase B, landing 2
             ),
             operator_homes=(
                 "cells.models.assembly_lineages_v2.division",

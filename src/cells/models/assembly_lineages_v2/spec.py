@@ -66,6 +66,7 @@ from cells.models.assembly_lineages_v2 import (
     PERMEATING_LUMEN,
     PHASE_EXCHANGE,
     POPULATION,
+    PORE_EPISODE,
     PORE_NUCLEATION,
     PRESCRIBED_SHELL,
     RATE_EQUATIONS,
@@ -301,6 +302,7 @@ def parse_world(raw):
         from cells.models.assembly_lineages_v2 import geometry as geometry_rules
 
         geometry_rules.rows_refusals(world)  # FR-56 (D430): no rows beside the pore law
+    _episode_refusals(world)  # FR-39 Phase B, landing 2: nothing unless pore_episode is declared
     return world
 
 
@@ -336,7 +338,7 @@ def parse_mechanics(raw, world):
     """FR-39 Phase B: the world's `mechanics`, a list of laws of cells.assembly_mechanics@1 of this
     family, each {law, ...} and at most once. Version 1 lists exactly the permeating lumen, then its
     area elasticity: the elastic law reads the lumen's volume, and the lumen's water reads the
-    tension (the sheet's §1)."""
+    tension (the sheet's §1); landing 2's pore episode may follow them, since it reads both."""
     if type(raw) is not list or not raw:
         raise ConfigError("world: mechanics is a non-empty list of laws, each {law, ...}")
     out = []
@@ -348,13 +350,60 @@ def parse_mechanics(raw, world):
     ids = tuple(law_id for law_id, _ in out)
     if len(set(ids)) != len(ids):
         raise ConfigError("world: mechanics lists a law twice")
-    if ids != (PERMEATING_LUMEN, AREA_ELASTICITY):
+    if ids not in ((PERMEATING_LUMEN, AREA_ELASTICITY),
+                   (PERMEATING_LUMEN, AREA_ELASTICITY, PORE_EPISODE)):  # fmt: skip
         raise ConfigError(
             f"world: mechanics lists {PERMEATING_LUMEN}, then {AREA_ELASTICITY}, each once, in "
-            "version 1, not " + ", ".join(ids) + ": the elastic law reads the lumen's volume, and "
-            "the lumen's water reads the tension (FR-39 Phase B)"
+            f"version 1, and may add {PORE_EPISODE} after them, not " + ", ".join(ids) + ": the "
+            "elastic law reads the lumen's volume, the lumen's water reads the tension, and the "
+            "pore's episode reads both (FR-39 Phase B)"
         )
     return tuple(out)
+
+
+def _episode_refusals(world):
+    """FR-39 Phase B, landing 2: the pore episode's refusals, after the hazard is parsed. It needs
+    the pore law (its line tension and membrane friction are the episode's), every lumen place
+    finite with its species' bath held at c_out > 0 (the sheet's §4.3: a finite bath for a crossing
+    species is refused in version 1), and one D_s for each lumen species and none other. c_ext ≥
+    Σ_s c_s,out follows from §0.2c rule 6, checked at each founder. The convective heat's form
+    (amendment 2, §A2.3) is the ideal lumen's: the world's own check ties it to F_cont's gradients
+    (rate_equations.episode_check), so a term that made the lumen nonideal would fail there; the
+    family's excess terms today read the membrane only."""
+    from cells.models.assembly_lineages_v2 import pore_episode
+
+    data = pore_episode.declared(world)
+    if data is None:
+        return
+    where = f"world: mechanics: {PORE_EPISODE}"
+    if world.hazard is None or world.hazard[0] != PORE_NUCLEATION:
+        raise ConfigError(
+            f"{where} opens its pores at {PORE_NUCLEATION}'s threshold and reads its line tension "
+            "and membrane friction, so the world declares that hazard (FR-39 Phase B)"
+        )
+    lumen = [p for p in world.places if p.phase == world_rules.LUMEN]
+    for place in lumen:
+        if place.held:
+            raise ConfigError(
+                f"{where}: the lumen place {place.name} is held; every lumen species leaks through "
+                "the pore, so each lumen place is finite (FR-39 Phase B)"
+            )
+        bath = [p for p in world.places if p.phase == world_rules.POOL
+                and p.species == place.species]  # fmt: skip
+        if not bath or not bath[0].held or not bath[0].held_mM > 0:
+            raise ConfigError(
+                f"{where}: {place.species} crosses the pore, so its bath place is held at a "
+                "concentration above 0; a finite bath is refused in version 1, as the held c_ext "
+                "and the bath's real dilution would differ (the sheet's §4.3)"
+            )
+    species = {p.species for p in lumen}
+    declared = set(data[pore_episode.DIFFUSIVITY])
+    if declared != species:
+        raise ConfigError(
+            f"{where}: {pore_episode.DIFFUSIVITY} declares one D_s for each lumen species, "
+            f"{', '.join(sorted(species))}; missing={sorted(species - declared)}, "
+            f"unknown={sorted(declared - species)}"
+        )
 
 
 def _mechanics_refusals(world):
@@ -477,6 +526,18 @@ def _permeating_founder_refusals(world):
             f"world: the founder's tension, {sigma:.6g} N/m, is beyond sigma_max, {sigma_max:g} "
             "N/m (§0.2c rule 8)"
         )
+    from cells.models.assembly_lineages_v2 import pore_episode  # FR-39 Phase B, landing 2
+
+    episode = pore_episode.declared(world)
+    if episode is not None:
+        radius = float(area_elasticity.sphere(volume, np)[0])
+        r_min = episode["reseal_radius_m"][0]
+        if not r_min < pore_episode.TERMINAL_FRACTION * radius:
+            raise ConfigError(
+                f"world: mechanics: {PORE_EPISODE}: reseal_radius_m, {r_min:g} m, is not below "
+                f"the burst radius R/2 = {pore_episode.TERMINAL_FRACTION * radius:.6g} m of the "
+                "founder (the sheet's §8.1-§8.2)"
+            )
 
 
 def _sized(block):
