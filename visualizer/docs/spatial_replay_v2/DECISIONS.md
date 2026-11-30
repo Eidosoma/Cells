@@ -1,0 +1,107 @@
+# Spatial replay v2: what the owner decided
+
+30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
+five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
+Where a decision and the specification differ, the decision holds (`README.md`, "Which text holds").
+
+## 1. The first replay path stays, for sheets of cells
+
+**The gap.** Release 1 of v2 has no geometry for a sheet of cells: no polygons and no links between cells
+(specification §4.1, §8.1). That geometry is what `cells.run_view@1` states (`src/cells/records/run_view.py`) and
+what the Experiments view draws (`visualizer/src/lenses/replay.js`). Read alone, "v2 only, future experiments only"
+would leave a new tissue experiment with traces and no picture.
+
+**Decided.**
+
+- The first path (`cells.run_view@1`, `cells.visualizer.replay@1`) stays as it is. It goes on playing sheets: the
+  published runs, and new ones.
+- v2 gains sheet geometry as its first capability after Milestone 1.
+- When v2 draws sheets, the first path is retired.
+
+**What follows.**
+
+- "The new loading path accepts v2 only" (§5.1) is kept: the v2 reader reads no v1 file. The two readers stand side
+  by side in one viewer.
+- The files of the first path that the specification's table of seams names (§2: `src/replay/run.js`,
+  `src/replay/source.js`, `src/lenses/replay.js`, `tools/adapt_run.py`) are not rewritten. The v2 reader, its
+  packager and its view are new modules beside them (`VIEWER_AND_PACKAGER.md`).
+- Two majors of the run view are then in use at once. Whether the spatial view keeps the name `cells.run_view@2` is
+  a question for the engine's lead (`FOR_THE_LEAD.md`, question 3).
+
+## 2. The engine side is the lead's, and the lead is asked
+
+**The gap.** The specification asks for a Python interface for producers (§3.2) and for a general
+`src/cells/records/run_view.py` (§2). Both are in `src/cells`: the engine lead's files, landed through the tier gate.
+The specification gives the visualizer lane the viewer and the packager (§1.1, item 7), and names nobody for the
+engine side.
+
+**Decided.**
+
+- The visualizer lane asks the lead for the joint agreement on the source contract. The note is `FOR_THE_LEAD.md`.
+- Nothing under `src/cells` is written for v2 until the lead has said who writes it and where it lives.
+- The names are put to the lead with it: the format names, and whether capability names and event kinds follow the
+  engine's rule for IDs.
+
+## 3. Milestone 0's real run is the rotor
+
+**The gap.** Milestone 0 needs "one newly created small Cells physical fixture" (§16), and every milestone names the
+engine models it runs (`AGENTS.md`). The engine's one source of motion that fits release 1 is the overdamped rotor
+(FR-61, FR-62): an unwrapped angle, a signed speed, work, dissipation and a scheduled torque. No model in
+`src/cells` gives a body's pose, a heading or a curve.
+
+**Decided.**
+
+- Milestone 0's real fixture is a run of the rotor. It exercises the phase attachment, quantities on an entity, the
+  accounting read-outs and exact events.
+- Poses, headings, positions, curves and material frames are implemented in release 1 as the specification asks,
+  and are proven by small synthetic fixtures, marked as synthetic, until a producer supplies real runs of them.
+- The fixture is a development run. It makes no claim, and it is not the registered experiment `rotary-load-v1`.
+
+**What follows.** `MILESTONE_0.md` names the model and lists which capability is proven by which fixture. Nothing
+the viewer shows of a synthetic fixture is said to be a result.
+
+## 4. What v2 keeps of the first contract
+
+**The gap.** The specification's manifest and run view (§5.3, §5.4) carry completion, validity and evidence, and
+have no named place for several things the first contract carries and the viewer shows.
+
+**Decided.**
+
+| Carried by the first contract | In v2 |
+| --- | --- |
+| Whether an experiment was judged, and what the answer was: two separate facts | Release 1, in the manifest |
+| The verdict's summary in a judged run's play package (its count, its day, its tag) | Release 1, in the manifest |
+| Sweeps of one experiment gathered under one id (`experiment.group`), and refused picks | Release 1, in the manifest |
+| Law owners, the definition's constants, and what a view does not state | Optional sections of the run view, with the first contract's meaning |
+| Quantity layers, and runs packaged to loop | Later, each as a capability |
+
+The field shapes are amendment A11 (`AMENDMENTS.md`).
+
+## 5. Where play packages live
+
+**The gap.** Raw 64-bit arrays are large: a curve of 200 points saved 10,000 times is 48 MB. The published page may
+fetch only from its own site (`connect-src 'self'`, `visualizer/tools/lib/build_page.mjs`). No staging tool yet
+refuses a package marked private: that refusal was the first contract's second round, which was not built.
+
+**Decided.**
+
+- A package marked private is played through the local server only. The public page offers no way to open a package
+  from a folder or an address.
+- The staging tools' refusal of a package that is private, or that states no licence, is built in Milestone 0,
+  before any such package exists.
+- The size budget of a public v2 package is set from the first real one, measured. Fixtures in git stay small.
+
+The rules are amendment A13.
+
+## Earlier decisions these change
+
+The owner's decisions of 19 November 2026 on the experiment package, and what the engine's lead settled on 20
+November, are in `visualizer/docs/EXPERIMENT_PACKAGE.md` (sections 4 and 6).
+
+| Earlier decision | What v2 does |
+| --- | --- |
+| 5, the arrays: base64 in JSON, parts under 1 MB; binary parts "when a run outgrows it"; a chunked store read by range "only on the site" | v2 packages use binary parts with an index from the start. Reading by range stays reserved. The first path keeps its own form and its 1 MB a run. |
+| 7, who keeps the specification: the engine's lead | The source contract is agreed jointly (specification §1.1, item 7). The engine's files stay the lead's (decision 2 above). |
+| The play level, left for a second round | That round was not built. The v2 play package takes its place for v2 runs; the first path keeps today's packaging. |
+| `visibility` and `licence`, required, at the manifest's top | The specification writes `access.visibility` and `access.license`. The names are the lead's to settle (`FOR_THE_LEAD.md`, question 3). |
+| 2, 3, 4 and 6: an experiment's words in the manifest; schema files, a validator and a conformance set; private and unlicensed packages refused at staging; older experiments left as they are | Carried into v2 unchanged. |

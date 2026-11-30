@@ -1,0 +1,1151 @@
+# Cells Spatial Replay v2
+## Implementation specification for future biological experiments
+
+**Document revision:** 1.0  
+**Date:** 2026-11-30  
+**Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
+**Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
+**Scope:** Future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement.  
+**Status:** Implementation specification reflecting the owner's decisions. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
+
+## 1. Goal and delivery boundary
+
+A researcher must be able to open a saved Cells experiment, play and scrub its computed behavior in the existing 3D visualizer, inspect physical quantities, and compare experiment arms. Every scientifically meaningful motion or change must come from recorded simulation state, a declared reconstruction of that state, a declared experimental input, or a clearly identified empirical component.
+
+The first release covers rigid bodies, rotating parts, curves, and the quantities recorded on them (section 4.1). The architecture must also accommodate, without replacing its basic contract:
+
+- Populations of cells moving, dividing, and interacting within an anatomical context.
+- Membranes, vesicles, filaments, and biological transport networks.
+- Much later, a whole organ represented through deforming tissue, electrical activity, mechanical quantities, and fluid domains.
+
+These are architecture targets. This specification does not request a simulator of any of them, or new biological physics, from the visualization agent. A visible anatomical structure does not imply it was simulated. Placing two models in the same scene does not imply physical coupling between them.
+
+The first delivery is saved playback. A physical parameter change creates a new simulation result; camera movement, playback speed, colors, and drawing detail change only the presentation. Live simulation control, restart-from-viewer, and continuous streaming are later work.
+
+### 1.1 Owner decisions that govern this work
+
+1. Reuse and evolve the existing Cells visualizer and experiment infrastructure.
+2. Define one general scientific spatial contract; do not create an animation format for one organism.
+3. Add recording to newly designed experiments before they run.
+4. Do not convert previous reports, regenerate old experiments, write v1-to-v2 adapters, or require the new viewer to load v1 packages.
+5. Preserve scientific state independently of presentation.
+6. Provide a source package and a portable play package, with one shared semantic model.
+7. Make the source contract jointly agreed with the Cells engine lead; the visualization agent owns its implementation in the viewer and packager.
+8. Keep the first implementation small enough to exercise with fresh physical runs. Reserve later capabilities explicitly.
+
+Existing frozen evidence is outside the implementation's mutation scope. No historical data deletion is requested.
+
+### 1.2 Normative language
+
+**MUST** is required for conformance. **SHOULD** is the default unless the implementation documents a concrete reason. **MAY** is optional. A reserved capability is not implemented merely because its name appears here.
+
+### 1.3 Definition of a successful first useful release
+
+A newly designed experiment produces a v2 source package during its normal run. A shared packager builds a portable play package. The existing Cells visualizer opens it without the producer's own code or checkout, displays supported spatial behavior, and exposes its physical quantities and model limitations.
+
+At a given physical time, pause, seek, step, and playback must produce the same scene state within the declared representation tolerance.
+
+## 2. Starting point and implementation seams
+
+The reviewed baseline is Cells `bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb`, reviewed on 30 November 2026. It identifies the inspected architecture; future runs record the versions they actually use.
+
+The current project already has scientific recording, `cells.run_view@1`, `cells.experiment_package@1`, `cells.visualizer.replay@1`, a Three.js viewer, a common player, and quantity/source inspection. Its general experiment path is centered on 2D cell-sheet geometry and selected fields. The new spatial path must remove those assumptions.
+
+| Existing location | v2 responsibility |
+| --- | --- |
+| `src/cells/records/run_view.py` and model/operator declarations | Shared semantic view declarations and provider interface; support arbitrary declared entity/component axes instead of a tissue-family assumption |
+| `visualizer/tools/adapt_run.py` or a focused replacement module beside it | Generic source-to-play packaging from declared tracks; no experiment-name switches or biological simulation |
+| `visualizer/schema/` | v2 JSON Schemas, readable contracts, capability registry, and small conformance fixtures |
+| `visualizer/src/replay/run.js` | Typed records, per-stream sampling, validity, segments, and float64 time |
+| `visualizer/src/replay/source.js` | Resource resolution, binary loading, time-chunk indexing, cancellation, and bounded cache |
+| `visualizer/src/replay/player.js` | One physical playhead; playback speed, pause, seek, and stepping |
+| `visualizer/src/lenses/replay.js` and a spatial renderer module | Generic spatial scene alongside reusable experiment UI |
+| `visualizer/src/layers/machine_motion.js` | Reuse fast-rotation drawing policy; drive experiment geometry from recorded phase |
+| Existing machine geometry modules | Reusable appearance where dimensions and provenance match the run |
+
+The current illustrative motor path integrates a literature-based rate against wall time. A v2 replay MUST evaluate recorded motion from physical replay time. It MUST NOT use that illustrative integration as the experiment's motion.
+
+The current field whitelist, 2D fallback layout, float32 time, and fixed 0.5 ms lookup tolerance are not part of v2. Unsupported required spatial data must be reported explicitly.
+
+## 3. Architecture and ownership
+
+### 3.1 The three layers
+
+| Layer | Owner | Content |
+| --- | --- | --- |
+| Scientific source | Engine/lane producer | Recorded state, diagnostics, model inputs, identities, events, provenance, numerical/scientific results |
+| Portable play package | Shared Cells packager | The same semantic data in browser-readable resources, declared reconstructions, optional rendering assets, and recorded export reductions |
+| Presentation | Cells visualizer | Cameras, colors, overlays, picking, display magnification, trails, annotations, and rendering LOD |
+
+The producer computes physics. A producer-side reconstruction can recover geometry from reduced physical state. The packager validates and repacks declared data. The viewer samples and draws supported representations.
+
+A replay package MUST NOT contain executable Python/JavaScript/WASM for an arbitrary lane. A new reconstruction must be implemented as reviewed producer code or a named, versioned supported adapter. For the first release, producers SHOULD export evaluated geometry so the viewer needs no lane-specific physical reconstruction.
+
+Examples:
+
+- Recovering a body pose from the same solution the solver used is a physical reconstruction.
+- Constructing a tube mesh around an exported centerline is rendering.
+- Integrating a torque law in the browser to manufacture missing shaft phase is new simulation and is outside playback.
+- Giving a heading-only cell an asymmetric texture that appears to measure its roll is unsupported presentation.
+
+### 3.2 Producer interface
+
+Provide a small Python-facing API for:
+
+1. Declaring run metadata, capabilities, entities, frames, domains, quantities, and streams.
+2. Recording samples and events during execution.
+3. Recording source-specific reconstructions and their dependencies.
+4. Finalizing the source package, including completion and validity status.
+
+The producer interface MUST support a producer's own providers without importing that producer's code into the browser. A provider can map its own state into the shared contract. It need not belong to the current tissue model family.
+
+The recorder MUST be passive: it must not consume the simulation's random stream, modify state, alter event ordering, change tolerances, or select a different physics path. Any extra diagnostic that affects solver state belongs in the model, not the recorder.
+
+### 3.3 Source-to-play transformation
+
+The packager MUST:
+
+- Validate the source's semantics and references before packaging.
+- Preserve run/entity/quantity/event IDs and meanings.
+- Resolve declared unit conversions and coordinate normalization once.
+- Record any sampling reduction, numeric conversion, filtering, or geometric simplification.
+- Produce independently seekable resources.
+- Preserve scientific validity and experiment status.
+- Emit a machine-readable packaging report with omissions and errors.
+
+It MUST NOT fit a new motion law, invent coordinates, fill unrecorded chemistry, or choose a more convincing trajectory.
+
+A source and play package may contain different amounts of data. Every delivered channel must identify its source channel and the transformation used. Original scientific evidence remains authoritative.
+
+## 4. Scope and capability plan
+
+### 4.1 Implement in the first release
+
+The first release MUST define, validate, and support:
+
+- Stable entity IDs, semantic entity groups, and lifetimes.
+- A static-parent hierarchy of rigid coordinate frames.
+- Static capsules, spheres, markers, axes, and polylines/tubes.
+- Recorded rigid poses, position tracks, and explicitly heading-only glyphs.
+- Recorded unwrapped phase and a rotor/phase attachment.
+- Recorded fixed-connectivity curves; optional material-frame orientations when supplied.
+- Scalar, categorical, and vector quantities on entities or curve samples.
+- Multiple physical time streams.
+- Exact and interval-timed event records.
+- Missing/invalid data and explicit incomplete-run handling.
+- Local-folder and static-HTTP play-package loading.
+- Typed binary arrays, indexed time chunks, and bounded loading.
+- Shared timeline, selection, quantitative inspection, linked plots, and two-arm comparison.
+- Scientific origin, model approximation, export reduction, and rendering-detail metadata.
+
+An individual producer implements only the capabilities its experiment needs. An experiment of a rotating part alone does not need a body trajectory. A scalar-only experiment can open as a trace view with an honest static context, without claiming a spatial trajectory.
+
+### 4.2 Define extension seams now; implement when a fresh experiment needs them
+
+| Capability family | Required semantic preparation | Later implementation |
+| --- | --- | --- |
+| Deforming surfaces | Domain, reference geometry, current geometry, vertex association, topology epoch | Mesh deformation renderer and field coloring |
+| Regular-grid fields | Shape, spacing/origin or explicit coordinates, field basis, association, units | Slices, volume rendering, streamlines from supplied fields |
+| Unstructured fields | Mesh type, connectivity, node/element association, reference/current configuration | Tissue/organ finite-element and fluid rendering |
+| Biological population changes | Stable IDs, lifetimes, lineage and event vocabulary | Efficient large population indexing and sparse updates |
+| Networks | Stable nodes/edges, connectivity epoch, properties | Vessel/network-specific visual controls |
+| Remeshing or changing connectivity | Topology epochs, explicit correspondences | Transfer maps and compatible interpolation |
+| Multiscale delivery | Semantic hierarchy, representation level, physical extent | Spatial tiles, aggregates, pyramids, remote detail loading |
+| Observation layers | Independent provenance, registration, physical time mapping | Microscopy/image/video and measurement operators |
+| Alternate storage | Storage adapter boundary and required capabilities | Zarr, selected compression codecs, cloud optimizations |
+| External exports | Stable semantic mapping | Simularium, glTF/GLB animation, VTK, OpenUSD |
+| Live runs | Completion/availability model and immutable resource identity | Append protocols and live simulation control |
+
+Unknown required capabilities MUST block affected playback with a useful reason. Optional unsupported layers MAY be omitted, but the omission must remain visible in the package/experiment information.
+
+A parser accepting a reserved descriptor is not evidence that the viewer supports that capability.
+
+## 5. Format family and package organization
+
+### 5.1 Format identifiers
+
+Use:
+
+- `cells.experiment_package@2` for the experiment container, at either `source` or `play` level.
+- `cells.run_view@2` for the semantic description of one run.
+- `cells.visualizer.replay@2` for one run's browser resource/array index.
+- `cells.source_arrays@2` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
+
+Each document also carries `schema_version: "2.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
+
+The new loading path accepts v2 only. Do not infer schemas from filenames, array names, or familiar-looking v1 fields.
+
+### 5.2 Canonical layout
+
+The canonical package is a directory. Relative paths are resolved from the JSON file containing the reference.
+
+| Path | Source level | Play level |
+| --- | --- | --- |
+| `experiment_package.json` | Required | Required |
+| `runs/<run-id>/view.json` | Semantic run view | Semantic run view, retaining shared IDs and declaring export transformations |
+| `runs/<run-id>/source_arrays.json` | Required native array index; may contain no arrays for a static run | Absent |
+| `runs/<run-id>/replay.json` | Absent | Required resource/array index |
+| `runs/<run-id>/data/` | Native recorded arrays | Binary chunks |
+| `runs/<run-id>/events.json` | Event records, if any | Event records, if any |
+| `runs/<run-id>/evidence.json` | Source and validation references | Portable subset or references |
+| `assets/` | Optional geometry/context assets | Optional supported assets |
+| `views/` | Optional presentation presets | Optional presentation presets |
+
+The metadata may be split into referenced JSON documents when large. References MUST have the same defined semantics as inline values.
+
+A future `.cellsplay` ZIP is a transport wrapper around this directory, with `experiment_package.json` at its root. ZIP import/export is a convenience milestone after the directory/HTTP path works; it is not a separate scientific format. Do not require a remote reader to download one complete archive to seek a run.
+
+No absolute machine paths may appear in the portable play package. Every needed play resource must be inside the package or an explicitly declared external dependency. The first release SHOULD create self-contained packages.
+
+### 5.3 Experiment container
+
+Required fields:
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `schema_version`, `level` | Format identity and `source` or `play` |
+| `experiment.id`, `title`, `question`, `description` | Experiment identity and plain-language explanation |
+| `subjects` | Organism/model-system labels and optional strain, preparation, stage, specimen, anatomical region, ontology references |
+| `runs` | Run/case entries with semantic view and source-array or replay index references |
+| `provenance` | Experiment/provider/engine/export identities or references to their complete records |
+| `access.visibility`, `access.license` | Existing project visibility/license policy, retained in v2 |
+| `required_capabilities`, `optional_capabilities` | Capability identifiers with versions |
+| `created_utc` | Package creation timestamp |
+
+A `subjects` entry can describe an organism, a cell preparation, or a synthetic model. It MUST NOT force every experiment to name a complete organism.
+
+Each run has `run_id`, `case_id`, `label`, `view`, and exactly one of `source_arrays` or `replay`, according to package level. Case parameters and replicate/seed identity must be discoverable.
+
+The experiment's words belong in this package. Adding a conforming experiment must not require edits to a viewer overlay file.
+
+### 5.4 Semantic run view
+
+Required top-level sections are:
+
+- Identity and physical time range.
+- Completion and validity.
+- Coordinate system and frame declarations.
+- Entity registry and typed relationships.
+- Spatial domains and topology epochs.
+- Geometry/representation declarations.
+- Streams, tracks, quantities, and array references.
+- Events or event-file reference.
+- Scientific origin and model-detail declarations.
+- Provenance, evidence, and unavailable capabilities.
+- Required and optional capabilities.
+
+Empty collections are allowed where meaningful. Missing required metadata is a validation error.
+
+The semantic run view points to array IDs. The source-array or replay index determines where the bytes live. Storage offsets do not define biological meaning.
+
+### 5.5 Source and play array indexes
+
+Both indexes require `format`, `schema_version`, `run_id`, `arrays`, and `resources`. The `run_id` MUST agree with the run entry and semantic view. `arrays` is an object keyed by array ID; each descriptor's `array_id` must equal its key. `resources` is an object keyed by the same relative path used by a chunk's resource reference. A resource entry contains `byte_length` and `sha256` for the exact file bytes. Paths are relative to the index file.
+
+A source index uses `format: "cells.source_arrays@2"`. It declares dtype, C-order logical shape, axes, and index maps as in section 11. Source chunk locators are an explicitly tagged union:
+
+- `source: {kind: "npz_member", resource: "data/native-0000.npz", member: "body_position"}` selects one named NPY member through an NPZ reader. `member` is the exact logical array key used by the producer, without inferring it from a quantity label. Native object/pickle arrays are refused. The member's dtype and shape MUST match the descriptor and chunk row count; no implicit squeeze, transpose, or unit conversion is allowed.
+- `source: {kind: "raw", resource: "data/native-0000.bin", byte_offset: 0, byte_length: 72}` uses the declared little-endian typed encoding. Native data in another byte order must be explicitly converted before this locator is emitted.
+
+Each source chunk also has `row_start`, `row_count`, and its segment/epoch association. For a sampled array its decoded shape is `[row_count, ...global_non_time_shape]`. A time-varying array is segment-local as specified in section 11. A static array may use one full-array chunk. Source resources and array members must be inside the source package; external research paths may remain in provenance, but are not storage locators. The first shared source reader supports these two locator kinds only. Other native formats need a producer-side conversion or a future storage capability.
+
+A play index uses `format: "cells.visualizer.replay@2"` and additionally requires `view`, a relative reference to its `cells.run_view@2` document. Play chunks use the direct `resource`, `byte_offset`, and `byte_length` fields shown in section 12.4. They do not contain source `npz_member` locators. The browser never needs to open NPZ files.
+
+Minimal play-index envelope:
+
+```json
+{
+  "format": "cells.visualizer.replay@2",
+  "schema_version": "2.0.0",
+  "run_id": "static-fixture",
+  "view": "view.json",
+  "arrays": {},
+  "resources": {}
+}
+```
+
+This empty envelope is valid only for a complete semantic view whose supported static representations reference no arrays. Nonempty indexes populate `arrays` with the section 11 descriptors and `resources` with real lengths and digests.
+
+### 5.6 Capability scope
+
+Experiment-level `required_capabilities` gate the whole package's playback. Run-level `required_capabilities` gate only that run. A manifest must not promote the union of run-specific requirements to experiment-level requirements unless every run depends on them.
+
+Each optional representation/layer may declare `requires_capabilities`. If those are unavailable, that representation is disabled with its reason while other supported representations remain usable. A capability necessary to understand the run's authoritative spatial behavior belongs in that run's required list, not solely in an optional representation.
+
+Unknown required metadata semantics, geometry, or interpolation rules are never silently accepted. Experiment descriptions and status remain readable even when playback is blocked. The reader reports capability failures at their package, run, or representation scope.
+
+## 6. Identity, relationships, and lifetimes
+
+### 6.1 Stable identity
+
+Entity IDs are nonempty UTF-8 strings scoped to the run. They MUST remain stable across samples, chunks, scene representations, and numerical remeshing. They MUST NOT be reused after an entity dies or is removed.
+
+Array positions, GPU instance numbers, and mesh vertex numbers are storage/numerical indices. They are not biological IDs. Dense binary storage uses explicit index-to-ID tables.
+
+Entity metadata includes:
+
+- `id`, `label`, and a namespaced `type`.
+- Optional semantic scale, such as molecule, complex, organelle, cell, tissue, organ, organism, or environment.
+- `instance_kind`: `individual`, `aggregate`, or `context`.
+- `lifetime`.
+- Applicable frames, geometry, quantities, and evidence references.
+- For aggregates, population size/weight and aggregation or sampling method when known.
+
+A representation of many cells must not claim to be individually simulated cells. A context organ outline must remain identifiable as context.
+
+### 6.2 Lifetimes
+
+Use `[birth_s, death_s)`. A null birth means present at the run's start; a null death means present through the run's final displayed time. A finite death excludes the entity at that exact physical time.
+
+The run's final time is displayable when a supported sample exists. Do not manufacture state beyond it.
+
+Division retires the parent and creates new daughter IDs when that is the model's identity convention. The producer MUST state the convention if its biology uses another explicitly supported lifecycle. Lineage records parent/daughter relationships independently of geometry.
+
+### 6.3 Relationships are typed
+
+Keep these separate:
+
+| Relationship | Example |
+| --- | --- |
+| `part_of` | A motor belongs to a cell |
+| `located_in` | A cell is in an anatomical region |
+| `attached_to` | A filament attaches to a rotor |
+| `descends_from` | A daughter cell derives from a parent |
+| `connected_to` | Two network nodes or compartments are physically coupled |
+| `measured_from` | A measured object is associated with a specimen |
+| Frame parent | A motor's local coordinates move with the body's coordinates |
+
+Biological relationships may be graphs. The coordinate-frame hierarchy is a separate acyclic tree rooted at world. Crossing a tissue boundary does not automatically change a cell's transform parent.
+
+Relationships that change MUST have indexed validity intervals in the play package. Each interval uses `[start_s, end_s)`, with a null end extending through the run's final time. Events may also describe the change, but are annotations rather than the only source of relationship state. A producer that records relationship changes as events must materialize the intervals during finalization. Their timing follows section 9. A seek can therefore determine relationships directly without applying their earlier event history.
+
+## 7. Coordinate systems, poses, and phase
+
+### 7.1 Coordinate convention
+
+The canonical spatial convention is:
+
+- Right-handed Cartesian coordinates.
+- Physical time in seconds.
+- A declared length unit for all spatial coordinates within one run.
+- Quaternion order `[x, y, z, w]`, Hamilton convention.
+- A quaternion is an active rotation from local coordinates into the parent frame.
+- Translation is expressed in the parent frame.
+- No hidden scale in a rigid pose.
+
+The transform is:
+
+`x_parent = R(q_local_to_parent) x_local + p_parent`
+
+Child-to-world transforms compose along the frame tree. If both local and world transforms are exported, one is authoritative and the other is explicitly derived and checked.
+
+Supported initial length units are `m`, `mm`, `um`, and `nm`. The packager converts mixed source units to the run's chosen unit and records the conversion. Camera-up is presentation, not gravity. Meaningful directions such as the body axis, pole, membrane normal, or gravity vector must be stated separately.
+
+The first release uses static frame parenting. A change of parent requires a declared future frame/topology epoch capability; it must not silently change the interpretation of local coordinates.
+
+### 7.2 Frames and poses
+
+Each spatial frame declares exactly one of:
+
+- A static local translation and unit quaternion.
+- A `pose_track_id` giving time-varying translation and orientation relative to its parent.
+- A supported phase-attachment transform as defined below.
+
+World is the identity root. A frame cannot have multiple authoritative transforms.
+
+The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
+
+Quaternion norm, finite values, sign-equivalent comparison, and frame composition must be validated. Producers should maintain sign continuity where interpolation is allowed; `q` and `-q` denote the same orientation.
+
+### 7.3 Heading-only models
+
+If the model determines only a direction, export a directional quantity with its physical frame. Do not advertise a full pose capability.
+
+The viewer may orient an axially symmetric capsule to a heading, with roll explicitly unavailable. It must not display asymmetric body markings or material features as if their roll had been computed. The representation is classified as a heading glyph.
+
+A heading glyph declares a `position_track_id` where position is modeled and a `direction_track_id`, both expressed in a named parent physical frame. These tracks use kinds `position` and `direction`, respectively, with three components and stable entity mappings. A unit direction must be normalized or masked invalid. If position is prescribed/static rather than modeled, declare that origin. The glyph's chosen axial orientation is presentation only and does not create an authoritative physical body frame. A position-only track may drive a point or symmetric marker without claiming orientation. This route lets a future model of moving cells show actual translation without fabricating full orientation.
+
+### 7.4 Unwrapped phase
+
+Rotating-shaft playback MUST preserve signed unwrapped phase, in radians, with:
+
+- Shaft/entity ID.
+- Axis and anchor in a named frame.
+- Positive-direction convention.
+- Zero-phase definition.
+- Phase stream and time support.
+- Relevant direction/control events.
+- Origin and reconstruction metadata.
+
+Phase is not reduced modulo 2π in storage. A producer may additionally retain source turn counts. The packager records any conversion from turns to radians.
+
+A standard `phase_attachment@1` applies a declared fixed attachment transform and an axis-angle rotation of the recorded phase, in a stated order. The schema must specify this composition explicitly. The initial convention is:
+
+`T_parent_child(t) = T_mount * Rot(axis_in_mount, phase_rad(t)) * T_rest`
+
+`T_mount` and `T_rest` are static rigid transforms. A full-pose track and phase attachment cannot both independently drive the same frame. A phase track may still be retained as a quantitative diagnostic alongside a separately authoritative full pose.
+
+If high-speed orientation between samples is not uniquely determined, sparse quaternion interpolation cannot restore missing turns. The producer must record sufficient phase information or export a resolved reconstruction.
+
+## 8. Geometry, material state, and spatial fields
+
+### 8.1 Geometry is separate from motion
+
+A geometry descriptor defines the shape in its local frame. A pose track moves that shape. A shape-changing track changes the geometry inside the frame.
+
+Initial supported geometry:
+
+- Sphere.
+- Capsule with explicit length/radius convention and local axis.
+- Point/marker.
+- Ordered polyline or tube.
+- Frame axes and measurement markers.
+
+Detailed existing meshes may be reused through a supported asset adapter. External mesh formats are optional capabilities; GLB support is not a prerequisite for the first physical replay.
+
+Every representation states the source of its dimensions and whether it is physical geometry, a reconstruction, or illustrative context. An artistic enlargement is a presentation transform with a visible scale indication; it must not alter coordinates, quantities, picking measurements, or scientific geometry.
+
+### 8.2 Curves and material identity
+
+A curve declares:
+
+- Stable curve/entity ID.
+- Frame.
+- Topology epoch.
+- Ordered material sample IDs or monotonic material coordinates `s`.
+- Whether `s` is reference arc length, normalized material coordinate, or another defined parameter.
+- Current centerline coordinates.
+- Radius/thickness when available, with its physical or visual status.
+- Optional local material frames.
+- Origin and reconstruction metadata.
+
+The first implementation uses fixed point count and connectivity within each topology epoch. It MUST support recorded centerlines with shape `[sample, point, xyz]`.
+
+If material spin/twist is visualized, local material-frame orientation or an equivalent supported reconstruction is required. A tangent determines direction but not rotation about that direction. Material markers must follow material coordinates, not whichever point index happens to be nearest on the rendered curve.
+
+The scientific centerline is the recorded polyline. Smoother tube tessellation may be used for display only if it does not create a new claimed centerline. Quantitative picking and measurements use scientific geometry.
+
+A reduced rod producer SHOULD save its native reduced state in source evidence and export evaluated centerlines/material frames for playback. Initial/final reduced state alone does not define the intervening movie.
+
+### 8.3 Spatial domains
+
+A domain identifies where geometry and quantities live. Its descriptor includes:
+
+- `domain_id`, frame, and supported domain kind.
+- Topology epoch IDs and their validity intervals.
+- Stable numerical sample/index mapping within each epoch.
+- Reference geometry where applicable.
+- Current geometry track or reference-to-current mapping where applicable.
+- Physical extent and boundary description where relevant.
+
+Initial domain kinds are entity sets and material curves. Reserved kinds include surfaces, regular grids, unstructured volumes, and networks.
+
+### 8.4 Fields and association
+
+Every quantity with spatial extent declares:
+
+| Field | Meaning |
+| --- | --- |
+| `quantity` | Physical meaning, not only a short display name |
+| `unit` | Explicit physical unit or dimensionless/state designation |
+| `domain_id`, `topology_epoch` | Spatial support and valid indexing |
+| `association` | Entity, material point, vertex, element, voxel, edge, face, or integration point |
+| `components`, `basis` | Scalar/vector/tensor component meanings and reference frame |
+| `attachment` | `fixed_space` or `material`: whether values belong to spatial locations or persistent material samples |
+| `geometry_configuration` | `reference` or `current`: which geometry places the samples when displayed |
+| `stream_id`, `interpolation` | Physical timing and evaluation policy |
+| `validity` | Missing/invalid values and support |
+| `origin` | Simulated, reconstructed, prescribed, empirical, observed, or illustrative |
+
+For a later tissue example, a voltage attached to tissue nodes uses material attachment and current geometry to follow those material nodes as the tissue deforms. Its attachment, displayed geometry configuration, and component basis are independent declarations: a material-node velocity may still use a world-coordinate basis. A pressure on fluid elements or a velocity on a fixed grid uses a different association. A nonrigid deformation is not an ordinary rigid frame transform. Future tensor fields must identify the actual physical tensor measure, including symmetry and reference/current meaning where applicable; a label such as stress plus nine components and pressure units is insufficient.
+
+For the first release, validate the common descriptor and implement entity/material-curve associations. An unsupported grid or mesh field must be capability-gated.
+
+### 8.5 Topology epochs
+
+A topology epoch is an interval over which connectivity and index meaning stay fixed. A geometry's positions may change continuously within it.
+
+On remeshing, reordering, splitting, or another change of numerical correspondence, emit a new epoch. Matching array length is not evidence of matching material identity.
+
+Interpolation across epochs is forbidden unless a later supported correspondence capability explicitly permits it. The first release supports a constant epoch per geometry and explicit switches between independently described epochs where the renderer supports both; it does not implement remeshing transfer.
+
+Biological division/death and numerical remeshing are different event types.
+
+## 9. Physical time, sampling, events, and validity
+
+### 9.1 Run and stream clocks
+
+Every run declares:
+
+- Physical time origin and its meaning.
+- `start_s` and `end_s`.
+- Integration/update policies as provenance.
+- Available recorded intervals and completion status.
+
+Every stream declares one or more named segments, each with its own float64, strictly increasing timestamp array in seconds. Stream identity expresses a shared sampling schedule; timestamp arrays and support are segment-local. Different streams may have different sampling rates. The first release uses explicit timestamps; compact regular-time encodings can be added later. Track segment IDs identify the corresponding segment of their named stream; tracks sharing that segment share its timestamp array.
+
+The viewer has one float64 physical playhead. It evaluates each enabled track at that physical time using that track's declared policy. It must not force every record onto the first stream's time grid.
+
+Use exact ordering of stored times. Do not add a global time slack. Any source-to-stream synchronization tolerance belongs in the producer's recorded transformation and its validation.
+
+### 9.2 Supported temporal policies
+
+| Policy | Semantics |
+| --- | --- |
+| `sample_only` | Values exist only at saved samples; inspection can snap to a sample |
+| `hold` | Right-continuous previous sample inside declared support |
+| `linear` | Componentwise interpolation between valid bracketing samples in one continuous segment |
+| `slerp` | Shortest-arc quaternion interpolation where sampling/continuity makes that path valid |
+| `phase_linear` | Interpolation of unwrapped scalar phase, followed by the standard phase attachment |
+| `static` | Constant within its explicitly declared validity interval |
+
+`hold` is valid only where the producer establishes that the value applies throughout the interval, such as a prescribed piecewise-constant control or a modeled state backed by complete transition capture. Matching sampled categorical endpoints do not establish persistence between them. Otherwise use `sample_only` or explicitly unavailable/uncertain intervals. At the final recorded sample, `hold` does not extend support unless a justified validity interval explicitly does so.
+
+No extrapolation beyond support. No automatically selected cubic splines or smoothing. Categorical, boolean, and identifier-valued tracks permit only `hold`, `sample_only`, or `static`; numeric encodings of categories never permit numeric interpolation. Each interpolated track declares `max_gap_s` and a producer-supported reconstruction/error basis. If absent or violated, the value is unavailable between samples.
+
+For `slerp`, the producer must establish that the interval resolves the intended rotation; endpoints alone cannot establish this. `phase_linear` also needs an adequate phase/time sampling policy around acceleration or reversal.
+
+A temporal segment is a maximal interval in which that track's declared interpolation is allowed. Interpolation must not cross a discontinuity, invalid sample, unsupported topology change, or unrecorded gap.
+
+### 9.3 Exact events and state convention
+
+Each exact event has:
+
+- Stable `event_id`.
+- `kind`.
+- `timing: {kind: "exact", time_s: ..., sequence: ...}`.
+- Affected entity/track IDs.
+- Origin and source resolution.
+- Relevant state transition and intervention data.
+- Whether it changes continuity of specific tracks.
+
+Exact events are ordered by `(time_s, sequence)`, with sequence an integer unique at that time within the run.
+
+The state at an exact event time is **post-event/right-continuous**. If multiple events have the same time, the displayed physical state is after the last sequence at that time. The event panel can list all intermediate event records; ordinary playhead time does not fabricate durations between them.
+
+For a discontinuous track, use separate segments with nonoverlapping support. `support.start_s` is inclusive; `support.end_inclusive` declares whether the right endpoint belongs to the segment. The earlier segment may include a left-limit terminal sample at the boundary with `terminal_sample_role: "left_limit"` and `support.end_inclusive: false`. That terminal sample can bracket interpolation strictly before the boundary, but is not the displayed state at the boundary. The next segment begins at the boundary with the post-event value. Timestamp arrays within each segment remain strictly increasing. These equal-time boundary samples belong to different segment-local array IDs, not one timestamp array. At the boundary, evaluate the segment whose support contains that time. If an unaffected channel remains continuous, it may use a separate unsplit stream or compatible adjacent continuous segments.
+
+An event does not automatically make every quantity discontinuous. A reversal can change angular velocity while phase remains continuous; a resolved turn of a body can have continuous orientation. Continuity is declared per affected track.
+
+### 9.4 Interval-timed events
+
+If the model or observation only locates an event within an interval, use:
+
+`timing: {kind: "interval", earliest_s: ..., latest_s: ...}`
+
+Do not replace that interval with a fabricated exact timestamp. Such an event is an annotation of temporal uncertainty. It cannot drive an exact state switch. Sampled states retain their own support and uncertainty, and the viewer must expose the unresolved interval.
+
+A fixed-step model may legitimately apply a transition at a step boundary. Record that boundary as the model's exact time and separately state its timestep/update resolution.
+
+### 9.5 Missing, unavailable, and invalid data
+
+Zero is a value. Missing state is not zero.
+
+Use:
+
+- Omitted optional capability plus an `unavailable` reason for quantities not modeled or recorded.
+- A validity mask for missing/invalid values in an otherwise present array.
+- A status/reason for unsupported reconstruction.
+- Explicit invalid intervals for numerical failure or loss of validity.
+
+Numeric payloads use finite values with validity masks; JSON uses null only where the schema permits absence. A masked payload value has no scientific meaning and must not be plotted or used in interpolation.
+
+A segment binds its optional mask through `arrays.validity`. Masks are `uint8`, contain exactly 0 or 1, and have one value per sampled semantic element, applying atomically to all its components. An entity scalar/vector or rigid pose uses `[sample, entity]`; a material-point/curve quantity uses `[sample, point]`. Mask axes and dense index maps must match the record exactly; implicit broadcasting is prohibited. A rigid pose's position and orientation share one combined validity mask, and a quaternion cannot be partially valid. If a parent frame is unavailable, dependent world geometry is unavailable even when its local values are valid; local values may still be inspected as such.
+
+Separate centerline and material-frame tracks may have different masks. A curve must not be drawn across a missing material point as if that segment were known. An invalid sample interrupts interpolation; for `hold`, it makes the value unavailable until a later valid sample instead of extending an earlier valid value through the gap.
+
+An unknown/missing field must not be inferred from a related aggregate. No body roll from heading, no molecular positions from a compartment's inventory, and no flow field from an integrated resistance coefficient.
+
+### 9.6 Completion and numerical failure
+
+Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation.
+
+A source interrupted during recording may finalize a partial package with explicit valid time intervals. The packager must never mark it complete by inspecting only the last available chunk. Invalid numerical state must not be concealed by smoothing or holding the last good frame indefinitely.
+
+## 10. Quantities, evidence, and model detail
+
+### 10.1 Quantity definitions
+
+Every displayed quantity identifies:
+
+- Physical meaning, unit, entity/domain association, and frame/basis.
+- Whether it is a state, instantaneous rate, cumulative integral, categorical state, or diagnostic.
+- Sign convention.
+- Source track and origin.
+- Sampling/reconstruction policy.
+- Validation status and evidence where available.
+
+Distinguish amount from concentration, rate from cumulative total, signed work from nonnegative dissipation, and body-relative angular velocity from world-frame angular velocity.
+
+For `kBT` quantities, retain the temperature and definition used, or a temperature track when necessary. Unit display conversions must be reversible and documented. Unknown units can be shown literally but cannot be silently converted.
+
+The plot/inspector must distinguish saved samples from interpolated values. Any displayed derivative from a cumulative quantity is a declared derived readout with its method and support.
+
+### 10.2 Scientific origin
+
+Origin is declared per track, geometry, or quantity, with inheritance only when explicit:
+
+- `simulated`: native model state/diagnostic.
+- `reconstructed`: a specified mathematical mapping of saved state.
+- `prescribed`: experiment input, boundary, constraint, or assigned geometry.
+- `empirical`: behavior supplied by an empirical model component.
+- `observed`: external measured data.
+- `illustrative`: presentation context with no corresponding simulated state.
+
+A measured parameter inside a physical law does not make the entire law empirical. Origin describes the displayed relationship/data, and parameter provenance is recorded separately.
+
+Native execution or reconstruction does not erase the status of contributing components. A trajectory that depends on an empirical rule or prescribed motion MUST reference that component and expose its status. `simulated` identifies native output; it is not a claim that every contributing behavior was derived mechanistically. Preserve dependency references through packaging and reconstruction so an empirical behavior cannot acquire an unqualified physical-model label merely by passing through the engine.
+
+Reconstruction metadata names its input track IDs, implementation revision, equations/reference, parameters, assumptions, operating range, and agreement check. The same source state must yield the same exported reconstruction.
+
+### 10.3 Three independent detail declarations
+
+| Declaration | Required content |
+| --- | --- |
+| Physical approximation | Model/component, parent equations where applicable, resolved/eliminated variables, assumptions, applicable outputs and validity limits, verification/biological evidence |
+| Recording reduction | Sampling policy, selected entities, numeric precision, quantization/filtering, interpolation allowance, and checked error |
+| Rendering representation | Primitive/mesh/curve, tessellation, aggregation, visual magnification, and any context-only anatomy |
+
+Zooming may change rendering detail. It cannot silently change physical resolution or claim individually simulated filaments/cells absent from the recording.
+
+### 10.4 Validation and observations
+
+Numerical validity, physical-model verification, and biological comparison have separate statuses and scopes. A numerical pass does not validate every visible biological process.
+
+Evidence records identify the relevant observable, case/preparation, source, criterion, result, and uncertainty/limitations. Use source references already maintained by the experiment rather than inventing a second scoring system.
+
+Observed data and synthetic observations retain separate identities and origins. Future observation layers need a spatial registration, a physical time mapping, and the basis/uncertainty of those mappings. A freely orbiting user camera is not an experimental camera.
+
+## 11. Binary storage and random access
+
+### 11.1 Initial encoding
+
+The v2 play baseline is JSON metadata plus raw, little-endian typed binary arrays. Compression and Zarr are optional later backends. No base64 payload is required by v2.
+
+Initial dtypes:
+
+- `float64`: time; phase; scientific coordinates or quantities when precision requires it.
+- `float32`: permitted for values with a declared error budget.
+- `uint8`: masks and small categorical states.
+- `uint32`, `int32`: dense indices and integers within their checked ranges.
+
+Stable IDs are strings in metadata. Do not store arbitrary 64-bit entity IDs as floating-point values.
+
+All arrays are C-order. Component order is explicit. Dtype, byte order, shape, offsets, and length must suffice to decode without guessing.
+
+### 11.2 Array descriptors
+
+An array descriptor includes:
+
+- `array_id`.
+- `dtype`, `byte_order: "little"`, `order: "C"`.
+- Global shape and named axes.
+- Dense index maps for entity/material axes.
+- Time-stream or static-domain association through its track.
+- Chunk descriptors.
+- Optional mask-array reference.
+
+A chunk descriptor includes:
+
+- Relative resource path.
+- `row_start`, `row_count`.
+- `byte_offset`, `byte_length`.
+- The applicable segment/topology epoch.
+- Time bounds for time-indexed chunks.
+- Resource identity/checksum through the resource table.
+
+For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
+
+Static arrays may be one chunk. Large static spatial tiling is reserved.
+
+### 11.3 Resource identity and integrity
+
+Each play resource is immutable within a finalized package and identified in the resource table by path, byte length, and SHA-256. These are data-integrity checks, not a new source-code attestation system.
+
+The baseline `raw_binary@1` reader fetches each complete, bounded resource, validates its length/digest, and then exposes the arrays within it. The packager groups time chunks into resources small enough for useful random access and declares their sizes. HTTP range reads are reserved for a future capability with explicit subresource integrity. A range response must not be called verified against a whole-file digest unless all required bytes have actually been checked.
+
+Reuse existing engine provenance for source revisions, dirty diffs, and snapshots. Do not embed hashes of unrelated source files into executable code.
+
+Validate lengths, offsets, bounds, shapes, and declared resource budgets before allocation or GPU upload. A reader must not silently truncate malformed arrays.
+
+### 11.4 Seeking and chunk boundaries
+
+The time index must locate the applicable segment, topology, entity membership, and sample chunk without replaying events from the start.
+
+Each seek loads the required state directly from indexed arrays and metadata. Event records annotate state; the first release does not depend on applying a delta-event history to reconstruct the scene.
+
+Interpolation across a storage chunk boundary is allowed within one continuous semantic segment. Load the adjacent bracketing sample when needed. Do not duplicate global sample rows in the baseline encoding.
+
+The final sample of a run or segment is visible when its support includes that endpoint. A discontinuity uses section 9's left-limit/post-event convention.
+
+### 11.5 Storage adapter boundary
+
+The player asks for a typed track over a physical interval, optionally narrowed to entities. A storage adapter maps that request to resources.
+
+Implement:
+
+- Local directory/file-set resolver.
+- Static HTTP resolver using the same package paths.
+
+Use asynchronous loading, cancellation on obsolete seeks, prefetch of nearby intervals, and a configurable cache budget. Eviction must release corresponding CPU and GPU resources. An old asynchronous response must not replace the state from a more recent seek.
+
+Support one consolidated index for large tables when needed; do not require loading every trajectory before the first frame.
+
+## 12. Concrete contract examples
+
+These are synthetic encoding examples, not biological results. They establish names, component order, and references. The implementation must provide equivalent machine-readable fixtures and validate them. Unshown optional sections are not implied.
+
+### 12.1 Experiment manifest example
+
+```json
+{
+  "format": "cells.experiment_package@2",
+  "schema_version": "2.0.0",
+  "level": "play",
+  "experiment": {
+    "id": "future-rotor-example",
+    "title": "A recorded motor and body",
+    "question": "How does the modeled load change rotation?",
+    "description": "Synthetic format fixture; no biological claim."
+  },
+  "subjects": [{"id": "subject-0", "label": "Synthetic motor/body model"}],
+  "runs": [{
+    "run_id": "control-0",
+    "case_id": "control",
+    "label": "Control",
+    "view": "runs/control-0/view.json",
+    "replay": "runs/control-0/replay.json"
+  }],
+  "provenance": {"reference": "runs/control-0/evidence.json"},
+  "access": {"visibility": "private", "license": "LicenseRef-Internal"},
+  "required_capabilities": [
+    "rigid_pose@1",
+    "phase_attachment@1",
+    "entity_quantity@1",
+    "raw_binary@1"
+  ],
+  "optional_capabilities": [],
+  "created_utc": "2026-11-30T00:00:00Z"
+}
+```
+
+### 12.2 Rigid-pose track example
+
+```json
+{
+  "track_id": "body-pose",
+  "kind": "rigid_pose",
+  "entity_ids": ["cell-0"],
+  "frame_ids": ["cell-frame"],
+  "parent_frame_id": "world",
+  "stream_id": "mechanics",
+  "segments": [{
+    "segment_id": "continuous-0",
+    "support": {
+      "start_s": 0.0,
+      "end_s": 0.02,
+      "end_inclusive": true
+    },
+    "arrays": {
+      "time": "mechanics-time",
+      "position": "body-position",
+      "orientation": "body-orientation"
+    },
+    "interpolation": {
+      "position": "linear",
+      "orientation": "slerp",
+      "max_gap_s": 0.01,
+      "basis": "Synthetic small-angle fixture"
+    }
+  }],
+  "origin": {"kind": "simulated", "provider_ref": "fixture-provider"},
+  "unavailable": []
+}
+```
+
+For this example the arrays have shapes `[3]`, `[3,1,3]`, and `[3,1,4]`. The sample times are `0`, `0.01`, and `0.02` seconds. Orientation components are `x,y,z,w`. A production run must supply its actual sampling justification.
+
+### 12.3 Phase and attachment example
+
+```json
+{
+  "track": {
+    "track_id": "shaft-phase",
+    "kind": "phase",
+    "entity_ids": ["shaft-0"],
+    "unit": "rad",
+    "unwrapped": true,
+    "stream_id": "shaft",
+    "positive_rotation": "Right-hand rotation about the declared mount axis",
+    "zero_definition": "Recorded initial shaft reference",
+    "segments": [{
+      "segment_id": "phase-0",
+      "support": {"start_s": 0.0, "end_s": 0.02, "end_inclusive": true},
+      "arrays": {"time": "shaft-time", "value": "shaft-phase-values"},
+      "interpolation": {
+        "value": "phase_linear",
+        "max_gap_s": 0.001,
+        "basis": "Constant-rate synthetic fixture"
+      }
+    }],
+    "origin": {"kind": "simulated", "provider_ref": "fixture-provider"}
+  },
+  "frame": {
+    "frame_id": "shaft-frame",
+    "parent_frame_id": "cell-frame",
+    "phase_attachment": {
+      "track_id": "shaft-phase",
+      "axis_in_mount": [0.0, 0.0, 1.0],
+      "mount": {"position": [0.0, 0.0, -1.0], "orientation": [0.0, 0.0, 0.0, 1.0]},
+      "rest": {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+    }
+  }
+}
+```
+
+### 12.4 Array descriptor example
+
+```json
+{
+  "array_id": "body-position",
+  "dtype": "float64",
+  "byte_order": "little",
+  "order": "C",
+  "shape": [3, 1, 3],
+  "axes": ["sample", "entity", "xyz"],
+  "index_maps": {"entity": ["cell-0"], "xyz": ["x", "y", "z"]},
+  "chunks": [{
+    "resource": "data/mechanics-0000.bin",
+    "row_start": 0,
+    "row_count": 3,
+    "byte_offset": 0,
+    "byte_length": 72,
+    "segment_id": "continuous-0",
+    "time_min_s": 0.0,
+    "time_max_s": 0.02
+  }]
+}
+```
+
+Units are declared by the pose/run coordinate convention, not guessed from `body-position`. The referenced resource table supplies its actual length and digest. Other arrays can share a resource at aligned offsets.
+
+### 12.5 Event example
+
+```json
+{
+  "event_id": "reverse-0",
+  "kind": "motor_direction_control",
+  "timing": {"kind": "exact", "time_s": 0.01, "sequence": 0},
+  "entity_ids": ["shaft-0"],
+  "origin": {"kind": "prescribed", "provider_ref": "fixture-protocol"},
+  "state_change": {"from": "forward", "to": "reverse"},
+  "continuity": [
+    {"track_id": "shaft-phase", "continuous": true},
+    {"track_id": "shaft-angular-velocity", "continuous": false}
+  ],
+  "source_resolution_s": 0.001
+}
+```
+
+An event reference requires the referenced track to exist in the complete fixture/package. This fragment illustrates the convention; it is not a substitute for the post-event samples.
+
+### 12.6 Capability naming
+
+Capabilities use `name@major` identifiers. The first schema release must publish one registry containing exact names and meanings, including:
+
+`rigid_pose@1`, `position@1`, `direction@1`, `phase_attachment@1`, `curve_geometry@1`, `material_frames@1`, `entity_quantity@1`, `curve_quantity@1`, `events@1`, `lifetimes@1`, and `raw_binary@1`.
+
+Optional external asset or field capabilities require their own names and versions. A reader must not accept an unknown required interpolation or topology rule under a familiar capability.
+
+## 13. Viewer behavior
+
+### 13.1 Opening an experiment
+
+Provide an Open experiment action for a local package directory and a package URL. Load the manifest and capability requirements first. Show the experiment question, cases, completion/validation status, and available views before fetching large arrays.
+
+If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
+
+The package supplies the experiment description, case names, units, quantity labels, citations, and available camera presets. The viewer supplies interaction and generic rendering.
+
+### 13.2 Shared controls
+
+Support:
+
+- Play/pause and physical-time scrubber.
+- Playback speed, including slow motion.
+- Step to the previous/next saved sample of the selected stream.
+- Jump to event and start/end of a valid interval.
+- Camera orbit and follow-selected-entity.
+- Physical scale bar.
+- Quantity selection, legend, picking, and linked plot cursor.
+- Recorded-sample inspection.
+- Reset to an optional declared camera preset.
+
+The displayed physical time must remain visible during slow motion. Camera movement and display magnification must not alter simulation coordinates.
+
+### 13.3 Rendering modes
+
+Initial modes:
+
+1. World view: trajectories and current geometry in the declared physical frame.
+2. Follow-object view: same state with a moving camera.
+3. Mechanism/quantity view: selected physical quantities and attachment frames.
+4. Two-arm comparison: separate run states sampled on one comparison playhead.
+5. Trace view: for quantities or experiments that have no supported spatial trajectory.
+
+Comparison defaults to equal physical time relative to each run's declared origin. Event alignment is optional and must state its offset/basis. Missing time support in one arm remains missing; do not stretch time to make curves line up.
+
+The renderer may use instancing and shared meshes. It must not require one scene-graph object per biological entity.
+
+### 13.4 Fast rotation
+
+Reuse the existing swept-form/blur strategy when display sampling would make marks appear stationary or reverse direction. The strategy uses recorded phase/rate and physical playback speed. It does not integrate a replacement motor.
+
+At low enough displayed speed, material markers follow the recorded/reconstructed phase. At high speed, a swept representation may replace unresolved marks while quantitative rates remain available.
+
+Frame-rate differences, dropped display frames, pausing, and reverse seeking must not change the physical result.
+
+### 13.5 Scientific inspection
+
+A selected object/quantity exposes:
+
+- What it represents.
+- Origin of shape and dynamics.
+- Physical model/LOD and known omissions.
+- Unit, reference frame, and sign convention.
+- Source sample time or interpolation method.
+- Relevant experiment/scientific status and source references.
+- Any visual magnification or aggregation.
+
+Keep the normal playback UI readable. Detailed provenance belongs in an inspector, with concise status cues in the main view.
+
+## 14. Provenance, access, and publication
+
+Each source run must identify:
+
+- Experiment/case/replicate and applicable random-seed policy.
+- Experiment repository revision.
+- Cells engine revision.
+- Model/provider IDs and revisions, including private providers.
+- Existing immutable specification/input identity and source snapshot/dirty-diff references.
+- Parameters and initialization.
+- Solver/update policy, precision, and backend.
+- Reconstruction and recorder versions.
+- Numerical and biological evidence/status.
+
+A play package adds packager version, source-package identity, and explicit transformations. Camera presets and color choices do not become model parameters.
+
+Private provider code need not be distributed for a recorded replay to play. Its identity and the scope of evidence must still be available to the intended audience. Missing source access must not be represented as independently verified code.
+
+Follow the existing visibility/license convention: local/private playback may use private packages; public staging must not publish a package marked private or lacking publishable terms. The viewer does not infer sharing authorization from the existence of a URL.
+
+This specification authorizes no publication or messaging action. It defines the behavior of tools the agents will implement.
+
+## 15. Future examples
+
+These examples are requirements on extensibility, not implementation requests for the first release.
+
+### 15.1 A single cell with moving parts
+
+Use entities for cell body, motors, shafts, and filaments; frames for world/body/mounts; pose and phase tracks; curves/material frames; chemical and energetic quantities; and events for direction changes or interventions.
+
+An experiment that supplies only some of these advertises that scope. An experiment with an empirical component keeps that component's origin visible.
+
+### 15.2 A population of cells in an anatomical context
+
+The same contract must be able to describe:
+
+- A specimen and anatomical context, possibly measured or illustrative.
+- Individual or explicitly aggregated cell entities.
+- Cell trajectories and lifetimes.
+- Division/death/state transitions with lineage.
+- Anatomical-region membership independently of world motion.
+- Environmental or tissue-associated fields.
+- Observed microscopy/reference layers with stated spatial/time registration.
+- A changing surface as an optional representation of an underlying entity collection or field.
+
+Cell identity is independent of render index. Moving into a new tissue does not imply birth, death, or frame reparenting. A changing surface must identify whether it is computed geometry, a segmentation, or a visual envelope.
+
+### 15.3 A whole organ, later
+
+The contract must permit:
+
+- Organ/tissue/domain identity distinct from mesh vertices.
+- Reference anatomy and current deforming geometry.
+- Electrical quantities attached to tissue material.
+- Mechanical displacement, stress/strain, and orientation/fiber fields with explicit bases and units.
+- Fluid quantities on their own domains.
+- Contacts, boundary conditions, and interventions where supplied by the model.
+- Topology epochs or remeshing when necessary.
+- Independent recording cadences across coupled physical subsystems.
+- Spatial LOD and local origins for scalable viewing.
+
+These capabilities require additional implementations and validation. The viewer must not create a motion, a flow, or an electrical wave when the model did not supply it.
+
+## 16. Implementation sequence and acceptance
+
+### Milestone 0 — Freeze the v2 contract and make a small end-to-end slice
+
+Deliver:
+
+- Readable schema documents and machine-readable JSON Schemas.
+- Exact capability registry.
+- Small producer API and source/array examples.
+- Packager, raw binary reader, and minimal spatial view.
+- One newly created small Cells physical fixture.
+- Explicitly synthetic conformance fixtures for edge cases.
+
+The real fixture establishes the actual physics-to-replay path. Synthetic fixtures test encoding, event ordering, and invalid-input handling; label them accordingly.
+
+### Milestone 1 — A fresh experiment from a producer
+
+Choose, with the first producer to use the contract, its next suitable experiment; do not convert an earlier result.
+
+The producer emits only physically supported capabilities. Aim for a case with rigid motion, a rotating part, or a curve, with quantitative state and a control/perturbation comparison, without making every capability mandatory.
+
+Deliver a portable package playable without the producer's checkout, with model scope, actual source versions, and linked physical quantities.
+
+### Milestone 2 — Deformation and broader biological identity
+
+M0/M1 implement and test the required fixed-connectivity curve/material-frame contract using small conformance fixtures. M2 qualifies those capabilities against a future experiment of a deforming curve and its scientific source. Add meaningful lifecycle and field/domain fixtures so that subsequent tissue work has a tested contract.
+
+Implement package archive convenience if useful. Add the first additional biological lane when it has suitable new outputs.
+
+### Milestone 3 — Fields and tissues as demanded
+
+Add selected mesh/grid/network and population capabilities for a real future experiment. Implement the renderer, schema validation, producer mapping, and conformance data for each capability together.
+
+Choose alternate storage and spatial streaming using measured package sizes/access patterns. Do not make Zarr, OpenUSD, or a volume renderer prerequisites for Milestone 1.
+
+### 16.1 Required acceptance tests
+
+Tests should resolve these concrete risks. Reuse existing test infrastructure and keep fixtures small.
+
+| Test | Required result |
+| --- | --- |
+| Producer neutrality | Recording on/off preserves the physical trajectory, RNG/event behavior, and scientific outputs under the experiment's existing numerical contract |
+| Source agreement | Decoded values at saved times match source state/reconstruction within declared export tolerances |
+| Coordinate convention | Nontrivial parent/child rotations and translations compose correctly; handedness, shaft direction, and scale are correct |
+| Full orientation | Body roll survives export; heading-only input is not accepted as full pose |
+| Phase preservation | Multiple complete revolutions and reversal survive encoding, seeking, and slow/fast playback |
+| Multirate sampling | Different streams are evaluated on physical time with their own interpolation and validity |
+| Exact event boundary | The exact event time is post-event; left-limit and subsequent samples remain distinct |
+| Interval event | An uncertain event remains an interval and cannot drive an invented exact switch |
+| Lifetimes and identity | IDs remain stable across chunks; dead entities disappear at the declared boundary; lineage does not reuse IDs |
+| Geometry/material identity | Curve points/material frames preserve correspondence; a topology switch never blends unrelated indices |
+| Random seek | Opening at a middle time equals sequential playback to that time without replaying the entire history |
+| Async seek | A slow response for an old seek cannot overwrite a later seek |
+| Missing data | Masked/absent data remains unavailable; no zero-fill or invented continuation |
+| Accounting readouts | Work, stored energy, dissipation, and material totals match the experiment's source diagnostics |
+| Capabilities/version | Unsupported required features and v1 input are rejected clearly |
+| Partial/failed run | Valid intervals and completion status remain accurate |
+| Storage integrity | Corrupt sizes, offsets, shapes, resource digests, or indexes are detected |
+| Standalone playback | A finalized play package loads with no engine or provider checkout |
+| Bounded resources | Memory/cache usage plateaus during repeated seeks; obsolete arrays/GPU objects are released |
+| Portability | The same package works through local and HTTP resource adapters |
+
+Record measured load/seek/render performance on the actual test environment and dataset size. Establish budgets from that baseline. Do not claim performance at a larger scale from a small fixture.
+
+### 16.2 Definition of done
+
+The implementation is complete for its declared milestone when:
+
+1. A future experiment produces the supported source data in its normal run.
+2. The schema and validator accept it and reject the meaningful invalid fixtures.
+3. The packager produces a self-describing portable result.
+4. The viewer plays, seeks, inspects, and compares supported tracks correctly.
+5. Numerical/scientific status and missing information remain visible.
+6. New experiments using the implemented primitives require data/producers, not custom viewer scenes.
+7. Documentation and examples use the implemented v2 names exactly.
+8. No legacy conversion work is part of acceptance.
+
+## 17. Producer requirements for future experiments
+
+This is the producer-side agreement to coordinate with the visualization agent.
+
+### 17.1 Design-time declaration
+
+Before a future experiment runs, declare which replay capabilities it will supply and choose recording cadence for those observables. An experiment may supply any subset of the capabilities below.
+
+| Supplied capability | Required capture |
+| --- | --- |
+| Scalar/chemical state | Defined quantity, units, entity association, physical timestamps, state/rate/integral meaning |
+| Shaft rotation | Signed unwrapped phase, axis/mount/reference frame, time support, direction convention and modeled switching |
+| Full rigid motion | Position and full orientation, frame, geometry, entity IDs |
+| Position/heading motion | Recorded position where modeled, heading as a separate directional quantity where modeled, named physical frame, stable identity; unresolved roll remains unavailable |
+| Curve deformation | Time-resolved native geometry/state appropriate to the model and an evaluated centerline for playback; stable material coordinates and applicable local material frames. Where reduced state reconstructs geometry, retain that state and its dependencies in source evidence |
+| Material spin/twist | Material-frame state or supported reconstruction; centerline tangent alone is insufficient |
+| Environment | The modeled field/domain or an explicitly supported declared input; local concentration traces are not a complete field |
+| Discrete changes | Actual modeled time/order/resolution, affected entities/tracks, transition and continuity |
+| Constraints/interventions | What is held or imposed, timing/frame, and modeled work/force contribution if available |
+| Population | Individual IDs and actual trajectories, or explicitly declared statistics/aggregation |
+
+### 17.2 Capture in the ordinary execution path
+
+Add a passive observer/writer to the future run. Preserve full time-dependent states needed by its declared capabilities when they exist. Do not reduce them to selected landmarks, a body axis, mean speed, or initial/final modes if those summaries lose the advertised motion.
+
+Use the shared v2 APIs and IDs. Do not invent a lane-only animation schema. Keep source quantities at their scientific precision, with float64 physical times and phase.
+
+Recording must not change the solver or consume its RNG stream. A later exporter must not need to rerun the experiment to recover information that should have been recorded.
+
+### 17.3 Reconstruction and missing state
+
+Physical reconstruction is permitted. Examples are recovering a body's pose from eliminated mechanical velocities or evaluating a reduced rod into a centerline. Record dependencies, equations/implementation revision, parameters, approximation, and agreement checks.
+
+For the first release, export evaluated geometry into generic tracks. The browser must not execute a producer's code.
+
+Do not infer:
+
+- Roll from a body axis.
+- Material spin from a curve tangent.
+- Full revolutions from sparse wrapped orientation.
+- Individual particle positions from compartment stocks.
+- Surrounding flow from only aggregate resistance.
+- Individual trajectories from population averages.
+- A mechanism from an empirical rule.
+
+Mark absent capabilities as unavailable. Keep prescribed geometry, empirical components, observed references, and illustrative anatomy distinct from simulated/reconstructed motion.
+
+### 17.4 Time, switches, and interventions
+
+Record the simulator's actual event timing or its actual temporal interval/resolution. Distinguish integration steps, slower component updates, observation samples, and display frames.
+
+Capture enough samples or a declared reconstruction to preserve rapid motion and reversals. Include appropriate pre/post state at discontinuities. Matching sampled states of a switch do not establish that no switch occurred between them.
+
+Retain energetic bookkeeping for interventions. Show model diagnostics from the same run; do not recompute a competing visualizer ledger.
+
+### 17.5 Provenance and checks
+
+Preserve the producer's actual revision, the Cells revision, provider versions, input/spec identity, parameters, seed policy, solver/backend/precision, reconstruction/export versions, and numerical/biological status.
+
+For each implemented capability, supply a small reference fixture and checks for observer independence, source agreement, units/frames, phase/event fidelity, reconstruction accuracy, ledger consistency, missing-data behavior, and completion status.
+
+Only future experiments are in scope. No historical conversion, rerun, or v1 compatibility is requested.
+
+## 18. Sources and design basis
+
+The normative design choices in this document are proposals implementing the owner's direction. Repository references below support the existing-architecture observations, rather than claiming v2 is already implemented.
+
+### Cells baseline
+
+- [Run-view writer](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/src/cells/records/run_view.py)
+- [Existing run-view contract](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/schema/RUN_VIEW.md)
+- [Existing experiment-package contract](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/schema/EXPERIMENT_PACKAGE.md)
+- [Prior package decisions](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/docs/EXPERIMENT_PACKAGE.md)
+- [Current source adapter](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/tools/adapt_run.py)
+- [Browser run representation](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/src/replay/run.js)
+- [Shared player](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/src/replay/player.js)
+- [Current replay renderer](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/src/lenses/replay.js)
+- [Fast-rotation drawing policy](https://github.com/Eidosoma/Cells/blob/bfea75661e0abcb3e5ebcd73da1dfa6eb5b6a0fb/visualizer/src/layers/machine_motion.js)
+
+### External formats considered
+
+- [Simularium trajectory format](https://github.com/simularium/simulariumio/blob/main/file_format.md)
+- [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+- [Zarr core specification](https://zarr-specs.readthedocs.io/en/latest/v3/core/)
+- [OME-Zarr 0.6 specification](https://ngff.openmicroscopy.org/specifications/0.6/index.html)
+- [OpenUSD time samples and clips](https://openusd.org/release/user_guides/time_and_animated_values.html)
+- [VTK.js temporal dataset reader](https://kitware.github.io/vtk-js/api/IO_Core_HttpDataSetSeriesReader.html)
+
+These remain interoperability/storage options. The first release is the shared Cells semantic contract with a simple binary play encoding.
+

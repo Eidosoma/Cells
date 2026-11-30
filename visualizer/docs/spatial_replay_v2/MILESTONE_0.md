@@ -1,0 +1,123 @@
+# Spatial replay v2: Milestone 0
+
+The first milestone of `SPECIFICATION.md` (§16): freeze the contract, and carry one small real run from the engine
+to the picture. This is the plan. Nothing of it is started. It starts on the owner's word, after the engine lead's
+answers to questions 1 to 4 of `FOR_THE_LEAD.md`.
+
+## The engine models it runs
+
+- **Model:** `cells.model.resolved_pump_tissue@3`.
+- **Kind:** `cells.kind.transporter@1`, with a rotor on its axis `cycle_rotor`.
+- **Law:** the overdamped rotor of FR-61 and FR-62 (`src/cells/laws/mechanics/overdamped_rotor.py`).
+
+The lead confirms the model, or names another (`FOR_THE_LEAD.md`, question 4).
+
+## The run
+
+One small development world, in two arms.
+
+- **The world:** one free rotor (`count` 1) under an external torque. The schedule drives it forward for several
+  whole turns, reverses it for several more, and then stops it.
+- **The second arm:** the same world at twice the drag. FR-61's own variation: the speed halves.
+- **Saved** at every accepted step, as 64-bit numbers.
+
+What the run saves, and what the package states of it:
+
+| From the run | In the package | Origin |
+| --- | --- | --- |
+| `rotor_angle_rad`, unwrapped | A phase track, and a frame turned by it (`phase_attachment@1`) | Simulated |
+| `rotor_speed_rad_s` | A quantity on the rotor: a rate | Simulated |
+| `rotor_external_work_pJ`, `rotor_dissipated_energy_pJ` | Quantities on the rotor: totals since the start | Simulated |
+| Each scheduled change of the torque (`experiment.rotor_controls`) | An exact event at its step boundary (`events@1`) | Prescribed |
+| The drag, the torque's values | The run's parameters | Prescribed |
+| Where the shaft sits, and what it and its cell look like | A static mount frame and plain shapes | Illustration: the model has no geometry |
+
+**What the run does not give.** No pose of a body, no heading, no position, no curve. Those capabilities are built
+in release 1 and are proven here by synthetic fixtures only (`DECISIONS.md`, decision 3).
+
+## The synthetic fixtures
+
+Small packages written by a tool, with invented numbers. Each is marked as synthetic in its own words, and the
+viewer shows the mark on the picture and in the legend (`visualizer/schema/QUANTITY_LAYERS.md`, rule 6). None is a
+result.
+
+| Fixture | What it holds |
+| --- | --- |
+| A body with a part | A pose with roll; a child frame with its own turn and offset, so that composition and handedness can be told |
+| A heading | A position and a direction, with no orientation |
+| A curve | A centreline with material frames over two topology epochs |
+| Lives | Entities born and retired, one dividing into two with new ids |
+| Two clocks | Two streams at different rates, one with an exact event and its left-limit sample |
+| An interval | An event known only within an interval |
+| Gaps | A mask with missing samples; a run that stopped early; a run that failed |
+| Many turns | A phase over hundreds of turns with a reversal, sampled sparsely and densely |
+
+Beside them, the breaches: one small package for each rule a validator holds, with one thing wrong.
+
+## What is built, in this order
+
+1. **The contract, frozen.** The readable contracts, the JSON Schema files and the capability registry, under
+   `visualizer/schema/`, written to the lead's answers. The lead reads them before they are frozen.
+2. **The fixtures and the two validators.** The Python one for the packager (`tools/check_replay_package.py`), the
+   JavaScript one in the reader. Both are held to the same fixtures (amendment A10).
+3. **The recorder,** under `src/cells`, by whoever the lead names (`FOR_THE_LEAD.md`, question 2), and the run's
+   source package.
+4. **The packager** (`tools/pack_replay.py`), with its report.
+5. **The reader** (`src/spatial/`), with its tests of sampling.
+6. **The view:** an entry view in the Experiments tab, drawing plain shapes, a phase attachment with its swept
+   form, the timeline, a chart, the inspector, a following camera and two arms.
+7. **The local server's route and its opener; the staging refusal** of a private or unlicensed package.
+8. **One browser check, and the measurements** (`VIEWER_AND_PACKAGER.md`, section 6).
+
+Steps 5 to 7 follow the options of `VIEWER_AND_PACKAGER.md` as the owner chooses them.
+
+## The tests
+
+Four test files in the viewer, one browser check, and one test in the engine. Each row of the specification's
+§16.1 is held in one of them.
+
+| §16.1 | Held by |
+| --- | --- |
+| Producer neutrality | The engine's test, once: this world with and without the recorder saves the same results |
+| Source agreement | The packager's test: a 64-bit array is the same bytes in the play package; a 32-bit one is within its stated budget |
+| Coordinate convention | The reader's test, on the body with a part |
+| Full orientation | The reader's test (the roll survives); the fixture table (a heading given as a pose is refused) |
+| Phase preservation | The reader's test, on the run and on many turns; the browser check reads the drawn angle |
+| Multirate sampling | The reader's test, on two clocks |
+| Exact event boundary | The reader's test, at the event and just before it (amendment A3); the fixture table |
+| Interval event | The fixture table (a segment boundary tied to an interval is refused); the reader's test |
+| Lifetimes and identity | The fixture table (an id used twice is refused); the reader's test at a retirement |
+| Geometry and material identity | The fixture table; the reader's test (nothing is blended across an epoch) |
+| Random seek | The reader's test: the state at a time by a seek is the state by stepping to it |
+| Async seek | The reader's test, with a resolver made slow |
+| Missing data | The reader's test: what is masked stays unavailable, and is never zero |
+| Accounting readouts | The packager's test, on the run: work and dissipation are the run's own arrays |
+| Capabilities and version | The fixture table: an unknown required capability, and a file of the first path, are refused by name |
+| Partial and failed run | The fixture table; the reader's test |
+| Storage integrity | The fixture table: one breach each of a size, an offset, a shape, a digest and an index |
+| Standalone playback | The packager's test (nothing outside the folder is named); the browser check opens it from the local server alone |
+| Bounded resources | The reader's test (the store stays under its budget); the browser check (the counts of graphics objects after many seeks) |
+| Portability | The reader's test: the two resolvers give the same arrays |
+
+Each new test that runs a world states its seconds and its reason at landing (`AGENTS.md`).
+
+## The gates
+
+- **The viewer's:** `npm test` and the browser check, on the visualizer branch.
+- **The engine's:** tiers 1 and 2, at the lead's landing of the recorder.
+
+## What it does not claim
+
+- No biology. The run is a development run of one rotor and is not the registered experiment `rotary-load-v1`,
+  whose fail stands (D442).
+- Nothing of poses, headings or curves beyond "the reader reads them and the view draws them", from invented
+  numbers.
+- No speed or size beyond what is measured on this run.
+
+## Not in Milestone 0
+
+- Sheets of cells (amendment A12).
+- The drawn machine, unless the owner chooses it (`VIEWER_AND_PACKAGER.md`, section 7).
+- A package archive, reading by range, and any store other than raw binary.
+- A producer lane's own experiment: that is Milestone 1.
+- Showing this run on the public site. That is the owner's choice at the milestone's end.
