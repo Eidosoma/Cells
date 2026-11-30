@@ -807,6 +807,41 @@ def test_x2_the_projective_mode_fine_windows_and_batches_are_refused_by_name(opt
         owner.initial_values(attached, declaration, (), None, None)
 
 
+@pytest.mark.parametrize("option", ["X2", "batch"])
+def test_x2_and_a_batch_beside_groups_are_refused_by_name_from_real_definitions(option):
+    """D437 from real definitions (the row above calls the owner itself). FR-58's example with
+    execution.energy_check (X2) parses, then is refused by name at binding (initial_values), before
+    any step. As one world of a batch it is refused by name at parse_batch, by the owner's batch
+    signature. Nothing is compiled. The projective mode and fine windows never reach groups'
+    refusal from a definition, since their own admission rules refuse first (the note's §17.2 item
+    3).
+    Seconds and reason (D224): 0.2 s for the two, measured quietly: parses and one bind. The
+    option refusals were otherwise tested only through the owner's own calls."""
+    import re
+
+    from validation.rotary_load import d327_probe as rotary
+
+    raw, groups = gf.example(nodes=gf.BOTH, end=4 / 64)
+    world = gf.with_groups(raw, groups)
+    if option == "X2":
+        world["execution"].update(energy_check=copy.deepcopy(rotary.X2))
+        spec = parse_spec(world)
+        words = re.escape("execution.energy_check (X2, D224) beside ") + ".*" + sl.GROUP_OPTION
+        with pytest.raises(ConfigError, match=words):
+            get_model(spec.model).initial_values(spec)
+        return
+    from cells.execution import batch
+
+    data = dict(
+        schema_version=1, kind="independent_worlds",
+        worlds=[dict(world_id=1, simulation=parse_spec(world).to_dict())],
+        execution=dict(mapping="lax_map", max_worlds=1, max_padded_steps=10**6,
+                       max_working_bytes=2**33),
+    )  # fmt: skip
+    with pytest.raises(ConfigError, match="a batch of worlds .* beside groups: " + sl.GROUP_OPTION):
+        batch.parse_batch(data)
+
+
 # ------------------------------------------------------------------ the one accessor
 
 

@@ -195,7 +195,8 @@ Where an analytic curve exact to rounding matters more than these, Q1 gives the 
 - **Another carrier is the pool:** a carry each way. Nothing enters or leaves the group's books.
 - **A source or a sink:** arrivals at the arrival label, losses at the carrier's shares.
 - **A washed node (FR-44):** x = (n − r) s + a at the base, exactly. `label_outside_removed_fmol` counts molecules of
-  the carrier, and the readout multiplies by its copies.
+  the carrier. `group_amounts` reads no removed or collected record, so for a group row those records stay in molecules
+  of the carrier, and a reader multiplies by the row's copies itself.
 - **A held bath** keeps its base. What enters it is not recorded by label: today's limit, unchanged.
 
 ### 6.5 The updates considered
@@ -230,6 +231,11 @@ Where an analytic curve exact to rounding matters more than these, Q1 gives the 
 - **Cost when declared (S):** no extra rate evaluation, and three passes over conversions × labels per half-step. Each
   saved row grows by the group rows' labels × nodes. **Undeclared: nothing.** `to_dict` omits `groups`, so today's
   labelled definitions keep their fingerprints.
+- **A known cost, for a later fix (not built in L1).** With groups, the stages path first runs today's update over
+  every row, group rows included (`species_labels.py:1735`), then overwrites the group rows by K1 (`advance_groups`).
+  - The discarded update costs time.
+  - Its closure residual enters the group rows' diagnostic, which keeps the running maximum, at rounding.
+  - L1's independent acceptance found it (30 November 2026).
 - **Arrival labels do not change,** so FR-38 v2's and FR-49's numbers do not move. The state's field names are today's,
   so FR-49's `LABELS_ONLY` needs no erratum. The alternative, fields of the groups' own, would need one, as D364's does.
 
@@ -271,7 +277,8 @@ copies × amount × share at each saved row, and their totals. It reads saved co
 
 | Readout | Class |
 | --- | --- |
-| Every physical field, observation and diagnostic, with and without groups. A restart. A world without groups. Zero and base-only shares, and a donor's shares where nothing arrives | Bitwise |
+| Every physical field, observation and diagnostic, with and without groups. A restart. A world without groups. Zero shares, base-only shares on the host or where nothing arrives, and a donor's shares where nothing arrives | Bitwise |
+| Base-only shares where something arrives, compiled. `x / total` (`label_shares.py:302`, and the same form at :132, :193 and :221) may compile as x · (1/total), so a base share can read 1 − 2⁻⁵³. L1's independent acceptance saw it in its availability@1 world | Rounding, one ulp |
 | Partition, each label's total, explicit label rows, one-way identities, the wash, the scheme's closed form | Rounding: 32 (S + 8) u × the group's copies at the node, u = 2⁻⁵³, S half-steps (S; the build re-derives the constant from its operation count) |
 | The analytic curve; a net conversion | Order window 7 to 9 per halving, and a size |
 | The same beside transport | Second order (today's transport update), window 3.6 to 4.4 |
@@ -798,7 +805,8 @@ Where §17 differs from §1 to §16 for L1, it holds.
 - **Beside groups:**
   - only `GROUP_PARTNERS`, nine laws, are admitted, and every other operator law is refused by name in one message
     (`partner_errors`);
-  - X2, the projective mode, fine windows, batch execution and vector windows are refused by name.
+  - X2, the projective mode, fine windows, batch execution and vector windows are refused by name. X2 and batches meet
+    groups' own refusal; the projective mode and fine windows meet their own admission rules first (§17.2 item 3).
 - **The readout:** `cells/assays/group_amounts.py`.
 
 ### 17.2 Departures from the note and the plan
@@ -807,8 +815,16 @@ Where §17 differs from §1 to §16 for L1, it holds.
    still refused (D371).
 2. **A second host hook, `label_moieties`,** beside `label_conversions`. §5's moiety rule needs the network's moiety
    counts.
-3. **Fine windows are refused beside groups,** as the router refuses them. No check covers them, and D327 asks for one.
-   This is stricter than D437's X2 and projective mode.
+3. **Fine windows and the projective mode never reach groups' refusal from a definition.** Their own admission rules
+   refuse first:
+   - fine windows admit only `ADMITTED_OPERATORS` (`fine_window_spec.py:54`), which leaves out the label owner;
+   - the projective mode admits only `SUPPORTED_MODELS` (`projective_spec.py`, its parse at :154), none of them a
+     composite.
+
+   Groups' own branch for them (`species_labels.py:2283`) is unreachable from a definition. It is kept, failing
+   closed, and tested through the owner's own call. From a definition:
+   - X2 parses and meets groups' own refusal at binding (`initial_values`), by name, before any step;
+   - a batch is refused at `parse_batch`, by the owner's batch signature.
 4. **The compiled rows have their own tier-2 file,** `tests/unit/test_exchangeable_labels_runs.py`. D437's ruling 5
    applied: the widened neutral-arrival file re-measured at 115.75 s on CPU 7, past 80 s. That file and the D148
    round's stage-1 world keep main's form.
