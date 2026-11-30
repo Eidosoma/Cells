@@ -1970,9 +1970,16 @@ class Composition:
             if not labelled:
                 return op.half_step(at, h, control, p, xp=xp, **keywords)
             labels = self.label_owner.labels(control, p, self.label_sources.get(op))
+            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
+            if op.LABEL_CONVERSIONS and self.label_owner.has_groups(p):  # Static (FR-58): K1.
+                new, ok, moves, stages = op.half_step(
+                    at, h, control, p, xp=xp, labels=labels, stages=True, **keywords
+                )
+                report = (stages, labels[1])  # The stages, and this step's arrival labels.
+                new = self.label_owner.advance(at, new, moves, p, xp=xp, kind=kind, stages=report)
+                return new, ok
             new, ok, moves = op.half_step(at, h, control, p, xp=xp, labels=labels, **keywords)
             pool = self.label_pools.get(op)
-            kind = self.label_half_step_kinds[op]  # FR-57: its report read by its kind.
             return self.label_owner.advance(at, new, moves, p, xp=xp, pool=pool, kind=kind), ok
 
         routes = self.rate_routes.get(op)

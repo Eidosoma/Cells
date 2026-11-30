@@ -9,6 +9,10 @@ every step of a full-recording window. A change that adds a leaf to every label 
 names it with --new and its leaf check (zero-size, for a record of something the world does not
 declare). crossrev's sets and G1's worlds hold no label world, so the gates' own steps cover them.
 
+FR-58's L1 (groups; /mnt/workspaces/Cells/fr58-plan-20261129/PLAN.md §6.1) adds no state leaf
+and six layout leaves, zero-size without groups (species_labels.GROUP_LAYOUT_FIELDS), named with
+--new-layout and checked zero-size; no world here declares groups, which the base refuses.
+
 Its first use is liquid routing's first probe (FR-57; the build plan's §5.1 step 2,
 /mnt/workspaces/Cells/liquid-routing-plan-20261127/PLAN.md): the contract's half-step report kind
 and the owner's label_collected_fmol, zero-size without a collector, against the revision before
