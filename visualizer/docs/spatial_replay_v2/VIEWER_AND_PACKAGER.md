@@ -1,8 +1,8 @@
 # Spatial replay v2: the reader, the view and the packager
 
 How v2 could be built in the viewer beside the first replay path, which stays as it is (`DECISIONS.md`, decision 1).
-This is a design put as options, each with a recommendation. It decides nothing, and nothing of it is built. Paths
-are under `visualizer/`.
+This is a design put as options, each with a recommendation. The owner left its four choices to the visualizer
+lane, and section 7 says what was chosen. Nothing of it is built. Paths are under `visualizer/`.
 
 ## 1. What is there to build on
 
@@ -65,7 +65,7 @@ drawing in it and runs in Node as it does in a browser, so every rule of samplin
 | `RunView` | One run's semantic view: its entities, frames, streams, tracks, events and declarations |
 | `Entity` | A stable id, a type, a lifetime, its relationships, its representations |
 | `Frame` | A node of the frame tree: static, driven by a pose track, or turned by a phase attachment |
-| `Stream`, `Segment` | A sampling schedule and its stretches of time (amendment A1) |
+| `Stream`, `Segment` | A sampling schedule and its stretches of time (specification §9.1) |
 | `Track` | Sampled values on a stream. One class for each kind: pose, position, direction, phase, curve, material frames, quantity. Each answers `sample(time, side)` with a value and how it was got: saved, interpolated, or unavailable with the reason |
 | `ArrayStore` | The array index, the chunks in memory under a budget, and a resolver that fetches a resource |
 | `SceneState` | The answer for one time: every frame's place in the world, composed in 64-bit numbers, and every enabled track's value |
@@ -102,7 +102,7 @@ becomes the state shown. A seek that is no longer wanted cancels its fetches.
   entities there are;
 - a polyline as a tube whose centreline is the recorded points and nothing smoother;
 - a heading as an axially symmetric glyph with no mark that could show a roll;
-- a phase attachment as marks on the turning frame, with the swept form above the threshold (amendment A6).
+- a phase attachment as marks on the turning frame, with the swept form above the threshold (specification §13.4).
 
 World coordinates stay 64-bit on the processor. The scene is drawn about a local origin (the thing followed, or the
 run's middle), so that a part a few tens of nanometres across, on a body that has travelled far, keeps its
@@ -111,7 +111,7 @@ precision on the graphics card.
 **New parts.**
 
 - **A following camera.** The rig's target takes a chosen frame's place each frame. Nothing follows anything today.
-- **A package opener,** on the local page only (amendment A13).
+- **A package opener,** on the local page only (specification §13.1).
 - **Two arms.** Two `SceneState`s under one player, at equal time from each run's own origin.
 
 | Two arms drawn | For | Against |
@@ -150,7 +150,7 @@ It reads a source package, checks it, and writes the play package. It computes n
 - **`tools/check_replay_package.py`** checks a package of either level and says what is wrong in sentences, each
   with a code, as `tools/check_package.py` does for the first contract. The packager runs it first.
 - **It writes a report** beside the package: what it left out, what it converted, each array's source and size.
-- **The same source gives the same bytes** (amendment A7).
+- **The same source gives the same bytes** (specification §5.3).
 - **Resources are cut to a size** that makes a seek cheap. It starts at about 4 MiB and is set from measurement.
 - **It is not `tools/adapt_run.py`.** That tool holds one adapter for each experiment. The v2 packager has none: an
   experiment it cannot package from its declarations alone is refused.
@@ -170,9 +170,12 @@ On Milestone 0's package, on this machine: the time to the first picture, the ti
 and of one that does not, the frame time while playing, and the memory held after many seeks. The budgets are set
 from those numbers. Nothing is said of larger scenes from them.
 
-## 7. For the owner to choose
+## 7. What was chosen
 
-1. Where the view opens: an entry view in the Experiments tab (recommended), or a tab of its own.
-2. How two arms are drawn: side by side (recommended), overlaid, or two pictures.
-3. The motor in release 1: plain shapes (recommended), or the drawn machine.
-4. The packager's language: Python, standard library only (recommended).
+The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
+took the recommendation above for each. Any of them can be changed before the code for it is written.
+
+1. **Where the view opens:** an entry view in the Experiments tab.
+2. **How two arms are drawn:** side by side in one picture.
+3. **The motor in release 1:** plain shapes. The drawn machine comes after it, as an optional representation.
+4. **The packager's language:** Python, standard library only.

@@ -2,7 +2,8 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Where a decision and the specification differ, the decision holds (`README.md`, "Which text holds").
+Two more followed the same day (6 and 7). Revision 1.1 of the specification has the decisions written in. Should
+a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
 
@@ -22,9 +23,10 @@ would leave a new tissue experiment with traces and no picture.
 
 - "The new loading path accepts v2 only" (§5.1) is kept: the v2 reader reads no v1 file. The two readers stand side
   by side in one viewer.
-- The files of the first path that the specification's table of seams names (§2: `src/replay/run.js`,
-  `src/replay/source.js`, `src/lenses/replay.js`, `tools/adapt_run.py`) are not rewritten. The v2 reader, its
-  packager and its view are new modules beside them (`VIEWER_AND_PACKAGER.md`).
+- The files of the first path (`src/replay/run.js`, `src/replay/source.js`, `src/lenses/replay.js`,
+  `tools/adapt_run.py`) are not rewritten. The v2 reader, its packager and its view are new modules beside them
+  (`VIEWER_AND_PACKAGER.md`). Revision 1.0's table of seams (§2) gave those files the v2 work; revision 1.1's
+  table gives each a new module beside it.
 - Two majors of the run view are then in use at once. Whether the spatial view keeps the name `cells.run_view@2` is
   a question for the engine's lead (`FOR_THE_LEAD.md`, question 3).
 
@@ -75,7 +77,7 @@ have no named place for several things the first contract carries and the viewer
 | Law owners, the definition's constants, and what a view does not state | Optional sections of the run view, with the first contract's meaning |
 | Quantity layers, and runs packaged to loop | Later, each as a capability |
 
-The field shapes are amendment A11 (`AMENDMENTS.md`).
+The fields are in the specification's §5.3 and §5.4 (fix A11 of `AMENDMENTS.md`).
 
 ## 5. Where play packages live
 
@@ -91,7 +93,38 @@ refuses a package marked private: that refusal was the first contract's second r
   before any such package exists.
 - The size budget of a public v2 package is set from the first real one, measured. Fixtures in git stay small.
 
-The rules are amendment A13.
+The rules are in the specification's §13.1 and §14 (fix A13 of `AMENDMENTS.md`).
+
+## 6. The fixes are written into the specification
+
+**The gap.** The review left its thirteen fixes as proposals beside the specification, and the five gaps it met in
+the engine as remarks. The specification's own text still said what the review had found wrong.
+
+**Decided.**
+
+- The fixes are written into the specification's own text. That is revision 1.1. `AMENDMENTS.md` keeps the record
+  of what changed and where.
+- The gaps in the engine are put to the engine's lead, each with a proposed fix (`FOR_THE_LEAD.md`).
+- This is done in the documents only. No code is written yet.
+
+**What follows.**
+
+- The specification is the one text of the contract. Ten of the thirteen fixes touch the source contract, so they
+  stand in the text as the visualizer lane's proposal until the lead agrees (decision 2).
+- When the lead's answers change the text, the specification is revised and its revision number raised.
+
+## 7. The four building choices are the visualizer lane's
+
+`VIEWER_AND_PACKAGER.md` put four choices to the owner, who left them to the visualizer lane ("you decide"). The
+lane took its own recommendation for each. They are the lane's choices, not the owner's decisions, and any of them
+can be changed before the code for it is written.
+
+| Choice | Chosen |
+| --- | --- |
+| Where the view opens | An entry view in the Experiments tab |
+| How two arms are drawn | Side by side in one picture |
+| The motor in release 1 | Plain shapes; the drawn machine as an optional representation after it |
+| The packager's language | Python, standard library only |
 
 ## Earlier decisions these change
 
@@ -103,5 +136,5 @@ November, are in `visualizer/docs/EXPERIMENT_PACKAGE.md` (sections 4 and 6).
 | 5, the arrays: base64 in JSON, parts under 1 MB; binary parts "when a run outgrows it"; a chunked store read by range "only on the site" | v2 packages use binary parts with an index from the start. Reading by range stays reserved. The first path keeps its own form and its 1 MB a run. |
 | 7, who keeps the specification: the engine's lead | The source contract is agreed jointly (specification §1.1, item 7). The engine's files stay the lead's (decision 2 above). |
 | The play level, left for a second round | That round was not built. The v2 play package takes its place for v2 runs; the first path keeps today's packaging. |
-| `visibility` and `licence`, required, at the manifest's top | The specification writes `access.visibility` and `access.license`. The names are the lead's to settle (`FOR_THE_LEAD.md`, question 3). |
+| `visibility` and `licence`, required, at the manifest's top | Kept. Revision 1.0 wrote `access.visibility` and `access.license`; revision 1.1 has the names of 20 November. They stay the lead's to settle (`FOR_THE_LEAD.md`, question 3). |
 | 2, 3, 4 and 6: an experiment's words in the manifest; schema files, a validator and a conformance set; private and unlicensed packages refused at staging; older experiments left as they are | Carried into v2 unchanged. |

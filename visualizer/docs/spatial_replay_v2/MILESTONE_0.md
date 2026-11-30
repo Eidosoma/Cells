@@ -29,11 +29,22 @@ What the run saves, and what the package states of it:
 | `rotor_speed_rad_s` | A quantity on the rotor: a rate | Simulated |
 | `rotor_external_work_pJ`, `rotor_dissipated_energy_pJ` | Quantities on the rotor: totals since the start | Simulated |
 | Each scheduled change of the torque (`experiment.rotor_controls`) | An exact event at its step boundary (`events@1`) | Prescribed |
+| The torque between its changes | A held quantity on the rotor, with a sample at each change and one at the run's end | Prescribed |
 | The drag, the torque's values | The run's parameters | Prescribed |
-| Where the shaft sits, and what it and its cell look like | A static mount frame and plain shapes | Illustration: the model has no geometry |
+| Where the shaft sits, which way it is drawn to turn, and what it and its cell look like | A static mount frame and plain shapes | Illustration: the model has no geometry |
+
+The torque and its changes are read from the experiment's schedule, since a run does not save what a control
+applied (`FOR_THE_LEAD.md`, gap 1). The direction drawn is a convention of the picture unless the lead says the
+model fixes one (gap 2; specification §7.4).
 
 **What the run does not give.** No pose of a body, no heading, no position, no curve. Those capabilities are built
 in release 1 and are proven here by synthetic fixtures only (`DECISIONS.md`, decision 3).
+
+| Capability | Proven in Milestone 0 by |
+| --- | --- |
+| `raw_binary@1`, `entity_quantity@1`, `phase_attachment@1` | The rotor's run |
+| `events@1` | The rotor's run (exact events); a synthetic fixture (an event within an interval) |
+| `rigid_pose@1`, `position@1`, `direction@1`, `curve_geometry@1`, `material_frames@1`, `curve_quantity@1`, `lifetimes@1` | Synthetic fixtures only, until a producer's run supplies them |
 
 ## The synthetic fixtures
 
@@ -59,7 +70,7 @@ Beside them, the breaches: one small package for each rule a validator holds, wi
 1. **The contract, frozen.** The readable contracts, the JSON Schema files and the capability registry, under
    `visualizer/schema/`, written to the lead's answers. The lead reads them before they are frozen.
 2. **The fixtures and the two validators.** The Python one for the packager (`tools/check_replay_package.py`), the
-   JavaScript one in the reader. Both are held to the same fixtures (amendment A10).
+   JavaScript one in the reader. Both are held to the same fixtures (specification §16.1).
 3. **The recorder,** under `src/cells`, by whoever the lead names (`FOR_THE_LEAD.md`, question 2), and the run's
    source package.
 4. **The packager** (`tools/pack_replay.py`), with its report.
@@ -69,7 +80,7 @@ Beside them, the breaches: one small package for each rule a validator holds, wi
 7. **The local server's route and its opener; the staging refusal** of a private or unlicensed package.
 8. **One browser check, and the measurements** (`VIEWER_AND_PACKAGER.md`, section 6).
 
-Steps 5 to 7 follow the options of `VIEWER_AND_PACKAGER.md` as the owner chooses them.
+Steps 5 to 7 follow what was chosen in `VIEWER_AND_PACKAGER.md` (`DECISIONS.md`, decision 7).
 
 ## The tests
 
@@ -84,7 +95,7 @@ Four test files in the viewer, one browser check, and one test in the engine. Ea
 | Full orientation | The reader's test (the roll survives); the fixture table (a heading given as a pose is refused) |
 | Phase preservation | The reader's test, on the run and on many turns; the browser check reads the drawn angle |
 | Multirate sampling | The reader's test, on two clocks |
-| Exact event boundary | The reader's test, at the event and just before it (amendment A3); the fixture table |
+| Exact event boundary | The reader's test, at the event and just before it (specification §9.3); the fixture table |
 | Interval event | The fixture table (a segment boundary tied to an interval is refused); the reader's test |
 | Lifetimes and identity | The fixture table (an id used twice is refused); the reader's test at a retirement |
 | Geometry and material identity | The fixture table; the reader's test (nothing is blended across an epoch) |
@@ -116,8 +127,8 @@ Each new test that runs a world states its seconds and its reason at landing (`A
 
 ## Not in Milestone 0
 
-- Sheets of cells (amendment A12).
-- The drawn machine, unless the owner chooses it (`VIEWER_AND_PACKAGER.md`, section 7).
+- Sheets of cells (specification §4.2).
+- The drawn machine: release 1 draws plain shapes (`DECISIONS.md`, decision 7).
 - A package archive, reading by range, and any store other than raw binary.
 - A producer lane's own experiment: that is Milestone 1.
 - Showing this run on the public site. That is the owner's choice at the milestone's end.

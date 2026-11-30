@@ -6,12 +6,13 @@ folder holds the specification and what has been decided about it.
 
 ## Status, 30 November 2026
 
-- **Nothing is built.** There is no code, no schema file and no fixture for v2.
-- **The specification is written and reviewed** against main `f7e841628`.
-- **The owner decided five points** the review raised (`DECISIONS.md`).
-- **Thirteen amendments are proposed** and none is agreed yet (`AMENDMENTS.md`).
-- **The engine's lead has not been asked yet.** The source contract is to be agreed jointly, and the note with the
-  questions is ready (`FOR_THE_LEAD.md`).
+- **Nothing is built.** There is no code, no schema file and no fixture for v2. The owner has said not to start yet.
+- **The specification is at revision 1.1.** It was reviewed against main `f7e841628`, and the review's thirteen
+  fixes are written into its text (`AMENDMENTS.md` records them).
+- **The owner's decisions** are in `DECISIONS.md`: the five points the review raised, and two that followed.
+- **Ten of the fixes, and the names, await the engine lead's agreement.** The source contract is agreed jointly.
+  The note for the lead is written, with ten questions and five gaps found in the engine (`FOR_THE_LEAD.md`). The
+  owner passes it on. There is no answer yet.
 - **Milestone 0 is planned, not started** (`MILESTONE_0.md`). It starts on the owner's word, after the lead's answers.
 
 ## The documents
@@ -20,22 +21,26 @@ Read them in this order.
 
 | Document | What it is |
 | --- | --- |
-| `SPECIFICATION.md` | The implementation specification, revision 1.0: the contract, the viewer's behaviour, the milestones and the acceptance tests |
-| `DECISIONS.md` | The owner's five decisions of 30 November 2026, and the earlier decisions they change |
-| `AMENDMENTS.md` | Thirteen proposed changes to the specification, and the capability registry |
-| `FOR_THE_LEAD.md` | What the engine's lead is asked to agree, with room for the answers |
+| `SPECIFICATION.md` | The implementation specification, revision 1.1: the contract, the viewer's behaviour, the milestones and the acceptance tests |
+| `DECISIONS.md` | The owner's decisions of 30 November 2026, and the earlier decisions they change |
+| `AMENDMENTS.md` | The record of what revision 1.1 changed: thirteen fixes, each with its gap and where it now stands |
+| `FOR_THE_LEAD.md` | What the engine's lead is asked: ten questions, and five gaps in the engine with a proposed fix each, with room for the answers |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests and what it does not claim |
-| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view could be built beside the first replay path: options, with a recommendation |
+| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
 
 ## Which text holds
 
 1. A decision in `DECISIONS.md`.
-2. An amendment in `AMENDMENTS.md`, once it is marked agreed. Until then it is a proposal and changes nothing.
-3. `SPECIFICATION.md`, as written.
+2. `SPECIFICATION.md`. It is the one text of the contract, and it has the decisions and the review's fixes written
+   in.
 
-The specification's text is not edited to follow a decision or an amendment: it stays as it was reviewed, and the
-other two documents say what has changed. `FOR_THE_LEAD.md`, `MILESTONE_0.md` and `VIEWER_AND_PACKAGER.md` are plans
-and proposals; they decide nothing.
+- **What is not yet agreed.** Sections 5 to 11 of the specification, and its names, stand as the visualizer lane's
+  proposal until the engine's lead agrees. When the lead's answers change the text, the specification is revised
+  and its revision number raised.
+- **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
+  right.
+- **`FOR_THE_LEAD.md`, `MILESTONE_0.md` and `VIEWER_AND_PACKAGER.md`** are questions and plans. They decide nothing
+  about the contract.
 
 ## Who owns what
 
