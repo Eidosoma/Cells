@@ -61,6 +61,16 @@ export const HOST_FORMAT = "cells.visualizer.host@1";
 export const PAGE = "cells-architecture.html";
 /** The site's address: the canonical of its pages, and the one place it is stated (link previews, structured data, root files). */
 export const SITE = "https://cells.eidosoma.ai/";
+
+// The public tracking snippet used by eidosoma.ai for its shared Plausible site.
+export const PLAUSIBLE_SCRIPT = "https://plausible.io/js/pa-rcCekAxoHyTs-oB2wq3t9.js";
+const PLAUSIBLE_EVENT = "https://plausible.io/api/event";
+const PLAUSIBLE_HEAD = [
+  `<script async src="${PLAUSIBLE_SCRIPT}"></script>`,
+  '<script>window.plausible = window.plausible || function(){(plausible.q = plausible.q || []).push(arguments)};',
+  'plausible.init = plausible.init || function(i){plausible.o = i || {}};',
+  'plausible.init();</script>',
+].join("\n");
 /** The About words, tracked once (data/site/about.json): a staged page must carry the same in its scene. */
 export const ABOUT_FILE = path.join(ROOT, "data", "site", "about.json");
 const TRACKED = JSON.parse(readFileSync(ABOUT_FILE, "utf8"));
@@ -97,18 +107,18 @@ export const COMPRESSIBLE = /\.(?:html|json|js|mjs|css)$/;
 
 /**
  * The content policy the site's server sends with every page (deploy/caddy/site.caddy holds the same line, and the
- * test holds the two equal): scripts, styles, fonts, pictures and connections from the site itself, and no limit on who
- * may frame it. Inline scripts are allowed, because the page is one document with its script inside it; each release's
+ * test holds the two equal). It allows the site's own resources and Plausible's tracker and event endpoint.
+ * Other sites may frame the viewer. Inline scripts are allowed, because the page is one document with its script inside it; each release's
  * inline scripts are named by their hashes in its release.json, for a policy that allows only those.
  */
 export function sitePolicy() {
   return [
     "default-src 'none'",
-    "script-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'unsafe-inline' ${PLAUSIBLE_SCRIPT}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data: blob:",
-    "connect-src 'self'",
+    `connect-src 'self' ${PLAUSIBLE_EVENT}`,
     "worker-src 'self' blob:",
     "base-uri 'self'",
   ].join("; ");
@@ -355,6 +365,7 @@ export function siteHead(id, words, { root = false, share } = {}) {
   const data = JSON.stringify(structuredData(words)).replaceAll("<", "\\u003c");
   return [
     root ? `<base href="/r/${id}/">` : "",
+    root ? PLAUSIBLE_HEAD : "",
     `<title>${escapeHtml(about.title)}</title>`,
     meta("name", "description", about.description),
     `<link rel="canonical" href="${SITE}">`,
@@ -469,6 +480,7 @@ export function llmsText(id, words, { cards = null, files = [], schemas = [] } =
 export function inlineScripts(html) {
   const found = [];
   for (const [, attributes = "", code] of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+    if (/(^|\s)src\s*=/i.test(attributes)) continue;
     const type = /type="([^"]+)"/.exec(attributes)?.[1] || "";
     if (type && type !== "module" && type !== "text/javascript") continue;
     found.push({ type: type === "module" ? "module" : "classic", bytes: Buffer.byteLength(code), csp: `'sha256-${createHash("sha256").update(code).digest("base64")}'` });
@@ -693,7 +705,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
         { what: "three.js", from: rewritten.three.from, to: rewritten.three.to, count: rewritten.three.count },
         { what: "fonts", from: rewritten.fonts.from, to: rewritten.fonts.to, count: rewritten.fonts.count },
       ],
-      inline_scripts: inlineScripts(index),
+      inline_scripts: inlineScripts(root),
       totals: { files: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), br_bytes: added.br, gz_bytes: added.gz },
       files: entries,
     };

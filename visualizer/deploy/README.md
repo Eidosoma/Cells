@@ -31,11 +31,12 @@ front. Any static file server that does what section 9 lists will serve as well.
   beside it. Anything without a copy is compressed as it is sent (`encode gzip`).
 - **Cache headers.** `/r/*` is `public, max-age=31536000, immutable` and `noindex`. The pointer (`/`, `/index.html`) is
   `no-cache`, so it is asked for again on every visit.
-- **The content policy.** Scripts, styles, fonts, pictures and connections come from the site itself, with no
-  `frame-ancestors`, so other sites may frame the viewer. The line is the one `sitePolicy()` in `tools/stage_site.mjs`
-  states, and `tests/stage_site.test.mjs` holds the two equal. Inline scripts are allowed because the page carries its
-  script inside it. Each release's `release.json` names its two inline scripts by their SHA-256, for a policy that would
-  allow only those (`inline_scripts`).
+- **The content policy.** The viewer can load its own resources, the shared Eidosoma Plausible script and
+  Plausible's event endpoint. Other sites may frame the viewer. `sitePolicy()` in `tools/stage_site.mjs` describes
+  the policy, and `tests/stage_site.test.mjs` checks it against Caddy's header. The release manifest records
+  SHA-256 hashes of the live page's inline scripts (`inline_scripts`).
+- **Analytics.** The public entry page loads the same Plausible snippet as `eidosoma.ai`. The versioned
+  preview omits it. In the shared dashboard, filter by hostname `cells.eidosoma.ai` for Cells traffic.
 - **A request limit**: 600 requests a minute from one address, then `429` with `Retry-After` (a first visit makes about
   fifteen). Only `GET` and `HEAD` are answered, and nothing hidden is served.
 - **Logs.** One JSON line per request in `/var/log/caddy/access.log`, for counting visits. The visitor's address is cut

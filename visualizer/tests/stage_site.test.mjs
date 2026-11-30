@@ -22,7 +22,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
-import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, ROOT_FILES, SHARE, SITE, TITLE, inlineScripts, jpegSize, movePointerTo, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, structuredData } from "../tools/stage_site.mjs";
+import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, TITLE, inlineScripts, jpegSize, movePointerTo, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, structuredData } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, hostProfile, readHost } from "../src/core/host.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -144,8 +144,11 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.equal(index.split(LOCAL_THREE).length - 1, 2);
     assert.ok(!/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(index), "no address of the two other parties is left");
     assert.deepEqual(record.rewrites.map((item) => [item.what, item.count, item.to]), [["three.js", 2, LOCAL_THREE], ["fonts", 1, "vendor/fonts/fonts.css"]]);
-    // The root page is the same with its base address, and nothing more.
-    assert.equal(await readFile(path.join(release, "root.html"), "utf8"), index.replace(`<title>${TITLE}`, `<base href="/r/v1/"><title>${TITLE}`));
+    const root = await readFile(path.join(release, "root.html"), "utf8");
+    assert.ok(!index.includes(PLAUSIBLE_SCRIPT), "the staged preview leaves out analytics");
+    assert.equal(root.split(PLAUSIBLE_SCRIPT).length - 1, 1, "the live page loads the shared tracker once");
+    const rootWithoutTracker = root.replace(/<script async src="https:\/\/plausible\.io\/[^"]+"><\/script>\n<script>window\.plausible = [\s\S]*?plausible\.init\(\);<\/script>/, "");
+    assert.equal(rootWithoutTracker, index.replace(`<title>${TITLE}`, `<base href="/r/v1/"><title>${TITLE}`));
     // Every other file of the staged folder, the same bytes at the same path; the staging's own list left out.
     for (const [name, content] of Object.entries(BESIDE)) assert.deepEqual(await readFile(path.join(release, name)), Buffer.from(content), name);
     assert.ok(!existsSync(path.join(release, "upload-1.json")));
@@ -167,7 +170,8 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.equal(listed.staged.page.sha256, sha(Buffer.from(page)));
     assert.ok(listed.viewer.commit === null || /^[0-9a-f]{40}$/.test(listed.viewer.commit));
     assert.match(listed.viewer.note, /where the site's staging ran; the page was built where its staged folder was made/, "the commit is the staging's, and the record says so");
-    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "module"], "the JSON blocks are not scripts that run, nor is the structured data");
+    assert.deepEqual(listed.inline_scripts, inlineScripts(root), "the live page sets the manifest's inline-script hashes");
+    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "classic", "module"], "the tracker download and JSON blocks are excluded");
     // The share picture, the tracked one; the site's root files, made from the page's words and this release.
     assert.deepEqual(await readFile(path.join(release, SHARE)), await readFile(path.join(ROOT, "data", "site", "share.jpg")));
     assert.deepEqual(jpegSize(await readFile(path.join(release, SHARE))), { width: 1200, height: 630 });

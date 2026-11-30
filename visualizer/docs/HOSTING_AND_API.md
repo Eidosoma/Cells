@@ -798,6 +798,9 @@ later the same day. Each answer is given here in plain words, with what it chang
 | 10 | No runs on request yet; later, behind a login | Stage 2 waits for a login, which the private data needs as well |
 | 11 | Nothing on the machine terminates HTTPS (said the same evening) | The server obtains and renews its own certificate: the example's `https` form (`deploy/`). The domain's DNS must point at the machine, and the machine's own firewall and its provider's must admit ports 80 and 443, before the certificate can be issued |
 
+**30 November 2026.** The public Cells entry page uses the Eidosoma Plausible snippet. The shared
+dashboard can filter by `cells.eidosoma.ai`, and the versioned previews omit the snippet.
+
 ### The layout on the machine
 
 The layout of section 2 stands, with a folder on disk where it had a store:

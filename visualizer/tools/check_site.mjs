@@ -11,7 +11,7 @@
 // HTML, JSON, JavaScript and CSS compressed as they are sent (gzip), the site's content policy (stage_site.mjs,
 // sitePolicy) and its cache headers. Then the root page and /r/<id>/ are each opened cold in headless Chrome at three
 // addresses (the opening view, ?lens=machines&species=human, ?lens=experiments), and each holds:
-//   - no request goes to any host but the site's own (any other is refused in the browser and said: nothing is fetched);
+//   - only the live entry page may request the Plausible script. The check supplies a stub and makes no external requests;
 //   - no file is missing (every answer of the server is 200), and the page's two fonts arrive from the site;
 //   - no console error and no exception;
 //   - the viewer read its host profile, and its base address is the release's folder;
@@ -52,7 +52,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { ROOT } from "./lib/build_page.mjs";
-import { COMPRESSIBLE, COVER_WAIT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, contentType, jpegSize, pageColours, sitePolicy } from "./stage_site.mjs";
+import { COMPRESSIBLE, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, contentType, jpegSize, pageColours, sitePolicy } from "./stage_site.mjs";
 const CREDIT = JSON.parse(await readFile(path.join(ROOT, "data", "site", "about.json"), "utf8")).credit; // what names anyone
 
 const args = process.argv.slice(2);
@@ -213,12 +213,16 @@ try {
   const waiting = new Map(), hosts = [], outside = [], errors = [];
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    // Every request is held as it starts: one to the site goes on, any other is refused here and said, never fetched.
+    // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
+      if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
+        socket.send(JSON.stringify({ id: nextId++, method: "Fetch.fulfillRequest", params: { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, sessionId: message.sessionId }));
+        return;
+      }
       socket.send(JSON.stringify({ id: nextId++, method: own || !/^https?:/.test(request.url) ? "Fetch.continueRequest" : "Fetch.failRequest", params: own || !/^https?:/.test(request.url) ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
       return;
     }
@@ -300,7 +304,8 @@ try {
       const state = await evaluate(`(() => { const v = ${V}; return { lens: v?.state?.lens || null, host: v?.host ? { release: v.host.release, links: v.host.links, problem: v.host.problem } : null, base: document.baseURI, fonts: [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replace(/"/g, "") + " " + face.weight) }; })()`).catch(() => ({}));
       const label = `${which}, ${query || "the opening view"}`;
       check(`${label}: the page opened`, ready, JSON.stringify({ lens: state.lens }));
-      check(`${label}: no request to any host but the site's own`, !outside.length && Object.keys(byHost).every((host) => host === new URL(origin).host), outside.length ? [...new Set(outside.map((url) => new URL(url).host))].join(", ") : `${hosts.length} requests`);
+      const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
+      check(`${label}: only the live entry page may request the Plausible script`, !unexpected.length, unexpected.length ? unexpected.join(", ") : `${hosts.length} requests`);
       const missing = files.filter((row) => row.status !== 200);
       check(`${label}: no file is missing`, !missing.length, missing.slice(0, 4).map((row) => `${row.status} ${row.path}`).join(", "));
       check(`${label}: no console error and no exception`, !errors.length, errors.slice(0, 3).join(" | "));
