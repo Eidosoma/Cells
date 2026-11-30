@@ -438,10 +438,10 @@ class Kind:
       see. `start` and `end` are LabelViews. Under ARS(2,2,2), N2 and other tableaux `end` is
       complete and weight None: the trapezoid of the kind's one-way fluxes at the two ends. Under
       the Euler IMEX `end` holds its state alone and weight = dt a[last, 0] >= 0: weight times
-      the one-way fluxes at the start. Either way the gap to the kind's own booked net (its
-      cumulative field, end less start) is added on the side its sign gives, so forward less
-      backward is the booked move at rounding and both stay >= 0. The core appends these after
-      its own transfers. A kind declares it only beside label_refusals.
+      the one-way fluxes at the start. Either way the amounts are closed to the kind's own booked
+      net (its cumulative field, end less start) by the shared rule (numerics/one_way_split.py,
+      D453), so forward less backward is the booked move at rounding and both stay >= 0. The core
+      appends these after its own transfers. A kind declares it only beside label_refusals.
     - FR-58's option (b) (docs/EXCHANGEABLE_LABEL_DESIGN.md §16 and §18), two more, declared
       together and only beside label_transfers, for a group's carrier that a mode changes at one
       end: `label_conversions(declaration)` -> ((population, mode, (m, j), ((species, end, node,
@@ -471,11 +471,12 @@ class Kind:
     bound() sets both hooks to None where the declaration declares no record. @3's IMEX step applies
     the shared rule (numerics/one_way_split.py) to each record over the step, at the same ends as
     FR-42's labels (one end view serves both), and writes the record fields after the kinds book:
-    F += F_t + max(g, 0), B += B_t + max(-g, 0) and gap = max(gap, r). The records are passive, so
-    they never refuse a step. A pair whose step is unresolved (the end view's solve failed, or an
-    amount is not finite) keeps its records. Its gap becomes surface_pump_v3.ONE_WAY_UNRESOLVED,
-    2.0, outside r's range [0, 1] by design. The running maximum keeps that value for the rest of
-    the run, so every reading of the gap fails closed (the lead's rulings, 24 November 2026).
+    F and B gain their closed amounts (one_way_split.close_one_way) and gap = max(gap, r). The
+    records are passive, so they never refuse a step. A pair whose step is unresolved (the end
+    view's solve failed, or an amount is not finite) keeps its records. Its gap becomes
+    surface_pump_v3.ONE_WAY_UNRESOLVED, 2.0, outside r's range [0, 1] by design. The running
+    maximum keeps that value for the rest of the run, so every reading of the gap fails closed (the
+    lead's rulings, 24 November 2026).
     """
 
     kind_id: str

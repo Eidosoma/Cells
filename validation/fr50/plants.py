@@ -10,8 +10,9 @@ its own program and never reuses the honest one. Nothing is written to disk.
 **The plants**, each judged by the tagged judge (validation/fr50/judge.py's PLANTS), which says what
 each must fail:
 - K1 (a), `K1a_backward_halved`: the passive route's backward (outward) one-way flux halved. The
-  step rule restores the record from the booked net, so the records stay right and the gap shows
-  it, r = 1/3;
+  gap shows it, r = 1/3. Since D453 the halved amount is the smaller at K1's zero net, so the step
+  rule closes both records to it and K1-1 fails as well. Before D453 the rule restored the record
+  from the booked net and only K1-2 failed, which is the registration's description at its tag;
 - K1 (b), `K1b_both_halved`: both directions halved. The gap stays 0 and the records are half;
 - K3, `K3_bernoulli_exchanged`: B(x) and B(-x) exchanged in the constant-field split, by reading
   the end's potentials negated (x -> -x), which inverts Ussing's factor at every nonzero voltage;
