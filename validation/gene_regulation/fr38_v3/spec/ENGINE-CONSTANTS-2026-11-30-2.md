@@ -16,8 +16,10 @@ the last.
   and the path list (§2 to §5 below).
   - Its record is `/mnt/workspaces/Cells/fr38-v3-premise-check-20261130/scripts/*.out`.
   - The lead ruled on the values, and the author files them.
-- **This file as first filed.** It was first filed at 542a2d54 with κ_A 6, and is replaced here before any
+- **This file as first filed.** It was first filed at 542a2d54 with κ_A 6, and replaced at 911e6390 before any
   confirmation, tag or push. Nothing relied on it.
+- **Confirmed.** The checker and the reviewer both confirmed the note at 911e6390: κ_A 7, κ_L 8 and corrections (a) to
+  (d). Their small text points are folded in the commit after reading 9 (e71a9f93), and no value moves.
 - **Why a new note.** CRITERIA.md §7 says that "a value that review changes is a new dated note" (:462–463).
 - **Its name.** A second note on the same date takes the suffix `-2`, as the format-sample notes do. The judge's
   reader, at `fr38-v3-judge` dc7090f5, takes the latest note by date, then by suffix, with no suffix counting as 1.
@@ -25,8 +27,11 @@ the last.
     `fr38-v3-judge-2026-11-30` is at d55d0dc8 and `fr38-v3-judge-fix-1-2026-11-30` at 928a506e.
   - Their note pattern does not match a suffixed name (`REVIEW.md` §7.5), so a judge at either tag would read the 30
     November note.
+  - Reading 9 names `fr38-v3-judge-fix-2-2026-11-30` as the tag for the reader at dc7090f5, and only that tag judges
+    this registration. At this commit no tag holds dc7090f5 yet.
 - **What it rests on.**
-  - The code at main 4d40170f, the reviewer's checked tree. FR-58's landed revision is checked next.
+  - The code at main 4d40170f, the reviewer's checked tree.
+  - FR-58's landed revision has since been checked at dac491a2: every cited range is unchanged or inert.
   - The registration's declared inputs, with some quasi-steady desk values in the forcing.
   - No world was stepped, nothing was fitted, and no output of a registered world is used.
 
@@ -60,10 +65,14 @@ It is the earlier notes', with the premise now stated as the independent check f
       non-negative.
     - So each stock's relative error relaxes toward a convex combination of its inflows', and one bound covers every
       first-order path at once.
-  - **The re-synthesis paths:** M, M2 and the node's M feed back through y, whose elasticities sum to 2 − 1/L.
-    - Each half-step expands the norm by h k e^y (1 − 1/L).
-    - But their loop gains are small: 0.024 at C's node, 0.015 at R_s and 0.005 at R.
-    - So their effect is a bounded offset, carried as a forcing (§2).
+  - **Three kinds of path are not convex.**
+    - **The re-synthesis paths:** M, M2 and the node's M feed back through the re-synthesis inflow, k n e^y.
+      - Its elasticities are 1 − 1/L on the polymer and 1 on the monomer, summing to 2 − 1/L. y's own are −1/L and 1.
+      - Each half-step expands the norm by h k e^y (1 − 1/L).
+      - But their loop gains are small: 0.024 at C's node, 0.015 at R_s and 0.005 at R.
+      - So their effect is a bounded offset, carried as a forcing (§2).
+    - **N's draw** through saturation, with a negligible gain.
+    - **The coupling rows** into the export, with negligible gains.
   - **The start-up transients add only one-offs:**
     - the chain's fill comes to about 208 ε in all, about 0.01 ε per step over S_h;
     - a node from the trace adds 23 ε or less.
@@ -77,12 +86,16 @@ It is the earlier notes', with the premise now stated as the independent check f
 
 The forcing is re-synthesis through the monomer rows: the share of a monomer's content that its route made, times the
 bound.
-- **At C's node** it is 0.064 to 0.111 ε per step at the desk rates, and 0.31 to 0.42 with every input at LAWS.md
+- **At C's node** it is 0.064 to 0.141 ε per step at the desk rates, and 0.31 to 0.42 with every input at LAWS.md
   §10's bounds. The first `-2` filing had at most 0.05.
-- **The corrected inputs.** The review's hand-entered fractions assumed C's cell R at its start of 30 copies. Its
-  quasi-steady value is 44.37 copies. On that value:
-  - the node's made fraction is 0.224, not 0.16;
-  - the cell's is 0.050, or 0.083 with R_s's, not 0.036.
+  - **0.111** is the like-for-like form, frac × F_max.
+  - **0.141** is the crude form, frac × (F_max + 1).
+- **The corrected inputs.**
+  - **The fractions.** The review's hand-entered ones match C's cell R at its start of 30 copies, the checker infers.
+    R_c's quasi-steady value is 44.37 copies, and its mean over the run 44.45. On those:
+    - the node's made fraction is 0.224, not 0.16;
+    - the cell's is 0.050, or 0.083 with R_s's, not 0.036.
+  - **e^y_o at the run's end,** 0.107 against 0.083, raises the node's forcing from 0.064 to 0.083.
 - **At D** the forcing is 0.050, confirmed.
 
 ## 3. The paths (`REVIEW.md` §7.1, with the check's additions (d))
@@ -102,16 +115,16 @@ Lines are in `templated_polymerisation.py` unless named.
 | The hold H | the release (2172–2186) | 1 | 1.0 | R, R_s, `int_Q@rel/<fate>`; F when `held` |
 | R at a cell | its losses and the export's forward part (2262–2269, 2207–2208) | 1 | 1.0; 1.16 at C's cell (D1's return) | R, its monomers, `int_D`, the node's R, `int_E_fwd` |
 | **R_s at C's cell** (added) | its loss, and its re-synthesis forcing | – | its forcing, 0.056 at the desk rates | R_s at C's cell |
-| The monomers M, M2 | their routes' y (2262–2268) | 4 × 10⁻⁸ in A; 0.16 in C; 0.16 and 0.05 in D | \|inc\|/n: 0.04 (C); 0.09 and 0.24 (D) | R's loss, as a forcing |
+| The monomers M, M2 | their routes' y (2262–2268) | 4 × 10⁻⁸ in A; 0.16 in C; 0.16 and 0.05 in D | made fraction: 0.083 at C's cell (with R_s's); 0.09 and 0.24 in D, kept as conservative | R's loss, as a forcing |
 | **The loss counters on the monomer** (added) | the counter's own gain on y | e^y/(1 − e^y) | – | `int_D` (`int_D@deg_R_o` at most 5.76 in all) |
 | R at the node | the backward part and the outside degradation (2204–2206, 2209, 2211–2220) | 1 | 2.01 at C's node, with **D1**'s 0.99 | the cell's R, the node's monomers, `int_E_bwd`, `int_D@deg_R_o` |
-| The node's M | y_o (2213–2216) | 0.09 in C; tiny in A | \|inc\|/n: 0.16 | the node's R, as a forcing |
+| The node's M | y_o (2213–2216) | 0.09 in C; tiny in A | made fraction: 0.224 | the node's R, as a forcing |
 | **The cell's forcing, carried into the node** (added) | – | – | 0.019 | the node's R |
 | The coupling rows | the export's φ_E and e^a (2203, 2206) | φ_E up to 0.29; e^a ±1 | negligible (\|inc\|/n about 10⁻⁷) | the export's two parts |
 | A site's shares | the next share update; carried to another site | convex: a weighted mean | 3.19, the filed share path | the site's labels, the destination's shares (**D2**'s share part) |
 | A row's amount n | its labels, fl(n s) | s ≤ 1 | the row's bound | every label of that row (**D2**) |
 | A's replacement event | births copied, rows and chains reset (2007–2092) | exact copies | – | g1's counters, where the copied rounding cancels |
-| **The replacement's row writer** (added; `cell_replacement.py`:283–288) | the rows it writes in A's cell after t_e | – | up to 3.835 at R, above F_max at h for about 210 s; 3.534 at R_s, below it | A's cell_0 rows and their readouts |
+| **The replacement's row writer** (added; `cell_replacement.py`:283–288) | the rows it writes in A's cell after t_e | – | \|inc\|/n up to 3.835 at R, raised for about 1000 s and above F_max at h for about 210 s; 3.534 at R_s, below it | A's cell_0 rows and their readouts |
 
 - **D1 in detail.** backward = forward · exp(x), where x is a difference of two potentials, each rounded at the
   magnitude of R's `poly_mu_RT` (8208 in A, 11772 in C).
@@ -119,8 +132,9 @@ Lines are in `templated_polymerisation.py` unless named.
     invented potentials.
   - **Added to the tally:** D1 on A's backward counters, 0.171 ε per step. They then need 4.95.
 - **The row writer, in detail.** Its write in A's cell after t_e is not a one-off.
-  - R's relative increments there reach 3.835 ε per step at h, above F_max for about 210 s. They exceed the 0.25 s
-    F_max, 2.39, for longer.
+  - There R's stored increment against the row, |inc|/n, reaches 3.835 ε per step at h. That is the increment's size
+    against the row, not R's per-step move, and it is 0.565 against s_y.
+  - It stays raised for about 1000 s, and above F_max at h for about 210 s.
   - Over the run, the effective F_max at 0.25 s is 2.481, against 3.78 at 0.5 s. So h still binds.
 
 ## 4. κ_A = 7 (correction (c))
@@ -134,7 +148,8 @@ So every first-order path is bounded at once by the premise:
   cell.
 
 **Why the value is taken at the domain bound** (the lead's ruling under F07).
-- At the declared rates' desk e^x = 0.095, C's `int_E@exp` needs 5.27 at K = 17. That e^x is the node's quasi-steady
+- At the declared rates' desk e^x = 0.095, C's `int_E@exp` needs 5.27 at K = 17 with the earlier lag, 5.48 to 5.50
+  with the corrected lag, and 5.13 to 5.24 on the balance route. That e^x is the node's quasi-steady
   β / (β + k_o (1 − e^(y_o))), from the protocol's §4.
 - But the declared-rate e^x is not guaranteed over a run. The registration's domain bound, e^x ≤ e^−1.51, is.
 - So the value is taken at the bound, as κ_M is the declared domain (CRITERIA.md:475–476).
@@ -148,16 +163,18 @@ So every first-order path is bounded at once by the premise:
 
 - **So 7 holds at K = 17 on both routes.**
 - **The one crossing,** 7.05 to 7.11, needs K = 18 and every input at its bound at once. The balance route gives at most
-  6.37 there, and the checker's own count of K is 15 to 16.
+  6.37 there. The checker's own count of K, a hand count from the code, argued rather than computed, is 15 to 16.
 - **A plain two-part sum,** which adds the parts' errors without the node's balance, gives 7.62 to 7.69 at K = 17 at
-  the bound. It is looser than either route, and the need is at most the smallest valid bound.
+  the bound; the 7.69 uses the forcing at the y_o bound only. It is looser than either route, and the need is at most
+  the smallest valid bound.
 - **Elsewhere,** with every input at its bound:
   - `int_E_bwd@exp` needs at most 5.75;
   - `int_D@deg_R_o` at most 5.76;
   - A's backward counters 4.95;
   - A's `int_E@exp_b` 5.19.
 - **Recorded, not relied on:**
-  - 5.27 at the declared rate;
+  - at the declared rate: 5.27 with the earlier lag, 5.48 to 5.50 with the corrected lag, and 5.13 to 5.24 on the
+    balance route;
   - 6.09 at the bound with the earlier note's lag, which the premise does not give;
   - a decay-aware count, which gives rows about 1.4.
 
@@ -170,6 +187,9 @@ So every first-order path is bounded at once by the premise:
   - C's and D's R labels need 7.02 ε per step on the review's inputs (6.85 to 7.18 over K = 16 to 18);
   - they need 7.08 on the check's corrected inputs at K = 17, and at most 7.56 at K = 18 with every input at its bound;
   - A's labels need 6.97.
+- **The two other readouts κ_L bounds** (CRITERIA.md:90–92):
+  - the removal records by label need about 3.48, one product at A's replacement event;
+  - the survival counts need at most 7.75, at K = 18 with every input at its bound.
 - **This count cannot hold 7.** Restating the share term's arrivals bound at its stated 6 × 10⁻⁴ would choose a term
   after seeing the result.
 - **The lead's ruling: κ_L = 8,** the filed count's value with every inherited path, the same rule as D2's.
@@ -199,7 +219,7 @@ On the rehearsal's invented D world, the retry resolved `H@rel`, `int_Q@tx` and 
 
 - **At main 4d40170f** every range that the review cites is the same text.
 - **FR-58's L1** leaves the gene unit's share path the same text.
-- **The landed FR-58 revision** is checked next.
+- **The landed FR-58 revision** was checked at dac491a2: every cited range is unchanged or inert.
 
 ## 9. What the change does, in both directions (against the 30 November note)
 
@@ -238,6 +258,7 @@ On the rehearsal's invented D world, the retry resolved `H@rel`, `int_Q@tx` and 
   - `REVIEW.md`'s §6 header, §6.5 and §7, and not §6.2 to §6.4, whose per-step figures are withdrawn;
   - the independent checker's four outputs, `ssprk_norm.out` and `check_constants.out`, `_2.out` and `_3.out`. Not its
     scripts.
+  - the lead's reading 9, and the text points that the checker and the reviewer raised, as the lead relayed them.
 - **Opened no source.**
 - **A search of a builder's file:** in the first `-2` filing, one search for the phrase "non-expansive" in the builder's
   draft constants note of 29 November matched nothing, so none of its content was seen.
