@@ -15703,3 +15703,37 @@ agree (D438, D449). These rulings are the user's to overrule.
   - **B:** anatomy as data and an embryo mosaic.
   - **D:** regulation to behaviour and charged-ligand occupancy, only with two independent datasets.
   - **E:** a bacterial population, which the note does not recommend.
+
+## D451: option C's first results; option A stopped by its gate; XC1's role count redone
+
+2026-11-30, written at about 16:15 UTC. Option C (D450) ran on Sonnet through Europe PMC's REST API alone, reading
+abstracts. Nothing was blocked or retried. Its notes, outside the repo:
+`/mnt/workspaces/Cells/xenopus-xc1-plan-20261129/xc2-search/C_FINDINGS_20261130.md`.
+- **No independent remote or mosaic data.** Every remote-effect source found is the original laboratory's. Two
+  independent leads remain to read:
+  - a mechanical neighbour effect of oncogene clusters in Xenopus (CC BY);
+  - a measured millisecond long-range depolarisation after injury in zebrafish (CC BY-NC, analysis only: its numbers
+    are never committed).
+- **The embryo's junctional coupling** is a real gap: the classic sources are closed and held. P1 would sweep the
+  coupling rather than source it.
+- **No loss rate** for butyrate in embryo tissue is found. For a diffusing signal, A could state only the properties it
+  requires, not an exclusion.
+- **The exclusion threshold:**
+  - **A physics floor exists for a field,** from the thermal-noise limit. On assumed inputs a field falls short at the
+    broadband limit, but **not** at the narrow-band one. The note's §9 says so.
+  - **The pathway threshold,** the smallest change at the oncogene site that alters the pathway, has no independent
+    source. It can come only from the incidence data.
+- **Option A is stopped by its gate (D450).** Apart from statements against a physics floor, A would be a projection,
+  not a test. Whether to run A as a projection, or narrowed to its physics-floor statements, is the user's decision.
+- **XC1's role count, redone** with the held papers closed:
+  - **The count:** 4 to 6 scored numbers against 8 to 10 free parameters, or about 13 with the carrier's constants. So
+    XC1 still cannot fail as a replication.
+  - **What stays failable on permitted public data:**
+    - the carrier and the rectifier against independent oocyte electrophysiology, with **no study countable today:**
+      Coady 2004 and 2007 are closed, and Gopal 2004's full text is on the publisher's site only;
+    - the chloride inequality against independent chloride data, of which none is found after the 4-cell stage;
+    - the engine's physics qualifications.
+  - **What FR-70 buys:** carrier arithmetic qualified against an exact kinetic reference, as D449 says. It is not a
+    replication.
+- **The XC2 design note is landed** at c5d6cc1d (docs only), with the two wording fixes and §9. C's last reads follow as
+  a further commit.
