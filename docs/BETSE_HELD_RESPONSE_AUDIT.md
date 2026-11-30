@@ -103,7 +103,7 @@ it verifies a failure, not a passing response. Persist logs, source capsule,
 corrected review, full failure ledger and JUnit outcomes; stop on unexpected
 failure without retry or polling. No production matrix is rerun.
 
-The [next refinement design](BETSE_HELD_RESPONSE_REFINEMENT.md) distinguishes
+The [next refinement design](history/betse/BETSE_HELD_RESPONSE_REFINEMENT.md) distinguishes
 native integration error from changing the sampled input. It is design only;
 no follow-up response, longer horizon, active physiology, biology, organ or GPU
 qualification is launched or implied by D082.
