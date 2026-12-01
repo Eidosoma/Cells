@@ -11,6 +11,9 @@
 //     the point itself, so that the joint is round and the centreline still passes through the point; each run of
 //     points that are there ends in a round cap. Nothing is drawn to a point that is missing, and no spline is laid
 //     through the points: the centreline drawn is the recorded polyline.
+//   - A body of revolution (`sweptOutline`, `revolvedForm`): what a round piece fills as it turns about an axis, made
+//     once for a shape on a frame a recorded angle turns (section 13.4). Each round piece of a shape (a sphere, a
+//     capsule, an arrow) is swept on its own, so that what is filled is exactly what the piece passes through.
 //
 // Nothing here reads a run.
 
@@ -330,4 +333,102 @@ export class TubeSweep {
   dispose() {
     this.geometry.dispose();
   }
+}
+
+const SWEPT_ROWS = 40; // heights of a swept outline, closer together towards its ends, where it turns most
+const SWEPT_SAMPLES = 64; // places along a piece's segment that its outline is taken over
+
+/**
+ * The outline of what a round piece fills as it turns about an axis through the origin: a piece is every point within
+ * `radius` of the segment from `a` to `b` (a sphere where the two are one point), in the coordinates the axis is given
+ * in. Returns a closed loop, counter-clockwise, of [distance from the axis, height along it], up its far side and back
+ * down its near side, or null where the piece lies on the axis and is the same all the way round it already. At each
+ * height the piece's slice is convex, so what it fills there is the ring from its least to its most distance from the
+ * axis; both are taken over the segment's places, and at the one that stands at that height.
+ */
+export function sweptOutline(a, b, radius, axis) {
+  const dot = (p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2];
+  const away = (p, h) => Math.hypot(p[0] - h * axis[0], p[1] - h * axis[1], p[2] - h * axis[2]);
+  const ha = dot(a), hb = dot(b), size = Math.max(radius, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  if (away(a, ha) <= 1e-9 * size && away(b, hb) <= 1e-9 * size) return null;
+  const low = Math.min(ha, hb) - radius, high = Math.max(ha, hb) + radius, far = [], near = [];
+  const at = [0, 0, 0];
+  for (let i = 0; i <= SWEPT_ROWS; i += 1) {
+    const h = low + ((high - low) * (1 - Math.cos((Math.PI * i) / SWEPT_ROWS))) / 2;
+    let most = -Infinity, least = Infinity;
+    // The places along the segment, and the one whose own height is h, where the piece's slice is widest.
+    const level = hb === ha ? 0 : Math.min(1, Math.max(0, (h - ha) / (hb - ha)));
+    for (let k = 0; k <= SWEPT_SAMPLES + 1; k += 1) {
+      const s = k > SWEPT_SAMPLES ? level : k / SWEPT_SAMPLES;
+      for (let n = 0; n < 3; n += 1) at[n] = a[n] + s * (b[n] - a[n]);
+      const centre = dot(at), dz = h - centre, wide = radius * radius - dz * dz;
+      if (wide < -1e-12 * radius * radius) continue;
+      const rho = Math.sqrt(Math.max(0, wide)), d = away(at, centre);
+      most = Math.max(most, d + rho);
+      least = Math.min(least, Math.max(0, d - rho));
+    }
+    far.push([most, h]);
+    near.push([least, h]);
+  }
+  // Up the far side, and down the near side; its two ends are each one point, shared by the two sides.
+  return [...far, ...near.slice(1, -1).reverse()];
+}
+
+/**
+ * The outline of a round piece that lies on the axis, which turning leaves as it is: its far side alone, from the pole
+ * below to the pole above (a quarter circle, the straight run, a quarter circle), an open outline whose ends are on the
+ * axis. `low` and `high` are the heights of its segment's ends.
+ */
+export function axialOutline(low, high, radius) {
+  const outline = [];
+  for (const [centre, from] of [[low, -Math.PI / 2], [high, 0]]) {
+    for (let i = 0; i <= 8; i += 1) {
+      const angle = from + (Math.PI / 2) * (i / 8), point = [Math.max(0, Math.cos(angle) * radius), centre + Math.sin(angle) * radius];
+      const last = outline[outline.length - 1];
+      if (!last || last[0] !== point[0] || last[1] !== point[1]) outline.push(point);
+    }
+  }
+  outline.open = true;
+  return outline;
+}
+
+/**
+ * The geometry of one or more outlines turned once about +y, `round` segments about it: one surface for each, closed
+ * all the way round with no seam, its normals the outline's own, outward. An outline is a closed loop, or open (`open`)
+ * with its ends on the axis. Its look attribute (aSpLook, as a tube's) holds the height along +y, for the finish's
+ * rings across the axis, and the spacing of those rings; its colour attribute is the shape's tone, written where it is
+ * drawn.
+ */
+export function revolvedForm(outlines, round, spacing) {
+  const count = outlines.reduce((sum, loop) => sum + loop.length, 0) * round;
+  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), colour = new Float32Array(count * 3).fill(1), look = new Float32Array(count * 4), index = [];
+  let base = 0;
+  for (const loop of outlines) {
+    const n = loop.length, open = Boolean(loop.open);
+    for (let k = 0; k < n; k += 1) {
+      // The outward normal of a counter-clockwise outline: its tangent turned a quarter turn clockwise (one-sided at an
+      // open outline's ends, on the axis, where it points along the axis).
+      const before = open && k === 0 ? loop[k] : loop[(k + n - 1) % n], after = open && k === n - 1 ? loop[k] : loop[(k + 1) % n];
+      const tr = after[0] - before[0], th = after[1] - before[1], length = Math.hypot(tr, th) || 1;
+      const nr = th / length, nh = -tr / length, [r, h] = loop[k];
+      for (let j = 0; j < round; j += 1) {
+        const phi = (2 * Math.PI * j) / round, c = Math.cos(phi), s = Math.sin(phi), v = base + k * round + j;
+        position.set([r * c, h, r * s], v * 3);
+        normal.set([nr * c, nh, nr * s], v * 3);
+        look.set([h, 0, 0, spacing], v * 4);
+        if (open && k === n - 1) continue;
+        const right = base + k * round + ((j + 1) % round), up = base + ((k + 1) % n) * round + j, upRight = base + ((k + 1) % n) * round + ((j + 1) % round);
+        index.push(v, up, right, up, upRight, right);
+      }
+    }
+    base += n * round;
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  geometry.setAttribute("color", new T.BufferAttribute(colour, 3).setUsage(T.DynamicDrawUsage));
+  geometry.setAttribute("aSpLook", new T.BufferAttribute(look, 4).setUsage(T.DynamicDrawUsage));
+  geometry.setIndex(count > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
 }

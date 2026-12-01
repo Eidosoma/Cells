@@ -7,21 +7,61 @@
 //   - the words are the package's own: its experiment, its runs, its quantities with their units, its events;
 //   - a package whose numbers are invented says so on the picture and in the legend (schema/QUANTITY_LAYERS.md,
 //     rule 6), and a shape drawn for context says it is an illustration (rule 11);
-//   - two runs are two arms, side by side, under one playhead at equal time from each run's own origin.
+//   - two runs are two arms, side by side, under one playhead at equal time from each run's own origin, or lined up at
+//     an exact event of a kind both have, each read at its own time, the offset said;
+//   - runs that record no shape are shown as traces on the card (the trace view), with nothing drawn.
 //
 // It names no species and no model.
+//
+// Where each thing lives:
+//   SpatialLens     (here)                  the view's life as the page sees it (src/ui/viewer.js: activate, update,
+//                                           chrome, has, describe, ...), the arms and their scenes, the stage's look
+//                                           and light, the opening view, and placing every arm at the playhead; the
+//                                           choices the card offers and holds none of: colour by value, the lining
+//                                           up, the part measured from, the track charted, the part kept in the
+//                                           middle. `timeOf(arm)` is the one place that says at what time of its own
+//                                           run an arm is read.
+//   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
+//   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
+//                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
+//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
+//                                           body of revolution
+//   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart
+//   colour by value spatial_colour.js       what can colour the picture, and its scale
+//   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
+//                                           `readout` fills what follows the playhead between two builds
+//   SpatialChart    spatial_chart.js        a chart of a track over the playhead's time; Series, the samples it reads
+//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
+//                                           point by its own id), and the index's list of parts
+//   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
+//   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
+//   words           spatial_words.js        how numbers, times and a track's value at a time are written
+//   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
+//   Lineup          src/spatial/lineup.js   how each arm's own time is read from the playhead's: at equal time, or
+//                                           lined up at an exact event of a kind both runs have
+//
+// Where the next thing goes: a new behaviour of the picture as a whole, here, as a method of the lens with its state
+// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
+// its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
+// a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
+// describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js.
 
 import * as T from "../three.js";
-import { h, svg } from "../ui/dom.js";
 import { mountStyles } from "../ui/entry_views.js";
 import { sharpness } from "../layers/machine_motion.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { openPackage } from "../spatial/package.js";
 import { stagingRefusal } from "../spatial/staging.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
+import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
+import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
+import { Series } from "./spatial_chart.js";
+import { SpatialInspector } from "./spatial_inspector.js";
+import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
+import { MARK, charts, seconds } from "./spatial_words.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -33,7 +73,6 @@ const FILL = 0.62; // how much of the screen's half height, or half width, the a
  * colour carries a quantity, filmic light and contact shade are left out, so that a colour is the legend's.
  */
 const LOOK = { rich: true, filmic: true, exposure: 1.05, contact: true, reach: 0.4, shade: 0.5 };
-const SERIES_LIMIT = 200_000; // samples of one quantity the card's chart reads; a longer one is not charted here yet
 const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
 /**
@@ -41,35 +80,6 @@ const TURN = 2 * Math.PI;
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
 export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1"]);
-/**
- * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
- * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", or "other"
- * (what the card gives no one value for: a curve, a quantity along a curve).
- */
-function holds(track) {
-  const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
-  if (track.kind === "rigid_pose") return "pose";
-  if (track.kind === "curve") return "curve";
-  if (track.kind === "material_frames") return "frames";
-  if (track.onPoints || track.declared.association === "material_point") return "along";
-  if (!("value" in layout) || roles.length !== 1) return "other";
-  return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
-}
-/** Whether the card can chart a track: one number, of one entity. */
-const charts = (track) => holds(track) === "number" && track.entities.length === 1;
-const MARK = "#c2478f"; // a mark that turns with a recorded angle: told from both arms' colours and from the grey of an illustration
-
-const number = (value) => {
-  if (!Number.isFinite(value)) return "";
-  if (value === 0) return "0";
-  const size = Math.abs(value);
-  return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : value.toLocaleString("en-US", { maximumSignificantDigits: 5 });
-};
-const seconds = (value) => `${number(value)} s`;
-// The three declarations of detail a run makes of itself (specification, section 10.3), and the card's words for each.
-const DETAIL = [["physical_approximation", "How it is modelled"], ["recording_reduction", "How it was recorded"], ["rendering_representation", "How it is drawn"]];
-const stopped = (text) => String(text).replace(/\.?$/, ".");
-const STATUS = { saved: "a saved sample", held: "held from the sample before", interpolated: "between two saved samples", loading: "being read" };
 
 export class SpatialLens {
   /**
@@ -88,14 +98,19 @@ export class SpatialLens {
     this.pickRoots = [this.root];
     this.player = new SpatialPlayer();
     this.autoplay = autoplay && !stage?.reducedMotion;
-    this.arms = []; // { run, scene, offset, label }
+    this.arms = []; // { run, k, scene, offset, label }: k is the arm's place, first or second
     this.runs = [];
+    this.lining = new Lineup(); // how each arm's own time is read from the playhead's (src/spatial/lineup.js)
+    this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
     this.plot = null; // the track charted
-    this.series = new Map(); // "<run>\n<track>" -> { points, note } once read
+    this.series = new Series(); // the samples the card's chart reads, once for each run and track
+    this.card = new SpatialCard(this);
+    this.inspector = new SpatialInspector(this);
     this.status = "Reading the experiment";
     this.failed = null;
     this.selected = null;
+    this.measureFrom = null; // the part measured from, or null
     this.colourChoice = null; // the quantity chosen to colour by (its track's id), or null
     this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
     this.colourToken = 0;
@@ -104,9 +119,13 @@ export class SpatialLens {
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
-    this.wake = () => this.stage?.invalidate?.();
+    // Paused, a turning part is drawn sharp at its recorded angle at once (section 13.4): a pause is no motion.
+    this.wake = () => {
+      if (this.active && !this.player.playing && this.shown.time !== null) this.show(true);
+      this.stage?.invalidate?.();
+    };
     this.player.addEventListener("state", this.wake);
-    mountStyles("spatial", { shadow: STYLES }, { root, document });
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -150,9 +169,11 @@ export class SpatialLens {
       arm.scene.dispose();
     }
     const runs = ids.map((id) => this.runs.find((run) => run.id === id)).filter(Boolean);
-    this.arms = runs.map((run) => ({ run, scene: null, label: run.label }));
+    this.arms = runs.map((run, k) => ({ run, k, scene: null, label: run.label }));
     this.series.clear();
     const keep = this.player.playing, time = this.player.run ? this.player.time : null;
+    this.lining = new Lineup(null, runs.length); // new arms are shown at equal time, until lined up again
+    this.measureFrom = null; // a part of the arms shown before is no part of these
     this.player.load(timelineRun(runs));
     this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
@@ -236,6 +257,40 @@ export class SpatialLens {
     return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
   }
 
+  /**
+   * The time of its own run an arm is read at: the playhead's, or, where the runs are lined up at an event, the
+   * playhead's shifted by the arm's offset (src/spatial/lineup.js). Every arm is read on the playhead's side.
+   */
+  timeOf(arm) {
+    return this.lining.timeOf(arm.k, this.player.time);
+  }
+
+  /** The ways the arms shown can be lined up at an event: exact events of one kind that both have. */
+  lineups() {
+    return this.built ? lineupsOf(this.arms.map((arm) => arm.run)) : [];
+  }
+
+  /**
+   * Line the arms up at one of `lineups()` (its id), or show them at equal time from each run's start (null). The
+   * playhead keeps its time, which is the first arm's own; the timeline is laid out again for the stretch both cover.
+   */
+  setLineup(id) {
+    const choice = this.lineups().find((item) => item.id === id) ?? null;
+    if ((choice?.id ?? null) === (this.lining.choice?.id ?? null)) return;
+    const time = this.player.time, side = this.player.side, playing = this.player.playing;
+    this.lining = new Lineup(choice, this.arms.length);
+    this.player.load(timelineRun(this.arms.map((arm) => arm.run), { at: this.lining.at }));
+    this.player.seek(time, side);
+    if (playing) this.player.play();
+    this.show(true);
+    this.onChrome?.();
+  }
+
+  /** The time and the side an arm is read at, for words. */
+  readAt(arm) {
+    return { time: this.timeOf(arm), side: this.player.side };
+  }
+
   // ------------------------------------------------------------ colour by value
 
   /** What the arms shown can be coloured by (src/lenses/spatial_colour.js). */
@@ -305,6 +360,11 @@ export class SpatialLens {
   stepStream() {
     const run = this.arms[0]?.run;
     return run?.tracks.get(this.plot)?.stream ?? [...(run?.streams.keys() ?? [])][0] ?? null;
+  }
+
+  /** Whether the runs shown record no shape at all: there is nothing to draw, and the card traces their values (section 13.3). */
+  get traced() {
+    return Boolean(this.built) && this.arms.length > 0 && this.arms.every((arm) => arm.run.shapes.size === 0);
   }
 
   /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
@@ -471,6 +531,11 @@ export class SpatialLens {
       note.boost = 1000;
       this.tags.push(note);
     }
+    // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
+    if (this.traced) {
+      this.tags.push(this.labels.add({ text: `${this.arms.length > 1 ? "These runs record" : "This run records"} no shape to draw: ${this.arms.length > 1 ? "their" : "its"} values are traced on the card.`, anchor: new T.Vector3(0, 0, 0), priority: 960, kind: "note label-region", lift: 0 }));
+      return;
+    }
     if (this.arms.length < 2) return;
     for (const arm of this.arms) this.tags.push(this.labels.add({ id: `spatial:${arm.run.id}`, text: arm.label, anchor: new T.Vector3(arm.offset, RADIUS * 1.08, 0), priority: 700, lift: 6 }));
   }
@@ -494,26 +559,28 @@ export class SpatialLens {
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {
-      const needs = new Set(), keep = new Set();
-      for (const id of arm.run.tracks.keys()) arm.run.touch(id, time, side, needs, keep);
-      return { arm, waits: needs.size > 0, keep };
+      const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
+      for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
+      return { arm, at, waits: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
     if (this.waiting) {
-      for (const { arm, waits } of ready) {
+      for (const { arm, at, waits } of ready) {
         if (!waits) continue;
-        arm.run.prepare(time, { side }).then((found) => {
+        arm.run.prepare(at, { side }).then((found) => {
           if (found.current && this.active && this.player.time === time && this.player.side === side) this.show(true);
         });
       }
       this.readout();
       return;
     }
-    for (const { arm, keep } of ready) {
+    for (const { arm, at, keep } of ready) {
       arm.run.store.evict(keep); // playing through a long run holds no more than its budget
-      this.sharpen(arm, moved);
-      arm.scene.place(time, side, this.originOf(arm, time, side));
-      if (this.player.playing) this.prefetch(arm.run, time);
+      // The stretch of the arm's own run this drawn frame covers: the playhead's, read on the arm's clock.
+      if (moved) (this.stretch.from = this.lining.timeOf(arm.k, moved.from)), (this.stretch.to = at);
+      this.sharpen(arm, moved && this.stretch);
+      arm.scene.place(at, side, this.originOf(arm, at, side));
+      if (this.player.playing) this.prefetch(arm.run, at);
     }
     this.shown = { time, side };
     this.readout();
@@ -523,7 +590,8 @@ export class SpatialLens {
   /**
    * How sharply each turning frame's marks are drawn: from the angle the recorded phase sweeps over the stretch of the
    * run this drawn frame covers, summed without sign, so that a reversal inside the stretch is not lost (section 13.4).
-   * A jump of the playhead is no motion, and neither is a pause: the marks are then sharp.
+   * A jump of the playhead is no motion, and neither is a pause: the marks are then sharp. `moved` is the stretch of the
+   * arm's own run the frame covers ({ from, to }), or null.
    */
   sharpen(arm, moved) {
     for (const [id, found] of arm.run.frames) {
@@ -551,6 +619,11 @@ export class SpatialLens {
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 
+  /** Fill the card's values at the playhead, where the card stands. */
+  readout() {
+    this.card.readout();
+  }
+
   update(dt, time, real) {
     if (!this.active) return false;
     this.player.tick(real ?? dt);
@@ -565,19 +638,44 @@ export class SpatialLens {
     this.player.seek(time, side);
   }
 
-  scaleInfo() {
-    return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
+  /** Go to a time of one arm's own run, paused: the playhead's time that stands for it, at which the arm is read at that time exactly. */
+  seekRun(arm, time, side = "at") {
+    this.seek(this.lining.stop(arm.k, time), side);
   }
 
-  // ------------------------------------------------------------ what can be chosen and read
+  /** The page's scale bar: none where nothing is drawn (the trace view). */
+  scaleInfo() {
+    return this.built && !this.traced ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
+  }
+
+  // ------------------------------------------------------------ what can be chosen and read (spatial_inspector.js)
 
   has(id) {
-    const [, runId, entityId] = /^spatial:([^:]+):(.+)$/.exec(id || "") || [];
-    return Boolean(this.arms.find((arm) => arm.run.id === runId)?.run.entities.has(entityId));
+    return this.inspector.has(id);
   }
 
+  /** The part the page chose. The card follows: it offers to measure from it, or measures to it. */
   setSelection(id) {
+    const before = this.selected;
     this.selected = this.has(id) ? id : null;
+    if (before !== this.selected && this.built) this.onChrome?.();
+  }
+
+  /** Measure from a part (its id) to whichever part is chosen next, at the playhead; null stops measuring. */
+  setMeasure(id) {
+    this.measureFrom = id && this.has(id) ? id : null;
+    this.onChrome?.();
+  }
+
+  /**
+   * The measurement from the part measured from to the part chosen, at the playhead (spatial_inspector.js), or null.
+   * The two parts are found once for each choice; at each time only their places are read.
+   */
+  measurement() {
+    if (!this.measureFrom || !this.selected || this.selected === this.measureFrom) return null;
+    const key = `${this.measureFrom}\n${this.selected}`;
+    if (this.measured?.key !== key || this.measured.arms !== this.arms) this.measured = { key, arms: this.arms, a: this.inspector.find(this.measureFrom), b: this.inspector.find(this.selected) };
+    return this.inspector.measure(this.measured.a, this.measured.b);
   }
 
   // What the page asks of every view and this one has no use for.
@@ -598,263 +696,28 @@ export class SpatialLens {
   }
 
   sections() {
-    return this.arms.map((arm) => ({ label: this.arms.length > 1 ? arm.label : "Parts", entities: [...arm.run.entities.values()].map((entity) => this.describe(`spatial:${arm.run.id}:${entity.id}`)).filter(Boolean) }));
-  }
-
-  /**
-   * What a track says at the playhead of one of its entities, in words: its value with its unit and how it was got, or
-   * why there is none. A position, a heading and a pose's place are given as (x, y, z).
-   */
-  valueWords(run, track, entity = 0) {
-    const time = this.player.time, side = this.player.side, unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
-    const triple = (values, suffix = "") => `(${values.map(number).join(", ")})${suffix}`;
-    const what = holds(track);
-    let sample, text;
-    if (what === "pose") {
-      sample = run.pose(track.id, time, side, { entity });
-      text = sample.position ? triple(sample.position, ` ${run.view.coordinates.length_unit}`) : null;
-    } else if (what === "vector") {
-      sample = run.vector(track.id, time, side, { entity });
-      text = sample.value ? triple(sample.value, track.kind === "position" ? ` ${run.view.coordinates.length_unit}` : track.kind === "direction" ? "" : unit) : null;
-    } else if (what === "number") {
-      sample = run.sample(track.id, time, side, { entity });
-      // A category is said by its word, never as a number.
-      text = sample.value === undefined ? null : track.declared.quantity?.role === "categorical" ? (sample.label ?? track.declared.quantity.categories?.[String(sample.value)] ?? `Category ${sample.value}`) : `${number(sample.value)}${unit}`;
-    } else if (what === "curve") {
-      // A curve has no one value: the card says how many points it has in the epoch the time lies in.
-      const found = run.curve(track.id, time, side);
-      if (found.status === "loading") return { text: "…", title: "Being read" };
-      const given = (found.valid ?? []).filter(Boolean).length;
-      return found.ids ? { text: `${given} of ${found.ids.length} points`, title: `The points of its epoch ${found.epoch}; a point that is missing at this time is not drawn.` } : { text: "No value", title: found.reason || "" };
-    } else if (what === "frames") return { text: "A frame at each point", title: "How the curve's material is turned at each point, drawn as a tick on its tube." };
-    else return { text: "A value at each point", title: "Its values at the curve's points are in the curve's own panel." };
-    if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
-    if (sample.status === "loading") return { text: "…", title: "Being read" };
-    return { text, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
+    return this.inspector.sections();
   }
 
   describe(id) {
-    if (!this.has(id)) return null;
-    const [, runId, entityId] = /^spatial:([^:]+):(.+)$/.exec(id);
-    const arm = this.arms.find((item) => item.run.id === runId), run = arm.run, entity = run.entities.get(entityId);
-    const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === entityId);
-    const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(entityId));
-    const drawn = shapes.length ? shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ") : "Not drawn";
-    const facts = [
-      ["Run", arm.label],
-      ["Run time", `${seconds(this.player.time)}${this.player.side === "before" ? ", just before the event" : ""}`],
-      ["Kind", entity.type],
-      ["Counted as", { individual: "One individual", aggregate: "An aggregate of many", context: "Context" }[entity.instance_kind]],
-      ["Drawn as", drawn],
-      ...tracks.map((track) => [track.label, `${this.valueWords(run, track, entityId).text} · ${track.declared.origin.kind}`]),
-    ];
-    // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
-    for (const track of tracks.filter((item) => holds(item) === "along")) {
-      const found = run.along(track.id, this.player.time, this.player.side);
-      if (!found.values) continue;
-      const shown = found.ids.slice(0, 12).map((id, k) => `${id}: ${found.values[k] === null ? "missing" : (found.labels?.[k] ?? (Array.isArray(found.values[k]) ? `(${found.values[k].map(number).join(", ")})` : number(found.values[k])))}`);
-      facts.push([`${track.label}, point by point`, `${shown.join(" · ")}${found.ids.length > 12 ? ` · and ${found.ids.length - 12} more` : ""}`]);
-    }
-    const life = entity.lifetime;
-    if (life.birth_s !== null || life.death_s !== null) facts.push(["Its life in the run", `${life.birth_s === null ? "From the start" : `From ${seconds(life.birth_s)}`} ${life.death_s === null ? "to the end" : `until ${seconds(life.death_s)}`} · ${run.alive(entityId, this.player.time, this.player.side) ? "alive at the time shown" : "not alive at the time shown"}`]);
-    const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
-    if (frame?.phase_attachment) {
-      const words = run.tracks.get(frame.phase_attachment.track_id)?.declared.direction_words;
-      if (words) facts.push(["A positive angle turns", `${words.positive}, seen from ${words.seen_from}`]);
-      if (frame.origin?.says) facts.push(["Where it is drawn", frame.origin.says]);
-    }
-    facts.push(...this.detailFacts(run, entityId, tracks, shapes));
-    return {
-      id,
-      label: entity.label,
-      eyebrow: this.name,
-      kind: "part",
-      plain: this.pkg.example ? `${this.pkg.example.says}. Nothing here is a finding.` : shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "",
-      facts,
-      sources: [],
-    };
+    return this.inspector.describe(id);
   }
 
-  /**
-   * What the run declares of its own detail for one entity (section 10.3): the entries that speak of the whole run, of
-   * this entity, of one of its tracks or of one of its shapes, in the run's own words. Nothing is added to them but
-   * the fields a reader should not miss: the model, what it holds for, the precision, and what is context only.
-   */
-  detailFacts(run, entityId, tracks, shapes) {
-    const detail = run.view.detail ?? {};
-    const named = (list, ids) => Array.isArray(list) && list.some((id) => ids.includes(id));
-    const trackIds = tracks.map((track) => track.id), shapeIds = shapes.map((shape) => shape.representation_id);
-    const applies = (entry) => entry.applies_to === "run" || named(entry.applies_to?.entities, [entityId]) || named(entry.applies_to?.tracks, trackIds) || named(entry.applies_to?.representations, shapeIds);
-    const words = (entry) =>
-      [stopped(entry.says), entry.model ? stopped(`Model: ${entry.model}`) : "", entry.validity ? stopped(`It holds for: ${entry.validity}`) : "", entry.precision ? stopped(`Precision: ${entry.precision}`) : "", entry.stage === "packaging" ? "Made when the package was packed, not by the run." : "", entry.context_only ? "Shown for context only." : ""].filter(Boolean).join(" ");
-    return DETAIL.flatMap(([key, label]) => {
-      const said = (detail[key] ?? []).filter(applies).map(words);
-      return said.length ? [[label, said.join(" ")]] : [];
-    });
-  }
+  // ------------------------------------------------------------ what the card chooses (spatial_card.js)
 
-  // ------------------------------------------------------------ the card
-
-  /** Read one track of one arm whole, for the chart: its saved samples as [time, value], a gap as null. */
-  readSeries(run, trackId) {
-    const key = `${run.id}\n${trackId}`;
-    if (!this.series.has(key)) this.series.set(key, this.readWhole(run, trackId)); // read once: who asks meanwhile waits for the same reading
-    return this.series.get(key);
-  }
-
-  async readWhole(run, trackId) {
-    const track = run.tracks.get(trackId), store = run.store;
-    const out = { points: [], note: null };
-    const segments = run.streams.get(track?.stream)?.segments ?? [];
-    const total = segments.reduce((sum, segment) => sum + (track.entries.get(segment.id) ? segment.rows : 0), 0);
-    if (total > SERIES_LIMIT) return (out.note = "Too many samples to chart here yet."), out;
-    try {
-      for (const segment of segments) {
-        const entry = track.entries.get(segment.id);
-        if (!entry) continue;
-        const ids = [segment.timeId, entry.arrays.value, ...(entry.arrays.validity ? [entry.arrays.validity] : [])];
-        for (const id of ids) for (const chunk of store.descriptor(id).chunks) await store.read(chunk.resource);
-        if (out.points.length) out.points.push(null); // a boundary: the line is not drawn across it
-        for (let row = 0; row < segment.rows; row += 1) {
-          const time = store.row(segment.timeId, row), value = store.row(entry.arrays.value, row), flag = entry.arrays.validity ? store.row(entry.arrays.validity, row) : null;
-          out.points.push(flag && !flag.values[flag.offset] ? null : [time.values[time.offset], value.values[value.offset]]);
-        }
-      }
-    } catch (error) {
-      out.note = String(error?.says || error?.message || error);
-      if (error?.name === "AbortError") this.series.delete(`${run.id}\n${trackId}`); // cut short: read again when asked
-    }
-    return out;
-  }
-
-  chart() {
-    const track = this.arms[0]?.run.tracks.get(this.plot);
-    if (!track || !charts(track)) return null;
-    const W = 220, H = 64, PAD = 4;
-    const start = this.player.start, end = this.player.end;
-    const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
-    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${track.label} over the run` });
-    const caption = h("figcaption", {}, track.label);
-    const cursor = svg("line", { class: "sp-cursor", x1: x(this.player.time), x2: x(this.player.time), y1: 2, y2: H - 2 });
-    this.moveCursor = (time) => {
-      cursor.setAttribute("x1", x(time));
-      cursor.setAttribute("x2", x(time));
-    };
-    Promise.all(this.arms.map((arm) => this.readSeries(arm.run, this.plot))).then((all) => {
-      const values = all.flatMap((series) => series.points.filter(Boolean).map((point) => point[1]));
-      if (!values.length) return caption.append(` · ${all.find((series) => series.note)?.note || "nothing saved"}`);
-      const low = Math.min(...values), high = Math.max(...values);
-      const y = (value) => H - PAD - ((H - 2 * PAD) * (value - low)) / (high - low || 1);
-      const held = track.entries.values().next().value?.policy.value === "hold";
-      all.forEach((series, k) => {
-        let d = "", pen = false;
-        for (const point of series.points) {
-          if (!point) {
-            pen = false;
-            continue;
-          }
-          // A held value is drawn as steps; any other as the saved samples joined, which is what they are.
-          d += pen ? (held ? `H${x(point[0]).toFixed(2)}V${y(point[1]).toFixed(2)}` : `L${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`) : `M${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`;
-          pen = true;
-        }
-        pic.insertBefore(svg("path", { class: `sp-line sp-arm-${k}`, d, fill: "none" }), cursor);
-      });
-      caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
-    });
-    for (const event of this.player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
-    // An event known only within an interval is drawn as the stretch it lies in, never as a point.
-    for (const span of this.player.run?.intervals ?? []) pic.append(svg("rect", { class: "sp-interval", x: x(span.earliest), width: Math.max(1, x(span.latest) - x(span.earliest)), y: 2, height: H - 4 }));
-    pic.append(cursor);
-    pic.addEventListener("click", (event) => {
-      const box = pic.getBoundingClientRect(); // `event.x` is where the press was in the window, as the box is given
-      this.seek(start + ((end - start) * Math.min(1, Math.max(0, (event.x - box.left) / box.width - PAD / W))) / (1 - (2 * PAD) / W));
-    });
-    return h("figure", { class: "sp-chart" }, caption, pic, h("div", {}, h("span", {}, seconds(start)), h("span", {}, seconds(end))));
-  }
-
-  /** The values at the playhead: one row for each track, one column for each arm. Its cells are kept, and filled by `readout`. */
-  table() {
-    const tracks = [...(this.arms[0]?.run.tracks.values() ?? [])];
-    this.cells = [];
-    const head = this.arms.length > 1 ? h("div", { class: "sp-row sp-head" }, h("span", {}), ...this.arms.map((arm, k) => h("span", { class: `sp-arm-${k}` }, arm.label))) : null;
-    return h(
-      "div",
-      { class: "sp-values", role: "table", "aria-label": "Values at the time shown", style: `--sp-arms:${this.arms.length}` },
-      head,
-      ...tracks.map((track) => {
-        const cells = this.arms.map(() => h("strong", {}, ""));
-        this.cells.push({ track, cells });
-        // A track of one number for one entity can be charted: its name is the control that charts it.
-        const charted = charts(track);
-        const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === this.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => this.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
-        return h("div", { class: "sp-row", role: "row" }, name, ...cells);
-      })
-    );
-  }
-
-  /** Fill the card's values and move its cursor: what follows the playhead without drawing the card again. */
-  readout() {
-    for (const { track, cells } of this.cells ?? []) {
-      this.arms.forEach((arm, k) => {
-        const mine = arm.run.tracks.get(track.id);
-        // A track of many entities has no one value: each part's own is in its panel.
-        const said = !mine ? { text: "Not recorded", title: "" } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : this.valueWords(arm.run, mine);
-        if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
-        cells[k].title = said.title;
-      });
-    }
-    this.moveCursor?.(this.player.time);
-    if (this.sideNote) this.sideNote.hidden = this.player.side !== "before";
-  }
-
-  /**
-   * What each run shown says of its own completion where it is not complete, in words: that it stopped or failed, the
-   * run's own reason, and the stretch it has state for. A partial or failed run is never shown as a whole one.
-   */
+  /** What each run shown says of its own completion where it is not complete, in words. */
   completionWords() {
-    return this.arms
-      .filter((arm) => arm.run.view.completion.status !== "complete")
-      .map((arm) => {
-        const completion = arm.run.view.completion, spans = completion.valid_intervals.map((span) => `${seconds(span.start_s)} to ${seconds(span.end_s)}`).join(" and ");
-        const what = completion.status === "failed" ? "failed" : "is not complete";
-        return `${arm.label}: the run ${what}${completion.reason ? ` (${completion.reason.replace(/\.$/, "")})` : ""}. It has state from ${spans || "no time at all"}, of ${seconds(arm.run.end - arm.run.start)}.`;
-      });
+    return this.card.completionWords();
   }
 
-  /** The picks a check refused before they ran, each with its reason. They are no runs, and nothing of them is drawn. */
+  /** The picks a check refused before they ran, each with its reason. */
   refusedWords() {
-    return (this.refusals ?? []).map((pick) =>
-      pick.reason
-        ? `${pick.run_id}: a check refused this pick before it ran (${pick.reason.replace(/\.$/, "")}). It is no run, and nothing of it is shown.`
-        : `${pick.run_id}: a check refused this pick before it ran. Its record cannot be read (${pick.unread.replace(/\.$/, "")}).`
-    );
+    return this.card.refusedWords();
   }
 
   setPlot(id) {
     this.plot = id;
     this.onChrome?.();
-  }
-
-  /**
-   * "Colour by": nothing (the picture's own tones), or a quantity the runs shown record on drawn parts or on a drawn
-   * curve's points. One that cannot colour the picture is listed, not offered, with the reason (rule 5).
-   */
-  colourControl() {
-    const choices = this.colourChoices();
-    if (!choices.length) return null;
-    const words = (choice) => `${choice.label}${choice.unit ? ` (${choice.unit})` : ""}${choice.offered ? "" : `: ${choice.why}`}`;
-    const refused = this.colourRefusal ? h("p", { class: "sp-refused", role: "status" }, this.colourRefusal) : null;
-    return [h(
-      "label",
-      { class: "sp-choice sp-colour" },
-      h("span", {}, "Colour by"),
-      h(
-        "select",
-        { class: "run-select", "aria-label": "Colour by", "aria-busy": this.reading ? "true" : null, onchange: (event) => this.setColour(event.target.value) },
-        h("option", { value: "", selected: !this.colourChoice }, "Nothing"),
-        ...choices.map((choice) => h("option", { value: choice.id, selected: this.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
-      )
-    ), refused];
   }
 
   setFollow(id) {
@@ -863,131 +726,15 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
-  controls() {
-    const experiment = this.pkg?.experiment ?? {};
-    if (this.failed) {
-      return h(
-        "div",
-        { class: "sp-controls" },
-        experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null,
-        h("p", { class: "sp-failed", role: "status" }, this.failed.words),
-        this.failed.problems.length ? h("ul", { class: "sp-problems" }, ...this.failed.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null
-      );
-    }
-    if (!this.built) return h("div", { class: "sp-controls" }, h("p", { class: "sp-standing" }, "Reading the experiment."));
-    const run = this.arms[0].run;
-    const followable = [...run.entities.values()].filter((entity) => entity.frame_id);
-    const events = this.player.run.events, intervals = this.player.run.intervals ?? [];
-    this.sideNote = h("p", { class: "sp-side", role: "status", hidden: this.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
-    const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
-    queueMicrotask(() => this.readout()); // its cells are filled once it stands
-    return h(
-      "div",
-      { class: "sp-controls" },
-      h("p", { class: "sp-question" }, experiment.question),
-      h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
-      ...this.completionWords().map((words) => h("p", { class: "sp-completion", role: "status" }, words)),
-      ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
-      this.runs.length > 2
-        ? h(
-            "div",
-            { class: "sp-arms" },
-            ...[0, 1].map((k) =>
-              h("label", { class: "sp-choice" }, h("span", {}, k ? "Beside it" : "Run"), h("select", { class: "run-select", onchange: (event) => this.setArms(this.arms.map((arm, n) => (n === k ? event.target.value : arm.run.id)).filter((id, n, all) => id && all.indexOf(id) === n)) }, ...(k ? [h("option", { value: "", selected: !this.arms[1] }, "Nothing")] : []), ...this.runs.map((item) => h("option", { value: item.id, selected: this.arms[k]?.run === item }, item.label))))
-            )
-          )
-        : null,
-      // Above the values: in sight when the legend takes its room for a scale.
-      this.colourControl(),
-      this.table(),
-      this.sideNote,
-      this.chart(),
-      h(
-        "div",
-        { class: "sp-steps", role: "group", "aria-label": "Saved samples" },
-        h("button", { type: "button", onclick: () => this.player.step(-1) }, "Sample before"),
-        h("button", { type: "button", onclick: () => this.player.step(1) }, "Sample after")
-      ),
-      events.length || intervals.length
-        ? h(
-            "div",
-            { class: "sp-events", role: "group", "aria-label": "Events of the run" },
-            // An event known only within an interval has no time to go to: it is said as the stretch it lies in.
-            ...intervals.map((span) => h("p", { class: "sp-interval-row" }, `Some time between ${seconds(span.earliest)} and ${seconds(span.latest)} · ${span.label}`)),
-            ...events.map((event) =>
-              h(
-                "div",
-                { class: "sp-event-row" },
-                h("button", { type: "button", class: "sp-event-go", title: event.says, onclick: () => (this.player.pause(), this.player.seek(event.time, "at")) }, `${seconds(event.time)} · ${event.label}`),
-                event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (this.player.pause(), this.player.seek(event.time, "before")) }, "Just before") : null
-              )
-            )
-          )
-        : null,
-      followable.length
-        ? h("label", { class: "sp-choice" }, h("span", {}, "Keep in the middle"), h("select", { class: "run-select", "aria-label": "Keep in the middle", onchange: (event) => this.setFollow(event.target.value) }, h("option", { value: "", selected: !this.follow }, "The run's own origin"), ...followable.map((entity) => h("option", { value: entity.id, selected: this.follow === entity.id }, entity.label))))
-        : null
-    );
-  }
+  // ------------------------------------------------------------ what the page shows round the picture
 
   chrome() {
     const pkg = this.pkg, experiment = pkg?.experiment ?? {};
     // The package's own terms, as it states them: who may see it, and its licence.
     const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
-    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.controls()], sources: terms };
+    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.card.own()], sources: terms };
     if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.status, stamp: experiment.status || "", quiet: true };
-    const illustrated = this.arms.some((arm) => [...arm.run.shapes.values()].some((shape) => shape.origin?.kind === "illustrative"));
-    const unplaced = this.arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0);
-    const all = this.arms.flatMap((arm) => [...arm.run.shapes.values()]);
-    const recorded = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind !== "illustrative");
-    const drawnAs = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind === "illustrative");
-    const points = all.some((shape) => shape.kind === "marker" && !this.arms.some((arm) => arm.scene?.rings.some((ring) => ring.shape === shape)));
-    // While colour carries a quantity, the swatches of the finishes are drawn without a tone of their own: the colour is the quantity's.
-    const colouring = this.colouring, form = colouring ? "-form" : "";
-    // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
-    const kept = colouring && this.arms.some((arm) => arm.scene?.shapes.some((shape, i) => shape.kind === "marker" && !arm.scene.covered[i]));
-    const markForm = colouring && !kept ? "-form" : "";
-    // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
-    const items = [
-      ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
-      ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
-      // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
-      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
-      ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
-    ];
-    const colourNotes = [];
-    if (colouring) {
-      const scenes = this.arms.map((arm) => arm.scene).filter(Boolean);
-      const coloured = scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i]));
-      const faded = scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && shape.kind !== "marker"));
-      items.push({ label: "No value at this time", swatch: "sp-blank", passive: true });
-      if (faded) items.push({ label: "Glass: not recorded here", swatch: "sp-faded", passive: true });
-      if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("A coloured illustration: its colour is the recorded quantity, its form an illustration.");
-      if (coloured.some((shape) => shape.kind === "tube" || shape.kind === "polyline") && colouring.track.onPoints) colourNotes.push("Along a tube, each point's value colours the half of each link beside it.");
-    } else if (this.reading) colourNotes.push("Reading the range of the quantity chosen.");
-    // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `legend.example`
-    // gives the same words to the card where a narrow window folds the legend away.
-    const notes = pkg.example ? [`${pkg.example.says}.`] : [];
-    notes.push(...colourNotes);
-    // While colour carries a quantity, the scale takes the room: the notes keep to what the colour needs, so that the
-    // card above the legend keeps its values and its controls in sight.
-    if (colouring) {
-      if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
-      const look = this.stage?.look?.says?.();
-      if (look) notes.push(look);
-      return this.chromeWith(card, experiment, { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null, scale: colouring.scale.legend });
-    }
-    if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
-    if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
-    if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
-    if (all.some((shape) => shape.kind === "tube" || shape.kind === "polyline")) notes.push("A curve is drawn through its recorded points and no smoother: straight from one point to the next and round at each; nothing is drawn to a point that is missing.");
-    if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");
-    if (all.some((shape) => shape.kind === "marker")) notes.push("A mark keeps one size on the screen, the picture's own, and shows faintly through a part in front of it.");
-    if (this.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
-    notes.push("Light and shadow are the picture's own.");
-    const look = this.stage?.look?.says?.();
-    if (look) notes.push(look);
-    return this.chromeWith(card, experiment, { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null });
+    return this.chromeWith(card, experiment, legendOf(this));
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */
@@ -1002,52 +749,9 @@ export class SpatialLens {
         stops: true,
         slack: 0,
         eventWord: "event",
-        read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}` }),
+        // Lined up at an event, the playhead keeps the first run's clock: the card and the legend give each run's offset.
+        read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}${this.lining.choice ? ` · ${this.arms[0].label}'s time, the runs lined up` : ""}` }),
       },
     };
   }
 }
-
-const STYLES = `
-.sp-controls{display:grid;gap:8px;font-size:12px}
-.sp-question{margin:0;font-size:13px;line-height:1.35}
-.sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
-.sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
-.sp-completion,.sp-refused{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
-.sp-failed{margin:0;line-height:1.4}
-.sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
-.sp-problems code{font-size:11px}
-.sp-values{display:grid;gap:3px;font-variant-numeric:tabular-nums}
-.sp-row{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(var(--sp-arms,1),minmax(0,1fr));gap:6px;align-items:baseline}
-.sp-row strong{text-align:right;font-weight:600}
-.sp-head span{font-size:11px;font-weight:650;text-align:right;color:var(--muted)}
-.sp-name{all:unset;cursor:pointer;color:var(--muted);text-align:left}
-.sp-name[aria-pressed="true"]{color:var(--fg);font-weight:650}
-.sp-name.sp-plain{cursor:default}
-.sp-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.sp-chart{margin:2px 0}.sp-chart figcaption{font-size:11px;font-weight:650;color:var(--muted)}
-.sp-chart svg{width:100%;height:64px;display:block;cursor:pointer}
-.sp-chart>div{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
-.sp-line{stroke-width:1.8;stroke-linejoin:round}
-.sp-controls{--sp-arm-0:var(--accent);--sp-arm-1:#c5771f}
-.sp-line.sp-arm-0{stroke:var(--sp-arm-0)}.sp-line.sp-arm-1{stroke:var(--sp-arm-1)}
-.sp-head .sp-arm-0{color:var(--sp-arm-0)}.sp-head .sp-arm-1{color:var(--sp-arm-1)}
-.sp-cursor{stroke:currentColor;stroke-width:1}.sp-event{stroke:currentColor;stroke-width:1;opacity:.55}
-.sp-interval{fill:currentColor;opacity:.12}.sp-interval-row{margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
-.sp-steps,.sp-event-row,.sp-arms{display:flex;gap:5px}
-.sp-steps button,.sp-event-row button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer}
-.sp-steps button{flex:1}.sp-event-go{flex:1;text-align:left}
-.sp-events{display:grid;gap:4px}
-.sp-choice{display:grid;gap:3px;flex:1}.sp-choice>span{font-size:11px;font-weight:650;color:var(--muted)}
-.sp-controls .run-select{width:100%;min-width:0}
-.view:has(.sp-controls){max-height:calc(100% - 148px);overflow:auto}
-.swatch-sp-simulated{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--accent) 35%,#fff) 0 16%,var(--accent) 58%,color-mix(in srgb,var(--accent) 78%,#000))}
-.swatch-sp-context{background:repeating-linear-gradient(0deg,var(--ghost) 0 2px,color-mix(in srgb,var(--ghost) 60%,#000) 2px 3px)}
-.swatch-sp-mark{background:radial-gradient(circle at 35% 32%,#f0a6cf 0 14%,#c2478f 52%);border-radius:50%}
-.swatch-sp-simulated-form{background:radial-gradient(circle at 34% 30%,#fff 0 16%,var(--plate-edge) 58%,var(--muted))}
-.swatch-sp-context-form{background:repeating-linear-gradient(0deg,var(--plate-edge) 0 2px,var(--muted) 2px 3px)}
-.swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
-.swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
-.swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
-.sp-colour select[aria-busy="true"]{opacity:.7}
-`;

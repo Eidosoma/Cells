@@ -16,7 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { ArmScene, MARKER_PIXELS, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { endSide } from "../src/lenses/spatial_card.js";
+import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
@@ -24,6 +25,7 @@ import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
+import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -41,6 +43,34 @@ for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_re
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
+// A package of this test's own (tools/check_spatial.mjs writes the same), written with the fixture tool's own functions,
+// outside the folder the server lists: the tool's two-run packages have their runs' events at one time, and lining
+// two runs up at an event needs two times. Two runs of one body whose value is nought until a switch and then rises
+// by 8 a second, sampled every 1/8 s from 0 to 1 s: the switch, an exact event, at 0.25 s in one and at 0.5 s in the other.
+const LINED_UP = `
+import sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import make_replay_fixtures as F
+folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
+for run_id, at in (("early", 0.25), ("late", 0.5)):
+    times = [n * dt for n in range(9)]
+    arrays = F.Arrays(run_id)
+    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
+    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
+        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
+        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
+    F.write_run(folder, run_id, view, arrays)
+    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
+F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
+`;
+const own = path.join(scratch, "own");
+assert.equal(python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status, 0);
+assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(own, "lined-up")).status, 0);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -105,6 +135,7 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   const { ring } = scene.rings[0];
   scene.place(DT);
   assert.equal(ring.visible, false);
+  assert.equal(scene.bodies[0].made, false, "a swept form's geometry is made the first time it is shown, not before");
   scene.setSharpness("shaft-frame", 0.25);
   scene.place(DT);
   assert.equal(ring.visible, true);
@@ -113,20 +144,79 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   near([ring.geometry.parameters.radius, ring.material.opacity], [0.75, 0.75 * 0.75]);
   // As the mark fades it is drawn smaller, 0.6 + 0.4 of its size at a sharpness of 0.25: 0.16 * 0.7.
   near(instances(scene)["shaft-mark:marker"].size, [0.112, 0.112, 0.112]);
+  // The shaft's own swept form (section 13.4), by the same rule: its capsule, 6 long and 0.5 round along the mount's axis
+  // and 1 nm from it, fills as it turns the ring from 1 - 0.5 = 0.5 to 1 + 0.5 = 1.5 nm across the axis, 3 nm each way
+  // along it and its caps' 0.5 beyond. At half a unit a nanometre: 0.25 to 0.75 across and 1.75 each way along, about
+  // the mount at (5, 0, 0), along +z. The body, on a frame that does not turn, has none.
+  assert.deepEqual(scene.bodies.map((body) => body.shape.representation_id), ["shaft-shape"]);
+  const body = scene.bodies[0], swept = () => {
+    body.mesh.updateMatrixWorld(true);
+    const p = body.mesh.geometry.attributes.position, v = new T.Vector3(), across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      v.fromBufferAttribute(p, k).applyMatrix4(body.mesh.matrixWorld);
+      across.push(Math.hypot(v.x - 5, v.y));
+      along.push(v.z);
+    }
+    // The least distance across the axis on the straight part, where the outline's near side stands at its full width.
+    return { most: Math.max(...across), least: Math.min(...across.filter((value, k) => Math.abs(along[k]) < 1.4)), low: Math.min(...along), high: Math.max(...along) };
+  };
+  assert.ok(body.mesh.visible && body.mesh.material === body.clear, "as the shaft fades, its swept form is see-through over it");
+  near([body.clear.opacity], [0.75]);
+  near(Object.values(swept()), [0.75, 0.25, -1.75, 1.75], 1e-6);
+  assert.ok(!gone(instances(scene)["shaft-shape:shaft"]), "the shaft is still drawn inside its swept form");
+  assert.equal(body.mesh.userData.pick({}), "spatial:turns-a:shaft-0");
+  // Turned too far to be followed at all, the shaft is not drawn, and its swept form stands solid in its place, in the
+  // shaft's own finish (an illustration's), casting its shadow as the shaft would.
+  scene.setSharpness("shaft-frame", 0);
+  scene.place(DT);
+  parts = instances(scene);
+  assert.ok(gone(parts["shaft-shape:shaft"]) && gone(parts["shaft-shape:cap1"]) && gone(parts["shaft-shape:cap-1"]), "the shaft gives way to its swept form");
+  assert.ok(body.mesh.visible && body.mesh.material === body.solid && body.mesh.castShadow);
+  assert.equal(body.solid.userData.finish, "illustrated");
+  scene.setSharpness("shaft-frame", 0.25);
+  scene.place(DT);
   // A press on any part of a shape chooses its entity; the shaft's straight part is the first of its form.
   assert.equal(scene.forms.get("cylinder:illustrated").mesh.userData.pick({ instanceId: 0 }), "spatial:turns-a:shaft-0");
-  // Given a screen, a mark keeps MARKER_PIXELS on it: a camera 20 units straight in front of the mark, with a field of
-  // view of 90 degrees over 400 pixels, shows 400 / (2 * 20 * tan 45) = 10 pixels for each unit, so the mark is a tenth of MARKER_PIXELS round.
+  // Given a screen, a mark keeps MARKER_PIXELS on it, but never wider than the part it marks, nor under MARK_FLOOR: a
+  // camera 20 units straight in front of the mark, with a field of view of 90 degrees over 400 pixels, shows
+  // 400 / (2 * 20 * tan 45) = 10 pixels for each unit. The shaft is 0.5 nm round, 0.25 units: 2.5 pixels, narrower than
+  // MARKER_PIXELS, so the mark is 2.5 pixels round, 0.25 units. From 4 units off (50 pixels a unit) the shaft is 12.5
+  // pixels round and the mark keeps its 6, 0.12 units; from 200 units off (1 pixel a unit) the shaft is a quarter of a
+  // pixel round and the mark is drawn at the floor, 2 pixels: 2 units.
   scene.setSharpness("shaft-frame", 1);
   scene.place(DT);
   const camera = new T.PerspectiveCamera(90, 1, 0.1, 100);
-  camera.position.set(5, 0.75, 20);
-  scene.setView({ camera, height: 400 });
-  near(instances(scene)["shaft-mark:marker"].size, [MARKER_PIXELS / 10, MARKER_PIXELS / 10, MARKER_PIXELS / 10]);
-  // Outside the run's time nothing is alive, so nothing is drawn.
+  for (const [distance, size] of [[20, 0.25], [4, MARKER_PIXELS / 50], [200, MARK_FLOOR]]) {
+    camera.position.set(5, 0.75, distance);
+    scene.setView({ camera, height: 400 });
+    near(instances(scene)["shaft-mark:marker"].size, [size, size, size]);
+  }
+  assert.deepEqual([MARKER_PIXELS, MARK_FLOOR], [6, 2]);
+  // Outside the run's time nothing is alive, so nothing is drawn, and neither is a swept form.
   assert.deepEqual([scene.place(run.end + 1), scene.absent], [0, 3]);
   assert.ok(Object.values(instances(scene)).every(gone), "nothing drawn outside the run's time");
+  assert.ok(!body.mesh.visible && !ring.visible, "no swept form of a part that is not there");
   scene.dispose();
+
+  // A shape already the same all the way round the turn's axis gets no swept form, nothing of it could seem to turn: a
+  // capsule along the axis and a sphere on it. Off the axis, a sphere 1 nm round 2 nm from it sweeps the ring from 1 to
+  // 3 nm across and 1 nm each way along; a capsule across the axis, 2 nm long and 0.5 round, a disc 1 + 0.5 = 1.5 nm
+  // round and 0.5 each way along, filled to the axis. Each is made in its own coordinates, the axis along +y.
+  const spun = { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } };
+  const shape = (id, kind, extra) => [id, { representation_id: id, entity_id: "e", frame_id: "spun", kind, origin: { kind: "illustrative" }, ...extra }];
+  const made = new ArmScene({ id: "made", shapes: new Map([shape("along", "capsule", { axis: [0, 0, 1], length: 4, radius: 0.5 }), shape("on", "sphere", { radius: 1 }), shape("off", "sphere", { radius: 1, position: [2, 0, 0] }), shape("across", "capsule", { axis: [1, 0, 0], length: 2, radius: 0.5 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["off", "across"]);
+  const extent = (item) => {
+    const p = item.ensure().attributes.position, across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      across.push(Math.hypot(p.getX(k), p.getZ(k)));
+      along.push(p.getY(k));
+    }
+    return [Math.min(...across), Math.max(...across), Math.min(...along), Math.max(...along)];
+  };
+  near(extent(made.bodies[0]), [1, 3, -1, 1], 1e-6);
+  near(extent(made.bodies[1]), [0, 1.5, -0.5, 0.5], 1e-6);
+  made.dispose();
 });
 
 test("each form is one smooth surface the same all the way round its axis, and a capsule's pieces meet with no seam", () => {
@@ -296,6 +386,62 @@ test("a curve is drawn through its recorded points and no smoother, never across
   scene.dispose();
 });
 
+test("a press on a curve picks one of its points, and the inspector shows that point by its own id at the playhead", async () => {
+  // The curve fixture, by hand (section 13.5): at 1/4 s point p3 is at (2 * 3, 16 * 0.25 * 3, 0) = (6, 12, 0), 6 nm
+  // along the curve's material; its frame is turned by 3 pi 0.25 about +x, the quaternion (sin 3pi/8, 0, 0, cos 3pi/8)
+  // = (0.92388, 0, 0, 0.38268); its value is 3 + 8 * 0.25 = 5. 1/4 s is a saved sample (every 1/8 s).
+  const run = await open("curve", "curve-a"), P3 = "spatial-point:curve-a:curve-0-centerline:p3";
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.25);
+  scene.place(0.25);
+  const tube = scene.sweeps.find((sweep) => sweep.shape.representation_id === "curve-0-tube");
+  // A real ray straight down onto p3 meets the tube's top there, in the rings that stand on p3: the press picks p3.
+  const [hit] = new T.Raycaster(new T.Vector3(6, 12, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.ok(hit && Math.abs(hit.point.z - 0.5) < 1e-3, "the ray meets the tube's top, half a nanometre above p3");
+  assert.equal(tube.mesh.userData.pick(hit), P3);
+  // Half way between p3 and p4 the second half of the link is p4's.
+  const [beyond] = new T.Raycaster(new T.Vector3(7.2, 14.4, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.equal(tube.mesh.userData.pick(beyond), "spatial-point:curve-a:curve-0-centerline:p4");
+  // A press on the tick of a material frame picks the point it stands on.
+  const ticks = scene.forms.get("cylinder:mark");
+  assert.equal(ticks.mesh.userData.pick({ instanceId: ticks.parts.findIndex((item) => item.part === "tick" && item.k === 2) }), "spatial-point:curve-a:curve-0-centerline:p2");
+  scene.dispose();
+
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "curve")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at = async (time) => {
+    await lens.arms[0].run.prepare(time);
+    lens.player.seek(time);
+  };
+  await at(0.25);
+  // A point is known by its curve and its id at any time; an id the curve never had, or a track that is no curve, is not.
+  assert.deepEqual([P3, "spatial-point:curve-a:curve-0-centerline:p9", "spatial-point:curve-a:curve-0-value:p3"].map((id) => lens.has(id)), [true, false, false]);
+  const panel = lens.describe(P3);
+  assert.equal(panel.label, "Point p3");
+  assert.deepEqual(panel.facts.slice(0, 9), [
+    ["Run", "Two epochs"],
+    ["Run time", "0.25 s"],
+    ["Of the curve", "A curve (Centerline)"],
+    ["Its epoch", "e0, point 4 of 5"],
+    ["Along its material", "6 nm"],
+    ["Centerline", "(6, 12, 0) nm · simulated"],
+    ["Material frames", "(0.92388, 0, 0, 0.38268) as x, y, z, w · simulated"],
+    ["A value at each point", "5 · simulated"],
+    ["How its values were got", "a saved sample, saved at 0.25 s"],
+  ]);
+  assert.deepEqual(panel.opens[0].items, [{ id: "spatial:curve-a:curve-0", label: "A curve" }]);
+  // The curve's own panel lists its points at the time, each to be chosen.
+  assert.deepEqual(lens.describe("spatial:curve-a:curve-0").opens[0].items.map((item) => item.label), ["Point p0", "Point p1", "Point p2", "Point p3", "Point p4"]);
+  // At 0.75 s the curve's points are its second epoch's, q0 to q8: p3 is none of them, and q4 is missing from the
+  // centerline and its frames (its value, saved on its own, is 4 + 8 (0.75 - 0.5) = 6).
+  await at(0.75);
+  assert.deepEqual(lens.describe(P3).facts.find(([label]) => label === "Its place"), ["Its place", "Not a point of the curve at this time: its points then are those of its epoch e1."]);
+  const q4 = Object.fromEntries(lens.describe("spatial-point:curve-a:curve-0-centerline:q4").facts);
+  assert.deepEqual([q4.Centerline, q4["Material frames"], q4["A value at each point"], q4["Along its material"]], ["No value: this point is missing from the run at this time · simulated", "No value · simulated", "6 · simulated", "6.2832 nm"]); // q4 is 4 pi / 2 = 2 pi nm along its material
+  lens.dispose();
+});
+
 test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
   // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
   // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)
@@ -427,6 +573,12 @@ test("colour by value: the quantities offered, the range of each over both runs,
   const top = new T.Color(stops[6]).toArray(), three = linear(107 / 255, 163 / 255, 231.5 / 255);
   for (const [part, found] of Object.entries(colourOf(one, "shaft-shape"))) assert.ok(found.blank === 0 && found.colour.every((value, n) => Math.abs(value - top[n]) < 1e-6), `drag 1's ${part}: ${JSON.stringify(found)}`);
   for (const found of Object.values(colourOf(two, "shaft-shape"))) assert.ok(found.colour.every((value, n) => Math.abs(value - three[n]) < 1e-6), JSON.stringify(found));
+  // Turned too fast to follow, the shaft's swept form takes the shaft's colour, the scale's top, in each of its vertices;
+  // with no value (just before 2 s, below) it takes the look of no value.
+  one.setSharpness("shaft-frame", 0);
+  one.place(1.25);
+  const sweptBody = one.bodies[0], sweptLook = () => sweptBody.mesh.geometry.attributes.aSpLook.array, sweptTone = () => sweptBody.mesh.geometry.attributes.color.array;
+  assert.ok(sweptBody.mesh.visible && sweptBody.mesh.material === sweptBody.solid && [0, 1, 2].every((n) => Math.abs(sweptTone()[n] - top[n]) < 1e-6 && Math.abs(sweptTone()[sweptTone().length - 3 + n] - top[n]) < 1e-6) && sweptLook()[2] === 0, "the swept form in the shaft's colour");
   // The mark on the coloured shaft keeps its own tone, so that it can still be followed on it.
   const mark = COLOURS.mark.toArray();
   assert.ok(Object.values(colourOf(one, "shaft-mark")).every((found) => found.colour.every((value, n) => Math.abs(value - mark[n]) < 1e-6)), "the shaft's mark keeps its own tone");
@@ -434,6 +586,8 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await drag1.prepare(2, { side: "before" });
   one.place(2, "before");
   assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 1), "no value just before the reversal");
+  assert.ok(sweptLook()[2] === 1 && sweptLook()[sweptLook().length - 2] === 1, "the swept form in the look of no value");
+  one.setSharpness("shaft-frame", 1);
   await drag1.prepare(3.25);
   one.place(3.25);
   const middle = new T.Color(stops[3]).toArray();
@@ -554,6 +708,143 @@ test("the playhead has a side, steps along saved samples through an event's left
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
 });
 
+test("two runs lined up at an event: each read at its own time, the offset said, nothing stretched, no state where a run has none", async () => {
+  // The test's own package, by hand: the value is 8 max(0, t - s), s the switch, 0.25 s in "early", 0.5 s in "late".
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "lined-up")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const [early, late] = lens.arms;
+  const at = async (time, side = "at") => {
+    lens.player.seek(time, side);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side })));
+    return lens.arms.map((arm) => arm.run.sample("body-value", lens.timeOf(arm), side).value ?? null);
+  };
+  // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
+  assert.deepEqual(await at(0.625), [3, 1]);
+  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's own start\./);
+  // Offered: the one exact event of a kind both have.
+  assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
+  lens.setLineup("example.switched#1");
+  // Lined up at the switch: "early" keeps the playhead's clock, "late" is read 0.5 - 0.25 = 0.25 s later. At the playhead's
+  // 0.625 s, early at 0.625 s and late at 0.875 s: each 0.375 s after its switch, both 3. The playhead's stretch is from
+  // the earlier start, late's 0 at 0 - 0.25 = -0.25 s, to the later end, early's 1 s; the switch is one stop, at 0.25 s.
+  assert.deepEqual([lens.player.start, lens.player.end, lens.player.time, lens.player.run.events.map((event) => event.time)], [-0.25, 1, 0.625, [0.25]]);
+  assert.deepEqual([await at(0.625), lens.arms.map((arm) => lens.timeOf(arm))], [[3, 3], [0.625, 0.875]]);
+  // At the stop each run is read at its own switch exactly, and just before it, both are nought.
+  assert.deepEqual([await at(0.25), lens.arms.map((arm) => lens.timeOf(arm))], [[0, 0], [0.25, 0.5]]);
+  assert.deepEqual(await at(0.25, "before"), [0, 0]);
+  // Nothing stretched: an eighth of a second of the playhead is an eighth of each run (0.375 - 0.25 = 0.625 - 0.5).
+  await at(0.375);
+  assert.deepEqual(lens.arms.map((arm) => lens.timeOf(arm)), [0.375, 0.625]);
+  // Going to a time of one run's own (the card's way to the end of its stretch) sends the playhead where that run is read
+  // at it exactly: late's end, 1 s, is the playhead's (1 - 0.5) + 0.25 = 0.75 s.
+  lens.seekRun(late, 1);
+  assert.deepEqual([lens.player.time, lens.timeOf(late), lens.timeOf(early)], [0.75, 1, 0.75]);
+  // A run with no state at its own time shows none: at 0.875 s late would be at 1.125 s, past its end; at -0.125 s,
+  // early would be before its start. The other run is read as ever: 8 x 0.625 = 5, and late's sample at 0.125 s, 0.
+  assert.deepEqual(await at(0.875), [5, null]);
+  assert.equal(late.run.sample("body-value", 1.125).reason, "Nothing was recorded at this time.");
+  assert.deepEqual(await at(-0.125), [null, 0]);
+  // The inspector gives each part its own run's time.
+  await at(0.625);
+  assert.deepEqual(lens.describe("spatial:late:body-0").facts.slice(0, 2), [["Run", "Switched at 0.5 s"], ["Run time", "0.875 s"]]);
+  // The card's words and the legend's: each run's offset in seconds and its basis.
+  const words = "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.";
+  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
+  // Coloured by the value, the legend still says it.
+  await lens.setColour("body-value");
+  assert.ok(lens.chrome().legend.note.text.includes(words));
+  await lens.setColour(null);
+  // Back to equal time: the playhead's stretch is the runs' own again.
+  lens.setLineup(null);
+  assert.deepEqual([lens.player.start, lens.player.end, lens.lining.choice], [0, 1, null]);
+  assert.deepEqual(await at(0.625), [3, 1]);
+  lens.dispose();
+  // The fixture tool's two runs of the driven shaft have their two torque events at one time each, 2 s and 3 s: both
+  // are offered, each by its order among the events of its kind, and each lines the runs up at offset 0.
+  const shaft = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
+  await shaft.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(shaft.lineups().map((item) => [item.id, item.n, item.of, item.events.map((event) => event.time)]), [["example.torque_set#1", 0, 2, [2, 2]], ["example.torque_set#2", 1, 2, [3, 3]]]);
+  shaft.setLineup("example.torque_set#2");
+  assert.deepEqual(shaft.lining.offsets, [0, 0]);
+  shaft.dispose();
+  // One run alone has nothing to be lined up with; the pairs of runs offer only kinds both have (timelineRun with a shift is held below).
+  const single = await openPackage(folderResolver(path.join(packages, "lives")));
+  assert.deepEqual(lineupsOf([await single.openRun("lives-a")]), []);
+  // Times are compared exactly: lined up at events at 0.1 s and 0.7 s, the second run's 0.3 s is the playhead's
+  // (0.3 - 0.7) + 0.1 = -0.29999999999999993, from which (-0.29999999999999993 - 0.1) + 0.7 is 0.30000000000000004, not
+  // 0.3. A time the playhead stops at for a run (its events, any of its own times sent to) is kept: there the run is read
+  // at its own 0.3 exactly. Where a time comes back whole by itself (0.9 s), nothing need be kept.
+  const odd = new Lineup({ id: "y", events: [{ time: 0.1 }, { time: 0.7 }] }, 2);
+  assert.equal(odd.timeOf(1, (0.3 - 0.7) + 0.1), 0.30000000000000004);
+  for (const time of [0.3, 0.2, 0.15, 0.9, 0.7]) assert.equal(odd.timeOf(1, odd.stop(1, time)), time, `${time} s`);
+  assert.deepEqual([odd.pins[1].size, odd.timeOf(0, 0.3), odd.stop(0, 0.3)], [3, 0.3, 0.3]);
+  // The timeline of two runs shifted: each run's events at its own time less its offset, its stretch likewise.
+  const lining = new Lineup({ id: "x", events: [{ time: 2 }, { time: 3 }] }, 2);
+  const drags = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const line = timelineRun([await drags.openRun("drag-1"), await drags.openRun("drag-2")], { at: lining.at });
+  assert.deepEqual([line.start, line.end, line.events.map((event) => [event.time, event.label])], [-1, 3.5, [[1, "The torque is reversed"], [2, "The torque is reversed"], [2, "The torque is taken away"], [3, "The torque is taken away"]]]);
+});
+
+test("measuring on recorded geometry: the distance between two recorded places at the playhead, or why there is none", async () => {
+  const opened = async (folder) => {
+    const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), document: null });
+    await lens.ready;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return lens;
+  };
+  const at = async (lens, time) => {
+    lens.player.seek(time);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm))));
+  };
+  const measure = (lens, from, to) => {
+    lens.setSelection(from);
+    lens.setMeasure(lens.selected);
+    lens.setSelection(to);
+    return lens.measurement();
+  };
+  // The lives fixture, by hand: at 1 s entity-0 is at (8, 0, 0) and entity-4 at (4, 30 + 4, 0), each a recorded position
+  // (simulated) in the world: sqrt(4^2 + 34^2) = sqrt(1172) = 34.234 nm. At 0.5 s entity-1 is at (4, 10, 0) and entity-0
+  // at (4, 0, 0): 10 nm. Their marks are illustrations; their places are not.
+  const lives = await opened(path.join(packages, "lives"));
+  await at(lives, 1);
+  let found = measure(lives, "spatial:lives-a:entity-0", "spatial:lives-a:entity-4");
+  near([found.distance], [Math.sqrt(1172)], 1e-9);
+  assert.equal(found.text, "34.234 nm between An entity present throughout and The first entity it divides into at 1 s: the distance between their recorded places (An entity present throughout: its recorded position, “Positions”; The first entity it divides into: its recorded position, “Positions”).");
+  await at(lives, 0.5);
+  lives.setSelection("spatial:lives-a:entity-1");
+  assert.equal(lives.measurement().distance, 10);
+  // At 0.75 s the one retired then is not alive: nothing is measured, and no number is given.
+  await at(lives, 0.75);
+  lives.setSelection("spatial:lives-a:entity-2");
+  assert.deepEqual(lives.measurement(), { text: "Nothing can be measured between An entity present throughout and An entity retired early, which needs a recorded place of each: An entity retired early: An entity retired early is not alive at this time." });
+  // Stopped, and from a part to itself, there is nothing to say.
+  lives.setSelection("spatial:lives-a:entity-0");
+  assert.equal(lives.measurement(), null);
+  lives.setMeasure(null);
+  assert.equal(lives.measurement(), null);
+  lives.dispose();
+  // The curve at 1/4 s: p0 at (0, 0, 0) and p4 at (8, 16 x 0.25 x 4, 0) = (8, 16, 0): sqrt(64 + 256) = 17.889 nm. The
+  // curve as a whole has its points' places, not one of its own.
+  const curve = await opened(path.join(packages, "curve"));
+  await at(curve, 0.25);
+  near([measure(curve, "spatial-point:curve-a:curve-0-centerline:p0", "spatial-point:curve-a:curve-0-centerline:p4").distance], [Math.sqrt(320)], 1e-9);
+  assert.match(measure(curve, "spatial:curve-a:curve-0", "spatial-point:curve-a:curve-0-centerline:p4").text, /^Nothing can be measured between A curve and Point p4 of A curve, which needs a recorded place of each: A curve: the run records the points of A curve, not one place for it: choose one of its points\.$/);
+  curve.dispose();
+  // A body placed by a recorded pose has the origin of its frame as its place: at 1/64 s, (100, 0, 0). A part fixed on it
+  // in a frame drawn for context has no recorded place: nothing is measured, and the run's own words say why.
+  const body = await opened(path.join(packages, "body-with-part"));
+  await at(body, 1 / 64);
+  assert.deepEqual(body.inspector.find("spatial:body-a:body-0").place(1 / 64, "at"), { at: [100, 0, 0], what: "the origin of its recorded frame, “body-frame”" });
+  assert.equal(measure(body, "spatial:body-a:body-0", "spatial:body-a:part-0").text, "Nothing can be measured between Body and A part fixed on the body, which needs a recorded place of each: A part fixed on the body: the place of A part fixed on the body is an illustration: its frame “part-0-frame” is drawn for context (The parts' places on the body and their shapes are drawn for context; the turn of the second part is recorded).");
+  body.dispose();
+  // Two runs are two worlds: nothing is measured from one to the other.
+  const shaft = await opened(path.join(packages, "driven-shaft"));
+  assert.equal(measure(shaft, "spatial:drag-1:shaft-0", "spatial:drag-2:shaft-0").text, "Nothing can be measured between Shaft and Shaft: they are in two runs, each in a world of its own.");
+  shaft.dispose();
+});
+
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
   symlinkSync(path.join(packages, "gaps", "experiment_package.json"), path.join(packages, "many-turns", "linked.json"));
   assert.deepEqual((await listPackages(packages)).map((item) => [item.id, item.level, item.example]), PACKED.map((id) => [id, "play", "Invented numbers · no run of Cells' engine"]));
@@ -632,10 +923,20 @@ test("a package marked private is played on its own server's page and refused on
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
   const gaps = await opened(path.join(packages, "gaps"), false);
   assert.deepEqual(gaps.arms.map((arm) => arm.run.id), ["masked", "stopped"]);
+  // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
+  // trace view), and the legend says so.
+  assert.equal(gaps.traced, true);
+  assert.match(gaps.chrome().legend.note.text, /No shape is recorded, so nothing is drawn: each value of one number is traced on the card/);
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(gaps.completionWords(), ["Failed at a quarter of its time: the run failed (An invented numerical failure: the state after 0.25 s is not valid). It has state from 0 s to 0.25 s, of 1 s."]);
+  // The card's way to the start and the end of the stretch a run that stopped or failed has state for (section 13.2):
+  // the failed run's stretch, 0 s to 0.25 s, its last segment ending there with that state, on the side "at"; a run
+  // whose segment ends before its time with a left limit is gone to on the side "before".
+  assert.deepEqual([endSide(gaps.arms[0].run, 0.25), endSide({ streams: new Map([["s", { segments: [{ start: 0, end: 1, endInclusive: false }] }]]) }, 1)], ["at", "before"]);
+  gaps.seekRun(gaps.arms[0], 0.25);
+  assert.deepEqual([gaps.player.time, gaps.player.side], [0.25, "at"]);
   // A run that failed before it saved any state is still opened and says so: it has state from no time at all.
   gaps.setArms(["no-state"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -658,6 +959,7 @@ test("a package marked private is played on its own server's page and refused on
   assert.ok(said("shaft-0")[1][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
   assert.ok(said("shaft-0")[1][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
   assert.deepEqual(shaft.refusedWords(), []);
+  assert.equal(shaft.traced, false, "runs with shapes are drawn");
   shaft.dispose();
 });
 
