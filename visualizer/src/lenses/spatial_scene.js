@@ -35,8 +35,16 @@ import { SweptBody, SweptMark } from "./spatial_swept.js";
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 const ORIGIN = Object.freeze([0, 0, 0]);
 const MARKER_SIZE = 0.16; // a marker's radius in the picture where the scene is given no view of a screen
-/** A marker's radius on the screen, in pixels: a point has no size in the run, and is drawn at the view's own size. */
+/**
+ * A marker's radius on the screen, in pixels: a point has no size in the run, and is drawn at the view's own size. A
+ * mark on a part that has a shape of its own is drawn no wider than that shape is thick on the screen, so that it never
+ * outweighs what it marks (a thin shaft on a narrow window, a filament seen from far off), and never under MARK_FLOOR,
+ * so that it can still be seen.
+ */
 export const MARKER_PIXELS = 6;
+export const MARK_FLOOR = 2;
+/** A mark's radius on the screen, in pixels, where the part it marks is `thick` pixels in radius there (null: it has no other shape). */
+export const markPixels = (thick) => Math.max(MARK_FLOOR, Math.min(MARKER_PIXELS, thick ?? Infinity));
 const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
 const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
 const AXIS = 0.025; // the thickness of frame axes, in their length
@@ -160,10 +168,13 @@ export class ArmScene {
       form.reach = Math.max(form.reach, reachInPicture);
     };
     this.sweeps = [];
+    // The radius in the picture of the thinnest shape of each part that is not a mark: no mark of the part is drawn wider.
+    const thinnest = new Map();
+    for (const shape of this.shapes) if (shape.kind !== "marker") thinnest.set(shape.entity_id, Math.min(thinnest.get(shape.entity_id) ?? Infinity, this.thickness(shape)));
     for (const shape of this.shapes) {
       const finish = finishOfHere(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
       if (shape.kind === "sphere") add("sphere", finish, { shape, part: "ball", axial: 0, way: 1 }, r);
-      else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1 }, 0);
+      else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1, thick: thinnest.get(shape.entity_id) ?? null }, 0);
       else if (shape.kind === "capsule") {
         add("cylinder", finish, { shape, part: "shaft", axial: 0, way: 1 }, r);
         add("hemisphere", finish, { shape, part: "cap", end: 1, axial: half, way: 1 }, r);
@@ -485,9 +496,14 @@ export class ArmScene {
     return height / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
   }
 
-  /** A marker's radius in the picture at its place: MARKER_PIXELS on the screen, or MARKER_SIZE with no screen given. */
-  markerSize(place) {
-    return this.view ? MARKER_PIXELS / this.pixelsPerUnit(place) : MARKER_SIZE;
+  /**
+   * A marker's radius in the picture at its place: MARKER_PIXELS on the screen, no wider there than the part it marks
+   * (`thick`, that part's thinnest shape's radius in the picture, or null), or MARKER_SIZE with no screen given.
+   */
+  markerSize(place, thick = null) {
+    if (!this.view) return MARKER_SIZE;
+    const pixels = this.pixelsPerUnit(place);
+    return markPixels(thick === null ? null : thick * pixels) / pixels;
   }
 
   /** Draw every marker again at its size on the screen, where it was placed: the camera moved, and nothing else did. */
@@ -498,7 +514,7 @@ export class ArmScene {
     for (let k = 0; k < form.parts.length; k += 1) {
       const item = form.parts[k];
       if (item.part !== "marker" || !this.shown[item.si] || item.fade <= 0.001) continue;
-      this.size.setScalar(this.markerSize(item.at) * (0.6 + 0.4 * item.fade));
+      this.size.setScalar(this.markerSize(item.at, item.thick) * (0.6 + 0.4 * item.fade));
       form.mesh.setMatrixAt(k, this.matrix.compose(item.at, this.turn.identity(), this.size));
       moved = true;
     }
@@ -610,7 +626,7 @@ export class ArmScene {
       item.fade = fade;
       if (fade <= 0.001) return false;
       item.at.copy(this.at[i]);
-      size.setScalar(this.markerSize(item.at) * (0.6 + 0.4 * fade));
+      size.setScalar(this.markerSize(item.at, item.thick) * (0.6 + 0.4 * fade));
       this.matrix.compose(item.at, turn.identity(), size);
       return true;
     }

@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
-import { MARKER_PIXELS } from "../src/lenses/spatial_scene.js";
+import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-spatial"));
@@ -186,15 +186,18 @@ try {
     const matrix = new stage.camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
     const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
     const at = scene.placeOf("shaft-mark").clone().add(scene.group.position);
-    const pixels = (size * stage.height) / (2 * stage.camera.position.distanceTo(at) * Math.tan((stage.camera.fov * Math.PI) / 360));
+    const perUnit = stage.height / (2 * stage.camera.position.distanceTo(at) * Math.tan((stage.camera.fov * Math.PI) / 360)), pixels = size * perUnit;
+    // The shaft the mark is on, 0.5 nm round, on the screen there: no mark of it is drawn wider.
+    const shaft = 0.5 * lens.scale * perUnit;
     // The light's picture of shadows: how far it reaches across, and how far the arms reach (each 3.2 of the picture's units from its middle).
     const box = stage.sun.shadow.camera, reach = Math.max(...lens.arms.map((arm) => Math.abs(arm.offset))) + 3.2;
-    return { rich: stage.look.rich, cast: stage.sun.castShadow, solid: solid.length, shadows: solid.every((mesh) => mesh.castShadow && mesh.receiveShadow), finishes: [...new Set(solid.map((mesh) => mesh.material.userData.finish))], others: meshes.filter((mesh) => !lens.arms.some((arm) => arm.scene.group === mesh.parent)).length, pixels, wanted: ${MARKER_PIXELS}, across: stage.sun.position.x - stage.sun.target.position.x, box: [box.left, box.right], reach };
+    return { rich: stage.look.rich, cast: stage.sun.castShadow, solid: solid.length, shadows: solid.every((mesh) => mesh.castShadow && mesh.receiveShadow), finishes: [...new Set(solid.map((mesh) => mesh.material.userData.finish))], others: meshes.filter((mesh) => !lens.arms.some((arm) => arm.scene.group === mesh.parent)).length, pixels, shaft, across: stage.sun.position.x - stage.sun.target.position.x, box: [box.left, box.right], reach };
   })()`);
+  look.wanted = markPixels(look.shaft); // MARKER_PIXELS, or the shaft's own radius on the screen where that is less
   check("the view takes the stage's rich look, and its parts cast soft shadows on one another with no floor under them", look.rich && look.cast && look.solid > 0 && look.shadows && look.others === 0, JSON.stringify(look));
   check("with two arms the light has no part across their row, so no run shades the other, and its shadows cover both", look.across === 0 && look.box[0] <= -look.reach && look.box[1] >= look.reach, JSON.stringify(look));
   check("every shape marked as an illustration is drawn in the illustration's finish", JSON.stringify(look.finishes) === JSON.stringify(["illustrated"]), JSON.stringify(look.finishes));
-  check("a mark is drawn the same size on the screen, the picture's own", Math.abs(look.pixels - look.wanted) < 0.05, `${look.pixels.toFixed(3)} pixels for ${look.wanted}`);
+  check("a mark is drawn the same size on the screen, the picture's own, and no wider than the shaft it marks", Math.abs(look.pixels - look.wanted) < 0.05 && look.wanted <= MARKER_PIXELS, `${look.pixels.toFixed(3)} pixels for ${look.wanted.toFixed(3)}; the shaft ${look.shaft.toFixed(3)}`);
 
   // ---- a press on a part of the picture opens its panel: the instanced shapes are picked by their entity
   const body = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.placeOf("body-shape").clone().add(arm.scene.group.position), at = out.clone(); v.stage.project(out, at); return { x: at.x, y: at.y }; })()`);
@@ -418,6 +421,22 @@ try {
   legendWords = await scaleWords();
   check("a category colours by a tone for each of its words", alike(await colourOf(0, "body-shape"), await linear("#0072b2")) && same(legendWords.steps, ["free", "held"]), JSON.stringify(legendWords.steps));
   await picture("spatial-colour-category");
+
+  // ---- marks on a narrow window, a phone's 390 by 844: there the opening view draws the shaft about 2.4 pixels round,
+  // and a mark of the picture's 6 would outweigh it. A mark is drawn no wider than the part it marks, nor under 2
+  // pixels; the legend says so.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await openAt("driven-shaft", 1.25);
+  const narrow = await evaluate(`(() => {
+    const v = ${VIEWER}, stage = v.stage, lens = v.current, scene = lens.arms[0].scene, camera = stage.camera;
+    const at = scene.placeOf("shaft-mark").clone().add(scene.group.position), perUnit = stage.height / (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360));
+    const marks = scene.forms.get("sphere:mark"), k = marks.parts.findIndex((item) => item.shape.representation_id === "shaft-mark");
+    const matrix = new camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
+    return { width: stage.width, height: stage.height, mark: Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]) * perUnit, shaft: 0.5 * lens.scale * perUnit, legend: v.legend?.textContent || v.shadowRoot.querySelector("cells-legend")?.textContent || "" };
+  })()`);
+  check("on a narrow window a mark is drawn no wider than the shaft it marks, and the legend says so", narrow.width === 390 && narrow.shaft < MARKER_PIXELS && Math.abs(narrow.mark - markPixels(narrow.shaft)) < 0.05 && narrow.mark <= Math.max(narrow.shaft, MARK_FLOOR) + 0.01 && narrow.legend.includes("never wider than the part it marks nor smaller than two pixels"), JSON.stringify({ ...narrow, legend: narrow.legend.slice(0, 80) }));
+  await picture("spatial-narrow-marks");
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

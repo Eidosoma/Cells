@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { ArmScene, MARKER_PIXELS, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
@@ -146,14 +146,21 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   scene.place(DT);
   // A press on any part of a shape chooses its entity; the shaft's straight part is the first of its form.
   assert.equal(scene.forms.get("cylinder:illustrated").mesh.userData.pick({ instanceId: 0 }), "spatial:turns-a:shaft-0");
-  // Given a screen, a mark keeps MARKER_PIXELS on it: a camera 20 units straight in front of the mark, with a field of
-  // view of 90 degrees over 400 pixels, shows 400 / (2 * 20 * tan 45) = 10 pixels for each unit, so the mark is a tenth of MARKER_PIXELS round.
+  // Given a screen, a mark keeps MARKER_PIXELS on it, but never wider than the part it marks, nor under MARK_FLOOR: a
+  // camera 20 units straight in front of the mark, with a field of view of 90 degrees over 400 pixels, shows
+  // 400 / (2 * 20 * tan 45) = 10 pixels for each unit. The shaft is 0.5 nm round, 0.25 units: 2.5 pixels, narrower than
+  // MARKER_PIXELS, so the mark is 2.5 pixels round, 0.25 units. From 4 units off (50 pixels a unit) the shaft is 12.5
+  // pixels round and the mark keeps its 6, 0.12 units; from 200 units off (1 pixel a unit) the shaft is a quarter of a
+  // pixel round and the mark is drawn at the floor, 2 pixels: 2 units.
   scene.setSharpness("shaft-frame", 1);
   scene.place(DT);
   const camera = new T.PerspectiveCamera(90, 1, 0.1, 100);
-  camera.position.set(5, 0.75, 20);
-  scene.setView({ camera, height: 400 });
-  near(instances(scene)["shaft-mark:marker"].size, [MARKER_PIXELS / 10, MARKER_PIXELS / 10, MARKER_PIXELS / 10]);
+  for (const [distance, size] of [[20, 0.25], [4, MARKER_PIXELS / 50], [200, MARK_FLOOR]]) {
+    camera.position.set(5, 0.75, distance);
+    scene.setView({ camera, height: 400 });
+    near(instances(scene)["shaft-mark:marker"].size, [size, size, size]);
+  }
+  assert.deepEqual([MARKER_PIXELS, MARK_FLOOR], [6, 2]);
   // Outside the run's time nothing is alive, so nothing is drawn, and neither is a swept form.
   assert.deepEqual([scene.place(run.end + 1), scene.absent], [0, 3]);
   assert.ok(Object.values(instances(scene)).every(gone), "nothing drawn outside the run's time");

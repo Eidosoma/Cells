@@ -109,7 +109,11 @@ export class SpatialLens {
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
-    this.wake = () => this.stage?.invalidate?.();
+    // Paused, a turning part is drawn sharp at its recorded angle at once (section 13.4): a pause is no motion.
+    this.wake = () => {
+      if (this.active && !this.player.playing && this.shown.time !== null) this.show(true);
+      this.stage?.invalidate?.();
+    };
     this.player.addEventListener("state", this.wake);
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES }, { root, document });
     this.ready = this.open(resolver);
