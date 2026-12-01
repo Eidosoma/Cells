@@ -42,7 +42,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -133,10 +133,19 @@ const breaker = (folder, run) => ({
   },
 });
 
+// The body with a part once more, with the quaternion of sample 1 stored as -q: the same orientation, so a sound
+// package that must give the same answers (specification, section 7.2).
+const flipped = path.join(play, "body-with-part-flipped");
+cpSync(path.join(play, "body-with-part"), flipped, { recursive: true });
+breaker(flipped, "body-a").array("body-orientation", (q) => q.subarray(4, 8).forEach((value, k) => (q[4 + k] = -value)));
+restamp(flipped);
+
 // Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
 // own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
 // document changed under them.
 const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
+const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
+const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
@@ -187,6 +196,28 @@ const BREACHES = [
   { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
   { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
   { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
+  // Poses, headings and lives.
+  { ...BODY, name: "a stored quaternion that is not of norm 1", code: "unit.norm", make: (b) => b.array("body-orientation", (q) => (q[7] *= 1.001)) },
+  { ...BODY, name: "a pose track whose frame has another parent", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").parent_frame_id = "part-0-frame")) },
+  { ...BODY, name: "a pose track that lists a frame it does not drive", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = ["part-0-frame"])) },
+  { ...BODY, name: "a pose track that does not list a frame for each of its entities", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = [])) },
+  { ...BODY, name: "an orientation array whose component axis is not xyzw", code: "track.array", make: (b) => b.index((i) => Object.assign(i.arrays["body-orientation"], { axes: ["sample", "entity", "wxyz"], index_maps: { entity: ["body-0"], wxyz: ["w", "x", "y", "z"] } })) },
+  { ...BODY, name: "a pose whose orientation is interpolated linearly", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-pose").segments[0].interpolation.orientation = "linear")) },
+  { ...HEADING, name: "a stored direction that is not of norm 1", code: "unit.norm", make: (b) => b.array("direction-values", (d) => (d[4] = 1.001)) },
+  { ...HEADING, name: "a heading given as a full pose", code: "frame.track", make: (b) => b.view((v) => v.frames.push({ frame_id: "entity-frame", parent_frame_id: "world", pose_track_id: "entity-direction" })) },
+  { ...HEADING, name: "a direction interpolated linearly", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "entity-direction").segments[0].interpolation.value = "linear")) },
+  { ...HEADING, name: "a position expressed in a frame that is not declared", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "entity-position").frame_id = "another")) },
+  { ...HEADING, name: "a heading glyph whose direction track is not there", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].direction_track_id = "another")) },
+  { ...HEADING, name: "a heading glyph that follows a direction as its position", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].position_track_id = "entity-direction")) },
+  { ...LIVES, name: "a marker with both a static position and a position track", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].position = [0, 0, 0])) },
+  // entity-1 is born at 0.25 s: unmasked at 0 s it has a state before its life. Row 0, entity 1 of six.
+  { ...LIVES, name: "an unmasked sample before an entity's birth", code: "lifetime.sample", make: (b) => b.array("positions-valid-s0", (m) => (m[1] = 1)) },
+  // entity-2 is retired at 0.75 s, which its life excludes. Row 2 of the second segment, entity 2: 2 * 6 + 2.
+  { ...LIVES, name: "an unmasked sample at an entity's retirement", code: "lifetime.sample", make: (b) => b.array("positions-valid-s1", (m) => (m[14] = 1)) },
+  // The left-limit sample at 0.5 s is the state just before the division, when entity-4 is not yet born. Row 4, entity 4.
+  { ...LIVES, name: "a left-limit sample of an entity at its own birth", code: "lifetime.sample", make: (b) => b.array("positions-valid-s0", (m) => (m[28] = 1)) },
+  { ...LIVES, name: "an id used again for an entity born after the one that had it was retired", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ id: "entity-3", label: "Another entity", type: "example.entity", instance_kind: "individual", lifetime: { birth_s: 0.75, death_s: null } })) },
+  { ...LIVES, name: "a lifetime within the run, and no lifetimes@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "lifetimes@1"))) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -196,7 +227,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -347,6 +378,144 @@ test("what is missing stays missing: a masked sample, a run that stopped, a run 
   assert.deepEqual([failed.view.completion.status, failed.view.completion.reason], ["failed", "An invented numerical failure: the state after 0.25 s is not valid."]);
   assert.deepEqual(await told(failed, 0.25), [2, 2]);
   assert.deepEqual(await told(failed, 0.375), [null, null]);
+});
+
+test("a recorded pose moves its frame and the parts on it in the right order and hand, keeps its roll, and takes the shorter arc", async () => {
+  // The body, by hand (make_replay_fixtures.py, body-with-part): at sample n, n/64 s, it stands at (100, 8(n - 1), 0).
+  // At sample 1 it is turned a quarter turn about +z, R_z(90): x -> y, y -> -x, z -> z. A point p of a frame is at
+  // R(q) p + t in its parent (section 7.1), and a frame on the body is composed from the body outwards.
+  const T = 1 / 64, H = Math.SQRT1_2;
+  const run = await open("body-with-part", "body-a");
+  assert.equal(run.blocked, null);
+  await run.prepare(T);
+  const pose = run.pose("body-pose", T);
+  assert.deepEqual([pose.status, pose.position, pose.sampleTime], ["saved", [100, 0, 0], T]);
+  // Composition and handedness. The first part is fixed at (0, 5, 0) in the body's frame and turned a quarter turn
+  // about the body's +x, R_x(90): y -> z, z -> -y. A point p of the part is at R_z(90) (R_x(90) p + (0, 5, 0)) + (100, 0, 0):
+  //   its origin: R_z(90) (0, 5, 0) = (-5, 0, 0), so (95, 0, 0);
+  //   its +x: (1, 5, 0) -> (-5, 1, 0), so (95, 1, 0);
+  //   its +y: R_x(90) y = z, (0, 5, 1) -> (-5, 0, 1), so (95, 0, 1);
+  //   its +z: R_x(90) z = -y, (0, 4, 0) -> (-4, 0, 0), so (96, 0, 0).
+  // With the two turns composed in the other order, R_x(90) R_z(90), its +z would be at (95, -1, 0); with the body
+  // turned left-handed, its origin at (105, 0, 0).
+  const part = run.frame("part-0-frame", T);
+  assert.ok(part.available);
+  near(apply(part, [0, 0, 0]), [95, 0, 0]);
+  near(apply(part, [1, 0, 0]), [95, 1, 0]);
+  near(apply(part, [0, 1, 0]), [95, 0, 1]);
+  near(apply(part, [0, 0, 1]), [96, 0, 0]);
+  // The second part, turned by its phase: a quarter turn at sample 1 about the body's +x takes its rest place (0, 1, 0)
+  // to (0, 0, 1); on the mount at (-6, 0, 0) that is (-6, 0, 1) in the body, and R_z(90) gives (0, -6, 1): so
+  // (100, -6, 1). Turned the other way it would be at (100, -6, -1).
+  near(apply(run.frame("part-1-frame", T), [0, 0, 0]), [100, -6, 1]);
+
+  // The roll survives. At sample 2 the body stands at (100, 8, 0), turned R_z(90) R_x(90): its long axis (1, 0, 0)
+  // goes by R_x to (1, 0, 0) and by R_z to (0, 1, 0), so (100, 9, 0); the point (0, 1, 0) off that axis goes by R_x
+  // to (0, 0, 1) and by R_z to (0, 0, 1), so (100, 8, 1). A heading alone, with no roll, would put it at (99, 8, 0).
+  await run.prepare(2 * T);
+  const rolled = run.frame("body-frame", 2 * T);
+  near(apply(rolled, [1, 0, 0]), [100, 9, 0]);
+  near(apply(rolled, [0, 1, 0]), [100, 8, 1]);
+
+  // slerp: half way between no turn (sample 0) and R_z(90) (sample 1) is an eighth turn about +z, R_z(45), at the
+  // position half way, (100, -4, 0): (1, 0, 0) goes to (H, H, 0) and (0, 1, 0) to (-H, H, 0), with H = cos 45 = sin 45.
+  // Points are compared, not quaternions, since q and -q are one orientation.
+  const middle = async (name) => {
+    const opened = await open(name, "body-a");
+    await opened.prepare(T / 2);
+    const found = opened.pose("body-pose", T / 2), frame = opened.frame("body-frame", T / 2);
+    assert.deepEqual([found.status, found.policy, found.sampleTime, found.nextTime], ["interpolated", { position: "linear", orientation: "slerp" }, 0, T], name);
+    near(found.position, [100, -4, 0]);
+    near(apply(frame, [1, 0, 0]), [100 + H, -4 + H, 0]);
+    near(apply(frame, [0, 1, 0]), [100 - H, -4 + H, 0]);
+    // The quaternion of an eighth turn about +z is (0, 0, sin 22.5, cos 22.5), up to its sign.
+    near(found.orientation.map((value) => value * Math.sign(found.orientation[3])), [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]);
+    await opened.prepare(T);
+    return [apply(opened.frame("part-0-frame", T), [0, 0, 1]), apply(opened.frame("body-frame", T), [0, 1, 0])];
+  };
+  // The same answers where sample 1 is stored as -q (a copy of the package, which both validators pass).
+  const [kept, turned] = [await middle("body-with-part"), await middle("body-with-part-flipped")];
+  near(kept[0], [96, 0, 0]);
+  near(turned[0], [96, 0, 0]);
+  near(turned[1], [99, 0, 0]); // R_z(90) takes (0, 1, 0) to (-1, 0, 0)
+
+  // The shorter arc. Sample 3 is R_z(90) R_x(180), stored as -q. Half way from sample 2 by the shorter arc is
+  // R_z(90) R_x(135): (0, 1, 0) goes by R_x(135) to (0, cos 135, sin 135) = (0, -H, H) and by R_z(90) to (H, 0, H),
+  // at the position (100, 12, 0). The longer arc, taking -q for another orientation, passes R_z(90) R_x(-45) there and
+  // would put the point at (100 - H, 12, -H).
+  await run.prepare(2.5 * T);
+  near(apply(run.frame("body-frame", 2.5 * T), [0, 1, 0]), [100 + H, 12, H]);
+
+  // A pose is read as a pose: a heading or a scalar reader gives none of it.
+  assert.equal(run.sample("body-pose", T).status, "unavailable");
+  assert.equal(run.vector("body-pose", T).status, "unavailable");
+  assert.equal(run.frame("body-frame", 4 * T).available, false, "nothing past the last sample");
+});
+
+test("a heading is a position and a direction, and nothing gives it a turn about itself", async () => {
+  // By hand (make_replay_fixtures.py, heading): at n/64 s the entity is at (0,0,0), (4,0,0), (4,4,0), (4,4,0), (4,4,4)
+  // and heads along +x, +y, +z, nowhere (masked), +z. Positions are linear between samples; a direction follows the
+  // great arc between two, so half way from +x to +y is (cos 45, sin 45, 0).
+  const T = 1 / 64, H = Math.SQRT1_2;
+  const run = await open("heading", "heading-a");
+  assert.equal(run.blocked, null);
+  const told = async (time) => {
+    await run.prepare(time);
+    const [where, heading] = [run.vector("entity-position", time, "at", { entity: "entity-0" }), run.vector("entity-direction", time)];
+    return [where.status, where.value ?? null, heading.status, heading.value ?? null];
+  };
+  assert.deepEqual(await told(T), ["saved", [4, 0, 0], "saved", [0, 1, 0]]);
+  const between = await told(T / 2);
+  assert.deepEqual([between[0], between[1], between[2]], ["interpolated", [2, 0, 0], "interpolated"]);
+  near(between[3], [H, H, 0]);
+  const later = await told(1.5 * T); // half way from +y to +z
+  near(later[3], [0, H, H]);
+  near(later[1], [4, 2, 0]);
+  assert.deepEqual(await told(3 * T), ["saved", [4, 4, 0], "unavailable", null], "at rest it has a place and no heading");
+  assert.deepEqual(await told(2.5 * T), ["interpolated", [4, 4, 0], "unavailable", null], "no heading is made up beside a missing one");
+  assert.deepEqual(await told(4 * T), ["saved", [4, 4, 4], "saved", [0, 0, 1]]);
+  // There is no frame for it: no frame is declared, its entity names none, and a heading is not read as a pose.
+  assert.equal(run.frames.size, 0);
+  assert.equal("frame_id" in run.entities.get("entity-0"), false);
+  assert.equal(run.frame("entity-0", T).available, false);
+  assert.equal(run.pose("entity-direction", T).status, "unavailable");
+  assert.equal(run.sample("entity-direction", T).status, "unavailable");
+  assert.deepEqual([run.shapes.get("entity-heading").kind, run.tracks.get("entity-direction").frame], ["heading_glyph", "world"]);
+});
+
+test("an entity is alive from its birth to its retirement, a division gives new ids, and nothing is shown outside a life", async () => {
+  // By hand (make_replay_fixtures.py, lives): samples n/8 s apart. entity-1 is born at 0.25 s and entity-2 retired at
+  // 0.75 s; entity-3, at (n, 30, 0), divides at 0.5 s into entity-4 and entity-5, at (4, 30 + (n - 4), 0) and
+  // (4, 30 - (n - 4), 0). A lifetime is [birth, death): on the side `before` the limit from the left, so an entity is
+  // still alive at its own death time and not yet at its own birth time.
+  const E = 1 / 64;
+  const run = await open("lives", "lives-a");
+  assert.equal(run.blocked, null);
+  const alive = (id, time, side = "at") => run.alive(id, time, side);
+  assert.deepEqual([alive("entity-1", 0.25 - E), alive("entity-1", 0.25, "before"), alive("entity-1", 0.25), alive("entity-1", 0.25 + E)], [false, false, true, true], "a birth");
+  assert.deepEqual([alive("entity-2", 0.75 - E), alive("entity-2", 0.75, "before"), alive("entity-2", 0.75), alive("entity-2", 0.75 + E)], [true, true, false, false], "a retirement");
+  assert.deepEqual([alive("entity-0", 0), alive("entity-0", 1), alive("entity-0", 1 + E), alive("entity-0", -E)], [true, true, false, false], "present through the run, not past it");
+  // At the division the parent is gone and both new entities are there; just before it, the other way round.
+  assert.deepEqual(["entity-3", "entity-4", "entity-5"].map((id) => [alive(id, 0.5, "before"), alive(id, 0.5)]), [[true, false], [false, true], [false, true]]);
+  const told = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    return Object.fromEntries(["entity-1", "entity-2", "entity-3", "entity-4", "entity-5"].map((id) => [id, run.vector("positions", time, side, { entity: id }).value ?? null]));
+  };
+  assert.deepEqual(await told(0.5, "before"), { "entity-1": [4, 10, 0], "entity-2": [4, 20, 0], "entity-3": [4, 30, 0], "entity-4": null, "entity-5": null });
+  assert.deepEqual(await told(0.5), { "entity-1": [4, 10, 0], "entity-2": [4, 20, 0], "entity-3": null, "entity-4": [4, 30, 0], "entity-5": [4, 30, 0] });
+  assert.deepEqual(await told(0.625), { "entity-1": [5, 10, 0], "entity-2": [5, 20, 0], "entity-3": null, "entity-4": [4, 31, 0], "entity-5": [4, 29, 0] });
+  assert.deepEqual(await told(0.5625), { "entity-1": [4.5, 10, 0], "entity-2": [4.5, 20, 0], "entity-3": null, "entity-4": [4, 30.5, 0], "entity-5": [4, 29.5, 0] });
+  // Before its birth an entity has no place, and none is made up beside its first sample; nor beside its retirement.
+  await run.prepare(0.1875);
+  assert.deepEqual([run.vector("positions", 0.1875, "at", { entity: "entity-1" }).reason, run.vector("positions", 0.1875, "at", { entity: "entity-3" }).value], ["The entity is not alive at this time.", [1.5, 30, 0]]);
+  await run.prepare(0.6875);
+  assert.equal(run.vector("positions", 0.6875, "at", { entity: "entity-2" }).status, "unavailable");
+  // Ids are never used again (a package that declares one twice is refused: the table of breaches): the new entities
+  // have ids of their own, descend from the one that divided, and the division is one exact event that names all three.
+  const ids = run.view.entities.map((entity) => entity.id);
+  assert.deepEqual(ids, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]);
+  assert.deepEqual(run.view.relationships.map((link) => [link.kind, link.from, link.to, link.intervals[0].start_s]), [["descends_from", "entity-4", "entity-3", 0.5], ["descends_from", "entity-5", "entity-3", 0.5]]);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["entity-1-born", 0.25, ["entity-1"]], ["entity-3-divided", 0.5, ["entity-3", "entity-4", "entity-5"]], ["entity-2-retired", 0.75, ["entity-2"]]]);
 });
 
 test("a seek to any time gives what a seek through every resource gives, and an old seek never becomes the state shown", async () => {

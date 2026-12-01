@@ -80,6 +80,10 @@ QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
 EVENT_TIMINGS = ("exact", "interval")
 LENGTH_UNITS = ("m", "mm", "um", "nm")
 QUATERNION_ORDER = "xyzw"
+# The component axes of a position, a direction and a quaternion: an array names the axis and maps it to these, in order.
+COMPONENT_AXES = {"xyz": ("x", "y", "z"), "xyzw": ("x", "y", "z", "w")}
+# The capability a run requires where any of its entities is born or retired within it (section 6.2).
+LIFETIME_CAPABILITY = "lifetimes@1"
 # How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
 UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
 
@@ -162,6 +166,8 @@ def names():
         "event_timings": list(EVENT_TIMINGS),
         "length_units": list(LENGTH_UNITS),
         "quaternion_order": QUATERNION_ORDER,
+        "component_axes": {axis: list(names) for axis, names in COMPONENT_AXES.items()},
+        "lifetime_capability": LIFETIME_CAPABILITY,
         "unit_norm_bound": UNIT_NORM_BOUND,
         "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},

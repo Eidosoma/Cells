@@ -20,8 +20,9 @@ What it keeps to:
 
 DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
 agreement. This reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames,
-entities, shapes, streams, phase tracks, quantities on entities with their masks, and events), its array index and
-its data. A track of a kind it does not read yet is a problem, never passed in silence. Standard library only.
+entities and their lifetimes, shapes, streams, phase tracks, quantities on entities with their masks, poses, positions,
+directions, and events), its array index and its data. A track of a kind it does not read yet is a problem, never
+passed in silence. Standard library only.
 """
 
 from __future__ import annotations
@@ -47,7 +48,9 @@ from lib.npy_reader import read_npy  # noqa: E402
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter.
 MACHINE = re.compile(r"(?<![\w.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
-SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": ("position",), "axes": ("length",)}
+# The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
+# track, and a heading glyph follows a direction track: it is drawn along the heading, its roll unknown (section 7.3).
+SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": (), "axes": ("length",), "heading_glyph": ("length", "radius")}
 
 CODES = {
     # files
@@ -69,7 +72,7 @@ CODES = {
     "manifest.example": ("problem", "The manifest's `example` does not say in words that its numbers are invented."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require."),
+    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest have one id."),
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
@@ -84,12 +87,13 @@ CODES = {
     "frame.id": ("problem", "A frame's id is empty, used twice, or is `world`, which is the root and is never declared."),
     "frame.parent": ("problem", "A frame's parent is not a declared frame or `world`, or the frames form a cycle."),
     "frame.transform": ("problem", "A frame does not have exactly one of a static transform, a pose track and a phase attachment."),
-    "frame.track": ("problem", "A frame is driven by a track that is not declared or is of the wrong kind."),
-    "unit.norm": ("problem", "A unit vector or a unit quaternion is further from norm 1 than the contract's bound."),
+    "frame.track": ("problem", "A frame is driven by a track that is not declared or is of the wrong kind (a heading is never a full pose), or a pose track and the frames it drives do not name each other under one parent."),
+    "unit.norm": ("problem", "A unit vector or a unit quaternion, in a document or stored in an array, is further from norm 1 than the contract's bound (a masked direction is exempt)."),
     "entity.id": ("problem", "An entity's id is empty or used twice."),
     "entity.field": ("problem", "An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid."),
+    "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
-    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid."),
+    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
     "origin.kind": ("problem", "An origin is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # streams and time
     "stream.id": ("problem", "A stream's id is empty or used twice, or a segment's id is used twice in its stream."),
@@ -104,7 +108,7 @@ CODES = {
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
     "track.entity": ("problem", "A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order."),
-    "track.array": ("problem", "A track's array is not declared, or its dtype or shape does not fit the track and its segment."),
+    "track.array": ("problem", "A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment."),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
@@ -510,8 +514,9 @@ def origin(report, value, file, field):
         report.add("origin.kind", f"{file}: the origin at {field} is not one of {', '.join(C.ORIGINS)}.", file, field)
 
 
-def check_streams(report, view, index, file, used):
-    """The streams of a view: {stream id: {segment id: its times}}, with every problem of time said."""
+def check_streams(report, view, index, file, used, left_limits):
+    """The streams of a view: {stream id: {segment id: its times}}, with every problem of time said. `left_limits` is
+    filled with the (stream, segment) whose last sample is a left limit, the state just before its time."""
     streams = {}
     for s, stream in enumerate(view.get("streams") or []):
         at = f"streams[{s}]"
@@ -557,6 +562,8 @@ def check_streams(report, view, index, file, used):
                 report.add("segment.order", f"{file}: the segment {name!r} starts at {float(support['start_s'])!r}, before the segment ahead of it ends.", file, here)
             last = (support["end_s"], support["end_inclusive"])
             segments[name] = times
+            if role == "left_limit":
+                left_limits.add((stream["stream_id"], name))
             chunk_times(report, index, key, times, file)
     return streams
 
@@ -584,8 +591,28 @@ def quantity_arrays(track):
     """What a quantity's value array is, and the policies it may use: a category is whole numbers and is never interpolated."""
     quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
     if quantity.get("role") == "categorical":
-        return {"value": (("entity",), ("uint8", "int32", "uint32"))}, ("hold", "sample_only")
-    return {"value": (("entity",), ("float64", "float32"))}, ("linear", "hold", "sample_only")
+        return {"value": (("entity",), ("uint8", "int32", "uint32"))}, {"value": ("hold", "sample_only")}
+    return {"value": (("entity",), ("float64", "float32"))}, {"value": ("linear", "hold", "sample_only")}
+
+
+def pose_frames(track):
+    """A pose track's frame_ids where they name one frame for each of its entities, each once; else None."""
+    frames, ids = track.get("frame_ids"), track.get("entity_ids")
+    good = isinstance(frames, list) and isinstance(ids, list) and frames and len(frames) == len(ids) and all(is_id(item) for item in frames) and len(set(frames)) == len(frames)
+    return frames if good else None
+
+
+def check_pose(report, track, at, file):
+    """A pose gives the frame it is given in and the frame each of its entities drives, in the entities' order."""
+    if not (is_id(track.get("parent_frame_id")) and pose_frames(track)):
+        count = len(track["entity_ids"]) if isinstance(track.get("entity_ids"), list) else 0
+        report.add("track.field", f"{file}: the pose track {track.get('track_id')!r} gives its parent frame (parent_frame_id) and the frame each of its {count} entities drives (frame_ids), each once and in the entities' order.", file, at)
+
+
+def check_placed(report, track, at, file):
+    """A position or a direction names the frame its values are expressed in (whether it is declared is held with the frames)."""
+    if not is_id(track.get("frame_id")):
+        report.add("track.field", f"{file}: the {track.get('kind')} track {track.get('track_id')!r} names no frame (frame_id) its values are expressed in.", file, f"{at}.frame_id")
 
 
 def check_phase(report, track, at, file):
@@ -598,17 +625,46 @@ def check_phase(report, track, at, file):
         report.add("track.field", f"{file}: direction_words gives positive, negative and seen_from, each in words.", file, f"{at}.direction_words")
 
 
-# What each kind of track holds: its arrays (name -> the axes after `sample`, the dtypes it may have) and the policies it
-# may use, as a function of the track, and the check of its own fields.
+# What each kind of track holds: its arrays (name -> the axes after `sample`, the dtypes it may have) and the policies
+# each may use under the same name in the track's `interpolation`, as a function of the track; the check of its own
+# fields; and, where it has one, the array of unit rows held to the contract's bound on their norm, with whether a
+# masked row of it is exempt (a direction may be left undefined where it is masked; a quaternion is a unit quaternion
+# wherever it is stored). 32-bit coordinates are not read yet: they need a stated error budget (section 7.2).
 TRACKS = {
-    "phase": {"arrays": lambda track: ({"value": (("entity",), ("float64",))}, ("phase_linear", "hold", "sample_only")), "check": check_phase},
+    "phase": {"arrays": lambda track: ({"value": (("entity",), ("float64",))}, {"value": ("phase_linear", "hold", "sample_only")}), "check": check_phase},
     "quantity": {"arrays": quantity_arrays, "check": check_quantity},
+    "rigid_pose": {
+        "arrays": lambda track: ({"position": (("entity", "xyz"), ("float64",)), "orientation": (("entity", "xyzw"), ("float64",))}, {"position": ("linear", "hold", "sample_only"), "orientation": ("slerp", "hold", "sample_only")}),
+        "check": check_pose,
+        "unit": ("orientation", False),
+    },
+    "position": {"arrays": lambda track: ({"value": (("entity", "xyz"), ("float64",))}, {"value": ("linear", "hold", "sample_only")}), "check": check_placed},
+    "direction": {"arrays": lambda track: ({"value": (("entity", "xyz"), ("float64",))}, {"value": ("slerp", "hold", "sample_only")}), "check": check_placed, "unit": ("value", True)},
 }
 MASK = (("entity",), ("uint8",))  # a validity mask: one value for each sampled element, 0 or 1
+INTERPOLATED = ("linear", "slerp", "phase_linear")
 
 
-def check_tracks(report, view, index, streams, entities, file, used, required):
-    tracks = {}
+def check_unit_rows(report, values, mask, count, width, key, name, ids, file, where):
+    """Every unit row of an array (one for each sample and entity) has norm 1 within the bound for 64-bit numbers; a
+    row the mask marks missing is passed over where `mask` is given. Said once, at the first row that is not."""
+    bound = C.UNIT_NORM_BOUND["float64"]
+    for row in range(len(values) // (count * width)):
+        for place in range(count):
+            if mask is not None and mask[row * count + place] == 0:
+                continue
+            start = (row * count + place) * width
+            norm = math.sqrt(sum(value * value for value in values[start : start + width]))
+            if abs(norm - 1.0) > bound:
+                report.add("unit.norm", f"{file}: the array {key!r} of the track {name!r} holds at row {row} for {ids[place]!r} a {'quaternion' if width == 4 else 'direction'} of norm {norm!r}, further from 1 than {bound}.", file, where)
+                return False
+    return True
+
+
+def check_tracks(report, view, index, streams, entities, file, used, required, left_limits):
+    """The tracks of a view. Returns (tracks, sampled): every track with an id of its own, and each sound entry of a
+    track whose rows can be read, for the check of lifetimes once the entities are read."""
+    tracks, sampled = {}, []
     for t, track in enumerate(view.get("tracks") or []):
         at = f"tracks[{t}]"
         if not (isinstance(track, dict) and is_id(track.get("track_id")) and track["track_id"] not in tracks):
@@ -643,11 +699,12 @@ def check_tracks(report, view, index, streams, entities, file, used, required):
             if "support" in entry or (isinstance(entry.get("arrays"), dict) and "time" in entry["arrays"]):
                 report.add("track.field", f"{file}: the track {name!r} gives a support or a time array of its own for {segment!r}: the stream's segment states both, once.", file, here)
             times = segments[segment]
-            policy = entry.get("interpolation")
+            policy = entry.get("interpolation") if isinstance(entry.get("interpolation"), dict) else {}
             arrays = entry.get("arrays") if isinstance(entry.get("arrays"), dict) else {}
             roles, policies = TRACKS[kind]["arrays"](track)
             if "validity" in arrays:
                 roles = {**roles, "validity": MASK}
+            fitted = {}  # role -> the array, for each array that fits the track
             for role, (axes, dtypes) in roles.items():
                 key = arrays.get(role)
                 d = index.arrays.get(key) if isinstance(key, str) else None
@@ -661,11 +718,16 @@ def check_tracks(report, view, index, streams, entities, file, used, required):
                     report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
                     continue
                 used[key] = where
-                want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else None for axis in axes]
+                want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else len(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else None for axis in axes]
                 fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"]))
+                # A component axis lists its components by name, in the contract's order: x, y, z (and w).
+                fits = fits and all(d.get("index_maps", {}).get(axis) == list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES)
                 if not fits:
-                    report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples.", file, where)
+                    named = "".join(f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" for axis in axes if axis in C.COMPONENT_AXES)
+                    wide = " 32-bit coordinates are not read yet: they need a stated error budget." if d["dtype"] == "float32" and "float32" not in dtypes else ""
+                    report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples{named}.{wide}", file, where)
                     continue
+                fitted[role] = key
                 if ids is not None and "entity" in axes and d.get("index_maps", {}).get("entity") != ids:
                     report.add("track.entity", f"{file}: the array {key!r} lists its entities as {d.get('index_maps', {}).get('entity')!r}, and the track {name!r} as {ids!r}: the same ids in the same order.", file, where)
                 values = index.read(key)
@@ -673,12 +735,49 @@ def check_tracks(report, view, index, streams, entities, file, used, required):
                     report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
                 if times is not None:
                     chunk_times(report, index, key, times, file)
-            value = policy.get("value") if isinstance(policy, dict) else None
-            if value not in policies:
-                report.add("track.interpolation", f"{file}: the {kind} track {name!r} gives the interpolation {value!r} in {segment!r}; it may use {', '.join(policies)}.", file, f"{here}.interpolation")
-            elif value in ("linear", "slerp", "phase_linear") and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
+            # One policy for each array of the track, under the array's name: `value`, or a pose's `position` and `orientation`.
+            wrong = next(((role, allowed) for role, allowed in policies.items() if policy.get(role) not in allowed), None)
+            ruled = wrong is None
+            if wrong:
+                report.add("track.interpolation", f"{file}: the {kind} track {name!r} gives the interpolation {policy.get(wrong[0])!r} for its {wrong[0]} in {segment!r}; it may use {', '.join(wrong[1])}.", file, f"{here}.interpolation")
+            elif any(policy.get(role) in INTERPOLATED for role in policies) and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
-    return tracks
+                ruled = False
+            # The rows of a sound entry: its unit rows, and (once the entities are read) the lifetimes of its entities.
+            if not (ruled and ids is not None and times is not None and len(fitted) == len(roles)):
+                continue
+            rows = {role: index.read(key) for role, key in fitted.items()}
+            if any(values is None for values in rows.values()) or any(value > 1 for value in rows.get("validity", ())):
+                continue  # what cannot be read, or a mask that is not 0 and 1, is said once above
+            if TRACKS[kind].get("unit"):
+                role, exempt = TRACKS[kind]["unit"]
+                width = len(C.COMPONENT_AXES[roles[role][0][1]])
+                if not check_unit_rows(report, rows[role], rows.get("validity") if exempt else None, len(ids), width, fitted[role], name, ids, file, f"{here}.arrays.{role}") and not exempt:
+                    continue  # an array that is not unit quaternions is not read on, as the reader does not
+            sampled.append({"track": name, "at": here, "ids": ids, "times": times, "left_limit": (track.get("stream_id"), segment) in left_limits, "mask": rows.get("validity"), "role": "validity" if "validity" in rows else next(iter(roles))})
+    return tracks, sampled
+
+
+def check_lives(report, sampled, lives, file):
+    """No unmasked sample of an entity lies outside its lifetime [birth_s, death_s) (section 6.2). A segment's left-limit
+    sample is the state just before its time, so it is judged on that side: an entity is still alive there at its own
+    death time, and not yet at its own birth time. Said once for each entity of each entry."""
+    for item in sampled:
+        count, times, mask = len(item["ids"]), item["times"], item["mask"]
+        for place, entity in enumerate(item["ids"]):
+            life = lives.get(entity)
+            if life is None:
+                continue  # its lifetime cannot be read, which is said of the entity
+            birth, death = life
+            for row, time in enumerate(times):
+                if mask is not None and mask[row * count + place] == 0:
+                    continue
+                before = item["left_limit"] and row == len(times) - 1
+                inside = (birth is None or birth < time) and (death is None or time <= death) if before else (birth is None or birth <= time) and (death is None or time < death)
+                if not inside:
+                    limit = " (a left-limit sample, the state just before that time)" if before else ""
+                    report.add("lifetime.sample", f"{file}: the track {item['track']!r} gives {entity!r} an unmasked sample at {time!r}{limit}, outside its lifetime [{birth!r}, {death!r}): there is no state outside a life.", file, f"{item['at']}.arrays.{item['role']}.{entity}")
+                    break
 
 
 def read_events(package, view, file, run_id):
@@ -788,12 +887,35 @@ def check_frames(report, view, tracks, file):
             rigid(report, mount.get("mount"), file, f"{at}.phase_attachment.mount", f"the mount of {name!r}")
             rigid(report, mount.get("rest"), file, f"{at}.phase_attachment.rest", f"the rest transform of {name!r}")
         else:
-            report.add("frame.track", f"{file}: the frame {name!r} is driven by a pose track, which this reader does not read yet.", file, f"{at}.pose_track_id")
+            # A frame a pose drives: a declared rigid pose that lists it, under the parent the pose is given in. A
+            # heading (a direction track) is never a full pose.
+            track = tracks.get(frame["pose_track_id"]) if isinstance(frame["pose_track_id"], str) else None
+            listed = pose_frames(track) if track is not None else None
+            if track is None or track.get("kind") != "rigid_pose":
+                what = f"a {track.get('kind')} track, not a rigid pose: a heading or a position is never a full pose" if track is not None else "not a declared track"
+                report.add("frame.track", f"{file}: the frame {name!r} is driven by {frame['pose_track_id']!r}, which is {what}.", file, f"{at}.pose_track_id")
+            elif listed is not None and name not in listed:
+                report.add("frame.track", f"{file}: the frame {name!r} is driven by the pose track {track['track_id']!r}, whose frame_ids {listed!r} do not list it.", file, f"{at}.pose_track_id")
+            elif frame.get("parent_frame_id") != track.get("parent_frame_id"):
+                report.add("frame.track", f"{file}: the frame {name!r} has the parent {frame.get('parent_frame_id')!r}, and the pose track {track['track_id']!r} that drives it gives its poses in {track.get('parent_frame_id')!r}: one parent.", file, f"{at}.parent_frame_id")
+    for t, track in enumerate(view.get("tracks") or []):
+        # Each frame a pose track lists is a declared frame that the track drives: the two name each other.
+        if not (isinstance(track, dict) and track.get("kind") == "rigid_pose" and tracks.get(track.get("track_id")) is track):
+            continue
+        for frame_id in pose_frames(track) or []:
+            if frames.get(frame_id, {}).get("pose_track_id") != track["track_id"]:
+                report.add("frame.track", f"{file}: the pose track {track['track_id']!r} lists the frame {frame_id!r}, which is {'not driven by it' if frame_id in frames else 'not declared'}.", file, f"tracks[{t}].frame_ids")
+    for t, track in enumerate(view.get("tracks") or []):
+        # A position or a direction is expressed in a declared frame, or in the world.
+        if isinstance(track, dict) and track.get("kind") in ("position", "direction") and tracks.get(track.get("track_id")) is track and is_id(track.get("frame_id")) and track["frame_id"] != "world" and track["frame_id"] not in frames:
+            report.add("track.field", f"{file}: the {track['kind']} track {track['track_id']!r} is expressed in the frame {track['frame_id']!r}, which is not declared.", file, f"tracks[{t}].frame_id")
     return frames
 
 
-def check_entities(report, view, frames, file):
-    entities = {}
+def check_entities(report, view, frames, file, required):
+    """The entities of a view. Returns (entities, lives): every entity with an id of its own, and the lifetime
+    (birth_s, death_s) of each one that is sound."""
+    entities, lives = {}, {}
     for e, entity in enumerate(view.get("entities") or []):
         at = f"entities[{e}]"
         if not (isinstance(entity, dict) and is_text(entity.get("id")) and entity["id"] not in entities):
@@ -807,10 +929,24 @@ def check_entities(report, view, frames, file):
         good = good and ("frame_id" not in entity or entity["frame_id"] in frames or entity["frame_id"] == "world")
         if not good:
             report.add("entity.field", f"{file}: the entity {name!r} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.", file, at)
-    return entities
+            continue
+        lives[name] = (life["birth_s"], life["death_s"])
+        # An entity born or retired within the run needs the reader of lifetimes (section 6.2).
+        if (life["birth_s"] is not None or life["death_s"] is not None) and C.LIFETIME_CAPABILITY not in required:
+            report.add("capability.undeclared", f"{file}: the entity {name!r} has the lifetime [{life['birth_s']!r}, {life['death_s']!r}), which needs {C.LIFETIME_CAPABILITY}, and the run does not require it.", file, f"{at}.lifetime")
+    return entities, lives
 
 
-def check_shapes(report, view, entities, frames, file):
+def drawn_by(shape, key, kind, tracks, frames):
+    """Whether a shape's track (named at `key`) is a declared track of `kind` that records the shape's entity in the
+    shape's frame. A track expressed in a frame that is not declared is said once, of the track (track.field)."""
+    track = tracks.get(shape.get(key)) if isinstance(shape.get(key), str) else None
+    if not (isinstance(track, dict) and track.get("kind") == kind and isinstance(track.get("entity_ids"), list) and shape["entity_id"] in track["entity_ids"]):
+        return False
+    return track.get("frame_id") == shape["frame_id"] or not (track.get("frame_id") == "world" or track.get("frame_id") in frames)
+
+
+def check_shapes(report, view, entities, frames, tracks, file):
     seen = set()
     for r, shape in enumerate(view.get("representations") or []):
         at = f"representations[{r}]"
@@ -820,12 +956,21 @@ def check_shapes(report, view, entities, frames, file):
             seen.add(shape["representation_id"])
             for key in SHAPES[shape["kind"]]:
                 value = shape.get(key)
-                if key in ("axis", "position"):
+                if key == "axis":
                     good = good and isinstance(value, list) and len(value) == 3 and all(C.number(v) for v in value)
                 else:
                     good = good and C.number(value) and value > 0
+        if good and shape["kind"] in ("marker", "heading_glyph"):
+            # A marker or a heading glyph stands at a static position or follows a position track: one of the two.
+            good = ("position" in shape) != ("position_track_id" in shape)
+            if good and "position" in shape:
+                good = isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
+            elif good:
+                good = drawn_by(shape, "position_track_id", "position", tracks, frames)
+        if good and shape["kind"] == "heading_glyph":
+            good = drawn_by(shape, "direction_track_id", "direction", tracks, frames)
         if not good:
-            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions.", file, at)
+            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; and each track it follows must record its entity in its frame.", file, at)
             continue
         if shape["kind"] == "capsule":
             unit(report, shape["axis"], 3, file, f"{at}.axis", f"the axis of the shape {shape['representation_id']!r}")
@@ -883,14 +1028,15 @@ def check_run(package, manifest, k, run, ids):
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")
     if index.data is None:
         return {"run": run_id, "tracks": 0}
-    used = {}
+    used, left_limits = {}, set()
     required = set(view.get("required_capabilities") or []) if isinstance(view.get("required_capabilities"), list) else set()
-    streams = check_streams(report, view, index, file, used)
+    streams = check_streams(report, view, index, file, used, left_limits)
     entities_known = {entity.get("id") for entity in view.get("entities") or [] if isinstance(entity, dict)}
-    tracks = check_tracks(report, view, index, streams, entities_known, file, used, required)
+    tracks, sampled = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
     frames = check_frames(report, view, tracks, file)
-    entities = check_entities(report, view, frames, file)
-    check_shapes(report, view, entities, frames, file)
+    entities, lives = check_entities(report, view, frames, file, required)
+    check_lives(report, sampled, lives, file)
+    check_shapes(report, view, entities, frames, tracks, file)
     for r, relation in enumerate(view.get("relationships") or []):
         spans = relation.get("intervals") if isinstance(relation, dict) else None
         good = isinstance(relation, dict) and is_text(relation.get("kind")) and relation.get("from") in entities and relation.get("to") in entities

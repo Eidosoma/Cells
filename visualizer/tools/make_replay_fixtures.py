@@ -392,7 +392,233 @@ def gaps(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps}
+S = math.sqrt(0.5)  # cos and sin of an eighth turn: a quarter turn's quaternion is (axis * S, S)
+
+
+def body_with_part(out):
+    """A body whose full pose is recorded, with one part fixed on it and a second part turned on it by a recorded phase.
+
+    Four samples, n/64 s apart, in the world. The body stands at (100, 8(n - 1), 0). At sample 0 it is not turned; at
+    sample 1 it is turned a quarter turn about +z; at samples 2 and 3 it is turned so and also rolled a quarter, then a
+    half turn about its own long axis (its local +x): R_z(90) R_x(90) is the quaternion (1/2, 1/2, 1/2, 1/2), and
+    R_z(90) R_x(180) is (S, S, 0, 0), which sample 3 stores as -q, the same orientation with the other sign, so that the
+    reader must take the shorter arc to it. The first part is fixed in the body's frame at (0, 5, 0), turned a quarter
+    turn about the body's +x. The second part turns about the body's +x on a mount at (-6, 0, 0), from a rest place at
+    (0, 1, 0), a quarter turn each sample. Every answer can be written down by hand.
+    """
+    run_id, dt, samples = "body-a", 1.0 / 64.0, 4
+    times = [n * dt for n in range(samples)]
+    position = [[100.0, 8.0 * (n - 1), 0.0] for n in range(samples)]
+    orientation = [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, S, S], [0.5, 0.5, 0.5, 0.5], [-S, -S, 0.0, 0.0]]
+    phase = [n * math.pi / 2.0 for n in range(samples)]
+
+    arrays = Arrays(run_id)
+    arrays.add("mechanics-time", "float64", ["sample"], [samples], times, times=times)
+    arrays.add("body-position", "float64", ["sample", "entity", "xyz"], [samples, 1, 3], [v for row in position for v in row], index_maps={"entity": ["body-0"], "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("body-orientation", "float64", ["sample", "entity", "xyzw"], [samples, 1, 4], [v for row in orientation for v in row], index_maps={"entity": ["body-0"], "xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=times)
+    arrays.add("part-phase-values", "float64", ["sample", "entity"], [samples, 1], phase, index_maps={"entity": ["part-1"]}, times=times)
+
+    drawn_part = {**DRAWN, "says": "The parts' places on the body and their shapes are drawn for context; the turn of the second part is recorded."}
+    frames = [
+        {"frame_id": "body-frame", "parent_frame_id": "world", "pose_track_id": "body-pose", "origin": INVENTED},
+        {"frame_id": "part-0-frame", "parent_frame_id": "body-frame", "static": {"position": [0.0, 5.0, 0.0], "orientation": [S, 0.0, 0.0, S]}, "origin": drawn_part},
+        {
+            "frame_id": "part-1-frame",
+            "parent_frame_id": "body-frame",
+            "phase_attachment": {"track_id": "part-phase", "axis_in_mount": [1.0, 0.0, 0.0], "mount": {"position": [-6.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}, "rest": {"position": [0.0, 1.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}},
+            "origin": drawn_part,
+        },
+    ]
+    entities = [
+        {"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": "body-frame"},
+        {"id": "part-0", "label": "A part fixed on the body", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": "part-0-frame"},
+        {"id": "part-1", "label": "A part turned on the body", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": "part-1-frame"},
+    ]
+    shapes = [
+        {"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "body-frame", "kind": "capsule", "axis": [1.0, 0.0, 0.0], "length": 12.0, "radius": 2.0, "origin": DRAWN},
+        {"representation_id": "body-mark", "entity_id": "body-0", "frame_id": "body-frame", "kind": "marker", "position": [0.0, 2.0, 0.0], "origin": {**DRAWN, "says": "A mark off the body's long axis, drawn where the recorded roll puts it."}},
+        {"representation_id": "part-0-axes", "entity_id": "part-0", "frame_id": "part-0-frame", "kind": "axes", "length": 1.0, "origin": DRAWN},
+        {"representation_id": "part-1-mark", "entity_id": "part-1", "frame_id": "part-1-frame", "kind": "marker", "position": [0.0, 0.0, 0.0], "origin": DRAWN},
+    ]
+    pose = {
+        "track_id": "body-pose",
+        "kind": "rigid_pose",
+        "label": "Body pose",
+        "entity_ids": ["body-0"],
+        "frame_ids": ["body-frame"],
+        "parent_frame_id": "world",
+        "stream_id": "mechanics",
+        "segments": [{"segment_id": "s0", "arrays": {"position": "body-position", "orientation": "body-orientation"}, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": dt, "basis": "Invented: a constant velocity and a constant turn between samples"}}],
+        "origin": INVENTED,
+    }
+    turned = {"track_id": "part-phase", "kind": "phase", "label": "Angle of the turned part", "entity_ids": ["part-1"], "unit": "rad", "unwrapped": True, "stream_id": "mechanics", "direction_words": WORDS, "zero_definition": "The part's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": "part-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": INVENTED}
+    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1"]
+    view = view_of(
+        run_id,
+        0.0,
+        times[-1],
+        capabilities=capabilities,
+        frames=frames,
+        entities=entities,
+        shapes=shapes,
+        relationships=[{"kind": "part_of", "from": part, "to": "body-0", "intervals": [{"start_s": 0.0, "end_s": None}]} for part in ("part-0", "part-1")],
+        streams=[{"stream_id": "mechanics", "label": "Mechanics, every sample", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": times[-1], "end_inclusive": True}, "time": "mechanics-time"}]}],
+        tracks=[pose, turned],
+    )
+    folder = out / "body-with-part"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-body-with-part", "title": "A body with a part (conformance fixture)", "question": "Are a recorded pose, its roll and a part's own turn and offset composed in the right order and hand?", "description": "An invented body is moved, turned and rolled about its own long axis, with one part fixed on it and another turned on it. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body with two invented parts"}],
+            [run_entry(run_id, "a", "Turned, then rolled", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+def heading(out):
+    """An entity whose position and heading are recorded, and nothing else: no turn about the heading, and no frame.
+
+    Five samples, n/64 s apart, in the world. The entity is at (0,0,0), (4,0,0), (4,4,0), (4,4,0), (4,4,4) and heads
+    along +x, +y, +z, nowhere (at rest: the direction is masked, and stored as zeros), +z. A heading glyph draws it.
+    """
+    run_id, dt, samples = "heading-a", 1.0 / 64.0, 5
+    times = [n * dt for n in range(samples)]
+    position = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 4.0]]
+    direction = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    known = [1, 1, 1, 0, 1]
+    maps = {"entity": ["entity-0"], "xyz": list(C.COMPONENT_AXES["xyz"])}
+
+    arrays = Arrays(run_id)
+    arrays.add("motion-time", "float64", ["sample"], [samples], times, times=times)
+    arrays.add("position-values", "float64", ["sample", "entity", "xyz"], [samples, 1, 3], [v for row in position for v in row], index_maps=maps, times=times)
+    arrays.add("direction-values", "float64", ["sample", "entity", "xyz"], [samples, 1, 3], [v for row in direction for v in row], index_maps=maps, times=times)
+    arrays.add("direction-valid", "uint8", ["sample", "entity"], [samples, 1], known, index_maps={"entity": ["entity-0"]}, times=times)
+
+    capabilities = ["raw_binary@1", "position@1", "direction@1"]
+    basis = "Invented: a constant velocity, and a constant turn along the great arc, between samples"
+    view = view_of(
+        run_id,
+        0.0,
+        times[-1],
+        capabilities=capabilities,
+        entities=[{"id": "entity-0", "label": "An entity with a heading", "type": "example.entity", "instance_kind": "individual", "lifetime": ALWAYS}],
+        shapes=[
+            {
+                "representation_id": "entity-heading",
+                "entity_id": "entity-0",
+                "frame_id": "world",
+                "kind": "heading_glyph",
+                "position_track_id": "entity-position",
+                "direction_track_id": "entity-direction",
+                "length": 3.0,
+                "radius": 0.5,
+                "origin": {**DRAWN, "says": "The glyph's length and radius are drawn. It points along the recorded heading; its turn about the heading is not known and is not drawn."},
+            }
+        ],
+        streams=[{"stream_id": "motion", "label": "Motion, every sample", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": times[-1], "end_inclusive": True}, "time": "motion-time"}]}],
+        tracks=[
+            {"track_id": "entity-position", "kind": "position", "label": "Position", "entity_ids": ["entity-0"], "frame_id": "world", "stream_id": "motion", "segments": [{"segment_id": "s0", "arrays": {"value": "position-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": basis}}], "origin": INVENTED},
+            {"track_id": "entity-direction", "kind": "direction", "label": "Heading", "entity_ids": ["entity-0"], "frame_id": "world", "stream_id": "motion", "segments": [{"segment_id": "s0", "arrays": {"value": "direction-values", "validity": "direction-valid"}, "interpolation": {"value": "slerp", "max_gap_s": dt, "basis": basis}}], "origin": INVENTED},
+        ],
+    )
+    folder = out / "heading"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-heading", "title": "A heading (conformance fixture)", "question": "Is a recorded heading drawn as a heading, with no turn about it made up?", "description": "An invented entity moves and turns its heading, and rests once with no heading. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented entity with a heading"}],
+            [run_entry(run_id, "a", "Moving and turning", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+def lives(out):
+    """Six entities on one position track: present throughout, born later, retired early, and one that divides.
+
+    Samples n/8 s apart, n = 0 to 8, in the world. entity-0 is present throughout, at (n, 0, 0); entity-1 is born at
+    0.25 s, at (n, 10, 0); entity-2 is retired at 0.75 s, at (n, 20, 0); entity-3, at (n, 30, 0), divides at 0.5 s
+    into entity-4 and entity-5, new ids, at (4, 30 + (n - 4), 0) and (4, 30 - (n - 4), 0): they start where it ended.
+    The division is an exact event that breaks the track, so the stream is cut there, its first segment ending in a
+    left-limit sample: the state just before the division, when entity-3 is still alive and the two it divides into are not yet.
+    One table holds every entity at every sample, and a mask leaves out what is not alive (section 11.2).
+    """
+    run_id, dt = "lives-a", 1.0 / 8.0
+    ids = [f"entity-{k}" for k in range(6)]
+    born = {"entity-1": 0.25, "entity-4": 0.5, "entity-5": 0.5}
+    retired = {"entity-2": 0.75, "entity-3": 0.5}
+    place = {
+        "entity-0": lambda n: [float(n), 0.0, 0.0],
+        "entity-1": lambda n: [float(n), 10.0, 0.0],
+        "entity-2": lambda n: [float(n), 20.0, 0.0],
+        "entity-3": lambda n: [float(n), 30.0, 0.0],
+        "entity-4": lambda n: [4.0, 30.0 + (n - 4), 0.0],
+        "entity-5": lambda n: [4.0, 30.0 - (n - 4), 0.0],
+    }
+
+    def alive(entity, time, before):
+        """[birth, death): on a left-limit sample, the state just before its time."""
+        birth, death = born.get(entity), retired.get(entity)
+        if before:
+            return (birth is None or birth < time) and (death is None or time <= death)
+        return (birth is None or birth <= time) and (death is None or time < death)
+
+    arrays, segments, entries = Arrays(run_id), [], []
+    maps = {"entity": ids, "xyz": list(C.COMPONENT_AXES["xyz"])}
+    for g, steps in enumerate((range(0, 5), range(4, 9))):
+        times = [n * dt for n in steps]
+        left_limit = g == 0
+        flags = [[1 if alive(entity, n * dt, left_limit and n == steps[-1]) else 0 for entity in ids] for n in steps]
+        values = [v for row, n in zip(flags, steps) for flag, entity in zip(row, ids) for v in (place[entity](n) if flag else [0.0, 0.0, 0.0])]
+        segment = {"segment_id": f"s{g}", "support": {"start_s": times[0], "end_s": times[-1], "end_inclusive": not left_limit}, "time": arrays.add(f"positions-time-s{g}", "float64", ["sample"], [len(times)], times, times=times)}
+        if left_limit:
+            segment["terminal_sample_role"] = "left_limit"
+        segments.append(segment)
+        value = arrays.add(f"positions-s{g}", "float64", ["sample", "entity", "xyz"], [len(times), len(ids), 3], values, index_maps=maps, times=times)
+        valid = arrays.add(f"positions-valid-s{g}", "uint8", ["sample", "entity"], [len(times), len(ids)], [flag for row in flags for flag in row], index_maps={"entity": ids}, times=times)
+        entries.append({"segment_id": f"s{g}", "arrays": {"value": value, "validity": valid}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant velocity between samples"}})
+
+    labels = ["An entity present throughout", "An entity born later", "An entity retired early", "An entity that divides", "The first entity it divides into", "The second entity it divides into"]
+    entities = [{"id": entity, "label": label, "type": "example.entity", "instance_kind": "individual", "lifetime": {"birth_s": born.get(entity), "death_s": retired.get(entity)}} for entity, label in zip(ids, labels)]
+    events = [
+        {"event_id": "entity-1-born", "kind": "example.entity_born", "label": "An entity is born", "timing": {"kind": "exact", "time_s": 0.25, "sequence": 0}, "entity_ids": ["entity-1"], "origin": INVENTED},
+        {"event_id": "entity-3-divided", "kind": "example.entity_divided", "label": "An entity divides into two", "timing": {"kind": "exact", "time_s": 0.5, "sequence": 0}, "entity_ids": ["entity-3", "entity-4", "entity-5"], "origin": INVENTED, "state_change": {"retired": ["entity-3"], "born": ["entity-4", "entity-5"]}, "continuity": [{"track_id": "positions", "continuous": False}], "source_resolution_s": dt},
+        {"event_id": "entity-2-retired", "kind": "example.entity_retired", "label": "An entity is retired", "timing": {"kind": "exact", "time_s": 0.75, "sequence": 0}, "entity_ids": ["entity-2"], "origin": INVENTED},
+    ]
+    capabilities = ["raw_binary@1", "position@1", "events@1", C.LIFETIME_CAPABILITY]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        entities=entities,
+        relationships=[{"kind": "descends_from", "from": entity, "to": "entity-3", "intervals": [{"start_s": 0.5, "end_s": None}]} for entity in ("entity-4", "entity-5")],
+        shapes=[{"representation_id": f"{entity}-mark", "entity_id": entity, "frame_id": "world", "kind": "marker", "position_track_id": "positions", "origin": DRAWN} for entity in ids],
+        streams=[{"stream_id": "positions", "label": "Positions, every sample", "segments": segments}],
+        tracks=[{"track_id": "positions", "kind": "position", "label": "Positions", "entity_ids": ids, "frame_id": "world", "stream_id": "positions", "segments": entries, "origin": INVENTED}],
+        events=events,
+    )
+    folder = out / "lives"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-lives", "title": "Lives (conformance fixture)", "question": "Do entities appear at their birth and disappear at their retirement, and does a division give new ids?", "description": "Six invented entities: present throughout, born later, retired early, and one that divides into two. Nothing here is a result."},
+            [{"id": "subject-0", "label": "Six invented entities"}],
+            [run_entry(run_id, "a", "Born, retired and divided", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives}
 
 
 def main(argv=None):
