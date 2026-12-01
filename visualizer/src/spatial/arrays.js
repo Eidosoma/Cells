@@ -115,16 +115,18 @@ export class ArrayStore {
     const path = joinPath(this.base, name);
     const promise = (async () => {
       try {
+        // A length its index gives over the cap of a data file is not read; a file is read no further than its stated length.
+        if (entry.byte_length > LIMITS.resource) throw new ReplayProblem("size.cap", `${this.file} gives ${path} the length ${entry.byte_length.toLocaleString("en-US")}, over this reader's cap of ${LIMITS.resource.toLocaleString("en-US")} bytes for a data file: it is not read.`, path, `resources.${name}`);
         this.fetched += 1;
-        const buffer = await this.resolver.read(path, { limit: Math.min(entry.byte_length, LIMITS.resource), signal: controller.signal });
+        const buffer = await this.resolver.read(path, { limit: entry.byte_length, signal: controller.signal });
         if (buffer.byteLength !== entry.byte_length) throw new ReplayProblem("resource.length", `${path} is ${buffer.byteLength.toLocaleString("en-US")} bytes; ${this.file} gives ${entry.byte_length.toLocaleString("en-US")}.`, path, `resources.${name}`);
         if ((await sha256(buffer)) !== entry.sha256) throw new ReplayProblem("resource.digest", `${path} does not have the SHA-256 that ${this.file} gives.`, path, `resources.${name}`);
         if (controller.signal.aborted) throw controller.signal.reason ?? new DOMException("aborted", "AbortError");
         this.resources.set(name, { buffer, used: ++this.tick });
         this.bytes += buffer.byteLength;
       } catch (error) {
-        // A size over the cap is the index's own length being wrong: said as the length it is.
-        const problem = error instanceof ReplayProblem && error.code === "size.cap" ? new ReplayProblem("resource.length", `${path} is larger than the ${entry.byte_length.toLocaleString("en-US")} bytes ${this.file} gives.`, path, `resources.${name}`) : error;
+        // A file longer than the length its index gives (the limit it is read to) is said as the length it is.
+        const problem = error instanceof ReplayProblem && error.code === "size.cap" && entry.byte_length <= LIMITS.resource ? new ReplayProblem("resource.length", `${path} is larger than the ${entry.byte_length.toLocaleString("en-US")} bytes ${this.file} gives.`, path, `resources.${name}`) : error;
         if (problem instanceof ReplayProblem) this.failed.set(name, problem);
         throw problem;
       } finally {

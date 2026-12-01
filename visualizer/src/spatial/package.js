@@ -22,12 +22,13 @@
 
 import { ArrayStore, sha256 } from "./arrays.js";
 import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis } from "./check.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
 export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "lifetimes@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
+const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -35,7 +36,8 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 function parse(buffer, file, add, field = null) {
   let data;
   try {
-    data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+    // A byte order mark is kept, and is not JSON: a document that begins with one is refused, as the tools' validator does.
+    data = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer));
   } catch (error) {
     add("json.invalid", `${file} is not UTF-8 JSON (${String(error?.message || error).split("\n")[0].slice(0, 120)}).`, file, field);
     return undefined;
@@ -122,13 +124,13 @@ export class ReplayPackage {
   async readRefusal(entry, add) {
     const at = `refused[${this.manifest.refused.indexOf(entry)}]`, file = entry.file;
     // A document over the cap or not JSON is a refused pick's file that is not one: refused.file, as anything else wrong in it.
-    const own = (code, ...rest) => add(code === "size.cap" || code === "json.invalid" ? "refused.file" : code, ...rest);
-    const raw = await readDocument(this.resolver, file, LIMITS.json, own, `${at}.file`);
-    const stated = isObject(entry.documents) ? entry.documents[file] : null;
-    if (!(isObject(stated) && Number.isInteger(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} does not give the length and SHA-256 of ${file}.`, MANIFEST_FILE, `${at}.documents`);
+    const asRefusal = (code, ...rest) => add(code === "size.cap" || code === "json.invalid" ? "refused.file" : code, ...rest);
+    const raw = await readDocument(this.resolver, file, LIMITS.json, asRefusal, `${at}.file`);
+    const stated = ownValue(entry.documents, file) ?? null;
+    if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} does not give the length and SHA-256 of ${file}.`, MANIFEST_FILE, `${at}.documents`);
     else if (raw && (raw.byteLength !== stated.byte_length || (await sha256(raw)) !== stated.sha256)) add("document.digest", `${file} is not the ${stated.byte_length} bytes with the SHA-256 that ${MANIFEST_FILE} gives.`, file, `${at}.documents`);
     if (!raw) return null;
-    const data = parse(raw, file, own, `${at}.file`);
+    const data = parse(raw, file, asRefusal, `${at}.file`);
     if (data === undefined || !checkRefusedFile(add, data, entry)) return null;
     return { run_id: entry.run_id, case_id: entry.case_id, reason: data.reason };
   }
@@ -140,7 +142,7 @@ export class ReplayPackage {
 
   /** The required capabilities this reader cannot play, by name: of the package, or of one run's view. */
   missing(required) {
-    return (Array.isArray(required) ? required : []).filter((name) => name in CAPABILITIES && !this.supports.has(name));
+    return (Array.isArray(required) ? required : []).filter((name) => own(CAPABILITIES, name) && !this.supports.has(name));
   }
 
   /** Why the whole package cannot be played, in words; null where it can. */
@@ -165,8 +167,8 @@ export class ReplayPackage {
     const listed = isObject(entry.documents) ? entry.documents : {};
     const held = async (path) => {
       const raw = await readDocument(this.resolver, path, LIMITS.json, add, `${at}.documents`);
-      const stated = listed[path];
-      if (!(isObject(stated) && Number.isInteger(stated.byte_length) && typeof stated.sha256 === "string")) {
+      const stated = ownValue(listed, path);
+      if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) {
         add("document.missing", `${MANIFEST_FILE}: the run ${JSON.stringify(runId)} does not give the length and SHA-256 of ${path}.`, MANIFEST_FILE, `${at}.documents`);
         return raw;
       }
@@ -176,8 +178,8 @@ export class ReplayPackage {
     const viewRaw = await held(entry.view), indexRaw = await held(entry.replay);
     const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`) : undefined;
     const indexData = indexRaw ? parse(indexRaw, entry.replay, add) : undefined;
-    const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId);
-    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: "example" in this.manifest });
+    const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId, entry.view);
+    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities });
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
     const beside = new Map();
     for (const name of namedDocuments(view)) {
@@ -204,6 +206,9 @@ export class ReplayPackage {
     }
     // The document its provenance names (its evidence): read as JSON, as every document is, though nothing of it is drawn.
     if (read && typeof view.provenance?.reference === "string") document(view.provenance.reference, "provenance.reference");
+    // A run with an event needs the reader of events (section 5.6).
+    const required = Array.isArray(view?.required_capabilities) ? view.required_capabilities : [];
+    if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
     return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
@@ -225,6 +230,8 @@ export class RunView {
   constructor({ pkg, entry, view, index, read, store, problems, notes, events = { all: [], sound: [], file: null } }) {
     this.package = pkg;
     this.read = read;
+    /** The index as `checkIndex` holds it: its sound resources among the rest. */
+    this.index = index;
     this.declaredEvents = events;
     /**
      * The run's events in the order they happen: exact ones by time, then sequence; one known only within an interval
@@ -757,7 +764,9 @@ export class RunView {
     const store = this.store;
     if (!store) return;
     store.budget = Infinity; // the whole run is held while it is checked
-    for (const name of Object.keys(store.index.resources)) await store.read(name).catch((error) => (error instanceof ReplayProblem ? this.note(error) : Promise.reject(error)));
+    // Every data file the index lists with a sound entry, named by a chunk or not (an entry that is not sound is said
+    // by checkIndex, and its file is not read).
+    for (const name of this.index?.resources?.keys() ?? []) await store.read(name).catch((error) => (error instanceof ReplayProblem ? this.note(error) : Promise.reject(error)));
     const touch = (id) => {
       const chunks = store.descriptor(id).chunks, parts = [];
       for (let k = 0; k < chunks.length; k += 1) {
@@ -806,11 +815,16 @@ export class RunView {
     }
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
-    const heldAt = (track, time) =>
-      (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
-        const times = timesOf.get(`${track.stream_id}\n${entry?.segment_id}`);
-        return ["hold", "sample_only"].includes(entry?.interpolation?.value) && Boolean(times?.some((part) => part.includes(time)));
+    // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.
+    const heldAt = (track, time) => {
+      if (typeof track.kind !== "string" || !own(TRACKS, track.kind) || typeof track.stream_id !== "string") return false;
+      const roles = Object.keys(TRACKS[track.kind](track).policies);
+      return (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
+        if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) return false;
+        const times = timesOf.get(`${track.stream_id}\n${entry.segment_id}`);
+        return roles.every((role) => HELD.includes(entry.interpolation[role])) && Boolean(times?.some((part) => part.includes(time)));
       });
+    };
     checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
   }
 }

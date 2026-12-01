@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "A refused pick's file",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "The file of a pick an engine check refused (the manifest's refused[].file), at either level. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "run_id",
+  "status",
+  "reason"
+ ],
+ "properties": {
+  "run_id": {
+   "$ref": "#/$defs/id"
+  },
+  "status": {
+   "const": "refused"
+  },
+  "reason": {
+   "$ref": "#/$defs/words"
+  }
+ },
+ "$defs": {
+  "words": {
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
+   "type": "string",
+   "pattern": "[^ \\t\\n\\r]"
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  }
+ }
+}

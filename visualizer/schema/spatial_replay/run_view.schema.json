@@ -1,0 +1,2353 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.run_view@2: a run's view",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "A run's view (the manifest's runs[].view), at either level. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version",
+  "run_id",
+  "time",
+  "completion",
+  "coordinates",
+  "frames",
+  "entities",
+  "relationships",
+  "representations",
+  "domains",
+  "streams",
+  "tracks",
+  "events",
+  "provenance",
+  "unavailable",
+  "detail",
+  "required_capabilities",
+  "optional_capabilities"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.run_view@2"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "run_id": {
+   "$ref": "#/$defs/id"
+  },
+  "time": {
+   "type": "object",
+   "required": [
+    "start_s",
+    "end_s",
+    "origin"
+   ],
+   "properties": {
+    "start_s": {
+     "$ref": "#/$defs/number"
+    },
+    "end_s": {
+     "$ref": "#/$defs/number"
+    },
+    "origin": {
+     "$ref": "#/$defs/words"
+    }
+   }
+  },
+  "completion": {
+   "type": "object",
+   "required": [
+    "status",
+    "valid_intervals"
+   ],
+   "properties": {
+    "status": {
+     "enum": [
+      "complete",
+      "partial",
+      "failed"
+     ]
+    },
+    "valid_intervals": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "start_s",
+       "end_s"
+      ],
+      "properties": {
+       "start_s": {
+        "$ref": "#/$defs/number"
+       },
+       "end_s": {
+        "$ref": "#/$defs/number"
+       }
+      }
+     }
+    },
+    "reason": {
+     "description": "Why a partial or failed run has no more state, in words: required of both."
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "const": "complete"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "valid_intervals": {
+        "minItems": 1,
+        "maxItems": 1
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "const": "partial"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "valid_intervals": {
+        "minItems": 1
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "partial",
+         "failed"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "$ref": "#/$defs/words"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "coordinates": {
+   "type": "object",
+   "required": [
+    "handedness",
+    "length_unit",
+    "quaternion_order"
+   ],
+   "properties": {
+    "handedness": {
+     "const": "right"
+    },
+    "length_unit": {
+     "enum": [
+      "m",
+      "mm",
+      "um",
+      "nm"
+     ]
+    },
+    "quaternion_order": {
+     "const": "xyzw"
+    }
+   }
+  },
+  "frames": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "frame_id",
+     "parent_frame_id",
+     "origin"
+    ],
+    "properties": {
+     "frame_id": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/id"
+       },
+       {
+        "not": {
+         "const": "world"
+        }
+       }
+      ]
+     },
+     "parent_frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "static": {
+      "$ref": "#/$defs/rigid"
+     },
+     "pose_track_id": {
+      "$ref": "#/$defs/id"
+     },
+     "phase_attachment": {
+      "type": "object",
+      "required": [
+       "track_id",
+       "axis_in_mount",
+       "mount",
+       "rest"
+      ],
+      "properties": {
+       "track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "axis_in_mount": {
+        "$ref": "#/$defs/triple"
+       },
+       "mount": {
+        "$ref": "#/$defs/rigid"
+       },
+       "rest": {
+        "$ref": "#/$defs/rigid"
+       }
+      }
+     },
+     "origin": {
+      "$ref": "#/$defs/origin"
+     }
+    },
+    "oneOf": [
+     {
+      "required": [
+       "static"
+      ]
+     },
+     {
+      "required": [
+       "pose_track_id"
+      ]
+     },
+     {
+      "required": [
+       "phase_attachment"
+      ]
+     }
+    ]
+   }
+  },
+  "entities": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "label",
+     "type",
+     "instance_kind",
+     "lifetime"
+    ],
+    "properties": {
+     "id": {
+      "description": "An entity's id is words (not held to the id form).",
+      "$ref": "#/$defs/words"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "type": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/namespaced"
+       },
+       {
+        "if": {
+         "type": "string",
+         "pattern": "^cells\\."
+        },
+        "then": {
+         "enum": [
+          "cells.rotor"
+         ]
+        }
+       }
+      ]
+     },
+     "instance_kind": {
+      "enum": [
+       "individual",
+       "aggregate",
+       "context"
+      ]
+     },
+     "lifetime": {
+      "type": "object",
+      "required": [
+       "birth_s",
+       "death_s"
+      ],
+      "properties": {
+       "birth_s": {
+        "$ref": "#/$defs/number_or_null"
+       },
+       "death_s": {
+        "$ref": "#/$defs/number_or_null"
+       }
+      }
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     }
+    }
+   }
+  },
+  "relationships": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "kind",
+     "from",
+     "to",
+     "intervals"
+    ],
+    "properties": {
+     "kind": {
+      "$ref": "#/$defs/words"
+     },
+     "from": {
+      "$ref": "#/$defs/words"
+     },
+     "to": {
+      "$ref": "#/$defs/words"
+     },
+     "intervals": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "start_s"
+       ],
+       "properties": {
+        "start_s": {
+         "$ref": "#/$defs/number"
+        },
+        "end_s": {
+         "$ref": "#/$defs/number_or_null"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "representations": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/shape"
+   }
+  },
+  "domains": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "domain_id",
+     "kind",
+     "entity_id",
+     "frame_id",
+     "epochs"
+    ],
+    "properties": {
+     "domain_id": {
+      "$ref": "#/$defs/id"
+     },
+     "kind": {
+      "enum": [
+       "material_curve"
+      ]
+     },
+     "entity_id": {
+      "$ref": "#/$defs/words"
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "epochs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "epoch_id",
+        "start_s",
+        "end_s",
+        "point_count"
+       ],
+       "properties": {
+        "epoch_id": {
+         "$ref": "#/$defs/id"
+        },
+        "start_s": {
+         "$ref": "#/$defs/number"
+        },
+        "end_s": {
+         "$ref": "#/$defs/number_or_null"
+        },
+        "point_count": {
+         "allOf": [
+          {
+           "$ref": "#/$defs/count"
+          },
+          {
+           "minimum": 2
+          }
+         ]
+        }
+       }
+      },
+      "minItems": 1
+     }
+    }
+   }
+  },
+  "streams": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "stream_id",
+     "segments"
+    ],
+    "properties": {
+     "stream_id": {
+      "$ref": "#/$defs/id"
+     },
+     "segments": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "segment_id",
+        "support",
+        "time"
+       ],
+       "properties": {
+        "segment_id": {
+         "$ref": "#/$defs/id"
+        },
+        "support": {
+         "type": "object",
+         "required": [
+          "start_s",
+          "end_s",
+          "end_inclusive"
+         ],
+         "properties": {
+          "start_s": {
+           "$ref": "#/$defs/number"
+          },
+          "end_s": {
+           "$ref": "#/$defs/number"
+          },
+          "end_inclusive": {
+           "type": "boolean"
+          }
+         }
+        },
+        "time": {
+         "description": "The id of the segment's own array of times.",
+         "type": "string"
+        },
+        "terminal_sample_role": {
+         "enum": [
+          "left_limit",
+          null
+         ]
+        }
+       },
+       "if": {
+        "required": [
+         "terminal_sample_role"
+        ],
+        "properties": {
+         "terminal_sample_role": {
+          "const": "left_limit"
+         }
+        }
+       },
+       "then": {
+        "properties": {
+         "support": {
+          "properties": {
+           "end_inclusive": {
+            "const": false
+           }
+          }
+         }
+        }
+       }
+      },
+      "minItems": 1
+     }
+    }
+   }
+  },
+  "tracks": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/track"
+   }
+  },
+  "events": {
+   "anyOf": [
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/event"
+     }
+    },
+    {
+     "$ref": "#/$defs/path"
+    }
+   ]
+  },
+  "provenance": {
+   "type": "object",
+   "properties": {
+    "reference": {
+     "description": "The document the provenance names, where it is a string: a path inside the package.",
+     "if": {
+      "type": "string"
+     },
+     "then": {
+      "$ref": "#/$defs/path"
+     }
+    }
+   }
+  },
+  "unavailable": {
+   "type": "array"
+  },
+  "detail": {
+   "type": "object",
+   "required": [
+    "physical_approximation",
+    "recording_reduction",
+    "rendering_representation"
+   ],
+   "properties": {
+    "physical_approximation": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "applies_to",
+       "says"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "applies_to": {
+        "anyOf": [
+         {
+          "const": "run"
+         },
+         {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+           "enum": [
+            "tracks",
+            "entities",
+            "representations"
+           ]
+          },
+          "additionalProperties": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "minItems": 1
+          }
+         }
+        ]
+       },
+       "says": {
+        "$ref": "#/$defs/words"
+       },
+       "model": {
+        "$ref": "#/$defs/words"
+       },
+       "equations": {
+        "$ref": "#/$defs/words"
+       },
+       "validity": {
+        "$ref": "#/$defs/words"
+       },
+       "evidence": {
+        "$ref": "#/$defs/words"
+       },
+       "resolved": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/words"
+        }
+       },
+       "eliminated": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/words"
+        }
+       },
+       "assumptions": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/words"
+        }
+       },
+       "stage": false
+      }
+     }
+    },
+    "recording_reduction": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "applies_to",
+       "says"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "applies_to": {
+        "anyOf": [
+         {
+          "const": "run"
+         },
+         {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+           "enum": [
+            "tracks",
+            "entities",
+            "representations"
+           ]
+          },
+          "additionalProperties": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "minItems": 1
+          }
+         }
+        ]
+       },
+       "says": {
+        "$ref": "#/$defs/words"
+       },
+       "sampling": {
+        "$ref": "#/$defs/words"
+       },
+       "selection": {
+        "$ref": "#/$defs/words"
+       },
+       "precision": {
+        "$ref": "#/$defs/words"
+       },
+       "filtering": {
+        "$ref": "#/$defs/words"
+       },
+       "interpolation": {
+        "$ref": "#/$defs/words"
+       },
+       "checked_error": {
+        "$ref": "#/$defs/words"
+       },
+       "stage": {
+        "description": "Where the reduction was made; absent, the source. A source package states none of the packaging (the Python validator; it reads the level in the manifest).",
+        "enum": [
+         "source",
+         "packaging"
+        ]
+       }
+      }
+     }
+    },
+    "rendering_representation": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "applies_to",
+       "says"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/$defs/id"
+       },
+       "applies_to": {
+        "anyOf": [
+         {
+          "const": "run"
+         },
+         {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+           "enum": [
+            "tracks",
+            "entities",
+            "representations"
+           ]
+          },
+          "additionalProperties": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "minItems": 1
+          }
+         }
+        ]
+       },
+       "says": {
+        "$ref": "#/$defs/words"
+       },
+       "primitive": {
+        "$ref": "#/$defs/words"
+       },
+       "tessellation": {
+        "$ref": "#/$defs/words"
+       },
+       "aggregation": {
+        "$ref": "#/$defs/words"
+       },
+       "magnification": {
+        "$ref": "#/$defs/words"
+       },
+       "context_only": {
+        "type": "boolean"
+       },
+       "stage": false
+      }
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "required_capabilities": {
+   "$ref": "#/$defs/required_capabilities"
+  },
+  "optional_capabilities": {
+   "$ref": "#/$defs/optional_capabilities"
+  },
+  "laws": {
+   "description": "Optional; read by no validator."
+  },
+  "constants": {
+   "description": "Optional; read by no validator."
+  },
+  "unstated": {
+   "description": "Optional; read by no validator."
+  }
+ },
+ "$defs": {
+  "words": {
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
+   "type": "string",
+   "pattern": "[^ \\t\\n\\r]"
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "path": {
+   "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
+   "type": "string",
+   "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "namespaced": {
+   "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+  },
+  "number": {
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
+   "type": "number"
+  },
+  "number_or_null": {
+   "type": [
+    "number",
+    "null"
+   ]
+  },
+  "count": {
+   "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "version": {
+   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "type": "string",
+   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+  },
+  "required_capabilities": {
+   "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",
+   "type": "array",
+   "items": {
+    "enum": [
+     "raw_binary@1",
+     "entity_quantity@1",
+     "events@1",
+     "phase_attachment@1",
+     "rigid_pose@1",
+     "position@1",
+     "direction@1",
+     "curve_geometry@1",
+     "material_frames@1",
+     "curve_quantity@1",
+     "lifetimes@1"
+    ]
+   }
+  },
+  "optional_capabilities": {
+   "description": "Capabilities a reader may lack: each written <name>@<major>; one the contract does not define is a note, and what needs it is left out.",
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+   }
+  },
+  "origin": {
+   "description": "Where a track, a frame, a shape or an event comes from.",
+   "type": "object",
+   "required": [
+    "kind"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "simulated",
+      "reconstructed",
+      "prescribed",
+      "empirical",
+      "observed",
+      "illustrative"
+     ]
+    }
+   }
+  },
+  "triple": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "quad": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/number"
+   },
+   "minItems": 4,
+   "maxItems": 4
+  },
+  "rigid": {
+   "description": "A static rigid transform: a position in the parent frame and a unit quaternion x, y, z, w (its norm is held by the validators).",
+   "type": "object",
+   "required": [
+    "position",
+    "orientation"
+   ],
+   "properties": {
+    "position": {
+     "$ref": "#/$defs/triple"
+    },
+    "orientation": {
+     "$ref": "#/$defs/quad"
+    }
+   }
+  },
+  "track": {
+   "type": "object",
+   "required": [
+    "track_id",
+    "kind",
+    "entity_ids",
+    "stream_id",
+    "segments",
+    "origin"
+   ],
+   "properties": {
+    "track_id": {
+     "$ref": "#/$defs/id"
+    },
+    "kind": {
+     "enum": [
+      "phase",
+      "rigid_pose",
+      "position",
+      "direction",
+      "quantity",
+      "curve",
+      "material_frames"
+     ]
+    },
+    "entity_ids": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/words"
+     },
+     "minItems": 1,
+     "uniqueItems": true
+    },
+    "stream_id": {
+     "$ref": "#/$defs/id"
+    },
+    "segments": {
+     "description": "One entry for each segment of the track's stream in which it has data; a list, which may be empty.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "segment_id"
+      ],
+      "properties": {
+       "segment_id": {
+        "$ref": "#/$defs/id"
+       },
+       "support": false,
+       "arrays": {
+        "type": "object",
+        "properties": {
+         "time": false
+        }
+       },
+       "interpolation": {
+        "type": "object"
+       },
+       "topology_epoch": {}
+      }
+     }
+    },
+    "origin": {
+     "$ref": "#/$defs/origin"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "phase"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "unit",
+       "unwrapped",
+       "zero_definition"
+      ],
+      "properties": {
+       "unit": {
+        "const": "rad"
+       },
+       "unwrapped": {
+        "const": true
+       },
+       "zero_definition": {
+        "$ref": "#/$defs/words"
+       },
+       "direction_words": {
+        "anyOf": [
+         {
+          "type": "null"
+         },
+         {
+          "type": "object",
+          "required": [
+           "positive",
+           "negative",
+           "seen_from"
+          ],
+          "properties": {
+           "positive": {
+            "$ref": "#/$defs/words"
+           },
+           "negative": {
+            "$ref": "#/$defs/words"
+           },
+           "seen_from": {
+            "$ref": "#/$defs/words"
+           }
+          }
+         }
+        ]
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "enum": [
+                "phase_linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "value"
+                ],
+                "properties": {
+                 "value": {
+                  "enum": [
+                   "phase_linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "quantity"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "quantity"
+      ],
+      "properties": {
+       "quantity": {
+        "type": "object",
+        "required": [
+         "meaning",
+         "unit",
+         "role"
+        ],
+        "properties": {
+         "meaning": {
+          "$ref": "#/$defs/words"
+         },
+         "unit": {
+          "$ref": "#/$defs/words"
+         },
+         "role": {
+          "enum": [
+           "state",
+           "rate",
+           "cumulative",
+           "categorical",
+           "diagnostic"
+          ]
+         },
+         "components": {
+          "const": [
+           "x",
+           "y",
+           "z"
+          ]
+         }
+        },
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "role"
+           ],
+           "properties": {
+            "role": {
+             "const": "categorical"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "categories"
+           ],
+           "properties": {
+            "categories": {
+             "type": "object",
+             "minProperties": 1,
+             "propertyNames": {
+              "pattern": "^(0|[1-9][0-9]*)$"
+             },
+             "additionalProperties": {
+              "$ref": "#/$defs/words"
+             }
+            },
+            "components": false
+           }
+          }
+         },
+         {
+          "if": {
+           "required": [
+            "components"
+           ]
+          },
+          "then": {
+           "required": [
+            "basis_frame_id"
+           ],
+           "properties": {
+            "basis_frame_id": {
+             "$ref": "#/$defs/id"
+            }
+           }
+          }
+         }
+        ]
+       },
+       "association": {
+        "enum": [
+         "entity",
+         "material_point"
+        ]
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "required": [
+          "quantity"
+         ],
+         "properties": {
+          "quantity": {
+           "required": [
+            "role"
+           ],
+           "properties": {
+            "role": {
+             "const": "categorical"
+            }
+           }
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "segments": {
+           "items": {
+            "type": "object",
+            "required": [
+             "arrays",
+             "interpolation"
+            ],
+            "properties": {
+             "arrays": {
+              "type": "object",
+              "required": [
+               "value"
+              ],
+              "properties": {
+               "value": {
+                "type": "string"
+               },
+               "validity": {
+                "type": "string"
+               }
+              }
+             },
+             "interpolation": {
+              "type": "object",
+              "required": [
+               "value"
+              ],
+              "properties": {
+               "value": {
+                "enum": [
+                 "hold",
+                 "sample_only"
+                ]
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "else": {
+         "properties": {
+          "segments": {
+           "items": {
+            "type": "object",
+            "required": [
+             "arrays",
+             "interpolation"
+            ],
+            "properties": {
+             "arrays": {
+              "type": "object",
+              "required": [
+               "value"
+              ],
+              "properties": {
+               "value": {
+                "type": "string"
+               },
+               "validity": {
+                "type": "string"
+               }
+              }
+             },
+             "interpolation": {
+              "type": "object",
+              "required": [
+               "value"
+              ],
+              "properties": {
+               "value": {
+                "enum": [
+                 "linear",
+                 "hold",
+                 "sample_only"
+                ]
+               }
+              },
+              "if": {
+               "anyOf": [
+                {
+                 "required": [
+                  "value"
+                 ],
+                 "properties": {
+                  "value": {
+                   "enum": [
+                    "linear"
+                   ]
+                  }
+                 }
+                }
+               ]
+              },
+              "then": {
+               "required": [
+                "max_gap_s",
+                "basis"
+               ],
+               "properties": {
+                "max_gap_s": {
+                 "type": "number",
+                 "exclusiveMinimum": 0
+                },
+                "basis": {
+                 "$ref": "#/$defs/words"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "association"
+         ],
+         "properties": {
+          "association": {
+           "const": "material_point"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "curve_track_id"
+         ],
+         "properties": {
+          "entity_ids": {
+           "maxItems": 1
+          },
+          "curve_track_id": {
+           "$ref": "#/$defs/id"
+          },
+          "segments": {
+           "items": {
+            "required": [
+             "topology_epoch"
+            ],
+            "properties": {
+             "topology_epoch": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "rigid_pose"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "parent_frame_id",
+       "frame_ids"
+      ],
+      "properties": {
+       "parent_frame_id": {
+        "$ref": "#/$defs/id"
+       },
+       "frame_ids": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/id"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "position",
+              "orientation"
+             ],
+             "properties": {
+              "position": {
+               "type": "string"
+              },
+              "orientation": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "position",
+              "orientation"
+             ],
+             "properties": {
+              "position": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              },
+              "orientation": {
+               "enum": [
+                "slerp",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "position"
+                ],
+                "properties": {
+                 "position": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               },
+               {
+                "required": [
+                 "orientation"
+                ],
+                "properties": {
+                 "orientation": {
+                  "enum": [
+                   "slerp"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "position"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "frame_id"
+      ],
+      "properties": {
+       "frame_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "value"
+                ],
+                "properties": {
+                 "value": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "direction"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "frame_id"
+      ],
+      "properties": {
+       "frame_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "enum": [
+                "slerp",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "value"
+                ],
+                "properties": {
+                 "value": {
+                  "enum": [
+                   "slerp"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "curve"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "domain_id",
+       "material"
+      ],
+      "properties": {
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "domain_id": {
+        "$ref": "#/$defs/id"
+       },
+       "material": {
+        "type": "object",
+        "required": [
+         "coordinate"
+        ],
+        "properties": {
+         "coordinate": {
+          "enum": [
+           "reference_arc_length",
+           "normalized",
+           "index"
+          ]
+         }
+        },
+        "if": {
+         "required": [
+          "coordinate"
+         ],
+         "properties": {
+          "coordinate": {
+           "const": "reference_arc_length"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "unit"
+         ],
+         "properties": {
+          "unit": {
+           "enum": [
+            "m",
+            "mm",
+            "um",
+            "nm"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "points"
+             ],
+             "properties": {
+              "points": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "points"
+             ],
+             "properties": {
+              "points": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "points"
+                ],
+                "properties": {
+                 "points": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "material_frames"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "curve_track_id"
+      ],
+      "properties": {
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "curve_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "orientation"
+             ],
+             "properties": {
+              "orientation": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "orientation"
+             ],
+             "properties": {
+              "orientation": {
+               "enum": [
+                "slerp",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "orientation"
+                ],
+                "properties": {
+                 "orientation": {
+                  "enum": [
+                   "slerp"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "shape": {
+   "type": "object",
+   "required": [
+    "representation_id",
+    "entity_id",
+    "frame_id",
+    "kind",
+    "origin"
+   ],
+   "properties": {
+    "representation_id": {
+     "$ref": "#/$defs/id"
+    },
+    "entity_id": {
+     "$ref": "#/$defs/words"
+    },
+    "frame_id": {
+     "$ref": "#/$defs/id"
+    },
+    "kind": {
+     "enum": [
+      "sphere",
+      "capsule",
+      "marker",
+      "axes",
+      "heading_glyph",
+      "polyline",
+      "tube"
+     ]
+    },
+    "origin": {
+     "$ref": "#/$defs/origin"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "sphere"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "radius"
+      ],
+      "properties": {
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "capsule"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "length",
+       "radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "marker"
+       }
+      }
+     },
+     "then": {
+      "required": [],
+      "properties": {
+       "position": {
+        "$ref": "#/$defs/triple"
+       },
+       "position_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "position"
+        ]
+       },
+       {
+        "required": [
+         "position_track_id"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "axes"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "length"
+      ],
+      "properties": {
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "heading_glyph"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "length",
+       "radius",
+       "direction_track_id"
+      ],
+      "properties": {
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "position": {
+        "$ref": "#/$defs/triple"
+       },
+       "position_track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "direction_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "position"
+        ]
+       },
+       {
+        "required": [
+         "position_track_id"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "polyline"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "curve_track_id"
+      ],
+      "properties": {
+       "curve_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "tube"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "radius",
+       "curve_track_id"
+      ],
+      "properties": {
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "curve_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "event": {
+   "type": "object",
+   "required": [
+    "event_id",
+    "kind",
+    "timing",
+    "origin"
+   ],
+   "properties": {
+    "event_id": {
+     "$ref": "#/$defs/id"
+    },
+    "kind": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/namespaced"
+      },
+      {
+       "if": {
+        "type": "string",
+        "pattern": "^cells\\."
+       },
+       "then": {
+        "enum": [
+         "cells.control_set"
+        ]
+       }
+      }
+     ]
+    },
+    "label": {
+     "$ref": "#/$defs/words"
+    },
+    "timing": {
+     "type": "object",
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "exact",
+        "interval"
+       ]
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "const": "exact"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "time_s",
+         "sequence"
+        ],
+        "properties": {
+         "time_s": {
+          "$ref": "#/$defs/number"
+         },
+         "sequence": {
+          "$ref": "#/$defs/count"
+         }
+        }
+       }
+      },
+      {
+       "if": {
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "const": "interval"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "earliest_s",
+         "latest_s"
+        ],
+        "properties": {
+         "earliest_s": {
+          "$ref": "#/$defs/number"
+         },
+         "latest_s": {
+          "$ref": "#/$defs/number"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "entity_ids": {
+     "description": "Absent, or a list (null is not one).",
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/words"
+     }
+    },
+    "continuity": {
+     "description": "Absent, or a list (null is not one).",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "track_id",
+       "continuous"
+      ],
+      "properties": {
+       "track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "continuous": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "origin": {
+     "$ref": "#/$defs/origin"
+    }
+   }
+  }
+ }
+}

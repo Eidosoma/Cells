@@ -1,0 +1,368 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.experiment_package@2: the manifest of a spatial replay package, at either level",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "experiment_package.json at the package's top. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version",
+  "level",
+  "experiment",
+  "subjects",
+  "runs",
+  "provenance",
+  "visibility",
+  "licence",
+  "required_capabilities",
+  "optional_capabilities",
+  "created_utc"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.experiment_package@2"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "level": {
+   "enum": [
+    "source",
+    "play"
+   ]
+  },
+  "experiment": {
+   "type": "object",
+   "required": [
+    "id",
+    "title",
+    "question",
+    "description",
+    "status",
+    "judgement"
+   ],
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/id"
+    },
+    "title": {
+     "$ref": "#/$defs/words"
+    },
+    "question": {
+     "$ref": "#/$defs/words"
+    },
+    "description": {
+     "$ref": "#/$defs/words"
+    },
+    "status": {
+     "$ref": "#/$defs/words"
+    },
+    "group": {
+     "$ref": "#/$defs/id"
+    },
+    "judgement": {
+     "type": "object",
+     "required": [
+      "judged"
+     ],
+     "properties": {
+      "judged": {
+       "type": "boolean"
+      }
+     },
+     "if": {
+      "required": [
+       "judged"
+      ],
+      "properties": {
+       "judged": {
+        "const": true
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "answer",
+       "summary",
+       "source"
+      ],
+      "properties": {
+       "answer": {
+        "$ref": "#/$defs/words"
+       },
+       "summary": {
+        "type": "object",
+        "required": [
+         "count",
+         "day",
+         "tag"
+        ],
+        "properties": {
+         "count": {
+          "$ref": "#/$defs/count"
+         },
+         "day": {
+          "$ref": "#/$defs/words"
+         },
+         "tag": {
+          "$ref": "#/$defs/words"
+         }
+        }
+       },
+       "source": {
+        "$ref": "#/$defs/words"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "answer": {
+        "description": "An experiment that is not judged has no answer: absent or null.",
+        "type": "null"
+       }
+      }
+     }
+    }
+   }
+  },
+  "example": {
+   "description": "The package's numbers are invented: `says` gives that in words.",
+   "type": "object",
+   "required": [
+    "says"
+   ],
+   "properties": {
+    "says": {
+     "$ref": "#/$defs/words"
+    }
+   }
+  },
+  "subjects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "label"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     }
+    }
+   }
+  },
+  "runs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "run_id",
+     "case_id",
+     "label",
+     "view"
+    ],
+    "properties": {
+     "run_id": {
+      "$ref": "#/$defs/id"
+     },
+     "case_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "view": {
+      "$ref": "#/$defs/path"
+     },
+     "source_arrays": {
+      "$ref": "#/$defs/path"
+     },
+     "replay": {
+      "$ref": "#/$defs/path"
+     },
+     "documents": {
+      "description": "At the play level, an object: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest. The validators look up the paths they want and read no other entry, and read none at the source level."
+     }
+    }
+   },
+   "minItems": 1
+  },
+  "refused": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "run_id",
+     "case_id",
+     "file"
+    ],
+    "properties": {
+     "run_id": {
+      "$ref": "#/$defs/id"
+     },
+     "case_id": {
+      "$ref": "#/$defs/id"
+     },
+     "file": {
+      "$ref": "#/$defs/path"
+     },
+     "documents": {
+      "description": "At the play level, an object: the refused pick's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."
+     }
+    }
+   }
+  },
+  "provenance": {
+   "type": "object"
+  },
+  "visibility": {
+   "enum": [
+    "public",
+    "private"
+   ]
+  },
+  "licence": {
+   "$ref": "#/$defs/words"
+  },
+  "required_capabilities": {
+   "$ref": "#/$defs/required_capabilities"
+  },
+  "optional_capabilities": {
+   "$ref": "#/$defs/optional_capabilities"
+  },
+  "created_utc": {
+   "description": "The time the producer finalized the source package, as 2026-11-30T00:00:00Z, in ASCII digits.",
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "required": [
+     "level"
+    ],
+    "properties": {
+     "level": {
+      "const": "source"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "runs": {
+      "items": {
+       "required": [
+        "source_arrays"
+       ],
+       "properties": {
+        "replay": false
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "level"
+    ],
+    "properties": {
+     "level": {
+      "const": "play"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "runs": {
+      "items": {
+       "required": [
+        "replay",
+        "documents"
+       ],
+       "properties": {
+        "source_arrays": false,
+        "documents": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "refused": {
+      "items": {
+       "required": [
+        "documents"
+       ],
+       "properties": {
+        "documents": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ],
+ "$defs": {
+  "words": {
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
+   "type": "string",
+   "pattern": "[^ \\t\\n\\r]"
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "path": {
+   "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
+   "type": "string",
+   "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "count": {
+   "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "version": {
+   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "type": "string",
+   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+  },
+  "required_capabilities": {
+   "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",
+   "type": "array",
+   "items": {
+    "enum": [
+     "raw_binary@1",
+     "entity_quantity@1",
+     "events@1",
+     "phase_attachment@1",
+     "rigid_pose@1",
+     "position@1",
+     "direction@1",
+     "curve_geometry@1",
+     "material_frames@1",
+     "curve_quantity@1",
+     "lifetimes@1"
+    ]
+   }
+  },
+  "optional_capabilities": {
+   "description": "Capabilities a reader may lack: each written <name>@<major>; one the contract does not define is a note, and what needs it is left out.",
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+   }
+  }
+ }
+}

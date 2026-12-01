@@ -1,0 +1,246 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.source_arrays@2: a source run's array index",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "A source run's array index (the manifest's runs[].source_arrays). The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version",
+  "run_id",
+  "arrays",
+  "resources"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.source_arrays@2"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "run_id": {
+   "$ref": "#/$defs/id"
+  },
+  "arrays": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "array_id",
+     "dtype",
+     "byte_order",
+     "order",
+     "shape",
+     "axes",
+     "chunks"
+    ],
+    "properties": {
+     "array_id": {
+      "description": "The array's id, the same as its key.",
+      "type": "string"
+     },
+     "dtype": {
+      "enum": [
+       "float64",
+       "float32",
+       "uint8",
+       "uint32",
+       "int32"
+      ]
+     },
+     "byte_order": {
+      "const": "little"
+     },
+     "order": {
+      "const": "C"
+     },
+     "shape": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/count"
+      },
+      "minItems": 1
+     },
+     "axes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/words"
+      },
+      "uniqueItems": true
+     },
+     "index_maps": {
+      "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same.",
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/words"
+       },
+       "uniqueItems": true
+      }
+     },
+     "chunks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "source",
+        "row_start",
+        "row_count"
+       ],
+       "properties": {
+        "source": {
+         "type": "object",
+         "required": [
+          "kind",
+          "resource"
+         ],
+         "properties": {
+          "kind": {
+           "enum": [
+            "raw",
+            "npz_member"
+           ]
+          },
+          "resource": {
+           "$ref": "#/$defs/path"
+          }
+         },
+         "allOf": [
+          {
+           "if": {
+            "required": [
+             "kind"
+            ],
+            "properties": {
+             "kind": {
+              "const": "raw"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "byte_offset",
+             "byte_length"
+            ],
+            "properties": {
+             "byte_offset": {
+              "$ref": "#/$defs/count"
+             },
+             "byte_length": {
+              "$ref": "#/$defs/count"
+             }
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "kind"
+            ],
+            "properties": {
+             "kind": {
+              "const": "npz_member"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "member"
+            ],
+            "properties": {
+             "member": {
+              "$ref": "#/$defs/words"
+             }
+            }
+           }
+          }
+         ]
+        },
+        "resource": false,
+        "row_start": {
+         "$ref": "#/$defs/count"
+        },
+        "row_count": {
+         "allOf": [
+          {
+           "$ref": "#/$defs/count"
+          },
+          {
+           "minimum": 1
+          }
+         ]
+        },
+        "time_min_s": {
+         "description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."
+        },
+        "time_max_s": {
+         "description": "As time_min_s, its last row's time."
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "resources": {
+   "description": "Each data file by its path, relative to the index, with its length and digest; every entry is held, and every file it names is read.",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/document"
+   },
+   "propertyNames": {
+    "$ref": "#/$defs/path"
+   }
+  }
+ },
+ "$defs": {
+  "words": {
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
+   "type": "string",
+   "pattern": "[^ \\t\\n\\r]"
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "path": {
+   "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
+   "type": "string",
+   "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "count": {
+   "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "digest": {
+   "description": "A SHA-256 as 64 lower-case hexadecimal digits.",
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "version": {
+   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "type": "string",
+   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+  },
+  "document": {
+   "description": "The length and the SHA-256 of one document's exact bytes.",
+   "type": "object",
+   "required": [
+    "byte_length",
+    "sha256"
+   ],
+   "properties": {
+    "byte_length": {
+     "$ref": "#/$defs/count"
+    },
+    "sha256": {
+     "$ref": "#/$defs/digest"
+    }
+   }
+  }
+ }
+}
