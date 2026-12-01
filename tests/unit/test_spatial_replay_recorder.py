@@ -26,8 +26,9 @@ claim is tested once, with a planted error it must catch (D187):
    written and passes. Planted: the same package without the capability, which is refused.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
-questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
-of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s).
+questions 2 and 9, Open 7). Its seconds: 1.83 s cold on one CPU under
+``scripts/test_tiers.py measure`` (pytest 1.23 s; 10 passed, JAX compilation cache disabled),
+placed in tier 1; claim 7's row, added since, takes 0.02 s.
 """
 
 import ast
