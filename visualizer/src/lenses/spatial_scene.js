@@ -28,7 +28,7 @@
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, unitForm } from "./spatial_forms.js";
-import { finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
+import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -123,9 +123,12 @@ export class ArmScene {
   /**
    * `run` is an opened RunView; `scale` the picture's units for one of the run's length units; `colours` gives
    * { simulated, context, mark } as three.js colours. `numbers` is the stage's shared set of the resting look (none in a
-   * check without a stage), `dark` whether the page is dark. The scene's root is `group`.
+   * check without a stage), `dark` whether the page is dark. `colouring`, where colour carries a quantity, is
+   * { trackId, scale } (src/lenses/spatial_colour.js): each shape of an entity the quantity records (or each curve it
+   * lies on) then takes its colour from the value at the time shown, and every other shape is drawn as faint glass.
+   * The scene's root is `group`.
    */
-  constructor(run, { scale, colours, numbers = null, dark = false }) {
+  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null }) {
     this.run = run;
     this.scale = scale;
     this.numbers = numbers;
@@ -133,6 +136,17 @@ export class ArmScene {
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
+    // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
+    // its values lie on. A mark keeps its finish, a mark's look, whether it is coloured or not.
+    const track = colouring ? run.tracks.get(colouring.trackId) : null;
+    this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
+    this.covered = new Uint8Array(this.shapes.length);
+    this.shapes.forEach((shape, i) => (this.covered[i] = !track ? 0 : track.onPoints ? (isCurve(shape) && shape.curve_track_id === track.curve ? 1 : 0) : track.entities.includes(shape.entity_id) ? 1 : 0));
+    // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
+    // all an entity has to show takes the colour.
+    const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && shape.kind !== "marker").map((shape) => shape.entity_id));
+    this.shapes.forEach((shape, i) => shape.kind === "marker" && colouredBodies.has(shape.entity_id) && (this.covered[i] = 0));
+    const finishOfHere = (shape) => (this.colouring && !this.covered[this.shapeIndex.get(shape.representation_id)] && shape.kind !== "marker" ? "faded" : finishOf(shape));
     // Each instance: which shape it draws, as which part, in which form and finish.
     this.forms = new Map(); // "<unit form>:<finish>" -> { unit, finish, parts, mesh, look, reach, level, geometries }
     const add = (unit, finish, item, reachInPicture) => {
@@ -145,7 +159,7 @@ export class ArmScene {
     };
     this.sweeps = [];
     for (const shape of this.shapes) {
-      const finish = finishOf(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
+      const finish = finishOfHere(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
       if (shape.kind === "sphere") add("sphere", finish, { shape, part: "ball", axial: 0, way: 1 }, r);
       else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1 }, 0);
       else if (shape.kind === "capsule") {
@@ -186,7 +200,7 @@ export class ArmScene {
       form.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       form.mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
       // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none.
-      form.mesh.castShadow = form.mesh.receiveShadow = form.finish !== "mark";
+      form.mesh.castShadow = form.mesh.receiveShadow = form.finish !== "mark" && form.finish !== "faded";
       form.mesh.userData.pick = (hit) => (hit.instanceId == null ? null : this.idOf(form.parts[hit.instanceId]?.shape));
       this.group.add(form.mesh);
     }
@@ -204,7 +218,7 @@ export class ArmScene {
     for (const sweep of this.sweeps) {
       sweep.tube = new TubeSweep(sweep.most, 1, ringSpacing(sweep.radius));
       sweep.mesh = new T.Mesh(sweep.tube.geometry, this.material(sweep.finish, true));
-      sweep.mesh.castShadow = sweep.mesh.receiveShadow = true;
+      sweep.mesh.castShadow = sweep.mesh.receiveShadow = sweep.finish !== "faded";
       sweep.mesh.frustumCulled = false;
       sweep.mesh.visible = false;
       sweep.mesh.userData.pick = () => this.idOf(sweep.shape);
@@ -255,6 +269,11 @@ export class ArmScene {
     this.tip = new T.Vector3();
     this.colour = new T.Color();
     this.view = null; // { camera, height }: the screen the scene is drawn on, for its marks' size and its tessellation
+    // Colour by value: each shape's colour at the time (linear), whether it has none, and the scratch the scale writes into.
+    this.valueColour = this.shapes.map(() => new T.Color());
+    this.blankAt = new Uint8Array(n);
+    this.rgb = [0, 0, 0];
+    this.blankColour = new T.Color(BLANK[dark ? "dark" : "light"][0]);
     this.unplaced = 0;
     this.absent = 0;
     this.setColours(colours);
@@ -294,7 +313,7 @@ export class ArmScene {
 
   /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
   toneOf(shape, part = null) {
-    const finish = part === "tick" ? "mark" : finishOf(shape);
+    const finish = part === "tick" ? "mark" : finishOf(shape); // a faded part keeps the tone of its own finish
     return finish === "mark" ? this.colours.mark : finish === "illustrated" ? this.colours.context : this.colours.simulated;
   }
 
@@ -312,10 +331,71 @@ export class ArmScene {
     }
   }
 
-  /** The page's theme: how the finishes draw their edges. */
+  /** The page's theme: how the finishes draw their edges, and the look of no value. */
   setTheme(dark) {
     this.dark = dark;
+    this.blankColour.set(BLANK[dark ? "dark" : "light"][0]);
     for (const material of this.materials.values()) setTheme(material, dark);
+  }
+
+  /** The scale that colours the picture, made again for the page's theme (src/lenses/spatial_colour.js). */
+  setScale(scale) {
+    if (this.colouring) this.colouring.scale = scale;
+  }
+
+  /**
+   * Colour each shape the quantity covers by its value at the time, read through the reader as the card reads it: the
+   * same time, the same side, the same masks. A shape whose entity has no value then (missing, masked, outside what was
+   * recorded) is drawn in the look of no value; along a tube, each point's value colours the half of each link beside it.
+   */
+  paint(time, side) {
+    const { run, rgb } = this, { trackId, scale } = this.colouring;
+    for (let i = 0; i < this.shapes.length; i += 1) {
+      if (!this.covered[i] || !this.shown[i] || isCurve(this.shapes[i])) continue;
+      const found = run.sample(trackId, time, side, this.asked[i]);
+      const ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      this.blankAt[i] = ok ? 0 : 1;
+      if (ok) this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+    }
+    for (const form of this.forms.values()) {
+      if (form.finish === "faded") continue;
+      let painted = false, looked = false;
+      for (let k = 0; k < form.parts.length; k += 1) {
+        const item = form.parts[k], i = item.si;
+        if (!this.covered[i] || item.part === "tick" || !this.shown[i]) continue;
+        const blank = this.blankAt[i];
+        if (form.look.getZ(k) !== blank) {
+          form.look.setZ(k, blank);
+          looked = true;
+        }
+        // With no value, the colour a mark seen through a part shows is the look of no value's darker grey.
+        form.mesh.setColorAt(k, blank ? this.blankColour : this.valueColour[i]);
+        painted = true;
+      }
+      if (painted) form.mesh.instanceColor.needsUpdate = true;
+      if (looked) form.look.needsUpdate = true;
+    }
+    for (let k = 0; k < this.rings.length; k += 1) {
+      const { ring, shape } = this.rings[k], i = this.shapeIndex.get(shape.representation_id);
+      ring.material.color.copy(!this.covered[i] ? this.colours.mark : this.blankAt[i] ? this.blankColour : this.valueColour[i]);
+    }
+    for (let s = 0; s < this.sweeps.length; s += 1) {
+      const sweep = this.sweeps[s], i = this.shapeIndex.get(sweep.shape.representation_id);
+      if (!this.covered[i] || !this.shown[i]) continue;
+      // A quantity on the curve's points gives each point its own value; one of the curve's entity, the whole tube one.
+      const along = this.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, this.asked[i]).value;
+      const count = Math.min(this.curveAt[i].length, sweep.most), colour = this.colour;
+      for (let p = 0; p < count; p += 1) {
+        const value = along ? (values ? values[p] : null) : own;
+        const ok = value !== null && value !== undefined && scale.at(value, rgb) !== null;
+        sweep.blank[p] = ok ? 0 : 1;
+        if (!ok) continue;
+        colour.setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+        sweep.colours[p * 3] = colour.r;
+        sweep.colours[p * 3 + 1] = colour.g;
+        sweep.colours[p * 3 + 2] = colour.b;
+      }
+    }
   }
 
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
@@ -439,6 +519,7 @@ export class ArmScene {
       this.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(this.align.setFromUnitVectors(UP, along));
       this.axisAt[i].copy(UP).applyQuaternion(this.turnAt[i]);
     }
+    if (this.colouring) this.paint(time, side);
     for (const form of this.forms.values()) {
       const { parts, mesh } = form;
       for (let k = 0; k < parts.length; k += 1) mesh.setMatrixAt(k, this.placePart(parts[k], time, side, origin) ? this.matrix : this.hidden);

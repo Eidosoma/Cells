@@ -19,7 +19,9 @@ import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { openPackage } from "../spatial/package.js";
 import { stagingRefusal } from "../spatial/staging.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
+import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
+import { colourChoices, scaleOf } from "./spatial_colour.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -94,6 +96,10 @@ export class SpatialLens {
     this.status = "Reading the experiment";
     this.failed = null;
     this.selected = null;
+    this.colourChoice = null; // the quantity chosen to colour by (its track's id), or null
+    this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
+    this.colourToken = 0;
+    this.reading = false;
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
@@ -186,15 +192,13 @@ export class SpatialLens {
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
     this.scale = extent > 0 ? RADIUS / extent : 1;
     this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
-    const colours = this.colours();
-    this.arms.forEach((arm, k) => {
-      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours, numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark) });
-      arm.offset = (k - (this.arms.length - 1) / 2) * GAP;
-      arm.scene.group.position.x = arm.offset;
-      this.root.add(arm.scene.group);
-    });
+    // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
+    const wanted = this.colourChoice;
+    this.colouring = null;
+    this.makeScenes();
     this.built = true;
-    this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
+    if (wanted && colourChoices(runs).some((choice) => choice.id === wanted && choice.offered)) this.setColour(wanted);
+    else this.colourChoice = null;
     if (this.wanted) {
       this.player.pause();
       this.player.seek(this.wanted.time, this.wanted.side);
@@ -209,9 +213,77 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
+  /** Each arm's scene, made anew: at the scale and the places of the picture, coloured by the quantity chosen, if any. */
+  makeScenes() {
+    const colours = this.colours();
+    this.arms.forEach((arm, k) => {
+      if (arm.scene) {
+        this.root.remove(arm.scene.group);
+        arm.scene.dispose();
+      }
+      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours, numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring });
+      arm.offset = (k - (this.arms.length - 1) / 2) * GAP;
+      arm.scene.group.position.x = arm.offset;
+      this.root.add(arm.scene.group);
+    });
+    this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
+  }
+
   colours() {
     const palette = this.stage?.palette ?? {};
     return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
+  }
+
+  // ------------------------------------------------------------ colour by value
+
+  /** What the arms shown can be coloured by (src/lenses/spatial_colour.js). */
+  colourChoices() {
+    return this.built ? colourChoices(this.arms.map((arm) => arm.run)) : [];
+  }
+
+  /**
+   * Colour the picture by a quantity (its track's id), or by none (null). Its range is read from every arm shown, so
+   * that the arms share one scale; until it is, the picture stays as it was, and the page waits for it (`pending`).
+   */
+  setColour(id) {
+    const token = ++this.colourToken;
+    this.colourChoice = id || null;
+    if (!this.colourChoice) {
+      this.reading = false;
+      if (this.colouring) {
+        this.colouring = null;
+        this.recolour();
+      }
+      this.onChrome?.();
+      return Promise.resolve();
+    }
+    this.reading = true;
+    this.onChrome?.();
+    const arms = this.arms;
+    return Promise.all(arms.map((arm) => (arm.run.tracks.has(id) ? rangeOf(arm.run, id) : { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }))).then((ranges) => {
+      if (token !== this.colourToken || arms !== this.arms) return; // another choice, or other arms, came meanwhile
+      this.reading = false;
+      const track = arms.map((arm) => arm.run.tracks.get(id)).find(Boolean);
+      this.colouring = { trackId: id, track, ranges, scale: this.scaleFor(track, ranges) };
+      this.recolour();
+      this.onChrome?.();
+    });
+  }
+
+  scaleFor(track, ranges) {
+    return scaleOf(track, ranges, { dark: Boolean(this.stage?.palette?.dark), palette: this.stage?.palette ?? null, arms: this.arms });
+  }
+
+  /** The scenes made again for the colouring as it now is, with the look that fits it, and the state shown again. */
+  recolour() {
+    if (!this.built) return;
+    this.makeScenes();
+    if (this.active) {
+      this.dress();
+      this.light();
+      this.show(true);
+    }
+    this.stage?.invalidate?.();
   }
 
   /** The stream stepped along by the timeline's keys: the charted track's, else the first. */
@@ -226,7 +298,7 @@ export class SpatialLens {
   }
 
   get pending() {
-    return Boolean(this.waiting);
+    return Boolean(this.waiting) || Boolean(this.reading);
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -284,11 +356,17 @@ export class SpatialLens {
 
   applyPalette() {
     const colours = this.colours(), dark = Boolean(this.stage?.palette?.dark);
+    // A scale's colours are the theme's own: made again for it, and the state painted again.
+    if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges);
     for (const arm of this.arms) {
       arm.scene?.setColours(colours);
       arm.scene?.setTheme(dark);
+      arm.scene?.setScale(this.colouring?.scale ?? null);
     }
-    if (this.active) this.light();
+    if (this.active) {
+      this.light();
+      this.show(true);
+    }
     this.stage?.invalidate?.();
   }
 
@@ -742,6 +820,27 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
+  /**
+   * "Colour by": nothing (the picture's own tones), or a quantity the runs shown record on drawn parts or on a drawn
+   * curve's points. One that cannot colour the picture is listed, not offered, with the reason (rule 5).
+   */
+  colourControl() {
+    const choices = this.colourChoices();
+    if (!choices.length) return null;
+    const words = (choice) => `${choice.label}${choice.unit ? ` (${choice.unit})` : ""}${choice.offered ? "" : `: ${choice.why}`}`;
+    return h(
+      "label",
+      { class: "sp-choice sp-colour" },
+      h("span", {}, "Colour by"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Colour by", "aria-busy": this.reading ? "true" : null, onchange: (event) => this.setColour(event.target.value) },
+        h("option", { value: "", selected: !this.colourChoice }, "Nothing"),
+        ...choices.map((choice) => h("option", { value: choice.id, selected: this.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
+      )
+    );
+  }
+
   setFollow(id) {
     this.follow = id || null;
     this.show(true);
@@ -784,6 +883,7 @@ export class SpatialLens {
         : null,
       this.table(),
       this.sideNote,
+      this.colourControl(),
       this.chart(),
       h(
         "div",
@@ -825,15 +925,32 @@ export class SpatialLens {
     const recorded = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind !== "illustrative");
     const drawnAs = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind === "illustrative");
     const points = all.some((shape) => shape.kind === "marker" && !this.arms.some((arm) => arm.scene?.rings.some((ring) => ring.shape === shape)));
+    // While colour carries a quantity, the swatches of the finishes are drawn without a tone of their own: the colour is the quantity's.
+    const colouring = this.colouring, form = colouring ? "-form" : "";
+    // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
+    const markForm = colouring && this.arms.every((arm) => !arm.scene?.shapes.some((shape, i) => shape.kind === "marker" && !arm.scene.covered[i])) ? "-form" : "";
     const items = [
-      ...(recorded ? [{ label: "A shape the run records: smooth and glossy", swatch: "sp-simulated", passive: true }] : []),
-      ...(drawnAs ? [{ label: "Illustration: not a run. Matte, with fine rings", swatch: "sp-context", passive: true }] : []),
-      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: "sp-mark", passive: true }] : []),
-      ...(points ? [{ label: "A point: it has no size in the run", swatch: "sp-mark", passive: true }] : []),
+      ...(recorded ? [{ label: "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
+      ...(drawnAs ? [{ label: "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
+      ...(points ? [{ label: "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ];
+    const colourNotes = [];
+    if (colouring) {
+      const scenes = this.arms.map((arm) => arm.scene).filter(Boolean);
+      const coloured = scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i]));
+      const faded = scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && shape.kind !== "marker"));
+      items.push({ label: "No value at the time shown: bands of grey", swatch: "sp-blank", passive: true });
+      if (faded) items.push({ label: `Faint glass: ${colouring.track.label.toLowerCase()} is not recorded for this part`, swatch: "sp-faded", passive: true });
+      colourNotes.push(`Colour: ${colouring.track.label.toLowerCase()} at the time shown, as the card reads it.`);
+      if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("An illustrated shape that is coloured: its colour is the recorded quantity, its form an illustration.");
+      if (scenes.some((scene) => scene.shapes.some((shape, i) => shape.kind === "marker" && !scene.covered[i] && scene.colouring?.track?.entities.includes(shape.entity_id)))) colourNotes.push("A mark keeps its own tone on a coloured part, so that it can be followed.");
+      if (coloured.some((shape) => shape.kind === "tube" || shape.kind === "polyline") && colouring.track.onPoints) colourNotes.push("Along a tube, each point's value colours the half of each link beside it.");
+    } else if (this.reading) colourNotes.push("Reading the range of the quantity chosen.");
     // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `legend.example`
     // gives the same words to the card where a narrow window folds the legend away.
     const notes = pkg.example ? [`${pkg.example.says}.`] : [];
+    notes.push(...colourNotes);
     if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
     if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
@@ -848,7 +965,8 @@ export class SpatialLens {
       card,
       stamp: experiment.status || "",
       quiet: true, // the timeline stands where the page's hint would
-      legend: { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null },
+      // A quantity that colours the picture has its scale in the legend, as the other views give theirs (src/ui/legend.js).
+      legend: { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null, ...(colouring ? { scale: colouring.scale.legend } : {}) },
       timeline: {
         player: this.player,
         stops: true,
@@ -896,4 +1014,10 @@ const STYLES = `
 .swatch-sp-simulated{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--accent) 35%,#fff) 0 16%,var(--accent) 58%,color-mix(in srgb,var(--accent) 78%,#000))}
 .swatch-sp-context{background:repeating-linear-gradient(0deg,var(--ghost) 0 2px,color-mix(in srgb,var(--ghost) 60%,#000) 2px 3px)}
 .swatch-sp-mark{background:radial-gradient(circle at 35% 32%,#f0a6cf 0 14%,#c2478f 52%);border-radius:50%}
+.swatch-sp-simulated-form{background:radial-gradient(circle at 34% 30%,#fff 0 16%,var(--plate-edge) 58%,var(--muted))}
+.swatch-sp-context-form{background:repeating-linear-gradient(0deg,var(--plate-edge) 0 2px,var(--muted) 2px 3px)}
+.swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
+.swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
+.swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
+.sp-colour select[aria-busy="true"]{opacity:.7}
 `;

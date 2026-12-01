@@ -18,6 +18,10 @@ import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { ArmScene, MARKER_PIXELS, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
+import { BLANK } from "../src/lenses/spatial_finish.js";
+import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
+import { rangeOf } from "../src/spatial/range.js";
+import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
@@ -361,6 +365,136 @@ test("many parts: 4,096 bodies, each with a heading, placed for a frame with no 
   assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
   console.log(`# ${N} bodies with headings (${4 * N} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
   scene.dispose();
+});
+
+test("colour by value: the quantities offered, the range of each over both runs, its scale, and each shape's colour at a time", async () => {
+  // What can colour the picture. The driven shaft records four quantities of its shaft, which is drawn; the two clocks
+  // a value and a category of their body, and a vector, which is three numbers and is not offered; the curve a value
+  // at each of its points.
+  const pkgOf = async (name) => openPackage(folderResolver(path.join(packages, name)));
+  const shaft = await pkgOf("driven-shaft"), drag1 = await shaft.openRun("drag-1"), drag2 = await shaft.openRun("drag-2");
+  const clocks = await (await pkgOf("two-clocks")).openRun("clocks-a"), curve = await open("curve", "curve-a");
+  const offered = (runs) => colourChoices(runs).map((choice) => [choice.id, choice.kind, choice.along, choice.offered, choice.why]);
+  assert.deepEqual(offered([drag1, drag2]), ["shaft-speed", "shaft-work", "shaft-heat", "shaft-torque"].map((id) => [id, "scalar", false, true, null]));
+  assert.deepEqual(offered([clocks]), [["fast-value", "scalar", false, true, null], ["slow-vector", "scalar", false, false, "three numbers, not one: not offered"], ["slow-state", "category", false, true, null]]);
+  assert.deepEqual(offered([curve]), [["curve-0-value", "scalar", true, true, null]]);
+
+  // The range of each, from every saved sample, by hand from the fixtures' rule (speed = torque / drag). The speed of
+  // drag 1 is 64 for samples 0 to 128, -64 for 128 to 192 and 0 for 192 to 224 (1/64 s apart); the last sample of each of
+  // the first two segments is masked: 128 + 64 + 33 = 225 values, from -64 to 64. Drag 2's is half of it. The work done
+  // rises from 0 to 64 x 64 x 2 = 8192 at 2 s, then by 64 x 64 x 1 to 12288 at 3 s, and stands there; drag 2's to 6144.
+  const speed1 = await rangeOf(drag1, "shaft-speed"), speed2 = await rangeOf(drag2, "shaft-speed");
+  assert.deepEqual([speed1.low, speed1.high, speed1.count, speed2.low, speed2.high, speed2.count], [-64, 64, 225, -32, 32, 225]);
+  const work = [await rangeOf(drag1, "shaft-work"), await rangeOf(drag2, "shaft-work")];
+  assert.deepEqual(work.map((range) => [range.low, range.high]), [[0, 12288], [0, 6144]]);
+  // The curve's value is i + 8 t on the five first points (t from 0 to 0.5) and j + 8 (t - 0.5) on the nine later ones
+  // (t from 0.5 to 1): from 0 to 8 + 4 = 12, over 5 x 5 + 5 x 9 = 70 values. The slow state stores 0 and 1.
+  const along = await rangeOf(curve, "curve-0-value"), state = await rangeOf(clocks, "slow-state");
+  assert.deepEqual([along.low, along.high, along.count, [...state.codes].sort()], [0, 12, 70, [0, 1]]);
+
+  // The scales. Two arms share one: the speed is of both signs, so it is centred on zero and reaches 64 each way, the
+  // larger end; its colours are the viewer's diverging tones, strong at the ends. The work is a level from 0 to 12288,
+  // on the page's ramp of a magnitude. A category has a tone for each of its words.
+  const arms = [{ run: drag1, label: "Drag 1" }, { run: drag2, label: "Drag 2" }];
+  const speed = scaleOf(drag1.tracks.get("shaft-speed"), [speed1, speed2], { arms });
+  assert.deepEqual([speed.kind, speed.low, speed.high, speed.legend.ticks.map((tick) => tick.text), speed.legend.label, speed.legend.unit], ["diverging", -64, 64, ["-64", "0", "64"], "Angular speed", "rad/s"]);
+  assert.match(speed.legend.said, /^Centred on zero: the saved samples of both runs shown run from -64 rad\/s to 64 rad\/s, of both signs; each end of the scale is the larger of the two\. Its origin: simulated \(fixture\)\./);
+  const stops = divergingStops(false), hex = (rgb) => `#${rgb.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}`;
+  assert.deepEqual([64, 0, -64].map((value) => hex(speed.at(value, [0, 0, 0]))), [stops[6], stops[3], stops[0]]);
+  const level = scaleOf(drag1.tracks.get("shaft-work"), work, { arms });
+  assert.deepEqual([level.kind, level.low, level.high, level.legend.ticks.map((tick) => tick.text)], ["sequential", 0, 12288, ["0", "12,288"]]);
+  const words = scaleOf(clocks.tracks.get("slow-state"), [state], { arms: [{ run: clocks, label: "a" }] });
+  assert.deepEqual([words.kind, words.legend.steps], ["category", [{ colour: CATEGORY.light[0], text: "free" }, { colour: CATEGORY.light[1], text: "held" }]]);
+
+  // Each shape's colour at a time, as the card reads it. At 1.25 s drag 1's speed is 64, the scale's top: the shaft's
+  // every part is drawn in the strong blue end; drag 2's is 32, three quarters up the scale, half way between its fifth
+  // and sixth stops (#8cb8ef and #4a8ee0): (140 + 74) / 2, (184 + 142) / 2, (239 + 224) / 2 in sRGB. The body records no
+  // speed: it is drawn as faint glass. Just before 2 s the speed's sample is masked: the shaft has no value, and is drawn
+  // in the look of no value. At 3.25 s the speed is 0: the neutral middle.
+  const colouring = { trackId: "shaft-speed", scale: speed };
+  const linear = (r, g, b) => new T.Color().setRGB(r, g, b, T.SRGBColorSpace).toArray();
+  const colourOf = (scene, representation) => {
+    const out = {};
+    for (const form of scene.forms.values()) form.parts.forEach((item, k) => item.shape.representation_id === representation && (out[`${item.part}${item.end ?? ""}`] = { form: form.key, colour: [0, 1, 2].map((n) => form.mesh.instanceColor.array[k * 3 + n]), blank: form.look.getZ(k) }));
+    return out;
+  };
+  const one = new ArmScene(drag1, { scale: 1, colours: COLOURS, colouring }), two = new ArmScene(drag2, { scale: 1, colours: COLOURS, colouring });
+  await Promise.all([drag1.prepare(1.25), drag2.prepare(1.25)]);
+  one.place(1.25);
+  two.place(1.25);
+  const top = new T.Color(stops[6]).toArray(), three = linear(107 / 255, 163 / 255, 231.5 / 255);
+  for (const [part, found] of Object.entries(colourOf(one, "shaft-shape"))) assert.ok(found.blank === 0 && found.colour.every((value, n) => Math.abs(value - top[n]) < 1e-6), `drag 1's ${part}: ${JSON.stringify(found)}`);
+  for (const found of Object.values(colourOf(two, "shaft-shape"))) assert.ok(found.colour.every((value, n) => Math.abs(value - three[n]) < 1e-6), JSON.stringify(found));
+  // The mark on the coloured shaft keeps its own tone, so that it can still be followed on it.
+  const mark = COLOURS.mark.toArray();
+  assert.ok(Object.values(colourOf(one, "shaft-mark")).every((found) => found.colour.every((value, n) => Math.abs(value - mark[n]) < 1e-6)), "the shaft's mark keeps its own tone");
+  assert.deepEqual(Object.values(colourOf(one, "body-shape")).map((found) => found.form), ["sphere:faded"]);
+  await drag1.prepare(2, { side: "before" });
+  one.place(2, "before");
+  assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 1), "no value just before the reversal");
+  await drag1.prepare(3.25);
+  one.place(3.25);
+  const middle = new T.Color(stops[3]).toArray();
+  assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 0 && found.colour.every((value, n) => Math.abs(value - middle[n]) < 1e-6)));
+  one.dispose();
+  two.dispose();
+
+  // A category: at 0.3125 s the slow state is still "free", its first tone; at 0.625 s it is "held", its second.
+  const states = new ArmScene(clocks, { scale: 1, colours: COLOURS, colouring: { trackId: "slow-state", scale: words } });
+  for (const [time, tone] of [[0.3125, CATEGORY.light[0]], [0.625, CATEGORY.light[1]]]) {
+    await clocks.prepare(time);
+    states.place(time);
+    const wanted = new T.Color(tone).toArray();
+    assert.ok(colourOf(states, "body-shape").ball.colour.every((value, n) => Math.abs(value - wanted[n]) < 1e-6), `${time} s`);
+  }
+  states.dispose();
+
+  // Along a curve: at 1/4 s point i holds i + 2, on the scale from 0 to 12: point 1's 3 is a quarter of the way, on
+  // the ramp's second stop; point 4's 6 is half way, on its third. Each point's colour stands on the rings of its own point.
+  const ramp = scaleOf(curve.tracks.get("curve-0-value"), [along], { arms: [{ run: curve, label: "a" }] });
+  const tube = new ArmScene(curve, { scale: 1, colours: COLOURS, colouring: { trackId: "curve-0-value", scale: ramp } });
+  await curve.prepare(0.25);
+  tube.place(0.25);
+  const sweep = tube.sweeps.find((item) => item.shape.representation_id === "curve-0-tube");
+  for (const [point, stop] of [[1, 1], [4, 2]]) {
+    const wanted = new T.Color(sequenceStops(null, false)[stop]).toArray(), ring = sweep.tube.pointRing[point], vertex = ring * sweep.tube.round * 3;
+    assert.ok(wanted.every((value, n) => Math.abs(sweep.colours[point * 3 + n] - value) < 1e-6 && Math.abs(sweep.tube.colour[vertex + n] - value) < 1e-6), `point ${point}`);
+  }
+  assert.ok(sweep.blank.every((flag) => flag === 0));
+  tube.dispose();
+
+  // On the card's lens: the choice, the scale both arms share in the legend, and nothing chosen again.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await lens.setColour("shaft-speed");
+  const legend = lens.chrome().legend;
+  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
+  assert.match(legend.note.text, /An illustrated shape that is coloured: its colour is the recorded quantity, its form an illustration\. A mark keeps its own tone on a coloured part, so that it can be followed\./);
+  await lens.setColour(null);
+  assert.equal(lens.chrome().legend.scale, undefined);
+  lens.dispose();
+});
+
+test("the colours of colour by value are told apart for every kind of sight, in both themes", () => {
+  // As tests/palette.test.mjs holds the page's own: the tones of a category from one another, from both page surfaces;
+  // and the two greys of no value from every colour of every scale (the page's ramp, the diverging tones, the categories)
+  // and from the page, for normal sight and under each kind of colour-vision deficiency.
+  const css = readFileSync(path.join(ROOT, "src", "page.css"), "utf8");
+  const tokens = (theme) => Object.fromEntries([...(theme === "light" ? /:root\s*\{([^}]*)\}/.exec(css)[1] : /:root\[data-theme="dark"\]\s*\{([^}]*)\}/.exec(css)[1]).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, name, value]) => [name, value.toLowerCase()]));
+  for (const theme of ["light", "dark"]) {
+    const t = tokens(theme), dark = theme === "dark", tones = CATEGORY[theme], surfaces = [t.bg, t["bg-raised"]];
+    const ramp = [0, 1, 2, 3, 4].map((k) => t[`seq-${k}`]);
+    assert.deepEqual(sequenceStops({ seq0: ramp[0], seq1: ramp[1], seq2: ramp[2], seq3: ramp[3], seq4: ramp[4] }, dark), ramp);
+    for (let a = 0; a < tones.length; a += 1) {
+      for (let b = a + 1; b < tones.length; b += 1) assert.ok(distance(tones[a], tones[b]) >= TH.pairNormal && leastDeficient(tones[a], tones[b]) >= TH.pairDeficient, `${theme}: ${tones[a]} / ${tones[b]}`);
+      for (const under of surfaces) assert.ok(distance(tones[a], under) >= TH.surfaceNormal && leastDeficient(tones[a], under) >= TH.surfaceDeficient, `${theme}: ${tones[a]} on ${under}`);
+    }
+    for (const grey of BLANK[theme]) {
+      for (const stop of [...ramp, ...divergingStops(dark), ...tones]) assert.ok(distance(grey, stop) >= TH.unknownNormal && leastDeficient(grey, stop) >= TH.unknownDeficient, `${theme}: no value's ${grey} from ${stop}: ${KINDS.map((kind) => distance(grey, stop, kind).toFixed(1)).join(", ")}`);
+      for (const under of surfaces) assert.ok(distance(grey, under) >= TH.surfaceNormal && leastDeficient(grey, under) >= TH.surfaceDeficient, `${theme}: no value's ${grey} on ${under}`);
+    }
+  }
 });
 
 test("the playhead has a side, steps along saved samples through an event's left limit, and compares times exactly", async () => {

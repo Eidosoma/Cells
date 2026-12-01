@@ -8,6 +8,7 @@
 //                that axis (a ring is no mark that could show a turn about it, nor a roll a heading has not), and they
 //                are fixed on the shape: nothing about them moves but the shape.
 //   mark         a bright bead on a frame, outside filmic light, so that its colour stays the legend's
+//   faded        while colour carries a quantity, a part it is not recorded for: faint glass in its own tone
 //
 // And one look for a shape whose quantity has no value at the time shown: broad bands of two neutral greys along the
 // shape's axis, which no colour of a scale is (colour by value, src/lenses/spatial_colour.js).
@@ -30,12 +31,14 @@ export function ringSpacing(thickness) {
 export const BANDS = 4;
 
 /** The tones of the look of no value, in each theme (sRGB): broad bands of the two. */
-export const BLANK = { light: ["#7b848d", "#c3c9cf"], dark: ["#363d44", "#7a838c"] };
+export const BLANK = { light: ["#5f666d", "#8e959c"], dark: ["#7a828a", "#a7aeb5"] };
 
 const FINISH = {
   recorded: { roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.18, env: 1.0, rim: 0.2 },
   illustrated: { roughness: 0.82, clearcoat: 0, clearcoatRoughness: 1, env: 0.42, rim: 0.12, engraved: true },
   mark: { roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.12, env: 0.9, rim: 0.3, mark: true },
+  // While colour carries a quantity, a part it is not recorded for: faint glass in its own tone, no colour of a scale.
+  faded: { roughness: 0.35, clearcoat: 0, clearcoatRoughness: 1, env: 0.6, rim: 0.25, glass: 0.2 },
 };
 
 const VERTEX_COMMON = /* glsl */ `
@@ -97,7 +100,12 @@ outgoingLight *= 1.0 - uSpEdge * pow(1.0 - clamp(abs(dot(normalize(vViewPosition
 export function finishMaterial(finish, { numbers = null, vertexColours = false, dark = false } = {}) {
   const spec = FINISH[finish];
   const material = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: spec.roughness, metalness: 0, clearcoat: spec.clearcoat, clearcoatRoughness: spec.clearcoatRoughness, envMapIntensity: spec.env, vertexColors: vertexColours });
-  if (numbers) enrich(material, numbers, { rim: spec.rim, power: 2.4 });
+  if (spec.glass) {
+    // Glass: see-through, its rim a little more opaque, and no part of contact shade or of a shadow.
+    Object.assign(material, { transparent: true, opacity: spec.glass, depthWrite: false });
+    material.userData.noContact = true;
+  }
+  if (numbers) enrich(material, numbers, { rim: spec.rim, power: 2.4, alphaRim: spec.glass ? 0.35 : 0 });
   const uniforms = { uSpEdge: { value: 0 }, uSpBlankA: { value: new T.Color() }, uSpBlankB: { value: new T.Color() } };
   material.userData.finish = finish;
   material.userData.spatial = uniforms;
