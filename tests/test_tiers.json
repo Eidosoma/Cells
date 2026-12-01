@@ -444,7 +444,8 @@
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-2e9a2e1f/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json",
-  "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json"
+  "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/speedup-r4/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3800,6 +3801,13 @@
    "root": "/mnt/workspaces/Cells/quiet-remeasure-20261130/wt",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T08:46:38+00:00"
+  },
+  {
+   "git_revision": "6aba5cbe4bfa601a8a626c103e664c1aedf42827",
+   "dirty": false,
+   "root": ".claude/worktrees/speedup-r4",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:13:45+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4529,10 +4537,10 @@
    },
    {
     "file": "tests/unit/test_ensemble.py",
-    "seconds": 0.78,
+    "seconds": 1.12,
     "exit_code": 0,
     "counts": {
-     "passed": 16
+     "passed": 23
     }
    },
    {
