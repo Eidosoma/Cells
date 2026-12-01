@@ -498,10 +498,11 @@ on `SHAPES.md`.
    revision 1.6 and wrote the one-run test: commit `2429ebdba` on `spatial-replay-recorder`. The lead refreshes its
    landing branch from that commit and puts it through the engine gate.
 4. **More shapes** (`SHAPES.md`): all five questions agreed as built. The answers are in that file.
-5. **Surfaces** (`SURFACES.md`): D456 records that the lead answered: one capability for a sheet of cells and for
-   one body's surface; a named axis of members preferred for a record over every species; relationships with a
-   direction for junctions. The lead's own text has not reached the lane, and question 6 was put after it. Nothing
-   is built on these three until it has.
+5. **Surfaces** (`SURFACES.md`): the lead answered questions 1 to 5, and the answers are in that file with what
+   the lane builds on them: one capability for a sheet of cells and for one body's surface; a named axis of
+   members for a record over every species; a junction as an entity whose two relationships say which end is
+   which; after Milestone 1; and three things added to the table for the first path's retirement. Question 6 was
+   put after the answers and is open.
 
 Open on the lane's side: how the freeze is marked in the contract's own text, whose head still says it is not
 frozen (the lane has not edited the agreed file).

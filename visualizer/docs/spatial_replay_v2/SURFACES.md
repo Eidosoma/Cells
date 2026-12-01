@@ -5,9 +5,9 @@ release draws bodies, shafts, headings and curves. This is the capability that c
 §4.2, first row; `DECISIONS.md`, decision 1).
 
 **Where it stands.** The owner read this draft and approved it on 1 December 2026 (`DECISIONS.md`, decision 10).
-It is put to the engine's lead, whose answers to the questions at its end are awaited. The visualizer lane builds
-its own side on a branch meanwhile, and the contract's side is built ("As built on the lane's branch", below).
-Nothing of it enters the contract's text or main before the lead has agreed.
+The engine's lead answered its first five questions on 1 December 2026 ("The lead's answers", below); the sixth
+is open. The visualizer lane builds its own side on a branch meanwhile ("As built on the lane's branch", below).
+It enters the contract's text and main after Milestone 1, as the lead decided.
 
 ## Why one capability
 
@@ -74,11 +74,14 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 | One polygon for each cell, static, in two dimensions | A surface with `face_entity_ids`, one epoch, static vertices |
 | A cell's lifetime; replacement in a slot; division into new slots | Lifetimes and events as v2 has them; a new epoch where the polygons change |
 | Values on cells | Entity quantities |
-| Values on junctions, with a sender and a receiver | Quantities on a joining entity, as above |
+| Values on junctions, with a sender and a receiver | Quantities on a joining entity, tied to its two ends by two relationships that say which end is which, so that a signed value keeps its sign (the lead's answers, 3 and 5) |
 | A membrane patch on its cell, and the outside it faces | Entities tied by relationships |
 | Outside nodes as points or spheres | Entities with a marker or a sphere |
 | A population of channels on a membrane | An entity counted as an aggregate, with its size |
-| A record over every species | **Open:** see question 2 |
+| A record over every species | One quantity with a named axis of members (the lead's answer 2) |
+| A junction between two patches that share no edge of the mesh | The junction states the two ends of its seam (the lead's answer 5) |
+| A bath held at its values, against an outside node that fills and empties | Told apart by the origin of its quantities: `prescribed` for a held bath, `simulated` for a finite node (the lead's answer 5) |
+| Totals over the whole sheet: conserved amounts, energies, work, heat, a closure residual | Entity quantities on the sheet's own entity, of instance kind `context` (the lead's answer 5) |
 | The row at an event's time holds the state before it | The saved row is the earlier segment's last sample, and the later segment's first is masked (§17.4) |
 
 ## Names proposed
@@ -98,6 +101,49 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 5. Is anything missing from the table above that the first path's retirement needs?
 6. Two rules the build added: every vertex of an epoch is on a face, and a static array is one chunk. The second
    also binds a curve's material coordinates, which are in the contract you are reading. Agreed?
+
+## The lead's answers
+
+1 December 2026, on questions 1 to 5 (question 6 was put later and is open).
+
+1. **One capability for a sheet of cells and for one body's surface:** yes, as proposed.
+2. **A record over every species:** a quantity with one more named axis, of members, as a general addition to
+   specification §10.1. A track for each species would swell a view's JSON towards its cap where a run has a
+   thousand species; a named axis also serves several channels or sites. A quantity of one number stays as it is.
+3. **A junction as an entity of its own:** yes, provided its two relationships say which end is which without
+   doubt, so that a signed flux, a current or a difference of potential never loses its sign.
+4. **When:** after Milestone 1 as decided, and earlier only if a producer of a tissue or of a sheet's mechanics
+   needs it sooner.
+5. **Missing from the table:** three things, now in it. Which way a junction runs, with the ends of its seam
+   stated where the two it joins share no edge of the mesh. A bath held at its values against an outside node
+   that fills and empties. Totals over the whole sheet as quantities on the sheet's own entity.
+
+## What the answers add
+
+Proposed by the lane on 1 December 2026 and built on its branch, as the rest is. Each is put to the lead with the
+next reading.
+
+- **Members** (`quantity_members@1`). A quantity whose values are numbers may list `members`, each with an id
+  and a label. Its values then have one more axis, last, named `member`: `[sample, entity, member]`, or over a
+  curve's points or a surface's faces or vertices in the entity's place. Unit, role, origin and policy are one
+  for all members. A mask, where there is one, has a place for each member of each entity, so one member can be
+  missing alone. The view offers the quantity with a choice of member.
+- **Junctions** (`junctions@1`). A junction is an entity with two relationships of kinds the contract holds:
+  `junction_from`, from the junction to its first end, and `junction_to`, to its second. It has exactly one of
+  each, over the same times, to two different entities. A quantity of a junction may say how it is signed
+  (`directed`): `from_to` for a flow counted positive from the first end to the second, `to_minus_from` or
+  `from_minus_to` for a difference between the two ends. A quantity that does not say has no direction.
+- **A junction's seam.** Where its two ends are faces of one sheet that share an edge, the view draws the
+  junction on that edge. Where they share none, the junction has a shape of kind `segment`: the two ends of a
+  straight line, in a frame.
+- **A flat sheet** says `flat: true` on its surface. Every vertex of every epoch then has one height in the
+  surface's frame, which is held by reading the vertices.
+- **A held bath and a finite node** need nothing new: the origin of a quantity is already `prescribed` or
+  `simulated`, and the view says which.
+- **Totals over the sheet** need nothing new: they are entity quantities on the entity the surface belongs to,
+  whose instance kind is `context`.
+- **How a sheet is drawn.** The owner asked on 1 December 2026 for a flat sheet to be drawn as a thin slab. The
+  thickness is the picture's own, and the legend says so.
 
 ## As built on the lane's branch
 
