@@ -29,6 +29,7 @@ import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
+import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { createServer, listPackages } from "../tools/serve.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,34 +44,12 @@ for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_re
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
-// A package of this test's own (tools/check_spatial.mjs writes the same), written with the fixture tool's own functions,
-// outside the folder the server lists: the tool's two-run packages have their runs' events at one time, and lining
-// two runs up at an event needs two times. Two runs of one body whose value is nought until a switch and then rises
-// by 8 a second, sampled every 1/8 s from 0 to 1 s: the switch, an exact event, at 0.25 s in one and at 0.5 s in the other.
-const LINED_UP = `
-import sys
-sys.path.insert(0, sys.argv[1])
-from pathlib import Path
-import make_replay_fixtures as F
-folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
-for run_id, at in (("early", 0.25), ("late", 0.5)):
-    times = [n * dt for n in range(9)]
-    arrays = F.Arrays(run_id)
-    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
-    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
-    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
-        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
-        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
-        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
-        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
-        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
-    F.write_run(folder, run_id, view, arrays)
-    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
-F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
-`;
+// The packages of this test's own (tools/check_spatial.mjs writes the same, through one helper), outside the folder the
+// server lists: "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second,
+// sampled every 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one and at 0.5 s in the other (the tool's
+// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times).
 const own = path.join(scratch, "own");
-assert.equal(python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status, 0);
-assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(own, "lined-up")).status, 0);
+writeTestPackages(ROOT, ["lined-up"], fixtures, own);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);

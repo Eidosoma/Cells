@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
+import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -64,33 +65,13 @@ const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "u
 const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
-// A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
-// functions: the tool's two-run packages have their events at one time in both runs, and lining two runs up at an event
-// needs two. Two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
-// 1/8 s from 0 to 1 s; the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other.
-const LINED_UP = `
-import sys
-sys.path.insert(0, sys.argv[1])
-from pathlib import Path
-import make_replay_fixtures as F
-folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
-for run_id, at in (("early", 0.25), ("late", 0.5)):
-    times = [n * dt for n in range(9)]
-    arrays = F.Arrays(run_id)
-    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
-    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
-    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
-        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
-        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
-        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
-        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
-        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
-    F.write_run(folder, run_id, view, arrays)
-    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
-F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
-`;
-if (python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(packages, "lined-up")).status !== 0) throw new Error("the check's own package could not be written");
-const LISTED = [...PACKED, "lined-up"].sort(); // what the server lists
+// The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
+// "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
+// 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
+// packages have their events at one time in both runs, and lining two runs up at an event needs two).
+const OWN = ["lined-up"];
+writeTestPackages(ROOT, OWN, fixtures, packages);
+const LISTED = [...PACKED, ...OWN].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
