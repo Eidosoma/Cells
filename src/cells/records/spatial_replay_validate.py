@@ -39,12 +39,12 @@ import zipfile
 from array import array
 from pathlib import Path
 
-sys.dont_write_bytecode = True
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+if not __package__:  # Run as a file, not as cells.records.spatial_replay_validate: the package is beside it.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from lib import replay_contract as C  # noqa: E402
-from lib.npy_reader import read_npy  # noqa: E402
+from cells.records import spatial_replay_contract as C  # noqa: E402
+from cells.records.spatial_replay_npy import read_npy  # noqa: E402
 
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's

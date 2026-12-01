@@ -1294,4 +1294,75 @@ test("every value of every document of four packages, made wrong in turn, gives 
     else if (!exception && JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
   }
   assert.deepEqual(wrong, []);
+
+// ---------------------------------------------------------------- the engine's recorder, held from outside it
+
+// A toy source package written by the engine's recorder alone (src/cells/records/spatial_replay.py: NumPy only, no
+// run, no JAX), packed by the packager, and held here by the reader's own validator and by numbers written down by
+// hand: the check of the recorder's cutting that does not go through the recorder's own table. It needs the engine's
+// Python, the one with NumPy: CELLS_ENGINE_PYTHON names it, and without it the test is skipped with that reason.
+const ENGINE_PYTHON = process.env.CELLS_ENGINE_PYTHON || "";
+const engineSkip = ENGINE_PYTHON && existsSync(ENGINE_PYTHON) ? false : "set CELLS_ENGINE_PYTHON to the engine's Python (with NumPy) to write a package with the engine's recorder";
+// The toy, by hand: 17 samples 1/8 s apart from 0 to 2 s, cut at 1 s (sample 8). The angle is 4 t up to 1 s and
+// 4 - 2 (t - 1) after it, continuous there (`same`). The speed is 4 before 1 s and -2 from 1 s on, and the row saved
+// at 1 s holds the speed after the cut (`after`), so the earlier segment's last row, its left limit, is masked.
+const RECORD_TOY = `
+import sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+from cells.records import spatial_replay as rec
+from cells.records import spatial_replay_contract as C
+times = np.arange(17) / 8.0
+angle = np.where(times <= 1.0, 4.0 * times, 4.0 - 2.0 * (times - 1.0))[:, None]
+speed = np.where(times < 1.0, 4.0, -2.0)[:, None]
+made = {"kind": "simulated", "says": "Invented numbers, as a model's output would be."}
+identity = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+view = {
+    "time": {"origin": "The toy's first sample", "start_s": 0.0, "end_s": 2.0},
+    "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 2.0}]},
+    "coordinates": {"handedness": "right", "length_unit": "nm", "quaternion_order": "xyzw"},
+    "frames": [{"frame_id": "toy-frame", "parent_frame_id": "world", "phase_attachment": {"track_id": "toy-angle", "axis_in_mount": [0.0, 0.0, 1.0], "mount": identity, "rest": identity}}],
+    "entities": [{"id": "toy", "label": "A toy", "type": "example.toy", "instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}, "frame_id": "toy-frame"}],
+    "relationships": [], "representations": [], "unavailable": [],
+    "detail": {"physical_approximation": [{"id": "invented", "applies_to": "run", "says": "Invented numbers: no model was solved."}], "recording_reduction": [], "rendering_representation": []},
+}
+angle_track = rec.Track({"track_id": "toy-angle", "kind": "phase", "entity_ids": ["toy"], "unit": "rad", "unwrapped": True, "stream_id": "mech", "zero_definition": "The toy's angle at 0 s", "origin": made}, {"value": angle}, {"value": "phase_linear", "max_gap_s": 0.125, "basis": "Invented: a constant rate between samples"})
+speed_track = rec.Track({"track_id": "toy-speed", "kind": "quantity", "entity_ids": ["toy"], "stream_id": "mech", "quantity": {"meaning": "The toy's speed", "unit": "rad/s", "role": "rate"}, "origin": made}, {"value": speed}, {"value": "hold", "basis": "Invented: constant between the cut and the ends"}, "after")
+event = {"event_id": "cut", "kind": "example.speed_set", "label": "The speed is set", "timing": {"kind": "exact", "time_s": times[8], "sequence": 0}, "entity_ids": ["toy"], "origin": {"kind": "prescribed"}, "continuity": [{"track_id": "toy-angle", "continuous": True}, {"track_id": "toy-speed", "continuous": False}]}
+run = rec.Run("toy", "toy", "A toy", view, (rec.Stream("mech", "The toy, every sample", times, (times[8],)),), (angle_track, speed_track), (event,))
+words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded right?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+print("jax" in sys.modules)
+`;
+
+test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cut on both sides", { skip: engineSkip }, async () => {
+  const source = path.join(scratch, "recorder", "toy"), packed = path.join(scratch, "recorder", "toy-play");
+  const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", RECORD_TOY, path.join(ROOT, "..", "src"), source], { encoding: "utf8" });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  assert.equal(wrote.stdout.trim(), "False", "the recorder loads no JAX");
+  const pack = tool("pack_replay.py", source, packed);
+  assert.equal(pack.status, 0, pack.stdout + pack.stderr);
+  assert.deepEqual(await checkPackage(folderResolver(packed)), { readable: true, problems: [], notes: [] });
+  const run = await (await openPackage(folderResolver(packed))).openRun("toy");
+  assert.equal(run.blocked, null);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time]), [["cut", 1]]);
+  const told = (time, side) => ["toy-angle", "toy-speed"].map((id) => {
+    const found = run.sample(id, time, side);
+    return [found.status, found.value ?? null];
+  });
+  const MASKED = ["unavailable", null];
+  for (const [time, side, wanted] of [
+    [0.5, "at", [["saved", 2], ["saved", 4]]],
+    [0.9375, "at", [["interpolated", 3.75], ["held", 4]]], // inside the last step before the cut
+    [1, "before", [["saved", 4], MASKED]], // the left limit: the angle, and no saved speed
+    [1, "at", [["saved", 4], ["saved", -2]]], // after the cut: the angle unbroken, the speed saved after it
+    [1.5, "at", [["saved", 3], ["saved", -2]]],
+    [2, "at", [["saved", 2], ["saved", -2]]],
+  ]) {
+    await run.prepare(time, { side });
+    assert.deepEqual(told(time, side), wanted, `at ${time} (${side})`);
+  }
+  // The frame the angle turns, right-handed about +z: at 0.5 s, 2 rad from +x.
+  await run.prepare(0.5);
+  near(apply(run.frame("toy-frame", 0.5), [1, 0, 0]), [Math.cos(2), Math.sin(2), 0]);
 });
