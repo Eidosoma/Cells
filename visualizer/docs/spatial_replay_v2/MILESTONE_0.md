@@ -20,8 +20,9 @@ its fixture, its breaches and its rows of sampling.
 | The two validators on one table of breaches | 47 breaches of a play package, each one code from both, and 3 of a source package (`tests/spatial_replay.test.mjs`) |
 | A quantity that is a category or a vector | The validators hold a category; neither is in a fixture or read yet |
 | Poses, positions, headings, curves, material frames, lifetimes | Not built |
-| The view, the following camera, two arms | Not built |
-| The local server's route, the opener, the staging refusal | Not built |
+| The view | A first version, in the Experiments tab's place (`src/lenses/spatial.js`, `src/lenses/spatial_scene.js`, `src/spatial/playhead.js`): shapes placed by recorded frames, a mark's swept form when a frame turns fast, two arms side by side under one playhead, the values at the playhead, a chart, the events with the state just before each, steps along saved samples, the inspector, a part kept in the middle. Seen in a browser paused at three times of the driven shaft, opened by its address; playing, the landing's list, the folder opener, the steps and the card's other controls have not been run in a browser yet. Without a browser, `tests/spatial_view.test.mjs` holds where each shape is drawn, the playhead and the server's route |
+| The local server's route and the opener | Built: `tools/serve.mjs --packages DIR` serves play packages to its own page, which lists them on the Experiments landing and opens a folder of this machine. A published page is told of none |
+| The staging refusal | Not built |
 | The contract under `visualizer/schema/` | Waits for the lead's answers |
 | The recorder under `src/cells`, and the rotor's real run | Wait for the lead |
 | The browser check and the measurements | Not built |

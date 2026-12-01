@@ -1,0 +1,195 @@
+// The spatial replay's view without a browser (docs/spatial_replay_v2/SPECIFICATION.md, section 13): where the scene
+// puts each shape (src/lenses/spatial_scene.js), the playhead with its side and its steps (src/spatial/playhead.js),
+// and the local server's way to a package (tools/serve.mjs).
+//
+// Where a shape is drawn is held to places written down by hand from the contract's formulas, never to the reader's
+// own answer. The packages are the conformance fixtures, whose numbers are invented; they are written and packed
+// here, under out/. No engine is run and no browser is started.
+//
+//   node --test tests/spatial_view.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as T from "three";
+import { ArmScene, extentOf } from "../src/lenses/spatial_scene.js";
+import { openPackage } from "../src/spatial/package.js";
+import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
+import { httpResolver } from "../src/spatial/resolver.js";
+import { folderResolver } from "../tools/lib/package_folder.mjs";
+import { createServer, listPackages } from "../tools/serve.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-view-"));
+test.after(() => rmSync(scratch, { recursive: true, force: true }));
+const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
+const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "many-turns", "driven-shaft", "gaps").status, 0);
+for (const name of ["many-turns", "driven-shaft", "gaps"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+// The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
+const small = path.join(scratch, "small");
+assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
+const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
+const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
+const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
+
+test("the scene draws each shape where its frame puts it, and draws nothing that has no state", async () => {
+  const run = await open("many-turns", "turns-a"), DT = 1 / 1024;
+  await run.prepare(DT);
+  // On sample 1 the shaft's frame has turned a quarter turn about +z on a mount at (10, 0, 0), from a rest at (1, 0, 0):
+  // its origin is at (10, 1, 0), its +x points along the world's +y, its +z along +z. In the picture, at half a unit
+  // for each nanometre and about the world's origin:
+  //   the body, a sphere of radius 8 at the origin, is at (0, 0, 0) with radius 4;
+  //   the shaft, a capsule of length 6 and radius 0.5 along the frame's +z, has its straight part centred at
+  //   (5, 0.5, 0) along +z, 3 long and 0.25 across, with a cap at (5, 0.5, 1.5) and one at (5, 0.5, -1.5);
+  //   the mark, at (0.5, 0, 0) in the frame, is at (10, 1.5, 0), drawn at (5, 0.75, 0).
+  const scene = new ArmScene(run, { scale: 0.5, colours: COLOURS });
+  assert.equal(scene.place(DT), 0);
+  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
+  const placed = (kind) => scene.parts[kind].map((item, k) => {
+    scene.meshes[kind].getMatrixAt(k, matrix);
+    matrix.decompose(position, turn, size);
+    return { name: `${item.shape.representation_id}:${item.part}${item.end ?? ""}`, at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() };
+  });
+  const spheres = Object.fromEntries(placed("sphere").map((item) => [item.name, item])), [shaft] = placed("cylinder");
+  near(spheres["body-shape:ball"].at, [0, 0, 0]);
+  near(spheres["body-shape:ball"].size, [4, 4, 4]);
+  near(spheres["shaft-shape:cap1"].at, [5, 0.5, 1.5]);
+  near(spheres["shaft-shape:cap-1"].at, [5, 0.5, -1.5]);
+  near(spheres["shaft-mark:marker"].at, [5, 0.75, 0]);
+  near(shaft.at, [5, 0.5, 0]);
+  near(shaft.up, [0, 0, 1]);
+  near(shaft.size, [0.25, 3, 0.25]);
+  // The picture's reach at that time: the far cap of the shaft, at (10, 1, 3) and half a nanometre round.
+  near([extentOf(run, DT)], [Math.hypot(10, 1) + 3.5]);
+  // About another origin every place moves by it, and no size changes: the body's own frame followed is the same picture.
+  scene.place(DT, "at", [10, 1, 0]);
+  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").at, [0, 0.25, 0]);
+  // The mark's swept form is a ring about the mount's axis through where the mark goes: 1.5 nm from the axis, in the
+  // mount's own plane, which does not turn. It shows only as the mark fades.
+  const { ring } = scene.rings[0];
+  scene.place(DT);
+  assert.equal(ring.visible, false);
+  scene.setSharpness("shaft-frame", 0.25);
+  scene.place(DT);
+  assert.equal(ring.visible, true);
+  near(ring.position.toArray(), [5, 0, 0]);
+  near(new T.Vector3(0, 0, 1).applyQuaternion(ring.quaternion).toArray(), [0, 0, 1]);
+  near([ring.geometry.parameters.radius, ring.material.opacity], [0.75, 0.75 * 0.75]);
+  // A press on any part of a shape chooses its entity; outside the recorded time what the phase turns is not drawn.
+  assert.equal(scene.meshes.sphere.userData.pick({ instanceId: 3 }), "spatial:turns-a:shaft-0");
+  assert.equal(scene.place(run.end + 1), 2);
+  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").size, [0, 0, 0]);
+  scene.dispose();
+});
+
+test("the playhead has a side, steps along saved samples through an event's left limit, and compares times exactly", async () => {
+  const pkg = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const run = await pkg.openRun("drag-1"), other = await pkg.openRun("drag-2");
+  // The mechanics stream has a sample every 1/64 s, and at 2 s two: the earlier segment's last (the left limit) and the later one's first.
+  const walk = async (from, direction, steps) => {
+    const seen = [];
+    for (let place = from, k = 0; k < steps; k += 1) {
+      place = await neighbourSample(run, "mechanics", place.time, direction, place.side);
+      seen.push([place.time, place.side]);
+    }
+    return seen;
+  };
+  assert.deepEqual(await walk({ time: 2 - 2 / 64, side: "at" }, 1, 4), [[2 - 1 / 64, "at"], [2, "before"], [2, "at"], [2 + 1 / 64, "at"]]);
+  assert.deepEqual(await walk({ time: 2 + 1 / 64, side: "at" }, -1, 3), [[2, "at"], [2, "before"], [2 - 1 / 64, "at"]]);
+  assert.equal(await neighbourSample(run, "mechanics", 3.5, 1), null);
+  assert.equal(await neighbourSample(run, "mechanics", 0, -1), null);
+  assert.deepEqual(await neighbourSample(run, "control", 0.5, 1), { time: 2, side: "at" }); // the torque's own samples: its changes
+
+  // What the page's timeline reads of two arms: the time both cover, and each event once.
+  const line = timelineRun([run, other]);
+  assert.deepEqual([line.start, line.end, line.validity], [0, 3.5, null]);
+  assert.deepEqual(line.events.map((event) => [event.time, event.label, event.exact]), [[2, "The torque is reversed", true], [3, "The torque is taken away", true]]);
+  assert.deepEqual([0, 2, 2.5, 3.5].map((time) => line.eventsBy(time)), [0, 1, 1, 2]);
+  // A run that stopped half way: the stretch with no state is marked as not valid, and its edge still has state.
+  const stopped = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("stopped")]);
+  assert.deepEqual([stopped.start, stopped.end], [0, 1]);
+  assert.deepEqual([0.25, 0.5, 0.75].map((time) => stopped.isValid(stopped.indexAt(time))), [true, true, false]);
+
+  const player = new SpatialPlayer();
+  player.load(line);
+  let moved = 0;
+  player.addEventListener("time", () => (moved += 1));
+  player.seek(2);
+  player.seek(2, "before"); // a change of side alone is a move: the state shown is another
+  player.seek(2, "before");
+  assert.deepEqual([moved, player.time, player.side], [2, 2, "before"]);
+  assert.deepEqual([player.toEvent(1), player.time, player.side], [true, 3, "at"], "the next event after 2 s is the one at 3 s, with no slack");
+  assert.deepEqual([player.toEvent(-1, { before: true }), player.time, player.side], [true, 3, "before"]);
+  assert.deepEqual([player.toEvent(-1), player.time, player.side], [true, 2, "at"]);
+  player.play();
+  assert.equal(player.side, "at", "playing is always after every event at the time");
+  player.neighbour = (time, direction, side) => neighbourSample(run, "mechanics", time, direction, side);
+  await player.step(-1);
+  assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
+});
+
+test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
+  symlinkSync(path.join(packages, "gaps", "experiment_package.json"), path.join(packages, "many-turns", "linked.json"));
+  assert.deepEqual((await listPackages(packages)).map((item) => [item.id, item.level, item.example]), ["driven-shaft", "gaps", "many-turns"].map((id) => [id, "play", "Invented numbers · no run of Cells' engine"]));
+  const server = createServer({ packages, log: () => {} });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.ok((await (await fetch(`${base}/`)).text()).includes('<meta name="cells-packages" content="/packages/">'), "the page is told where its server keeps packages");
+    const listed = await (await fetch(`${base}/packages/index.json`)).json();
+    assert.deepEqual(listed.packages.map((item) => item.id), ["driven-shaft", "gaps", "many-turns"]);
+    const data = await fetch(`${base}/packages/many-turns/runs/turns-a/data/segment-0000-0000.bin`);
+    assert.deepEqual([data.status, data.headers.get("content-type"), Number(data.headers.get("content-length"))], [200, "application/octet-stream", 1201 * 16]);
+    for (const bad of ["many-turns/linked.json", "many-turns/..%2Fgaps/experiment_package.json", "nothing/experiment_package.json", "many-turns/runs"]) assert.equal((await fetch(`${base}/packages/${bad}`)).status, 404, bad);
+    // The same package read over HTTP as from its folder: the same state at the same time.
+    const DT = 1 / 1024, time = 300.5 * DT;
+    const served = await (await openPackage(httpResolver(`${base}/packages/many-turns`))).openRun("turns-a"), local = await open("many-turns", "turns-a");
+    await Promise.all([served.prepare(time), local.prepare(time)]);
+    assert.deepEqual(served.sample("shaft-phase", time), local.sample("shaft-phase", time));
+    assert.deepEqual(served.frame("shaft-frame", time), local.frame("shaft-frame", time));
+    near([served.sample("shaft-phase", time).value], [300.5 * (Math.PI / 2)], 1e-12); // half way between samples 300 and 301
+  } finally {
+    server.close();
+  }
+});
+
+test("a server made without packages tells its page of none, as a published page is told", async () => {
+  const server = createServer({ log: () => {} });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const file of ["index.json", "many-turns/experiment_package.json"]) assert.equal((await fetch(`${base}/packages/${file}`)).status, 404, file);
+    const page = await (await fetch(`${base}/`)).text();
+    assert.ok(page.includes("<cells-viewer"), "the page was built");
+    assert.ok(!page.includes('<meta name="cells-packages"'), "no word of packages in its head");
+  } finally {
+    server.close();
+  }
+});
+
+test("seeking through a run holds no more than the budget, and a seek never cancels what another reader asked for", async () => {
+  const run = await (await openPackage(folderResolver(small, { delay: 5 }))).openRun("turns-a"), DT = 1 / 1024;
+  const sizes = Object.values(run.store.index.resources).map((entry) => entry.byte_length), largest = Math.max(...sizes);
+  assert.ok(sizes.length >= 5 && largest <= 4096 + 8);
+  run.store.budget = 2 * largest;
+  // A reader that is no seek (a chart) asks for the first resource; two seeks elsewhere follow before it answers.
+  const first = run.store.descriptor("shaft-time").chunks[0].resource;
+  const charted = run.store.read(first);
+  await Promise.all([run.prepare(700 * DT, { tracks: ["shaft-phase"] }), run.prepare(1100 * DT, { tracks: ["shaft-phase"] })]);
+  await charted; // not cancelled by either seek
+  assert.ok(run.store.isRead(first));
+  // Forty seeks, there and back across every resource: never more held than the budget and what one state needs.
+  for (let k = 0; k < 40; k += 1) {
+    const time = ((k * 487) % 1200 + 0.5) * DT;
+    await run.prepare(time, { tracks: ["shaft-phase"] });
+    assert.equal(run.sample("shaft-phase", time).status, "interpolated");
+    assert.ok(run.store.held().bytes <= run.store.budget + 2 * largest, `${run.store.held().bytes} bytes held after seek ${k}`);
+  }
+  assert.ok(run.store.held().fetched > sizes.length, "what was let go was read again when it was needed");
+  assert.ok(run.store.held().views <= 6);
+});

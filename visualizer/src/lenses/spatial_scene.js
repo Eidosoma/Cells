@@ -1,0 +1,188 @@
+// What one run of a spatial replay looks like at a time: its shapes, each placed by the frame it sits in
+// (docs/spatial_replay_v2/SPECIFICATION.md, sections 7, 8.1 and 13.3).
+//
+// It draws what the package declares and nothing else. Every shape is one or more instances of two shared meshes (a
+// sphere and a cylinder), so that a scene of many entities is still two draw calls: a capsule is a cylinder with a
+// sphere at each end, a marker a small sphere. A frame's place comes from the reader (src/spatial/package.js) in
+// 64-bit numbers; the scene is drawn about a local origin, so that a small part on a body far from the run's origin
+// keeps its precision on the graphics card. A shape whose frame has no state at the time is not drawn.
+//
+// It names no species and no model: a package's own words are all the words it shows.
+
+import * as T from "../three.js";
+import { apply, rotate } from "../spatial/math.js";
+
+const UP = new T.Vector3(0, 1, 0); // the cylinder's own axis
+const MARKER_SIZE = 0.16; // a marker's radius in the picture: a point has no size in the run
+
+/** The length a shape reaches from its frame's origin, in the run's length unit: for fitting the picture. */
+function reach(shape) {
+  const offset = Math.hypot(...(shape.position ?? [0, 0, 0]));
+  if (shape.kind === "sphere") return offset + shape.radius;
+  if (shape.kind === "capsule") return offset + shape.length / 2 + shape.radius;
+  if (shape.kind === "axes") return offset + shape.length;
+  return offset;
+}
+
+/**
+ * The reach of a run's shapes from the world's origin at one time: the largest distance of any shape's far side. Shapes
+ * whose frame has no state there are left out. Zero where nothing can be placed.
+ */
+export function extentOf(run, time) {
+  let extent = 0;
+  for (const shape of run.shapes.values()) {
+    const frame = run.frame(shape.frame_id, time);
+    if (frame.available) extent = Math.max(extent, Math.hypot(...frame.position) + reach(shape));
+  }
+  return extent;
+}
+
+export class ArmScene {
+  /**
+   * `run` is an opened RunView; `scale` the picture's units for one of the run's length units; `colours` gives
+   * { simulated, context, mark } as three.js colours. The scene's root is `group`.
+   */
+  constructor(run, { scale, colours }) {
+    this.run = run;
+    this.scale = scale;
+    this.group = new T.Group();
+    this.shapes = [...run.shapes.values()];
+    // Each instance: which shape it draws, as which part (a capsule has three), in which of the two meshes.
+    this.parts = { sphere: [], cylinder: [] };
+    for (const shape of this.shapes) {
+      if (shape.kind === "sphere") this.parts.sphere.push({ shape, part: "ball" });
+      else if (shape.kind === "marker") this.parts.sphere.push({ shape, part: "marker" });
+      else if (shape.kind === "capsule") {
+        this.parts.cylinder.push({ shape, part: "shaft" });
+        this.parts.sphere.push({ shape, part: "cap", end: 1 }, { shape, part: "cap", end: -1 });
+      } else if (shape.kind === "axes") for (const axis of [0, 1, 2]) this.parts.cylinder.push({ shape, part: "axis", axis });
+    }
+    const material = () => new T.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, transparent: true });
+    this.meshes = {
+      sphere: new T.InstancedMesh(new T.SphereGeometry(1, 28, 18), material(), Math.max(1, this.parts.sphere.length)),
+      cylinder: new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 24, 1, false), material(), Math.max(1, this.parts.cylinder.length)),
+    };
+    for (const [kind, mesh] of Object.entries(this.meshes)) {
+      mesh.count = this.parts[kind].length;
+      mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
+      mesh.userData.pick = (hit) => (hit.instanceId == null ? null : this.idOf(this.parts[kind][hit.instanceId]?.shape));
+      this.group.add(mesh);
+    }
+    // The swept form of a mark on a frame that a recorded phase turns: a ring about the axis, shown in the mark's place
+    // when the frame turns too far in one drawn frame for the mark to be followed (section 13.4).
+    this.rings = [];
+    for (const shape of this.shapes) {
+      const attachment = run.frames.get(shape.frame_id)?.frame.phase_attachment;
+      if (shape.kind !== "marker" || !attachment) continue;
+      // The mark's place in the mount's coordinates at phase zero, split along the axis and across it.
+      const axis = attachment.axis_in_mount, rest = apply(attachment.rest, shape.position);
+      const along = rest[0] * axis[0] + rest[1] * axis[1] + rest[2] * axis[2];
+      const radius = Math.hypot(rest[0] - along * axis[0], rest[1] - along * axis[1], rest[2] - along * axis[2]);
+      if (!(radius > 0)) continue; // a mark on the axis does not move as the frame turns
+      const ring = new T.Mesh(new T.TorusGeometry(radius * scale, MARKER_SIZE * 0.45, 8, 72), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      ring.visible = false;
+      ring.userData.pick = () => this.idOf(shape);
+      this.rings.push({ ring, shape, frame: shape.frame_id, attachment, along });
+      this.group.add(ring);
+    }
+    this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
+    this.placed = new Map(); // shape id -> its place in the picture, for labels and the camera
+    this.unplaced = 0;
+    this.setColours(colours);
+  }
+
+  /** The id the page selects a shape by: its entity's. */
+  idOf(shape) {
+    return shape ? `spatial:${this.run.id}:${shape.entity_id}` : null;
+  }
+
+  setColours(colours) {
+    this.colours = colours;
+    for (const [kind, mesh] of Object.entries(this.meshes)) {
+      this.parts[kind].forEach((item, k) => mesh.setColorAt(k, item.part === "marker" ? colours.mark : item.shape.origin?.kind === "illustrative" ? colours.context : colours.simulated));
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    for (const { ring } of this.rings) ring.material.color.copy(colours.mark);
+  }
+
+  /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
+  setSharpness(frameId, sharp) {
+    this.sharp.set(frameId, sharp);
+  }
+
+  /**
+   * Place every shape at a time, about `origin` (a point of the world, in the run's length unit). Returns the number of
+   * shapes that have no state at the time and are not drawn.
+   */
+  place(time, side = "at", origin = [0, 0, 0]) {
+    const run = this.run, scale = this.scale;
+    const frames = new Map();
+    const frameOf = (id) => frames.get(id) ?? (frames.set(id, run.frame(id, time, side)), frames.get(id));
+    const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), align = new T.Quaternion();
+    const hidden = new T.Matrix4().makeScale(0, 0, 0);
+    this.placed.clear();
+    const missing = new Set();
+    for (const [kind, mesh] of Object.entries(this.meshes)) {
+      this.parts[kind].forEach((item, k) => {
+        const shape = item.shape, frame = frameOf(shape.frame_id);
+        const fade = item.part === "marker" ? (this.sharp.get(shape.frame_id) ?? 1) : 1;
+        if (!frame.available || fade <= 0.001) {
+          if (!frame.available) missing.add(shape.representation_id);
+          mesh.setMatrixAt(k, hidden);
+          return;
+        }
+        // The part's centre in the frame's coordinates, then in the world, then about the picture's origin.
+        const axis = shape.axis ?? [0, 1, 0], centre = [...(shape.position ?? [0, 0, 0])];
+        if (item.part === "cap") for (let n = 0; n < 3; n += 1) centre[n] += (item.end * axis[n] * shape.length) / 2;
+        if (item.part === "axis") centre[item.axis] += shape.length / 2;
+        const world = apply(frame, centre);
+        position.set((world[0] - origin[0]) * scale, (world[1] - origin[1]) * scale, (world[2] - origin[2]) * scale);
+        turn.set(...frame.orientation);
+        if (item.part === "shaft" || item.part === "axis") {
+          // The cylinder's own axis is +y: it is turned onto the shape's axis in the frame, then with the frame.
+          const along = item.part === "axis" ? [0, 1, 2].map((n) => (n === item.axis ? 1 : 0)) : axis;
+          align.setFromUnitVectors(UP, new T.Vector3(...along));
+          turn.multiply(align);
+          const radius = item.part === "axis" ? MARKER_SIZE * 0.25 : shape.radius * scale;
+          size.set(radius, shape.length * scale, radius);
+        } else if (item.part === "marker") size.setScalar(MARKER_SIZE * (0.6 + 0.4 * fade));
+        else size.setScalar(shape.radius * scale);
+        mesh.setMatrixAt(k, matrix.compose(position, turn, size));
+        if (item.part !== "cap" || item.end === 1) this.placed.set(shape.representation_id, position.clone());
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const { ring, frame, attachment, along } of this.rings) {
+      const sharp = this.sharp.get(frame) ?? 1;
+      const parent = frameOf(run.frames.get(frame).frame.parent_frame_id);
+      ring.visible = parent.available && sharp < 0.999;
+      if (!ring.visible) continue;
+      // The ring lies in the mount's own coordinates, which do not turn: about the axis, at the mark's height along it.
+      const mount = { position: apply(parent, attachment.mount.position), orientation: null };
+      const q = new T.Quaternion(...parent.orientation).multiply(new T.Quaternion(...attachment.mount.orientation));
+      const axis = attachment.axis_in_mount, centre = rotate([q.x, q.y, q.z, q.w], [axis[0] * along, axis[1] * along, axis[2] * along]);
+      ring.position.set((mount.position[0] + centre[0] - origin[0]) * scale, (mount.position[1] + centre[1] - origin[1]) * scale, (mount.position[2] + centre[2] - origin[2]) * scale);
+      ring.quaternion.copy(q).multiply(align.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(...axis))); // a torus lies about its own +z
+      ring.material.opacity = 0.75 * (1 - sharp);
+    }
+    this.unplaced = missing.size;
+    return this.unplaced;
+  }
+
+  /** A shape's place in the picture at the time last placed, or null where it is not drawn. */
+  placeOf(representationId) {
+    return this.placed.get(representationId) ?? null;
+  }
+
+  dispose() {
+    for (const mesh of Object.values(this.meshes)) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
+    }
+    for (const { ring } of this.rings) {
+      ring.geometry.dispose();
+      ring.material.dispose();
+    }
+  }
+}

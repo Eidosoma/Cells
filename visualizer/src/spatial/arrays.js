@@ -89,22 +89,27 @@ export class ArrayStore {
   }
 
   /**
-   * Read the named resources that are not held yet. Requests under way for resources outside `names` and outside
-   * `keep` are cancelled: nobody waits for them any more. Resolves when every named resource is held, and rejects
-   * with the ReplayProblem of the first that cannot be read.
+   * Read the named resources that are not held yet, for a seek. Requests an earlier seek started, for resources outside
+   * `names` and outside `keep`, are cancelled: no seek waits for them any more. A request anyone else made (`read`: a
+   * chart, a step, what is read ahead) is never cancelled by a seek. Resolves when every named resource is held, and
+   * rejects with the ReplayProblem of the first that cannot be read.
    */
   async load(names, { keep = new Set() } = {}) {
     const wanted = new Set(names);
-    for (const [name, pending] of this.loading) if (!wanted.has(name) && !keep.has(name)) pending.controller.abort();
+    for (const [name, pending] of this.loading) if (pending.seek && !wanted.has(name) && !keep.has(name)) pending.controller.abort();
     this.evict(new Set([...wanted, ...keep]));
-    await Promise.all([...wanted].map((name) => this.read(name)));
+    await Promise.all([...wanted].map((name) => this.read(name, { seek: true })));
   }
 
-  read(name) {
+  /** Read one resource, unless it is held or being read. `seek` marks a request a later seek may cancel. */
+  read(name, { seek = false } = {}) {
     if (this.resources.has(name)) return Promise.resolve();
     if (this.failed.has(name)) return Promise.reject(this.failed.get(name));
     const under = this.loading.get(name);
-    if (under) return under.promise;
+    if (under) {
+      if (!seek) under.seek = false; // someone else waits for it now: a seek no longer cancels it
+      return under.promise;
+    }
     const controller = new AbortController();
     const entry = this.index.resources[name];
     const path = joinPath(this.base, name);
@@ -126,7 +131,7 @@ export class ArrayStore {
         this.loading.delete(name);
       }
     })();
-    this.loading.set(name, { promise, controller });
+    this.loading.set(name, { promise, controller, seek });
     return promise;
   }
 

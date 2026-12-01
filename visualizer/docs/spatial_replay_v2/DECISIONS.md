@@ -121,7 +121,7 @@ can be changed before the code for it is written.
 
 | Choice | Chosen |
 | --- | --- |
-| Where the view opens | An entry view in the Experiments tab |
+| Where the view opens | In the Experiments tab's place, as a view of its own (first chosen as an entry view there; an entry view needs an entry of the scene, which a package opened from a folder has not) |
 | How two arms are drawn | Side by side in one picture |
 | The motor in release 1 | Plain shapes; the drawn machine as an optional representation after it |
 | The packager's language | Python, standard library only |

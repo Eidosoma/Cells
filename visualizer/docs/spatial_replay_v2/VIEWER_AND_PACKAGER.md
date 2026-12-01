@@ -13,7 +13,9 @@ Read from the code at `fa622ed5e` (the visualizer branch with main `f7e841628` m
 `pickRoots`; `chrome()`, `describe`, `player`, `seek`, `scaleInfo` and `dispose` are optional
 (`src/ui/viewer.js`, `src/ui/entry_views.js`). A lens is either listed in `LENSES` (`src/ui/viewer.js`) or
 registered as an entry view with `registerEntryView(kind, …)`, as the vesicle's and the lineage's views are. An
-entry view opens in the Experiments tab's place.
+entry view is the view of a model system: an entry of the scene, shown in the Cell view's place or, through a door of
+the Experiments tab's list, in that tab's place. A third kind of view takes the Experiments tab's place with no entry
+behind it: a part of an example (the tissue line, `showPart` in `src/ui/viewer.js`).
 
 **Parts that any replay can share.**
 
@@ -91,9 +93,10 @@ becomes the state shown. A seek that is no longer wanted cancels its fetches.
 
 | Option | For | Against |
 | --- | --- | --- |
-| **A. An entry view,** `registerEntryView("spatial", …)` (recommended) | The way the vesicle's view is built in. It opens in the Experiments tab and shares the player, the timeline, the panel, the legend and the scale bar | Entry views read each run as one JSON file today; this one loads its package through the reader |
-| B. A tab of its own in `LENSES` | Easy to find | The Experiments landing would need a second way in, and the tab would be empty on the public page until a public package exists |
-| C. Inside `src/lenses/replay.js` | One Experiments lens | That lens is 1,583 lines about sheets |
+| **A. In the Experiments tab's place, as a view of its own** (chosen, and built so) | The way the tissue line is built in (`showPackage` beside `showPart`). It shares the player, the timeline, the panel, the legend and the scale bar, and a package opened from a folder needs no entry in the scene | One more thing the Experiments tab can show in its place |
+| B. An entry view, `registerEntryView("spatial", …)` | The way the vesicle's view is built in | An entry view needs a model system's entry in the scene, and reads each run as one JSON file. A package opened from a folder has no entry. This was the first recommendation; reading the code showed it does not fit |
+| C. A tab of its own in `LENSES` | Easy to find | The Experiments landing would need a second way in, and the tab would be empty on the public page until a public package exists |
+| D. Inside `src/lenses/replay.js` | One Experiments lens | That lens is 1,583 lines about sheets |
 
 **How it draws.** One object for each kind of representation, each a small module with the same three calls
 (build, place at a state, release):
@@ -175,7 +178,9 @@ from those numbers. Nothing is said of larger scenes from them.
 The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
 took the recommendation above for each. Any of them can be changed before the code for it is written.
 
-1. **Where the view opens:** an entry view in the Experiments tab.
+1. **Where the view opens:** in the Experiments tab's place, as a view of its own. The first choice was an entry
+   view in that tab; the code showed that an entry view needs an entry of the scene, which a package opened from a
+   folder has not. For a visitor it is the same place.
 2. **How two arms are drawn:** side by side in one picture.
 3. **The motor in release 1:** plain shapes. The drawn machine comes after it, as an optional representation.
 4. **The packager's language:** Python, standard library only.

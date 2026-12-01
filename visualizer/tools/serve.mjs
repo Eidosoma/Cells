@@ -2,15 +2,20 @@
 // Local preview. Rebuilds the page on every request and serves it under a policy
 // close to the artifact frame's, so what works here works when published.
 //
-//   node tools/serve.mjs [--port 4173] [--scene PATH] [--runs DIR] [--offline] [--no-proteins]
+//   node tools/serve.mjs [--port 4173] [--scene PATH] [--runs DIR] [--packages DIR] [--offline] [--no-proteins]
 //
 // --offline loads three.js from node_modules instead of the CDN.
 // --no-proteins serves none of the species' own proteins, as a page published without them finds.
+// --packages DIR serves the spatial replay's play packages found in DIR (out/packages unless given), each a folder with
+//   experiment_package.json at its top, under /packages/<folder>/: their JSON documents and their binary resources.
+//   Only this local page offers them (docs/spatial_replay_v2/SPECIFICATION.md, section 13.1): a package may be
+//   private, and the published page plays only what was staged with it.
 // Query parameters for checking a state: ?theme=dark&lens=engine&select=ID&scale=tissue&isolate=planned&index=1
 
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { MANIFEST_FILE, safePath } from "../src/spatial/contract.js";
 import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapeFiles, benchFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
 
 // Reports script errors and blocked loads back to this server, in previews only.
@@ -28,7 +33,42 @@ const REPORTER = `<script>
  * large catalogue's members are written; `proteins: null` serves none of them, as a page
  * published without those files would find.
  */
-export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offline = false, log = console.log, proteins = DEFAULT_PROTEINS, members = DEFAULT_MEMBERS, machines = DEFAULT_MACHINES, cards = DEFAULT_CARDS } = {}) {
+export const DEFAULT_PACKAGES = path.join(ROOT, "out", "packages");
+const PACKAGE_NAME = /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/;
+
+/** A file of a package folder, by its path inside it: a plain file reached through no link, or null. */
+async function packageFile(folder, file) {
+  if (!safePath(file)) return null;
+  let here = folder, found = null;
+  for (const part of file.split("/")) {
+    here = path.join(here, part);
+    found = await lstat(here).catch(() => null);
+    if (!found || found.isSymbolicLink()) return null;
+  }
+  return found.isFile() ? here : null;
+}
+
+/** The play packages of a folder, for the local page's list: each folder that holds a manifest, with its own words. */
+export async function listPackages(dir) {
+  const found = [];
+  for (const item of (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!item.isDirectory() || !PACKAGE_NAME.test(item.name)) continue;
+    const file = await packageFile(path.join(dir, item.name), MANIFEST_FILE);
+    if (!file) continue;
+    let manifest = null;
+    try {
+      manifest = JSON.parse(await readFile(file, "utf8"));
+    } catch {
+      manifest = null;
+    }
+    found.push({ id: item.name, title: typeof manifest?.experiment?.title === "string" ? manifest.experiment.title : item.name, level: manifest?.level ?? null, example: typeof manifest?.example?.says === "string" ? manifest.example.says : null });
+  }
+  return found;
+}
+
+export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offline = false, log = console.log, proteins = DEFAULT_PROTEINS, members = DEFAULT_MEMBERS, machines = DEFAULT_MACHINES, cards = DEFAULT_CARDS, packages = null } = {}) {
+  // `packages` is a folder of play packages, or null: a server made without one says nothing of packages to its page,
+  // so the tools that picture and check the page see it as a published page is.
   // The files beside the page, by the address the page fetches them at. Listed again with each page, so a rebuilt scene is followed.
   let beside = new Map(), machined = new Map(), evidence;
   const list = async () => {
@@ -60,6 +100,19 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
       if (url.pathname === THREE_LOCAL) {
         const file = await readFile(path.join(ROOT, "node_modules", "three", "build", "three.module.min.js"));
         response.writeHead(200, { "content-type": "text/javascript", "cache-control": "max-age=3600" }).end(file);
+        return;
+      }
+      // The spatial replay's play packages, on this local page only: the list, then a package's own files.
+      if (packages && url.pathname === "/packages/index.json") {
+        response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ packages: await listPackages(packages) }));
+        return;
+      }
+      const packed = packages ? /^\/packages\/([^/]+)\/(.+)$/.exec(decodeURIComponent(url.pathname)) : null;
+      if (packed) {
+        const source = PACKAGE_NAME.test(packed[1]) ? await packageFile(path.join(packages, packed[1]), packed[2]) : null;
+        const file = source ? await readFile(source).catch(() => null) : null;
+        if (!file) response.writeHead(404).end("not found");
+        else response.writeHead(200, { "content-type": source.endsWith(".json") ? "application/json" : "application/octet-stream", "content-length": file.byteLength, "cache-control": "no-store" }).end(file);
         return;
       }
       // Replays are served beside the page, as the published artifact serves them.
@@ -99,7 +152,8 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
       if (url.pathname === "/") {
         const preparedScene = await list();
         const content = await buildPage({ preparedScene, runsDir: runs, cardsPath: cards, three: offline ? THREE_LOCAL : THREE_CDN });
-        const html = wrap(content, { theme: url.searchParams.get("theme"), head: REPORTER });
+        // The page is told where this server keeps play packages; a published page is told nothing, and offers none.
+        const html = wrap(content, { theme: url.searchParams.get("theme"), head: `${REPORTER}${packages ? '<meta name="cells-packages" content="/packages/">' : ""}` });
         response.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "content-security-policy": contentSecurityPolicy({ local: true }),
@@ -120,6 +174,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
   const port = Number(value("--port", 4173));
-  const server = createServer({ scene: value("--scene", DEFAULT_SCENE), runs: value("--runs", DEFAULT_RUNS), offline: args.includes("--offline"), proteins: args.includes("--no-proteins") ? null : DEFAULT_PROTEINS });
+  const server = createServer({ scene: value("--scene", DEFAULT_SCENE), runs: value("--runs", DEFAULT_RUNS), packages: value("--packages", DEFAULT_PACKAGES), offline: args.includes("--offline"), proteins: args.includes("--no-proteins") ? null : DEFAULT_PROTEINS });
   server.listen(port, "127.0.0.1", () => console.log(`Cells visualizer at http://127.0.0.1:${port}/  (Ctrl+C to stop)`));
 }

@@ -445,6 +445,14 @@ Initial supported geometry:
 - Ordered polyline or tube.
 - Frame axes and measurement markers.
 
+The dimensions of the initial shapes, in the run's length unit and in the frame the shape names:
+
+- A shape sits at its frame's origin unless it gives a `position` in that frame.
+- A sphere has a `radius`.
+- A capsule has a unit `axis`, a `radius`, and a `length`, which is the length of its straight part: it reaches `length / 2 + radius` each way along the axis from its centre.
+- A marker is a point. It has no size in the run, and a viewer draws it at a size of its own choosing, which it says is not a measurement.
+- Frame axes have a `length`.
+
 Detailed existing meshes may be reused through a supported asset adapter. External mesh formats are optional capabilities; GLB support is not a prerequisite for the first physical replay.
 
 Every representation states the source of its dimensions and whether it is physical geometry, a reconstruction, or illustrative context. An artistic enlargement is a presentation transform with a visible scale indication; it must not alter coordinates, quantities, picking measurements, or scientific geometry.

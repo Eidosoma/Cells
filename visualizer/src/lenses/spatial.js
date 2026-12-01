@@ -1,0 +1,618 @@
+// The spatial replay's view: a play package of the v2 contract, played in three dimensions in the Experiments tab's
+// place (docs/spatial_replay_v2/SPECIFICATION.md, section 13).
+//
+// It shows what the package recorded and what the package says of it, and nothing else:
+//   - every shape is placed by the reader (src/spatial/package.js) from recorded state at the playhead's time, on its
+//     side ("at", or "before" an event); a shape with no state at that time is not drawn;
+//   - the words are the package's own: its experiment, its runs, its quantities with their units, its events;
+//   - a package whose numbers are invented says so on the picture and in the legend (schema/QUANTITY_LAYERS.md,
+//     rule 6), and a shape drawn for context says it is an illustration (rule 11);
+//   - two runs are two arms, side by side, under one playhead at equal time from each run's own origin.
+//
+// It names no species and no model.
+
+import * as T from "../three.js";
+import { h, svg } from "../ui/dom.js";
+import { mountStyles } from "../ui/entry_views.js";
+import { sharpness } from "../layers/machine_motion.js";
+import { openPackage } from "../spatial/package.js";
+import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
+import { ArmScene, extentOf } from "./spatial_scene.js";
+
+const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
+const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
+const SERIES_LIMIT = 200_000; // samples of one quantity the card's chart reads; a longer one is not charted here yet
+const TURN = 2 * Math.PI;
+/**
+ * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
+ * capability the picture cannot show is named and not played, never played with that part left out in silence.
+ */
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"]);
+const MARK = "#c2478f"; // a mark that turns with a recorded angle: told from both arms' colours and from the grey of an illustration
+
+const number = (value) => {
+  if (!Number.isFinite(value)) return "";
+  if (value === 0) return "0";
+  const size = Math.abs(value);
+  return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : value.toLocaleString("en-US", { maximumSignificantDigits: 5 });
+};
+const seconds = (value) => `${number(value)} s`;
+const STATUS = { saved: "a saved sample", held: "held from the sample before", interpolated: "between two saved samples", loading: "being read" };
+
+export class SpatialLens {
+  /**
+   * `resolver` gives the package's files (src/spatial/resolver.js); `name` is what the page calls the package until
+   * its own title is read. `back` is called by nobody here: the page's own control leaves the view.
+   */
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, root = null, document = globalThis.document } = {}) {
+    this.stage = stage;
+    this.labels = labels;
+    this.id = "spatial";
+    this.name = name;
+    this.wantsLeftRoom = true;
+    this.root = new T.Group();
+    this.pickRoots = [this.root];
+    this.player = new SpatialPlayer();
+    this.autoplay = autoplay && !stage?.reducedMotion;
+    this.arms = []; // { run, scene, offset, label }
+    this.runs = [];
+    this.follow = null; // an entity id whose frame the picture is centred on, or null
+    this.plot = null; // the track charted
+    this.series = new Map(); // "<run>\n<track>" -> { points, note } once read
+    this.status = "Reading the experiment";
+    this.failed = null;
+    this.selected = null;
+    this.shown = { time: null, side: null, at: 0 };
+    this.onTime = () => this.active && this.show();
+    this.player.addEventListener("time", this.onTime);
+    this.wake = () => this.stage?.invalidate?.();
+    this.player.addEventListener("state", this.wake);
+    mountStyles("spatial", { shadow: STYLES }, { root, document });
+    this.ready = this.open(resolver);
+  }
+
+  // ------------------------------------------------------------ reading the package
+
+  async open(resolver) {
+    try {
+      this.pkg = await openPackage(resolver, { supports: DRAWS });
+      if (this.pkg.manifest) this.name = this.pkg.experiment.title || this.name;
+      if (!this.pkg.level || this.pkg.blocked) return this.fail(this.pkg.blocked || "The package cannot be read.", this.pkg.problems);
+      this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
+      const unread = this.runs.find((run) => run.blocked);
+      if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
+      this.setArms(this.runs.slice(0, 2).map((run) => run.id));
+      this.status = null;
+    } catch (error) {
+      this.fail(String(error?.says || error?.message || error), error?.code ? [{ code: error.code, says: error.says }] : []);
+    }
+    this.onChrome?.();
+    return this;
+  }
+
+  fail(words, problems = []) {
+    this.failed = { words, problems };
+    this.status = null;
+    this.onChrome?.();
+    return this;
+  }
+
+  /** Show these runs as the arms, side by side, under one playhead. */
+  setArms(ids) {
+    for (const arm of this.arms) {
+      this.root.remove(arm.scene.group);
+      arm.scene.dispose();
+    }
+    const runs = ids.map((id) => this.runs.find((run) => run.id === id)).filter(Boolean);
+    this.arms = runs.map((run) => ({ run, scene: null, label: run.label }));
+    this.series.clear();
+    const keep = this.player.playing, time = this.player.run ? this.player.time : null;
+    this.player.load(timelineRun(runs));
+    this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
+    if (time !== null) this.player.seek(time);
+    this.plot = this.plot && runs[0]?.tracks.has(this.plot) ? this.plot : ([...(runs[0]?.tracks.values() ?? [])].find((track) => track.kind === "quantity")?.id ?? [...(runs[0]?.tracks.keys() ?? [])][0] ?? null);
+    this.built = false;
+    // The shapes are sized once the first state is read: the picture's scale comes from where they are at the start.
+    Promise.all(runs.map((run) => run.prepare(run.start))).then(() => {
+      if (this.arms.some((arm, k) => arm.run !== runs[k])) return;
+      this.build();
+      if (keep || (this.autoplay && this.active)) this.player.play();
+      else this.show(true); // a time asked for while the package was read: what it needs is read now
+    });
+  }
+
+  build() {
+    const runs = this.arms.map((arm) => arm.run);
+    const extent = Math.max(...runs.map((run) => extentOf(run, run.start)), 0);
+    this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
+    this.scale = extent > 0 ? RADIUS / extent : 1;
+    const colours = this.colours();
+    const gap = RADIUS * 2.5;
+    this.arms.forEach((arm, k) => {
+      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours });
+      arm.offset = (k - (this.arms.length - 1) / 2) * gap;
+      arm.scene.group.position.x = arm.offset;
+      this.root.add(arm.scene.group);
+    });
+    this.built = true;
+    if (this.wanted) {
+      this.player.pause();
+      this.player.seek(this.wanted.time, this.wanted.side);
+      this.autoplay = false;
+      this.wanted = null;
+    }
+    if (this.active) {
+      this.fit();
+      this.names();
+      this.show(true);
+    }
+    this.onChrome?.();
+  }
+
+  colours() {
+    const palette = this.stage?.palette ?? {};
+    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
+  }
+
+  /** The stream stepped along by the timeline's keys: the charted track's, else the first. */
+  stepStream() {
+    const run = this.arms[0]?.run;
+    return run?.tracks.get(this.plot)?.stream ?? [...(run?.streams.keys() ?? [])][0] ?? null;
+  }
+
+  // ------------------------------------------------------------ the lens's life
+
+  activate() {
+    this.active = true;
+    this.stage.scene.add(this.root);
+    this.stage.rig.limits = { minDistance: 1.5, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
+    if (this.built) {
+      this.fit();
+      this.names();
+      this.show(true);
+      if (this.autoplay) this.player.play();
+    }
+  }
+
+  deactivate() {
+    this.autoplay = this.player.playing;
+    this.player.pause();
+    this.active = false;
+    this.stage.scene.remove(this.root);
+    this.labels.clear();
+  }
+
+  dispose() {
+    this.player.removeEventListener("time", this.onTime);
+    this.player.removeEventListener("state", this.wake);
+    if (this.active) this.deactivate();
+    for (const arm of this.arms) arm.scene?.dispose();
+  }
+
+  applyPalette() {
+    const colours = this.colours();
+    for (const arm of this.arms) arm.scene?.setColours(colours);
+    this.stage?.invalidate?.();
+  }
+
+  fit() {
+    const narrow = this.stage.width < 700, wide = this.arms.length > 1;
+    this.stage.rig.setView({ target: new T.Vector3(), distance: (wide ? 27 : 13) * (narrow ? 1.5 : 1), azimuth: 0, polar: 1.12 });
+  }
+
+  names() {
+    this.labels.clear();
+    this.tags = [];
+    // What the picture says of itself for as long as it shows: that the numbers are invented (rule 6).
+    if (this.pkg?.example) {
+      const note = this.labels.add({ text: this.pkg.example.says, anchor: new T.Vector3(0, RADIUS * 1.42, 0), priority: 980, kind: "note label-region label-example", lift: 10 }); // above the picture: the timeline stands below it
+      note.boost = 1000;
+      this.tags.push(note);
+    }
+    if (this.arms.length < 2) return;
+    for (const arm of this.arms) this.tags.push(this.labels.add({ id: `spatial:${arm.run.id}`, text: arm.label, anchor: new T.Vector3(arm.offset, RADIUS * 1.08, 0), priority: 700, lift: 6 }));
+  }
+
+  // ------------------------------------------------------------ the state at the playhead
+
+  /** Where the picture is centred in an arm's world, in the run's length unit: the followed entity's frame, or the world's origin. */
+  originOf(run, time, side) {
+    const frameId = this.follow ? run.entities.get(this.follow)?.frame_id : null;
+    const frame = frameId ? run.frame(frameId, time, side) : null;
+    return frame?.available ? frame.position : [0, 0, 0];
+  }
+
+  /** Place every arm at the playhead. What is not read yet is asked for, and placed when it comes, if the playhead is still there. */
+  show(jumped = false) {
+    if (!this.built) return;
+    const time = this.player.time, side = this.player.side;
+    const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
+    let waiting = false;
+    for (const arm of this.arms) {
+      const needs = new Set(), keep = new Set();
+      for (const id of arm.run.tracks.keys()) arm.run.sample(id, time, side, { needs, keep });
+      if (!needs.size) arm.run.store.evict(keep); // playing through a long run holds no more than its budget
+      if (needs.size) {
+        waiting = true;
+        const asked = { time, side };
+        arm.run.prepare(time, { side }).then((found) => {
+          if (found.current && this.active && this.player.time === asked.time && this.player.side === asked.side) this.show(true);
+        });
+        continue;
+      }
+      this.sharpen(arm, moved);
+      arm.scene.place(time, side, this.originOf(arm.run, time, side));
+      if (this.player.playing) this.prefetch(arm.run, time);
+    }
+    this.waiting = waiting;
+    this.shown = { time, side };
+    this.readout();
+    this.stage?.invalidate?.();
+  }
+
+  /**
+   * How sharply each turning frame's marks are drawn: from the angle the recorded phase sweeps over the stretch of the
+   * run this drawn frame covers, summed without sign, so that a reversal inside the stretch is not lost (section 13.4).
+   * A jump of the playhead is no motion, and neither is a pause: the marks are then sharp.
+   */
+  sharpen(arm, moved) {
+    for (const [id, found] of arm.run.frames) {
+      const attachment = found.frame.phase_attachment;
+      if (!attachment) continue;
+      let turns = 0;
+      if (moved && moved.to > moved.from) {
+        const STEPS = 8;
+        let before = arm.run.sample(attachment.track_id, moved.from);
+        for (let k = 1; k <= STEPS && before; k += 1) {
+          const now = arm.run.sample(attachment.track_id, moved.from + ((moved.to - moved.from) * k) / STEPS);
+          // Within one segment only: across a boundary the two values are not one motion.
+          if (before.value !== undefined && now.value !== undefined && before.segment === now.segment) turns += Math.abs(now.value - before.value) / TURN;
+          before = now;
+        }
+      }
+      arm.scene.setSharpness(id, sharpness(turns, 1));
+    }
+  }
+
+  /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
+  prefetch(run, time) {
+    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set();
+    for (const id of run.tracks.keys()) run.sample(id, ahead, "at", { needs });
+    for (const name of needs) run.store.read(name).catch(() => {});
+  }
+
+  update(dt, time, real) {
+    if (!this.active) return false;
+    this.player.tick(real ?? dt);
+    return this.player.playing || Boolean(this.waiting);
+  }
+
+  /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
+  seek(time, side = "at") {
+    if (!this.built) return void (this.wanted = { time, side });
+    this.player.pause();
+    this.player.seek(time, side);
+  }
+
+  scaleInfo() {
+    return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part followed" : "" } : null;
+  }
+
+  // ------------------------------------------------------------ what can be chosen and read
+
+  has(id) {
+    const [, runId, entityId] = /^spatial:([^:]+):(.+)$/.exec(id || "") || [];
+    return Boolean(this.arms.find((arm) => arm.run.id === runId)?.run.entities.has(entityId));
+  }
+
+  setSelection(id) {
+    this.selected = this.has(id) ? id : null;
+  }
+
+  // What the page asks of every view and this one has no use for.
+  setHover() {}
+
+  setIsolate() {}
+
+  setSpecies() {}
+
+  setAtlas() {}
+
+  goToScale() {}
+
+  focus() {}
+
+  entities() {
+    return this.sections().flatMap((section) => section.entities);
+  }
+
+  sections() {
+    return this.arms.map((arm) => ({ label: this.arms.length > 1 ? arm.label : "Parts", entities: [...arm.run.entities.values()].map((entity) => this.describe(`spatial:${arm.run.id}:${entity.id}`)).filter(Boolean) }));
+  }
+
+  /** What a track says at the playhead, in words: its value with its unit and how it was got, or why there is none. */
+  valueWords(run, track) {
+    const sample = run.sample(track.id, this.player.time, this.player.side);
+    if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
+    if (sample.status === "loading") return { text: "…", title: "Being read" };
+    return { text: `${number(sample.value)}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
+  }
+
+  describe(id) {
+    if (!this.has(id)) return null;
+    const [, runId, entityId] = /^spatial:([^:]+):(.+)$/.exec(id);
+    const arm = this.arms.find((item) => item.run.id === runId), run = arm.run, entity = run.entities.get(entityId);
+    const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === entityId);
+    const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(entityId));
+    const drawn = shapes.length ? shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ") : "Not drawn";
+    const facts = [
+      ["Run", arm.label],
+      ["Run time", `${seconds(this.player.time)}${this.player.side === "before" ? ", just before the event" : ""}`],
+      ["Kind", entity.type],
+      ["Counted as", { individual: "One individual", aggregate: "An aggregate of many", context: "Context" }[entity.instance_kind]],
+      ["Drawn as", drawn],
+      ...tracks.map((track) => [track.label, `${this.valueWords(run, track).text} · ${track.declared.origin.kind}`]),
+    ];
+    const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
+    if (frame?.phase_attachment) {
+      const words = run.tracks.get(frame.phase_attachment.track_id)?.declared.direction_words;
+      if (words) facts.push(["A positive angle turns", `${words.positive}, seen from ${words.seen_from}`]);
+      if (frame.origin?.says) facts.push(["Where it is drawn", frame.origin.says]);
+    }
+    return {
+      id,
+      label: entity.label,
+      eyebrow: this.name,
+      kind: "part",
+      plain: this.pkg.example ? `${this.pkg.example.says}. Nothing here is a finding.` : shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "",
+      facts,
+      sources: [],
+    };
+  }
+
+  // ------------------------------------------------------------ the card
+
+  /** Read one track of one arm whole, for the chart: its saved samples as [time, value], a gap as null. */
+  readSeries(run, trackId) {
+    const key = `${run.id}\n${trackId}`;
+    if (!this.series.has(key)) this.series.set(key, this.readWhole(run, trackId)); // read once: who asks meanwhile waits for the same reading
+    return this.series.get(key);
+  }
+
+  async readWhole(run, trackId) {
+    const track = run.tracks.get(trackId), store = run.store;
+    const out = { points: [], note: null };
+    const segments = run.streams.get(track?.stream)?.segments ?? [];
+    const total = segments.reduce((sum, segment) => sum + (track.entries.get(segment.id) ? segment.rows : 0), 0);
+    if (total > SERIES_LIMIT) return (out.note = "Too many samples to chart here yet."), out;
+    try {
+      for (const segment of segments) {
+        const entry = track.entries.get(segment.id);
+        if (!entry) continue;
+        const ids = [segment.timeId, entry.arrays.value, ...(entry.arrays.validity ? [entry.arrays.validity] : [])];
+        for (const id of ids) for (const chunk of store.descriptor(id).chunks) await store.read(chunk.resource);
+        if (out.points.length) out.points.push(null); // a boundary: the line is not drawn across it
+        for (let row = 0; row < segment.rows; row += 1) {
+          const time = store.row(segment.timeId, row), value = store.row(entry.arrays.value, row), flag = entry.arrays.validity ? store.row(entry.arrays.validity, row) : null;
+          out.points.push(flag && !flag.values[flag.offset] ? null : [time.values[time.offset], value.values[value.offset]]);
+        }
+      }
+    } catch (error) {
+      out.note = String(error?.says || error?.message || error);
+      if (error?.name === "AbortError") this.series.delete(`${run.id}\n${trackId}`); // cut short: read again when asked
+    }
+    return out;
+  }
+
+  chart() {
+    const track = this.arms[0]?.run.tracks.get(this.plot);
+    if (!track) return null;
+    const W = 220, H = 64, PAD = 4;
+    const start = this.player.start, end = this.player.end;
+    const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
+    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${track.label} over the run` });
+    const caption = h("figcaption", {}, track.label);
+    const cursor = svg("line", { class: "sp-cursor", x1: x(this.player.time), x2: x(this.player.time), y1: 2, y2: H - 2 });
+    this.moveCursor = (time) => {
+      cursor.setAttribute("x1", x(time));
+      cursor.setAttribute("x2", x(time));
+    };
+    Promise.all(this.arms.map((arm) => this.readSeries(arm.run, this.plot))).then((all) => {
+      const values = all.flatMap((series) => series.points.filter(Boolean).map((point) => point[1]));
+      if (!values.length) return caption.append(` · ${all.find((series) => series.note)?.note || "nothing saved"}`);
+      const low = Math.min(...values), high = Math.max(...values);
+      const y = (value) => H - PAD - ((H - 2 * PAD) * (value - low)) / (high - low || 1);
+      const held = track.entries.values().next().value?.policy.value === "hold";
+      all.forEach((series, k) => {
+        let d = "", pen = false;
+        for (const point of series.points) {
+          if (!point) {
+            pen = false;
+            continue;
+          }
+          // A held value is drawn as steps; any other as the saved samples joined, which is what they are.
+          d += pen ? (held ? `H${x(point[0]).toFixed(2)}V${y(point[1]).toFixed(2)}` : `L${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`) : `M${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`;
+          pen = true;
+        }
+        pic.insertBefore(svg("path", { class: `sp-line sp-arm-${k}`, d, fill: "none" }), cursor);
+      });
+      caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
+    });
+    for (const event of this.player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
+    pic.append(cursor);
+    pic.addEventListener("click", (event) => {
+      const box = pic.getBoundingClientRect(); // `event.x` is where the press was in the window, as the box is given
+      this.seek(start + ((end - start) * Math.min(1, Math.max(0, (event.x - box.left) / box.width - PAD / W))) / (1 - (2 * PAD) / W));
+    });
+    return h("figure", { class: "sp-chart" }, caption, pic, h("div", {}, h("span", {}, seconds(start)), h("span", {}, seconds(end))));
+  }
+
+  /** The values at the playhead: one row for each track, one column for each arm. Its cells are kept, and filled by `readout`. */
+  table() {
+    const tracks = [...(this.arms[0]?.run.tracks.values() ?? [])];
+    this.cells = [];
+    const head = this.arms.length > 1 ? h("div", { class: "sp-row sp-head" }, h("span", {}), ...this.arms.map((arm, k) => h("span", { class: `sp-arm-${k}` }, arm.label))) : null;
+    return h(
+      "div",
+      { class: "sp-values", role: "table", "aria-label": "Values at the time shown", style: `--sp-arms:${this.arms.length}` },
+      head,
+      ...tracks.map((track) => {
+        const cells = this.arms.map(() => h("strong", {}, ""));
+        this.cells.push({ track, cells });
+        return h("div", { class: "sp-row", role: "row" }, h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === this.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => this.setPlot(track.id) }, track.label), ...cells);
+      })
+    );
+  }
+
+  /** Fill the card's values and move its cursor: what follows the playhead without drawing the card again. */
+  readout() {
+    for (const { track, cells } of this.cells ?? []) {
+      this.arms.forEach((arm, k) => {
+        const mine = arm.run.tracks.get(track.id);
+        const said = mine ? this.valueWords(arm.run, mine) : { text: "Not recorded", title: "" };
+        if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
+        cells[k].title = said.title;
+      });
+    }
+    this.moveCursor?.(this.player.time);
+    if (this.sideNote) this.sideNote.hidden = this.player.side !== "before";
+  }
+
+  setPlot(id) {
+    this.plot = id;
+    this.onChrome?.();
+  }
+
+  setFollow(id) {
+    this.follow = id || null;
+    this.show(true);
+    this.onChrome?.();
+  }
+
+  controls() {
+    const experiment = this.pkg?.experiment ?? {};
+    if (this.failed) {
+      return h(
+        "div",
+        { class: "sp-controls" },
+        experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null,
+        h("p", { class: "sp-failed", role: "status" }, this.failed.words),
+        this.failed.problems.length ? h("ul", { class: "sp-problems" }, ...this.failed.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null
+      );
+    }
+    if (!this.built) return h("div", { class: "sp-controls" }, h("p", { class: "sp-standing" }, "Reading the experiment."));
+    const run = this.arms[0].run;
+    const followable = [...run.entities.values()].filter((entity) => entity.frame_id);
+    const events = this.player.run.events;
+    this.sideNote = h("p", { class: "sp-side", role: "status", hidden: this.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
+    const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
+    queueMicrotask(() => this.readout()); // its cells are filled once it stands
+    return h(
+      "div",
+      { class: "sp-controls" },
+      h("p", { class: "sp-question" }, experiment.question),
+      h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+      this.runs.length > 2
+        ? h(
+            "div",
+            { class: "sp-arms" },
+            ...[0, 1].map((k) =>
+              h("label", { class: "sp-choice" }, h("span", {}, k ? "Beside it" : "Run"), h("select", { class: "run-select", onchange: (event) => this.setArms(this.arms.map((arm, n) => (n === k ? event.target.value : arm.run.id)).filter((id, n, all) => id && all.indexOf(id) === n)) }, ...(k ? [h("option", { value: "", selected: !this.arms[1] }, "Nothing")] : []), ...this.runs.map((item) => h("option", { value: item.id, selected: this.arms[k]?.run === item }, item.label))))
+            )
+          )
+        : null,
+      this.table(),
+      this.sideNote,
+      this.chart(),
+      h(
+        "div",
+        { class: "sp-steps", role: "group", "aria-label": "Saved samples" },
+        h("button", { type: "button", onclick: () => this.player.step(-1) }, "Sample before"),
+        h("button", { type: "button", onclick: () => this.player.step(1) }, "Sample after")
+      ),
+      events.length
+        ? h(
+            "div",
+            { class: "sp-events", role: "group", "aria-label": "Events of the run" },
+            ...events.map((event) =>
+              h(
+                "div",
+                { class: "sp-event-row" },
+                h("button", { type: "button", class: "sp-event-go", title: event.says, onclick: () => (this.player.pause(), this.player.seek(event.time, "at")) }, `${seconds(event.time)} · ${event.label}`),
+                event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (this.player.pause(), this.player.seek(event.time, "before")) }, "Just before") : null
+              )
+            )
+          )
+        : null,
+      followable.length
+        ? h("label", { class: "sp-choice" }, h("span", {}, "Keep in the middle"), h("select", { class: "run-select", "aria-label": "Keep in the middle", onchange: (event) => this.setFollow(event.target.value) }, h("option", { value: "", selected: !this.follow }, "The run's own origin"), ...followable.map((entity) => h("option", { value: entity.id, selected: this.follow === entity.id }, entity.label))))
+        : null
+    );
+  }
+
+  chrome() {
+    const pkg = this.pkg, experiment = pkg?.experiment ?? {};
+    // The package's own terms, as it states them: who may see it, and its licence.
+    const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
+    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.controls()], sources: terms };
+    if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.status, stamp: experiment.status || "", quiet: true };
+    const illustrated = this.arms.some((arm) => [...arm.run.shapes.values()].some((shape) => shape.origin?.kind === "illustrative"));
+    const unplaced = this.arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0);
+    const all = this.arms.flatMap((arm) => [...arm.run.shapes.values()]);
+    const items = [
+      ...(all.some((shape) => shape.kind !== "marker" && shape.origin?.kind !== "illustrative") ? [{ label: "A shape the run records", swatch: "sp-simulated" }] : []),
+      ...(illustrated ? [{ label: "Illustration: not a run", swatch: "sp-context" }] : []),
+      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: "sp-mark" }] : []),
+    ];
+    const notes = [];
+    if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
+    if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
+    if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+    return {
+      card,
+      stamp: experiment.status || "",
+      quiet: true, // the timeline stands where the page's hint would
+      legend: { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null },
+      timeline: {
+        player: this.player,
+        stops: true,
+        slack: 0,
+        eventWord: "event",
+        read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}` }),
+      },
+    };
+  }
+}
+
+const STYLES = `
+.sp-controls{display:grid;gap:8px;font-size:12px}
+.sp-question{margin:0;font-size:13px;line-height:1.35}
+.sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
+.sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
+.sp-failed{margin:0;line-height:1.4}
+.sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
+.sp-problems code{font-size:11px}
+.sp-values{display:grid;gap:3px;font-variant-numeric:tabular-nums}
+.sp-row{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(var(--sp-arms,1),minmax(0,1fr));gap:6px;align-items:baseline}
+.sp-row strong{text-align:right;font-weight:600}
+.sp-head span{font-size:11px;font-weight:650;text-align:right;color:var(--muted)}
+.sp-name{all:unset;cursor:pointer;color:var(--muted);text-align:left}
+.sp-name[aria-pressed="true"]{color:var(--fg);font-weight:650}
+.sp-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sp-chart{margin:2px 0}.sp-chart figcaption{font-size:11px;font-weight:650;color:var(--muted)}
+.sp-chart svg{width:100%;height:64px;display:block;cursor:pointer}
+.sp-chart>div{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.sp-line{stroke-width:1.8;stroke-linejoin:round}
+.sp-controls{--sp-arm-0:var(--accent);--sp-arm-1:#c5771f}
+.sp-line.sp-arm-0{stroke:var(--sp-arm-0)}.sp-line.sp-arm-1{stroke:var(--sp-arm-1)}
+.sp-head .sp-arm-0{color:var(--sp-arm-0)}.sp-head .sp-arm-1{color:var(--sp-arm-1)}
+.sp-cursor{stroke:currentColor;stroke-width:1}.sp-event{stroke:currentColor;stroke-width:1;opacity:.55}
+.sp-steps,.sp-event-row,.sp-arms{display:flex;gap:5px}
+.sp-steps button,.sp-event-row button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer}
+.sp-steps button{flex:1}.sp-event-go{flex:1;text-align:left}
+.sp-events{display:grid;gap:4px}
+.sp-choice{display:grid;gap:3px;flex:1}.sp-choice>span{font-size:11px;font-weight:650;color:var(--muted)}
+.sp-controls .run-select{width:100%;min-width:0}
+.view:has(.sp-controls){max-height:calc(100% - 148px);overflow:auto}
+.swatch-sp-simulated{background:var(--accent)}.swatch-sp-context{background:var(--ghost)}.swatch-sp-mark{background:#c2478f}
+`;

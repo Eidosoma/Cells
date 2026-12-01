@@ -107,7 +107,9 @@ class CellsTimeline extends HTMLElement {
   }
 
   /** Follow a player. `words` names the run's events ("replacement"). */
-  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false } = {}) {
+  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false, slack = 1e-3 } = {}) {
+    // How far past the playhead an event must lie to be the next one. A spatial replay gives 0: its times are compared exactly.
+    this.slack = slack;
     // What a binding may change while it follows the same player (a life stage's strip: whether play shows here).
     const same = this.player === player && this.eventWord === eventWord && this.run === player.run && this.withStops === stops;
     const looks = `${play}|${label}|${named}`;
@@ -319,8 +321,8 @@ class CellsTimeline extends HTMLElement {
       if (next) this.onStop(next);
       return;
     }
-    const times = player.run.events.map((event) => event.time);
-    const target = direction > 0 ? times.find((time) => time > player.time + 1e-3) : [...times].reverse().find((time) => time < player.time - 1e-3);
+    const times = player.run.events.map((event) => event.time), slack = this.slack ?? 1e-3;
+    const target = direction > 0 ? times.find((time) => time > player.time + slack) : [...times].reverse().find((time) => time < player.time - slack);
     if (target !== undefined) {
       if (this.withStops) player.pause();
       player.seek(target);

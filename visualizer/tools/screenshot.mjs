@@ -3,7 +3,9 @@
 // change by looking at it. Starts its own preview server.
 //
 //   node tools/screenshot.mjs --out shot.png [--query "lens=engine&select=num.imex"]
-//        [--size 1440x900] [--theme dark] [--cdn] [--wait 6000] [--runs DIR] [--scene FILE]
+//        [--size 1440x900] [--theme dark] [--cdn] [--wait 6000] [--runs DIR] [--scene FILE] [--packages DIR]
+//
+// --packages DIR serves the spatial replay's play packages in DIR to the page (query "lens=experiments&package=NAME").
 //
 // Only one browser runs at a time (tools/lib/browser_lock.mjs), so a call may wait its turn.
 
@@ -23,7 +25,7 @@ const chrome = process.env.CHROME || "google-chrome";
 
 const messages = [];
 const release = await acquireBrowser();
-const server = createServer({ offline: !args.includes("--cdn"), runs: value("--runs", DEFAULT_RUNS), scene: value("--scene", DEFAULT_SCENE), log: (line) => messages.push(line) });
+const server = createServer({ offline: !args.includes("--cdn"), runs: value("--runs", DEFAULT_RUNS), scene: value("--scene", DEFAULT_SCENE), packages: value("--packages", null), log: (line) => messages.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${server.address().port}/?${query}`;
 const flags = [

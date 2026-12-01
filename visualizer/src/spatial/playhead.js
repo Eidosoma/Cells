@@ -1,0 +1,138 @@
+// The playhead of a spatial replay: the replay's own Player (src/replay/player.js), which the page's timeline
+// already knows, with what a spatial replay adds to it (specification, sections 9.3 and 13.2).
+//
+//   - A side. The playhead is one 64-bit time and a side, "at" or "before". Playing and scrubbing always give "at":
+//     the state after every event at that time. Stepping to a saved sample, or going to an event with `before`, may
+//     rest just before a boundary: every track is then read as its limit from the left.
+//   - Steps along a stream's own saved samples, which are read from the package as they are needed.
+//   - Times compared exactly: no slack is added to find the next event or the next sample.
+//
+// It draws nothing. `timelineRun` gives the page's timeline what it reads of a run.
+
+import { Player } from "../replay/player.js";
+
+/**
+ * What <cells-timeline> reads of a run, made from a spatial run (or from several arms under one playhead: the events
+ * of each, and the time all of them cover). Stretches with no state in the first arm are hatched, as the first
+ * path's invalid records are.
+ */
+export function timelineRun(runs) {
+  const first = runs[0];
+  const start = Math.min(...runs.map((run) => run.start)), end = Math.max(...runs.map((run) => run.end));
+  const seen = new Set();
+  const events = runs
+    .flatMap((run) => run.events.map((event) => ({ time: event.earliest, label: event.label || event.kind, says: event.timing.kind === "interval" ? `${event.label || event.kind}, at some time between ${event.timing.earliest_s} s and ${event.timing.latest_s} s` : event.label || event.kind, id: event.event_id, exact: event.timing.kind === "exact" })))
+    .filter((event) => !seen.has(`${event.time}\n${event.label}`) && seen.add(`${event.time}\n${event.label}`))
+    .sort((a, b) => a.time - b.time);
+  // The hatch: four times and their flags for each stretch with no state, laid end to end.
+  const spans = first.view?.completion?.valid_intervals ?? [{ start_s: start, end_s: end }];
+  const t = [], valid = [];
+  let at = start;
+  for (const span of [...spans].sort((a, b) => a.start_s - b.start_s)) {
+    if (span.start_s > at) (t.push(at, span.start_s), valid.push(false, false));
+    t.push(span.start_s, span.end_s);
+    valid.push(true, true);
+    at = span.end_s;
+  }
+  if (end > at) (t.push(at, end), valid.push(false, false));
+  return {
+    start,
+    end,
+    t,
+    count: t.length,
+    validity: valid.includes(false) ? valid : null,
+    isValid: (k) => valid[k] !== false,
+    info: {},
+    events,
+    eventsBy: (time) => events.filter((event) => event.time <= time).length,
+    // The stretch a time lies in, by its first record: one with state where the time is on its edge, else one without.
+    indexAt: (time) => {
+      const inside = (k) => t[k] <= time && time <= t[k + 1];
+      for (let k = 0; k < t.length; k += 2) if (valid[k] && inside(k)) return k;
+      for (let k = 0; k < t.length; k += 2) if (inside(k)) return k;
+      return 0;
+    },
+  };
+}
+
+/**
+ * The saved sample of a stream before or after a place on the timeline. A place is a time and a side: every saved
+ * sample is on the side "at", but the last sample of a segment that ends in a left limit, which is "before" its time.
+ * At one time "before" comes first. Returns { time, side }, or null where there is none (or it cannot be read).
+ */
+export async function neighbourSample(run, streamId, time, direction, side = "at") {
+  const store = run.store, segments = run.streams.get(streamId)?.segments ?? [];
+  const here = { time, side };
+  const later = (a, b) => a.time > b.time || (a.time === b.time && a.side === "at" && b.side === "before");
+  try {
+    for (const segment of direction > 0 ? segments : [...segments].reverse()) {
+      if (direction > 0 ? segment.end < time : segment.start > time) continue;
+      const chunks = store.descriptor(segment.timeId).chunks;
+      for (const k of direction > 0 ? chunks.keys() : [...chunks.keys()].reverse()) {
+        const chunk = chunks[k];
+        if (direction > 0 ? chunk.time_max_s < time : chunk.time_min_s > time) continue;
+        await store.read(chunk.resource);
+        const values = store.chunk(segment.timeId, k);
+        const placeOf = (n) => ({ time: values[n], side: segment.leftLimit && chunk.row_start + n === segment.rows - 1 ? "before" : "at" });
+        if (direction > 0) {
+          for (let n = 0; n < values.length; n += 1) if (later(placeOf(n), here)) return placeOf(n);
+        } else for (let n = values.length - 1; n >= 0; n -= 1) if (later(here, placeOf(n))) return placeOf(n);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export class SpatialPlayer extends Player {
+  constructor() {
+    super();
+    this.side = "at";
+    /** (time, direction) -> Promise of the time of the saved sample before or after, or null: the stream stepped along. */
+    this.neighbour = null;
+    this.stepping = 0;
+  }
+
+  /** Go to a time, on a side. A change of side alone moves the playhead too: the state shown is another. */
+  seek(seconds, side = "at") {
+    const next = Math.min(this.end, Math.max(this.start, Number.isFinite(seconds) ? seconds : this.start));
+    if (next === this.time && side === this.side) return;
+    this.time = next;
+    this.side = side;
+    this.emit("time");
+  }
+
+  /**
+   * Step to the saved sample before or after the playhead, along the stream `neighbour` reads. A step back from just
+   * after a boundary rests just before it first, so that the earlier segment's last sample can be looked at.
+   */
+  async step(direction) {
+    if (!this.run || !this.neighbour) return;
+    const mine = ++this.stepping;
+    const found = await this.neighbour(this.time, direction, this.side);
+    if (mine !== this.stepping || !found) return;
+    this.pause();
+    this.seek(found.time, found.side ?? "at");
+  }
+
+  play() {
+    this.side = "at";
+    super.play();
+  }
+
+  tick(milliseconds) {
+    if (this.playing) this.side = "at";
+    return super.tick(milliseconds);
+  }
+
+  /** The next or the previous event, compared exactly; `before` rests just before it. */
+  toEvent(direction, { before = false } = {}) {
+    const times = (this.run?.events ?? []).map((event) => event.time);
+    const target = direction > 0 ? times.find((time) => time > this.time) : [...times].reverse().find((time) => time < this.time || (time === this.time && this.side === "at" && before));
+    if (target === undefined) return false;
+    this.pause();
+    this.seek(target, before ? "before" : "at");
+    return true;
+  }
+}
