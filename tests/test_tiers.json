@@ -445,7 +445,8 @@
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json",
   "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json",
-  "/mnt/workspaces/Cells/tier-measures-20261130/speedup-r4/measured.json"
+  "/mnt/workspaces/Cells/tier-measures-20261130/speedup-r4/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/a2-gate-speed-v2/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3808,6 +3809,13 @@
    "root": ".claude/worktrees/speedup-r4",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T23:13:45+00:00"
+  },
+  {
+   "git_revision": "0d41f7f62f1aab7b18fabf7c2f069522af8247cb",
+   "dirty": false,
+   "root": ".claude/worktrees/a2-gate-speed",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:53:10+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4361,7 +4369,7 @@
    },
    {
     "file": "tests/unit/test_continuity_bypass.py",
-    "seconds": 10.54,
+    "seconds": 2.92,
     "exit_code": 0,
     "counts": {
      "passed": 17
@@ -4529,7 +4537,7 @@
    },
    {
     "file": "tests/unit/test_engine_betse_boundary.py",
-    "seconds": 10.85,
+    "seconds": 3.48,
     "exit_code": 0,
     "counts": {
      "passed": 5
@@ -4977,7 +4985,7 @@
    },
    {
     "file": "tests/unit/test_gates_fingerprints.py",
-    "seconds": 2.57,
+    "seconds": 3.12,
     "exit_code": 0,
     "counts": {
      "passed": 41
@@ -4993,10 +5001,10 @@
    },
    {
     "file": "tests/unit/test_gates_lane_busy.py",
-    "seconds": 1.33,
+    "seconds": 1.37,
     "exit_code": 0,
     "counts": {
-     "passed": 15
+     "passed": 17
     }
    },
    {
@@ -5105,7 +5113,7 @@
    },
    {
     "file": "tests/unit/test_j2_bright_line.py",
-    "seconds": 16.61,
+    "seconds": 18.22,
     "exit_code": 0,
     "counts": {
      "passed": 27
@@ -5113,10 +5121,10 @@
    },
    {
     "file": "tests/unit/test_jax_cache.py",
-    "seconds": 1.07,
+    "seconds": 15.8,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 7
     }
    },
    {
@@ -6322,10 +6330,10 @@
    },
    {
     "file": "tests/unit/test_tier_gate.py",
-    "seconds": 0.67,
+    "seconds": 0.47,
     "exit_code": 0,
     "counts": {
-     "passed": 8
+     "passed": 10
     }
    },
    {
@@ -7039,10 +7047,10 @@
    },
    {
     "file": "tests/unit/test_gates_gate.py",
-    "seconds": 62.97,
+    "seconds": 88.81,
     "exit_code": 0,
     "counts": {
-     "passed": 202
+     "passed": 206
     }
    },
    {

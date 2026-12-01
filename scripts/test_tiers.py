@@ -82,11 +82,12 @@ Example:
 import argparse
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -288,23 +289,38 @@ def _run_file(path, cpu, cap, log_dir, scope=None, jax_cache=None, trace=None):
     }
 
 
+def _write_json_atomic(path, doc):
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(doc, indent=1) + "\n")
+    os.replace(tmp, path)
+
+
 def _parallel(files, cpus, cap, out_dir, record_path, header, scope=None, jax_cache=None, trace=None):
     log_dir = out_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    results, free = [], list(cpus)
+    free = queue.Queue()
+    for cpu in cpus:
+        free.put(cpu)
 
     def task(path):
-        cpu = free.pop()
+        cpu = free.get()
         try:
             return _run_file(path, cpu, cap, log_dir, scope, jax_cache, trace)
         finally:
-            free.append(cpu)
+            free.put(cpu)
 
-    with ThreadPoolExecutor(max_workers=len(cpus)) as pool:
-        for row in pool.map(task, files):
-            results.append(row)
-            record_path.write_text(json.dumps({**header, "files": results}, indent=1) + "\n")
-    return results
+    results = []
+    if files:
+        with ThreadPoolExecutor(max_workers=len(cpus)) as pool:
+            futures = [pool.submit(task, path) for path in files]
+            for completed, future in enumerate(as_completed(futures), 1):
+                results.append(future.result())
+                if completed % 10 == 0:
+                    _write_json_atomic(record_path, {**header, "files": results})
+    by_file = {r["file"]: r for r in results}
+    ordered = [by_file[f] for f in files if f in by_file]
+    _write_json_atomic(record_path, {**header, "files": ordered})
+    return ordered
 
 
 def only_files(doc, only_tiers, files):
@@ -530,6 +546,19 @@ def fold(args):
 def run(args):
     doc = json.loads(Path(args.tiers).read_text())
     wanted = [r for t in args.tier for r in doc["tiers"][str(t)]]
+    skip_path = getattr(args, "skip_files", None)
+    skip = set()
+    if skip_path:
+        skip = {
+            line.strip()
+            for line in Path(skip_path).read_text().splitlines()
+            if line.strip()
+        }
+    to_run = [r for r in wanted if r["file"] not in skip]
+    skipped = [r["file"] for r in wanted if r["file"] in skip]
+    # LPT (longest processing time first) so heavy tier-2 files run first and short tier-1 files
+    # fill the tail; final run.json/summary.json preserve deterministic `to_run` order.
+    scheduled = sorted(to_run, key=lambda r: -(r.get("seconds") or 0.0))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     jax_cache = getattr(args, "jax_cache", None)  # Callers that build args by hand may omit it.
@@ -542,6 +571,8 @@ def run(args):
         "cap_seconds": args.cap,
         "jax_compilation_cache": str(jax_cache) if jax_cache else COLD,
     }
+    if skip_path:
+        header["skipped_files"] = skipped
     scope, trace = getattr(args, "scope_map", None), getattr(args, "trace", None)
     if scope:
         header["scope_map"] = str(Path(scope).resolve())
@@ -551,16 +582,22 @@ def run(args):
         if refused:
             header["trace_refused"], trace = refused, None
     results = _parallel(
-        [r["file"] for r in wanted], args.cpus, args.cap, out, out / "run.json", header,
+        [r["file"] for r in scheduled], args.cpus, args.cap, out, out / "run.json", header,
         scope and Path(scope).resolve(), jax_cache, trace and Path(trace).resolve(),
     )
-    changed, increases = compare_with_record(results, {r["file"]: r for r in wanted})
+    by_file = {r["file"]: r for r in results}
+    results = [by_file[r["file"]] for r in to_run if r["file"] in by_file]
+    if (out / "run.json").is_file():
+        _write_json_atomic(out / "run.json", {**header, "files": results})
+    changed, increases = compare_with_record(results, {r["file"]: r for r in to_run})
     summary = {
         "files": len(results),
         "changed_vs_record": changed,
         "count_increases": increases,
     }
-    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    if skip_path:
+        summary["skipped_files"] = len(skipped)
+    _write_json_atomic(out / "summary.json", summary)
     print(
         json.dumps(
             {"files": len(results), "changed": len(changed), "count_increases": len(increases)}
@@ -1167,6 +1204,8 @@ def main(argv=None):
     r.add_argument("--trace", help="strace's view of each file too, as a check on --scope-map's record")
     r.add_argument("--jax-cache", help="run with JAX's persistent compilation cache in this folder "
                    "(every compile written); default disabled. Never for tier seconds (D321)")
+    r.add_argument("--skip-files", help="newline-delimited test paths to skip (e.g. already passed "
+                   "in pre-lock)")
     c = sub.add_parser("collect", help="the test IDs of finished runs' files, from their tree")
     c.add_argument("--run", required=True, nargs="+", help="run folders on one tree")
     c.add_argument("--out", help="listing to write (default RUN/collected.json)")
