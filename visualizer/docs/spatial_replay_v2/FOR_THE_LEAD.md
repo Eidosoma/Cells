@@ -2,14 +2,21 @@
 
 From the visualizer lane, 30 November 2026. The owner decided that the source contract of v2 is agreed jointly with
 the engine's lead, and that nothing under `src/cells` is written for it before the lead has said who writes it and
-where (`DECISIONS.md`, decision 2). This note asks. It changes nothing in the engine, and nothing of v2 is built.
+where (`DECISIONS.md`, decision 2). This note asks. It changes nothing in the engine.
+
+**Where the build stands.** On the owner's word of 30 November the visualizer lane started on its own side, ahead of
+your answers (decision 8): fixtures with invented numbers, two validators, the packager, the reader and a first
+view, all under `visualizer/`. Nothing is written under `src/cells` or `validation/`, no engine run is recorded, and
+the contract is not frozen. Every name is in one table for each language, so that what you change is changed in one
+place. `MILESTONE_0.md` says where each part stands.
 
 **What v2 is, in short.** A run declares entities, coordinate frames, time streams and sampled tracks (a pose, an
 unwrapped phase, a curve, a quantity), with its events, and saves them as a source package beside its own files. A
 packager makes a play package of it, and the viewer replays it in three dimensions. The contract is
-`SPECIFICATION.md`, revision 1.1, sections 5 to 11.
+`SPECIFICATION.md`, revision 1.2, sections 5 to 11.
 
-**What is asked.** Ten questions, each with a proposal. Questions 1 to 4 are needed before Milestone 0 can start.
+**What is asked.** Ten questions, each with a proposal. Questions 1 to 4 are needed before the recorder and
+Milestone 0's real run can start.
 An answer of "as proposed" is enough.
 
 ## What the questions rest on
@@ -109,7 +116,8 @@ becomes a feature request is yours and the owner's. None is asked to be built no
 
 Do you agree the source contract as `SPECIFICATION.md` §5 to §11 has it? Which parts would you change?
 
-Ten of the review's fixes touch it: A1, A2, A4, A5, A7, A8, A9, A10, A11 and A12. `AMENDMENTS.md` gives each in a
+Ten of the review's fixes touch it (A1, A2, A4, A5, A7, A8, A9, A10, A11 and A12), and so do the small rules the
+first build had to settle (revision 1.2: the last section of `AMENDMENTS.md`). `AMENDMENTS.md` gives each in a
 paragraph and says where it stands in the text.
 
 *Proposed:* agreed as written. Its readable text is written under `visualizer/schema/` in Milestone 0, and you
