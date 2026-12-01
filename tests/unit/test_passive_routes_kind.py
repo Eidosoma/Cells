@@ -635,13 +635,15 @@ def _host_rows(engine, world, steps, dt):
 
 @pytest.mark.parametrize(
     "plant,failed",
-    [(None, []), ("K1a_backward_halved", ["K1-2"]), ("K1b_both_halved", ["K1-1"])],
+    [(None, []), ("K1a_backward_halved", ["K1-1", "K1-2"]), ("K1b_both_halved", ["K1-1"])],
 )
 def test_k1_plants_fail_only_their_criterion(plant, failed):
     """K1 on ten host steps at 0.1 s, by the judge's checks: honest, it passes K1-1, K1-2 and
-    K1-3. Plant (a), the backward kernel halved: the rule restores the records from the booked net
-    (K1-1 and closure pass) and the gap shows it, r = 1/3 (K1-2 fails). Plant (b), both halved:
-    no gap, and the records are half (K1-1 fails)."""
+    K1-3. Plant (a), the backward kernel halved: at K1's zero net the halved amount is the smaller,
+    and the step rule (D453) closes both records to it, so K1-1 fails, the gap shows it, r = 1/3
+    (K1-2 fails), and closure passes. Before D453 the rule restored the records and only K1-2
+    failed, as the registration describes. Plant (b), both halved: no gap, and the records are
+    half (K1-1 fails)."""
     cases, closed_forms, engine, judge, plants = _fr50()
     case = cases["K1_neutral_zero_net"]
     reference = closed_forms.k1("K1_neutral_zero_net", case, times=("0", "0.5", "1.0"))

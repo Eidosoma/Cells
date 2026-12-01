@@ -1,6 +1,6 @@
-# Current plan (as of 2026-11-30, post-D454)
+# Current plan (as of 2026-12-01, post-D455)
 
-Status: **active operational view ([D454](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454, D455](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -11,11 +11,10 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 
 ## Active science order (B1–B3)
 
-### B1 (active now): Rotor closure fix and `rotary-load-v2` (D449, D453, D454)
+### B1 (active now): `rotary-load-v2` on top of landed D453 closure fix (D449, D453, D454, D455)
 
-- **Engine fix (`rotor-closure-fix`):** apply D453's shared, in-place `"larger, clamped"` rule across all five callers of `close_one_way` (records and labels), superseding FR-42 stage 2's one-sided rule and D327 ruling 3 (and updating FR-50 design §2.1 in the same landing).
-- **Attribution & acceptance:** keep separately attributable from A2/A3 speed changes; satisfy D453's advance pass rule for changed worlds (non-record/label fields and gaps bitwise, `forward − reverse` meeting net, each record within recorded gap of base, label closure holding) plus fresh independent acceptance (exact forward/reverse reference at held drive and fine step, `F_t = B_t` tie case host-vs-compiled, and three planted faults).
-- **Successor registration (`rotary-load-v2`):** the failed `rotary-load-v1` verdict (D439, D441) stays permanently on record. After the fix lands, run `rotary-load-v2` as a new registration with redrawn worlds bound before reference outputs exist, a rounding bound re-derived for the new closure with every inherited rounding swept and independently verified pre-tag, a rehearsal on the failing-shape scan, and disclosure of v1 exposure.
+- **Engine fix (landed):** D453's shared, in-place `"larger, clamped"` rule across all five callers of `close_one_way` landed separately attributable on `main` at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`), with 39/39 D453 round, 261 identical derivative programs, independent acceptance + independent disposition (0 engine blockers, XLA:CPU subnormal FTZ/DAZ domain documented), FR bitwise landing set, and full cold Lane A gate (`done=0`).
+- **Successor registration (`rotary-load-v2`):** the failed `rotary-load-v1` verdict (D439, D441) stays permanently on record. Run `rotary-load-v2` as a new registration with redrawn worlds bound before reference outputs exist, a bounded independent review of the identified arithmetic paths (root vs evaluated flux `sign_exact_flux`, closure/clamp, work/heat cancellation, sequential running-sum worst-case $O(N^2 u |q|)$ bounds, voltage scale) confirming planted-fault discrimination before tagging, a rehearsal on the failing-shape scan, and disclosure of v1 exposure.
 
 ### B2 (next): FR-59 Q2(a) true-zero Landing 2 (D436, D443, D454)
 
