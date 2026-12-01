@@ -13,15 +13,20 @@
 //   swept(...)            that swept form (spatial_swept.js): a body of revolution, or a mark's ring
 //   covers(track, run)    whether a quantity colours it
 //   mark, inside          whether it is a point of the run with no size of its own, and whether its form has an inside
+//   encloses              whether what lies inside it can be seen through it, where a package says it is see-through
+//
+// The six declared forms of shape_forms@1 (an ellipsoid, a cylinder, a ring, a cone, a box and a helix) share FormKind:
+// each is one instance of a unit form, turned and sized once from its declaration; what each adds is its unit form, its
+// axes, its size, its reach and thickness, and whether it is the same all the way round a line.
 //
 // Where the next kind goes: one class here, extending ShapeKind (or the kind it shares the most with), one line in
 // KINDS, a unit form in spatial_forms.js where it needs a new one, and its words in the legend. A kind that is not in
 // KINDS is refused by name. Nothing here reads a run but through the reader's own calls, and placing makes no object.
 
 import * as T from "../three.js";
-import { apply } from "../spatial/math.js";
-import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture } from "./spatial_forms.js";
-import { finishMaterial, ringSpacing } from "./spatial_finish.js";
+import { apply, rotate } from "../spatial/math.js";
+import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture, unitTriangles } from "./spatial_forms.js";
+import { SEE_ORDER, finishMaterial, ringSpacing } from "./spatial_finish.js";
 import { SurfaceDrawing } from "./spatial_surface.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
@@ -61,6 +66,14 @@ export class ShapeKind {
 
   /** Whether its form has an inside: it is closed, and only its outside is drawn; a mark on it is no wider than it is thick. */
   get inside() {
+    return true;
+  }
+
+  /**
+   * Whether what lies inside it can be seen through it where a package says it is see-through (SHAPES.md: a sphere, a
+   * capsule, a tube, a surface and the six forms); a point, an arrow and a line enclose nothing.
+   */
+  get encloses() {
     return true;
   }
 
@@ -124,14 +137,16 @@ export class ShapeKind {
   /**
    * What it is drawn as where its frame turns too far in one drawn frame to be followed: the body of revolution its
    * round pieces fill, in its own finish (spatial_swept.js), or null where it has none, or each of them already lies on
-   * the turn's axis.
+   * the turn's axis. A see-through shape's swept form is glass in its finish too, both of its sides in one pass, among
+   * the other glass.
    */
   swept(scene, i, attachment) {
-    const finish = scene.finishHere(i), clear = finishMaterial(finish, { numbers: scene.numbers, vertexColours: true, dark: scene.dark });
+    const finish = scene.finishHere(i), see = scene.seeHere(i, finish), clear = finishMaterial(finish, { numbers: scene.numbers, vertexColours: true, dark: scene.dark });
     Object.assign(clear, { transparent: true, depthWrite: false });
     clear.userData.noContact = true;
-    const body = SweptBody.of(this.shape, i, attachment, scene.scale, { pieces: this.pieces(), solid: scene.material(finish, true), clear, spacing: ringSpacing(this.thickness(scene.scale)) });
+    const body = SweptBody.of(this.shape, i, attachment, scene.scale, { pieces: this.pieces(), solid: scene.material(finish, true, true, see ? "both" : null), clear, spacing: ringSpacing(this.thickness(scene.scale)) });
     if (!body) return void clear.dispose();
+    if (see) body.mesh.renderOrder = SEE_ORDER.faded;
     return body;
   }
 
@@ -179,6 +194,10 @@ class SphereKind extends ShapeKind {
 class MarkerKind extends ShapeKind {
   get mark() {
     return true;
+  }
+
+  get encloses() {
+    return false;
   }
 
   parts(add, { thinnest }) {
@@ -259,6 +278,10 @@ class CapsuleKind extends AxialKind {
  * no swept form.
  */
 class HeadingKind extends AxialKind {
+  get encloses() {
+    return false;
+  }
+
   reach() {
     return this.shape.length / 2 + this.shape.radius * NOSE;
   }
@@ -303,6 +326,10 @@ class HeadingKind extends AxialKind {
 
 /** A frame's axes: three thin arrows along the frame's own x, y and z. */
 class AxesKind extends ShapeKind {
+  get encloses() {
+    return false;
+  }
+
   reach() {
     return this.shape.length;
   }
@@ -364,6 +391,11 @@ function mostPoints(run, shape) {
  * tube carries a tick at each point: how its material is turned there.
  */
 class CurveKind extends ShapeKind {
+  /** A tube encloses its inside; a polyline, a line, does not. */
+  get encloses() {
+    return this.shape.kind === "tube";
+  }
+
   spots(run, frame, anchor, time, out) {
     // As far as each of its recorded points, with its tube's radius.
     for (const point of run.curve(this.shape.curve_track_id, time).points ?? []) {
@@ -382,8 +414,8 @@ class CurveKind extends ShapeKind {
     if (frames) for (let k = 0, most = mostPoints(run, this.shape); k < most; k += 1) add("cylinder", "mark", { shape: this.shape, part: "tick", k, frames, axial: 0, way: 1 }, this.thickness(scale) * 0.3);
   }
 
-  drawing(i, { finish, scale, run }) {
-    return new CurveSweep(this.shape, i, mostPoints(run, this.shape), this.thickness(scale), finish);
+  drawing(i, { finish, scale, run, see }) {
+    return new CurveSweep(this.shape, i, mostPoints(run, this.shape), this.thickness(scale), finish, see);
   }
 
   read(scene, i, time, side) {
@@ -434,12 +466,13 @@ class CurveKind extends ShapeKind {
  * through them. A press on it chooses the point whose rings it falls on, by the point's own id (section 13.5).
  */
 export class CurveSweep {
-  constructor(shape, index, most, radius, finish) {
+  constructor(shape, index, most, radius, finish, see = false) {
     this.shape = shape;
     this.index = index; // the shape's place in its scene's list
     this.most = most;
     this.radius = radius;
     this.finish = finish;
+    this.see = see; // drawn see-through: its glass's near side is its mesh, and its far side a child of the mesh
     this.points = new Float64Array(Math.max(1, most) * 3);
     this.valid = new Uint8Array(Math.max(1, most));
     this.colours = new Float32Array(Math.max(1, most) * 3);
@@ -457,6 +490,7 @@ export class CurveSweep {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.userData.pick = (hit) => this.pointOf(scene, hit) ?? scene.idOf(this.shape);
+    if (this.see) scene.glaze(this.mesh, this.finish);
     return this.mesh;
   }
 
@@ -486,6 +520,7 @@ export class CurveSweep {
     this.tube.dispose();
     this.tube = new TubeSweep(this.most, level, ringSpacing(this.radius));
     this.mesh.geometry = this.tube.geometry;
+    if (this.mesh.userData.back) this.mesh.userData.back.geometry = this.tube.geometry;
     if (this.count) this.tube.update(this.points, this.valid, this.count, this.radius, this.colours, this.blank);
     return true;
   }
@@ -593,8 +628,301 @@ class SurfaceKind extends ShapeKind {
 
 const ORIGIN = Object.freeze([0, 0, 0]);
 
+/** The tolerance a declared unit vector is held to (SHAPES.md): within it, a form's line is the turn's axis. */
+const ON_LINE = 1e-9;
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+/**
+ * The line a phase attachment turns its frame about, in that frame's own coordinates: { point, direction }. The frame's
+ * coordinates go into the mount's by the rest transform, and the turn is about the mount's axis through its origin; so
+ * the line is that axis taken back through the rest transform.
+ */
+function turnLine(attachment) {
+  const q = attachment.rest.orientation, back = [-q[0], -q[1], -q[2], q[3]], p = attachment.rest.position;
+  return { point: rotate(back, [-p[0], -p[1], -p[2]]), direction: rotate(back, attachment.axis_in_mount) };
+}
+
+/** Whether a point lies on a line, to the declared tolerance at the size `size`. */
+function onLine(point, line, size) {
+  const w = [point[0] - line.point[0], point[1] - line.point[1], point[2] - line.point[2]], along = dot3(w, line.direction);
+  return Math.hypot(w[0] - along * line.direction[0], w[1] - along * line.direction[1], w[2] - along * line.direction[2]) <= ON_LINE * Math.max(1, size);
+}
+
+/** Whether two unit vectors lie along one line, either way. */
+const alongLine = (a, b) => Math.hypot(...cross3(a, b)) <= ON_LINE;
+
+/**
+ * A declared form of shape_forms@1 (docs/spatial_replay_v2/SHAPES.md): one instance of one unit form (spatial_forms.js),
+ * centred on the shape's place, turned into its frame by a turn of its own and sized along the unit form's axes, all
+ * fixed by its declaration and found once. A kind of form says its unit form's name (`unit`), where the unit form's +y
+ * and +x go in its frame (`axes`: x null where the form is the same all the way round y), its size along the unit form's
+ * x, y and z in the run's unit (`size`), its reach and thickness, and whether it is the same all the way round a line
+ * (`roundAbout`): then turning about that line shows nothing, and it has no swept form. A convex form sweeps out what its
+ * surface's triangles fill; a ring and a helix, which are not convex, say their own round pieces.
+ */
+class FormKind extends ShapeKind {
+  /** Its unit form's +y and +x in its frame: { y, x } (x null: any way across y). */
+  axes() {
+    return { y: this.shape.axis, x: null };
+  }
+
+  /** The turn from its unit form's axes into its frame, found once. */
+  get own() {
+    if (!this.turned) {
+      const { y, x } = this.axes(), up = new T.Vector3(y[0], y[1], y[2]);
+      if (!x) this.turned = new T.Quaternion().setFromUnitVectors(UP, up);
+      else {
+        const across = new T.Vector3(x[0], x[1], x[2]);
+        this.turned = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across, up, across.clone().cross(up)));
+      }
+    }
+    return this.turned;
+  }
+
+  /** The unit form's axis given the run's longest of three numbers (an ellipsoid's radii, a box's sides), and its size along each: { y, x, size }. */
+  longest(three) {
+    const k = three.indexOf(Math.max(...three)), j = (k + 1) % 3, i = (k + 2) % 3;
+    return { y: E[k], x: E[j], size: [three[j], three[k], three[i]] };
+  }
+
+  parts(add, { finish, scale }) {
+    add(this.unit, finish, { shape: this.shape, part: "form", axial: 0, way: 1 }, this.reach() * scale);
+  }
+
+  placePart(scene, item, time, side, origin, q) {
+    const size = this.size, s = scene.scale;
+    scene.turn.set(q[0], q[1], q[2], q[3]).multiply(this.own);
+    scene.size.set(size[0] * s, size[1] * s, size[2] * s);
+    scene.matrix.compose(scene.at[item.si], scene.turn, scene.size);
+    return true;
+  }
+
+  /** Whether it is the same all the way round a line ({ point, direction } in its frame). */
+  roundAbout() {
+    return false;
+  }
+
+  /** Whether its own axis is the line's, through its place: then a form of revolution about that axis is the same all round it. */
+  onAxis(line) {
+    return alongLine(this.shape.axis, line.direction) && onLine(this.shape.position ?? ORIGIN, line, this.reach());
+  }
+
+  /** A convex form: the one piece its surface's triangles bound, in its frame. */
+  pieces() {
+    const c = this.shape.position ?? ORIGIN, size = this.size, turn = this.own, v = new T.Vector3();
+    return [{ triangles: unitTriangles(this.unit, (x, y, z, out) => {
+      v.set(x * size[0], y * size[1], z * size[2]).applyQuaternion(turn);
+      out[0] = v.x + c[0];
+      out[1] = v.y + c[1];
+      out[2] = v.z + c[2];
+    }) }];
+  }
+
+  /** What it sweeps out where its frame turns too fast to be followed: nothing where it is the same all the way round the turn's axis. */
+  swept(scene, i, attachment) {
+    return this.roundAbout(turnLine(attachment)) ? null : super.swept(scene, i, attachment);
+  }
+}
+
+/** An ellipsoid: three radii along its frame's axes; the unit sphere sized along them, its own +y along the longest. */
+class EllipsoidKind extends FormKind {
+  get unit() {
+    return "sphere";
+  }
+
+  axes() {
+    return this.longest(this.shape.radii);
+  }
+
+  get size() {
+    return (this.sized ??= this.axes().size);
+  }
+
+  reach() {
+    return Math.max(...this.shape.radii);
+  }
+
+  thickness(scale) {
+    return Math.min(...this.shape.radii) * scale;
+  }
+
+  /** On its place, about one of its axes along which the other two radii are equal, or any line through it where all three are. */
+  roundAbout(line) {
+    const r = this.shape.radii, same = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(a, b);
+    if (!onLine(this.shape.position ?? ORIGIN, line, this.reach())) return false;
+    return (same(r[0], r[1]) && same(r[1], r[2])) || [0, 1, 2].some((k) => alongLine(E[k], line.direction) && same(r[(k + 1) % 3], r[(k + 2) % 3]));
+  }
+}
+
+/** A cylinder: along its axis, its length and its radius, its ends flat (a disc is a short one): a drum. */
+class CylinderKind extends FormKind {
+  get unit() {
+    return "drum";
+  }
+
+  get size() {
+    return [this.shape.radius, this.shape.length, this.shape.radius];
+  }
+
+  reach() {
+    return Math.hypot(this.shape.length / 2, this.shape.radius);
+  }
+
+  roundAbout(line) {
+    return this.onAxis(line);
+  }
+}
+
+/** A cone: along its axis from its base, half its length behind its place, to its tip, half ahead; its base's radius. */
+class ConeKind extends FormKind {
+  get unit() {
+    return "cone";
+  }
+
+  get size() {
+    return [this.shape.radius, this.shape.length, this.shape.radius];
+  }
+
+  reach() {
+    return Math.hypot(this.shape.length / 2, this.shape.radius);
+  }
+
+  /** Its radius half way along it: a mark on it is drawn no wider. */
+  thickness(scale) {
+    return (this.shape.radius / 2) * scale;
+  }
+
+  roundAbout(line) {
+    return this.onAxis(line);
+  }
+}
+
+/** A box: three sides along its frame's axes; the unit box sized along them, its own +y along the longest. */
+class BoxKind extends FormKind {
+  get unit() {
+    return "box";
+  }
+
+  axes() {
+    return this.longest(this.shape.size);
+  }
+
+  get size() {
+    return (this.sized ??= this.axes().size);
+  }
+
+  reach() {
+    return Math.hypot(...this.shape.size) / 2;
+  }
+
+  thickness(scale) {
+    return (Math.min(...this.shape.size) / 2) * scale;
+  }
+}
+
+/** How many round pieces a ring's swept form is taken over: a chord of 1/48 of a turn lies within 0.22 % of its radius. */
+const RING_PIECES = 48;
+/** How many round pieces a helix's swept form is taken over: 24 for each turn, and never more than HELIX_MOST. */
+const HELIX_PIECES = 24;
+const HELIX_MOST = 512;
+
+/** A ring: about its axis, through its place, its radius to the middle of its tube and its tube's radius. */
+class RingKind extends FormKind {
+  get unit() {
+    return `ring/${this.shape.tube_radius / this.shape.radius}`;
+  }
+
+  get size() {
+    return [this.shape.radius, this.shape.radius, this.shape.radius];
+  }
+
+  reach() {
+    return this.shape.radius + this.shape.tube_radius;
+  }
+
+  thickness(scale) {
+    return this.shape.tube_radius * scale;
+  }
+
+  roundAbout(line) {
+    return this.onAxis(line);
+  }
+
+  /** Its tube, a round piece from each point of its middle circle to the next. */
+  pieces() {
+    const { radius, tube_radius: tube } = this.shape, c = this.shape.position ?? ORIGIN;
+    const u = new T.Vector3(1, 0, 0).applyQuaternion(this.own), w = new T.Vector3(0, 0, 1).applyQuaternion(this.own);
+    const at = (k) => {
+      const angle = (2 * Math.PI * k) / RING_PIECES, a = radius * Math.cos(angle), b = radius * Math.sin(angle);
+      return [c[0] + a * u.x + b * w.x, c[1] + a * u.y + b * w.y, c[2] + a * u.z + b * w.z];
+    };
+    return Array.from({ length: RING_PIECES }, (_, k) => ({ a: at(k), b: at(k + 1), radius: tube, rows: 8 }));
+  }
+}
+
+/**
+ * A helix: along its axis from half its length behind its place to half ahead, its radius, its pitch, its tube's radius
+ * and its hand; `start` the way from the axis to it at its low end. A right-handed helix turns as a right-handed screw
+ * going along its axis: from `start` towards axis x start. It is a declared form, never a recorded curve: it is drawn in
+ * its shape's own finish, and no quantity on a curve's points colours it (it covers only its entity's).
+ */
+class HelixKind extends FormKind {
+  get unit() {
+    const { hand, pitch, length, tube_radius: tube, radius } = this.shape;
+    return `helix/${hand}/${pitch / radius}/${length / radius}/${tube / radius}`;
+  }
+
+  axes() {
+    return { y: this.shape.axis, x: this.shape.start };
+  }
+
+  get size() {
+    return [this.shape.radius, this.shape.radius, this.shape.radius];
+  }
+
+  reach() {
+    return Math.hypot(this.shape.length / 2, this.shape.radius) + this.shape.tube_radius;
+  }
+
+  thickness(scale) {
+    return this.shape.tube_radius * scale;
+  }
+
+  /** Its centreline at a distance `along` it from its low end, in its frame. */
+  centreline(along) {
+    const { axis, start, radius, pitch, length, hand } = this.shape, c = this.shape.position ?? ORIGIN;
+    const angle = (2 * Math.PI * along) / pitch, s = hand === "left" ? -1 : 1, across = cross3(axis, start);
+    const a = radius * Math.cos(angle), b = s * radius * Math.sin(angle), h = along - length / 2;
+    return [0, 1, 2].map((n) => c[n] + h * axis[n] + a * start[n] + b * across[n]);
+  }
+
+  /** Its tube, a round piece from each place along its centreline to the next. */
+  pieces() {
+    const { length, pitch, tube_radius: tube } = this.shape, count = Math.min(HELIX_MOST, Math.max(4, Math.ceil((length / pitch) * HELIX_PIECES)));
+    const points = Array.from({ length: count + 1 }, (_, k) => this.centreline((length * k) / count));
+    return points.slice(1).map((b, k) => ({ a: points[k], b, radius: tube, rows: 6 }));
+  }
+}
+
 /** The kinds of shape the view draws, by the `kind` a package gives: a later kind is one class above and one entry here. */
-export const KINDS = Object.freeze({ sphere: SphereKind, marker: MarkerKind, capsule: CapsuleKind, heading_glyph: HeadingKind, axes: AxesKind, polyline: CurveKind, tube: CurveKind, surface: SurfaceKind });
+export const KINDS = Object.freeze({
+  sphere: SphereKind,
+  marker: MarkerKind,
+  capsule: CapsuleKind,
+  heading_glyph: HeadingKind,
+  axes: AxesKind,
+  polyline: CurveKind,
+  tube: CurveKind,
+  surface: SurfaceKind,
+  ellipsoid: EllipsoidKind,
+  cylinder: CylinderKind,
+  ring: RingKind,
+  cone: ConeKind,
+  box: BoxKind,
+  helix: HelixKind,
+});
 
 const KNOWN = new WeakMap(); // each shape's kind, made once
 /** A shape's kind: the instance of its class, made once for each shape. Throws, naming it, for a kind the view does not draw. */

@@ -1,6 +1,7 @@
 // The card of the spatial replay's view (src/lenses/spatial.js; docs/spatial_replay_v2/SPECIFICATION.md, section
 // 13.2): the experiment's question and standing, what each run shown says of its completion, the runs to show, the
-// colour by value, the values at the playhead, a chart, the steps, the events, and the part kept in the middle.
+// colour by value, the values at the playhead, a chart, the steps, the events, where the camera looks from, and the part
+// kept in the middle.
 //
 // The page builds the card again whenever the view asks (`onChrome`), so the card holds no choice of its own: every
 // choice lives on the view and the card reads it. What follows the playhead between two builds (its values, its
@@ -68,8 +69,36 @@ export class SpatialCard {
       view.traced ? null : this.chartOf(),
       this.steps(),
       this.events(),
+      this.presetChoice(),
       this.followChoice()
     );
+  }
+
+  /**
+   * Where the camera looks from (camera_presets@1): the opening view, or a view a run declares, by its label (with its
+   * run's, where two are shown). While one is chosen the card says what it follows and whose it is; once the visitor
+   * moves the camera, the control says it was left, and where the camera stands now.
+   */
+  presetChoice() {
+    const view = this.view, choices = view.presets();
+    if (!choices.length) return null;
+    const chosen = view.preset?.id ?? "", left = view.presetLeft;
+    const words = left ? `You moved the camera, so it no longer looks from “${left}”. Choose it again to go back to it.` : view.presetWords();
+    return [
+      h(
+        "label",
+        { class: "sp-choice sp-preset" },
+        h("span", {}, "Look from"),
+        h(
+          "select",
+          { class: "run-select", "aria-label": "Look from", onchange: (event) => view.setPreset(event.target.value || null) },
+          h("option", { value: "", selected: !chosen && !left }, "The opening view"),
+          ...choices.map((choice) => h("option", { value: choice.id, selected: chosen === choice.id }, choice.label)),
+          ...(left ? [h("option", { value: "moved", selected: true, disabled: true }, "Where you moved the camera")] : [])
+        )
+      ),
+      words ? h("p", { class: "sp-preset-words", role: "status" }, words) : null,
+    ];
   }
 
   /** Which runs are shown, where the package has more than two: the first, and the one beside it, or none. */
@@ -339,7 +368,7 @@ export const CARD_STYLES = `
 .sp-controls .run-select{width:100%;min-width:0}
 .view:has(.sp-controls){max-height:calc(100% - 148px);overflow:auto}
 .sp-colour select[aria-busy="true"]{opacity:.7}
-.sp-lineup-words,.sp-lineup-now{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
+.sp-lineup-words,.sp-lineup-now,.sp-preset-words{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
 .sp-lineup-now{color:var(--fg);font-variant-numeric:tabular-nums}
 .sp-completion-row{display:grid;gap:4px}
 .sp-traces{display:grid;gap:6px}.sp-traces-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}

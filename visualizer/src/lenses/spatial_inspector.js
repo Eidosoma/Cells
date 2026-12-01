@@ -69,6 +69,64 @@ function elementWords(found, k, track) {
   return found.categories ? (found.categories[String(value)] ?? `Category ${value}`) : `${number(value)}${unit}`;
 }
 
+/** Each kind of shape, as the panel names it in a sentence. */
+const KIND_WORDS = { sphere: "a sphere", capsule: "a capsule", marker: "a marker", heading_glyph: "a heading", axes: "frame axes", polyline: "a polyline", tube: "a tube", surface: "a surface", ellipsoid: "an ellipsoid", cylinder: "a cylinder", ring: "a ring", cone: "a cone", box: "a box", helix: "a helix" };
+const kindWords = (kind) => KIND_WORDS[kind] ?? `a ${kind}`;
+/** A list in words: "a, b and c". */
+const listed = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const isDrawn = (shape) => shape.origin?.kind === "illustrative";
+
+/**
+ * What a run records of a shape drawn as an illustration, in words: each of the run's own tracks that places or moves
+ * it, through its own place, its heading, its points or its vertices, and every frame from its own to the world. A
+ * track drawn for context is no record. Also each frame on the way that does not move and is drawn for context, and each
+ * that moves by a record and stands where it is drawn for context: { recorded, drawn }.
+ */
+function recordedOf(run, shape) {
+  const recorded = [], drawn = [], own = (id) => {
+    const track = id ? run.tracks.get(id) : null;
+    return track && track.declared.origin.kind !== "illustrative" ? track : null;
+  };
+  const place = own(shape.position_track_id), heading = own(shape.direction_track_id), points = own(shape.curve_track_id);
+  const vertices = shape.domain_id ? [...run.tracks.values()].find((track) => track.kind === "surface" && track.domain?.id === shape.domain_id && track.declared.origin.kind !== "illustrative") : null;
+  if (place) recorded.push(`{its} place, the track “${place.label}”`);
+  if (heading) recorded.push(`which way {it} points, the track “${heading.label}”`);
+  if (points) recorded.push(`{its} points, the track “${points.label}”`);
+  if (vertices) recorded.push(`{its} vertices, the track “${vertices.label}”`);
+  for (let id = shape.frame_id, steps = 0; id && id !== "world" && steps < 64; steps += 1) {
+    const frame = run.frames.get(id)?.frame;
+    if (!frame) break;
+    const driver = own(frame.pose_track_id ?? frame.phase_attachment?.track_id);
+    if (driver) recorded.push(`${frame.pose_track_id ? "the pose" : "the angle"} of the frame “${id}”, the track “${driver.label}”`);
+    if (frame.origin?.kind === "illustrative") drawn.push(driver ? `where the frame “${id}” stands, and what it turns about, are drawn for context` : `the frame “${id}” is drawn for context`);
+    id = frame.parent_frame_id;
+  }
+  return { recorded, drawn };
+}
+
+/**
+ * The panel's words for an entity's shapes drawn as illustrations (the lead's guardrail of 1 December 2026, SHAPES.md):
+ * that each is an illustration, that a helix is no recorded curve, and what of it the run records, naming each track; or
+ * that it records nothing of it. One fact for each set of shapes of which the same is recorded.
+ */
+function illustrationFacts(run, shapes) {
+  const groups = new Map();
+  for (const shape of shapes.filter(isDrawn)) {
+    const said = recordedOf(run, shape), key = `${said.recorded.join("|")}#${said.drawn.join("|")}`;
+    if (!groups.has(key)) groups.set(key, { said, shapes: [] });
+    groups.get(key).shapes.push(shape);
+  }
+  return [...groups.values()].map(({ said, shapes: some }) => {
+    const many = some.length > 1, its = many ? "their" : "its", it = many ? "them" : "it", helix = some.some((shape) => shape.kind === "helix");
+    const names = listed([...new Set(some.map((shape) => kindWords(shape.kind)))]);
+    const form = `${capital(names)}, drawn as ${many ? "illustrations" : "an illustration"}${helix ? ", never a recorded curve" : ""}: the run records nothing of ${its} form.`;
+    const record = said.recorded.length ? ` Of ${it} the run records only ${listed(said.recorded).replace(/\{its\}/g, its).replace(/\{it\}/g, many ? "they" : "it")}.` : ` Nor does it record where ${many ? "they stand" : "it stands"}.`;
+    const context = said.drawn.length ? ` ${capital(said.drawn.join("; "))}.` : "";
+    return [`${capital(names)}: ${many ? "illustrations" : "an illustration"}`, `${form}${record}${context}`];
+  });
+}
+
 /** How a reader's answer was got from what was saved, in words, or null where nothing was given. */
 const gotWords = (found) => (STATUS[found.status] ? `${STATUS[found.status]}${found.sampleTime !== undefined ? `, saved at ${seconds(found.sampleTime)}` : ""}` : null);
 
@@ -179,6 +237,8 @@ class PickedEntity extends Picked {
       ["Kind", entity.type],
       ["Counted as", COUNTED[entity.instance_kind]],
       ["Drawn as", drawn],
+      // Each shape that is an illustration, said plainly, with what of it the run records.
+      ...illustrationFacts(run, shapes),
       ...tracks.map((track) => [track.label, `${valueWords(run, track, time, side, id).text} · ${track.declared.origin.kind}`]),
     ];
     // A value recorded at each point of this entity's curve, point by point, by the points' own ids.

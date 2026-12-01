@@ -6,6 +6,7 @@
 //   await run.prepare(time);                          // read what the state at `time` needs
 //   run.sample("track-id", time)                      // { status, value, label?, ... } of a phase or a quantity of one number
 //   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position, a direction or a vector quantity
+//   run.entitiesAt("track-id", time)                  // { status, values, valid, ids, count, width, ... } of a track of entities, every entity at once, typed
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
@@ -880,6 +881,126 @@ export class RunView {
     if (track && (track.onPoints || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     return values ? { ...found, value: values.value } : found;
+  }
+
+  /**
+   * A track of one array on entities at a time and a side, every entity at once: what `evaluate` gives each entity, typed,
+   * in the manner of `DomainReader.elementsAt`.
+   *   { status, row, segment, sampleTime?, nextTime?, policy?, ids, count, width, values, valid }
+   * `ids` is the track's list of entities, the same list at every call; `values` holds `width` numbers for each, and
+   * `valid` 1 where an entity is given: its sample (or both, between two) unmasked, and the entity alive at the time on
+   * the side (section 6.2). On a saved or a held sample `values` is a typed view over the store's chunk; between two
+   * samples it is the track's own buffer, and `valid` is always the track's own: both are written anew at each call (a
+   * caller that keeps them copies them), and nothing that grows with the entities is made for a call. Where no entity is
+   * given the status is `unavailable`, with the first entity's reason; loading, or unavailable before a sample is reached:
+   * { status, reason } alone. A pose, of two arrays, is read one entity at a time (`pose`).
+   */
+  entitiesAt(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+    const track = this.tracks.get(trackId);
+    if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
+    if (track.axis !== "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on ${track.onPoints ? "the points of a curve" : "a surface"}, not on entities.`);
+    if (Object.keys(track.layout).length !== 1) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, of more than one array: pose() reads it.`);
+    try {
+      return this.entityRows(track, time, side, needs, keep);
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /** `entitiesAt` for a track found: each entity by the track's own declared policy, as `valuesAt` reads one. */
+  entityRows(track, time, side, needs, keep) {
+    const segment = this.segmentAt(track.stream, time, side);
+    if (!segment) return UNAVAILABLE("Nothing was recorded at this time.");
+    const entry = track.entries.get(segment.id);
+    if (!entry) return UNAVAILABLE("The track has nothing recorded in this stretch of the run.");
+    const where = this.locate(segment, time, needs, keep);
+    if (!where) return LOADING;
+    if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
+    const role = track.role, width = track.layout[role], entities = track.entities, count = entities.length, how = entry.policy[role];
+    const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
+    const shared = { ids: entities, count, width };
+    const none = (reason, more = {}) => ({ ...UNAVAILABLE(reason), ...more, ...shared, values: null, valid: null });
+    // Which sample each entity is read from, and with what reason a masked one is no value (as `valuesAt` says it).
+    let status, row = where.row, masked, first, second = null;
+    if (exact && side === "before" && how === "hold" && where.row > 0 && !terminal) {
+      // On a sample on the side `before`, a held value's limit from the left is the sample before (section 9.3).
+      [status, row, masked] = ["held", where.row - 1, MASKED];
+      first = this.entityRow(track, entry, row, needs, keep);
+    } else {
+      first = this.entityRow(track, entry, where.row, needs, keep);
+      if (exact) [status, masked] = ["saved", MASKED];
+      else if (how === "sample_only") return none("Values exist only at the saved samples.", { sampleTime: where.time0, nextTime: where.time1 });
+      else if (how === "hold") [status, masked] = ["held", BEFORE_MISSING];
+      else if (where.time1 - where.time0 > entry.policy.max_gap_s) return none("The saved samples here are further apart than the track allows a value between them.", { sampleTime: where.time0, nextTime: where.time1 });
+      else {
+        [status, masked] = ["interpolated", BESIDE_MISSING];
+        second = first ? this.entityRow(track, entry, where.next, needs, keep) : null;
+      }
+    }
+    if (!first || (status === "interpolated" && !second)) return LOADING;
+    // The entry's buffers, made once for its number of entities and used again at every call.
+    const buffers = (this.entityBuffers ??= new Map());
+    let found = buffers.get(entry);
+    if (!found) buffers.set(entry, (found = { values: new Float64Array(count * width), valid: new Uint8Array(count) }));
+    const valid = found.valid, ma = first.mask, mb = second?.mask ?? null, turning = how === "slerp";
+    const values = status === "interpolated" ? found.values : first.values;
+    let any = false, reason = null;
+    for (let k = 0, at = 0; k < count; k += 1, at += width) {
+      valid[k] = 0;
+      if (!this.lives(entities[k], time, side)) {
+        reason ??= NOT_ALIVE;
+        continue;
+      }
+      if ((ma !== null && ma[k] === 0) || (mb !== null && mb[k] === 0)) {
+        reason ??= masked;
+        continue;
+      }
+      if (status === "interpolated") {
+        const a = first.values, b = second.values, u = where.u;
+        if (turning) {
+          const turned = width === 4 ? slerp(a.subarray(at, at + width), b.subarray(at, at + width), u) : arc(a.subarray(at, at + width), b.subarray(at, at + width), u);
+          if (!turned) {
+            reason ??= OPPOSITE;
+            continue;
+          }
+          values.set(turned, at);
+        } else for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
+      }
+      valid[k] = 1;
+      any = true;
+    }
+    const times = status === "held" && row !== where.row ? {} : { sampleTime: where.time0 };
+    if (status === "interpolated") Object.assign(times, { nextTime: where.time1 });
+    if (!any) return none(reason ?? masked, times);
+    const out = { status, row, segment: segment.id, ...times, ...shared, values, valid };
+    if (status === "interpolated") out.policy = how;
+    return out;
+  }
+
+  /**
+   * One row of an entity track's array for every entity at once: { values, mask }, typed views over the store's chunks
+   * with no copy (mask null where the entry has none); undefined while a resource is not read. Its unmasked values are
+   * held to the track's categories, or a direction's to its norm, when the row is first read (`valuesAt` holds each one).
+   */
+  entityRow(track, entry, row, needs, keep) {
+    const count = track.entities.length, width = track.layout[track.role];
+    const values = this.rowView(entry.arrays[track.role], row, count * width, needs, keep);
+    const mask = entry.arrays.validity ? this.rowView(entry.arrays.validity, row, count, needs, keep) : null;
+    if (values === undefined || mask === undefined) return undefined;
+    if (track.categories || track.unitRole) {
+      const seen = (entry.rowsHeld ??= new Set());
+      if (!seen.has(row)) {
+        for (let k = 0; k < count; k += 1) {
+          if (mask && !mask[k]) continue;
+          if (track.categories) this.categoryRow(track, entry, values[k]);
+          else this.unitRow(track, entry, track.unitRole, row, k, values.subarray(k * width, (k + 1) * width));
+        }
+        seen.add(row);
+      }
+    }
+    return { values, mask };
   }
 
   /**

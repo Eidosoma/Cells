@@ -5,7 +5,12 @@
 //     cheap and what is large is round: a sphere; a hemisphere and an open cylinder whose rims meet vertex on vertex and
 //     normal on normal, so that a capsule made of the three is one smooth form with no seam; and a heading's head, a
 //     cone of revolution with a flat back. Every form is the same all the way round its own +y axis, and none has a
-//     mark that could seem to show a turn about it.
+//     mark that could seem to show a turn about it. The declared forms of shape_forms@1 (docs/spatial_replay_v2/
+//     SHAPES.md) are drawn with more: a drum (a cylinder closed by flat discs) and a cone, each of length 1 along +y;
+//     a box of sides 1; the sphere again, sized along its three axes, for an ellipsoid; and two whose form is not one
+//     form sized, named with their proportions: a ring ("ring/<tube's radius over the ring's>"), a torus about +y, and
+//     a helix ("helix/<hand>/<pitch>/<length>/<tube's radius>", each over its radius), a round tube about its centreline,
+//     with round ends. A name is made once for each distinct set of proportions, at each level, and shared.
 //   - A swept tube (TubeSweep): one continuous surface through a curve's recorded points, rebuilt at each time into
 //     buffers made once. Between two neighbouring points it is a straight piece of tube; at a point it is turned about
 //     the point itself, so that the joint is round and the centreline still passes through the point; each run of
@@ -48,28 +53,121 @@ export const HEAD_BACK = 1.2;
 // meet vertex on vertex at a rim.
 const MEET = Math.PI / 2;
 
-/** A unit form at a level: "sphere", "hemisphere" (the half with y >= 0, its rim at y = 0), "cylinder" (open, y from -0.5 to 0.5), or "head". */
-export function unitForm(kind, level) {
-  const { round, rings } = LEVELS[level];
-  let geometry;
-  if (kind === "sphere") geometry = new T.SphereGeometry(1, round, rings, MEET);
-  else if (kind === "hemisphere") geometry = new T.SphereGeometry(1, round, Math.max(3, rings >> 1), MEET, Math.PI * 2, 0, Math.PI / 2);
-  else if (kind === "cylinder") geometry = new T.CylinderGeometry(1, 1, 1, round, 1, true);
-  else if (kind === "head") {
-    // The cone's side from its back rim to its tip, and its back, a disc facing -y: two pieces, so the rim stays a crease.
-    const side = new T.LatheGeometry([new T.Vector2(NOSE, -HEAD_BACK), new T.Vector2(0, NOSE)], round);
-    const back = new T.CircleGeometry(NOSE, round);
-    back.rotateX(Math.PI / 2);
-    back.translate(0, -HEAD_BACK, 0);
-    side.deleteAttribute("uv");
-    back.deleteAttribute("uv");
-    geometry = mergeGeometries([side.toNonIndexed(), back.toNonIndexed()]);
-    side.dispose();
-    back.dispose();
-  } else throw new Error(`no unit form ${kind}`);
-  geometry.deleteAttribute("uv");
+/** A cone of revolution about +y from a disc of radius `base` at `low` to its tip at `high`: its side and its base, two pieces, so that the rim stays a crease. */
+function coneOf(base, low, high, round) {
+  const side = new T.LatheGeometry([new T.Vector2(base, low), new T.Vector2(0, high)], round);
+  const back = new T.CircleGeometry(base, round);
+  back.rotateX(Math.PI / 2);
+  back.translate(0, low, 0);
+  side.deleteAttribute("uv");
+  back.deleteAttribute("uv");
+  const geometry = mergeGeometries([side.toNonIndexed(), back.toNonIndexed()]);
+  side.dispose();
+  back.dispose();
+  return geometry;
+}
+
+/**
+ * A helix's tube about +y, its radius 1: from y = -length / 2 to length / 2, starting from +x at its low end, `pitch`
+ * along the axis for each turn, the tube `tube` round, with a round cap at each end. A right hand turns as a right-handed
+ * screw going along +y: from +x towards y x x = -z; a left hand the other way. Its centreline at a turn t (in radians
+ * from its low end) is (cos t, pitch t / 2 pi - length / 2, -s sin t), s = 1 for a right hand and -1 for a left. Each
+ * ring of the tube stands across the centreline in the frame of its normal (towards the axis) and binormal, the same at
+ * every place along a helix, so that the tube neither twists nor pinches.
+ */
+function helixOf(hand, pitch, length, tube, { round }) {
+  const s = hand === "left" ? -1 : 1;
+  const around = Math.max(6, round >> 1), turns = length / pitch, steps = Math.max(8, Math.ceil(turns * round)), angle = 2 * Math.PI * turns;
+  const rise = pitch / (2 * Math.PI), k = Math.hypot(1, rise), caps = 4;
+  const rows = steps + 1 + 2 * caps, position = new Float32Array(rows * around * 3), normal = new Float32Array(rows * around * 3);
+  let row = 0;
+  // One ring: about the centreline's point at the turn t, its radius `r` across it and `lean` along it (a cap's).
+  const ring = (t, r, lean) => {
+    const c = Math.cos(t), n = Math.sin(t);
+    const T0 = -n / k, T1 = rise / k, T2 = (-s * c) / k; // the tangent
+    const N0 = -c, N1 = 0, N2 = s * n; // the normal, towards the axis
+    const B0 = T1 * N2 - T2 * N1, B1 = T2 * N0 - T0 * N2, B2 = T0 * N1 - T1 * N0; // the binormal, T x N: (N, B, T) right-handed
+    const x = c, y = rise * t - length / 2, z = -s * n, across = Math.sqrt(Math.max(0, 1 - lean * lean));
+    for (let j = 0; j < around; j += 1) {
+      const phi = (2 * Math.PI * j) / around, cp = Math.cos(phi), sp = Math.sin(phi), at = (row * around + j) * 3;
+      const nx = across * (cp * N0 + sp * B0) + lean * T0, ny = across * (cp * N1 + sp * B1) + lean * T1, nz = across * (cp * N2 + sp * B2) + lean * T2;
+      normal[at] = nx;
+      normal[at + 1] = ny;
+      normal[at + 2] = nz;
+      position[at] = x + r * nx;
+      position[at + 1] = y + r * ny;
+      position[at + 2] = z + r * nz;
+    }
+    row += 1;
+  };
+  // From the pole of its low cap to its rim, along the tube, and from its high cap's rim to its pole: every ring after
+  // the one before along the tangent, so that the faces between them face outward.
+  for (let q = caps; q >= 1; q -= 1) ring(0, tube, -Math.sin((Math.PI / 2) * (q / caps)));
+  for (let i = 0; i <= steps; i += 1) ring((angle * i) / steps, tube, 0);
+  for (let q = 1; q <= caps; q += 1) ring(angle, tube, Math.sin((Math.PI / 2) * (q / caps)));
+  const index = [];
+  for (let r = 0; r + 1 < rows; r += 1) {
+    for (let j = 0; j < around; j += 1) {
+      const a = r * around + j, b = r * around + ((j + 1) % around), c = (r + 1) * around + j, e = (r + 1) * around + ((j + 1) % around);
+      index.push(a, b, c, b, e, c);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  geometry.setIndex(rows * around > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1));
+  return geometry;
+}
+
+/**
+ * The unit forms by name, each a function of its level's tessellation and the numbers its name carries after "/". The
+ * ring's tube goes round it about twice as finely as a sphere's segments, its tube as finely as a sphere's rings.
+ */
+const UNITS = {
+  sphere: ({ round, rings }) => new T.SphereGeometry(1, round, rings, MEET),
+  // The half with y >= 0, its rim at y = 0.
+  hemisphere: ({ round, rings }) => new T.SphereGeometry(1, round, Math.max(3, rings >> 1), MEET, Math.PI * 2, 0, Math.PI / 2),
+  // Open, y from -0.5 to 0.5.
+  cylinder: ({ round }) => new T.CylinderGeometry(1, 1, 1, round, 1, true),
+  // A heading's head: the cone's side from its back rim to its tip, and its back, a disc facing -y.
+  head: ({ round }) => coneOf(NOSE, -HEAD_BACK, NOSE, round),
+  // Closed by a flat disc at each end, its rims creases: y from -0.5 to 0.5.
+  drum: ({ round }) => new T.CylinderGeometry(1, 1, 1, round, 1, false),
+  // Its base at y = -0.5, its tip at 0.5.
+  cone: ({ round }) => coneOf(1, -0.5, 0.5, round),
+  box: () => new T.BoxGeometry(1, 1, 1),
+  ring: ({ round, rings }, tube) => new T.TorusGeometry(1, Number(tube), Math.max(8, rings), round * 2).rotateX(Math.PI / 2),
+  helix: (level, hand, pitch, length, tube) => helixOf(hand, Number(pitch), Number(length), Number(tube), level),
+};
+
+/**
+ * A unit form at a level, by its name: "sphere", "hemisphere", "cylinder", "head", "drum", "cone", "box", "ring/<tube>"
+ * or "helix/<hand>/<pitch>/<length>/<tube>" (UNITS).
+ */
+export function unitForm(name, level) {
+  const [kind, ...numbers] = name.split("/");
+  if (!Object.hasOwn(UNITS, kind)) throw new Error(`no unit form ${name}`);
+  const geometry = UNITS[kind](LEVELS[level], ...numbers);
+  if (geometry.attributes.uv) geometry.deleteAttribute("uv");
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/**
+ * A unit form's triangles, at its finest level, placed by `place(x, y, z, out)` into a shape's frame: nine numbers for
+ * each, its corners in order, its outward side the one they turn counter-clockwise about. For what a convex form fills
+ * as it turns (hullOutline). Made anew at each call: it is called once, when a swept form is first made.
+ */
+export function unitTriangles(name, place) {
+  const geometry = unitForm(name, LEVELS.length - 1), p = geometry.attributes.position, index = geometry.index;
+  const count = index ? index.count : p.count, out = new Float64Array(count * 3), at = [0, 0, 0];
+  for (let k = 0; k < count; k += 1) {
+    const v = index ? index.getX(k) : k;
+    place(p.getX(v), p.getY(v), p.getZ(v), at);
+    out.set(at, k * 3);
+  }
+  geometry.dispose();
+  return out;
 }
 
 const CAP = 5; // rings of a round cap, from its rim to its pole
@@ -352,17 +450,18 @@ const SWEPT_SAMPLES = 64; // places along a piece's segment that its outline is 
  * in. Returns a closed loop, counter-clockwise, of [distance from the axis, height along it], up its far side and back
  * down its near side, or null where the piece lies on the axis and is the same all the way round it already. At each
  * height the piece's slice is convex, so what it fills there is the ring from its least to its most distance from the
- * axis; both are taken over the segment's places, and at the one that stands at that height.
+ * axis; both are taken over the segment's places, and at the one that stands at that height. `rows` heights are taken
+ * (fewer for a short piece of many, as a helix's).
  */
-export function sweptOutline(a, b, radius, axis) {
+export function sweptOutline(a, b, radius, axis, rows = SWEPT_ROWS) {
   const dot = (p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2];
   const away = (p, h) => Math.hypot(p[0] - h * axis[0], p[1] - h * axis[1], p[2] - h * axis[2]);
   const ha = dot(a), hb = dot(b), size = Math.max(radius, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   if (away(a, ha) <= 1e-9 * size && away(b, hb) <= 1e-9 * size) return null;
   const low = Math.min(ha, hb) - radius, high = Math.max(ha, hb) + radius, far = [], near = [];
   const at = [0, 0, 0];
-  for (let i = 0; i <= SWEPT_ROWS; i += 1) {
-    const h = low + ((high - low) * (1 - Math.cos((Math.PI * i) / SWEPT_ROWS))) / 2;
+  for (let i = 0; i <= rows; i += 1) {
+    const h = low + ((high - low) * (1 - Math.cos((Math.PI * i) / rows))) / 2;
     let most = -Infinity, least = Infinity;
     // The places along the segment, and the one whose own height is h, where the piece's slice is widest.
     const level = hb === ha ? 0 : Math.min(1, Math.max(0, (h - ha) / (hb - ha)));
@@ -380,6 +479,75 @@ export function sweptOutline(a, b, radius, axis) {
   }
   // Up the far side, and down the near side; its two ends are each one point, shared by the two sides.
   return [...far, ...near.slice(1, -1).reverse()];
+}
+
+/**
+ * The outline of what a convex piece fills as it turns about an axis through the origin, as `sweptOutline` gives a round
+ * piece's: the piece is the convex solid whose surface is `triangles` (nine numbers each, its corners counter-clockwise
+ * about its outward side), in the coordinates the axis is given in; a drum, a cone, a box and an ellipsoid are each one.
+ * At each height its slice is convex, so what it fills there is the ring from the slice's least distance from the axis
+ * (none where the axis passes through the piece) to its most, which is at a corner of the slice, where an edge of the
+ * surface crosses that height. A closed loop of [distance from the axis, height along it], up its far side and down its
+ * near side; a flat end is crossed from its near side to its far side. The heights are taken just inside the piece's
+ * ends, so that a flat end's slice is the piece's whole section there.
+ */
+export function hullOutline(triangles, axis) {
+  const count = triangles.length / 9, heights = new Float64Array(count * 3);
+  let low = Infinity, high = -Infinity, size = 0;
+  for (let v = 0; v < count * 3; v += 1) {
+    const x = triangles[v * 3], y = triangles[v * 3 + 1], z = triangles[v * 3 + 2], h = x * axis[0] + y * axis[1] + z * axis[2];
+    heights[v] = h;
+    low = Math.min(low, h);
+    high = Math.max(high, h);
+    size = Math.max(size, Math.abs(x), Math.abs(y), Math.abs(z));
+  }
+  // Each face's plane, outward: a point x is inside the piece where n . x <= n . corner for every face.
+  const planes = new Float64Array(count * 4);
+  for (let t = 0; t < count; t += 1) {
+    const o = t * 9, ux = triangles[o + 3] - triangles[o], uy = triangles[o + 4] - triangles[o + 1], uz = triangles[o + 5] - triangles[o + 2];
+    const vx = triangles[o + 6] - triangles[o], vy = triangles[o + 7] - triangles[o + 1], vz = triangles[o + 8] - triangles[o + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1;
+    planes.set([nx / length, ny / length, nz / length, (nx * triangles[o] + ny * triangles[o + 1] + nz * triangles[o + 2]) / length], t * 4);
+  }
+  const inset = 1e-9 * Math.max(size, high - low), far = [], near = [], p = [0, 0, 0], q = [0, 0, 0];
+  const away = (x, y, z) => {
+    const along = x * axis[0] + y * axis[1] + z * axis[2];
+    return Math.hypot(x - along * axis[0], y - along * axis[1], z - along * axis[2]);
+  };
+  // The distance from the axis's point at height h (a) to the segment from p to q, all in the slice's plane.
+  const toSegment = (h, p, q) => {
+    const ax = h * axis[0], ay = h * axis[1], az = h * axis[2], dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], dd = dx * dx + dy * dy + dz * dz;
+    const s = dd > 0 ? Math.min(1, Math.max(0, ((ax - p[0]) * dx + (ay - p[1]) * dy + (az - p[2]) * dz) / dd)) : 0;
+    return Math.hypot(p[0] + s * dx - ax, p[1] + s * dy - ay, p[2] + s * dz - az);
+  };
+  for (let i = 0; i <= SWEPT_ROWS; i += 1) {
+    const h = Math.min(high - inset, Math.max(low + inset, low + ((high - low) * (1 - Math.cos((Math.PI * i) / SWEPT_ROWS))) / 2));
+    let inside = true;
+    for (let t = 0; t < count && inside; t += 1) inside = planes[t * 4] * h * axis[0] + planes[t * 4 + 1] * h * axis[1] + planes[t * 4 + 2] * h * axis[2] <= planes[t * 4 + 3] + inset;
+    let most = -Infinity, least = inside ? 0 : Infinity;
+    for (let t = 0; t < count; t += 1) {
+      // Where the face crosses the height: two of its edges, each at the point of the height along it.
+      let found = 0;
+      for (let e = 0; e < 3 && found < 2; e += 1) {
+        const a = t * 3 + e, b = t * 3 + ((e + 1) % 3), ha = heights[a], hb = heights[b];
+        if ((ha - h) * (hb - h) > 0 || ha === hb) continue;
+        const s = (h - ha) / (hb - ha), out = found ? q : p;
+        for (let n = 0; n < 3; n += 1) out[n] = triangles[a * 3 + n] + s * (triangles[b * 3 + n] - triangles[a * 3 + n]);
+        found += 1;
+      }
+      if (found < 2) continue;
+      most = Math.max(most, away(p[0], p[1], p[2]), away(q[0], q[1], q[2]));
+      if (!inside) least = Math.min(least, toSegment(h, p, q));
+    }
+    if (most === -Infinity) continue;
+    far.push([most, h]);
+    near.push([least, h]);
+  }
+  // Up the far side and down the near side; an end where the two sides meet in one point is that point once.
+  const meets = (k) => Math.abs(far[k][0] - near[k][0]) <= inset, back = near.slice().reverse();
+  if (meets(near.length - 1)) back.shift();
+  if (meets(0)) back.pop();
+  return [...far, ...back];
 }
 
 /**

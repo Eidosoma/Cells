@@ -331,7 +331,7 @@ export class EpochMesh {
       this.vertexRGB = new Float32Array(this.vertexCount * 3);
       this.vertexBlank = new Uint8Array(this.vertexCount);
       this.shownBlank = new Uint8Array(this.faceCount); // whether each face's corners are drawn in the look of no value now
-      this.asked = null; // the reader's question of each face's entity, made where an entity's quantity colours it
+      this.slots = null; // each face's place among the entities of the quantity that colours it, made where an entity's quantity does
     }
     return this;
   }
@@ -407,10 +407,11 @@ export class EpochMesh {
  * with the seams of a sheet's faces as its child. `index` is the shape's place in its scene's list.
  */
 export class SurfaceDrawing {
-  constructor(shape, index, { finish, scale, run }) {
+  constructor(shape, index, { finish, scale, run, see = false }) {
     this.shape = shape;
     this.index = index;
     this.finish = finish;
+    this.see = see; // drawn see-through: its glass's near side is its mesh, and its far side a child of the mesh
     this.scale = scale;
     this.run = run;
     this.domainId = shape.domain_id;
@@ -439,6 +440,7 @@ export class SurfaceDrawing {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.userData.pick = (hit) => this.pick(scene, hit);
+    if (this.see) scene.glaze(this.mesh, this.finish, false);
     this.seamMaterial = new T.LineBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false });
     this.seamMaterial.userData.noContact = true;
     this.seams = new T.LineSegments(this.empty, this.seamMaterial);
@@ -477,6 +479,7 @@ export class SurfaceDrawing {
     }
     if (this.mesh.geometry !== mesh.geometry) {
       this.mesh.geometry = mesh.geometry;
+      if (this.mesh.userData.back) this.mesh.userData.back.geometry = mesh.geometry;
       this.seams.geometry = mesh.seams ?? this.empty;
       this.seams.visible = Boolean(mesh.seams);
     }
@@ -522,19 +525,20 @@ export class SurfaceDrawing {
 
   /**
    * An entity's quantity: each face of a sheet its entity's value, where the track records it, and otherwise the value of
-   * the surface's own entity, where the track records that; no value where neither is.
+   * the surface's own entity, where the track records that; no value where neither is. Every entity's value is read at
+   * once, typed (RunView.entitiesAt), and each face takes its own from its place among the track's entities, found once
+   * for each epoch's mesh: nothing is made for a face at a time.
    */
   paintEntities(scene, mesh, time, side) {
-    const { trackId, scale, track } = scene.colouring, paints = mesh.paints, run = this.run;
-    const entities = this.found.faceEntityIds;
-    if (!paints.asked) {
-      const recorded = new Set(track.entities);
-      paints.asked = Array.from({ length: mesh.faceCount }, (_, f) => (entities && recorded.has(entities[f]) ? { entity: entities[f] } : null));
+    const { trackId, scale, track } = scene.colouring, paints = mesh.paints;
+    if (!paints.slots) {
+      const place = new Map(track.entities.map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
+      paints.slots = Int32Array.from({ length: mesh.faceCount }, (_, f) => (entities && place.has(entities[f]) ? place.get(entities[f]) : own));
     }
-    const own = track.entities.includes(this.shape.entity_id) ? run.sample(trackId, time, side, scene.asked[this.index]).value : undefined;
+    const found = this.run.entitiesAt(trackId, time, side), { values, valid, width } = found, slots = paints.slots;
     for (let f = 0; f < mesh.faceCount; f += 1) {
-      const value = paints.asked[f] ? run.sample(trackId, time, side, paints.asked[f]).value : own;
-      paints.faceBlank[f] = value !== undefined && scale.linear(value, paints.faceRGB, f * 3) ? 0 : 1;
+      const k = slots[f];
+      paints.faceBlank[f] = values && k >= 0 && valid[k] !== 0 && scale.linear(values[k * width], paints.faceRGB, f * 3) ? 0 : 1;
     }
     mesh.apply("face");
     mesh.paintedTrack = null;

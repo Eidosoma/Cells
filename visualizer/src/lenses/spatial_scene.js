@@ -12,7 +12,10 @@
 //   - a heading an arrow of revolution (a rounded tail, a rod, a cone for its head), the same all the way round its
 //     own line: a run that records where a thing points and not how it is turned about that line gets no mark that
 //     could seem to show a turn (section 7.3);
-//   - frame axes three thin arrows.
+//   - frame axes three thin arrows;
+//   - each of the six declared forms (an ellipsoid, a cylinder, a ring, a cone, a box, a helix) one instance of its unit
+//     form, turned and sized once from its declaration; a ring's and a helix's unit form is made once for each set of
+//     their proportions, and shared.
 // A curve is one continuous swept tube through its recorded points (section 8.2), rebuilt at each time into buffers
 // made once: straight between neighbouring points, round at each point and at each end of a run of points that are
 // there. Nothing is drawn to a point that is missing, the points of one topology epoch are never joined to those of
@@ -27,17 +30,41 @@
 // Each form is drawn at a tessellation that fits its size on the screen (`setView`), and its finish says what it is
 // (src/lenses/spatial_finish.js): glazed for a shape the run records, unglazed and engraved for an illustration, a
 // bright bead for a mark. It names no species and no model: a package's own words are all the words it shows.
+//
+// A shape a package says is see-through (`see_through`) is drawn in its finish as glass (spatial_finish.js), so that
+// what lies inside it can be seen: its far side and then its near side, after everything opaque, each writing no depth.
+// The order of see-through shapes among themselves is kept so that one inside another is right from every direction:
+//   - each form's see-through instances are two instanced meshes, its far sides and its near sides, by their size on a
+//     scale of quarter octaves (`bin`); every far side is drawn before every near side, the larger sizes' far sides
+//     first and their near sides last (renderOrder); a faint glass of colour by value goes between the two;
+//   - within each mesh the instances are drawn far to near from the camera (`order`): the far sides by the distance to
+//     their furthest point, the near sides by the distance to their nearest, which puts a shape's far side before that
+//     of one inside it, and its near side after;
+//   - a tube's or a surface's glass is drawn as the outermost.
+// Two see-through shapes side by side, one partly in front of the other, are drawn the far one's far side and the near
+// one's far side, then the far one's near side and the near one's: the glass of the near one's far side is then under
+// the far one's near side where the two overlap on the screen, which no draw order of whole passes avoids.
+//
+// A press on a see-through shape takes what lies inside it, between where the press's ray enters it and where it leaves
+// it, where the ray meets anything there that can be chosen, and the shape itself otherwise (`takesShell`); it never
+// reaches through the shape to what lies behind it.
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
-import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
+import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
 import { CurveSweep, MARKER_SIZE, kindOf, markPixels } from "./spatial_kinds.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
+
+/** Put the first `count` rows of `width` numbers of an array into the order `perm` gives (row k takes row perm[k]), through `scratch`. */
+function gather(array, perm, count, width, scratch) {
+  for (let k = 0, to = 0; k < count; k += 1) for (let n = 0, from = perm[k] * width; n < width; n += 1) scratch[to++] = array[from + n];
+  for (let i = 0, size = count * width; i < size; i += 1) array[i] = scratch[i];
+}
 
 /** Which finish a shape is drawn in: a mark, an illustration, or a shape the run records (section 10.2). */
 export const finishOf = (shape) => (kindOf(shape).mark ? "mark" : shape.origin?.kind === "illustrative" ? "illustrated" : "recorded");
@@ -117,15 +144,28 @@ export class ArmScene {
     // all an entity has to show takes the colour.
     const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && !this.kinds[i].mark).map((shape) => shape.entity_id));
     this.shapes.forEach((shape, i) => this.kinds[i].mark && colouredBodies.has(shape.entity_id) && (this.covered[i] = 0));
-    // Each instance: which shape it draws, as which part, in which form and finish.
-    this.forms = new Map(); // "<unit form>:<finish>" -> { unit, finish, parts, mesh, look, reach, level, geometries }
-    const add = (unit, finish, item, reachInPicture) => {
-      const key = `${unit}:${finish}`;
-      if (!this.forms.has(key)) this.forms.set(key, { key, unit, finish, parts: [], reach: 0 });
+    // Which shapes are drawn see-through: those a package says are, and that have an inside (a mark never has).
+    this.seeing = Uint8Array.from(this.shapes, (shape, i) => (shape.see_through === true && this.kinds[i].encloses ? 1 : 0));
+    // Each instance: which shape it draws, as which part, in which form and finish; a see-through shape's in two forms,
+    // its far sides and its near sides, by its size's quarter octave.
+    this.forms = new Map(); // "<unit form>:<finish>[:<side>:<bin>]" -> { unit, finish, side, bin, parts, mesh, look, reach, level, geometries }
+    const put = (key, unit, finish, side, bin, item, reachInPicture) => {
+      if (!this.forms.has(key)) this.forms.set(key, { key, unit, finish, side, bin, parts: [], reach: 0 });
       const form = this.forms.get(key);
-      item.si = this.shapeIndex.get(item.shape.representation_id);
       form.parts.push(item);
       form.reach = Math.max(form.reach, reachInPicture);
+      return form;
+    };
+    // A see-through part is ordered by its whole shape's reach (a capsule's, not its shaft's), and a press that enters
+    // one of a shape's parts may leave by another: each shape's far sides are listed, every part of it.
+    this.farSides = this.shapes.map(() => []);
+    const add = (unit, finish, item, reachInPicture) => {
+      item.si = this.shapeIndex.get(item.shape.representation_id);
+      if (!this.seeHere(item.si, finish)) return void put(`${unit}:${finish}`, unit, finish, null, null, item, reachInPicture);
+      item.reach = this.kinds[item.si].reach() * scale;
+      const bin = Math.floor(4 * Math.log2(Math.max(item.reach, 1e-9)));
+      const back = put(`${unit}:${finish}:back:${bin}`, unit, finish, "back", bin, item, reachInPicture), front = put(`${unit}:${finish}:front:${bin}`, unit, finish, "front", bin, item, reachInPicture);
+      this.farSides[item.si].push({ form: back, item });
     };
     // What is drawn as a drawing of its own, made anew at each time (a curve's tube), and each shape's, or null.
     this.drawings = [];
@@ -137,7 +177,7 @@ export class ArmScene {
     const thinnest = new Map();
     this.kinds.forEach((kind, i) => !kind.mark && kind.inside && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
     this.shapes.forEach((shape, i) => {
-      const kind = this.kinds[i], context = { finish: this.finishHere(i), scale, run, thinnest };
+      const kind = this.kinds[i], finish = this.finishHere(i), context = { finish, scale, run, thinnest, see: this.seeHere(i, finish) };
       kind.parts(add, context);
       const drawing = kind.drawing(i, context);
       if (!drawing) return;
@@ -156,19 +196,38 @@ export class ArmScene {
       form.parts.forEach((item, k) => form.look.setXYZW(k, item.axial, item.way, 0, ringSpacing(this.kinds[item.si].thickness(scale))));
       form.geometries = [];
       form.level = 1;
-      form.mesh = new T.InstancedMesh(this.formGeometry(form, form.level), this.material(form.finish, false), count);
+      form.mesh = new T.InstancedMesh(this.formGeometry(form, form.level), this.material(form.finish, false, true, form.side), count);
       form.mesh.count = form.parts.length;
       form.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       form.mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
-      // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none.
-      form.mesh.castShadow = form.mesh.receiveShadow = form.finish !== "mark" && form.finish !== "faded";
+      // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none; glass
+      // casts none, and a see-through shape's glass takes the shadows of what is inside it and round it.
+      form.mesh.castShadow = form.finish !== "mark" && form.finish !== "faded" && !form.side;
+      form.mesh.receiveShadow = form.finish !== "mark" && form.finish !== "faded";
       // A press chooses the shape's entity; a press on a material frame's tick, the point it stands on.
       form.mesh.userData.pick = (hit) => {
         const item = hit.instanceId == null ? null : form.parts[hit.instanceId];
         return item ? ((item.part === "tick" ? this.pointAt(item.si, item.k, item.shape) : null) ?? this.idOf(item.shape)) : null;
       };
+      if (form.side === "back") form.mesh.userData.unpickable = true; // a press meets a see-through shape where it enters it
+      if (form.side === "front") this.shell(form.mesh, (hit, caster, out) => this.exitOf(form, hit, caster, out));
       this.group.add(form.mesh);
     }
+    // The order see-through glass is drawn in: every far side before every near side, the larger sizes' far sides first
+    // and their near sides last; faint glass between the two. Each form's instances are put in order at each placing.
+    this.seeForms = [...this.forms.values()].filter((form) => form.side);
+    const bins = [...new Set(this.seeForms.map((form) => form.bin))].sort((a, b) => b - a);
+    for (const form of this.seeForms) {
+      const rank = bins.indexOf(form.bin);
+      form.mesh.renderOrder = form.side === "back" ? SEE_ORDER.back + rank / 1000 : SEE_ORDER.front + (bins.length - 1 - rank) / 1000;
+      // The scratch its order is found and gathered in (order): each instance's key and place, and room for one array.
+      form.keys = new Float64Array(Math.max(1, form.parts.length));
+      form.perm = new Uint32Array(Math.max(1, form.parts.length));
+      form.scratch = new Float32Array(Math.max(1, form.parts.length) * 16);
+      form.held = new Array(form.parts.length).fill(null);
+    }
+    this.glassy = this.seeing.some(Boolean);
+    if (this.glassy) for (const form of this.forms.values()) if (form.finish === "faded") form.mesh.renderOrder = SEE_ORDER.faded;
     // The marks once more, faint and over everything, where a part stands in front of them: the same instances, the same colours.
     const marks = this.forms.get("sphere:mark");
     if (marks) {
@@ -181,7 +240,11 @@ export class ArmScene {
       this.group.add(this.ghost);
     }
     // Each drawing's mesh, in the material of its finish for a form whose colour is in its vertices.
-    for (const drawing of this.drawings) this.group.add(drawing.make(this));
+    for (const drawing of this.drawings) {
+      const mesh = drawing.make(this);
+      if (this.glassy && drawing.finish === "faded") mesh.renderOrder = SEE_ORDER.faded;
+      this.group.add(mesh);
+    }
     // The swept forms of the parts on a frame a recorded phase turns, shown in their place when the frame turns too far
     // in one drawn frame for them to be followed (section 13.4; src/lenses/spatial_swept.js): a mark's ring about the
     // axis, and a shape's body of revolution, in the shape's own finish, each as its kind says. A part on the axis, or one
@@ -216,6 +279,9 @@ export class ArmScene {
     this.curveAt = new Array(n).fill(null);
     this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
     this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
+    this.places = new Map(); // a position track's id -> { stamp, found, slots }: every entity's place, read once at each time
+    this.anchors = this.shapes.map(() => new Float64Array(3)); // each shape's place in its frame, where a track gives it
+    this.slotOf = new Array(n).fill(undefined); // each shape's entity's place in its position track's list
     this.stamp = 0;
     this.asked = this.shapes.map((shape) => ({ entity: shape.entity_id })); // what the reader is asked of each shape's entity
     this.ticks = new Map(); // a curve's material frames at the time, by track
@@ -228,6 +294,7 @@ export class ArmScene {
     this.size = new T.Vector3();
     this.along = new T.Vector3();
     this.tip = new T.Vector3();
+    this.eye = new T.Vector3(); // the camera in the arm's own coordinates, for the order of see-through glass
     this.colour = new T.Color();
     this.view = null; // { camera, height }: the screen the scene is drawn on, for its marks' size and its tessellation
     // Colour by value: each shape's colour at the time (linear), whether it has none, and the scratch the scale writes into.
@@ -265,16 +332,145 @@ export class ArmScene {
   /**
    * The material of a finish: for instanced forms, or for a form whose colour is in its vertices (a tube, a swept form, a
    * surface). A form with no inside (a surface) is drawn on both sides and shaded flat, each face in its own plane's
-   * light, and lies a little behind lines drawn on it (a sheet's seams).
+   * light, and lies a little behind lines drawn on it (a sheet's seams). `see` is a see-through shape's pass ("back",
+   * "front", or "both" for a swept form), or null (spatial_finish.js, SEE).
    */
-  material(finish, vertexColours, inside = true) {
-    const key = `${finish}${vertexColours ? ":tube" : ""}${inside ? "" : ":open"}`;
+  material(finish, vertexColours, inside = true, see = null) {
+    const key = `${finish}${vertexColours ? ":tube" : ""}${inside ? "" : ":open"}${see ? `:see-${see}` : ""}`;
     if (!this.materials.has(key)) {
-      const material = finishMaterial(finish, { numbers: this.numbers, vertexColours, dark: this.dark });
-      if (!inside) Object.assign(material, { side: T.DoubleSide, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const material = finishMaterial(finish, { numbers: this.numbers, vertexColours, dark: this.dark, see });
+      if (!inside) Object.assign(material, { side: material.userData.see ? material.side : T.DoubleSide, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       this.materials.set(key, material);
     }
     return this.materials.get(key);
+  }
+
+  /**
+   * Draw a drawing's mesh (a tube's, a surface's) as a see-through shape's glass: the mesh its near side, and a child of
+   * it with the same geometry its far side, both outermost in the glass's order, neither casting a shadow. A drawing that
+   * gives its mesh a new geometry gives it to the child too (`mesh.userData.back`).
+   */
+  glaze(mesh, finish, inside = true) {
+    mesh.material = this.material(finish, true, inside, "front");
+    const back = new T.Mesh(mesh.geometry, this.material(finish, true, inside, "back"));
+    back.renderOrder = SEE_ORDER.outerBack;
+    mesh.renderOrder = SEE_ORDER.outerFront;
+    back.frustumCulled = false;
+    back.userData.unpickable = true; // a press meets the shape where it enters it
+    back.receiveShadow = mesh.receiveShadow;
+    mesh.castShadow = back.castShadow = false;
+    mesh.userData.back = back;
+    mesh.add(back);
+    this.shell(mesh, (hit, caster, out) => back.raycast(caster, out));
+    return back;
+  }
+
+  /** Whether shape `i` is drawn see-through in a finish: where it says so, and is neither faint glass already nor a mark. */
+  seeHere(i, finish = this.finishHere(i)) {
+    return this.seeing[i] === 1 && finish !== "faded" && finish !== "mark";
+  }
+
+  /**
+   * Make `mesh` the near side of a see-through shape's glass: a press that meets it is let through to what lies inside the
+   * shape (takesShell), and `exit(hit, caster, out)` puts into `out` where a ray leaves the same shape (its far side).
+   */
+  shell(mesh, exit) {
+    mesh.userData.shellExit = exit;
+    mesh.userData.pickFilter = (hit) => this.takesShell(hit);
+  }
+
+  /**
+   * Where a ray leaves the shape of an instance of a see-through form whose near side it met: every far side of that
+   * shape, each of its parts (a ray that enters a capsule's shaft may leave by a cap).
+   */
+  exitOf(form, hit, caster, out) {
+    const item = form.parts[hit.instanceId];
+    if (!item) return;
+    const probe = (this.probe ??= new T.Mesh());
+    for (const far of this.farSides[item.si]) {
+      const k = far.form.parts.indexOf(far.item);
+      if (k < 0) continue;
+      probe.geometry = far.form.mesh.geometry;
+      probe.material = far.form.mesh.material;
+      far.form.mesh.getMatrixAt(k, this.matrix);
+      probe.matrixWorld.multiplyMatrices(far.form.mesh.matrixWorld, this.matrix);
+      probe.raycast(caster, out);
+    }
+  }
+
+  /**
+   * Whether a press whose ray meets a see-through shape where it enters it (`hit`, on its near side) takes the shape
+   * itself: only where the ray meets nothing that can be chosen inside it, from there to where it leaves the shape. The
+   * ray is the camera's through the point met. Something inside that is itself see-through counts: the press then goes
+   * on to it, and it says in turn whether it is taken. What lies behind the shape is never reached through it.
+   */
+  takesShell(hit) {
+    const camera = this.view?.camera, exit = hit.object.userData.shellExit;
+    if (!camera || !exit) return true;
+    const caster = (this.caster ??= new T.Raycaster()), found = (this.found ??= []);
+    caster.ray.origin.copy(camera.position);
+    caster.ray.direction.copy(hit.point).sub(camera.position).normalize();
+    caster.near = 0;
+    caster.far = Infinity;
+    found.length = 0;
+    exit(hit, caster, found);
+    let leaves = Infinity;
+    for (const item of found) if (item.distance > hit.distance && item.distance < leaves) leaves = item.distance;
+    if (leaves === Infinity) return true;
+    // Strictly between the two: what touches the shape where the ray enters or leaves it is not inside it.
+    const touch = 1e-7 * (1 + leaves);
+    caster.near = hit.distance + touch;
+    caster.far = leaves - touch;
+    found.length = 0;
+    caster.intersectObject(this.group, true, found);
+    for (const item of found) {
+      if (item.object === hit.object && item.instanceId === hit.instanceId) continue;
+      let shown = true, through = false, chosen = false;
+      for (let node = item.object; node; node = node.parent) {
+        if (!node.visible) shown = false;
+        if (node.userData.unpickable) through = true;
+        if (node.userData.pick) chosen = true;
+      }
+      if (shown && !through && chosen) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Each see-through form's instances in the order they are drawn, far to near from the camera: its far sides by the
+   * distance to their furthest point, its near sides by the distance to their nearest. The order is an insertion sort of
+   * the instances' places (`perm`) from the order they stood in at the last placing, which is nearly in order from one
+   * frame to the next; where it changed, each instance's matrix, colour and look are gathered into it once, through
+   * scratch made once. Nothing is allocated.
+   */
+  order() {
+    if (!this.view || !this.seeForms.length) return;
+    const eye = this.eye.copy(this.view.camera.position).sub(this.group.position);
+    for (const form of this.seeForms) {
+      const { parts, keys, perm } = form, count = parts.length, way = form.side === "back" ? 1 : -1;
+      let moved = false;
+      for (let k = 0; k < count; k += 1) {
+        keys[k] = this.at[parts[k].si].distanceTo(eye) + way * parts[k].reach;
+        perm[k] = k;
+      }
+      for (let k = 1; k < count; k += 1) {
+        const p = perm[k], key = keys[p];
+        let j = k;
+        for (; j > 0 && keys[perm[j - 1]] < key; j -= 1) perm[j] = perm[j - 1];
+        if (j !== k) moved = true;
+        perm[j] = p;
+      }
+      if (!moved) continue;
+      gather(form.mesh.instanceMatrix.array, perm, count, 16, form.scratch);
+      if (form.mesh.instanceColor) gather(form.mesh.instanceColor.array, perm, count, 3, form.scratch);
+      gather(form.look.array, perm, count, 4, form.scratch);
+      const held = form.held;
+      for (let k = 0; k < count; k += 1) held[k] = parts[perm[k]];
+      for (let k = 0; k < count; k += 1) parts[k] = held[k];
+      form.mesh.instanceMatrix.needsUpdate = true;
+      if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
+      form.look.needsUpdate = true;
+    }
   }
 
   /** The id the page selects a shape by: its entity's. */
@@ -391,6 +587,7 @@ export class ArmScene {
     }
     for (const drawing of this.drawings) if (drawing.setView(pixels)) changed = true;
     this.resizeMarks();
+    this.order();
     return changed;
   }
 
@@ -459,7 +656,7 @@ export class ArmScene {
         continue;
       }
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
-      this.anchorAt[i] = shape.position_track_id ? (run.vector(shape.position_track_id, time, side, this.asked[i]).value ?? null) : (shape.position ?? ORIGIN);
+      this.anchorAt[i] = shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
       const ready = kind.read(this, i, time, side);
       if (!(frame.available && this.anchorAt[i] && ready)) {
         missing += 1;
@@ -477,9 +674,37 @@ export class ArmScene {
     }
     for (let k = 0; k < this.drawings.length; k += 1) this.drawings[k].place(this, origin);
     this.placeSwept(time, side, origin);
+    this.order();
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
+  }
+
+  /**
+   * Where shape `i` stands in its frame at the time, by its position track: every entity of the track read at once,
+   * typed (RunView.entitiesAt), once for each track at each time, and the shape's own three numbers copied into a
+   * buffer of its own; null where its entity has no place then. A reader without that read (a stand-in) is asked for
+   * the entity alone.
+   */
+  placeAt(i, shape, time, side) {
+    const run = this.run, id = shape.position_track_id;
+    if (!run.entitiesAt) return run.vector(id, time, side, this.asked[i]).value ?? null;
+    let held = this.places.get(id);
+    if (!held) {
+      const track = run.tracks.get(id), slots = new Map((track?.entities ?? []).map((entity, k) => [entity, k]));
+      this.places.set(id, (held = { stamp: -1, found: null, slots }));
+    }
+    if (held.stamp !== this.stamp) {
+      held.found = run.entitiesAt(id, time, side);
+      held.stamp = this.stamp;
+    }
+    const { found } = held, k = (this.slotOf[i] ??= held.slots.get(shape.entity_id) ?? -1), out = this.anchors[i];
+    if (!found.values || k < 0 || found.valid[k] === 0) return null;
+    const at = k * found.width;
+    out[0] = found.values[at];
+    out[1] = found.values[at + 1];
+    out[2] = found.values[at + 2];
+    return out;
   }
 
   /** One instance of a part at the time, written into this.matrix, as its shape's kind places it; false where it is not drawn. */

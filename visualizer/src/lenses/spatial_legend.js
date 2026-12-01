@@ -38,6 +38,8 @@ const NOTES = [
   { when: (p) => p.all.some((shape) => shape.kind === "marker"), says: "A mark's size is the picture's own; it shows faintly through what stands in front.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.rings.length || arm.scene?.bodies.length), says: "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", plain: true },
   { when: (p) => p.all.some((shape) => shape.kind === "surface"), says: "A surface's faces are flat between recorded vertices, cut into triangles for drawing only, and drawn on both sides.", plain: true },
+  { when: (p) => p.seeThrough, says: "A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.", plain: true, coloured: true },
+  { when: (p) => p.all.some((shape) => shape.kind === "helix"), says: "A helix is a declared form, never a recorded curve.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.seamed)), says: "The seams between a sheet's faces are the picture's own lines.", plain: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
@@ -53,6 +55,8 @@ export function legendOf(view) {
   const points = all.some((shape) => kindOf(shape).mark && !arms.some((arm) => arm.scene?.rings.some((ring) => ring.shape === shape)));
   // While colour carries a quantity, the swatches of the finishes are drawn without a tone of their own: the colour is the quantity's.
   const colouring = view.colouring, form = colouring ? "-form" : "";
+  // A shape drawn see-through in some arm's picture (spatial_scene.js: a mark never is).
+  const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i]));
   const markForm = colouring && !kept ? "-form" : "";
@@ -61,6 +65,7 @@ export function legendOf(view) {
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
+    ...(seeThrough ? [{ label: colouring ? "See-through: glass" : "See-through: glass, to show what lies inside", swatch: "sp-see", passive: true }] : []),
     // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
     ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
@@ -77,6 +82,7 @@ export function legendOf(view) {
     all,
     colouring,
     colouredShapes: colouring ? scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i])) : [],
+    seeThrough,
     example: pkg.example ? pkg.example.says : null,
     // Runs lined up at an event say their offsets wherever the legend says anything (section 13.3).
     lined: lineupNote(view.lining, arms),
@@ -101,4 +107,5 @@ export const LEGEND_STYLES = `
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
+.swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;
