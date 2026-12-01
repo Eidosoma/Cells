@@ -230,9 +230,14 @@ driver at the end of its run. *Proposed:* the same for v2: the recorder's last s
 
 ### 8. Schema files and fixtures
 
-*Proposed:* the schema files and the conformance fixtures live under `visualizer/schema/` and `visualizer/tests/`.
-The recorder checks what it writes with checks of its own, and one engine test holds it to the same fixtures
-(specification §16.1). May an engine test read fixtures under `visualizer/`?
+The conformance fixtures are not files in the repository: `visualizer/tools/make_replay_fixtures.py` writes them, the
+same bytes each time, and `visualizer/tools/check_replay_package.py` checks a package. Both are Python on the
+standard library alone. The schema files will live under `visualizer/schema/`.
+
+*Proposed:* the recorder checks what it writes with checks of its own, and one engine test holds it to the viewer's
+validator: it records a small run and runs `check_replay_package.py` on the result (specification §16.1). May an
+engine test run a tool under `visualizer/tools/`? If not, where should the validator live so that both sides hold to
+one copy?
 
 > Answer:
 

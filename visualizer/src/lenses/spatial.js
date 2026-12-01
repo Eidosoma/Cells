@@ -122,7 +122,9 @@ export class SpatialLens {
 
   /** Show these runs as the arms, side by side, under one playhead. */
   setArms(ids) {
+    this.built = false; // until the new runs' scenes are made: nothing is placed meanwhile
     for (const arm of this.arms) {
+      if (!arm.scene) continue;
       this.root.remove(arm.scene.group);
       arm.scene.dispose();
     }
@@ -135,7 +137,6 @@ export class SpatialLens {
     if (time !== null) this.player.seek(time);
     const chartable = [...(runs[0]?.tracks.values() ?? [])].filter(charts);
     this.plot = chartable.some((track) => track.id === this.plot) ? this.plot : (chartable.find((track) => track.kind === "quantity")?.id ?? chartable[0]?.id ?? null);
-    this.built = false;
     // The picture is fitted once where the shapes are is read: over five times of a small run, so that what moves stays
     // in the picture; at the start alone of a run too large to read through for that.
     const survey = async (run) => {
@@ -282,7 +283,7 @@ export class SpatialLens {
    * is not shown.
    */
   show(jumped = false) {
-    if (!this.built) return;
+    if (!this.built || this.arms.some((arm) => !arm.scene)) return;
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {
@@ -579,6 +580,20 @@ export class SpatialLens {
     if (this.sideNote) this.sideNote.hidden = this.player.side !== "before";
   }
 
+  /**
+   * What each run shown says of its own completion where it is not complete, in words: that it stopped or failed, the
+   * run's own reason, and the stretch it has state for. A partial or failed run is never shown as a whole one.
+   */
+  completionWords() {
+    return this.arms
+      .filter((arm) => arm.run.view.completion.status !== "complete")
+      .map((arm) => {
+        const completion = arm.run.view.completion, spans = completion.valid_intervals.map((span) => `${seconds(span.start_s)} to ${seconds(span.end_s)}`).join(" and ");
+        const what = completion.status === "failed" ? "failed" : "is not complete";
+        return `${arm.label}: the run ${what}${completion.reason ? ` (${completion.reason.replace(/\.$/, "")})` : ""}. It has state from ${spans || "no time at all"}, of ${seconds(arm.run.end - arm.run.start)}.`;
+      });
+  }
+
   setPlot(id) {
     this.plot = id;
     this.onChrome?.();
@@ -613,6 +628,7 @@ export class SpatialLens {
       { class: "sp-controls" },
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+      ...this.completionWords().map((words) => h("p", { class: "sp-completion", role: "status" }, words)),
       this.runs.length > 2
         ? h(
             "div",
@@ -698,6 +714,7 @@ const STYLES = `
 .sp-question{margin:0;font-size:13px;line-height:1.35}
 .sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
 .sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
+.sp-completion{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
 .sp-failed{margin:0;line-height:1.4}
 .sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
 .sp-problems code{font-size:11px}

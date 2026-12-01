@@ -342,6 +342,15 @@ test("a package marked private is played on its own server's page and refused on
   assert.deepEqual([chrome.card.heading, chrome.legend.example, chrome.timeline.slack], ["Many turns (conformance fixture)", "Invented numbers · no run of Cells' engine", 0]);
   assert.match(chrome.legend.note.text, /^Invented numbers · no run of Cells' engine\./);
   for (const lens of [refused, local, open_]) lens.dispose();
+  // A run that stopped or failed says so on the card, with its own reason and the stretch it has state for; a complete
+  // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
+  const gaps = await opened(path.join(packages, "gaps"), false);
+  assert.deepEqual(gaps.arms.map((arm) => arm.run.id), ["masked", "stopped"]);
+  assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
+  gaps.setArms(["failed"]);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(gaps.completionWords(), ["Failed at a quarter of its time: the run failed (An invented numerical failure: the state after 0.25 s is not valid). It has state from 0 s to 0.25 s, of 1 s."]);
+  gaps.dispose();
 });
 
 test("a server made without packages tells its page of none, as a published page is told", async () => {
