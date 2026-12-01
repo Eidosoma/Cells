@@ -358,6 +358,11 @@ export class SpatialLens {
     return run?.tracks.get(this.plot)?.stream ?? [...(run?.streams.keys() ?? [])][0] ?? null;
   }
 
+  /** Whether the runs shown record no shape at all: there is nothing to draw, and the card traces their values (section 13.3). */
+  get traced() {
+    return Boolean(this.built) && this.arms.length > 0 && this.arms.every((arm) => arm.run.shapes.size === 0);
+  }
+
   /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
   get loading() {
     return !this.built && !this.failed;
@@ -522,6 +527,11 @@ export class SpatialLens {
       note.boost = 1000;
       this.tags.push(note);
     }
+    // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
+    if (this.traced) {
+      this.tags.push(this.labels.add({ text: `${this.arms.length > 1 ? "These runs record" : "This run records"} no shape to draw: ${this.arms.length > 1 ? "their" : "its"} values are traced on the card.`, anchor: new T.Vector3(0, 0, 0), priority: 960, kind: "note label-region", lift: 0 }));
+      return;
+    }
     if (this.arms.length < 2) return;
     for (const arm of this.arms) this.tags.push(this.labels.add({ id: `spatial:${arm.run.id}`, text: arm.label, anchor: new T.Vector3(arm.offset, RADIUS * 1.08, 0), priority: 700, lift: 6 }));
   }
@@ -629,8 +639,9 @@ export class SpatialLens {
     this.seek(this.lining.stop(arm.k, time), side);
   }
 
+  /** The page's scale bar: none where nothing is drawn (the trace view). */
   scaleInfo() {
-    return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
+    return this.built && !this.traced ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
   }
 
   // ------------------------------------------------------------ what can be chosen and read (spatial_inspector.js)

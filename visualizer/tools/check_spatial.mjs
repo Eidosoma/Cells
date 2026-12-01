@@ -375,6 +375,16 @@ try {
   shown = await values();
   // At 0.625 s the complete run reads 5 on both tracks (sample 5), and the run that stopped at 0.5 s has nothing.
   check("a run that stopped says so, and has no value past where it stopped", same(gaps.shown, ["masked", "stopped"]) && gaps.words.length === 1 && gaps.words[0].includes("the run is not complete") && gaps.words[0].includes("0 s to 0.5 s") && same(Object.values(shown), [["5", "No value"], ["5", "No value"]]), `${JSON.stringify(gaps)} ${JSON.stringify(shown)}`);
+  // No run of this package records a shape: the view is one of traces (section 13.3). The card charts each value of one
+  // number, both runs on each, the stopped run's line ending at 0.5 s; the picture says where the values are; a press on
+  // a trace's middle goes to the middle of the time shown, 0.5 s.
+  const traced = await evaluate(`({ charts: [...${VIEWER}.shadowRoot.querySelectorAll(".sp-traces .sp-chart")].map((chart) => [chart.querySelector("figcaption").textContent, chart.querySelectorAll("path.sp-line").length]), note: [...${VIEWER}.shadowRoot.querySelectorAll(".label")].map((label) => label.textContent).find((text) => text.includes("no shape to draw")) || "" })`);
+  check("runs with no shape are shown as traces: every value of one number charted, both runs on each, and the picture says so", same(traced.charts, [["A value that rises · 0 to 8", 2], ["A value that is held · 0 to 8", 2]]) && traced.note === "These runs record no shape to draw: their values are traced on the card.", JSON.stringify(traced));
+  await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-traces").scrollIntoView({ block: "start" })`);
+  check("where nothing is drawn, the page draws no scale bar", await evaluate(`${LENS}.scaleInfo() === null`));
+  await picture("spatial-traces");
+  await press(".sp-traces .sp-chart svg");
+  check("a press on a trace goes to its time", await until(`Math.abs(${LENS}.player.time - 0.5) < 0.01 && !${LENS}.player.playing`, 10000), JSON.stringify(await playhead()));
   // A real press goes to the end of the stretch the stopped run has state for, 0.5 s, sample 4: it reads 4 there, and
   // the complete run's sample 4 is masked. Then to its start, sample 0: both 0.
   await press(".sp-valid-end");

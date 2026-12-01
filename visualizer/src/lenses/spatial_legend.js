@@ -57,6 +57,7 @@ export function legendOf(view) {
     if (look) notes.push(look);
     return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example, scale: colouring.scale.legend };
   }
+  if (view.traced) notes.push("No shape is recorded, so nothing is drawn: each value of one number is traced on the card through its saved samples as they are, joined, or as steps where a value is held; a missing sample or a boundary breaks the trace.");
   if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
   if (arms.length > 1) notes.push(lined ?? "The runs are side by side at equal time from each run's own start.");
   if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
@@ -65,7 +66,7 @@ export function legendOf(view) {
   if (all.some((shape) => shape.kind === "marker")) notes.push("A mark keeps a size of the picture's own on the screen, never wider than the part it marks nor smaller than two pixels, and shows faintly through a part in front of it.");
   if (arms.some((arm) => arm.scene?.rings.length || arm.scene?.bodies.length)) notes.push("Where a recorded angle turns a part more than a sixteenth of a turn from one drawn frame to the next, the part fades into the form its turn sweeps out, wholly past an eighth: that form, in the part's own finish, has no angle of its own.");
   if (arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
-  notes.push("Light and shadow are the picture's own.");
+  if (!view.traced) notes.push("Light and shadow are the picture's own.");
   if (look) notes.push(look);
   return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example };
 }

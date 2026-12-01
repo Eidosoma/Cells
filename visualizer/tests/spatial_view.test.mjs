@@ -914,6 +914,10 @@ test("a package marked private is played on its own server's page and refused on
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
   const gaps = await opened(path.join(packages, "gaps"), false);
   assert.deepEqual(gaps.arms.map((arm) => arm.run.id), ["masked", "stopped"]);
+  // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
+  // trace view), and the legend says so.
+  assert.equal(gaps.traced, true);
+  assert.match(gaps.chrome().legend.note.text, /No shape is recorded, so nothing is drawn: each value of one number is traced on the card/);
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -946,6 +950,7 @@ test("a package marked private is played on its own server's page and refused on
   assert.ok(said("shaft-0")[1][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
   assert.ok(said("shaft-0")[1][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
   assert.deepEqual(shaft.refusedWords(), []);
+  assert.equal(shaft.traced, false, "runs with shapes are drawn");
   shaft.dispose();
 });
 

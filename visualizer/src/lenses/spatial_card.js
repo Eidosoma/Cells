@@ -27,8 +27,10 @@ export class SpatialCard {
   constructor(view) {
     this.view = view;
     this.cells = []; // { track, cells }: the table's cells, filled by readout
-    this.chart = null; // the chart shown, or null
+    this.charts = []; // the charts shown: the one chosen, or every trace where the runs record no shape
     this.sideNote = null;
+    this.measureLine = null;
+    this.nowLine = null;
   }
 
   /** The card's own part, made anew: the page puts it under the card's heading. */
@@ -56,12 +58,14 @@ export class SpatialCard {
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.armChoice(),
       this.lineupChoice(),
+      // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
+      view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
       this.colourControl(),
       this.table(),
       this.sideNote,
       this.measureSection(),
-      this.chartOf(),
+      view.traced ? null : this.chartOf(),
       this.steps(),
       this.events(),
       this.followChoice()
@@ -166,9 +170,26 @@ export class SpatialCard {
   /** The chart of the track chosen in the table, over the runs shown, or null where it is not one number of one entity. */
   chartOf() {
     const view = this.view, track = view.arms[0]?.run.tracks.get(view.plot);
-    if (!track || !charts(track)) return (this.chart = null);
-    this.chart = new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time) });
-    return this.chart.element;
+    this.charts = track && charts(track) ? [this.chartFor(track)] : [];
+    return this.charts[0]?.element ?? null;
+  }
+
+  /** A chart of one track over the runs shown, on the playhead's time. */
+  chartFor(track) {
+    const view = this.view;
+    return new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time) });
+  }
+
+  /**
+   * The trace view (section 13.3, mode 5): where the runs shown record no shape, there is nothing to draw in three
+   * dimensions, and every track of one number is traced over the run, one chart under another, both runs on each, with
+   * the events and the playhead's cursor; a press on one goes to that time.
+   */
+  traces() {
+    const tracks = [...(this.view.arms[0]?.run.tracks.values() ?? [])].filter(charts);
+    this.charts = tracks.map((track) => this.chartFor(track));
+    if (!this.charts.length) return h("p", { class: "sp-standing" }, "These runs record no shape, and no value of one number to trace.");
+    return h("section", { class: "sp-traces", "aria-label": "Traces" }, h("p", { class: "sp-traces-head" }, "Traces: each value over the run, the runs on one scale. Press one to go to that time."), ...this.charts.map((chart) => chart.element));
   }
 
   /** Steps along the saved samples of the stream the timeline's keys step along. */
@@ -221,7 +242,7 @@ export class SpatialCard {
         cells[k].title = said.title;
       });
     }
-    this.chart?.move(view.player.time);
+    for (const chart of this.charts) chart.move(view.player.time);
     if (this.sideNote) this.sideNote.hidden = side !== "before";
     // The distance measured, at the playhead, or why there is none.
     if (this.measureLine) {
@@ -321,6 +342,7 @@ export const CARD_STYLES = `
 .sp-lineup-words,.sp-lineup-now{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
 .sp-lineup-now{color:var(--fg);font-variant-numeric:tabular-nums}
 .sp-completion-row{display:grid;gap:4px}
+.sp-traces{display:grid;gap:6px}.sp-traces-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
 .sp-measure{display:grid;gap:5px}
 .sp-measure-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
 .sp-measured{margin:0;font-size:12px;line-height:1.4;border-left:2px solid var(--accent);padding-left:7px;font-variant-numeric:tabular-nums}
