@@ -19,8 +19,8 @@ tests with planted failures (`tests/unit/test_gates_*.py`, `tests/unit/test_tier
 | `cache_qualify.sh` | The qualification of JAX's persistent compilation cache on CPU (the testing plan's section 5.3): OFF, COLD, WARM, WARM2, the cross-revision arm and G3's planted controls, on one lane under its lock and behind a go-file. Bits per test ID and per world, memory per process and per stage, and whether the cache engaged; `gate_steps.py cache-verdict` lists every criterion. It turns the cache on in no gate. | New |
 | `cache_compare.py` | Two caches' independent compiles compared program by program (equal; the same kernels reordered; other metadata; different machine code), as the qualification's information. JAX's byte check cannot pass on XLA:CPU. | New |
 | `fingerprints_landing.sh` | That check at a landing after a move: main's snapshot against the head, and the head against the move's pre-move record. The base's identity and record are cached per main revision (`GATE_CACHE`). Each tree reads the definitions through its own table of renamed IDs, where it has one; where the head's table holds IDs that the base's does not, both sides' results are read through it (D345). `REMOVED` and `ADDED` name a landing's lists of removed and added definitions (for the legacy cleanup, `validation/legacy_port/removed_definitions.txt` and `added_definitions.txt`); both records, the report and the base cache's key hold their digests. | `d188-m2-move-20261118/tools/fingerprints-landing.sh` |
-| `gate.sh` | The landing gate, failing fast and lane-aware. Before the lock, on one light CPU at nice 10: the configuration, IDs with declared additions and removals, and the guard set with the head's changed test files. Under the lock, stopping at the first failure: crossrev head against base (a difference passes only where `CROSSREV_EXPECTED` declares it), then tiers 1+2, then G1 on shards planned from the last passing G1's seconds, its saved definitions and refusals read through the head's own table of renamed IDs (D345; `stack.sh` and `cache_qualify.sh` read theirs the same way, tree by tree). The base side's crossrev and IDs are cached per main revision. With `SELECT`, a landing with no src/ change runs the tier-1/2 files its change can reach (`scope.py`); `SELECT_ALWAYS=readers` keeps D229's always-run readers there; `CHECKS` lets such a landing drop crossrev or G1 under D223, and preflight refuses that when src/ changed. Run the copy in the gate's own base snapshot. | The owners' `gate-laneA.sh` copies (for example `core-pass-at3-20261118/tools/gate-laneA.sh`) and the lead's `gate-tiers-ids.sh` |
-| `stack.sh` | Stacked gates (D229 rule 2): two or three queued heads merged in order onto main as the lead lands them (the previous trial's tier record, each head's measured rows folded, its message with the line `Stack gate: OUT`), the top gated once by `gate.sh` with the union of the heads' declarations. A conflict refuses the stack and lists its paths; a head may name a merge made by hand. On a refusal only the failing check runs again (the failing test files, crossrev sets or G1 worlds, or IDs or preflight) on the intermediate trees, nearest first, under the same lane's lock when it ran under it; the first tree where an item passes blames the head above it, and the stack is re-gated without the blamed heads. A head that declares a crossrev difference rides alone; a head's own pre-lock pass (`PRELOCK_ONLY=1`), when it names one, is checked against its revision and recorded. The top is kept as `refs/stacks/TOP`; `OUT/stack.json` holds the record. | New |
+| `gate.sh` | The landing gate, failing fast and lane-aware. Before the lock, on one light CPU at nice 10: the configuration, IDs with declared additions and removals, and the guard set with the head's changed test files. Under the lock, stopping at the first failure: crossrev head against base (a difference passes only where `CROSSREV_EXPECTED` declares it), then tiers 1+2, then G1 on shards planned from the last passing G1's seconds, its saved definitions and refusals read through the head's own table of renamed IDs (D345; `stack.sh` and `cache_qualify.sh` read theirs the same way, tree by tree). The base side's crossrev and IDs are cached per main revision (`GATE_CACHE`). Ordinary gates adopt qualified CPU JAX compilation caching by default (`GATE_JAX_CACHE=shared`, overridable to `cold` or an explicit folder path; D321 Step 2), while keeping `jax-entries` checking `OUT` after every stage. With `SELECT`, a landing with no src/ change runs the tier-1/2 files its change can reach (`scope.py`); `SELECT_ALWAYS=readers` keeps D229's always-run readers there; `CHECKS` lets such a landing drop crossrev or G1 under D223, and preflight refuses that when src/ changed. Run the copy in the gate's own base snapshot. | The owners' `gate-laneA.sh` copies (for example `core-pass-at3-20261118/tools/gate-laneA.sh`) and the lead's `gate-tiers-ids.sh` |
+| `stack.sh` | Stacked gates (D229 rule 2): two or three queued heads merged in order onto main as the lead lands them (the previous trial's tier record, each head's measured rows folded, its message with the line `Stack gate: OUT`), the top gated once by `gate.sh` with the union of the heads' declarations (propagating `GATE_JAX_CACHE`, and applying `OUT/gate/config.env`'s resolved `JAX_CACHE_DIR` to bisect reruns and restacks). A conflict refuses the stack and lists its paths; a head may name a merge made by hand. On a refusal only the failing check runs again (the failing test files, crossrev sets or G1 worlds, or IDs or preflight) on the intermediate trees, nearest first, under the same lane's lock when it ran under it; the first tree where an item passes blames the head above it, and the stack is re-gated without the blamed heads. A head that declares a crossrev difference rides alone; a head's own pre-lock pass (`PRELOCK_ONLY=1`), when it names one, is checked against its revision and recorded. The top is kept as `refs/stacks/TOP`; `OUT/stack.json` holds the record. | New |
 | `scope.py` | The scope map and the selection for a landing with no src/ change (D229 rule 3, D358). `build` makes the map from a tiers run with the recorder on: per test file, every repository path its processes touched (imports, files opened, asked about or named to a child), every folder they listed and every name their imports looked up, each with its state in the run's snapshot, and checked against strace's view of the same run. `select` gives the tier-1/2 files a landing can reach: the guard set, files whose children the map cannot see, new or changed files, files not complete in the map, and every file a path of which is in another state at the head than in the map's snapshot (or one of whose imports would find another file). A file that reads the repository's files runs by its recorded paths only where a trace checked its entry; `--always readers` is D229's rule (every such file), the fallback, and each selection counts it beside its own. It refuses (the full tiers run) on a src/ change, a change to a tool that every file runs through (`RUNNER` in `scope.py`, against the base and against the map's snapshot), a missing, failed, old or earlier map, another interpreter, or `gate-cache/selection-stopped`. | New |
 | `scope_inject/sitecustomize.py` | The map's recorder, loaded only by `test_tiers.py run --scope-map`: an audit hook on opens, listings, links and child processes, wrappers on `os.stat` and its kin, `os.open` and the calls that start a child (which give a child whose environment dropped the recorder its variables), a finder that notes each name an import looks up, and the repository's modules at exit, one JSON line per fact, written as it happens. It changes nothing a process computes. | New |
 | `nightly_tiers.sh`, `systemd/cells-nightly-tiers.*` | The nightly full tiers 1+2 at 02:30 UTC (definitions only; the lead installs them), and the same run on demand after an engine landing (`systemctl --user start --no-block cells-nightly-tiers.service`; a start while one runs does nothing), so later gates select against a map of the current main (D358): main frozen, whichever lane's lock is free first taken like a gate, tiers 1+2 with the recorder and strace on, the map built and published to `gate-cache/scope-map.json` when the run passes; on a failure `gate-cache/selection-stopped`, which turns selection off until the lead removes it with the explanation. What the trace found is in `verdict.json`; it fails nothing. `TRACE=0` runs without strace. | New |
@@ -57,27 +57,52 @@ only while nothing it recorded has changed, so a missed recording must keep the 
   branch's row delta against the merge base is applied to main's record, in main's order. It refuses
   a row that both sides changed differently.
 
-**JAX's persistent compilation cache (D321, step 1).** Tier membership is decided by seconds, and a
-warm cache moves files across tiers, so everything that measures or gates runs cold by construction:
-- `test_tiers.py` disables the cache in every test process, whatever its caller's environment.
-  - `measure` marks its record `"jax_compilation_cache": "disabled"`, and `fold` and `tiers` refuse
-    a measurement without that marker. `--pre-marker-ok` takes one made before the marker existed.
-  - Only `run --jax-cache FOLDER` runs warm, and its record names the folder. That is for the cache
-    qualification's arms and, once step 2 is ruled, gates.
-- `gate.sh`, `stack.sh`, `nightly_tiers.sh` and `fr_landing_set.sh` (with the holder's queue units)
-  export `JAX_ENABLE_COMPILATION_CACHE=false`, drop any cache folder and log it. After each stage the
-  cold check (`gate_steps.py jax-entries`) refuses if an entry appeared under their outputs. That
-  stop is the gate's own fault, so a stack does not bisect it.
-- `scripts/run_detached.sh` disables the cache in every unit without `--jax-cache`, so registered and
-  judged runs stay cold.
+**JAX's persistent compilation cache (D321, steps 1 and 2; D454 A2).** Tier membership is decided by
+seconds, and a warm cache moves files across tiers, so timing measurements, controls, weekly tier 3,
+FR bitwise sets, and registered/judged runs stay cold by construction, while ordinary landing gates
+adopt qualified CPU caching under D321 Step 2:
+- **D321 Step 2 replay verdict (passed 100%, 30 November 2026):** the two-lane / two-tree concurrent
+  write replay (`/mnt/workspaces/Cells/d321-step2-replay-20261130/verdict.json`) passed every check:
+  - `5,917/5,917` cache entries clean, `0` torn writes;
+  - `452/452` G1 world checks bitwise;
+  - `2,088/2,088` Tiers 1+2 file checks (`0 changed`);
+  - **2.52× measured speedup:** cold concurrent `3,092 s` → warm concurrent `1,229 s` (G1 `800 s` →
+    `186 s` [4.30×], Tiers 1+2 `2,292 s` → `1,043 s` [2.20×]).
+- **Ordinary landing gates (`gate.sh`, `stack.sh`)** default to `GATE_JAX_CACHE=shared` (on CPU
+  only; `JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES=`), overridable to `GATE_JAX_CACHE=cold` (or empty)
+  or an explicit directory path outside `OUT`:
+  - `shared` resolves the qualified CPU folder via `scripts/jax_cache.py folder --python "$PY"`
+    (honoring `CELLS_JAX_CACHE_ROOT` when set; if `GATE_CACHE` is empty with `GATE_JAX_CACHE` unset,
+    or if folder resolution fails as in fake-venv tests, the gate falls back cleanly to cold and
+    logs why).
+  - When warm, the gate exports the qualified D321 CPU environment (`JAX_ENABLE_COMPILATION_CACHE=true`,
+    `JAX_COMPILATION_CACHE_DIR`, `JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0`,
+    `JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES=0`, `CELLS_JAX_CACHE`, with any ambient
+    `JAX_COMPILATION_CACHE_MAX_SIZE` unset), passes `--jax-cache` to `scripts/test_tiers.py run`
+    (Stage 2 pre-lock, Stage 4 tiers, and `stack.sh` bisect reruns), and lets crossrev and G1 shards
+    use the cache. `OUT/config.env` records `GATE_JAX_CACHE` and `JAX_CACHE_DIR` so `stack.sh` bisect
+    reruns and restacks use the exact same setting.
+  - `gate_steps.py jax-entries` still runs after every stage on `OUT` (never `JAX_CACHE_DIR`), so
+    any rogue local cache written under a gate's outputs refuses the gate as its own fault (not
+    bisected). Setting `GATE_JAX_CACHE=cold` preserves every D321 R2 cold guard.
+- **Strictly always cold (unchanged):**
+  - `test_tiers.py` disables the cache in every test process unless `run --jax-cache FOLDER` is
+    passed. `measure` always runs cold and marks its record `"jax_compilation_cache": "disabled"`,
+    and `fold` and `tiers` refuse any measurement without that marker (`--pre-marker-ok` takes one
+    made before the marker existed).
+  - `nightly_tiers.sh` (the cold uncached control and scope-map builder), `weekly_tier3.sh`, and
+    `fr_landing_set.sh` / `fr_landing_holder.sh` (and its queue units) unconditionally export
+    `JAX_ENABLE_COMPILATION_CACHE=false`, unset cache folders, log it, and run `jax-entries`.
+  - `scripts/run_detached.sh` without `--jax-cache` disables the cache in every unit, so registered
+    and judged runs stay cold.
 
 Development runs opt in per unit (`run_detached.sh --jax-cache`) or per command
 (`scripts/with_jax_cache.sh CMD`), never through an exported shell variable.
 - Both are CPU-only: they are refused with a visible GPU, since the L4's recorded bitwise failure
   crossed this cache.
-- They use the qualified mode (every compile written, JAX's default store) in one folder per jaxlib
-  version and CPU model, `/mnt/workspaces/Cells/jax-cache/cpu-jaxlib<VERSION>-<CPU>`
-  (`scripts/jax_cache.py folder`).
+- They share the same qualified mode (every compile written, JAX's default store) and per-jaxlib,
+  per-CPU folder `/mnt/workspaces/Cells/jax-cache/cpu-jaxlib<VERSION>-<CPU>`
+  (`scripts/jax_cache.py folder`) with ordinary landing gates.
 - `systemd/cells-jax-cache-sweep.*` (definitions only; the lead installs them) runs
   `scripts/jax_cache.py sweep` nightly at 02:00 UTC:
   - folders of another jaxlib or CPU go;

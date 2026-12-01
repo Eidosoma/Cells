@@ -37,6 +37,12 @@ HOSTPY=${HOSTPY:-python3}
 PRE_CPU=${PRE_CPU:-23}; POLL=${POLL:-60}; WAIT_FREE=${WAIT_FREE:-10800}
 LOCK_A=${LOCK_A:-/mnt/workspaces/Cells/locks/gate-cores-0-3.lock}; CPUS_A=${CPUS_A:-0,1,2,3,16,17,18,19}
 LOCK_B=${LOCK_B:-/mnt/workspaces/Cells/locks/gate-cores-8-11.lock}; CPUS_B=${CPUS_B:-8,9,10,11,24,25,26,27}
+# Optional coordinated borrowing of idle pools (BORROW_IDLE=1; default 0 keeps single-lane behavior).
+# Borrowing visualizer CPUs (12-15,28-31) under systemd requires CPUAffinity to include them; otherwise
+# core_lease.py safely skips disallowed pools and keeps any permitted idle lane.
+BORROW_IDLE=${BORROW_IDLE:-0}
+LOCK_VIZ=${LOCK_VIZ:-/mnt/workspaces/Cells/locks/viz-cores-12-15.lock}; CPUS_VIZ=${CPUS_VIZ:-12,13,14,15,28,29,30,31}
+LEASE_WINDOW=${LEASE_WINDOW:-5}
 G=$(cd "$(dirname "$0")" && pwd)
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1
 # Cold (D321 R2): the nightly full run is the control for gates that use a cache, so it never does.
@@ -104,10 +110,24 @@ no cache folder; D321 R2)"
     start=$(date +%s)
     TRACED=()
     [ "${TRACE:-1}" = 0 ] || TRACED=(--trace "$OUT/tiers-1+2/trace")
-    (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
-      --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 --scope-map "$OUT/tiers-1+2/scope" \
-      "${TRACED[@]}" > "$OUT/tiers-1+2.log" 2>&1)
-    tiers=$?
+    if [ "$BORROW_IDLE" = 1 ] && [ -f "$S/scripts/gates/core_lease.py" ]; then
+      lease_pools=()
+      if [ "$LANE" = A ]; then lease_pools+=(--pool "laneB:$LOCK_B:$CPUS_B")
+      else lease_pools+=(--pool "laneA:$LOCK_A:$CPUS_A"); fi
+      [ -z "$CPUS_VIZ" ] || lease_pools+=(--pool "viz:$LOCK_VIZ:$CPUS_VIZ")
+      (cd "$S" && PYTHONPATH="$S/src:$S" "$HOSTPY" -I "$S/scripts/gates/core_lease.py" run \
+        --base-cpus "$CPUS" "${lease_pools[@]}" --window "$LEASE_WINDOW" --json "$OUT/core-lease.json" \
+        -- "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
+        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "{CPUS}" --cap 300 --scope-map "$OUT/tiers-1+2/scope" \
+        "${TRACED[@]}" > "$OUT/tiers-1+2.log" 2>&1)
+      tiers=$?
+      log "core lease: $(tr -d '\n' < "$OUT/core-lease.json" 2>/dev/null | cut -c1-400)"
+    else
+      (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
+        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 --scope-map "$OUT/tiers-1+2/scope" \
+        "${TRACED[@]}" > "$OUT/tiers-1+2.log" 2>&1)
+      tiers=$?
+    fi
     log "tiers 1+2 exit $tiers seconds $(( $(date +%s) - start )): $(tail -n 1 "$OUT/tiers-1+2.log")"
     if why=$("$HOSTPY" -I "$S/scripts/gates/gate_steps.py" jax-entries "$OUT/tiers-1+2" 2>&1); then
       log "cold check after the tiers: $why"

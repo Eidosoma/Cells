@@ -28,6 +28,7 @@ module that reads saved state in a way the scan does not see.
 
 import ast
 import functools
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -126,29 +127,41 @@ def _resume_file(value):
     return value.endswith(".npz") and any(w in value for w in RESUME_WORDS)
 
 
+def _nfkc(text):
+    """NFKC-normalized source text (PEP 3131): every parsed identifier appears literally here."""
+    return text if text.isascii() else unicodedata.normalize("NFKC", text)
+
+
 def scan(tree):
-    """What one module does with saved state, statically."""
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
-    numpy_loads = [
-        c
-        for c in calls
-        if _name(c) == "load"
-        and isinstance(c.func, ast.Attribute)
-        and isinstance(c.func.value, ast.Name)
-        and c.func.value.id in ("np", "numpy")
-    ]
+    """What one module does with saved state, statically (single AST walk)."""
+    calls, numpy_loads, imports = [], [], set()
+    state_npz = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            calls.append(node)
+            if (
+                _name(node) == "load"
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in ("np", "numpy")
+            ):
+                numpy_loads.append(node)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                imports.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                imports.add(f"{node.module}.{alias.name}")
+        elif (
+            not state_npz
+            and isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "state.npz" in node.value
+        ):
+            state_npz = True
     loads = bool(numpy_loads)
-    imports = {
-        alias.name if isinstance(node, ast.Import) else f"{node.module}.{alias.name}"
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-        for alias in node.names
-    }
     return dict(
-        state_npz=any(
-            isinstance(n, ast.Constant) and isinstance(n.value, str) and "state.npz" in n.value
-            for n in ast.walk(tree)
-        ),
+        state_npz=state_npz,
         rebuilds=loads and any(_name(c) == "Checkpoint" for c in calls),
         resumes=any(
             isinstance(n, ast.Constant) and isinstance(n.value, str) and _resume_file(n.value)
@@ -161,7 +174,8 @@ def scan(tree):
         continuity=any(k.arg == "continuity" for c in calls for k in c.keywords),
         provenance=any(_name(c) == "provenance" for c in calls),
         imports_continuity=any(
-            name == "cells.execution.continuity" or name.startswith("cells.execution.continuity.") for name in imports  # noqa: E501
+            name == "cells.execution.continuity" or name.startswith("cells.execution.continuity.")
+            for name in imports
         ),
     )
 
@@ -170,9 +184,28 @@ def flagged(found):
     return found["state_npz"] or found["rebuilds"] or found["resumes"] or found["imports_start"]
 
 
-# A module without any of these words has nothing to scan (and is not parsed).
+# Provably equivalent pre-filter for modules() against scan(tree) and the assertions below:
+# - state_npz requires "state.npz" (or ".npz" + "state" for adjacent literals);
+# - rebuilds requires both identifiers "Checkpoint" and "load" (checked on NFKC-normalized text);
+# - resumes requires identifier "load" and ".npz";
+# - imports_start requires identifier "start_state" (NFKC);
+# - continuity / imports_continuity require identifier "continuity" (NFKC);
+# - provenance is only checked for modules in DEVELOPMENT, which are always parsed.
 WORDS = ("state.npz", "Checkpoint", ".npz", "start_state", "continuity", "provenance")
 NOTHING = scan(ast.parse(""))
+
+
+def _needs_scan(rel, text):
+    if rel in DEVELOPMENT:
+        return True
+    norm = _nfkc(text)
+    if "start_state" in norm or "continuity" in norm:
+        return True
+    if "Checkpoint" in norm and "load" in norm:
+        return True
+    if ".npz" in text and ("state.npz" in text or "state" in text or "load" in norm):
+        return True
+    return False
 
 
 @functools.cache
@@ -183,9 +216,10 @@ def modules():
         for path in sorted((ROOT / base).rglob("*.py")):
             if path.name.startswith("test_"):
                 continue
+            rel = path.relative_to(ROOT).as_posix()
             text = path.read_text()
-            found = scan(ast.parse(text)) if any(w in text for w in WORDS) else NOTHING
-            out[path.relative_to(ROOT).as_posix()] = found
+            found = scan(ast.parse(text)) if _needs_scan(rel, text) else NOTHING
+            out[rel] = found
     return out
 
 
@@ -235,10 +269,16 @@ def test_registered_drivers_and_judges_never_pass_a_record():
 def test_engine_call_sites_pass_no_record():
     """No engine call site passes a record in the first landing; batch_io binds children.
 
-    Modules are named by their dotted names, which a source move rewrites (D188)."""
+    Modules are named by their dotted names, which a source move rewrites (D188).
+    Pre-filter: keyword argument names (`ast.keyword.arg`) are always Python identifiers, never
+    string constants, so by PEP 3131 a call with `continuity=` can exist only if `"continuity"`
+    appears in the NFKC-normalized source text."""
     passing = {}
     for path in sorted((ROOT / "src" / "cells").rglob("*.py")):
-        tree = ast.parse(path.read_text())
+        text = path.read_text()
+        if "continuity" not in _nfkc(text):
+            continue
+        tree = ast.parse(text)
         calls = [
             c
             for c in ast.walk(tree)

@@ -1,39 +1,45 @@
 # Progress
 
-Last updated: 2026-12-01 UTC (post-D455).
+Last updated: 2026-12-01 UTC (post-D456).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D455; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D456; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-01 (D455)
+## Active tracks as of 2026-12-01 (D456)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
-- **B1 — Rotor closure fix landed; `rotary-load-v2` next (D453, D455):**
-  D453's shared in-place `"larger, clamped"` fix to `close_one_way` landed separately attributable on `main` at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Failed `rotary-load-v1` (D439, D441) remains permanently on record; `rotary-load-v2` now enters bounded independent arithmetic/discrimination review and pre-tag registration.
-- **B2 — FR-59 Q2(a) true-zero Landing 2 (in acceptance; D436, D454, D455):**
-  Implemented on `fr59-landing2` (`210/210` targeted tests pass); running post-D453 static-absence round, independent acceptance with outside heat/work references, and landing gate.
-- **B3 — Architecture, scaling and GPU policy (active; D299, D454, D455):**
-  FR-39/FR-31 doc consolidation + D142 Static LoD design (`fr39-fr31-docs`) and cost harness (`cost-campaign`) landing now → minimum D299 item 3 CPU cost campaign on quiet timed cores → executable static level-of-detail pair (D299 item 4, D301) → profiling-led FR-43 scaling.
-- **A1–A4 — Hygiene, gate speed, scope pilot and process reset (D454, D455):**
+- **B1 — D453 landed; `rotary-load-v2` criteria tagged (`rotary-load-v2-criteria-2026-12-01`, `558ce483e`; D453, D455, D456):**
+  D453's shared in-place `"larger, clamped"` fix to `close_one_way` landed separately attributable on `main` at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Failed `rotary-load-v1` (D439, D441) remains permanently on record. `rotary-load-v2` passed independent pre-tag arithmetic/discrimination review (`REVIEW.md`, P1–P22 >= `130×`), tagged `rotary-load-v2-criteria-2026-12-01`, and is now building code-blind references and v2 tooling/plants.
+- **B2 — FR-59 Q2(a) true-zero Landing 2 (independent acceptance running; D436, D454, D455):**
+  `fr59-landing2` (`1991556fd`) passed post-D453 targeted tests (`199/199` cold), cold tier measurements, privacy scan (`0/0/0/0`), and the **D148 static-absence round (19/19 worlds bitwise identical)**; fresh independent acceptance with outside heat/work references and 6 plants is running on Lane B.
+- **B3 — Architecture, scaling and GPU policy (cost campaign launching; D299, D454–D456):**
+  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`), and `scripts/profile_world_cost.py` (`d9615afe0`) are on `main` → minimum D299 item 3 CPU cost campaign launching next on quiet timed cores → executable static level-of-detail pair → profiling-led FR-43 scaling.
+- **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D456):**
   - **A1:** Complete (119 finished worktrees removed normally, `agent-work/` 778 MiB verified empty of tracked work and removed, 3 stale registrations pruned, `git gc`, +25–26 GiB initially recovered).
-  - **A2/A3:** D321 Step 2 concurrent two-lane/two-tree replay passed (`5,917/5,917` clean, `2.52×` G1-plus-tier replay speedup `3,092 → 1,229 s`); `speedup-r4-configure-caches` + `a2-gate-speed` (incl. A3 shadow pilot & idle-core leases) landing together as a qualified stack.
+  - **A2/A3:** Landed in qualified stack `d9615afe0` (`speedup-r4-configure-caches` → `a2-gate-speed` → `cost-campaign`, tag `a2-r4-cost-stack-landed-2026-12-01`): D321 Step 2 concurrent replay (`2.52×` G1-plus-tier replay speedup `3,092 → 1,229 s`, `5,917/5,917` clean), warm CPU gate cache default (`measure`, nightly, weekly, FR sets, and registered runs remain cold), A3 observational leaf-`src/` shadow pilot (full coverage kept), and `core_lease.py`.
   - **A4:** Landed on `main` (`6b82af179`).
-- **Spatial replay M0 (approved 2026-12-01, D455):**
-  Visualizer lane drafting passive recorder/validator under `src/cells/records/` and M0 driver under `validation/spatial_replay/` in its own worktree (`spatial-replay-recorder`); lead reviews and lands.
+- **Spatial replay M0 (contract rev 1.6 agreed; D455, D456):**
+  Contract revision 1.6 agreed for freeze; passive recorder/validator + M0 driver reviewed and staged; awaiting visualizer lane's final rev 1.6 + option `(b)` commit on `spatial-replay-recorder` for warm-gated landing onto `main`.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build` (preserved under A1; staged snapshots and rehearsal traces must be re-frozen against post-D453 `main` if resumed); XC2's search and option A (stopped by its gate, D451) remain stopped.
 
 ## 1 December 2026
 
+- **Qualified A2/R4/cost stack landed (`d9615afe0`, tag `a2-r4-cost-stack-landed-2026-12-01`; D321, D454, D456):**
+  Landed `speedup-r4-configure-caches` (`4102f6fe8`) → `a2-gate-speed` (`15ac75d18`) → `cost-campaign` (`d9615afe0`) in strict dependency order. Cold Lane A stack gate passed (`done=0`: `11/11` crossrev identical, `522/522` Tiers 1+2 `0 changed`, `113/113` G1 identical, all cold checks `0`, privacy `0/0/0/0`). Activates qualified D321 Step 2 warm CPU gate default (`2.52×` G1-plus-tier replay speedup) while keeping `measure`, nightly, weekly, FR sets, and registered runs cold, and lands `scripts/profile_world_cost.py` on `main`.
+- **B3 docs consolidation & D142 Static LoD design landed (`b1396d5d0`; D454, D456):**
+  Published [VESICLE_PORES.md](docs/VESICLE_PORES.md) and [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md) (`66/66` guards, privacy `0/0/0/0`).
+- **`rotary-load-v2` criteria tagged (`rotary-load-v2-criteria-2026-12-01` at `558ce483e`; D453, D456):**
+  Independent pre-tag review verified all 5 arithmetic paths and P1–P22 discrimination (`>= 130×`, `/mnt/workspaces/Cells/rotary-load-v2-pretag-review-20261201/REVIEW.md`) and signed off `APPROVE TO TAG`.
 - **D453 rotor closure fix landed (`9bd987c41`, tag `d453-rotor-closure-landed-2026-12-01`; D453, D455):**
   Shared `"larger, clamped"` `close_one_way` fix across all five callers (records & labels) + `Binary64 domain` XLA:CPU FTZ/DAZ docstring (`src/cells/numerics/one_way_split.py`) + FR-50 design §2.1 update. Landed separately attributable before A2/A3 speed changes.
   - Evidence: [39-world D453 round](/mnt/workspaces/Cells/d453-round-20261130/d453-verdict.json) (`39/39` PASS), [261 derivative programs](/mnt/workspaces/Cells/d453-round-20261130/deriv-compare.json) (`0 differ`), 3 D327 probes & `342/342` targeted + Tier-3 pytest, [independent acceptance verdict](/mnt/workspaces/Cells/d453-acceptance-20261130/verdict.json) + [independent disposition](/mnt/workspaces/Cells/d453-acceptance-20261130/DISPOSITION.md) (`0` engine blockers), [FR bitwise landing set](/mnt/workspaces/Cells/d453-round-20261130/fr-landing/fr-landing/verdict.json) (PASS, cold `0`), and [full cold Lane A landing gate](/mnt/workspaces/Cells/d453-gate-20261130/out/gate.log) (`done=0`, `4,292 s` total, `11,879` IDs identical, `11/11` crossrev, `522/522` tiers 1+2 `0 changed`, `113/113` G1 identical, all cold checks `0`).

@@ -126,10 +126,12 @@ def docstrings(tree):
     return out
 
 
-def imported(tree, name):
+def imported(tree, name, *, roots=None):
     """Absolute imported modules, module.attribute for each name imported from a module, and
-    alias.attribute uses resolved to module.attribute (relative imports resolved from name)."""
-    out, aliases = set(), {}
+    alias.attribute uses resolved to module.attribute (relative imports resolved from name).
+    When roots is given, attribute chains whose resolved top-level name is not in roots are skipped.
+    """
+    out, aliases, attrs = set(), {}, []
     package = name.rsplit(".", 1)[0] if "." in name else ""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -148,16 +150,19 @@ def imported(tree, name):
             for a in node.names:
                 out.add(f"{module}.{a.name}")
                 aliases[a.asname or a.name] = f"{module}.{a.name}"
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
-            chain, value = [node.attr], node.value
-            while isinstance(value, ast.Attribute):
-                chain.append(value.attr)
-                value = value.value
-            if isinstance(value, ast.Name):
-                head = aliases.get(value.id, value.id)
-                for k in range(1, len(chain) + 1):
-                    out.add(".".join([head, *reversed(chain[-k:])]))
+        elif isinstance(node, ast.Attribute):
+            attrs.append(node)
+    for node in attrs:
+        chain, value = [node.attr], node.value
+        while isinstance(value, ast.Attribute):
+            chain.append(value.attr)
+            value = value.value
+        if isinstance(value, ast.Name):
+            head = aliases.get(value.id, value.id)
+            if roots is not None and head.partition(".")[0] not in roots:
+                continue
+            for k in range(1, len(chain) + 1):
+                out.add(".".join([head, *reversed(chain[-k:])]))
     return out
 
 
@@ -314,11 +319,40 @@ def reached(name):
 
 
 @functools.cache
+def _parse_file(path):
+    """Cached AST parse of a repository file so shared modules are parsed once."""
+    return ast.parse(path.read_text())
+
+
+@functools.cache
+def _repo_roots():
+    """Top-level directory and module stems under ROOT/src and ROOT.
+
+    Provably equivalent pre-filter for module_file(candidate): any candidate whose first
+    dotted segment is absent from both ROOT/src and ROOT cannot resolve to an existing file
+    or package under either tree (including namespace packages).
+    """
+    roots = set()
+    for base in (ROOT / "src", ROOT):
+        if not base.is_dir():
+            continue
+        for entry in base.iterdir():
+            if entry.is_dir():
+                roots.add(entry.name)
+            elif entry.is_file() and entry.suffix == ".py":
+                roots.add(entry.stem)
+    return frozenset(roots)
+
+
+@functools.cache
 def imports_of(module):
     """The repository modules a module imports explicitly (each import's longest module
     prefix)."""
+    roots = _repo_roots()
     out = set()
-    for dotted in imported(ast.parse(module_file(module).read_text()), module):
+    for dotted in imported(_parse_file(module_file(module)), module, roots=roots):
+        if dotted.partition(".")[0] not in roots:
+            continue
         parts = dotted.split(".")
         for k in range(len(parts), 0, -1):
             candidate = ".".join(parts[:k])

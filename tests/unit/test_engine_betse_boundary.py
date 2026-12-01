@@ -7,15 +7,18 @@ src may load the BETSE package or source tree.
 """
 
 import ast
+import functools
 import re
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 FROZEN = re.compile(r"(^|\.)betse_(native|normal)_")
+BETSE_MODULE = re.compile(r"^betse(\.[A-Za-z_]\w*)*$")
 # Law/schema IDs such as "betse_x@1" or "cells.betse_y@2" (any case) are BETSE-specific names.
 BETSE_ID = re.compile(r"betse[^\s\"']*@\d+", re.IGNORECASE)
 
 
+@functools.cache
 def _modules():
     modules = {}
     for path in SRC.rglob("*.py"):
@@ -25,22 +28,55 @@ def _modules():
     return modules
 
 
-def _loads_betse(path):
-    """Imports, module-path strings ("betse.science.sim") or the BETSE source tree."""
-    text = path.read_text(encoding="utf-8")
-    if "betse-v1.5.0" in text:
-        return True
-    for node in ast.walk(ast.parse(text)):
-        names = []
+def _scan_source(text):
+    """Single-parse, single-walk scan returning (loads_betse, betse_id_literals).
+
+    Parses every module without a raw-text pre-filter so string escapes and implicit adjacent
+    string concatenation cannot bypass the AST checks; caching at module level avoids re-parsing
+    and re-walking src/ across tests.
+    """
+    loads = "betse-v1.5.0" in text
+    tree = ast.parse(text)
+    docstrings = set()
+    str_nodes = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+        ):
+            docstrings.add(id(node.body[0].value))
+        names = ()
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom) and not node.level:
-            names = [node.module or ""]
+            names = (node.module or "",)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            names = [node.value]
-        if any(re.match(r"^betse(\.[A-Za-z_]\w*)*$", item) for item in names):
-            return True
-    return False
+            names = (node.value,)
+            str_nodes.append((id(node), node.value))
+        if not loads and names and any(BETSE_MODULE.match(item) for item in names):
+            loads = True
+    ids = [
+        value[:60]
+        for node_id, value in str_nodes
+        if node_id not in docstrings and BETSE_ID.search(value)
+    ]
+    return loads, ids
+
+
+@functools.cache
+def _module_scans():
+    """Cached (loads_betse, betse_id_literals) per module under src/ (parsed and walked once)."""
+    return {
+        name: _scan_source(path.read_text(encoding="utf-8"))
+        for name, path in _modules().items()
+    }
+
+
+def _loads_betse(path):
+    """Imports, module-path strings ("betse.science.sim") or the BETSE source tree."""
+    return _scan_source(path.read_text(encoding="utf-8"))[0]
 
 
 def test_no_frozen_betse_tooling_modules():
@@ -49,7 +85,7 @@ def test_no_frozen_betse_tooling_modules():
 
 
 def test_live_modules_do_not_load_betse():
-    loaders = sorted(name for name, path in _modules().items() if _loads_betse(path))
+    loaders = sorted(name for name, (loads, _) in _module_scans().items() if loads)
     assert not loaders, loaders
 
 
@@ -60,25 +96,11 @@ def test_no_betse_in_module_names():
 
 def test_no_betse_in_law_or_schema_ids():
     """String literals shaped like IDs; docstrings (plain citations) stay allowed."""
-    found = []
-    for name, path in _modules().items():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        docstrings = {
-            id(node.body[0].value)
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.body
-            and isinstance(node.body[0], ast.Expr)
-            and isinstance(node.body[0].value, ast.Constant)
-        }
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and id(node) not in docstrings
-                and BETSE_ID.search(node.value)
-            ):
-                found.append((name, node.value[:60]))
+    found = [
+        (name, literal)
+        for name, (_, literals) in _module_scans().items()
+        for literal in literals
+    ]
     assert not found, found
 
 
