@@ -53,6 +53,8 @@ import zlib from "node:zlib";
 import { ROOT, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { aboutOf, licenceUrl, pageFacts, NEW_TAB, TEXT_ELEMENT, COVER_ELEMENT } from "../src/ui/about.js";
+import { MANIFEST_FILE } from "../src/spatial/contract.js";
+import { isSpatialManifest, stagingRefusal } from "../src/spatial/staging.js";
 import { landingOf, levelOf, verdictsOf, answerOf, standingWords, opensOf } from "../src/replay/landing.js";
 import { formatDate } from "../src/ui/dom.js";
 
@@ -582,6 +584,20 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
   // What the staged folder holds: the page, the staging's own lists, and the files the export publishes, nothing else.
   const held = await filesUnder(staged);
   const beside = held.filter((name) => name !== PAGE && !STAGING_OWN.test(name));
+  // A package of the spatial replay (docs/spatial_replay_v2/, decision 5): one marked private, or one that states no
+  // licence, is refused by name before anything else is looked at. A public one is not staged yet either: the site
+  // publishes no binary resource until the size a public package may have is set from the first real one.
+  for (const name of beside.filter((file) => path.posix.basename(file) === MANIFEST_FILE)) {
+    let manifest = null;
+    try {
+      manifest = JSON.parse(await readFile(path.join(staged, name), "utf8"));
+    } catch {
+      manifest = null;
+    }
+    if (!isSpatialManifest(manifest)) continue;
+    const folder = path.posix.dirname(name) === "." ? "the staged folder" : path.posix.dirname(name);
+    fail(stagingRefusal(manifest, folder) ?? `${folder} is a play package of the spatial replay: the site does not stage one yet (the size a public package may have is not set)`);
+  }
   const unknown = beside.filter((name) => !PUBLISHED.some((pattern) => pattern.test(name)));
   if (unknown.length) fail(`the staged folder holds ${unknown.length} file(s) the export does not publish, for one ${unknown[0]}: a staged folder holds the page, its files and the staging's own upload-N.json, and nothing else`);
   if (listPath) {
