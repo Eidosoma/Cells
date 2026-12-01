@@ -55,6 +55,9 @@ const number = (value) => {
   return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : value.toLocaleString("en-US", { maximumSignificantDigits: 5 });
 };
 const seconds = (value) => `${number(value)} s`;
+// The three declarations of detail a run makes of itself (specification, section 10.3), and the card's words for each.
+const DETAIL = [["physical_approximation", "How it is modelled"], ["recording_reduction", "How it was recorded"], ["rendering_representation", "How it is drawn"]];
+const stopped = (text) => String(text).replace(/\.?$/, ".");
 const STATUS = { saved: "a saved sample", held: "held from the sample before", interpolated: "between two saved samples", loading: "being read" };
 
 export class SpatialLens {
@@ -104,6 +107,8 @@ export class SpatialLens {
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
+      // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
+      this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       this.setArms(this.runs.slice(0, 2).map((run) => run.id));
       this.status = null;
     } catch (error) {
@@ -455,6 +460,7 @@ export class SpatialLens {
       if (words) facts.push(["A positive angle turns", `${words.positive}, seen from ${words.seen_from}`]);
       if (frame.origin?.says) facts.push(["Where it is drawn", frame.origin.says]);
     }
+    facts.push(...this.detailFacts(run, entityId, tracks, shapes));
     return {
       id,
       label: entity.label,
@@ -464,6 +470,24 @@ export class SpatialLens {
       facts,
       sources: [],
     };
+  }
+
+  /**
+   * What the run declares of its own detail for one entity (section 10.3): the entries that speak of the whole run, of
+   * this entity, of one of its tracks or of one of its shapes, in the run's own words. Nothing is added to them but
+   * the fields a reader should not miss: the model, what it holds for, the precision, and what is context only.
+   */
+  detailFacts(run, entityId, tracks, shapes) {
+    const detail = run.view.detail ?? {};
+    const named = (list, ids) => Array.isArray(list) && list.some((id) => ids.includes(id));
+    const trackIds = tracks.map((track) => track.id), shapeIds = shapes.map((shape) => shape.representation_id);
+    const applies = (entry) => entry.applies_to === "run" || named(entry.applies_to?.entities, [entityId]) || named(entry.applies_to?.tracks, trackIds) || named(entry.applies_to?.representations, shapeIds);
+    const words = (entry) =>
+      [stopped(entry.says), entry.model ? stopped(`Model: ${entry.model}`) : "", entry.validity ? stopped(`It holds for: ${entry.validity}`) : "", entry.precision ? stopped(`Precision: ${entry.precision}`) : "", entry.stage === "packaging" ? "Made when the package was packed, not by the run." : "", entry.context_only ? "Shown for context only." : ""].filter(Boolean).join(" ");
+    return DETAIL.flatMap(([key, label]) => {
+      const said = (detail[key] ?? []).filter(applies).map(words);
+      return said.length ? [[label, said.join(" ")]] : [];
+    });
   }
 
   // ------------------------------------------------------------ the card
@@ -594,6 +618,15 @@ export class SpatialLens {
       });
   }
 
+  /** The picks a check refused before they ran, each with its reason. They are no runs, and nothing of them is drawn. */
+  refusedWords() {
+    return (this.refusals ?? []).map((pick) =>
+      pick.reason
+        ? `${pick.run_id}: a check refused this pick before it ran (${pick.reason.replace(/\.$/, "")}). It is no run, and nothing of it is shown.`
+        : `${pick.run_id}: a check refused this pick before it ran. Its record cannot be read (${pick.unread.replace(/\.$/, "")}).`
+    );
+  }
+
   setPlot(id) {
     this.plot = id;
     this.onChrome?.();
@@ -629,6 +662,7 @@ export class SpatialLens {
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionWords().map((words) => h("p", { class: "sp-completion", role: "status" }, words)),
+      ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.runs.length > 2
         ? h(
             "div",
@@ -714,7 +748,7 @@ const STYLES = `
 .sp-question{margin:0;font-size:13px;line-height:1.35}
 .sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
 .sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
-.sp-completion{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
+.sp-completion,.sp-refused{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
 .sp-failed{margin:0;line-height:1.4}
 .sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
 .sp-problems code{font-size:11px}

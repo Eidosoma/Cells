@@ -358,7 +358,29 @@ test("a package marked private is played on its own server's page and refused on
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(gaps.completionWords(), ["Failed at a quarter of its time: the run failed (An invented numerical failure: the state after 0.25 s is not valid). It has state from 0 s to 0.25 s, of 1 s."]);
+  // A run that failed before it saved any state is still opened and says so: it has state from no time at all.
+  gaps.setArms(["no-state"]);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual([gaps.failed, gaps.built], [null, true]);
+  assert.deepEqual(gaps.completionWords(), ["Failed before any state: the run failed (An invented failure at the start: the run stopped before its first state was saved). It has state from no time at all, of 1 s."]);
+  // The pick a check refused is no run: the card gives its reason, in the package's own words, and shows nothing of it.
+  assert.deepEqual(gaps.refusedWords(), ["refused: a check refused this pick before it ran (An invented check refused this pick: its invented time step is longer than the check allows). It is no run, and nothing of it is shown."]);
   gaps.dispose();
+  // What a run declares of its own detail is shown for the part it speaks of, in the run's words (section 10.3). The
+  // driven shaft's fixture says of the body: one entry for the whole run (its numbers are invented), none of how it was
+  // recorded (only the shaft is), and one of how it is drawn, which is for context only. Of the shaft it says how its
+  // tracks were kept, with their precision.
+  const shaft = await opened(path.join(packages, "driven-shaft"), false);
+  const said = (entity) => shaft.describe(`spatial:drag-1:${entity}`).facts.filter(([label]) => label.startsWith("How it "));
+  assert.deepEqual(said("body-0"), [
+    ["How it is modelled", "Invented numbers: no model was solved. The speed is the torque over the drag; the angle, the work and the heat follow from it."],
+    ["How it is drawn", "The body is a sphere drawn for context: no state of a model is behind it. Shown for context only."],
+  ]);
+  assert.deepEqual(said("shaft-0").map(([label]) => label), ["How it is modelled", "How it was recorded", "How it is drawn"]);
+  assert.ok(said("shaft-0")[1][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
+  assert.ok(said("shaft-0")[1][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
+  assert.deepEqual(shaft.refusedWords(), []);
+  shaft.dispose();
 });
 
 test("a server made without packages tells its page of none, as a published page is told", async () => {

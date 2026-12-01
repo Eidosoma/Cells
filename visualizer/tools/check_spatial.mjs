@@ -301,6 +301,24 @@ try {
   // Four runs to choose from: the fourth failed before it had any state.
   check("a run chosen beside it that failed says that it failed, in the run's own words", same(gaps.shown, ["masked", "failed"]) && gaps.words.length === 1 && gaps.words[0].includes("the run failed (An invented numerical failure") && gaps.runs.length === 2 && gaps.runs[0].length === 4, JSON.stringify(gaps));
 
+  // The fourth run failed before it had any state: chosen beside the first, it is still opened, and says so.
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelectorAll(".sp-arms select")[1]; select.value = "no-state"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "no-state"`, 20000);
+  await atRest();
+  gaps = await told();
+  check("a run that failed before it had any state is opened and says so", same(gaps.shown, ["masked", "no-state"]) && gaps.words.length === 1 && gaps.words[0].includes("the run failed (An invented failure at the start") && gaps.words[0].includes("no time at all"), JSON.stringify(gaps));
+  // The pick a check refused is no run: it is not offered as one, and the card gives its reason.
+  const picks = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-refused")].map((p) => p.textContent)`);
+  check("a pick a check refused is told with its reason, and is not offered as a run", picks.length === 1 && picks[0].startsWith("refused: a check refused this pick before it ran (An invented check refused this pick") && !gaps.runs.flat().some((label) => /refused/i.test(label)), JSON.stringify(picks));
+
+  // What a run declares of its own detail is in the inspector of the part it speaks of (section 10.3).
+  await openAt("driven-shaft", 1.25);
+  await evaluate(`${VIEWER}.select("spatial:drag-1:shaft-0")`);
+  await atRest();
+  const declared = await evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll(".facts dt")]; return { terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
+  check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", same(declared.terms, ["How it is modelled", "How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
+  await picture("spatial-detail");
+
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
   check("nothing was fetched from outside the page's own server", outside.length === 0, outside.slice(0, 3).join(" "));
