@@ -139,6 +139,15 @@ const flipped = path.join(play, "body-with-part-flipped");
 cpSync(path.join(play, "body-with-part"), flipped, { recursive: true });
 breaker(flipped, "body-a").array("body-orientation", (q) => q.subarray(4, 8).forEach((value, k) => (q[4 + k] = -value)));
 restamp(flipped);
+// The curve once more, its points counted by their index: no material coordinates, a sound package all the same.
+const indexed = path.join(play, "curve-indexed");
+cpSync(path.join(play, "curve"), indexed, { recursive: true });
+edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
+  const centerline = v.tracks.find((track) => track.track_id === "curve-0-centerline");
+  centerline.material = { coordinate: "index" };
+  for (const entry of centerline.segments) delete entry.arrays.material;
+});
+restamp(indexed);
 
 // Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
 // own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
@@ -254,7 +263,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -591,6 +600,11 @@ test("a curve's points keep their ids within an epoch, nothing is blended across
   // A curve is read by curve(); a scalar reader gives none of it. Its points are in the frame of its domain.
   assert.equal(run.sample("curve-0-centerline", 1 / 8).status, "unavailable");
   assert.deepEqual([run.tracks.get("curve-0-centerline").frame, [...run.shapes.values()].map((shape) => shape.kind)], ["world", ["polyline", "tube"]]);
+  // Points counted by their index (a copy of the package with no material coordinates): the same points, and no s.
+  const counted = await open("curve-indexed", "curve-a");
+  await counted.prepare(1 / 8);
+  const byIndex = counted.curve("curve-0-centerline", 1 / 8);
+  assert.deepEqual([byIndex.status, byIndex.ids, byIndex.s, byIndex.points], ["saved", P, null, [[0, 0, 0], [2, 2, 0], [4, 4, 0], [6, 6, 0], [8, 8, 0]]]);
 });
 
 test("a material frame turns its point's own axes, and a quantity on a curve's points keeps the points' ids", async () => {
