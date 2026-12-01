@@ -407,10 +407,11 @@ export class EpochMesh {
  * with the seams of a sheet's faces as its child. `index` is the shape's place in its scene's list.
  */
 export class SurfaceDrawing {
-  constructor(shape, index, { finish, scale, run }) {
+  constructor(shape, index, { finish, scale, run, see = false }) {
     this.shape = shape;
     this.index = index;
     this.finish = finish;
+    this.see = see; // drawn see-through: its glass's near side is its mesh, and its far side a child of the mesh
     this.scale = scale;
     this.run = run;
     this.domainId = shape.domain_id;
@@ -439,6 +440,7 @@ export class SurfaceDrawing {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.userData.pick = (hit) => this.pick(scene, hit);
+    if (this.see) scene.glaze(this.mesh, this.finish, false);
     this.seamMaterial = new T.LineBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false });
     this.seamMaterial.userData.noContact = true;
     this.seams = new T.LineSegments(this.empty, this.seamMaterial);
@@ -477,6 +479,7 @@ export class SurfaceDrawing {
     }
     if (this.mesh.geometry !== mesh.geometry) {
       this.mesh.geometry = mesh.geometry;
+      if (this.mesh.userData.back) this.mesh.userData.back.geometry = mesh.geometry;
       this.seams.geometry = mesh.seams ?? this.empty;
       this.seams.visible = Boolean(mesh.seams);
     }

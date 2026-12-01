@@ -19,6 +19,8 @@ import { SpatialLens } from "../src/lenses/spatial.js";
 import { endSide } from "../src/lenses/spatial_card.js";
 import { lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { kindOf } from "../src/lenses/spatial_kinds.js";
+import { Stage } from "../src/core/stage.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { cutFaces } from "../src/lenses/spatial_surface.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
@@ -41,7 +43,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -540,6 +542,273 @@ test("a surface is drawn face by face between its recorded vertices, in the epoc
   }
 });
 
+/** The vertices of a shape's instance as the scene draws it: its form's geometry at its level, through its instance's matrix, in the picture (a flat list of [x, y, z]). */
+function drawnOf(scene, representation) {
+  for (const form of scene.forms.values()) {
+    const k = form.parts.findIndex((item) => item.shape.representation_id === representation);
+    if (k < 0) continue;
+    const matrix = new T.Matrix4(), p = form.mesh.geometry.attributes.position, out = [];
+    form.mesh.getMatrixAt(k, matrix);
+    for (let v = 0; v < p.count; v += 1) out.push(new T.Vector3(p.getX(v), p.getY(v), p.getZ(v)).applyMatrix4(matrix).toArray());
+    return { form: form.key, vertices: out };
+  }
+  return null;
+}
+/** The least distance from a point to any of these vertices. */
+const nearest = (vertices, point) => Math.min(...vertices.map((v) => Math.hypot(v[0] - point[0], v[1] - point[1], v[2] - point[2])));
+/** The box of these vertices: [low x, y, z, high x, y, z]. */
+const boxOf = (vertices) => [0, 1, 2].map((n) => Math.min(...vertices.map((v) => v[n]))).concat([0, 1, 2].map((n) => Math.max(...vertices.map((v) => v[n]))));
+/** A swept form's reach in its own coordinates, its axis +y: [least across, most across, lowest, highest]. */
+function sweptReach(body) {
+  const p = body.ensure().attributes.position, across = [], along = [];
+  for (let k = 0; k < p.count; k += 1) {
+    across.push(Math.hypot(p.getX(k), p.getZ(k)));
+    along.push(p.getY(k));
+  }
+  return [Math.min(...across), Math.max(...across), Math.min(...along), Math.max(...along)];
+}
+
+test("the six forms are drawn from their declared dimensions where their frames put them, turned with the frame, and swept where they turn", async () => {
+  // By hand (make_replay_fixtures.py, forms), in nm, one picture unit for each and about the world's origin. The body's
+  // frame is the world's. The wheel's frame turns about the +z of a mount at (0, 0, 4) by 2 pi t (an eighth of a turn
+  // each 1/8 s, at a constant rate between): a point (x, y, z) of it is at (x cos a - y sin a, x sin a + y cos a, z + 4).
+  const run = await open("forms", "forms-a");
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.25);
+  assert.equal(scene.place(0.25), 0);
+  const drawn = (id) => drawnOf(scene, id);
+  // The body, an ellipsoid of radii (6, 4, 3) about the origin: from -6 to 6 along x, -4 to 4 along y, -3 to 3 along z.
+  // (Its form is the unit sphere sized along its axes, its own +y along x, the longest: its poles are at (6, 0, 0) and
+  // (-6, 0, 0) exactly.)
+  const body = drawn("body-shape");
+  near(boxOf(body.vertices), [-6, -4, -3, 6, 4, 3], 1e-5);
+  near([nearest(body.vertices, [6, 0, 0]), nearest(body.vertices, [-6, 0, 0])], [0, 0], 1e-5);
+  // The core, a box of sides (2, 2, 2) at (-2, 0, 0): from (-3, -1, -1) to (-1, 1, 1), its corners exactly.
+  near(boxOf(drawn("core-shape").vertices), [-3, -1, -1, -1, 1, 1], 1e-6);
+  // The collar, a cylinder along +z of length 1 and radius 0.75 at (0, 0, 3.5): its flat ends at z = 3 and 4, their
+  // middles on its axis, its rim 0.75 from it.
+  const collar = drawn("collar-shape").vertices;
+  near([nearest(collar, [0, 0, 3]), nearest(collar, [0, 0, 4])], [0, 0], 1e-6);
+  near([Math.max(...collar.map(([x, y]) => Math.hypot(x, y))), Math.min(...collar.map((v) => v[2])), Math.max(...collar.map((v) => v[2]))], [0.75, 3, 4], 1e-6);
+  // The tip, a cone along -x of length 3 and base radius 1 at (-7.5, 0, 0): its base half its length behind its place,
+  // at x = -6, on the body; its tip half ahead, at (-9, 0, 0); its base's rim 1 from its axis.
+  const tip = drawn("tip-shape").vertices;
+  near([nearest(tip, [-9, 0, 0]), nearest(tip, [-6, 0, 0])], [0, 0], 1e-6);
+  near([Math.min(...tip.map((v) => v[0])), Math.max(...tip.map((v) => v[0])), Math.max(...tip.map(([, y, z]) => Math.hypot(y, z)))], [-9, -6, 1], 1e-6);
+  // The wheel, a ring about +z of radius 2 and tube 0.25 at its frame's origin, the mount's place (0, 0, 4): every point of
+  // its tube is 0.25 from its middle circle, 2 round the axis at z = 4, which turning leaves where it is; so at 1/4 s, a
+  // quarter turn on, as at the start, its middle circle's points (2, 0, 4), (0, 2, 4), (-2, 0, 4) are each 0.25 from it.
+  const wheel = drawn("wheel-shape").vertices;
+  near([2, 0, 4].map((_, k) => nearest(wheel, [[2, 0, 4], [0, 2, 4], [-2, 0, 4]][k])), [0.25, 0.25, 0.25], 1e-5);
+  near([Math.max(...wheel.map(([x, y]) => Math.hypot(x, y))), Math.min(...wheel.map(([x, y]) => Math.hypot(x, y))), Math.min(...wheel.map((v) => v[2])), Math.max(...wheel.map((v) => v[2]))], [2.25, 1.75, 3.75, 4.25], 1e-5);
+  // The filament, a right-handed helix along +z of radius 0.5, pitch 1, length 4 and tube 0.125 at (2, 0, 2) of the
+  // wheel's frame, starting towards +x. Its centreline runs from z = 0 to 4 of that frame, at a distance d along it at
+  // (2, 0, 0) + 0.5 (cos 2 pi d, sin 2 pi d, 0) + (0, 0, d): turning from +x towards +z x +x = +y, as a right-handed screw
+  // going along +z. In the wheel's frame: its low end at (2.5, 0, 0), a quarter turn on (d = 1/4) at (2, 0.5, 0.25), its
+  // middle (d = 2) at (2.5, 0, 2) and its high end at (2.5, 0, 4). The tube is drawn 0.125 round each of these places.
+  const helix = (t) => {
+    const a = 2 * Math.PI * t, c = Math.cos(a), s = Math.sin(a), at = ([x, y, z]) => [x * c - y * s, x * s + y * c, z + 4];
+    return [[2.5, 0, 0], [2, 0.5, 0.25], [2.5, 0, 2], [2.5, 0, 4]].map(at);
+  };
+  // At 1/4 s, a quarter turn on: (0, 2.5, 4), (-0.5, 2, 4.25), (0, 2.5, 6) and (0, 2.5, 8). A left-handed helix would turn
+  // the other way, a quarter turn on at (2, -0.5, 0.25) of its frame, (0.5, 2, 4.25) here: the right-handed one's
+  // centreline comes no nearer it than about 0.48 (half a turn on, d near 0.7), so it is more than 0.3 from its tube.
+  const filament = drawn("filament-shape");
+  near(helix(0.25).flat(), [0, 2.5, 4, -0.5, 2, 4.25, 0, 2.5, 6, 0, 2.5, 8], 1e-12);
+  near(helix(0.25).map((point) => nearest(filament.vertices, point)), [0.125, 0.125, 0.125, 0.125], 1e-5);
+  assert.ok(nearest(filament.vertices, [0.5, 2, 4.25]) > 0.3, "the hand is the declared one");
+  // At 1/2 s, half a turn on, the frame has carried it round: its low end at (-2.5, 0, 4), its high end at (-2.5, 0, 8).
+  await run.prepare(0.5);
+  scene.place(0.5);
+  near(helix(0.5).map((point) => nearest(drawnOf(scene, "filament-shape").vertices, point)), [0.125, 0.125, 0.125, 0.125], 1e-5);
+  near([helix(0.5)[0], helix(0.5)[3]].flat(), [-2.5, 0, 4, -2.5, 0, 8], 1e-12);
+  // Each form in its shape's finish, an illustration's (every shape here is drawn for context), and each a form of its
+  // own; the helix is a declared form, not a curve: no swept tube is drawn for it.
+  assert.deepEqual(["core-shape", "collar-shape", "tip-shape", "wheel-shape", "filament-shape"].map((id) => drawn(id).form), ["box:illustrated", "drum:illustrated", "cone:illustrated", "ring/0.125:illustrated", "helix/right/2/8/0.25:illustrated"]);
+  assert.equal(scene.sweeps.length, 0);
+  // How thick each is drawn (a mark on its entity is drawn no wider, and an illustration's rings are spaced by it): the
+  // ellipsoid's least radius, half the box's least side, the cylinder's radius, half the cone's base, each tube's radius.
+  assert.deepEqual(["body-shape", "core-shape", "collar-shape", "tip-shape", "wheel-shape", "filament-shape"].map((id) => scene.kinds[scene.shapeIndex.get(id)].thickness(1)), [3, 1, 0.75, 0.5, 0.25, 0.125]);
+  // How far each reaches, for the opening view: at 1/4 s the box that holds every shape's reach runs along x from the
+  // tip's place less its reach, -7.5 - sqrt(1.5^2 + 1^2), to the body's 6, along y from -6 to 6 (the body's radius 6
+  // all round), and along z from -6 to the filament's place, z = 6, and its reach, sqrt(2^2 + 0.5^2) + 0.125. From that
+  // box's middle the body reaches furthest: its 6 beyond the middle's distance from the origin.
+  const bounds = boundsOf(run, 0.25), low = -7.5 - Math.sqrt(3.25), high = 6 + Math.sqrt(4.25) + 0.125, centre = [(low + 6) / 2, 0, (high - 6) / 2];
+  near(bounds.centre, centre, 1e-9);
+  near([bounds.radius], [Math.hypot(...centre) + 6], 1e-9);
+  // Two shapes of one form and one set of dimensions share one geometry and one instanced mesh: the scene's forms are one
+  // for each unit form and finish.
+  assert.deepEqual([...scene.units.keys()].filter((key) => key.startsWith("helix") || key.startsWith("ring")).sort(), ["helix/right/2/8/0.25:1", "ring/0.125:1"]);
+  // Each is drawn at the tessellation its size on the screen needs: a camera 400 units away (half a pixel to a unit over
+  // 400 pixels at 90 degrees), the coarsest; 6 units away, the finest.
+  const camera = new T.PerspectiveCamera(90, 1, 0.1, 1000);
+  for (const [distance, level] of [[400, 0], [6, 2]]) {
+    camera.position.set(0, 0, distance);
+    scene.setView({ camera, height: 400 });
+    assert.equal(scene.forms.get("helix/right/2/8/0.25:illustrated").level, level, `${distance} away`);
+  }
+  // Turned too fast to follow, what each sweeps out: the ring is the same all the way round the turn's axis, so it has
+  // none and is drawn as it is; the shapes on the body's frame, which does not turn, have none; the filament's helix,
+  // whose axis is 2 from the turn's and parallel to it, sweeps the ring from 2 - 0.5 - 0.125 = 1.375 to 2 + 0.5 + 0.125 =
+  // 2.625 across the axis, from its low end's cap, 0.125 below the mount, to its high end's, 4.125 above it (to within
+  // its round pieces, a 24th of a turn each, and the heights each is taken over).
+  assert.deepEqual(scene.bodies.map((item) => item.shape.representation_id), ["filament-shape"]);
+  near(sweptReach(scene.bodies[0]), [1.375, 2.625, -0.125, 4.125], 0.005);
+  scene.setSharpness("wheel-frame", 0);
+  scene.place(0.5);
+  assert.ok(Object.values(instances(scene)).filter((part) => gone(part)).length === 1 && gone(instances(scene)["filament-shape:form"]), "only the filament gives way to its swept form; the ring is drawn sharp");
+  scene.dispose();
+
+  // A hand-made frame spun about +z through its origin. A box of sides (2, 2, 2) at (3, 0, 0) sweeps the ring from its
+  // near face's 2 to its far corners' sqrt(4^2 + 1^2) across the axis, from -1 to 1 along it; a cylinder along +x of
+  // length 2 and radius 0.5 at (3, 0, 0) from 2 to sqrt(4^2 + 0.5^2), -0.5 to 0.5; an ellipsoid of radii (2, 1, 1) about
+  // the origin, filled to the axis, out to 2, -1 to 1. On the axis and the same all the way round it, nothing: a cylinder
+  // and a cone along +z, an ellipsoid of radii (1, 1, 2), a ring about +z.
+  const spun = { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } };
+  const shape = (id, kind, extra) => [id, { representation_id: id, entity_id: "e", frame_id: "spun", kind, origin: { kind: "illustrative" }, ...extra }];
+  const made = new ArmScene({ id: "made", shapes: new Map([shape("box", "box", { size: [2, 2, 2], position: [3, 0, 0] }), shape("drum", "cylinder", { axis: [1, 0, 0], length: 2, radius: 0.5, position: [3, 0, 0] }), shape("long", "ellipsoid", { radii: [2, 1, 1] }), shape("upright", "cylinder", { axis: [0, 0, 1], length: 2, radius: 0.5 }), shape("cone", "cone", { axis: [0, 0, -1], length: 2, radius: 0.5 }), shape("tall", "ellipsoid", { radii: [1, 1, 2] }), shape("flat", "ring", { axis: [0, 0, 1], radius: 2, tube_radius: 0.25 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["box", "drum", "long"]);
+  near(sweptReach(made.bodies[0]), [2, Math.hypot(4, 1), -1, 1], 1e-6);
+  near(sweptReach(made.bodies[1]), [2, Math.hypot(4, 0.5), -0.5, 0.5], 1e-6);
+  near(sweptReach(made.bodies[2]), [0, 2, -1, 1], 0.002);
+  made.dispose();
+});
+
+test("a see-through shape is glass in its finish, in order from every direction, casts no shadow, and a press through it takes what is inside it", async () => {
+  // The body of the forms fixture says it is see-through: an ellipsoid of radii (6, 4, 3) about the origin, with the
+  // core, a box of sides (2, 2, 2) at (-2, 0, 0), inside it. One picture unit for each nanometre.
+  const run = await open("forms", "forms-a");
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0);
+  scene.place(0);
+  // Its glass: two instanced meshes of its form in its own finish (an illustration's), its far side and its near side,
+  // each blended over what is behind it and writing no depth, the far side first; neither casts a shadow (which would
+  // darken the core it is drawn to show), both take the shadows of what is in it and round it; the core is opaque and
+  // casts its own. Its size, 6 at its furthest, is in the quarter octave floor(4 log2 6) = 10.
+  const back = scene.forms.get("sphere:illustrated:back:10"), front = scene.forms.get("sphere:illustrated:front:10"), core = scene.forms.get("box:illustrated");
+  assert.ok(back && front && !scene.forms.has("sphere:illustrated"), "the body is drawn only as its glass");
+  assert.deepEqual([back.mesh.material.side, front.mesh.material.side, back.mesh.material.transparent, front.mesh.material.depthWrite, back.mesh.material.userData.finish, front.mesh.material.userData.see], [T.BackSide, T.FrontSide, true, false, "illustrated", "front"]);
+  assert.ok(back.mesh.renderOrder < front.mesh.renderOrder && back.mesh.renderOrder > 0 && front.mesh.renderOrder < 10, "after everything opaque, far side first, before the marks seen through the parts");
+  assert.deepEqual([back.mesh.castShadow, front.mesh.castShadow, back.mesh.receiveShadow, front.mesh.receiveShadow, core.mesh.castShadow, core.mesh.material.transparent], [false, false, true, true, true, false]);
+  assert.ok(back.mesh.material.userData.noContact && front.mesh.material.userData.noContact, "glass takes no part in contact shade");
+  assert.equal(back.mesh.userData.unpickable, true);
+  scene.dispose();
+
+  // A press, with real rays of three.js through the page's own rule of picking (core/stage.js, pick), a camera 30 units
+  // off. Straight through the core's middle from in front, -y: the ray enters the body at y = -4 sqrt(1 - 2^2 / 6^2) and
+  // meets the core at y = -1, inside the body: the core is taken. From behind, +y, the same. Through the body where
+  // nothing is inside it, at x = 3: the body is taken, where the ray enters it, y = -4 sqrt(1 - 3^2 / 6^2) = -2 sqrt(3).
+  // From below, -z, through the body's middle: the body, where it enters at z = -3; the collar, which stands on the body's
+  // top at z = 3, is touched where the ray leaves the body and is not inside it.
+  const pressed = new ArmScene(run, { scale: 1, colours: COLOURS });
+  pressed.place(0);
+  const camera = new T.PerspectiveCamera(40, 1, 0.1, 1000), W = 400;
+  const stage = { canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: W }) }, pointer: new T.Vector2(), raycaster: new T.Raycaster(), camera };
+  const press = (from, at) => {
+    camera.position.set(...from);
+    camera.up.set(0, from[1] === at[1] ? 1 : 0, from[1] === at[1] ? 0 : 1); // never up along the line of sight
+    camera.lookAt(new T.Vector3(...at));
+    camera.updateMatrixWorld(true);
+    pressed.setView({ camera, height: W });
+    pressed.group.updateMatrixWorld(true);
+    const hit = Stage.prototype.pick.call(stage, W / 2, W / 2, [pressed.group]);
+    return [hit?.id ?? null, hit?.point.toArray() ?? null];
+  };
+  let [id, point] = press([-2, -30, 0], [-2, 0, 0]);
+  assert.equal(id, "spatial:forms-a:core-0");
+  near(point, [-2, -1, 0], 1e-3);
+  assert.equal(press([-2, 30, 0], [-2, 0, 0])[0], "spatial:forms-a:core-0");
+  [id, point] = press([3, -30, 0], [3, 0, 0]);
+  assert.equal(id, "spatial:forms-a:body-0");
+  near(point, [3, -2 * Math.sqrt(3), 0], 2e-2);
+  [id, point] = press([0, 0, -30], [0, 0, 0]);
+  assert.equal(id, "spatial:forms-a:body-0");
+  near(point, [0, 0, -3], 2e-2);
+  pressed.dispose();
+
+  // Two see-through bodies one inside the other, and a solid one inside the inner one; another body, solid, behind the
+  // outer one: spheres about the origin of radii 4 (outer, at the quarter octave floor(4 log2 4) = 8) and 2 (inner, 4),
+  // the solid one 0.5 round at the origin, and a solid one 1 round at (3, 0, -10). Every far side is drawn before every
+  // near side; the outer's far side before the inner's, the inner's near side before the outer's.
+  const ball = (id, radius, position, see) => [id, { representation_id: id, entity_id: id, frame_id: "world", kind: "sphere", radius, position, see_through: see, origin: { kind: "simulated" } }];
+  const stand = (shapes) => ({ id: "made", shapes: new Map(shapes), frames: new Map(), tracks: new Map(), view: { domains: [] }, entities: new Map(), frame: () => ({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] }) });
+  const nested = new ArmScene(stand([ball("outer", 4, [0, 0, 0], true), ball("inner", 2, [0, 0, 0], true), ball("kernel", 0.5, [0, 0, 0], false), ball("behind", 1, [3, 0, -10], false)]), { scale: 1, colours: COLOURS });
+  nested.place(0);
+  const order = (key) => nested.forms.get(key).mesh.renderOrder;
+  assert.ok(order("sphere:recorded:back:8") < order("sphere:recorded:back:4") && order("sphere:recorded:back:4") < order("sphere:recorded:front:4") && order("sphere:recorded:front:4") < order("sphere:recorded:front:8"), "outer far, inner far, inner near, outer near");
+  // A press straight down the axis from +z: through the outer and the inner onto the solid one at their middle: it is
+  // taken. Off it, through the inner only, at x = 1: the inner is taken. Through the outer only, at x = 3: the outer, not
+  // the solid body the ray meets behind it, at (3, 0, -9), which lies outside it.
+  const caster = { canvas: stage.canvas, pointer: new T.Vector2(), raycaster: new T.Raycaster(), camera };
+  const take = (x) => {
+    camera.position.set(x, 0, 30);
+    camera.lookAt(new T.Vector3(x, 0, 0));
+    camera.updateMatrixWorld(true);
+    nested.setView({ camera, height: W });
+    nested.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [nested.group])?.id ?? null;
+  };
+  assert.deepEqual([take(0), take(1), take(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
+  nested.dispose();
+
+  // Within one mesh, two see-through shapes of one form and quarter octave are drawn far to near from the camera: their
+  // far sides by the distance to their furthest point, their near sides by the distance to their nearest. Spheres of
+  // radii 4.4 and 4.2 (both floor(4 log2 r) = 8), one inside the other, seen from (0, 0, 20): the far sides 24.4 and
+  // 24.2 away, the larger first; the near sides 15.6 and 15.8, the smaller first. Seen from (0, 0, -20), the same. Two
+  // side by side, at z = 5 and z = -5, seen from (0, 0, 20): the far one first on both sides.
+  const sorted = (shapes, eye) => {
+    const scene = new ArmScene(stand(shapes), { scale: 1, colours: COLOURS });
+    camera.position.set(...eye);
+    scene.setView({ camera, height: W });
+    scene.place(0);
+    const ids = (key) => scene.forms.get(key).parts.map((item) => item.shape.representation_id);
+    const found = [ids("sphere:recorded:back:8"), ids("sphere:recorded:front:8")];
+    scene.dispose();
+    return found;
+  };
+  const pair = [ball("larger", 4.4, [0, 0, 0], true), ball("smaller", 4.2, [0, 0, 0], true)];
+  assert.deepEqual(sorted(pair, [0, 0, 20]), [["larger", "smaller"], ["smaller", "larger"]]);
+  assert.deepEqual(sorted([...pair].reverse(), [0, 0, -20]), [["larger", "smaller"], ["smaller", "larger"]]);
+  assert.deepEqual(sorted([ball("near", 4.3, [0, 0, 5], true), ball("far", 4.3, [0, 0, -5], true)], [0, 0, 20]), [["far", "near"], ["far", "near"]]);
+
+  // A tube and a surface said to be see-through are glass too, drawn outermost: the mesh its near side, a child of it its
+  // far side, neither casting a shadow, and a press on the near side let through to what is inside. Turned too fast, a
+  // see-through box's swept form is glass on both sides in one pass, casting no shadow.
+  const tubed = await open("curve", "curve-a"), surfaced = await open("surface", "surface-a");
+  tubed.shapes.get("curve-0-tube").see_through = true;
+  surfaced.shapes.get("body-0-faces").see_through = true;
+  for (const [made, key, id] of [[new ArmScene(tubed, { scale: 1, colours: COLOURS }), "sweeps", "curve-0-tube"], [new ArmScene(surfaced, { scale: 1, colours: COLOURS }), "surfaces", "body-0-faces"]]) {
+    const mesh = made[key].find((drawing) => drawing.shape.representation_id === id).mesh, back = mesh.userData.back;
+    assert.deepEqual([mesh.material.userData.see, back.material.userData.see, back.parent === mesh, back.geometry === mesh.geometry, mesh.castShadow, back.castShadow, back.userData.unpickable, typeof mesh.userData.pickFilter, back.renderOrder < 1 && mesh.renderOrder > 2], ["front", "back", true, true, false, false, true, "function", true], key);
+    made.dispose();
+  }
+  const spunBox = new ArmScene({ id: "made", shapes: new Map([["glass", { representation_id: "glass", entity_id: "e", frame_id: "spun", kind: "box", size: [2, 2, 2], position: [3, 0, 0], see_through: true, origin: { kind: "simulated" } }]]), frames: new Map([["spun", { sound: true, frame: { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } } }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  const sweptGlass = spunBox.bodies[0];
+  assert.deepEqual([sweptGlass.solid.userData.see, sweptGlass.solid.side, sweptGlass.mesh.castShadow, sweptGlass.casts], ["both", T.DoubleSide, false, false]);
+  spunBox.dispose();
+});
+
+test("a form is coloured by its own entity's value, and a helix by no quantity on a curve's points", async () => {
+  // The wheel's angle, 2 pi t, on a scale from 0 to 2 pi (its saved samples, invented): at 1/2 s it stands half way, the
+  // middle of the page's ramp of a magnitude (light: #256abf, its third stop), and the ring of the wheel takes it. The
+  // filament and the body are of other entities, which it does not record: drawn as faint glass, the body too, though it
+  // is see-through (faint glass is see-through already).
+  const run = await open("forms", "forms-a"), track = run.tracks.get("wheel-phase");
+  const scale = scaleOf(track, [{ count: 9, low: 0, high: 2 * Math.PI, codes: new Set(), note: null }]);
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS, colouring: { trackId: "wheel-phase", scale } });
+  await run.prepare(0.5);
+  scene.place(0.5);
+  const form = scene.forms.get("ring/0.125:illustrated"), wanted = new T.Color(sequenceStops(null, false)[2]).toArray();
+  near([0, 1, 2].map((n) => form.mesh.instanceColor.array[n]), wanted, 1e-6);
+  assert.equal(form.look.getZ(0), 0);
+  assert.deepEqual(["filament-shape", "body-shape"].map((id) => drawnOf(scene, id).form), ["helix/right/2/8/0.25:faded", "sphere:faded"]);
+  scene.dispose();
+  // A quantity on a curve's points names a curve track; a helix is a shape with no track, which none covers. A quantity of
+  // its own entity does.
+  const helix = kindOf(run.shapes.get("filament-shape"));
+  assert.deepEqual([helix.covers({ axis: "point", onPoints: true, curve: "filament-centreline", entities: ["filament-0"] }, run), helix.covers({ axis: "entity", entities: ["filament-0"] }, run)], [false, true]);
+});
+
 test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
   // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
   // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)
@@ -608,6 +877,80 @@ test("many parts: 4,096 bodies, each with a heading, placed for a frame with no 
   assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2]));
   assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
   console.log(`# ${N} bodies with headings (${4 * N} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
+  scene.dispose();
+});
+
+test("many forms: 4,096 bodies of the six forms, a quarter of them see-through, placed and put in order for a frame with no object made", () => {
+  // A run built here, with no fixture: N entities, each one shape in a frame of its own, the six forms in turn four at a
+  // time (an ellipsoid, a cylinder, a ring, a cone, a box and a helix, each of one set of dimensions), the first of each
+  // four see-through: a quarter of each form.
+  // Entity n's frame stands at (2 (n mod 64) - 63, 2 floor(n / 64) - 63, sin(t + n)), turned by t + n about +z. The
+  // camera stands 150 units off, so that each frame the see-through glass is put in order from it. About a second
+  // without a browser.
+  const N = 4096, FORMS = [
+    ["ellipsoid", { radii: [0.6, 0.4, 0.3] }],
+    ["cylinder", { axis: [0, 0, 1], length: 0.8, radius: 0.3 }],
+    ["ring", { axis: [0, 0, 1], radius: 0.5, tube_radius: 0.1 }],
+    ["cone", { axis: [1, 0, 0], length: 0.8, radius: 0.35 }],
+    ["box", { size: [0.7, 0.5, 0.4] }],
+    ["helix", { axis: [0, 0, 1], radius: 0.25, pitch: 0.2, length: 0.8, tube_radius: 0.05, hand: "right", start: [1, 0, 0] }],
+  ];
+  const frames = new Map(), shapes = new Map(), entities = new Map(), index = new Map(), poses = [];
+  for (let n = 0; n < N; n += 1) {
+    const id = `body-${n}`, frame = `frame-${n}`, [kind, dimensions] = FORMS[Math.floor(n / 4) % FORMS.length];
+    index.set(frame, n);
+    entities.set(id, { id, frame_id: frame, lifetime: { birth_s: null, death_s: null } });
+    frames.set(frame, { sound: true, frame: { frame_id: frame, parent_frame_id: "world" } });
+    shapes.set(`${id}-shape`, { representation_id: `${id}-shape`, entity_id: id, frame_id: frame, kind, ...dimensions, see_through: n % 4 === 0, origin: { kind: "illustrative" } });
+    poses.push({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] });
+  }
+  const run = {
+    id: "many-forms",
+    shapes,
+    frames,
+    entities,
+    tracks: new Map(),
+    view: { domains: [] },
+    alive: () => true,
+    frame(id, time) {
+      const n = index.get(id), pose = poses[n], half = (time + n) / 2;
+      pose.position[0] = 2 * (n % 64) - 63;
+      pose.position[1] = 2 * Math.floor(n / 64) - 63;
+      pose.position[2] = Math.sin(time + n);
+      pose.orientation[2] = Math.sin(half);
+      pose.orientation[3] = Math.cos(half);
+      return pose;
+    },
+  };
+  let began = performance.now();
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const made = performance.now() - began;
+  // One instanced mesh for each form and finish, and two for its see-through glass (its far sides and its near sides,
+  // each form of one size here): eighteen draw calls for all of them; every see-through shape drawn on both sides.
+  const instancesOf = (side) => [...scene.forms.values()].filter((form) => form.side === side).reduce((sum, form) => sum + form.parts.length, 0);
+  assert.deepEqual([scene.forms.size, instancesOf(null), instancesOf("back"), instancesOf("front")], [18, N - N / 4, N / 4, N / 4]);
+  const camera = new T.PerspectiveCamera(40, 1, 0.1, 1000);
+  camera.position.set(0, -100, 110);
+  camera.lookAt(new T.Vector3());
+  scene.setView({ camera, height: 900 });
+  const buffers = [...scene.forms.values()].map((form) => [form.mesh.instanceMatrix.array, form.mesh.instanceColor.array, form.mesh.geometry, form.look.array, form.keys]);
+  const scratch = [scene.matrix, scene.position, scene.turn, scene.size, scene.eye, scene.at[0], scene.frameSlots, scene.asked];
+  scene.place(0);
+  // Entity 0 at t = 0, an ellipsoid at (-63, -63, 0), see-through: its glass drawn far to near, every far side by its
+  // furthest point from the camera, every near side by its nearest.
+  near(scene.placeOf("body-0-shape").toArray(), [-63, -63, 0], 1e-9);
+  const glass = [...scene.forms.values()].filter((form) => form.side);
+  const inOrder = (form) => form.parts.every((item, k) => k === 0 || scene.at[form.parts[k - 1].si].distanceTo(camera.position) + (form.side === "back" ? 1 : -1) * form.parts[k - 1].reach >= scene.at[item.si].distanceTo(camera.position) + (form.side === "back" ? 1 : -1) * item.reach);
+  assert.ok(glass.every(inOrder), "far to near");
+  const FRAMES = 60;
+  began = performance.now();
+  for (let k = 1; k <= FRAMES; k += 1) assert.equal(scene.place(k / 60), 0);
+  const each = (performance.now() - began) / FRAMES;
+  assert.ok(glass.every(inOrder), "still far to near after the frames moved");
+  // The scene's buffers and scratch are the ones it was made with: placing and ordering make none anew.
+  assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2] && form.look.array === buffers[k][3] && form.keys === buffers[k][4]));
+  assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.eye, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
+  console.log(`# ${N} bodies of six forms, ${N / 4} of them see-through (${[...scene.forms.values()].reduce((sum, form) => sum + form.parts.length, 0)} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed and put in order in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
   scene.dispose();
 });
 

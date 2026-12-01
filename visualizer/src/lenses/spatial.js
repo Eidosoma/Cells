@@ -23,15 +23,18 @@
 //                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
 //   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
-//                                           reach, thickness, parts, placing, swept form and what colours it; and
-//                                           CurveSweep, a curve's tube at each time
+//                                           reach, thickness, parts, placing, swept form and what colours it, with
+//                                           FormKind behind the six declared forms (shape_forms@1); and CurveSweep, a
+//                                           curve's tube at each time. A see-through shape's glass, its order and the
+//                                           rule of a press through it are the scene's (spatial_scene.js)
 //   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh (EpochMesh), cut into
 //                                           triangles once, coloured by face, by vertex or by a sheet's cells
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
-//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
-//                                           body of revolution
-//   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart
+//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels (a ring's and a helix's by
+//                                           their proportions), a curve's swept tube, a body of revolution
+//   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart, and a
+//                                           see-through shape's glass in each
 //   colour by value spatial_colour.js       what can colour the picture, and its scale
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
@@ -87,7 +90,7 @@ const TURN = 2 * Math.PI;
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1"]);
 
 export class SpatialLens {
   /**
