@@ -24,15 +24,18 @@ and a sheet of cells is a surface whose every face is an entity.
 
 A domain of kind `surface`, which specification §8.3 reserves, declared as a material curve's domain is.
 
-- **It names** its frame, and either the one entity it belongs to (a body's surface) or the entities its faces
-  are (a sheet: `face_entity_ids`, one for each face, in the faces' order).
+- **It names** its frame and the one entity it belongs to: a body, or a sheet as a whole. Where its faces are
+  entities too, as the cells of a sheet are, each epoch lists them (`face_entity_ids`, one for each face, in the
+  faces' order), and each of them is alive throughout that epoch.
 - **Topology epochs**, as a curve has them (§8.5). In one epoch the numbers of vertices and faces and what joins
   what are fixed. An epoch gives, as static arrays: each face's vertices (polygons differ in size, so one array of
-  offsets and one of vertex indices), and the ids of its vertices and of its faces.
+  offsets and one of vertex indices), and the ids of its vertices and of its faces. What joins what is data a
+  reader indexes with, so it is held as any other untrusted input: every index a vertex of the epoch, every face of
+  at least three vertices, none of them twice.
 - **Vertices** are positions in the surface's frame, in three numbers. A surface that does not move gives them
   once for each epoch, as a static array, which is all a sheet of cells needs today. A surface that moves gives
   them on a stream, as a track of kind `surface` (`vertices` over `[sample, vertex, xyz]`), with the temporal
-  policies a curve's points have.
+  policies a curve's points have. An epoch has the one or the other, never both.
 - **A flat sheet** has every vertex at one height and says so. Nothing else tells it from a curved one.
 
 ## Where values lie
@@ -56,7 +59,7 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 ## How it is drawn
 
 - Each face as a flat polygon. It is cut into triangles for drawing only, and the run's rendering detail says so
-  (§10.3). A thickness, where a sheet is drawn as a slab, is the picture's choice and is said to be.
+  (§10.3). Which way round a face's vertices go is not held, and both of its sides are drawn. A thickness, where a sheet is drawn as a slab, is the picture's choice and is said to be.
 - A value as the face's colour, on one scale for every run shown; a face with no value in one neutral tone that
   is no colour of the scale.
 - A producer gives the geometry and says where it comes from (simulated, prescribed or illustrative). v2 lays
