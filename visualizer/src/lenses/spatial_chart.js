@@ -59,11 +59,12 @@ export class Series {
 /**
  * One chart of a track of one number over the playhead's time, an arm's line for each run in `runs` (in the arms'
  * order: their colours are the card's), with the events and the stretches of events known only within an interval.
- * `player` gives the playhead's start, end and time; `seek(time)` is called with the time pressed. Its element is
- * `element`; `move(time)` moves its cursor.
+ * `player` gives the playhead's start, end and time; `seek(time)` is called with the time pressed; `at(k, time)` puts a
+ * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default. Its
+ * element is `element`; `move(time)` moves its cursor.
  */
 export class SpatialChart {
-  constructor({ track, runs, series, player, seek }) {
+  constructor({ track, runs, series, player, seek, at = (k, time) => time }) {
     const W = 220, H = 64, PAD = 4;
     const start = player.start, end = player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
@@ -85,7 +86,8 @@ export class SpatialChart {
             continue;
           }
           // A held value is drawn as steps; any other as the saved samples joined, which is what they are.
-          d += pen ? (held ? `H${x(point[0]).toFixed(2)}V${y(point[1]).toFixed(2)}` : `L${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`) : `M${x(point[0]).toFixed(2)} ${y(point[1]).toFixed(2)}`;
+          const px = x(at(k, point[0])).toFixed(2), py = y(point[1]).toFixed(2);
+          d += pen ? (held ? `H${px}V${py}` : `L${px} ${py}`) : `M${px} ${py}`;
           pen = true;
         }
         pic.insertBefore(svg("path", { class: `sp-line sp-arm-${k}`, d, fill: "none" }), cursor);

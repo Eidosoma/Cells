@@ -7,6 +7,8 @@
 // chrome. A new key is one item in `items`; a new note one line in the notes, in both the plain and the coloured lists
 // where it must be said in both.
 
+import { lineupWords } from "./spatial_words.js";
+
 /** The legend for the view as it now stands: { title, items, note, example, scale? } (src/ui/legend.js). */
 export function legendOf(view) {
   const pkg = view.pkg, arms = view.arms;
@@ -45,15 +47,18 @@ export function legendOf(view) {
   notes.push(...colourNotes);
   const look = view.stage?.look?.says?.();
   const example = pkg.example ? pkg.example.says : null;
+  // Runs lined up at an event say their offsets and its basis wherever the legend says anything (section 13.3).
+  const lined = lineupWords(view.lining, arms);
   // While colour carries a quantity, the scale takes the room: the notes keep to what the colour needs, so that the
   // card above the legend keeps its values and its controls in sight.
   if (colouring) {
+    if (lined) notes.push(lined);
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
     if (look) notes.push(look);
     return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example, scale: colouring.scale.legend };
   }
   if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
-  if (arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
+  if (arms.length > 1) notes.push(lined ?? "The runs are side by side at equal time from each run's own start.");
   if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
   if (all.some((shape) => shape.kind === "tube" || shape.kind === "polyline")) notes.push("A curve is drawn through its recorded points and no smoother: straight from one point to the next and round at each; nothing is drawn to a point that is missing.");
   if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");

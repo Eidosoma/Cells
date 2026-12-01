@@ -33,6 +33,8 @@
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
+//   Lineup          src/spatial/lineup.js   how each arm's own time is read from the playhead's: at equal time, or
+//                                           lined up at an exact event of a kind both runs have
 //
 // Where the next thing goes: a new behaviour of the picture as a whole, here, as a method of the lens with its state
 // on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
@@ -47,6 +49,7 @@ import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { openPackage } from "../spatial/package.js";
 import { stagingRefusal } from "../spatial/staging.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
+import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
@@ -91,8 +94,10 @@ export class SpatialLens {
     this.pickRoots = [this.root];
     this.player = new SpatialPlayer();
     this.autoplay = autoplay && !stage?.reducedMotion;
-    this.arms = []; // { run, scene, offset, label }
+    this.arms = []; // { run, k, scene, offset, label }: k is the arm's place, first or second
     this.runs = [];
+    this.lining = new Lineup(); // how each arm's own time is read from the playhead's (src/spatial/lineup.js)
+    this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
     this.plot = null; // the track charted
     this.series = new Series(); // the samples the card's chart reads, once for each run and track
@@ -159,9 +164,10 @@ export class SpatialLens {
       arm.scene.dispose();
     }
     const runs = ids.map((id) => this.runs.find((run) => run.id === id)).filter(Boolean);
-    this.arms = runs.map((run) => ({ run, scene: null, label: run.label }));
+    this.arms = runs.map((run, k) => ({ run, k, scene: null, label: run.label }));
     this.series.clear();
     const keep = this.player.playing, time = this.player.run ? this.player.time : null;
+    this.lining = new Lineup(null, runs.length); // new arms are shown at equal time, until lined up again
     this.player.load(timelineRun(runs));
     this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
@@ -245,9 +251,33 @@ export class SpatialLens {
     return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
   }
 
-  /** The time of its own run an arm is read at: the playhead's. Every arm is read on the playhead's side. */
+  /**
+   * The time of its own run an arm is read at: the playhead's, or, where the runs are lined up at an event, the
+   * playhead's shifted by the arm's offset (src/spatial/lineup.js). Every arm is read on the playhead's side.
+   */
   timeOf(arm) {
-    return this.player.time;
+    return this.lining.timeOf(arm.k, this.player.time);
+  }
+
+  /** The ways the arms shown can be lined up at an event: exact events of one kind that both have. */
+  lineups() {
+    return this.built ? lineupsOf(this.arms.map((arm) => arm.run)) : [];
+  }
+
+  /**
+   * Line the arms up at one of `lineups()` (its id), or show them at equal time from each run's start (null). The
+   * playhead keeps its time, which is the first arm's own; the timeline is laid out again for the stretch both cover.
+   */
+  setLineup(id) {
+    const choice = this.lineups().find((item) => item.id === id) ?? null;
+    if ((choice?.id ?? null) === (this.lining.choice?.id ?? null)) return;
+    const time = this.player.time, side = this.player.side, playing = this.player.playing;
+    this.lining = new Lineup(choice, this.arms.length);
+    this.player.load(timelineRun(this.arms.map((arm) => arm.run), { at: this.lining.at }));
+    this.player.seek(time, side);
+    if (playing) this.player.play();
+    this.show(true);
+    this.onChrome?.();
   }
 
   /** The time and the side an arm is read at, for words. */
@@ -530,7 +560,9 @@ export class SpatialLens {
     }
     for (const { arm, at, keep } of ready) {
       arm.run.store.evict(keep); // playing through a long run holds no more than its budget
-      this.sharpen(arm, moved);
+      // The stretch of the arm's own run this drawn frame covers: the playhead's, read on the arm's clock.
+      if (moved) (this.stretch.from = this.lining.timeOf(arm.k, moved.from)), (this.stretch.to = at);
+      this.sharpen(arm, moved && this.stretch);
       arm.scene.place(at, side, this.originOf(arm, at, side));
       if (this.player.playing) this.prefetch(arm.run, at);
     }
@@ -675,7 +707,8 @@ export class SpatialLens {
         stops: true,
         slack: 0,
         eventWord: "event",
-        read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}` }),
+        // Lined up at an event, the playhead keeps the first run's clock: the card and the legend give each run's offset.
+        read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}${this.lining.choice ? ` · ${this.arms[0].label}'s time, the runs lined up` : ""}` }),
       },
     };
   }

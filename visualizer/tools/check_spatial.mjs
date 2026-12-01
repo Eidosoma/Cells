@@ -23,6 +23,8 @@
 //   - two clocks are each read on their own, a vector is three numbers, a category is its word, and an event known only
 //     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
+//   - two runs lined up at an event are each read at their own time, with their offsets stated, and nothing stretched;
+//   - on a phone's narrow window a mark is drawn no wider than the shaft it marks;
 //   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
 //     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
 //     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
@@ -58,6 +60,33 @@ const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "u
 const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
+// A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
+// functions: the tool's two-run packages have their events at one time in both runs, and lining two runs up at an event
+// needs two. Two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
+// 1/8 s from 0 to 1 s; the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other.
+const LINED_UP = `
+import sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import make_replay_fixtures as F
+folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
+for run_id, at in (("early", 0.25), ("late", 0.5)):
+    times = [n * dt for n in range(9)]
+    arrays = F.Arrays(run_id)
+    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
+    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
+        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
+        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
+    F.write_run(folder, run_id, view, arrays)
+    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
+F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
+`;
+if (python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(packages, "lined-up")).status !== 0) throw new Error("the check's own package could not be written");
+const LISTED = [...PACKED, "lined-up"].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -149,7 +178,7 @@ try {
 
   // ---- the landing's list, and a press that opens a package in the tab's place
   await open(`${base}?lens=experiments&still=1`);
-  check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${PACKED.length}`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
+  check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
   await press('.landing-local-open[data-package="driven-shaft"]');
   check("a press opens the package in the Experiments tab's place", (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments");
   await atRest();
@@ -421,6 +450,33 @@ try {
   legendWords = await scaleWords();
   check("a category colours by a tone for each of its words", alike(await colourOf(0, "body-shape"), await linear("#0072b2")) && same(legendWords.steps, ["free", "held"]), JSON.stringify(legendWords.steps));
   await picture("spatial-colour-category");
+
+  // ---- two runs lined up at an event (section 13.3), on the check's own package: the switch at 0.25 s in one run and
+  // at 0.5 s in the other, the value 8 max(0, t - switch). At equal time, the default, at 0.625 s: 8 x 0.375 = 3 and 8 x 0.125 = 1.
+  await openAt("lined-up", 0.625);
+  shown = await values();
+  const atEqualTime = same(shown["A value"], ["3", "1"]);
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Line the runs up"]'); select.value = "example.switched#1"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${LENS}.lining.choice?.id === "example.switched#1"`, 10000);
+  await atRest();
+  shown = await values();
+  // Lined up, the first run keeps the playhead's clock and the second is read 0.25 s later: at 0.625 s and 0.875 s, each
+  // 0.375 s after its switch, both 3. The playhead runs from the second run's start, 0 - 0.25 = -0.25 s, and the switch is one stop.
+  const lined = await evaluate(`({ words: ${VIEWER}.shadowRoot.querySelector(".sp-lineup-words")?.textContent || "", now: ${VIEWER}.shadowRoot.querySelector(".sp-lineup-now")?.textContent || "", legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "", start: ${LENS}.player.start, stops: ${LENS}.player.run.events.map((event) => event.time) })`);
+  check("lined up at the switch, each run is read at its own time and the curves meet; the card and the legend give each run's offset and its basis", atEqualTime && same(shown["A value"], ["3", "3"]) && lined.words.includes("Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s)") && lined.legend.includes("Switched at 0.5 s 0.25 s later (offset +0.25 s)") && lined.now === "Now Switched at 0.25 s at 0.625 s, Switched at 0.5 s at 0.875 s." && lined.start === -0.25 && same(lined.stops, [0.25]), JSON.stringify({ shown, ...lined, legend: lined.legend.slice(0, 60) }));
+  // At 0.875 s the later run would be at 1.125 s, past its end: it shows no value there, and nothing of it is drawn.
+  await evaluate(`${LENS}.seek(0.875)`);
+  await atRest();
+  shown = await values();
+  const drawnNow = await evaluate(`${LENS}.arms.map((arm) => [...arm.scene.placed.keys()])`);
+  check("a run with no state at its own time shows none: no value, and nothing drawn, while the other plays on", same(shown["A value"], ["5", "No value"]) && same(drawnNow, [["body-shape"], []]), `${JSON.stringify(shown)} ${JSON.stringify(drawnNow)}`);
+  await picture("spatial-lined-up");
+  // A real press on the switch's stop on the card goes to it in both runs at once, each at its own switch: both nought.
+  await press(".sp-event-go");
+  await until(`${LENS}.player.time === 0.25`, 10000);
+  await atRest();
+  shown = await values();
+  check("a press on the event goes to it in both runs at once, each at its own recorded time", same(shown["A value"], ["0", "0"]) && same(await evaluate(`${LENS}.arms.map((arm) => ${LENS}.timeOf(arm))`), [0.25, 0.5]), JSON.stringify(shown));
 
   // ---- marks on a narrow window, a phone's 390 by 844: there the opening view draws the shaft about 2.4 pixels round,
   // and a mark of the picture's 6 would outweigh it. A mark is drawn no wider than the part it marks, nor under 2

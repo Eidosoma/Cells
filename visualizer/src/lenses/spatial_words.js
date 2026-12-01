@@ -36,6 +36,26 @@ export function holds(track) {
   return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
 }
 
+/** An event's name in words: its label, or its kind where it has none. */
+export const eventName = (event) => event.label || event.kind;
+
+/** An offset in seconds with its sign: "+0.25 s", "-1 s", "0 s". */
+const signed = (value) => `${value > 0 ? "+" : ""}${seconds(value)}`;
+
+/**
+ * What the card and the legend say of runs lined up at an event (src/spatial/lineup.js): the offset of each run in
+ * seconds, and its basis, in words; null where the runs are shown at equal time from each run's own start.
+ */
+export function lineupWords(lining, arms) {
+  const choice = lining.choice;
+  if (!choice || arms.length < 2) return null;
+  const names = choice.events.map(eventName), same = names.every((item) => item === names[0]), offsets = lining.offsets;
+  const name = same ? `“${names[0]}”` : names.map((item, k) => `“${item}” in ${arms[k].label}`).join(" and ");
+  const each = arms.map((arm, k) => (k === 0 ? `${arm.label} is read at the playhead's own time (offset 0 s)` : `${arm.label} ${offsets[k] === 0 ? "at the same time" : `${seconds(Math.abs(offsets[k]))} ${offsets[k] > 0 ? "later" : "earlier"}`} (offset ${signed(offsets[k])})`));
+  const own = arms.map((arm, k) => `${arm.label}'s at ${seconds(choice.events[k].time)}`);
+  return `Lined up at ${name}: ${each.join(", ")}, so that each run's ${same ? name : "event"} falls at one time of the playhead (${own.join(", ")} of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.`;
+}
+
 /** Whether the card can chart a track: one number, of one entity. */
 export const charts = (track) => holds(track) === "number" && track.entities.length === 1;
 

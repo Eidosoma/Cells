@@ -24,6 +24,7 @@ import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
+import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -41,6 +42,34 @@ for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_re
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
+// A package of this test's own (tools/check_spatial.mjs writes the same), written with the fixture tool's own functions,
+// outside the folder the server lists: the tool's two-run packages have their runs' events at one time, and lining
+// two runs up at an event needs two times. Two runs of one body whose value is nought until a switch and then rises
+// by 8 a second, sampled every 1/8 s from 0 to 1 s: the switch, an exact event, at 0.25 s in one and at 0.5 s in the other.
+const LINED_UP = `
+import sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import make_replay_fixtures as F
+folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
+for run_id, at in (("early", 0.25), ("late", 0.5)):
+    times = [n * dt for n in range(9)]
+    arrays = F.Arrays(run_id)
+    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
+    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
+        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
+        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
+    F.write_run(folder, run_id, view, arrays)
+    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
+F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
+`;
+const own = path.join(scratch, "own");
+assert.equal(python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status, 0);
+assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(own, "lined-up")).status, 0);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -667,6 +696,81 @@ test("the playhead has a side, steps along saved samples through an event's left
   player.neighbour = (time, direction, side) => neighbourSample(run, "mechanics", time, direction, side);
   await player.step(-1);
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
+});
+
+test("two runs lined up at an event: each read at its own time, the offset said, nothing stretched, no state where a run has none", async () => {
+  // The test's own package, by hand: the value is 8 max(0, t - s), s the switch, 0.25 s in "early", 0.5 s in "late".
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "lined-up")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const [early, late] = lens.arms;
+  const at = async (time, side = "at") => {
+    lens.player.seek(time, side);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side })));
+    return lens.arms.map((arm) => arm.run.sample("body-value", lens.timeOf(arm), side).value ?? null);
+  };
+  // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
+  assert.deepEqual(await at(0.625), [3, 1]);
+  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's own start\./);
+  // Offered: the one exact event of a kind both have.
+  assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
+  lens.setLineup("example.switched#1");
+  // Lined up at the switch: "early" keeps the playhead's clock, "late" is read 0.5 - 0.25 = 0.25 s later. At the playhead's
+  // 0.625 s, early at 0.625 s and late at 0.875 s: each 0.375 s after its switch, both 3. The playhead's stretch is from
+  // the earlier start, late's 0 at 0 - 0.25 = -0.25 s, to the later end, early's 1 s; the switch is one stop, at 0.25 s.
+  assert.deepEqual([lens.player.start, lens.player.end, lens.player.time, lens.player.run.events.map((event) => event.time)], [-0.25, 1, 0.625, [0.25]]);
+  assert.deepEqual([await at(0.625), lens.arms.map((arm) => lens.timeOf(arm))], [[3, 3], [0.625, 0.875]]);
+  // At the stop each run is read at its own switch exactly, and just before it, both are nought.
+  assert.deepEqual([await at(0.25), lens.arms.map((arm) => lens.timeOf(arm))], [[0, 0], [0.25, 0.5]]);
+  assert.deepEqual(await at(0.25, "before"), [0, 0]);
+  // Nothing stretched: an eighth of a second of the playhead is an eighth of each run (0.375 - 0.25 = 0.625 - 0.5).
+  await at(0.375);
+  assert.deepEqual(lens.arms.map((arm) => lens.timeOf(arm)), [0.375, 0.625]);
+  // A run with no state at its own time shows none: at 0.875 s late would be at 1.125 s, past its end; at -0.125 s,
+  // early would be before its start. The other run is read as ever: 8 x 0.625 = 5, and late's sample at 0.125 s, 0.
+  assert.deepEqual(await at(0.875), [5, null]);
+  assert.equal(late.run.sample("body-value", 1.125).reason, "Nothing was recorded at this time.");
+  assert.deepEqual(await at(-0.125), [null, 0]);
+  // The inspector gives each part its own run's time.
+  await at(0.625);
+  assert.deepEqual(lens.describe("spatial:late:body-0").facts.slice(0, 2), [["Run", "Switched at 0.5 s"], ["Run time", "0.875 s"]]);
+  // The card's words and the legend's: each run's offset in seconds and its basis.
+  const words = "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.";
+  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
+  // Coloured by the value, the legend still says it.
+  await lens.setColour("body-value");
+  assert.ok(lens.chrome().legend.note.text.includes(words));
+  await lens.setColour(null);
+  // Back to equal time: the playhead's stretch is the runs' own again.
+  lens.setLineup(null);
+  assert.deepEqual([lens.player.start, lens.player.end, lens.lining.choice], [0, 1, null]);
+  assert.deepEqual(await at(0.625), [3, 1]);
+  lens.dispose();
+  // The fixture tool's two runs of the driven shaft have their two torque events at one time each, 2 s and 3 s: both
+  // are offered, each by its order among the events of its kind, and each lines the runs up at offset 0.
+  const shaft = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
+  await shaft.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(shaft.lineups().map((item) => [item.id, item.n, item.of, item.events.map((event) => event.time)]), [["example.torque_set#1", 0, 2, [2, 2]], ["example.torque_set#2", 1, 2, [3, 3]]]);
+  shaft.setLineup("example.torque_set#2");
+  assert.deepEqual(shaft.lining.offsets, [0, 0]);
+  shaft.dispose();
+  // One run alone has nothing to be lined up with; the pairs of runs offer only kinds both have (timelineRun with a shift is held below).
+  const single = await openPackage(folderResolver(path.join(packages, "lives")));
+  assert.deepEqual(lineupsOf([await single.openRun("lives-a")]), []);
+  // Times are compared exactly: lined up at events at 0.1 s and 0.7 s, the second run's 0.3 s is the playhead's
+  // (0.3 - 0.7) + 0.1 = -0.29999999999999993, from which (-0.29999999999999993 - 0.1) + 0.7 is 0.30000000000000004, not
+  // 0.3. A time the playhead stops at for a run (its events, any of its own times sent to) is kept: there the run is read
+  // at its own 0.3 exactly. Where a time comes back whole by itself (0.9 s), nothing need be kept.
+  const odd = new Lineup({ id: "y", events: [{ time: 0.1 }, { time: 0.7 }] }, 2);
+  assert.equal(odd.timeOf(1, (0.3 - 0.7) + 0.1), 0.30000000000000004);
+  for (const time of [0.3, 0.2, 0.15, 0.9, 0.7]) assert.equal(odd.timeOf(1, odd.stop(1, time)), time, `${time} s`);
+  assert.deepEqual([odd.pins[1].size, odd.timeOf(0, 0.3), odd.stop(0, 0.3)], [3, 0.3, 0.3]);
+  // The timeline of two runs shifted: each run's events at its own time less its offset, its stretch likewise.
+  const lining = new Lineup({ id: "x", events: [{ time: 2 }, { time: 3 }] }, 2);
+  const drags = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const line = timelineRun([await drags.openRun("drag-1"), await drags.openRun("drag-2")], { at: lining.at });
+  assert.deepEqual([line.start, line.end, line.events.map((event) => [event.time, event.label])], [-1, 3.5, [[1, "The torque is reversed"], [2, "The torque is reversed"], [2, "The torque is taken away"], [3, "The torque is taken away"]]]);
 });
 
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {

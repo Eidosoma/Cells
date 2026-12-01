@@ -10,7 +10,7 @@
 // `own`'s list.
 
 import { h } from "../ui/dom.js";
-import { charts, seconds, valueWords } from "./spatial_words.js";
+import { charts, eventName, lineupWords, seconds, valueWords } from "./spatial_words.js";
 import { SpatialChart } from "./spatial_chart.js";
 
 export class SpatialCard {
@@ -46,6 +46,7 @@ export class SpatialCard {
       ...this.completionWords().map((words) => h("p", { class: "sp-completion", role: "status" }, words)),
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.armChoice(),
+      this.lineupChoice(),
       // Above the values: in sight when the legend takes its room for a scale.
       this.colourControl(),
       this.table(),
@@ -68,6 +69,26 @@ export class SpatialCard {
         h("label", { class: "sp-choice" }, h("span", {}, k ? "Beside it" : "Run"), h("select", { class: "run-select", onchange: (event) => view.setArms(view.arms.map((arm, n) => (n === k ? event.target.value : arm.run.id)).filter((id, n, all) => id && all.indexOf(id) === n)) }, ...(k ? [h("option", { value: "", selected: !view.arms[1] }, "Nothing")] : []), ...view.runs.map((item) => h("option", { value: item.id, selected: view.arms[k]?.run === item }, item.label))))
       )
     );
+  }
+
+  /**
+   * Lining the two runs up at an event (section 13.3), offered only where both have an exact event of one kind; where
+   * there are several of it, each is offered, the first of each run with the first, and so on. Chosen, the card says
+   * the offset of each run and its basis, and where each run is read at the playhead.
+   */
+  lineupChoice() {
+    const view = this.view, choices = view.lineups(), chosen = view.lining.choice?.id ?? "";
+    this.nowLine = null;
+    if (!choices.length) return null;
+    const nth = (n) => ["first", "second", "third", "fourth", "fifth"][n] ?? `number ${n + 1}`;
+    const option = (choice) => h("option", { value: choice.id, selected: chosen === choice.id }, `${[...new Set(choice.events.map(eventName))].join(" / ")}${choice.of > 1 ? `, the ${nth(choice.n)} of its kind` : ""} (${choice.events.map((event) => seconds(event.time)).join(" and ")})`);
+    const words = lineupWords(view.lining, view.arms);
+    if (words) this.nowLine = h("p", { class: "sp-lineup-now", role: "status" });
+    return [
+      h("label", { class: "sp-choice sp-lineup" }, h("span", {}, "Line the runs up"), h("select", { class: "run-select", "aria-label": "Line the runs up", onchange: (event) => view.setLineup(event.target.value || null) }, h("option", { value: "", selected: !chosen }, "At equal time from each run's start"), ...choices.map(option))),
+      words ? h("p", { class: "sp-lineup-words" }, words) : null,
+      this.nowLine,
+    ];
   }
 
   /**
@@ -117,7 +138,7 @@ export class SpatialCard {
   chartOf() {
     const view = this.view, track = view.arms[0]?.run.tracks.get(view.plot);
     if (!track || !charts(track)) return (this.chart = null);
-    this.chart = new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time) });
+    this.chart = new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time) });
     return this.chart.element;
   }
 
@@ -173,6 +194,11 @@ export class SpatialCard {
     }
     this.chart?.move(view.player.time);
     if (this.sideNote) this.sideNote.hidden = side !== "before";
+    // Lined up, where each run is read now, on its own clock.
+    if (this.nowLine) {
+      const now = `Now ${view.arms.map((arm) => `${arm.label} at ${seconds(view.timeOf(arm))}`).join(", ")}.`;
+      if (this.nowLine.textContent !== now) this.nowLine.textContent = now;
+    }
   }
 
   /**
@@ -233,4 +259,6 @@ export const CARD_STYLES = `
 .sp-controls .run-select{width:100%;min-width:0}
 .view:has(.sp-controls){max-height:calc(100% - 148px);overflow:auto}
 .sp-colour select[aria-busy="true"]{opacity:.7}
+.sp-lineup-words,.sp-lineup-now{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
+.sp-lineup-now{color:var(--fg);font-variant-numeric:tabular-nums}
 `;
