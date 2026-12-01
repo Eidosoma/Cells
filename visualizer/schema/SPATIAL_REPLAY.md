@@ -282,16 +282,22 @@ Invented numbers (the fixture `many-turns`):
 | `origin` | object | required | An origin. | `origin.kind` |
 
 <!-- shape kinds: written by tools/replay_schema.py; do not edit by hand -->
-| Kind | Its fields, each required | What follows |
-| --- | --- | --- |
-| `sphere` | `radius` |  |
-| `capsule` | `axis` (three numbers, a unit vector, rule 7), `length`, `radius` |  |
-| `marker` | none | exactly one of `position` (three numbers) and `position_track_id` |
-| `axes` | `length` |  |
-| `heading_glyph` | `length`, `radius`, `direction_track_id` | exactly one of `position` (three numbers) and `position_track_id` |
-| `polyline` | `curve_track_id` |  |
-| `tube` | `radius`, `curve_track_id` |  |
-| `surface` | `domain_id` |  |
+| Kind | Capability | Its fields, each required | What follows | `see_through` |
+| --- | --- | --- | --- | --- |
+| `sphere` | none | `radius` (a number above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `capsule` | none | `axis` (three numbers, a unit vector, rule 7), `length` (a number above 0), `radius` (a number above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `marker` | none | none | exactly one of `position` (three numbers) and `position_track_id` | never |
+| `axes` | none | `length` (a number above 0) |  | never |
+| `heading_glyph` | none | `length` (a number above 0), `radius` (a number above 0), `direction_track_id` | exactly one of `position` (three numbers) and `position_track_id` | never |
+| `polyline` | none | `curve_track_id` |  | never |
+| `tube` | none | `radius` (a number above 0), `curve_track_id` |  | `true` or `false`, optional (`shape_forms@1`) |
+| `surface` | none | `domain_id` |  | `true` or `false`, optional (`shape_forms@1`) |
+| `ellipsoid` | `shape_forms@1` | `radii` (three numbers, each above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `cylinder` | `shape_forms@1` | `axis` (three numbers, a unit vector, rule 7), `length` (a number above 0), `radius` (a number above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `ring` | `shape_forms@1` | `axis` (three numbers, a unit vector, rule 7), `radius` (a number above 0), `tube_radius` (a number above 0) | its tube_radius less than its radius | `true` or `false`, optional (`shape_forms@1`) |
+| `cone` | `shape_forms@1` | `axis` (three numbers, a unit vector, rule 7), `length` (a number above 0), `radius` (a number above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `box` | `shape_forms@1` | `size` (three numbers, each above 0) |  | `true` or `false`, optional (`shape_forms@1`) |
+| `helix` | `shape_forms@1` | `axis` (three numbers, a unit vector, rule 7), `radius` (a number above 0), `pitch` (a number above 0), `length` (a number above 0), `tube_radius` (a number above 0), `hand` (right or left), `start` (three numbers, a unit vector, rule 7) | its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound | `true` or `false`, optional (`shape_forms@1`) |
 <!-- end of shape kinds -->
 
 Each `radius` and `length` is a number above 0. A `position_track_id` names a declared `position` track, and a
@@ -758,6 +764,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 
 ### Capabilities
 
+<!-- capabilities: written by tools/replay_schema.py; do not edit by hand -->
 | Capability | A package that requires it holds |
 | --- | --- |
 | `raw_binary@1` | Arrays as little-endian binary resources with an index, each resource read whole and checked |
@@ -773,6 +780,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `sheet_geometry@1` | A surface of polygons with topology epochs, its vertices static or sampled |
 | `surface_quantity@1` | Quantities on the faces or the vertices of a surface |
 | `lifetimes@1` | Entities that are born or retired within the run |
+| `shape_forms@1` | Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen |
+| `camera_presets@1` | Places to look at the run from, each given in a frame and going with it |
+<!-- end of capabilities -->
 
 **Reserved** (`reserved_capabilities`): `sheet_geometry@1`, with no reader. A package or a run that requires it is
 refused by its name (`capability.unknown`).
@@ -890,6 +900,7 @@ The tools' validator prints them with `python3 -I tools/check_replay_package.py 
 object). Each problem's sentence names its file and its field; the words here say what each code means. A problem
 makes a package unreadable; a note does not.
 
+<!-- codes: written by tools/replay_schema.py; do not edit by hand -->
 | Code | Kind | What it means |
 | --- | --- | --- |
 | `path.missing` | problem | A file the package names is not there. |
@@ -910,7 +921,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -934,7 +945,8 @@ makes a package unreadable; a note does not.
 | `name.reserved` | problem | An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine. |
 | `lifetime.sample` | problem | A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life. |
 | `relationship.field` | problem | A relationship names an entity that is not declared, or its intervals are not valid. |
-| `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame. |
+| `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis), or it says see_through other than as true or false or where it has no inside, or a track it follows is not one of the right kind that records its entity in its frame. |
+| `camera.preset` | problem | A view's camera_presets is not a list, or a preset is not an object of an id of its own, a label in words, a frame (world or a declared one), a position and a target of three numbers that are not one place, and an up of three numbers that is not along the line from the position to the target. |
 | `origin.kind` | problem | An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative. |
 | `detail.field` | problem | A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging. |
 | `detail.applies` | problem | A declaration of detail applies to a track, an entity or a shape the view does not declare. |
@@ -982,6 +994,7 @@ makes a package unreadable; a note does not.
 | `resource.length` | problem | A data file is not the length its index gives. |
 | `resource.digest` | problem | A data file's bytes do not have the SHA-256 its index gives. |
 | `npz.member` | problem | A member of an .npz file is missing, or its dtype or shape is not the descriptor's. |
+<!-- end of codes -->
 
 ## Where each name is written
 

@@ -354,7 +354,9 @@
      "curve_quantity@1",
      "sheet_geometry@1",
      "surface_quantity@1",
-     "lifetimes@1"
+     "lifetimes@1",
+     "shape_forms@1",
+     "camera_presets@1"
     ]
    }
   },

@@ -890,6 +890,41 @@
   "optional_capabilities": {
    "$ref": "#/$defs/optional_capabilities"
   },
+  "camera_presets": {
+   "description": "Optional: places to look at the run from, each in a frame (camera_presets@1 where any is listed).",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "preset_id",
+     "label",
+     "frame_id",
+     "position",
+     "target",
+     "up"
+    ],
+    "properties": {
+     "preset_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "position": {
+      "$ref": "#/$defs/triple"
+     },
+     "target": {
+      "$ref": "#/$defs/triple"
+     },
+     "up": {
+      "$ref": "#/$defs/triple"
+     }
+    }
+   }
+  },
   "laws": {
    "description": "Optional; read by no validator."
   },
@@ -959,7 +994,9 @@
      "curve_quantity@1",
      "sheet_geometry@1",
      "surface_quantity@1",
-     "lifetimes@1"
+     "lifetimes@1",
+     "shape_forms@1",
+     "camera_presets@1"
     ]
    }
   },
@@ -2312,7 +2349,13 @@
       "heading_glyph",
       "polyline",
       "tube",
-      "surface"
+      "surface",
+      "ellipsoid",
+      "cylinder",
+      "ring",
+      "cone",
+      "box",
+      "helix"
      ]
     },
     "origin": {
@@ -2339,6 +2382,9 @@
        "radius": {
         "type": "number",
         "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
        }
       }
      }
@@ -2371,6 +2417,9 @@
        "radius": {
         "type": "number",
         "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
        }
       }
      }
@@ -2389,6 +2438,7 @@
      "then": {
       "required": [],
       "properties": {
+       "see_through": false,
        "position": {
         "$ref": "#/$defs/triple"
        },
@@ -2429,7 +2479,8 @@
        "length": {
         "type": "number",
         "exclusiveMinimum": 0
-       }
+       },
+       "see_through": false
       }
      }
     },
@@ -2459,6 +2510,7 @@
         "type": "number",
         "exclusiveMinimum": 0
        },
+       "see_through": false,
        "position": {
         "$ref": "#/$defs/triple"
        },
@@ -2499,6 +2551,7 @@
        "curve_track_id"
       ],
       "properties": {
+       "see_through": false,
        "curve_track_id": {
         "$ref": "#/$defs/id"
        }
@@ -2526,6 +2579,9 @@
         "type": "number",
         "exclusiveMinimum": 0
        },
+       "see_through": {
+        "type": "boolean"
+       },
        "curve_track_id": {
         "$ref": "#/$defs/id"
        }
@@ -2548,8 +2604,234 @@
        "domain_id"
       ],
       "properties": {
+       "see_through": {
+        "type": "boolean"
+       },
        "domain_id": {
         "$ref": "#/$defs/id"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "ellipsoid"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "radii"
+      ],
+      "properties": {
+       "radii": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "cylinder"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "length",
+       "radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "ring"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "radius",
+       "tube_radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "tube_radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "cone"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "length",
+       "radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "box"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "size"
+      ],
+      "properties": {
+       "size": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "helix"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "radius",
+       "pitch",
+       "length",
+       "tube_radius",
+       "hand",
+       "start"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "pitch": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "tube_radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "hand": {
+        "enum": [
+         "right",
+         "left"
+        ]
+       },
+       "start": {
+        "$ref": "#/$defs/triple"
+       },
+       "see_through": {
+        "type": "boolean"
        }
       }
      }

@@ -20,11 +20,13 @@ What it keeps to:
 
 DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
 agreement. This reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames,
-entities and their lifetimes, shapes, streams, phase tracks, quantities on entities with their masks (numbers, vectors
-and categories), poses, positions, directions, curves in their domains and topology epochs with their material frames
-and the quantities on their points, surfaces of polygons in their epochs, and events), its array index and its data. A
-track of a kind it does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and
-one class for each kind, named in DOMAINS). Standard library only.
+entities and their lifetimes, shapes of fourteen kinds, camera presets, streams, phase tracks, quantities on entities
+with their masks (numbers, vectors and categories), poses, positions, directions, curves in their domains and topology
+epochs with their material frames and the quantities on their points, surfaces of polygons in their epochs, and
+events), its array index and its data. A track of a kind it does not read yet is a problem, never passed in silence.
+Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape is an entry
+of a table (SHAPES, its dimensions by their rules). Standard library only. The shapes added by shape_forms@1 and the
+camera presets are a proposal of the viewer's lane, built on a branch ahead of the lead's answers.
 """
 
 from __future__ import annotations
@@ -51,11 +53,73 @@ SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
 MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
-# The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
-# track, and a heading glyph follows a direction track: it is drawn along the heading, its roll unknown (section 7.3). A
-# polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2). A
-# surface draws a domain of the kind surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS).
-SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": (), "axes": ("length",), "heading_glyph": ("length", "radius"), "polyline": (), "tube": ("radius",), "surface": ()}
+# The dimensions of shapes, in three tables that the reader's validator holds the same, so that a later form is one
+# entry of SHAPES here and there, and one of the name table's shape_capability.
+#   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
+#     vector (their norm is held after, by rule 7, as unit.norm), or one of two words.
+#   DIMENSIONS: the one rule of each dimension, by its name.
+#   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
+#     `see_through`), and its one rule across its dimensions (ACROSS), or None. A rule across dimensions is held once its
+#     unit vectors are units.
+# A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
+# direction track: it is drawn along the heading, its roll unknown (section 7.3). A polyline and a tube follow a curve
+# track: the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind
+# surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS). Every other kind is centred on its shape's
+# position (the frame's origin where it gives none), as a capsule is: a cone's base half its length behind it and its
+# tip half ahead along its axis, a helix from half its length behind to half ahead.
+HANDS = ("right", "left")  # a helix's hand: as a right-handed or a left-handed screw going along its axis
+RULES = {
+    "positive": lambda value: C.number(value) and value > 0,
+    "positives": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) and item > 0 for item in value),
+    "unit": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) for item in value),
+    "hand": lambda value: isinstance(value, str) and value in HANDS,
+}
+# What each rule says of a dimension, in words (for the sentences and the readable contract's table).
+RULE_WORDS = {"positive": "a number above 0", "positives": "three numbers, each above 0", "unit": "three numbers, a unit vector, rule 7", "hand": "right or left"}
+DIMENSIONS = {"radius": "positive", "length": "positive", "pitch": "positive", "tube_radius": "positive", "radii": "positives", "size": "positives", "axis": "unit", "start": "unit", "hand": "hand"}
+
+
+def thinner(shape):
+    """A ring's or a helix's tube is thinner than its radius: tube_radius less than radius, as 64-bit numbers."""
+    return float(shape["tube_radius"]) < float(shape["radius"])
+
+
+def coiled(shape):
+    """A helix's tube is thinner than its radius, and its start lies at a right angle to its axis: the two unit vectors'
+    dot product within rule 7's bound of 0 (written out, term by term, as the reader's validator writes it)."""
+    a, s = [float(v) for v in shape["axis"]], [float(v) for v in shape["start"]]
+    return thinner(shape) and abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= C.UNIT_NORM_BOUND["json"]
+
+
+# Each rule across a form's dimensions: what holds, and its words.
+ACROSS = {
+    "thinner": (thinner, "its tube_radius less than its radius"),
+    "coiled": (coiled, "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound"),
+}
+
+
+def form(fields, inside, across=None):
+    return {"fields": fields, "inside": inside, "across": across}
+
+
+SHAPES = {
+    "sphere": form(("radius",), True),
+    "capsule": form(("axis", "length", "radius"), True),
+    "marker": form((), False),
+    "axes": form(("length",), False),
+    "heading_glyph": form(("length", "radius"), False),
+    "polyline": form((), False),
+    "tube": form(("radius",), True),
+    "surface": form((), True),
+    "ellipsoid": form(("radii",), True),  # its three radii along its frame's x, y and z
+    "cylinder": form(("axis", "length", "radius"), True),  # flat ends; a disc is a short one
+    "ring": form(("axis", "radius", "tube_radius"), True, "thinner"),  # in the plane across its axis; radius to its tube's middle
+    "cone": form(("axis", "length", "radius"), True),  # its axis from its base to its tip; radius of its base
+    "box": form(("size",), True),  # its three sizes along its frame's x, y and z
+    "helix": form(("axis", "radius", "pitch", "length", "tube_radius", "hand", "start"), True, "coiled"),  # start: from its axis to it at its low end
+}
+assert all(set(spec["fields"]) <= set(DIMENSIONS) and spec["across"] in (None, *ACROSS) for spec in SHAPES.values()), "every dimension has its rule"
+assert set(DIMENSIONS.values()) == set(RULES) == set(RULE_WORDS) and set(C.SHAPE_CAPABILITY) <= set(SHAPES), "every rule is held, and every kind the name table names has its dimensions"
 # The shapes that draw a domain (named by their domain_id), and the kind of domain each draws.
 SHAPE_DOMAINS = {"surface": "surface"}
 
@@ -80,7 +144,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -105,7 +169,8 @@ CODES = {
     "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
-    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
+    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis), or it says see_through other than as true or false or where it has no inside, or a track it follows is not one of the right kind that records its entity in its frame."),
+    "camera.preset": ("problem", "A view's camera_presets is not a list, or a preset is not an object of an id of its own, a label in words, a frame (world or a declared one), a position and a target of three numbers that are not one place, and an up of three numbers that is not along the line from the position to the target."),
     "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
     "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
@@ -1731,21 +1796,34 @@ def draws_domain(shape, view, domains):
     return domain.KIND == SHAPE_DOMAINS[shape["kind"]] and domain.entity == shape["entity_id"] and domain.frame == shape["frame_id"]
 
 
-def check_shapes(report, view, entities, frames, tracks, domains, file):
+def shape_needs(shape):
+    """The capabilities a shape needs of its reader, decided by its declaration alone, sound or not: its kind's (the name
+    table's shape_capability), and see_through's wherever it is given, whatever it gives."""
+    if not isinstance(shape, dict):
+        return set()
+    kind = shape.get("kind")
+    needs = {C.SHAPE_CAPABILITY[kind]} if isinstance(kind, str) and kind in C.SHAPE_CAPABILITY else set()
+    if "see_through" in shape:
+        needs.add(C.SEE_THROUGH_CAPABILITY)
+    return needs
+
+
+def check_shapes(report, view, entities, frames, tracks, domains, file, required):
+    """The shapes of a view, in this order, so that one fault gives one code: the capabilities each needs
+    (capability.undeclared); its id, entity, frame and kind, each dimension by its rule, what it stands at or follows,
+    and see_through (representation.field, and nothing more of it is read); the norm of each of its unit vectors (rule 7,
+    unit.norm); where they are units, its kind's rule across its dimensions (representation.field); its origin."""
     seen = set()
     for r, shape in enumerate(section(view, "representations")):
         at = f"representations[{r}]"
+        for name in sorted(shape_needs(shape) - required):
+            report.add("capability.undeclared", f"{file}: the shape at {at} needs {name}, which the run does not require.", file, at)
         good = isinstance(shape, dict) and is_id(shape.get("representation_id")) and shape["representation_id"] not in seen
         good = good and all(isinstance(shape.get(key), str) for key in ("entity_id", "frame_id", "kind"))
         good = good and shape["entity_id"] in entities and (shape["frame_id"] in frames or shape["frame_id"] == "world") and shape["kind"] in SHAPES
         if good:
             seen.add(shape["representation_id"])
-            for key in SHAPES[shape["kind"]]:
-                value = shape.get(key)
-                if key == "axis":
-                    good = good and isinstance(value, list) and len(value) == 3 and all(C.number(v) for v in value)
-                else:
-                    good = good and C.number(value) and value > 0
+            good = all(RULES[DIMENSIONS[key]](shape.get(key)) for key in SHAPES[shape["kind"]]["fields"])
         if good and shape["kind"] in ("marker", "heading_glyph"):
             # A marker or a heading glyph stands at a static position or follows a position track: one of the two.
             good = ("position" in shape) != ("position_track_id" in shape)
@@ -1762,12 +1840,71 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
             good = follows_curve(shape, tracks, domains)
         if good and shape["kind"] in SHAPE_DOMAINS:
             good = draws_domain(shape, view, domains)
+        if good and "see_through" in shape:
+            # Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
+            good = SHAPES[shape["kind"]]["inside"] and isinstance(shape["see_through"], bool)
         if not good:
-            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; and each track it follows must record its entity in its frame.", file, at)
+            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions ({'; '.join(f'{key}: {RULE_WORDS[rule]}' for key, rule in DIMENSIONS.items())}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside ({', '.join(kind for kind, spec in SHAPES.items() if spec['inside'])}); and each track it follows must record its entity in its frame.", file, at)
             continue
-        if shape["kind"] == "capsule":
-            unit(report, shape["axis"], 3, file, f"{at}.axis", f"the axis of the shape {shape['representation_id']!r}")
+        spec, name = SHAPES[shape["kind"]], shape["representation_id"]
+        # Every unit vector of the shape is held (each said), and its rule across its dimensions only where all are units.
+        units = [unit(report, shape[key], 3, file, f"{at}.{key}", f"the {key} of the shape {name!r}") for key in spec["fields"] if DIMENSIONS[key] == "unit"]
+        if all(units) and spec["across"] is not None:
+            holds, words = ACROSS[spec["across"]]
+            if not holds(shape):
+                report.add("representation.field", f"{file}: the {shape['kind']} {name!r} at {at} needs {words}.", file, at)
         origin(report, shape.get("origin"), file, f"{at}.origin")
+
+
+def along(up, position, target):
+    """Whether a camera's `up` lies along the line from its `position` to its `target`, either way: the sine of the angle
+    between them within rule 7's bound of 0. The line is taken as half the target less half the position, and scaled by
+    its largest part, so that neither a long line overflows nor a short one vanishes; each product is written out, term
+    by term, as the reader's validator writes it. The two places are not one (where they are, there is no line)."""
+    d = [0.5 * float(t) - 0.5 * float(p) for p, t in zip(position, target)]
+    m = max(abs(d[0]), abs(d[1]), abs(d[2]))
+    e, u = [d[0] / m, d[1] / m, d[2] / m], [float(v) for v in up]
+    c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]]
+    return math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) <= C.UNIT_NORM_BOUND["json"] * math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2])
+
+
+def one_place(position, target):
+    """Whether a camera's position and target are one place: half the one less half the other is nought in every part."""
+    return all(0.5 * float(t) - 0.5 * float(p) == 0 for p, t in zip(position, target))
+
+
+def check_presets(report, view, frames, file, required):
+    """A view's camera presets (camera_presets@1, section 13), in this order, so that one fault gives one code: the
+    capability, wherever the view lists any (capability.undeclared); each preset's id (once in the view), label, frame
+    (world or a declared one), position, target and up, each of three numbers, and its position and target not one place
+    (camera.preset, and nothing more of it is read); its up a unit vector (rule 7, unit.norm); and, where it is one, not
+    along the line of sight (camera.preset). Absent, a view has none; a value that is not a list is refused."""
+    if "camera_presets" not in view:
+        return
+    presets = view["camera_presets"]
+    if not isinstance(presets, list):
+        report.add("camera.preset", f"{file}: camera_presets is not a list of presets.", file, "camera_presets")
+        return
+    if presets and C.CAMERA_CAPABILITY not in required:
+        report.add("capability.undeclared", f"{file}: the view lists {len(presets)} camera presets, which need {C.CAMERA_CAPABILITY}, and the run does not require it.", file, "camera_presets")
+    seen = set()
+    for p, preset in enumerate(presets):
+        at = f"camera_presets[{p}]"
+        if not (isinstance(preset, dict) and is_id(preset.get("preset_id")) and preset["preset_id"] not in seen):
+            report.add("camera.preset", f"{file}: the camera preset at {at} has no id of its own.", file, at)
+            continue
+        name, frame = preset["preset_id"], preset.get("frame_id")
+        seen.add(name)
+        good = is_text(preset.get("label")) and isinstance(frame, str) and (frame == "world" or frame in frames)
+        good = good and all(isinstance(preset.get(key), list) and len(preset[key]) == 3 and all(C.number(v) for v in preset[key]) for key in ("position", "target", "up"))
+        if not good:
+            report.add("camera.preset", f"{file}: the camera preset {name!r} needs a label in words, a frame (world or a declared one), and a position, a target and an up, each of three numbers.", file, at)
+            continue
+        if one_place(preset["position"], preset["target"]):
+            report.add("camera.preset", f"{file}: the camera preset {name!r} looks from {preset['position']!r} at {preset['target']!r}, one place: it looks at nothing.", file, f"{at}.target")
+            continue
+        if unit(report, preset["up"], 3, file, f"{at}.up", f"the up of the camera preset {name!r}") and along(preset["up"], preset["position"], preset["target"]):
+            report.add("camera.preset", f"{file}: the up {preset['up']!r} of the camera preset {name!r} lies along its line of sight, from {preset['position']!r} to {preset['target']!r}: it says no way up.", file, f"{at}.up")
 
 
 def detail_entry(entry, name, seen, level):
@@ -1913,7 +2050,8 @@ def check_run(package, manifest, k, run, ids):
     domains = check_domains(report, view, index, entities, lives, frames, file, start if timed else None, end if timed else None, used, required)
     check_on_domains(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
-    check_shapes(report, view, entities, frames, tracks, domains, file)
+    check_shapes(report, view, entities, frames, tracks, domains, file, required)
+    check_presets(report, view, frames, file, required)
     for r, relation in enumerate(section(view, "relationships")):
         spans = relation.get("intervals") if isinstance(relation, dict) else None
         good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
