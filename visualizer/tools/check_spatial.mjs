@@ -13,6 +13,7 @@
 //   - the values at the playhead are the fixture's own, for both arms, at a time, at an event and just before it;
 //   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
+//   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
 //   - a part moved by a recorded pose, a heading and points with lives are drawn where the fixtures' rules put them;
 //   - the words that the numbers are invented stand on the picture and in the legend;
@@ -201,6 +202,17 @@ try {
   const held = await playhead();
   await sleep(600);
   check("a press on pause holds the playhead and the picture's time", (await playhead()).time === held.time && (await evaluate(`${LENS}.shown.time`)) === held.time, JSON.stringify(held));
+
+  // ---- many seeks make no new graphics objects: the picture's meshes are made once and placed again
+  const objects = () => evaluate(`(() => { const memory = ${VIEWER}.stage.renderer.info.memory; return { geometries: memory.geometries, textures: memory.textures }; })()`);
+  const before = await objects();
+  for (let k = 0; k < 30; k += 1) {
+    await evaluate(`${LENS}.seek(${((k * 487) % 3500) / 1000})`);
+    await until(`!${LENS}.waiting && ${LENS}.shown.time === ${LENS}.player.time`, 10000);
+  }
+  await atRest();
+  const after = await objects();
+  check("thirty seeks leave the picture's graphics objects as they were", same(before, after), `${JSON.stringify(before)} then ${JSON.stringify(after)}`);
 
   // ---- a part kept in the middle
   await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]'); select.value = "shaft-0"; select.dispatchEvent(new Event("change")); })()`);
