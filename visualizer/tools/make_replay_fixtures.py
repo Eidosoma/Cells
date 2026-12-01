@@ -959,14 +959,15 @@ def sheet(out):
     k = 0 to 6, and its corners, counter-clockwise from its right, are c_k + (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2) and
     (1, -2). The epoch e0, from 0 to 0.5 s, lists the vertices once each, in the order the cells name them first (the six
     of cell 0, then four, three, three, three, three and two new ones: 24), with the ids v0 to v23; its faces are the cells
-    in order, f0 to f6, each of six vertices; face k is the entity cell-k. The sheet as a whole is the entity sheet-0, and
+    in order, each of six vertices; face k is the entity cell-k, and its id is fk, the number of its cell. The sheet as a whole is the entity sheet-0, and
     the surface is its. Its vertices do not move: a static array of each epoch.
 
     At 0.5 s cell-3, centred at (-3, 2), divides along the line through its middle from its corner (-1, 2) to its corner
     (-5, 2): cell-7 is its upper half, (-1, 2), (-2, 4), (-4, 4), (-5, 2), and cell-8 its lower half, (-5, 2), (-4, 0),
     (-2, 0), (-1, 2), each a face of four vertices. So e0 ends at 0.5 s and e1 starts there, as the same number. e1 has
-    the same 24 vertices, in the same order with the same ids, and eight faces, f0 to f7: the cells 0, 1, 2, 4, 5, 6, 7 and
-    8, in that order. cell-3 is retired at 0.5 s and cell-7 and cell-8 are born then, by an exact event that cuts the
+    the same 24 vertices, in the same order with the same ids, and eight faces: the cells 0, 1, 2, 4, 5, 6, 7 and 8, in that
+    order, each face's id the number of its cell, f0, f1, f2, f4, f5, f6, f7 and f8. A face that is the same cell in both
+    epochs keeps its id, and the two halves have ids no earlier epoch used: an id keeps its meaning. cell-3 is retired at 0.5 s and cell-7 and cell-8 are born then, by an exact event that cuts the
     cells' stream, its first segment ending in a left-limit sample. A value of each cell, k + t at t (in s), recorded every
     1/4 s, is an ordinary quantity of the cells, masked where a cell is not alive (one table of all nine).
     """
@@ -981,7 +982,7 @@ def sheet(out):
         vertices, joins = add_faces(arrays, name, [corners[cell] for cell in cells], order)
         order = vertices
         joins["vertices"] = arrays.add(f"{name}-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
-        epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(cells), "vertex_ids": [f"v{n}" for n in range(len(vertices))], "face_ids": [f"f{k}" for k in range(len(cells))], "face_entity_ids": cells, "arrays": joins})
+        epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(cells), "vertex_ids": [f"v{n}" for n in range(len(vertices))], "face_ids": [f"f{cell.removeprefix('cell-')}" for cell in cells], "face_entity_ids": cells, "arrays": joins})
     ids = [f"cell-{k}" for k in range(9)]
     born, retired = {"cell-7": cut, "cell-8": cut}, {"cell-3": cut}
 

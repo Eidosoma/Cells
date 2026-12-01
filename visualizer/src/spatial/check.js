@@ -763,6 +763,26 @@ export class SurfaceDomain extends Domain {
       if (!((life.birth_s === null || life.birth_s <= start) && (life.death_s === null || limit === null || life.death_s >= limit))) return add("surface.entities", `${file}: the face of ${JSON.stringify(id)} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} is not alive throughout the epoch, [${start}, ${limit}): its lifetime is [${life.birth_s}, ${life.death_s}).`, file, `${at}.face_entity_ids`);
     }
   }
+
+  /** Each epoch as every kind's is held, then the ids of its faces across the epochs (checkFaceIds). */
+  checkEpochs(entities, lives, end) {
+    super.checkEpochs(entities, lives, end);
+    this.checkFaceIds();
+  }
+
+  /** A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities, an id
+   *  that stands in both names the same entity in both (said once for each later epoch, as surface.entities). Nothing is
+   *  held where an epoch lists either not, nor of vertex ids. */
+  checkFaceIds() {
+    const { add, file } = this.scope, seen = new Map(); // a face id -> { entity, epoch }: the entity it names, the epoch that first gave it
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const ids = ownValue(epoch, "face_ids"), named = ownValue(epoch, "face_entity_ids");
+      if (!(Array.isArray(ids) && Array.isArray(named) && named.length === ids.length && named.every((item) => typeof item === "string"))) continue;
+      const wrong = ids.findIndex((face, n) => seen.has(face) && seen.get(face).entity !== named[n]);
+      if (wrong >= 0) add("surface.entities", `${file}: the face id ${JSON.stringify(ids[wrong])} names ${JSON.stringify(named[wrong])} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)}, and ${JSON.stringify(seen.get(ids[wrong]).entity)} in its earlier epoch ${JSON.stringify(seen.get(ids[wrong]).epoch)}: a face's id keeps its meaning, and what is new has an id of its own.`, file, `${this.at}.epochs[${k}].face_ids`);
+      for (const [n, face] of ids.entries()) if (!seen.has(face)) seen.set(face, { entity: named[n], epoch: epoch.epoch_id });
+    }
+  }
 }
 
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */

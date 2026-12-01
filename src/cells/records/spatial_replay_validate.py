@@ -204,7 +204,7 @@ CODES = {
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
     "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
-    "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch."),
+    "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
     "event.timing": ("problem", "An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run."),
@@ -1643,6 +1643,28 @@ class SurfaceDomain(Domain):
             if not ((birth is None or birth <= start) and (death is None or limit is None or death >= limit)):
                 report.add("surface.entities", f"{file}: the face of {entity!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r} is not alive throughout the epoch, [{float(start)!r}, {limit!r}): its lifetime is [{birth!r}, {death!r}).", file, f"{at}.face_entity_ids")
                 return
+
+    def check_epochs(self, entities, lives, end):
+        """Each epoch as every kind's is held, then the ids of its faces across the epochs (check_face_ids)."""
+        super().check_epochs(entities, lives, end)
+        self.check_face_ids()
+
+    def check_face_ids(self):
+        """A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities,
+        an id that stands in both names the same entity in both (said once for each later epoch, as surface.entities).
+        Nothing is held where an epoch lists either not, nor of vertex ids."""
+        seen = {}  # a face id -> (the entity it names, the epoch that first gave it)
+        for k, epoch in enumerate(self.epoch_list):
+            ids, named = epoch.get("face_ids"), epoch.get("face_entity_ids")
+            if not (isinstance(ids, list) and isinstance(named, list) and len(named) == len(ids) and all(isinstance(item, str) for item in named)):
+                continue
+            pairs = list(zip(ids, named, strict=False))  # two lists of one length, held just above
+            wrong = next(((face, entity) for face, entity in pairs if face in seen and seen[face][0] != entity), None)
+            if wrong:
+                first, given = seen[wrong[0]]
+                self.report.add("surface.entities", f"{self.file}: the face id {wrong[0]!r} names {wrong[1]!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r}, and {first!r} in its earlier epoch {given!r}: a face's id keeps its meaning, and what is new has an id of its own.", self.file, f"{self.at}.epochs[{k}].face_ids")
+            for face, entity in pairs:
+                seen.setdefault(face, (entity, epoch["epoch_id"]))
 
 
     def check_tracks(self, tracks):

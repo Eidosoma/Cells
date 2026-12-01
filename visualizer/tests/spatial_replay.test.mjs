@@ -473,6 +473,9 @@ const BREACHES = [
   { ...SHEET, name: "static vertices over another axis than the vertices", code: "surface.vertices", make: (b) => b.index((i) => (i.arrays["e0-vertices"].axes = ["point", "xyz"])) },
   { ...SHEET, name: "static vertices that are not numbers", code: "value.finite", make: (b) => b.array("e0-vertices", (x) => (x[4] = Number.NaN)) },
   { ...SHEET, name: "a face whose entity is not declared", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_entity_ids[3] = "cell-9")) },
+  // The sheet's second epoch lists its faces as f0, f1, f2, f4, f5, f6, f7 and f8, each the number of its cell: f4 (cell 4)
+  // given cell 3's id, f3, which the first epoch gave cell 3.
+  { ...SHEET, name: "a later epoch that gives an earlier face's id to another entity", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v, 1).face_ids[3] = "f3")) },
   { ...SHEET, name: "one entity for two faces", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_entity_ids[1] = "cell-0")) },
   { ...SHEET, name: "a surface's vertex ids with one twice", code: "domain.field", make: (b) => b.view((v) => (epochOf(v).vertex_ids[1] = "v0")) },
   { ...SHEET, name: "an epoch of a surface with no arrays", code: "domain.field", make: (b) => b.view((v) => delete epochOf(v).arrays) },
@@ -1079,7 +1082,10 @@ test("a sheet's faces are its cells: seven six-sided cells sharing their corners
   await run.prepare(0.5);
   const divided = run.surface("sheet-0-surface", 0.5), before = run.surface("sheet-0-surface", 0.5, "before");
   assert.deepEqual([before.epoch, before.faceCount, before.faceEntityIds[3]], ["e0", 7, "cell-3"]);
-  assert.deepEqual([divided.epoch, divided.vertexCount, divided.faceCount, Array.from(divided.faceOffsets), divided.faceEntityIds, divided.faceIds.length], ["e1", 24, 8, [0, 6, 12, 18, 24, 30, 36, 40, 44], ["cell-0", "cell-1", "cell-2", "cell-4", "cell-5", "cell-6", "cell-7", "cell-8"], 8]);
+  // Each face's id is the number of its cell, so a cell that is in both epochs keeps its face's id (f4 is cell 4 in both),
+  // and the two halves have ids no earlier epoch used, f7 and f8; f3, cell 3's, is not used again.
+  assert.deepEqual([divided.epoch, divided.vertexCount, divided.faceCount, Array.from(divided.faceOffsets), divided.faceEntityIds, divided.faceIds], ["e1", 24, 8, [0, 6, 12, 18, 24, 30, 36, 40, 44], ["cell-0", "cell-1", "cell-2", "cell-4", "cell-5", "cell-6", "cell-7", "cell-8"], ["f0", "f1", "f2", "f4", "f5", "f6", "f7", "f8"]]);
+  assert.deepEqual([before.faceIds[3], before.faceIds[4], before.faceEntityIds[4], divided.faceIds[3], divided.faceEntityIds[3]], ["f3", "f4", "cell-4", "f4", "cell-4"]);
   const cornersOf = (found, face) => Array.from(found.faceVertices.subarray(found.faceOffsets[face], found.faceOffsets[face + 1]), (vertex) => Array.from(found.vertices.subarray(3 * vertex, 3 * vertex + 2)));
   assert.deepEqual([cornersOf(divided, 6), cornersOf(divided, 7)], [[[-1, 2], [-2, 4], [-4, 4], [-5, 2]], [[-5, 2], [-4, 0], [-2, 0], [-1, 2]]]);
   // A corner keeps its id across the division: (-1, 2), the middle cell's corner 2, is v2 in both epochs.
