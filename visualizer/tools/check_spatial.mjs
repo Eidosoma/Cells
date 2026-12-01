@@ -707,6 +707,11 @@ try {
   const glassOf = (keys) => keys.map((key) => key.replace(/:(back|front):-?\d+$/, ":$1"));
   check("the forms open from the landing's list: each of the six drawn in its own form, the body seen through as glass, the helix where its turning frame puts it", formsOpened && same(glassOf(formsDrawn.forms), ["box:illustrated", "cone:illustrated", "drum:illustrated", "helix/right/2/8/0.25:illustrated", "ring/0.125:illustrated", "sphere:illustrated:back", "sphere:illustrated:front"]) && formsDrawn.sweeps === 0 && close(found, [0, 2, 6]), `${JSON.stringify(formsDrawn)} ${JSON.stringify(found)}`);
   await picture("spatial-forms");
+  // Where the words that the numbers are invented stand on the screen: the middle of their box, in pixels.
+  const noteBox = () => evaluate(`(() => { const box = ${VIEWER}.shadowRoot.querySelector(".label-example")?.getBoundingClientRect(); return box && box.width > 0 ? [box.left + box.width / 2, box.top + box.height / 2] : null; })()`);
+  const noteOpening = await noteBox();
+  // In the opening view they stand over the point they were always given, 1.15 of the arm's reach (3.2) above its middle.
+  const noteAnchor = await evaluate(`(() => { const stage = ${VIEWER}.stage, at = new (stage.camera.position.constructor)(0, 3.2 * 1.15, 0); stage.project(at, at); return [at.x, at.y]; })()`);
   // The see-through body from two directions, the box inside it in sight: from its side, as the preset "The body from the
   // side" looks at it (from (0, -24, 8), +z up), and from below it.
   await evaluate(`${LENS}.setPreset("forms-a/overview")`);
@@ -758,6 +763,8 @@ try {
   await atRest();
   const riding1 = await cameraNow();
   await picture("spatial-preset-riding-0.25");
+  const noteRiding = await noteBox();
+  check("from a preset the words that the numbers are invented stand at the picture's top, where they stand in the opening view, over the point they were given", Array.isArray(noteOpening) && Array.isArray(noteRiding) && Math.abs(noteOpening[0] - noteAnchor[0]) < 2 && noteOpening[1] < noteAnchor[1] && Math.abs(noteRiding[0] - noteOpening[0]) < 2 && Math.abs(noteRiding[1] - noteOpening[1]) < 2, JSON.stringify({ noteAnchor, noteOpening, noteRiding }));
   await evaluate(`${LENS}.seek(0.5)`);
   await atRest();
   const riding2 = await cameraNow();
