@@ -24,8 +24,9 @@ claim is tested once, with a planted error it must catch (D187):
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
-questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
-of which the fresh process takes 0.46 s).
+questions 2 and 9, Open 7). Its seconds: 1.83 s cold on one CPU under
+``scripts/test_tiers.py measure`` (pytest 1.23 s; 10 passed, JAX compilation cache disabled),
+placed in tier 1.
 """
 
 import ast

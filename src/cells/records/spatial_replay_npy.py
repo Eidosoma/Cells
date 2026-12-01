@@ -1,13 +1,16 @@
 """Read NumPy's .npy and .npz files with the standard library only.
 
-The run adapter must not import numpy (or the engine), so it reads a run's records
-itself. A .npz is a zip of .npy members; a .npy is a short header (a Python dict literal
+Canonical pure-Python reader under ``src/cells/records/`` for the spatial replay contract, v2
+(visualizer/docs/spatial_replay_v2/SPECIFICATION.md, revision 1.6, agreed 1 December 2026).
+Used by ``cells.records.spatial_replay_validate`` and the visualizer tools without importing
+NumPy or JAX. A .npz is a zip of .npy members; a .npy is a short header (a Python dict literal
 giving the element type, the order and the shape) followed by the raw values.
 
 Only what saved Cells runs use is supported: little-endian or single-byte numbers and
 booleans, and little-endian fixed-width Unicode text ('<U<n>', as the engine's relationship
-tables write their string ids), in C order. The vesicle adapter can also request column-major arrays in row-major order. Anything else, text in another byte order
-included, raises ``ValueError`` and says what it met.
+tables write their string ids), in C order. Column-major arrays may also be requested in
+row-major order. Anything else, text in another byte order included, raises ``ValueError``
+and says what it met.
 """
 
 from __future__ import annotations
@@ -90,7 +93,10 @@ def _row_major(parsed, fortran):
         strides = [prod(parsed.shape[:i]) for i in range(len(parsed.shape))]
         indices = product(*(range(n) for n in parsed.shape))
         values = parsed.values
-        ordered = (values[sum(i * stride for i, stride in zip(index, strides))] for index in indices)
+        ordered = (
+            values[sum(i * stride for i, stride in zip(index, strides, strict=True))]
+            for index in indices
+        )
         parsed.values = array(values.typecode, ordered) if isinstance(values, array) else list(ordered)
     return parsed
 

@@ -2,10 +2,11 @@
 
 SPECIFICATION.md, section 16.1 (producer neutrality), shown once on the engine's own run; the
 recorder's other claims are held without a run (test_spatial_replay_recorder.py). One arm of the
-free rotor is run twice in this process, once with the recorder off and once with it on:
-1. What the run saves is the same bit for bit with the recorder off and on: every array of
-   write_run's trajectory.npz and every diagnostic; and the recorder changes nothing of the
-   result it is handed (its arrays, after recording, are the ones write_run saved before).
+free rotor is run once in this process, and recorded after it has returned:
+1. Recording changes nothing the run holds or saves. The result's arrays after recording are, bit
+   for bit, the ones it held before; and what write_run saves of the result after recording is
+   what it saved before: every array of trajectory.npz and every diagnostic. The comparison
+   itself is shown to catch one changed bit.
 2. The package's arrays are the result's own, compared directly in NumPy at the index's offsets,
    against rows taken here from the result by its own times (never through the recorder's
    cutting): the angle, the work and the heat in both rows at a change, the speed's saved row in
@@ -13,18 +14,26 @@ free rotor is run twice in this process, once with the recorder off and once wit
 3. The validator passes the package and refuses a planted breach of a copy of it: an event moved
    one ulp off the change it records (event.boundary).
 
-It runs the world compiled (jit=True), both runs in one process. Eagerly (jit=False, as
-FOR_THE_LEAD.md, question 9 asked) one step of this world takes about 16 s and four steps 33 s,
-and the full run of 224 steps did not end in ten minutes, so no tier can hold the eager run.
-Compiled, the first run takes 9.5 to 12 s (6 to 9 s of it the compile, about 2.7 s its 225
-observations) and the second about 3.5 s, since it does not compile again.
+One run is enough for claim 1 (the lead's choice of 1 December 2026, D456). The recorder is called
+after the run has returned, with the result on the host, and imports nothing of the engine
+(test_spatial_replay_recorder.py holds that), so nothing it does can reach back into the run. What
+is left to show is that it leaves the result as it found it. A second run with the recorder off
+would compare the engine with itself.
+
+It runs the world compiled (jit=True). Eagerly (jit=False, as FOR_THE_LEAD.md, question 9 asked)
+one step of this world takes about 16 s and four steps 33 s, and the full run of 224 steps did not
+end in ten minutes, so no tier can hold the eager run. Compiled, the run took 9.5 to 12 s when it
+was first measured, on a less loaded machine (6 to 9 s of it the compile, about 2.7 s its 225
+observations).
 
 Its reason: the producer-neutrality row of section 16.1, on the one engine world of Milestone 0.
-Its seconds: 19 to 22 s cold on a loaded machine (pytest's own count 20.6 s; write_run twice
-1.4 s, the recording and its validation 0.15 s). That is at tier 1's bound of 20 s, not under the
-10 s hoped for: the tier is the lead's to choose at landing.
+Its seconds: 18.5 to 19.7 s cold by pytest's own count (3 passed; 17 s of it the one fixture: the
+compile, the run, write_run twice and the recording), on eight shared cores of a machine at a load
+of about 43 on 32 CPUs, with no JAX compilation cache. Not measured on a quiet core: the tier is
+the lead's to place at landing.
 """
 
+import copy
 import json
 import shutil
 
@@ -60,43 +69,49 @@ def stored(package, array_id):
 
 
 @pytest.fixture(scope="module")
-def arms(tmp_path_factory):
-    """The arm run with the recorder off and on: {arm: (result, write_run's folder)}, and the
-    package of the second, with the arrays the result held just after write_run saved them."""
+def arm(tmp_path_factory):
+    """The arm, run once and recorded after: the result, write_run's folders of it before and
+    after recording, the package, the recorder's report, and what the result held before
+    recording (copies of its arrays, and its diagnostics)."""
     out = tmp_path_factory.mktemp("m0")
-    runs = {}
-    for arm in ("off", "on"):
-        result, _ = m0.run_arm(DRAG, jit=True)
-        io.write_run(out / arm, result)
-        runs[arm] = (result, out / arm)
-    result, folder = runs["on"]
-    held = {name: np.array(value, copy=True) for name, value in result.history._asdict().items()}
+    result, _ = m0.run_arm(DRAG, jit=True)
+    io.write_run(out / "before", result)
+    held = {"accepted_times": np.array(result.times, copy=True)}
+    held |= {name: np.array(value, copy=True) for name, value in result.history._asdict().items()}
     held |= {f"observed_{k}": np.array(v, copy=True) for k, v in vars(result.observations).items()}
+    diagnostics = copy.deepcopy(result.diagnostics)
     report = m0.record(out, [(RUN_ID, DRAG, result, "0" * 64)], created_utc="2026-12-01T00:00:00Z")
-    return runs, out / "package", report, held
+    io.write_run(out / "after", result)
+    folders = {"before": out / "before", "after": out / "after"}
+    return result, folders, out / "package", report, (held, diagnostics)
 
 
-def test_the_run_saves_the_same_bits_with_the_recorder_on_and_off(arms):
-    runs, _, _, held = arms
-    (off, off_folder), (on, on_folder) = runs["off"], runs["on"]
-    a, b = saved(off_folder), saved(on_folder)
+def test_recording_changes_nothing_the_run_holds_or_saves(arm):
+    result, folders, _, _, (held, diagnostics) = arm
+    # What write_run saves of the result is the same before recording and after it.
+    a, b = saved(folders["before"]), saved(folders["after"])
     assert sorted(a) == sorted(b) and len(a) > 20
     assert all(same_bits(a[name], b[name]) for name in a), [
         n for n in a if not same_bits(a[n], b[n])
     ]
-    assert off.diagnostics == on.diagnostics
-    # The recorder changed nothing it was handed: the result's arrays after recording are the
-    # ones write_run saved, and the ones held before recording.
-    for name, value in on.history._asdict().items():
+    assert result.diagnostics == diagnostics
+    # The result's arrays after recording are the ones held before it, and the ones saved.
+    assert same_bits(result.times, b["accepted_times"]) and same_bits(
+        result.times, held["accepted_times"]
+    )
+    for name, value in result.history._asdict().items():
         assert same_bits(value, b[name]) and same_bits(value, held[name]), name
-    for name, value in vars(on.observations).items():
+    for name, value in vars(result.observations).items():
         key = "observation_times" if name == "times" else f"observed_{name}"
         assert same_bits(value, b[key]) and same_bits(value, held[f"observed_{name}"]), name
+    # Planted: the comparison catches one changed bit of one saved number.
+    changed = np.array(held["rotor_angle_rad"], copy=True)
+    changed.view(np.uint64).reshape(-1)[-1] ^= np.uint64(1)
+    assert not same_bits(changed, held["rotor_angle_rad"])
 
 
-def test_the_package_holds_the_results_own_arrays(arms):
-    runs, package, report, _ = arms
-    result = runs["on"][0]
+def test_the_package_holds_the_results_own_arrays(arm):
+    result, _, package, report, _ = arm
     times = np.asarray(result.times)
     two, three = (int(np.flatnonzero(times == t)[0]) for t in (2.0, 3.0))
     rows = [(0, two), (two, three), (three, len(times) - 1)]  # Each segment's first and last row.
@@ -131,8 +146,8 @@ def test_the_package_holds_the_results_own_arrays(arms):
     assert report["problems"] == [] and report["level"] == "source"
 
 
-def test_the_validator_passes_the_package_and_refuses_a_planted_breach(arms, tmp_path):
-    _, package, _, _ = arms
+def test_the_validator_passes_the_package_and_refuses_a_planted_breach(arm, tmp_path):
+    _, _, package, _, _ = arm
     assert V.check(package)["problems"] == []
     planted = tmp_path / "planted"
     shutil.copytree(package, planted)

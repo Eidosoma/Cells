@@ -1,11 +1,13 @@
 """The names, limits and small shared rules of the spatial replay contract, v2.
 
-DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
-below still await the engine lead's agreement. Every name the Python tools use is written here once, so that a
-renamed format, capability or field is changed in one place (src/spatial/contract.js is the reader's copy, and a
-test holds the two equal).
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
+1 December 2026). Canonical Python definitions live here under ``src/cells/records/`` so that
+every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
+the reader's copy, held equal by tests).
 
-Used by tools/make_replay_fixtures.py, tools/check_replay_package.py and tools/pack_replay.py. Standard library only.
+Used by ``cells.records.spatial_replay``, ``cells.records.spatial_replay_validate``, and the
+visualizer tools (visualizer/tools/make_replay_fixtures.py, check_replay_package.py and
+pack_replay.py). Standard library only.
 """
 
 from __future__ import annotations
@@ -220,7 +222,7 @@ def row_bytes(dtype, shape):
 
 
 def names():
-    """Every name and number the reader's copy (src/spatial/contract.js) must hold too: a test compares the two."""
+    """Every name and number the reader's copy (visualizer/src/spatial/contract.js) must hold too: a test compares the two."""
     return {
         "formats": {"package": PACKAGE_FORMAT, "view": VIEW_FORMAT, "source_arrays": SOURCE_ARRAYS_FORMAT, "replay": REPLAY_FORMAT},
         "first_path_formats": list(FIRST_PATH_FORMATS),

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Check a spatial replay package, v2, at either level, before a packager or a viewer reads it.
 
-    python3 -I tools/check_replay_package.py FOLDER [FOLDER ...] [--json]
-    python3 -I tools/check_replay_package.py --codes
+    python3 -I src/cells/records/spatial_replay_validate.py FOLDER [FOLDER ...] [--json]
+    python3 -I src/cells/records/spatial_replay_validate.py --codes
 
 FOLDER holds experiment_package.json (cells.experiment_package@2) at its top: a source package, as a run writes it,
-or a play package, as tools/pack_replay.py makes it.
+or a play package, as visualizer/tools/pack_replay.py makes it.
 
 Exit status 0: every package can be read; 1: one cannot, with every problem found, each a code and one sentence that
 names the file and the field; 2: a wrong call. --json gives the report as JSON (of several folders: a list, in the
@@ -18,12 +18,13 @@ What it keeps to:
   * Times are compared as 64-bit numbers with no tolerance (section 9.1), and where two differ both places are named.
   * It judges no science: it says whether a package can be read, never whether a run is right.
 
-DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
-agreement. This reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames,
-entities and their lifetimes, shapes, streams, phase tracks, quantities on entities with their masks (numbers, vectors
-and categories), poses, positions, directions, curves in their domains and topology epochs with their material frames
-and the quantities on their points, and events), its array index and its data. A track of a kind it does not read yet
-is a problem, never passed in silence. Standard library only.
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
+1 December 2026); canonical validator under ``src/cells/records/``. This reader holds the documents and the tracks
+built so far: the manifest, a run's view (time, frames, entities and their lifetimes, shapes, streams, phase tracks,
+quantities on entities with their masks (numbers, vectors and categories), poses, positions, directions, curves in
+their domains and topology epochs with their material frames and the quantities on their points, and events), its
+array index and its data. A track of a kind it does not read yet is a problem, never passed in silence. Standard
+library only.
 """
 
 from __future__ import annotations
@@ -713,7 +714,7 @@ def read_times(report, index, key, times, support, name, file, here):
     for k, chunk in enumerate(chunks):
         part = times[chunk["row_start"] : chunk["row_start"] + chunk["row_count"]]
         before = chunks[k - 1].get("time_max_s") if k else None
-        if any(not b > a for a, b in zip(part, part[1:])) or (k and not (C.number(before) and part[0] > before)):
+        if any(not b > a for a, b in zip(part, part[1:], strict=False)) or (k and not (C.number(before) and part[0] > before)):
             report.add("time.increasing", f"{file}: the times of the segment {name!r} ({key}) are not strictly increasing.", file, f"{here}.time")
             return False
         for bound, theirs in (("time_min_s", part[0]), ("time_max_s", part[-1])):
@@ -950,7 +951,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 used[key] = where
                 # The number of a curve's points is its epoch's, held with the epochs (check_points): None here.
                 want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else len(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else None for axis in axes]
-                fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"]))
+                fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"], strict=True))
                 # A component axis lists its components by name, in the contract's order: x, y, z (and w); a point axis
                 # lists the ids of the curve's points.
                 fits = fits and all(d.get("index_maps", {}).get(axis) == list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES)
@@ -1383,7 +1384,7 @@ def material_ids(report, index, track, entry, item, file, used, point_ids):
             return None
     values = index.read(key)
     if values is not None:
-        increasing = all(b > a for a, b in zip(values, values[1:]))
+        increasing = all(b > a for a, b in zip(values, values[1:], strict=False))
         if not increasing or (coordinate == "normalized" and not all(0.0 <= value <= 1.0 for value in values)):
             report.add("curve.material", f"{file}: the material coordinates {key!r} of the curve track {name!r} in {segment!r} {'do not increase strictly' if not increasing else 'are normalized and leave the range from 0 to 1'}.", file, where)
     return d["index_maps"]["point"]
