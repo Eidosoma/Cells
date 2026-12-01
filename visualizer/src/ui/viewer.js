@@ -446,7 +446,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still") }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still") }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };

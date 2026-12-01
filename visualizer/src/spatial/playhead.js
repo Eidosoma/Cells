@@ -15,15 +15,25 @@ import { Player } from "../replay/player.js";
  * What <cells-timeline> reads of a run, made from a spatial run (or from several arms under one playhead: the events
  * of each, and the time all of them cover). Stretches with no state in the first arm are hatched, as the first
  * path's invalid records are.
+ *
+ * `events` holds the exact events only: each is a time the playhead can stop on. An event known only within an
+ * interval is no point of time (section 9.4): it is given in `intervals`, each { earliest, latest, label }, to be
+ * shown as the stretch it lies in, and the timeline makes no stop of it.
  */
 export function timelineRun(runs) {
   const first = runs[0];
   const start = Math.min(...runs.map((run) => run.start)), end = Math.max(...runs.map((run) => run.end));
   const seen = new Set();
-  const events = runs
-    .flatMap((run) => run.events.map((event) => ({ time: event.earliest, label: event.label || event.kind, says: event.timing.kind === "interval" ? `${event.label || event.kind}, at some time between ${event.timing.earliest_s} s and ${event.timing.latest_s} s` : event.label || event.kind, id: event.event_id, exact: event.timing.kind === "exact" })))
-    .filter((event) => !seen.has(`${event.time}\n${event.label}`) && seen.add(`${event.time}\n${event.label}`))
+  const once = (key) => !seen.has(key) && seen.add(key);
+  const all = runs.flatMap((run) => run.events);
+  const events = all
+    .filter((event) => event.timing.kind === "exact" && once(`${event.time}\n${event.label || event.kind}`))
+    .map((event) => ({ time: event.time, label: event.label || event.kind, says: event.label || event.kind, id: event.event_id, exact: true }))
     .sort((a, b) => a.time - b.time);
+  const intervals = all
+    .filter((event) => event.timing.kind === "interval" && once(`${event.timing.earliest_s}\n${event.timing.latest_s}\n${event.label || event.kind}`))
+    .map((event) => ({ earliest: event.timing.earliest_s, latest: event.timing.latest_s, label: event.label || event.kind, id: event.event_id }))
+    .sort((a, b) => a.earliest - b.earliest);
   // The hatch: four times and their flags for each stretch with no state, laid end to end.
   const spans = first.view?.completion?.valid_intervals ?? [{ start_s: start, end_s: end }];
   const t = [], valid = [];
@@ -44,6 +54,7 @@ export function timelineRun(runs) {
     isValid: (k) => valid[k] !== false,
     info: {},
     events,
+    intervals,
     eventsBy: (time) => events.filter((event) => event.time <= time).length,
     // The stretch a time lies in, by its first record: one with state where the time is on its edge, else one without.
     indexAt: (time) => {

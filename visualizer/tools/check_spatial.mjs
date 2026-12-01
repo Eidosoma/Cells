@@ -165,6 +165,12 @@ try {
   check("the mark is drawn where the recorded angle puts it", ["x", "y", "z"].every((axis) => Math.abs(drawn[axis] - wanted[axis]) < 1e-4), `${JSON.stringify(drawn)} for ${JSON.stringify(wanted)}`);
   await picture("spatial-at-1.25");
 
+  // ---- a press on a part of the picture opens its panel: the instanced shapes are picked by their entity
+  const body = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.placeOf("body-shape").clone().add(arm.scene.group.position), at = out.clone(); v.stage.project(out, at); return { x: at.x, y: at.y }; })()`);
+  for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: body.x, y: body.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  check("a press on a shape chooses its entity and opens its panel", (await until(`${VIEWER}.state.selected === "spatial:drag-1:body-0"`, 10000)) && (await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel")?.textContent || "").includes("Body")`, 10000)), `${JSON.stringify(body)} ${await evaluate(`${VIEWER}.state.selected`)}`);
+  await evaluate(`${VIEWER}.select(null)`);
+
   // ---- an event, and the state just before it
   await press(".sp-event-before");
   await until(`${LENS}.player.side === "before"`, 10000);

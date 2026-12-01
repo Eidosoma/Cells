@@ -21,7 +21,7 @@ its fixture, its breaches and its rows of sampling.
 | A quantity that is a category or a vector | The validators hold a category; neither is in a fixture or read yet |
 | Curves, material frames, quantities on a curve, two clocks in one run, an event known within an interval | Not built (an interval event is held by both validators; no fixture has one) |
 | Not yet in any fixture | Two opposite directions, a pose whose arrays have different policies, the state just before a sample of a held pose |
-| The view | A first version, in the Experiments tab's place (`src/lenses/spatial.js`, `src/lenses/spatial_scene.js`, `src/spatial/playhead.js`): shapes placed by recorded frames (static, turned by a phase, or moved by a pose), a heading drawn the same all the way round, points that follow recorded places, nothing drawn outside a life, a mark's swept form when a frame turns fast, two arms side by side under one playhead, the values at the playhead, a chart, the events with the state just before each, steps along saved samples, the inspector, a part kept in the middle. Run in a browser with real presses on the driven shaft and on many turns (`tools/check_spatial.mjs`, 21 checks: opened from the landing's list and by its address, the values at a time, at an event and just before it, the drawn angle, a step, play and pause, a part kept in the middle, the way back). Not run in a browser: the folder opener (a test without one reads a chosen folder), a narrow window, the dark theme, and a long run. Without a browser, `tests/spatial_view.test.mjs` holds where each shape is drawn, the playhead, the server's route and the store's budget |
+| The view | A first version, in the Experiments tab's place (`src/lenses/spatial.js`, `src/lenses/spatial_scene.js`, `src/spatial/playhead.js`): shapes placed by recorded frames (static, turned by a phase, or moved by a pose), a heading drawn the same all the way round, points that follow recorded places, nothing drawn outside a life, a mark's swept form when a frame turns fast, two arms side by side under one playhead, the values at the playhead, a chart, the events with the state just before each, steps along saved samples, the inspector, a part kept in the middle. Run in a browser with real presses (`tools/check_spatial.mjs`, 25 checks: opened from the landing's list and by its address, the values at a time, at an event and just before it, the drawn angle, a press on a part that opens its panel, a step, play and pause, a part kept in the middle, the way back, and a pose, a heading and lives each drawn where its fixture puts it). A package marked private is refused on any page but its own server's. Not run in a browser: the folder opener (a test without one reads a chosen folder), a narrow window, the dark theme, and a long run. Without a browser, `tests/spatial_view.test.mjs` holds where each shape is drawn, the playhead, the server's route and the store's budget |
 | The local server's route and the opener | Built: `tools/serve.mjs --packages DIR` serves play packages to its own page, which lists them on the Experiments landing and opens a folder of this machine. A published page is told of none |
 | The staging refusal | Built (`src/spatial/staging.js`, `tools/stage_site.mjs`): a package marked private, and one that states no licence, is refused by name and by reason. A public one is not staged yet either, until the size a public package may have is set |
 | The contract under `visualizer/schema/` | Waits for the lead's answers |
@@ -111,31 +111,34 @@ Steps 5 to 7 follow what was chosen in `VIEWER_AND_PACKAGER.md` (`DECISIONS.md`,
 
 ## The tests
 
-Four test files in the viewer, one browser check, and one test in the engine. Each row of the specification's
-§16.1 is held in one of them.
+Two test files in the viewer (`tests/spatial_replay.test.mjs`: the fixtures, the two validators, the packager and
+the reader; `tests/spatial_view.test.mjs`: the scene, the playhead, the local server and the view's own rules), three
+rows of the staging test, one browser check (`tools/check_spatial.mjs`), and one test in the engine to come. Each
+row of the specification's §16.1 is held in one of them. The last column says what holds today, and all of it is on
+invented numbers: no row is met by a real run yet.
 
-| §16.1 | Held by |
-| --- | --- |
-| Producer neutrality | The engine's test, once: this world with and without the recorder saves the same results |
-| Source agreement | The packager's test: a 64-bit array is the same bytes in the play package; a 32-bit one is within its stated budget |
-| Coordinate convention | The reader's test, on the body with a part |
-| Full orientation | The reader's test (the roll survives); the fixture table (a heading given as a pose is refused) |
-| Phase preservation | The reader's test, on the run and on many turns; the browser check reads the drawn angle |
-| Multirate sampling | The reader's test, on two clocks |
-| Exact event boundary | The reader's test, at the event and just before it (specification §9.3); the fixture table |
-| Interval event | The fixture table (a segment boundary tied to an interval is refused); the reader's test |
-| Lifetimes and identity | The fixture table (an id used twice is refused); the reader's test at a retirement |
-| Geometry and material identity | The fixture table; the reader's test (nothing is blended across an epoch) |
-| Random seek | The reader's test: the state at a time by a seek is the state by stepping to it |
-| Async seek | The reader's test, with a resolver made slow |
-| Missing data | The reader's test: what is masked stays unavailable, and is never zero |
-| Accounting readouts | The packager's test, on the run: work and dissipation are the run's own arrays |
-| Capabilities and version | The fixture table: an unknown required capability, and a file of the first path, are refused by name |
-| Partial and failed run | The fixture table; the reader's test |
-| Storage integrity | The fixture table: one breach each of a size, an offset, a shape, a digest and an index |
-| Standalone playback | The packager's test (nothing outside the folder is named); the browser check opens it from the local server alone |
-| Bounded resources | The reader's test (the store stays under its budget); the browser check (the counts of graphics objects after many seeks) |
-| Portability | The reader's test: the two resolvers give the same arrays |
+| §16.1 | Held by | Today |
+| --- | --- | --- |
+| Producer neutrality | The engine's test, once: this world with and without the recorder saves the same results | No: it waits for the recorder |
+| Source agreement | The packager's test: a 64-bit array is the same bytes in the play package; a 32-bit one is within its stated budget | A 64-bit array, yes, from a raw file and from an `.npz`. No 32-bit reduction is built |
+| Coordinate convention | The reader's test, on the body with a part | Yes |
+| Full orientation | The reader's test (the roll survives); the fixture table (a heading given as a pose is refused) | Yes |
+| Phase preservation | The reader's test, on the run and on many turns; the browser check reads the drawn angle | Yes, on many turns and the driven shaft |
+| Multirate sampling | The reader's test, on two clocks | Not yet: that fixture is being built |
+| Exact event boundary | The reader's test, at the event and just before it (specification §9.3); the fixture table | Yes |
+| Interval event | The fixture table (a segment boundary tied to an interval is refused); the reader's test | The refusal, yes. A fixture with such an event is being built |
+| Lifetimes and identity | The fixture table (an id used twice is refused); the reader's test at a retirement | Yes |
+| Geometry and material identity | The fixture table; the reader's test (nothing is blended across an epoch) | Not yet: curves are being built |
+| Random seek | The reader's test: the state at a time by a seek is the state by stepping to it | Yes: a seek through five resources gives what a seek through one gives |
+| Async seek | The reader's test, with a resolver made slow | Yes |
+| Missing data | The reader's test: what is masked stays unavailable, and is never zero | Yes |
+| Accounting readouts | The packager's test, on the run: work and dissipation are the run's own arrays | On the driven shaft's invented numbers only; the real run's read-outs wait for it |
+| Capabilities and version | The fixture table: an unknown required capability, and a file of the first path, are refused by name | Yes; the view also names what it cannot draw |
+| Partial and failed run | The fixture table; the reader's test | Yes |
+| Storage integrity | The fixture table: one breach each of a size, an offset, a shape, a digest and an index | Yes |
+| Standalone playback | The packager's test (nothing outside the folder is named); the browser check opens it from the local server alone | Yes |
+| Bounded resources | The reader's test (the store stays under its budget); the browser check (the counts of graphics objects after many seeks) | The store's budget over forty seeks, yes. Graphics objects after many seeks in a browser are not counted yet |
+| Portability | The reader's test: the two resolvers give the same arrays | Yes: over HTTP, from a folder on disk, and from a folder a visitor chose |
 
 Each new test that runs a world states its seconds and its reason at landing (`AGENTS.md`).
 

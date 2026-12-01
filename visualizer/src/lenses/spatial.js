@@ -16,6 +16,7 @@ import { h, svg } from "../ui/dom.js";
 import { mountStyles } from "../ui/entry_views.js";
 import { sharpness } from "../layers/machine_motion.js";
 import { openPackage } from "../spatial/package.js";
+import { stagingRefusal } from "../spatial/staging.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 
@@ -28,8 +29,19 @@ const TURN = 2 * Math.PI;
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
 export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1"]);
-/** The kinds of track that are one number for each entity: what the card can chart. */
-const SCALAR = ["phase", "quantity"];
+/**
+ * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
+ * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", or "other"
+ * (what the card gives no one value for: a curve, a quantity along a curve).
+ */
+function holds(track) {
+  const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
+  if (track.kind === "rigid_pose") return "pose";
+  if (track.declared.association === "material_point" || !("value" in layout) || roles.length !== 1) return "other";
+  return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
+}
+/** Whether the card can chart a track: one number, of one entity. */
+const charts = (track) => holds(track) === "number" && track.entities.length === 1;
 const MARK = "#c2478f"; // a mark that turns with a recorded angle: told from both arms' colours and from the grey of an illustration
 
 const number = (value) => {
@@ -46,8 +58,10 @@ export class SpatialLens {
    * `resolver` gives the package's files (src/spatial/resolver.js); `name` is what the page calls the package until
    * its own title is read. `back` is called by nobody here: the page's own control leaves the view.
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, root = null, document = globalThis.document } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document } = {}) {
     this.stage = stage;
+    /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
+    this.local = local;
     this.labels = labels;
     this.id = "spatial";
     this.name = name;
@@ -80,6 +94,9 @@ export class SpatialLens {
       this.pkg = await openPackage(resolver, { supports: DRAWS });
       if (this.pkg.manifest) this.name = this.pkg.experiment.title || this.name;
       if (!this.pkg.level || this.pkg.blocked) return this.fail(this.pkg.blocked || "The package cannot be read.", this.pkg.problems);
+      // A package that may not be staged is not played on a public page either, whatever else is true of it (section 13.1).
+      const refused = this.local ? null : stagingRefusal(this.pkg.manifest, "This package");
+      if (refused) return this.fail(refused);
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
@@ -112,7 +129,7 @@ export class SpatialLens {
     this.player.load(timelineRun(runs));
     this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
-    const chartable = [...(runs[0]?.tracks.values() ?? [])].filter((track) => SCALAR.includes(track.kind) && track.entities.length === 1);
+    const chartable = [...(runs[0]?.tracks.values() ?? [])].filter(charts);
     this.plot = chartable.some((track) => track.id === this.plot) ? this.plot : (chartable.find((track) => track.kind === "quantity")?.id ?? chartable[0]?.id ?? null);
     this.built = false;
     // The shapes are sized once the first state is read: the picture's scale comes from where they are at the start.
@@ -360,17 +377,19 @@ export class SpatialLens {
   valueWords(run, track, entity = 0) {
     const time = this.player.time, side = this.player.side, unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
     const triple = (values, suffix = "") => `(${values.map(number).join(", ")})${suffix}`;
+    const what = holds(track);
     let sample, text;
-    if (track.kind === "rigid_pose") {
+    if (what === "pose") {
       sample = run.pose(track.id, time, side, { entity });
       text = sample.position ? triple(sample.position, ` ${run.view.coordinates.length_unit}`) : null;
-    } else if (track.kind === "position" || track.kind === "direction") {
+    } else if (what === "vector") {
       sample = run.vector(track.id, time, side, { entity });
-      text = sample.value ? triple(sample.value, track.kind === "position" ? ` ${run.view.coordinates.length_unit}` : "") : null;
-    } else {
+      text = sample.value ? triple(sample.value, track.kind === "position" ? ` ${run.view.coordinates.length_unit}` : track.kind === "direction" ? "" : unit) : null;
+    } else if (what === "number") {
       sample = run.sample(track.id, time, side, { entity });
-      text = sample.value !== undefined ? `${number(sample.value)}${unit}` : null;
-    }
+      // A category is said by its word, never as a number.
+      text = sample.value === undefined ? null : track.declared.quantity?.role === "categorical" ? (sample.label ?? track.declared.quantity.categories?.[String(sample.value)] ?? `Category ${sample.value}`) : `${number(sample.value)}${unit}`;
+    } else return { text: "Along its points", title: "A value for each point of a curve: the card gives no one value of it." };
     if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
     if (sample.status === "loading") return { text: "…", title: "Being read" };
     return { text, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
@@ -446,7 +465,7 @@ export class SpatialLens {
 
   chart() {
     const track = this.arms[0]?.run.tracks.get(this.plot);
-    if (!track || !SCALAR.includes(track.kind) || track.entities.length !== 1) return null;
+    if (!track || !charts(track)) return null;
     const W = 220, H = 64, PAD = 4;
     const start = this.player.start, end = this.player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
@@ -479,6 +498,8 @@ export class SpatialLens {
       caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
     });
     for (const event of this.player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
+    // An event known only within an interval is drawn as the stretch it lies in, never as a point.
+    for (const span of this.player.run?.intervals ?? []) pic.append(svg("rect", { class: "sp-interval", x: x(span.earliest), width: Math.max(1, x(span.latest) - x(span.earliest)), y: 2, height: H - 4 }));
     pic.append(cursor);
     pic.addEventListener("click", (event) => {
       const box = pic.getBoundingClientRect(); // `event.x` is where the press was in the window, as the box is given
@@ -500,7 +521,7 @@ export class SpatialLens {
         const cells = this.arms.map(() => h("strong", {}, ""));
         this.cells.push({ track, cells });
         // A track of one number for one entity can be charted: its name is the control that charts it.
-        const charted = SCALAR.includes(track.kind) && track.entities.length === 1;
+        const charted = charts(track);
         const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === this.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => this.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
         return h("div", { class: "sp-row", role: "row" }, name, ...cells);
       })
@@ -547,7 +568,7 @@ export class SpatialLens {
     if (!this.built) return h("div", { class: "sp-controls" }, h("p", { class: "sp-standing" }, "Reading the experiment."));
     const run = this.arms[0].run;
     const followable = [...run.entities.values()].filter((entity) => entity.frame_id);
-    const events = this.player.run.events;
+    const events = this.player.run.events, intervals = this.player.run.intervals ?? [];
     this.sideNote = h("p", { class: "sp-side", role: "status", hidden: this.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
     const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
     queueMicrotask(() => this.readout()); // its cells are filled once it stands
@@ -574,10 +595,12 @@ export class SpatialLens {
         h("button", { type: "button", onclick: () => this.player.step(-1) }, "Sample before"),
         h("button", { type: "button", onclick: () => this.player.step(1) }, "Sample after")
       ),
-      events.length
+      events.length || intervals.length
         ? h(
             "div",
             { class: "sp-events", role: "group", "aria-label": "Events of the run" },
+            // An event known only within an interval has no time to go to: it is said as the stretch it lies in.
+            ...intervals.map((span) => h("p", { class: "sp-interval-row" }, `Some time between ${seconds(span.earliest)} and ${seconds(span.latest)} · ${span.label}`)),
             ...events.map((event) =>
               h(
                 "div",
@@ -657,6 +680,7 @@ const STYLES = `
 .sp-line.sp-arm-0{stroke:var(--sp-arm-0)}.sp-line.sp-arm-1{stroke:var(--sp-arm-1)}
 .sp-head .sp-arm-0{color:var(--sp-arm-0)}.sp-head .sp-arm-1{color:var(--sp-arm-1)}
 .sp-cursor{stroke:currentColor;stroke-width:1}.sp-event{stroke:currentColor;stroke-width:1;opacity:.55}
+.sp-interval{fill:currentColor;opacity:.12}.sp-interval-row{margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
 .sp-steps,.sp-event-row,.sp-arms{display:flex;gap:5px}
 .sp-steps button,.sp-event-row button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer}
 .sp-steps button{flex:1}.sp-event-go{flex:1;text-align:left}

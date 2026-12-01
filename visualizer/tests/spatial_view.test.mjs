@@ -11,10 +11,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
+import { SpatialLens } from "../src/lenses/spatial.js";
 import { ArmScene, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
@@ -179,7 +180,7 @@ test("the playhead has a side, steps along saved samples through an event's left
 
   // What the page's timeline reads of two arms: the time both cover, and each event once.
   const line = timelineRun([run, other]);
-  assert.deepEqual([line.start, line.end, line.validity], [0, 3.5, null]);
+  assert.deepEqual([line.start, line.end, line.validity, line.intervals], [0, 3.5, null, []]);
   assert.deepEqual(line.events.map((event) => [event.time, event.label, event.exact]), [[2, "The torque is reversed", true], [3, "The torque is taken away", true]]);
   assert.deepEqual([0, 2, 2.5, 3.5].map((time) => line.eventsBy(time)), [0, 1, 1, 2]);
   // A run that stopped half way: the stretch with no state is marked as not valid, and its edge still has state.
@@ -247,6 +248,33 @@ test("a folder the visitor chose is read as the same package, from the folder th
   assert.equal(filesOfFolder([new File(["x"], "notes.txt")], MANIFEST_FILE).size, 0);
   await assert.rejects(filesResolver(files).read("../notes.txt"), { code: "path.form" });
   await assert.rejects(filesResolver(files).read("runs/drag-1/nothing.json"), { code: "path.missing" });
+});
+
+test("a package marked private is played on its own server's page and refused on any other", async () => {
+  // The view with no stage: it reads the package and makes its scene, and draws nothing.
+  const kept = path.join(scratch, "kept");
+  cpSync(path.join(packages, "many-turns"), kept, { recursive: true });
+  const manifest = JSON.parse(readFileSync(path.join(kept, MANIFEST_FILE), "utf8"));
+  writeFileSync(path.join(kept, MANIFEST_FILE), JSON.stringify({ ...manifest, visibility: "private" }));
+  const opened = async (folder, local) => {
+    const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local, document: null });
+    await lens.ready;
+    await new Promise((resolve) => setTimeout(resolve, 60)); // the first state is read after the package is
+    return lens;
+  };
+  const refused = await opened(kept, false);
+  assert.match(refused.failed.words, /^This package is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/);
+  assert.equal(refused.arms.length, 0, "nothing of it is read on");
+  assert.match(refused.chrome().status, /marked private/);
+  const local = await opened(kept, true);
+  assert.deepEqual([local.failed, local.built, local.arms.length], [null, true, 1]);
+  const open_ = await opened(path.join(packages, "many-turns"), false); // a public package plays on any page
+  assert.deepEqual([open_.failed, open_.built], [null, true]);
+  // Its card says what it plays in the package's own words, and that its numbers are invented.
+  const chrome = open_.chrome();
+  assert.deepEqual([chrome.card.heading, chrome.legend.example, chrome.timeline.slack], ["Many turns (conformance fixture)", "Invented numbers · no run of Cells' engine", 0]);
+  assert.match(chrome.legend.note.text, /^Invented numbers · no run of Cells' engine\./);
+  for (const lens of [refused, local, open_]) lens.dispose();
 });
 
 test("a server made without packages tells its page of none, as a published page is told", async () => {
