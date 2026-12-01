@@ -1,5 +1,7 @@
 # Spatial replay v2: the package (`cells.experiment_package@2`)
 
+**This contract is not yet frozen: the engine's lead is reading it.**
+
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
 names what they do not hold. The reasons are in the specification (`docs/spatial_replay_v2/SPECIFICATION.md`,
@@ -16,12 +18,15 @@ name may still change, and it changes in the name table first ("Where each name 
 - `checkPackage` in `src/spatial/package.js`, the reader's validator: JavaScript, with `src/spatial/check.js`,
   `src/spatial/arrays.js` and its copy of the name table, `src/spatial/contract.js`. It reads play packages only.
 - `tests/spatial_replay.test.mjs`: on one table of breaches the two give the same code, and on the sound packages
-  none.
+  none; and on packages made wrong one value at a time (a node of a document of four sound packages replaced by a
+  list, an object, a number, a string, `null`, `true`, `1.5`, a 400-digit integer or, for a string, a key of every
+  JavaScript object; every 29th such pair, in document order), neither stops, and the two give the same verdict and
+  the same codes. Every pair was run once outside the suite, with no difference.
 - `schema/spatial_replay/`: `registry.json`, the name table, and one JSON Schema (draft 2020-12) of each document,
-  written by `tools/replay_schema.py`.
+  written by `tools/replay_schema.py`, which also writes this text's tables of track kinds and of shape kinds.
 
 Where this text says "the validators", both hold the rule. Where one alone does, it names that one. "Where the two
-validators differ" lists every difference found between them.
+validators differ" lists what is left between them.
 
 ## The two levels and the folder
 
@@ -59,22 +64,24 @@ The tables below give each field's type as one of these forms.
 
 | Form | What it is |
 | --- | --- |
-| words | A string that is not empty and not white space alone. The Python validator tests white space with `str.strip`, the JavaScript one with `String.prototype.trim` ("Where the two validators differ"). |
+| words | A string with at least one character other than space, tab, line feed and carriage return (`[^ \t\n\r]`). |
 | id | A string of the form `^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens. |
 | entity id | Words. An entity's id is not held to the id form. |
 | array id | A string: a key of the index's `arrays`. An array's id is not held to the id form. |
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
 | namespaced | A string of the form `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`: `<namespace>.<word>`. |
 | capability | A string of the form `^[a-z][a-z0-9_]*@[1-9][0-9]*$`: `<name>@<major>`. |
-| number | A JSON number (never `true` or `false`). |
+| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, and is refused by its field's own code. |
 | time | A number, in seconds. |
-| whole number | A JSON number with no fraction, from 0 unless the table says otherwise. The Python validator also refuses one written with a decimal point or an exponent. |
+| whole number | A number whose value is an integer no further from 0 than 2<sup>53</sup> − 1 (9,007,199,254,740,991), from 0 unless the table says otherwise. It is judged by its value: `1.0` and `1e0` are the whole number 1. |
 | digest | A SHA-256 as 64 lower-case hexadecimal digits (`^[0-9a-f]{64}$`). |
 | three numbers, four numbers | A list of exactly three (or four) numbers. |
 
-**Every JSON document** of a package is UTF-8 JSON with no `NaN`, `Infinity` or `-Infinity` (else `json.invalid`), no
-larger than its cap (else `size.cap`; its size is checked before it is read), and holds no path of a machine
-(`machine.path`): see "Rules that cross fields", rules 9 and 11.
+**Every JSON document** of a package is UTF-8 JSON with no byte order mark and no `NaN`, `Infinity` or `-Infinity`
+(else `json.invalid`), no larger than its cap (else `size.cap`; its size is checked before it is read), and holds no
+path of a machine (`machine.path`): see "Rules that cross fields", rules 9 and 11. A document that is JSON but not of
+the kind its place wants (`null`, a list, a number) is said by that place's own code. Where a key appears twice in an
+object, the last value is read.
 
 ## The manifest (`experiment_package.json`)
 
@@ -84,7 +91,7 @@ one of the contract's, or where it gives no run.
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `format` | `cells.experiment_package@2` | required | The format and its major version. A format of the first replay path (`cells.experiment_package@1`) is named as such in the sentence. | `manifest.format` |
-| `schema_version` | `2.x.y` (`2\.\d+\.\d+`) | required | The schema's version within the major. | `manifest.version` |
+| `schema_version` | `2.x.y` (`^2\.[0-9]+\.[0-9]+$`) | required | The schema's version within the major. | `manifest.version` |
 | `level` | `source` or `play` | required | Which level the package is. The reader's validator refuses `source`: a viewer plays a play package. | `manifest.level` |
 | `experiment` | object | required | The experiment, in its own words (below). | `manifest.field` |
 | `example` | object | optional | Present where the package's numbers are invented: `says` (words) says so. Nothing else of it is read; every fixture writes `says` as `Invented numbers · no run of Cells' engine` and `made_by` as the tool that wrote it. A package that carries `example` uses no name of the engine's own namespace (rule 12). | `manifest.example` |
@@ -94,9 +101,9 @@ one of the contract's, or where it gives no run.
 | `provenance` | object | required | Who and what made the package. Its fields are not read. The packager adds `packager` (`tool`, `version`) and `source_package` (`manifest_sha256`) at the play level. | `manifest.field` |
 | `visibility` | `public` or `private` | required | Who may see the package. | `manifest.visibility` |
 | `licence` | words | required | The licence the package is given under. | `manifest.licence` |
-| `required_capabilities` | list of capabilities | required | What a reader must have to play the package: each one the contract defines (rule 17). | `manifest.field`, `capability.form`, `capability.unknown` |
+| `required_capabilities` | list of capabilities | required | What a reader must have to play the package: each one the contract defines, and each one every run's view requires too (rule 17). | `manifest.field`, `capability.form`, `capability.unknown`, `capability.scope` |
 | `optional_capabilities` | list of capabilities | required | What a reader may lack: each of the capability form; one the contract does not define is a note. | `manifest.field`, `capability.form`, `capability.optional` |
-| `created_utc` | words of the form `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z` | required | When the producer finished the source package. Only its form is held. | `manifest.field` |
+| `created_utc` | a string of the form `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$` | required | When the producer finished the source package. Only its form is held. | `manifest.field` |
 
 **`experiment`**
 
@@ -105,7 +112,7 @@ one of the contract's, or where it gives no run.
 | `id` | id | required | The experiment's id. | `manifest.field` |
 | `title`, `question`, `description`, `status` | words | required | Its name, what it asks, what it does, and the owner's words for its standing. | `manifest.field` |
 | `group` | id | optional | The id that gathers the packages of one experiment's sweeps. | `manifest.field` |
-| `judgement` | object | required | `judged`: `true` or `false`. Where it is `true`, `answer` is words; where it is `false`, `answer` is absent or `null`. Its other fields are not read. | `manifest.judgement` |
+| `judgement` | object | required | `judged`: `true` or `false`. Where it is `true`, it also gives `answer` (words), `summary`, an object of `count` (a whole number from 0), `day` (words) and `tag` (words), and `source` (words), the reference to the evidence. Where it is `false`, `answer` is absent or `null`, and nothing else of it is read. | `manifest.judgement` |
 
 **A run's entry** (`runs[]`). Where one of its first six fields is not as given, the run is read no further.
 
@@ -177,7 +184,7 @@ empty. A run whose array index cannot be read is checked no further than its vie
 | `schema_version` | `2.x.y` | required | | `manifest.version` |
 | `run_id` | id | required | The id of the run whose entry names this view. | `view.run` |
 | `time` | object | required | `start_s` and `end_s`, times with `start_s` not after `end_s`, and `origin` (words): the range the run was to cover, and what its zero is. | `view.field`, `view.time` |
-| `completion` | object | required | `status`: `complete`, `partial` or `failed`; `valid_intervals`: a list of `{start_s, end_s}`, each in order and inside `time`. A complete run has exactly one, of the whole `time`, as the same numbers; a partial run at least one; a failed run any number, none included. `reason` is not read. | `view.field`, `view.completion` |
+| `completion` | object | required | `status`: `complete`, `partial` or `failed`; `valid_intervals`: a list of `{start_s, end_s}`, each in order and inside `time`. A complete run has exactly one, of the whole `time`, as the same numbers; a partial run at least one; a failed run any number, none included. A partial and a failed run give `reason`, in words: why there is no more. Every segment of the run lies inside one of its valid intervals (rule 25). | `view.field`, `view.completion`, `segment.outside` |
 | `coordinates` | object | required | `handedness`: `right`; `length_unit`: `m`, `mm`, `um` or `nm`; `quaternion_order`: `xyzw`. | `view.field`, `view.coordinates` |
 | `frames` | list | required | The frames (below). `world` is the root and is never declared. | `view.field` |
 | `entities` | list | required | The entities (below). | `view.field` |
@@ -190,7 +197,7 @@ empty. A run whose array index cannot be read is checked no further than its vie
 | `provenance` | object | required | Its `reference`, where it is a string, is the path of a JSON document from the view's folder (below). Its other fields are not read. | `view.field`, `path.form` |
 | `unavailable` | list | required | What the run did not model or record. Its entries are not read. | `view.field` |
 | `detail` | object | required | The three declarations of detail (below). | `view.field`, `detail.field` |
-| `required_capabilities` | list of capabilities | required | What a reader must have to play this run; every track's capability is here (rule 17). | `view.field`, `capability.form`, `capability.unknown` |
+| `required_capabilities` | list of capabilities | required | What a reader must have to play this run: every track's capability, `lifetimes@1` where an entity is born or retired, `events@1` where the run has an event, `raw_binary@1` where its index holds an array, and every capability the manifest requires (rule 17). | `view.field`, `capability.form`, `capability.unknown`, `capability.undeclared`, `capability.scope` |
 | `optional_capabilities` | list of capabilities | required | As the manifest's. | `view.field`, `capability.form`, `capability.optional` |
 | `laws`, `constants`, `unstated` | any | optional | Not read by a validator. | |
 
@@ -211,7 +218,7 @@ Invented numbers (the fixture `many-turns`):
 | `static` | object | one of three | A static transform: `position` (three numbers, in the parent) and `orientation` (four numbers, a unit quaternion x, y, z, w, rule 7). | `frame.transform`, `view.field`, `unit.norm` |
 | `pose_track_id` | id | one of three | The `rigid_pose` track that drives the frame. The track lists this frame in its `frame_ids` and gives its poses in this frame's parent (rule 18). A track of another kind is refused (a heading is never a full pose). | `frame.transform`, `frame.track` |
 | `phase_attachment` | object | one of three | The frame is turned by a phase (below). | `frame.transform`, `frame.track` |
-| `origin` | object | optional | An origin (below), held where it is given. | `origin.kind` |
+| `origin` | object | required | An origin (below). | `origin.kind` |
 
 A frame has exactly one of `static`, `pose_track_id` and `phase_attachment`.
 
@@ -236,7 +243,7 @@ Invented numbers (the fixture `many-turns`):
 
 **An origin** (of a track, a frame, a shape and an event) is an object whose `kind` is one of `simulated`,
 `reconstructed`, `prescribed`, `empirical`, `observed` and `illustrative` (`origin.kind`). Its other fields (the
-fixtures write `provider_ref` and `says`) are not read. A track, a shape and an event must have one; a frame may.
+fixtures write `provider_ref` and `says`) are not read. Every track, frame, shape and event has one.
 
 ### Entities (`entities[]`)
 
@@ -354,7 +361,7 @@ What every track gives:
 | `kind` | a kind of track | required | One of the seven kinds below, with that kind's fields. Its capability is in the view's `required_capabilities` (rule 17). | `track.kind`, `capability.undeclared` |
 | `entity_ids` | list of entity ids | required | Declared entities, at least one, each once. A curve, its material frames, and a quantity on a curve's points have exactly one. | `track.entity`, `track.field` |
 | `stream_id` | id | required | A declared stream. | `track.stream` |
-| `segments` | list of objects | see the next line | The track's entries: one for each segment of its stream in which it has data, each segment once. A value that is not a list is read as no entries. | `track.segment` |
+| `segments` | list of objects | required | The track's entries: one for each segment of its stream in which it has data, each segment once. The list may be empty. | `track.field`, `track.segment` |
 | `origin` | object | required | An origin. | `origin.kind` |
 
 Other fields of a track (the fixtures write `label`) are not read.
@@ -457,8 +464,8 @@ The fixture's track has a second entry, for the second epoch; it is left out her
 | `kind` | namespaced | required | What happened. A kind in the namespace `cells` is one the engine registered (rule 12). | `event.field`, `name.reserved` |
 | `label` | words | optional | | `event.field` |
 | `timing` | object | required | `{kind: "exact", time_s, sequence}`: a time inside the run's `time` and a whole number, the pair once among the run's events; or `{kind: "interval", earliest_s, latest_s}`: two times inside the run's `time`, in order (rule 4). | `event.timing` |
-| `entity_ids` | list of entity ids | optional | Declared entities. | `event.field` |
-| `continuity` | list of objects | optional | `{track_id, continuous}`: a declared track and `true` or `false`. A track with `continuous: false` is broken at the event's time (rule 3). | `event.field`, `event.boundary`, `event.interval` |
+| `entity_ids` | list of entity ids | optional | Declared entities. Absent is none; `null` is refused. | `event.field` |
+| `continuity` | list of objects | optional | `{track_id, continuous}`: a declared track and `true` or `false`. A track with `continuous: false` is broken at the event's time (rule 3). Absent is none; `null` is refused. | `event.field`, `event.boundary`, `event.interval` |
 | `origin` | object | required | An origin. | `origin.kind` |
 
 Other fields of an event (the fixtures write `state_change` and `source_resolution_s`) are not read.
@@ -518,9 +525,9 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `format` | `cells.source_arrays@2` at the source level, `cells.visualizer.replay@2` at the play level | required | | `index.format` |
 | `schema_version` | `2.x.y` | required | | `manifest.version` |
 | `run_id` | id | required | The run's id. | `view.run` |
-| `view` | path | at the play level | A path. That it names the run's view is not held. | `index.field` |
+| `view` | path | at the play level | The run's view, from the index's folder: it names the same file as the run's entry does. | `index.field` |
 | `arrays` | object | required | Each array's descriptor, keyed by its id (below). | `index.field` |
-| `resources` | object | required | Each data file by its path from the index's folder: `{byte_length, sha256}`, a whole number and a digest of its exact bytes (rule 8). | `index.field`, `resource.entry` |
+| `resources` | object | required | Each data file by its path from the index's folder: `{byte_length, sha256}`, a whole number and a digest of its exact bytes. Every entry is held, and every file it names is read and held to them, whether a chunk names it or not (rule 8). | `index.field`, `path.form`, `resource.entry` |
 
 **An array's descriptor** (`arrays.<id>`)
 
@@ -532,7 +539,7 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `order` | `C` | required | | `array.descriptor` |
 | `shape` | list of whole numbers | required | At least one. | `array.descriptor` |
 | `axes` | list of words | required | One name for each place of `shape`, each once. A sampled array's first axis is `sample`. | `array.descriptor`, `track.array` |
-| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, no two the same as text. | `array.descriptor` |
+| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, each in words, no two the same. | `array.descriptor` |
 | `chunks` | list of objects | required | The array's rows: they start at row 0 and follow on, each with at least one row, and hold the rows of `shape[0]` once each (below). | `array.descriptor`, `chunk.rows` |
 
 **A chunk at the source level**
@@ -575,10 +582,11 @@ saved as an `.npz`):
  "chunks": [{"resource": "data/segment-0000-0000.bin", "row_start": 0, "row_count": 129, "byte_offset": 3096, "byte_length": 129, "time_min_s": 0.0, "time_max_s": 2.0}]}
 ```
 
-**A data file** is read whole, at most 1 GiB, and held to its entry in `resources`: its length (`resource.length`)
-and its SHA-256 (`resource.digest`). A `float64` or `float32` array holds only finite values (`value.finite`): a
-missing value is masked, never `NaN`. The tools' validator reads the files of the arrays the view names; the reader's
-validator reads every file of `resources`. Neither reads the values of an array that nothing names.
+**A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
+(`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
+(`size.cap`). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
+that a segment or a track names holds only finite values (`value.finite`): a missing value is masked, never `NaN`.
+Neither validator reads the values of an array that nothing names.
 
 ## The packaging report (`packaging_report.json`)
 
@@ -603,10 +611,11 @@ Each rule is held by both validators unless it says otherwise; each names its co
 2. **One boundary is one number** wherever rule 1 compares it. A lifetime's or a relationship interval's end that lies
    on a boundary is not compared with it.
 3. **What breaks at an exact event.** For each `continuity` entry with `continuous: false`, the track's stream has a
-   segment whose `support.start_s` is the event's `time_s`, or the track has an entry whose `interpolation.value` is
-   `hold` or `sample_only` and whose segment's times hold `time_s` (`event.boundary`). The held sample is looked for
-   under `value` only, so a pose, a curve or a material frame is broken only by a segment that starts there. An event
-   known only within an interval breaks no track (`event.interval`). `continuous: true` is not held.
+   segment whose `support.start_s` is the event's `time_s`, or the track has an entry whose segment's times hold
+   `time_s` and in which every array of the track's kind follows `hold` or `sample_only` (a pose's `position` and
+   `orientation` both, a curve's `points`, every other kind's one array) (`event.boundary`). The times of a segment
+   are those rule 15 lets be read. An event known only within an interval breaks no track (`event.interval`).
+   `continuous: true` is not held.
 4. **Event timing.** An exact event's `time_s` lies inside `[time.start_s, time.end_s]`, and its `sequence` is a whole
    number; no two exact events of the run have the same `time_s` and `sequence`. An interval event's `earliest_s` and
    `latest_s` lie inside the run's time, in order (`event.timing`).
@@ -618,8 +627,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
    its view's `required_capabilities` (`capability.undeclared`).
 6. **Masks.** An entry names its mask as `arrays.validity`, and only there. It is `uint8` over `[sample, entity]`
    (`[sample, point]` on a curve's points), with as many rows as the segment's times and an entity axis mapped to the
-   track's entities (`track.array`, `track.entity`). It holds 0 and 1 only (`mask.values`). An array named by two
-   entries is refused (`array.shared`), so one mask serves one entry.
+   track's entities (`track.array`, `track.entity`). It holds 0 and 1 only (`mask.values`). An array, a mask too,
+   belongs to one entry: an array named by two places is refused (`array.shared`), so one mask serves one track in
+   one segment.
 7. **Unit norms.** A unit vector or a unit quaternion lies within `1e-9` of norm 1 (`unit.norm`): in JSON, a static
    transform's and a mount's or rest's `orientation`, an `axis_in_mount`, a capsule's `axis`; in `float64` arrays,
    every row of a pose's `orientation` and of a material frame's `orientation`, masked or not, and every unmasked row
@@ -628,22 +638,24 @@ Each rule is held by both validators unless it says otherwise; each names its co
 8. **Digests.** At the play level, each run's entry gives `documents` for its view, its index, its events file where
    the view names one, and the document its provenance names, each by its path from the package's top
    (`document.missing`), and each file is those bytes (`document.digest`). A refused pick's entry does so for its file.
-   At both levels, every data file a chunk names is in its index's `resources` with a whole-number length and a
-   digest (`resource.entry`), and a raw or play chunk ends inside that length (`chunk.bounds`; an `.npz` member is
-   held by `npz.member` instead). Each data file that is read is that length (`resource.length`) and that digest
-   (`resource.digest`): the tools' validator reads the files of the arrays the view names, and the reader's validator
-   reads every file of `resources`.
+   At both levels, every entry of an index's `resources` is a path inside the package (`path.form`) with a whole
+   length and a digest (`resource.entry`); every data file a chunk names is one of them (`resource.entry`), and a raw
+   or play chunk ends inside its length (`chunk.bounds`; an `.npz` member is held by `npz.member` instead). Every file
+   `resources` lists, named by a chunk or not, is read no further than its length and is that length
+   (`resource.length`) and that digest (`resource.digest`).
 9. **Size caps**, held before a file is read: the manifest at most 1 MiB (1,048,576 bytes), every other JSON document
-   at most 8 MiB (8,388,608 bytes), a data file at most 1 GiB (1,073,741,824 bytes) (`size.cap`; a refused pick's file,
-   `refused.file`).
+   at most 8 MiB (8,388,608 bytes) (`size.cap`; a refused pick's file, `refused.file`). A data file is read no further
+   than the length its index gives (a longer file is `resource.length`), and an index that gives a data file a length
+   over 1 GiB (1,073,741,824 bytes) is refused before the file is read (`size.cap`).
 10. **Safe paths.** Every path a document names has the path form and stays inside the package (`path.form`). No file
     a document names, and no folder on the way to it, is a link (`path.link`); what it names is a plain file
     (`path.kind`); and it is there (`path.missing`).
 11. **No path of a machine** at either level, in any JSON document a validator reads: the manifest, each view, each
     index, each events file, each provenance document, each refused pick's file, and the packaging report. Every string
-    value, at any depth and in any list, is read for a root folder of a machine (`/home/`, `/mnt/`, `/Users/`, `/tmp/`,
-    `/var/`, `/root/`, `/opt/`, `/srv/`, not preceded by a letter, digit, underscore, dot or dash) or a drive letter
-    (`C:\` or `C:/`, not preceded by a letter or digit) (`machine.path`). The keys of an object are not read.
+    value and every key of an object, at any depth and in any list, is read for a root folder of a machine (`/home/`,
+    `/mnt/`, `/Users/`, `/tmp/`, `/var/`, `/root/`, `/opt/`, `/srv/`, not preceded by an ASCII letter or digit, an
+    underscore, a dot or a dash) or a drive letter (`C:\` or `C:/`, not preceded by an ASCII letter or digit)
+    (`machine.path`). The pattern is the registry's `patterns.machine`, in ASCII classes in both validators.
 12. **The engine's own names.** An entity type or an event kind in the namespace `cells` is one the engine registered:
     `cells.rotor` (an entity type) and `cells.control_set` (an event kind). In a package whose manifest carries
     `example`, none is used, registered or not (`name.reserved`). A name that is not of the namespaced form is said by
@@ -655,17 +667,24 @@ Each rule is held by both validators unless it says otherwise; each names its co
     point axis (`track.array`, `track.entity`). Its descriptor's `array_id` is its key, and its chunks cover its rows
     once each, in order (`array.descriptor`, `chunk.rows`).
 15. **Times of a segment.** A segment's time array is declared, `float64`, of one axis with at least one row
-    (`segment.time`), finite (`value.finite`) and strictly increasing (`time.increasing`).
+    (`segment.time`) and finite (`value.finite`). It is read chunk by chunk, in order, and no further than the first
+    thing wrong: a chunk's times increase strictly, and its first is after the `time_max_s` the chunk before it states
+    (`time.increasing`); its `time_min_s` and `time_max_s` are its first and last times (`chunk.time`); the first
+    chunk starts at the support's `start_s` and the last ends at its `end_s` (`segment.support`). Times with any of
+    these wrong are not read on: no track's rows are held to them, and no sample in them breaks a track at an event.
 16. **Segments in order.** A stream's segments are in time order with no overlap: each starts no earlier than the one
     before it ends, and not at that end where the one before includes it (`segment.order`). A segment whose last sample
     is a left limit excludes its right end (`segment.role`). A segment need not start where the one before it ends.
 17. **Capabilities.** Each required capability, in the manifest and in each view, is one the contract defines; a
     reserved one is named as reserved (`capability.unknown`). An optional one that the contract does not define is a
     note (`capability.optional`). Each track's capability, by its kind (a quantity by its `association`), is in its
-    view's `required_capabilities` (`capability.undeclared`). `raw_binary@1` and `events@1` are required of no run, and
-    the manifest's lists are not compared with the views'.
+    view's `required_capabilities` (`capability.undeclared`), and so is `lifetimes@1` where an entity is born or
+    retired (rule 5), `events@1` where the run has at least one event (in its view or its events file), and
+    `raw_binary@1` where its index holds at least one array, at either level (`capability.undeclared`). Every
+    capability the manifest requires, every run's view requires too (`capability.scope`): a package requires only what
+    every run requires. A refused pick has no view and is not held to it.
 18. **Frames.** The frames form a tree rooted at `world` (`frame.parent`). A frame has one transform
-    (`frame.transform`). A frame driven by a pose and the pose track name each other, under one parent; a pose track
+    (`frame.transform`) and an origin (`origin.kind`). A frame driven by a pose and the pose track name each other, under one parent; a pose track
     lists only declared frames that it drives (`frame.track`). A position or a direction track, and a vector quantity's
     `basis_frame_id`, name a declared frame or `world` (`track.field`, `quantity.field`).
 19. **What a shape follows.** A shape's position track, direction track or curve track is of the right kind and records
@@ -677,14 +696,19 @@ Each rule is held by both validators unless it says otherwise; each names its co
     curve has points in, each names the curve's epoch (`track.epoch`) and lists the curve's point ids in the same order
     (`curve.material`).
 21. **Completion.** Valid intervals lie inside the run's time, each in order; a complete run's one interval is its
-    whole time; a partial run has at least one (`view.completion`).
+    whole time; a partial run has at least one; a partial and a failed run give their reason in words
+    (`view.completion`).
 22. **Detail.** An entry's id stands once among the view's three lists; what it applies to is declared in the view; a
     view with a simulated or reconstructed track has a physical approximation (`detail.field`, `detail.applies`,
     `detail.physical`).
 23. **Categories.** Every unmasked number a categorical array stores has a name in its quantity's `categories`
     (`quantity.category`).
 24. **Run ids of the documents.** A view's `run_id` and an index's are the run's (`view.run`); an events file's is the
-    run's (`events.file`); a refused pick's file's is its entry's (`refused.file`).
+    run's (`events.file`); a refused pick's file's is its entry's (`refused.file`). A play index's `view` names the
+    run's view (`index.field`).
+25. **Segments inside the run.** Where the run's `time` and its `completion` can be read, every segment's support lies
+    inside the run's time and inside one of its valid intervals: `start_s` and `end_s` both, as numbers, whichever of
+    its ends the support includes (`segment.outside`). So a failed run with no valid interval holds no segment.
 
 ## The registry
 
@@ -704,21 +728,26 @@ Each rule is held by both validators unless it says otherwise; each names its co
 - **`dtypes`**, each with the bytes of one element: `float64` 8, `float32` 4, `uint8` 1, `uint32` 4, `int32` 4.
 - **`track_kinds`**: `phase`, `rigid_pose`, `position`, `direction`, `quantity`, `curve`, `material_frames`, each with
   its capability in `track_capability` (the table of kinds above).
-- **`interpolations`**: `sample_only`, `hold`, `linear`, `slerp`, `phase_linear`, `static`. No validator reads this
-  list: each kind allows its own (the table of kinds), and none allows `static`.
+- **`interpolations`**: `sample_only`, `hold`, `linear`, `slerp`, `phase_linear`. Each kind allows its own (the
+  table of kinds). A constant is a static array or a field, not a policy.
 - **`quantity_roles`**: `state`, `rate`, `cumulative`, `categorical`, `diagnostic`. **`quantity_associations`**:
   `entity` (`entity_quantity@1`), `material_point` (`curve_quantity@1`).
 - **`domain_kinds`**: `material_curve`. **`material_coordinates`**: `reference_arc_length`, `normalized`, `index`.
 - **`event_timings`**: `exact`, `interval`. The validators test the two words themselves, not this list.
 - **`length_units`**: `m`, `mm`, `um`, `nm`. **`quaternion_order`**: `xyzw`. **`component_axes`**: `xyz` is
   `x`, `y`, `z`; `xyzw` is `x`, `y`, `z`, `w`.
-- **`lifetime_capability`**: `lifetimes@1`.
+- **`lifetime_capability`**: `lifetimes@1`; **`events_capability`**: `events@1`; **`arrays_capability`**:
+  `raw_binary@1` (rule 17).
 - **`unit_norm_bound`**: `float64` `1e-9`, `json` `1e-9`, `float32` `1e-5` (rule 7).
 - **`detail`**: the named fields of each list (the table under "Detail"); **`detail_stages`**: `source`, `packaging`;
   **`detail_applies`**: `tracks`, `entities`, `representations`; **`detail_physical_origins`**: `simulated`,
   `reconstructed`.
-- **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9).
-- **`patterns`**: `id`, `namespaced`, `capability`, `path` and `sha256`, as "Forms" gives them.
+- **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9); `whole`
+  9,007,199,254,740,991, the largest whole number ("Forms").
+- **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
+  (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
+  (rule 11).
+- **`source_kinds`**: `raw`, `npz_member`; **`byte_order`**: `little`; **`array_order`**: `C`.
 - **`example_says`**: `Invented numbers · no run of Cells' engine`, the words every fixture writes in `example.says`.
   No validator compares `example.says` with it.
 - **`engine_namespace`**: `cells`; **`cells_entity_types`**: `cells.rotor`; **`cells_event_kinds`**:
@@ -748,14 +777,11 @@ refused by its name (`capability.unknown`).
 These are written in each validator's own code and are not in `registry.json`:
 
 - The shape kinds and their fields (`SHAPES` in both validators), and the kinds of track with their arrays and
-  interpolations (`TRACKS` in both): the tables above.
+  interpolations (`TRACKS` in both): the tables above, which `tools/replay_schema.py` writes from the tools' validator's
+  tables and checks.
 - The literals `world` (the root frame), `right` (the handedness), `rad` (a phase's unit), `left_limit` (the one
   terminal sample role), `refused` (a refused pick's status) and `run` (what `applies_to` may be in place of an
   object).
-- The source locators `raw` and `npz_member`, the byte order `little` and the order `C` (`SOURCE_KINDS`, `BYTE_ORDER`,
-  `ARRAY_ORDER` of the Python name table, which `names()` does not give).
-- The form of a category's number (`0|[1-9][0-9]*`), of `schema_version` (`2\.\d+\.\d+`) and of `created_utc`
-  (`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`), and the roots of a machine's paths (rule 11).
 - The policies that need `max_gap_s` and `basis`: `linear`, `slerp`, `phase_linear` (`INTERPOLATED` in both).
 
 ## Where the two validators differ
@@ -765,42 +791,11 @@ These are written in each validator's own code and are not in `registry.json`:
   package may hold).
 - **Links and folders.** `path.link` and `path.kind` come, in the reader, from the resolver that reads the files: the
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
-  page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link.
-- **Resources that no chunk names.** The reader's validator reads every entry of an index's `resources` (`verify` in
-  `src/spatial/package.js`), so a file that no chunk names, or that only an array the view does not name lies in, must
-  be there with its entry's length and digest; the tools' validator reads only the files of the arrays the view names,
-  and holds an entry of `resources` only where a chunk names it. An entry of `null` that no chunk names stops the
-  reader's validator with a `TypeError`.
-- **A data file over 1 GiB** is `size.cap` to the tools' validator and `resource.length` to the reader's.
-- **Whole numbers.** The tools' validator refuses a whole number written with a decimal point or an exponent (`0.0`,
-  `1e3`) in `row_start`, `row_count`, `byte_offset`, `byte_length`, `shape`, `sequence`, `point_count` and the
-  `byte_length` of a resource or a document; the reader's validator reads `0.0` as `0`. The tools' validator takes
-  `true` and `false` as 1 and 0 in `row_start`, `row_count`, and the `byte_length` of a resource or a document (Python
-  counts them integers); the reader's validator refuses them.
-- **Digits.** In `schema_version` and `created_utc`, the tools' validator's `\d` takes the decimal digits of every
-  script; the reader's takes 0 to 9 only.
-- **White space.** Words that are white space alone are refused by both, but each has its own white space: Python's
-  `str.strip` also strips the characters U+001C to U+001F and U+0085, and not U+FEFF; JavaScript's `trim` strips
-  U+FEFF, and not those.
-- **A byte order mark.** A JSON document that begins with the UTF-8 byte order mark is `json.invalid` to the tools'
-  validator; the reader's validator reads it.
-- **A path of a machine after a letter of another script** (`é/home/x`): the tools' validator's `\w` counts the letter
-  as a word character and does not see a path; the reader's does.
-- **`null` in an event's `continuity` and `entity_ids`.** The tools' validator refuses it (`event.field`); the
-  reader's reads it as none.
-- **Values the tools' validator cannot hash.** Where one of these fields holds a list or an object, the tools'
-  validator stops with a `TypeError` and exit status 1, and names no code: a track's `entity_ids` item, its
-  `stream_id`, an entry's `segment_id`; a frame's `parent_frame_id`; an entity's `frame_id`; a shape's `entity_id`,
-  `frame_id` or `kind`; the `frame_id` of a position or direction track a shape follows; a relationship's `from` or
-  `to`; an event's `entity_ids` item or a `continuity` entry's `track_id`; a descriptor's `dtype`; an item of a view's
-  `required_capabilities`. The reader's validator gives the field's code for each but two (the next item). These are
-  the ones found; the list may not be whole. A number written with more digits than a 64-bit number can hold (a
-  400-digit integer) stops the tools' validator with an `OverflowError`; the reader reads it as not finite.
-- **Names that are keys of every JavaScript object.** The reader's validator tests a shape's `kind` and a descriptor's
-  `dtype` with JavaScript's `in` on a plain object. A `kind` of `constructor` or `toString` stops it with a
-  `TypeError`; a `kind` of `["sphere"]` is read as `sphere`; a `dtype` of `toString` or `["uint8"]` passes the
-  descriptor's check (an array of such a dtype that a track names is still refused, `track.array` or `segment.time`;
-  one that nothing names passes). The tools' validator refuses each, or stops on the lists.
+  page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
+
+Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
+that makes the values of four sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
+differ in their words, and the reader's validator says a problem once for each file and field.
 
 ## What a validator does not hold
 
@@ -815,24 +810,20 @@ A package that breaks it passes both.
   capability of its own.
 - That a package whose numbers are invented carries `example`.
 - `licence` as an SPDX identifier (it is held as words); `example.made_by`, and `example.says` as the registry's
-  words; the subjects' other fields; `experiment.judgement.summary` and `source`; `provenance` beyond being an object.
+  words; the subjects' other fields; `judgement.summary.day` as a day (it is held as words); `provenance` beyond being
+  an object.
 - A run's case parameters and its replicate or seed identity (`parameters` is not read).
 - `created_utc` beyond its form; that a play package copies it from its source; that packaging one source with one
   packager revision gives the same bytes; the packager's revision in `provenance`. Each validator reads one package.
-- A play index's `view` naming the run's view (only its form is held).
-- The scope of capabilities (section 5.6): that a manifest's `required_capabilities` hold only what every run needs;
-  that a run whose arrays or events need `raw_binary@1` or `events@1` requires them; a representation's
-  `requires_capabilities` (not read).
+- A representation's `requires_capabilities` (not read), and the scope of an optional capability.
 - That text is shown as text and that a link is offered only for an `https:` or `http:` address or a DOI: that is the
   viewer's, not a validator's.
-- A path of a machine in the key of an object (rule 11).
 
 **Identity, relationships and lifetimes (section 6).**
 
 - An entity's optional scale, its population size and method for an aggregate, and that a context is identifiable as
   context.
-- That nothing is alive outside the run's own time: samples are held to the lifetime alone, and a segment's times are
-  not held to lie inside the run's `time` or inside its valid intervals.
+- That nothing is alive outside the run's own time, beyond rule 25: samples are held to the lifetime alone.
 - A relationship's kind as one of `part_of`, `located_in`, `attached_to`, `descends_from`, `connected_to` and
   `measured_from`; its intervals in order, apart, and inside the run's time; a division's convention and its lineage.
 
@@ -860,7 +851,6 @@ A package that breaks it passes both.
 - That a left-limit segment is followed by a segment that starts where it ends.
 - That `hold` is used only where a value holds throughout; `max_gap_s` and `basis` beyond their form.
 - An event's affected tracks beyond those in `continuity`, its source resolution and its state change.
-- `completion.reason` for a partial or failed run.
 - The entries of `unavailable`.
 
 **Quantities, evidence and detail (section 10).**
@@ -875,22 +865,21 @@ A package that breaks it passes both.
 **Binary storage (section 11).**
 
 - That a chunk carries no `segment_id` and a descriptor no mask reference: such a field is passed over.
-- The values and time bounds of an array that nothing names (its descriptor and chunks are held).
+- The values and time bounds of an array that nothing names (its descriptor and chunks are held, and the file its
+  chunks lie in is read).
 - The size of a play resource, beyond the cap of a data file.
 
 ## Where the validators hold otherwise than the specification
 
 Each item states what the validators do, with the specification's section that says otherwise. A package that the
-specification allows here may be refused, or one it does not allow may pass.
+specification allows here is refused.
 
-- Section 9.5 lets one mask serve several tracks of one segment; the validators refuse an array named by two entries,
-  a mask too (rule 6).
-- Section 9.3 breaks a `hold` or `sample_only` track by a sample at the event's time; the validators look for that
-  sample under `interpolation.value` only (rule 3).
-- Section 5.4 states an origin on each frame; the validators hold a frame's origin only where it is given.
+- Section 9.5 lets one mask serve several tracks of one segment. The validators' rule stands: an array, a mask too,
+  belongs to one entry (rule 6); the lead corrects the specification.
 - Section 8.1 sets a shape at its frame's origin unless it gives a `position`; the validators refuse a marker with
   neither a `position` nor a `position_track_id`.
-- Section 9.2 lists `static` as a policy, and allows it for categories; no kind of track allows it.
+- Section 9.2 lists `static` as a policy, and allows it for categories. The contract does not: no kind of track
+  allows it, and the registry's `interpolations` leaves it out (a constant is a static array or a field).
 
 ## The codes
 
@@ -990,18 +979,16 @@ makes a package unreadable; a note does not.
 
 ## Where each name is written
 
-- `tools/lib/replay_contract.py` holds every name and limit once, for the Python tools; `src/spatial/contract.js`
-  holds the reader's copy. `tests/spatial_replay.test.mjs` holds the two equal, and `registry.json` equal to the
-  reader's.
+- `tools/lib/replay_contract.py` holds every name, pattern and limit once, for the Python tools;
+  `src/spatial/contract.js` holds the reader's copy. `tests/spatial_replay.test.mjs` holds the two equal, and
+  `registry.json` equal to the reader's.
 - `tools/replay_schema.py --write` writes `schema/spatial_replay/` from the name table and from the tools' validator's
-  tables (`TRACKS`, `SHAPES`, a category's form); `--check` exits 1 and names each committed file that is not what it
-  would write. The test runs `--check`.
+  tables (`TRACKS`, `SHAPES`), and the tables of track kinds and of shape kinds in this text, between their marks;
+  `--check` exits 1 and names each committed file, or table, that is not what it would write. The test runs
+  `--check`.
 - Each schema states what one document's structure can state: types, required fields, names and forms. What needs an
-  array's values or another document is the validators'. A schema refuses a document only where a validator that
-  reads its level refuses it, or stops on it (a list where the tools' validator wants a name); where the two differ,
-  it follows the stricter, except where JSON Schema cannot tell what they tell apart (`1.0` from `1`, and which
-  characters are white space), and there it is looser than both. Every document of every sound fixture, at both
-  levels, fits its schema, and a table of breaches fails theirs (the same test). The schemas were probed against the
-  edge cases of "Where the two validators differ" by hand, not by a test.
+  array's values or another document is the validators'. A schema refuses a document only where the validators that
+  read its level refuse it. Every document of every sound fixture, at both levels, fits its schema, and a table of
+  breaches fails theirs (the same test).
 - This text's table of codes is the tools' validator's, in its order and with its words, and its table of
-  capabilities is the registry's: the test reads both tables and compares them.
+  capabilities is the registry's: the test reads both tables and compares them, and parses every JSON example.
