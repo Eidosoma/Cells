@@ -31,6 +31,7 @@ Read them in this order.
 | `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, and the seven points that stayed open after the first answers |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the contract being frozen; put to the engine's lead |
+| `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the contract being frozen; put to the owner and the engine's lead |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
 
 ## Which text holds
