@@ -2,7 +2,7 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Three more followed the same day (6, 7 and 8), and a ninth and a tenth on 1 December. Revision 1.1 of the specification has the decisions written in. Should
+Three more followed the same day (6, 7 and 8), and three more on 1 December (9, 10 and 11). Revision 1.1 of the specification has the decisions written in. Should
 a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
@@ -166,6 +166,16 @@ capability for a sheet of cells and for values on one body's surface, as the cap
   answers. Nothing of it enters the specification's text, the contract under `visualizer/schema/` or main before
   the lead has agreed.
 - **The first release is not held up by it.** Its contract is frozen as it stands, at the lead's reading.
+
+## 11. More shapes follow surfaces, built the same way
+
+**Decided** (1 December 2026). The owner agreed that the visualizer lane builds the proposal for more shapes
+(`SHAPES.md`) on a branch, ahead of the lead's answers, as it builds surfaces (decision 10).
+
+- **After surfaces,** since a body of any shape is a surface whose vertices do not move.
+- **The same limits:** the lead's answers to its questions are awaited and what is built is revised to them;
+  nothing of it enters the specification's text, the contract under `visualizer/schema/` or main before the lead
+  has agreed.
 
 ## Earlier decisions these change
 

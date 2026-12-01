@@ -1,7 +1,10 @@
 # Spatial replay v2: more shapes, a proposal
 
-From the visualizer lane, 1 December 2026. **A proposal, not part of the contract that is being frozen.** It is put
-to the owner and to the engine's lead, and it changes nothing until both have agreed.
+From the visualizer lane, 1 December 2026. **A proposal, not part of the contract that is being frozen.**
+
+**Where it stands.** The owner agreed on 1 December 2026 that the visualizer lane builds it on a branch, after
+surfaces, ahead of the lead's answers (`DECISIONS.md`, decision 11). The lead's answers to the questions at its end
+are awaited. Nothing of it enters the contract's text or main before the lead has agreed.
 
 ## Why
 
