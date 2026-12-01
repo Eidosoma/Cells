@@ -377,6 +377,6 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
         "('cells.records', 'cells.execution.blas_threads')) and m != 'cells.execution')\n"
         "print(first, 'jax' in sys.modules, engine)\n"
     )
-    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[] False []"

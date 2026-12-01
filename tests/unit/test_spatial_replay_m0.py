@@ -10,8 +10,8 @@ free rotor is run twice in this process, once with the recorder off and once wit
    against rows taken here from the result by its own times (never through the recorder's
    cutting): the angle, the work and the heat in both rows at a change, the speed's saved row in
    the later segment and its left limit masked, the torque at each change and at the end.
-3. The validator passes the package and refuses a planted breach: an event moved one ulp off
-   the change it records (event.boundary).
+3. The validator passes the package and refuses a planted breach of a copy of it: an event moved
+   one ulp off the change it records (event.boundary).
 
 It runs the world compiled (jit=True), both runs in one process. Eagerly (jit=False, as
 FOR_THE_LEAD.md, question 9 asked) one step of this world takes about 16 s and four steps 33 s,
@@ -26,6 +26,7 @@ Its seconds: 19 to 22 s cold on a loaded machine (pytest's own count 20.6 s; wri
 """
 
 import json
+import shutil
 
 import numpy as np
 import pytest
@@ -130,11 +131,14 @@ def test_the_package_holds_the_results_own_arrays(arms):
     assert report["problems"] == [] and report["level"] == "source"
 
 
-def test_the_validator_passes_the_package_and_refuses_a_planted_breach(arms):
+def test_the_validator_passes_the_package_and_refuses_a_planted_breach(arms, tmp_path):
     _, package, _, _ = arms
     assert V.check(package)["problems"] == []
-    path = package / "runs" / RUN_ID / "events.json"
+    planted = tmp_path / "planted"
+    shutil.copytree(package, planted)
+    path = planted / "runs" / RUN_ID / "events.json"
     events = json.loads(path.read_bytes())
     events["events"][0]["timing"]["time_s"] = float(np.nextafter(2.0, 3.0))
     path.write_text(json.dumps(events))
-    assert {item["code"] for item in V.check(package)["problems"]} == {"event.boundary"}
+    assert {item["code"] for item in V.check(planted)["problems"]} == {"event.boundary"}
+    assert V.check(package)["problems"] == []  # The package itself is as it was.
