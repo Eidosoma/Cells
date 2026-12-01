@@ -171,8 +171,9 @@ read it before it is frozen, as you did the first contract on 20 November.
 > - `detail` is taken, and so is (1). The shape of one entry is **Open 1**.
 > - (2) was tried, and a hole was found. Both validators read the manifest, the index and the view of a play
 >   package for machine paths. Neither reads a run's events file or a document the view names: a path put into
->   either passes both. A source package whose view or manifest holds one passes the source check and is refused
->   only by the packager. The rule proposed for it is **Open 2**.
+>   either passes both. A source package whose view or manifest holds one passes the source check; the packager
+>   then writes the play package, reports the path and leaves what it wrote behind. Nothing is changed yet. The
+>   rule proposed for it is **Open 2**.
 > - (3) was tried on a failed run with no stream and no track. Both validators, the packager and the reader take
 >   it, and the timeline hatches the whole of it. It has not been opened in a browser. The sentence, a fixture and
 >   its rows follow.
@@ -239,8 +240,9 @@ them. The specification is written so (§6.1, §9.3).
 >   kept for the engine's own definitions, and a synthetic fixture uses `example.`.
 > - The lead records the rule in `docs/DECISIONS.md` when the contract is frozen.
 >
-> The lane, after the answer: both forms are taken as written. The lane's own form was looser (several dots, a
-> leading digit) and gives way, in both name tables. The fixtures use `example.` already. How "kept for the
+> The lane, after the answer: both forms are taken as written. The lane's own form is looser (several dots, a
+> leading digit) and will give way in both name tables, which are unchanged as yet and hold no form for a
+> capability. The fixtures use `example.` already. How "kept for the
 > engine" is checked, and the two names Milestone 0 needs, are **Open 3**.
 
 **c. Visibility and licence.** The first contract has `visibility` and `licence` at the manifest's top, the names
@@ -397,10 +399,12 @@ The eighth is the owner's.
    table is given in named fields where a producer has it. The packager's own entries say `stage: "packaging"`,
    and the source's are carried over unchanged. The list `export.transformations` that the packager writes into a
    play view today gives way to it, so that a reduction is stated in one place.
-2. **Open 2. No machine path at either level, in any document** (questions 1 and 6). The hole found is closed:
-   both validators read every JSON document of a package for machine paths, the events file and the documents a
-   view names among them. Proposed beyond that: a source package is held to the same rule, so that the recorder
-   refuses one at finalization and the packager never has to refuse or strike out what a run wrote. A run then
+2. **Open 2. No machine path at either level, in any document** (questions 1 and 6). The hole found is not
+   closed yet. The lane will close it whatever the answer here: both validators are to read every JSON document of
+   a play package for machine paths, the events file and the documents a view names among them, each with its row
+   in the shared table; and the packager is to leave nothing behind when its own output fails the check. Proposed
+   beyond that: a source package is held to the same rule, so that the recorder refuses one at finalization and
+   the packager never has to refuse or strike out what a run wrote. A run then
    names its frozen snapshot by an identity and not by where it lies. *Asked:* which identity of a snapshot, other
    than its path, does a run's record give?
 3. **Open 3. `cells.` kept for the engine, as a check** (question 3b). Proposed: the registry under
@@ -415,15 +419,18 @@ The eighth is the owner's.
    drafts it with the recorder, in the same worktree, and the lead reviews and lands both.
 6. **Open 6. The speed at a change of torque** (question 4c). The speed is τ/γ, so it jumps where the torque
    changes, and a run saves one row for that time. *Asked:* does that row hold the speed of the step that ended
-   there, or of the step that starts there? The contract can say either, and the recorder must not guess: in the
-   first case the row is the earlier segment's last sample, a limit from the left, and the later segment's first
-   sample is masked; in the second it is the later segment's first sample.
+   there, or of the step that starts there? The recorder must not guess. Each segment of a stream has a sample at
+   both its ends (section 9.1), so the package has two rows at such a time and the run gives one. Proposed: the
+   row the run did not save is masked and never filled in: the later segment's first row in the first case, the
+   earlier segment's last in the second. No fixture masks a row at a boundary yet, so this is not tried; a fixture
+   and its rows come with the answer.
 7. **Open 7. The validator's move** (question 8). Three terms:
    - **When.** At the freeze, in the landing that brings the recorder. Until then it stays in the lane, so that
      the contract can still change without a landing gate.
    - **What moves.** The validator, the table of names and the reader of NPY headers, all on the standard library.
-     The lane's tool becomes the command line over it. `import cells.records` was tried on the system's Python
-     with neither NumPy nor JAX installed, and it imports; a change to a package's `__init__` could end that.
+     The lane's tool becomes the command line over it. `import cells.records` was tried on the system's Python,
+     which has no NumPy: it imports, and loads neither NumPy nor JAX. A change to a package's `__init__` could end
+     that.
    - **Which tests hold it.** Its rows (the breaches of the shared table, and the test that holds the Python and
      the JavaScript tables of names equal) are in `visualizer/tests`, which no gate runs. Proposed: the viewer's
      suite is the test of record, and its result is stated in every landing that touches the module. One lean row
