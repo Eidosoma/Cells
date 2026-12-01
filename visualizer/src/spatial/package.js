@@ -372,7 +372,8 @@ export class RunView {
    * it is no value, it ends an interpolation, and it is not held on from before. A pose's two arrays share one mask,
    * and a pose between two samples is given only where each of its arrays' policies gives a value there. On the side
    * `before`, the values are the limit from the left: the same inside a segment, the earlier segment's last sample at
-   * a boundary, and the sample before for a held array on one of its own samples. No value is given of an entity
+   * a boundary (its left-limit sample, held or not, and no value where it is masked), and the sample before for a held
+   * array on another of its own samples. No value is given of an entity
    * outside its lifetime (section 6.2), whatever the arrays hold.
    */
   evaluate(trackId, time, side = "at", { needs = null, keep = null, entity = 0 } = {}) {
@@ -432,9 +433,12 @@ export class RunView {
       if (track.categories) this.categoryRow(track, entry, values.value[0]);
       return { values };
     };
-    // On a sample on the side `before`, a held array's limit from the left is the sample before.
+    // On a sample on the side `before`, a held array's limit from the left is the sample before; but a segment's
+    // left-limit sample is itself the limit from the left at its time, and is read as it is (section 9.3: a track that
+    // jumps there shows its left-limit sample, which may be masked).
     const held = roles.filter(([role]) => policy[role] === "hold").map(([role]) => role), exact = where.next === undefined;
-    if (exact && side === "before" && held.length && where.row > 0) {
+    const terminal = segment.leftLimit && where.row === segment.rows - 1;
+    if (exact && side === "before" && held.length && where.row > 0 && !terminal) {
       const prior = read(where.row - 1), here = held.length < roles.length ? read(where.row) : prior;
       if (!prior || !here) return { status: "loading" };
       if (prior.masked || here.masked) return UNAVAILABLE(MASKED);
@@ -668,8 +672,9 @@ export class RunView {
     }
     if (!where || where.outside) return;
     const policies = Object.keys(track.layout).map((role) => entry.policy[role]);
+    const terminal = segment.leftLimit && where.row === segment.rows - 1; // a left-limit sample is read as it is
     let rows = [where.row];
-    if (where.next === undefined && side === "before" && where.row > 0 && policies.includes("hold")) rows = policies.every((policy) => policy === "hold") ? [where.row - 1] : [where.row, where.row - 1];
+    if (where.next === undefined && side === "before" && where.row > 0 && policies.includes("hold") && !terminal) rows = policies.every((policy) => policy === "hold") ? [where.row - 1] : [where.row, where.row - 1];
     if (where.next !== undefined && policies.some((policy) => INTERPOLATED.includes(policy)) && !policies.includes("sample_only") && where.time1 - where.time0 <= entry.policy.max_gap_s) rows.push(where.next);
     for (const id of Object.values(entry.arrays)) {
       for (const row of rows) {

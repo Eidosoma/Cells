@@ -87,19 +87,22 @@ test("a fixture and its play package are the same bytes each time they are writt
   const times = Array.from({ length: 65 }, (_, n) => (128 + n) / 64);
   assert.deepEqual(column("mechanics-time-s1"), times);
   assert.deepEqual(column("phase-s1"), times.map((t) => 64 - 32 * (t - 2)));
-  assert.deepEqual(column("speed-s1"), times.map(() => -32));
+  // The speed's last row, the left-limit sample at 3 s, holds no saved value (it stores 0) and is masked.
+  assert.deepEqual(column("speed-s1"), times.map((_, n) => (n === 64 ? 0 : -32)));
+  const valid = index.arrays["speed-valid-s1"].chunks[0], flags = readFileSync(path.join(play, "driven-shaft", "runs", "drag-2", valid.resource)).subarray(valid.byte_offset, valid.byte_offset + valid.byte_length);
+  assert.deepEqual([...flags], times.map((_, n) => (n === 64 ? 0 : 1)));
   assert.deepEqual(column("work-s1"), times.map((t) => 2048 * t));
   // The packager says what it did, names every document the view names, and writes nothing of the machine.
   const report = readJson(path.join(play, "driven-shaft", "packaging_report.json"));
   assert.deepEqual([report.packager.tool, report.packager.version, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", "0.2.0", [], [], ["drag-1", "drag-2"]]);
   // It carries each view over as it is, with its three declarations of detail: it reduces nothing, so it adds no entry
   // of its own, and it writes no `export` (its identity is in the play manifest's provenance). The driven shaft's
-  // entries, as its fixture writes them: physical `invented` and `speed-rule`, recording `every-step` and `one-shaft`,
-  // rendering `body-drawn` and `shaft-drawn`.
+  // entries, as its fixture writes them: physical `invented` and `speed-rule`, recording `every-step`,
+  // `speed-at-changes` and `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
   for (const run of ["drag-1", "drag-2"]) {
     const [sourceView, playView] = [fixtures, play].map((root) => readJson(path.join(root, "driven-shaft", "runs", run, "view.json")));
     assert.deepEqual(playView, sourceView);
-    assert.deepEqual(Object.values(playView.detail).map((entries) => entries.map((entry) => entry.id)), [["invented", "speed-rule"], ["every-step", "one-shaft"], ["body-drawn", "shaft-drawn"]]);
+    assert.deepEqual(Object.values(playView.detail).map((entries) => entries.map((entry) => entry.id)), [["invented", "speed-rule"], ["every-step", "speed-at-changes", "one-shaft"], ["body-drawn", "shaft-drawn"]]);
   }
   assert.deepEqual(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).provenance.packager, { tool: "visualizer/tools/pack_replay.py", version: "0.2.0" });
   assert.deepEqual(Object.keys(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).runs[0].documents).sort(), ["events.json", "evidence.json", "replay.json", "view.json"].map((name) => `runs/drag-1/${name}`));
@@ -249,8 +252,8 @@ const BREACHES = [
   // Its tracks are simulated (INVENTED): with no physical approximation, the view says nothing of what they approximate.
   { ...TURNS, name: "simulated tracks and no physical approximation", code: "detail.physical", make: (b) => b.view((v) => (v.detail.physical_approximation = [])) },
   { ...SHAFT, name: "a quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.tracks[1].quantity.unit) },
-  // The driven shaft fills all three lists of detail: physical `invented` and `speed-rule`, recording `every-step` and
-  // `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
+  // The driven shaft fills all three lists of detail: physical `invented` and `speed-rule`, recording `every-step`,
+  // `speed-at-changes` and `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
   { ...SHAFT, name: "one id for two entries of detail, in two lists", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[1].id = "speed-rule")) },
   { ...SHAFT, name: "a context-only flag that is not true or false", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[0].context_only = "yes")) },
   { ...SHAFT, name: "assumptions that are not a list of words", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].assumptions = "The drag is the same")) },
@@ -258,7 +261,7 @@ const BREACHES = [
   { ...SHAFT, name: "a stage given to a physical approximation", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].stage = "source")) },
   { ...SHAFT, name: "a recording reduction of a stage that is not known", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].stage = "export")) },
   { ...SHAFT, name: "an entry of detail that applies to a track that is not there", code: "detail.applies", make: (b) => b.view((v) => v.detail.recording_reduction[0].applies_to.tracks.push("another")) },
-  { ...SHAFT, name: "an entry of detail that applies to an entity that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.recording_reduction[1].applies_to.entities = ["another"])) },
+  { ...SHAFT, name: "an entry of detail that applies to an entity that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.recording_reduction[2].applies_to.entities = ["another"])) },
   { ...SHAFT, name: "an entry of detail that applies to a shape that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.rendering_representation[0].applies_to.representations = ["another"])) },
   { ...SHAFT, name: "a rate interpolated as a phase", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[1].segments[0].interpolation.value = "phase_linear")) },
   { ...SHAFT, name: "a stream's segments out of order", code: "segment.order", make: (b) => b.view((v) => v.streams[0].segments.unshift(v.streams[0].segments.splice(1, 1)[0])) },
@@ -481,29 +484,49 @@ test("a recorded phase turns its frame right-handed about the mount's axis, keep
 test("at an exact event the state is the one after it, the one before it can still be read, and two arms keep their own numbers", async () => {
   // The fixture's rule, by hand: the torque is 64 pN nm until 2 s, -64 until 3 s, then 0; the speed is the torque over
   // the drag; the work and the heat are both torque times speed times time. Every number below is exact in 64 bits.
+  //
+  // The speed is shaped as the engine saves a rotor's speed: one row at a change of torque, holding the speed of the step
+  // that starts there. It is held between samples (it is the torque over the drag, constant between two changes); the
+  // last row of a segment that ends at a change (its left-limit sample) is masked; the next segment's first row holds the
+  // speed after the change. So, with speed = 64 / drag:
+  //   - inside the last step before a change, at 2 - 1/128 s, the speed is the old one, 64 / drag, held from 2 - 1/64 s;
+  //   - exactly at a change on the side `at`, the speed is the new one: -64 / drag at 2 s, 0 / drag = 0 at 3 s;
+  //   - exactly at a change on the side `before`, the speed has no value (its left-limit sample is masked), while the
+  //     angle has its value there (2 x 64 / drag at 2 s; 2 x 64 / drag - 64 / drag at 3 s), and the torque, held on
+  //     its own unbroken stream, shows what it was (64 at 2 s, -64 at 3 s).
   const TORQUE = 64;
   const told = (run, time, side) => Object.fromEntries(["shaft-phase", "shaft-speed", "shaft-torque", "shaft-work", "shaft-heat"].map((id) => [id.slice(6), run.sample(id, time, side).value]));
+  const speedAt = (run, time, side) => {
+    const found = run.sample("shaft-speed", time, side);
+    return [found.status, found.value ?? null, found.reason ?? null];
+  };
   for (const [id, drag] of [["drag-1", 1], ["drag-2", 2]]) {
     const run = await open("driven-shaft", id), speed = TORQUE / drag, power = TORQUE * speed;
     assert.equal(run.blocked, null);
     assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.label, event.origin.kind]), [["torque-reversed", 2, "The torque is reversed", "prescribed"], ["torque-stopped", 3, "The torque is taken away", "prescribed"]]);
+    const MASKED_SAMPLE = [`unavailable`, null, "This sample is missing from the run."];
     const rows = [
-      [1, "at", { phase: speed, speed, torque: TORQUE, work: power, heat: power }],
-      [2, "before", { phase: 2 * speed, speed, torque: TORQUE, work: 2 * power, heat: 2 * power }], // the left limit: still turning forward
-      [2, "at", { phase: 2 * speed, speed: -speed, torque: -TORQUE, work: 2 * power, heat: 2 * power }], // after the event: the angle and the energies go on unbroken
-      [2.5, "at", { phase: 1.5 * speed, speed: -speed, torque: -TORQUE, work: 2.5 * power, heat: 2.5 * power }],
-      [3, "before", { phase: speed, speed: -speed, torque: -TORQUE, work: 3 * power, heat: 3 * power }],
-      [3, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
-      [3.5, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
+      [1, "at", { phase: speed, speed, torque: TORQUE, work: power, heat: power }, ["saved", speed, null]],
+      // Inside the last step before the reversal: the angle half way between 2 - 1/64 s and 2 s, the old speed held.
+      [2 - 1 / 128, "at", { phase: (2 - 1 / 128) * speed, speed, torque: TORQUE, work: (2 - 1 / 128) * power, heat: (2 - 1 / 128) * power }, ["held", speed, null]],
+      [2, "before", { phase: 2 * speed, speed: undefined, torque: TORQUE, work: 2 * power, heat: 2 * power }, MASKED_SAMPLE], // the left limit: the angle, and no saved speed
+      [2, "at", { phase: 2 * speed, speed: -speed, torque: -TORQUE, work: 2 * power, heat: 2 * power }, ["saved", -speed, null]], // after the event: the angle and the energies go on unbroken
+      [2.5, "at", { phase: 1.5 * speed, speed: -speed, torque: -TORQUE, work: 2.5 * power, heat: 2.5 * power }, ["saved", -speed, null]],
+      // Inside the last step before the torque is taken away: the angle is 2 speed - (3 - 1/128 - 2) speed.
+      [3 - 1 / 128, "at", { phase: (1 + 1 / 128) * speed, speed: -speed, torque: -TORQUE, work: (3 - 1 / 128) * power, heat: (3 - 1 / 128) * power }, ["held", -speed, null]],
+      [3, "before", { phase: speed, speed: undefined, torque: -TORQUE, work: 3 * power, heat: 3 * power }, MASKED_SAMPLE],
+      [3, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }, ["saved", 0, null]],
+      [3.5, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }, ["saved", 0, null]],
     ];
-    for (const [time, side, wanted] of rows) {
+    for (const [time, side, wanted, speedWanted] of rows) {
       await run.prepare(time, { side });
       assert.deepEqual(told(run, time, side), wanted, `${id} at ${time} (${side})`);
+      assert.deepEqual(speedAt(run, time, side), speedWanted, `the speed of ${id} at ${time} (${side})`);
     }
-    // Between two samples the torque is held and says so; the speed is its own saved or interpolated value.
+    // Between two samples the torque is held and says so, and so is the speed.
     await run.prepare(1.25 + 1 / 128);
     assert.equal(run.sample("shaft-torque", 1.25 + 1 / 128).status, "held");
-    assert.deepEqual([run.sample("shaft-speed", 1.25 + 1 / 128).status, run.sample("shaft-speed", 1.25 + 1 / 128).value], ["interpolated", speed]);
+    assert.deepEqual(speedAt(run, 1.25 + 1 / 128), ["held", speed, null]);
     // The frame the phase turns: at 1 s the shaft has turned `speed` radians about +z from (1, 0, 0), on a mount at (10, 0, 0).
     await run.prepare(1);
     near(apply(run.frame("shaft-frame", 1), [0, 0, 0]), [10 + Math.cos(speed), Math.sin(speed), 0]);

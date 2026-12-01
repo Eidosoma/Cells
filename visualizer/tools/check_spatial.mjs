@@ -180,7 +180,9 @@ try {
   await atRest();
   shown = await values();
   let head = await playhead();
-  check("just before the reversal at 2 s the shaft still turns forward under the first torque", head.time === 2 && head.side === "before" && same(shown, table([128, 64], [64, 32], ["8,192", "4,096"], [64, 64])), JSON.stringify(shown));
+  // The speed's left-limit sample at a change is masked (the run saves the speed of the step that starts there): no
+  // value for it, while the angle, the energies and the torque, still the first, have theirs.
+  check("just before the reversal at 2 s the angle and the first torque stand, and the speed has no saved value", head.time === 2 && head.side === "before" && same(shown, { ...table([128, 64], [64, 32], ["8,192", "4,096"], [64, 64]), "Angular speed": ["No value", "No value"] }), JSON.stringify(shown));
   check("the card says the state is the one just before the event", await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-side").hidden === false`));
   await press(".sp-event-go");
   await until(`${LENS}.player.side === "at"`, 10000);

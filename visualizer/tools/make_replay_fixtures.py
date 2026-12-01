@@ -321,7 +321,14 @@ def driven_detail(dt):
             "stage": "source",
             "sampling": f"Every {dt:g} s, with a left-limit sample at each change of the torque",
             "precision": "64-bit numbers",
-            "interpolation": "The angle and the energies change at a constant rate between two steps",
+            "interpolation": "The angle and the energies change at a constant rate between two steps; the speed is held from one step to the next",
+        },
+        {
+            "id": "speed-at-changes",
+            "applies_to": {"tracks": ["shaft-speed"]},
+            "says": "As the engine saves a rotor's speed: one row at a change of the torque, which holds the speed of the step that starts there. The speed just before a change has no saved value: its left-limit sample there is masked.",
+            "stage": "source",
+            "sampling": "One row at each change of the torque, given to the step that starts there",
         },
         {"id": "one-shaft", "applies_to": {"entities": ["shaft-0"]}, "says": "Only the shaft is recorded: the body it is on is drawn for context.", "selection": "The one shaft"},
     ]
@@ -338,8 +345,12 @@ def driven_shaft(out):
     The numbers are invented and follow one rule, speed = torque / drag, so that every answer can be written down by
     hand. The torque is 64 pN nm until 2 s, -64 until 3 s, then 0. The speed jumps at each change, so the mechanics
     stream is cut there into three segments, each of the first two ending in a left-limit sample; the angle and the
-    energies go on unbroken. The torque itself is a held value with a sample at each change and one at the end, and
-    each change is an exact event. The second arm is saved as an .npz, as a run that saves with NumPy writes.
+    energies go on unbroken, the same value in both rows at a change. The speed is shaped as the engine saves a rotor's
+    speed: one row at a change, holding the speed of the step that starts there. So it is held from each sample to the
+    next, its left-limit sample at a change is masked (it holds no saved value, stored as 0), and the later segment's
+    first sample holds the speed after the change. The torque itself is a held value with a sample at each change and
+    one at the end, and each change is an exact event. The second arm is saved as an .npz, as a run that saves with
+    NumPy writes.
     """
     torque, dt = 64.0, 1.0 / 64.0
     schedule = [(0, 128, torque), (128, 192, -torque), (192, 224, 0.0)]  # first step, last step, the torque set
@@ -358,10 +369,21 @@ def driven_shaft(out):
             if not final:
                 segment["terminal_sample_role"] = "left_limit"
             segments.append(segment)
+            # As the engine saves a rotor's speed: one row at a change of torque, holding the speed of the step that
+            # starts there. The segment that ends at a change has no saved speed in its left-limit row: it is masked,
+            # and stores 0 (a masked value is never read). The angle and the energies do not jump: both rows hold them.
+            if not final:
+                rows["speed"][-1] = 0.0
             for name, values in rows.items():
                 key = arrays.add(f"{name}-s{g}", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["shaft-0"]}, times=times)
-                policy = {"value": "phase_linear" if name == "phase" else "linear", "max_gap_s": dt, "basis": "Invented: each value changes at a constant rate between two changes of the torque"}
-                entries[name].append({"segment_id": f"s{g}", "arrays": {"value": key}, "interpolation": policy})
+                if name == "speed":
+                    policy = {"value": "hold", "basis": "Invented: the speed is the torque over the drag, the same from one change of the torque to the next"}
+                else:
+                    policy = {"value": "phase_linear" if name == "phase" else "linear", "max_gap_s": dt, "basis": "Invented: each value changes at a constant rate between two changes of the torque"}
+                named = {"value": key}
+                if name == "speed" and not final:
+                    named["validity"] = arrays.add(f"speed-valid-s{g}", "uint8", ["sample", "entity"], [len(times), 1], [1] * (len(times) - 1) + [0], index_maps={"entity": ["shaft-0"]}, times=times)
+                entries[name].append({"segment_id": f"s{g}", "arrays": named, "interpolation": policy})
         end = schedule[-1][1] * dt
         changes = [first * dt for first, _, _ in schedule] + [end]
         set_values = [value for _, _, value in schedule] + [schedule[-1][2]]
