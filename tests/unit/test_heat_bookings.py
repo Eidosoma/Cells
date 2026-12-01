@@ -783,10 +783,11 @@ def test_initially_empty_refuses_kinds_forms_operators_families_projective_batch
 
 
 def test_composite_empty_operators_initially_empty_and_check_background_guard():
-    """FR-59 landing 2 regression (F1, N1): resolved_pump_composite@1 with operators=[] and
-    initially_empty (including a CompositeChange schedule step) runs through check_steps,
-    runner.timeline, runner.run, plan_windows and run_windowed bitwise equal to standalone @3;
-    direct species_registry.check_background admits only exact 0.0 on initially_empty rows."""
+    """FR-59 landing 2 regression (F1, N1): cells.model.resolved_pump_composite@1 with
+    operators=[] and initially_empty (including a CompositeChange schedule step) runs through
+    check_steps, runner.timeline, runner.run, plan_windows and run_windowed bitwise equal to
+    standalone @3; direct species_registry.check_background admits only exact 0.0 on
+    initially_empty rows."""
     from cells.definitions import pump_composite_spec as composite_spec
     from cells.execution import runner
     from cells.execution import windows as exec_windows
