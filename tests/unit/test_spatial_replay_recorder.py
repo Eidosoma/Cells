@@ -534,8 +534,8 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             "in the domain 'toy-surface', which the run does not have",
         ),
         # A declared count the arrays handed in do not have: a curve's points, a surface's vertices.
-        (dict(run=filament(points_in_e1=5)), "epoch 'e1' is float64 .* point_count of 4"),
-        (dict(run=sheet(vertices=5)), "epoch 'e0' of the surface .* vertex_count of 6"),
+        (dict(run=filament(points_in_e1=5)), "epoch 'e1': float64 .* point_count of 4"),
+        (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
     ],

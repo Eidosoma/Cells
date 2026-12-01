@@ -496,8 +496,8 @@ def fitted(values, dtypes, want, what, why=""):
     fits = fits and all(n >= 1 if w is None else n == w for w, n in zip(want, shape, strict=True))
     if not fits:
         raise RecordingRefused(
-            f"{what} is {values.dtype.name} {shape}; it is {' or '.join(dtypes)} {want}{why}, "
-            "never converted"
+            f"{what}: {values.dtype.name} {shape} handed in, and {' or '.join(dtypes)} {want} "
+            f"wanted{why}, never converted"
         )
     return values
 
