@@ -1348,7 +1348,8 @@ def check_detail(report, view, file, level):
     if set(detail) != set(C.DETAIL) or not all(isinstance(detail[name], list) for name in C.DETAIL):
         report.add("detail.field", f"{file}: detail holds exactly the three lists {', '.join(C.DETAIL)}, each a list (it may be empty).", file, "detail")
         return
-    listed = lambda section, key: {item.get(key) for item in view.get(section) or [] if isinstance(item, dict)} if isinstance(view.get(section), list) else set()  # noqa: E731
+    # The ids as the view declares them; an id that is not a string declares nothing (it is said by its own check).
+    listed = lambda section, key: {item[key] for item in view.get(section) or [] if isinstance(item, dict) and isinstance(item.get(key), str)} if isinstance(view.get(section), list) else set()  # noqa: E731
     declared = {"tracks": listed("tracks", "track_id"), "entities": listed("entities", "id"), "representations": listed("representations", "representation_id")}
     seen = set()
     for name in C.DETAIL:

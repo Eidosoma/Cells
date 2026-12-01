@@ -285,6 +285,8 @@ const BREACHES = [
   { ...TURNS, name: "an entry that applies to frames", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].applies_to = { frames: ["body-frame"] })) },
   { ...TURNS, name: "an entry that says nothing", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].says = " ")) },
   { ...TURNS, name: "an entry with no id", code: "detail.field", make: (b) => b.view((v) => delete v.detail.physical_approximation[0].id) },
+  // An id that is not a string declares nothing that detail could apply to, and is said by its own check only.
+  { ...TURNS, name: "a shape whose id is an object", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].representation_id = {})) },
   // Its tracks are simulated (INVENTED): with no physical approximation, the view says nothing of what they approximate.
   { ...TURNS, name: "simulated tracks and no physical approximation", code: "detail.physical", make: (b) => b.view((v) => (v.detail.physical_approximation = [])) },
   { ...SHAFT, name: "a quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.tracks[1].quantity.unit) },
