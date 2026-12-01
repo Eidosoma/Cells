@@ -9,7 +9,7 @@
 // DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
 // not read yet as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCount, isDigest, isId, isNamespaced, isNumber, isText, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -76,6 +76,16 @@ function machinePaths(data, at = "") {
   return typeof data === "string" && MACHINE.test(data) ? [at] : [];
 }
 
+/**
+ * A name of the namespaced form in the engine's own namespace is one the engine has registered, and is never in a
+ * package whose numbers are invented (one whose manifest carries `example`). Said as name.reserved.
+ */
+function reserved(add, name, registered, example, what, file, field) {
+  if (name.split(".")[0] !== NAMES.engine_namespace) return;
+  if (example) add("name.reserved", `${file}: the ${what} ${JSON.stringify(name)} is in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.`, file, field);
+  else if (!registered.includes(name)) add("name.reserved", `${file}: the ${what} ${JSON.stringify(name)} is in the engine's own namespace, and the engine has registered no such name (${registered.join(", ")}).`, file, field);
+}
+
 function checkVersion(add, data, file) {
   if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 2.x.y.`, file, "schema_version");
 }
@@ -88,6 +98,11 @@ function checkCapabilities(add, data, file) {
       continue;
     }
     for (const name of names) {
+      // The form first: a name that is not <name>@<major> is said so, and only so.
+      if (!isCapability(name)) {
+        add("capability.form", `${file} names the capability ${JSON.stringify(name)} in ${key}, which is not written <name>@<major>.`, file, key);
+        continue;
+      }
       if (name in CAPABILITIES) continue;
       if (key === "optional_capabilities") add("capability.optional", `${file} names the optional capability ${JSON.stringify(name)}, which this contract does not define: what needs it is left out.`, file, key);
       else if (NAMES.reserved_capabilities.includes(name)) add("capability.unknown", `${file} requires ${JSON.stringify(name)}, which is reserved and has no reader yet.`, file, key);
@@ -243,12 +258,13 @@ function origin(add, value, file, field) {
 
 /**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
- * shapes }, each a Map, or null where the view cannot be read at all.
+ * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
+ * carries `example`: its numbers are invented, and it uses none of the engine's own names.
  *   streams: id -> Map(segment id -> { segment, timeId } or null where its times cannot be read)
  *   tracks: id -> { track, entries: Map(segment id -> { arrays, policy, at } or null where it cannot be read), sound }
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  */
-export function checkView(add, view, index, file, runId) {
+export function checkView(add, view, index, file, runId, { example = false } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) {
     const first = NAMES.first_path_formats.includes(view.format) ? " That is a format of the first replay path, which this reader does not read." : "";
@@ -539,6 +555,7 @@ export function checkView(add, view, index, file, runId) {
       add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.`, file, at);
       continue;
     }
+    reserved(add, entity.type, NAMES.cells_entity_types, example, "entity type", file, `${at}.type`);
     lives.set(entity.id, life);
     // An entity born or retired within the run needs the reader of lifetimes (section 6.2).
     if ((life.birth_s !== null || life.death_s !== null) && !required.has(NAMES.lifetime_capability)) add("capability.undeclared", `${file}: the entity ${JSON.stringify(entity.id)} has the lifetime [${life.birth_s}, ${life.death_s}), which needs ${NAMES.lifetime_capability}, and the run does not require it.`, file, `${at}.lifetime`);
@@ -744,7 +761,7 @@ export function checkView(add, view, index, file, runId) {
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
   for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
-  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null };
+  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /**
@@ -768,6 +785,7 @@ export function checkEvents(add, events, file, view, read, heldAt = null) {
       continue;
     }
     ids.add(event.event_id);
+    if (heldAt === null) reserved(add, event.kind, NAMES.cells_event_kinds, read.example, "event kind", file, `${at}.kind`);
     if (heldAt === null) origin(add, event.origin, file, `${at}.origin`);
     const timing = isObject(event.timing) ? event.timing : {};
     let timed;

@@ -72,6 +72,7 @@ CODES = {
     "manifest.visibility": ("problem", "The manifest's visibility is neither public nor private."),
     "manifest.licence": ("problem", "The manifest states no licence."),
     "manifest.example": ("problem", "The manifest's `example` does not say in words that its numbers are invented."),
+    "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
     "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1."),
@@ -93,6 +94,7 @@ CODES = {
     "unit.norm": ("problem", "A unit vector or a unit quaternion, in a document or stored in an array, is further from norm 1 than the contract's bound (a masked direction is exempt)."),
     "entity.id": ("problem", "An entity's id is empty or used twice."),
     "entity.field": ("problem", "An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid."),
+    "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
@@ -165,6 +167,17 @@ def is_text(value):
 
 def is_id(value):
     return isinstance(value, str) and re.fullmatch(C.ID_PATTERN, value) is not None
+
+
+def reserved(report, name, registered, example, what, file, field):
+    """A name of the namespaced form in the engine's own namespace is one the engine has registered, and is never in a
+    package whose numbers are invented (one whose manifest carries `example`). Said as name.reserved."""
+    if name.split(".", 1)[0] != C.ENGINE_NAMESPACE:
+        return
+    if example:
+        report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.", file, field)
+    elif name not in registered:
+        report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the engine has registered no such name ({', '.join(registered)}).", file, field)
 
 
 def machine_paths(data, at=""):
@@ -257,6 +270,10 @@ def check_capabilities(report, data, file):
             report.add("manifest.field" if file == C.MANIFEST_FILE else "view.field", f"{file}: {key} is not a list of capability names.", file, key)
             continue
         for name in names:
+            # The form first: a name that is not <name>@<major> is said so, and only so.
+            if not re.fullmatch(C.CAPABILITY_PATTERN, name):
+                report.add("capability.form", f"{file} names the capability {name!r} in {key}, which is not written <name>@<major>.", file, key)
+                continue
             if name in C.CAPABILITIES:
                 continue
             if key == "optional_capabilities":
@@ -890,8 +907,9 @@ def read_events(package, view, file, run_id):
     return data["events"], path
 
 
-def check_events(report, events, file, view, tracks, entities, streams, start, end):
-    """Each event: its identity, its timing, and that a track it breaks is broken at its time, as the same number."""
+def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
+    """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
+    track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
     supports = {stream.get("stream_id"): [segment.get("support") for segment in stream.get("segments", []) if isinstance(segment, dict) and isinstance(segment.get("support"), dict)] for stream in view.get("streams") or [] if isinstance(stream, dict)}
     for e, event in enumerate(events):
@@ -905,6 +923,7 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
             report.add("event.field", f"{file}: the event at {at} needs an id of its own, a kind written <namespace>.<word>, and declared entities and tracks where it names them.", file, at)
             continue
         ids.add(event["event_id"])
+        reserved(report, event["kind"], C.CELLS_EVENT_KINDS, example, "event kind", file, f"{at}.kind")
         origin(report, event.get("origin"), file, f"{at}.origin")
         timing = event.get("timing") if isinstance(event.get("timing"), dict) else {}
         inside = lambda value: C.number(value) and (start is None or start <= value <= end)  # noqa: E731
@@ -1006,9 +1025,9 @@ def check_frames(report, view, tracks, file):
     return frames
 
 
-def check_entities(report, view, frames, file, required):
+def check_entities(report, view, frames, file, required, example):
     """The entities of a view. Returns (entities, lives): every entity with an id of its own, and the lifetime
-    (birth_s, death_s) of each one that is sound."""
+    (birth_s, death_s) of each one that is sound. The type of a sound one is held to the engine's own names."""
     entities, lives = {}, {}
     for e, entity in enumerate(view.get("entities") or []):
         at = f"entities[{e}]"
@@ -1024,6 +1043,7 @@ def check_entities(report, view, frames, file, required):
         if not good:
             report.add("entity.field", f"{file}: the entity {name!r} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.", file, at)
             continue
+        reserved(report, entity["type"], C.CELLS_ENTITY_TYPES, example, "entity type", file, f"{at}.type")
         lives[name] = (life["birth_s"], life["death_s"])
         # An entity born or retired within the run needs the reader of lifetimes (section 6.2).
         if (life["birth_s"] is not None or life["death_s"] is not None) and C.LIFETIME_CAPABILITY not in required:
@@ -1318,7 +1338,8 @@ def check_run(package, manifest, k, run, ids):
     entities_known = {entity.get("id") for entity in view.get("entities") or [] if isinstance(entity, dict)}
     tracks, sampled, points = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
     frames = check_frames(report, view, tracks, file)
-    entities, lives = check_entities(report, view, frames, file, required)
+    example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
+    entities, lives = check_entities(report, view, frames, file, required, example)
     domains = check_domains(report, view, entities, frames, file, start if timed else None, end if timed else None)
     check_points(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
@@ -1330,7 +1351,7 @@ def check_run(package, manifest, k, run, ids):
         if not good:
             report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
     events, events_file = read_events(package, view, file, run_id)
-    check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None)
+    check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None, example)
     if level == "play":
         for where in machine_paths(view):
             report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)

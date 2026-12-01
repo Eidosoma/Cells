@@ -148,19 +148,34 @@ edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
   for (const entry of centerline.segments) delete entry.arrays.material;
 });
 restamp(indexed);
+// The driven shaft once more as a package that is no example: no `example` in its manifest, its shaft of the engine's
+// registered type cells.rotor and its changes of torque of the engine's registered kind cells.control_set. Its source
+// is changed and packed here; the test below holds both levels, and breaches of the engine's names are made of it.
+const engineSource = path.join(scratch, "engine-source", "driven-shaft");
+cpSync(path.join(fixtures, "driven-shaft"), engineSource, { recursive: true });
+edit(path.join(engineSource, NAMES.manifest_file), (m) => delete m.example);
+for (const run of ["drag-1", "drag-2"]) {
+  edit(path.join(engineSource, "runs", run, "view.json"), (v) => (v.entities.find((entity) => entity.id === "shaft-0").type = "cells.rotor"));
+  edit(path.join(engineSource, "runs", run, "events.json"), (e) => e.events.forEach((event) => (event.kind = "cells.control_set")));
+}
+const enginePacked = tool("pack_replay.py", engineSource, path.join(play, "driven-shaft-engine"));
 
 // Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
 // own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
 // document changed under them.
 const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
-const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" };
+const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" }, ENGINE = { of: "driven-shaft-engine", run: "drag-1" };
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
   { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("made_up@1")) },
   { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")) },
+  // A capability is written <name>@<major>: its form is held before whether it is known, and is the one thing said.
+  { ...TURNS, name: "a required capability with no major version", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary")) },
+  { ...TURNS, name: "a required capability whose major version is 0", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary@0")) },
+  { ...TURNS, name: "an optional capability of a view in capital letters", code: "capability.form", make: (b) => b.view((v) => v.optional_capabilities.push("Entity_Quantity@1")) },
   { ...TURNS, name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement.answer = "yes")) },
   { ...TURNS, name: "no licence", code: "manifest.licence", make: (b) => b.manifest((m) => delete m.licence) },
   { ...TURNS, name: "a path of a machine in a play package", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance.says = "written at /home/someone/run")) },
@@ -206,6 +221,14 @@ const BREACHES = [
   { ...SHAFT, name: "an event kind with no namespace", code: "event.field", make: (b) => b.events((e) => (e.events[0].kind = "torque_set")) },
   { ...SHAFT, name: "an event that breaks a track that is not there", code: "event.field", make: (b) => b.events((e) => (e.events[0].continuity[0].track_id = "another")) },
   { ...SHAFT, name: "an events file of another run", code: "events.file", make: (b) => b.events((e) => (e.run_id = "another")) },
+  // The engine's own names. An example never uses one, even one the engine has registered; a package that is no
+  // example (the driven shaft with the engine's names) uses only the registered ones; and a name that is not
+  // <namespace>.<word> keeps its own code, and is not said to be reserved as well.
+  { ...SHAFT, name: "a registered name of the engine in a package whose numbers are invented", code: "name.reserved", make: (b) => b.view((v) => (v.entities[1].type = "cells.rotor")) },
+  { ...ENGINE, name: "an entity type in the engine's namespace that the engine has not registered", code: "name.reserved", make: (b) => b.view((v) => (v.entities[1].type = "cells.shaft")) },
+  { ...ENGINE, name: "an event kind in the engine's namespace that the engine has not registered", code: "name.reserved", make: (b) => b.events((e) => (e.events[0].kind = "cells.torque_set")) },
+  { ...ENGINE, name: "an entity type with two dots", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "cells.rotor.part")) },
+  { ...ENGINE, name: "an event kind whose word does not start with a letter", code: "event.field", make: (b) => b.events((e) => (e.events[0].kind = "cells.2nd_control_set")) },
   { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
   { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
   { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
@@ -307,6 +330,21 @@ test("the two validators pass the sound packages and give the same code for each
   assert.match(find("event.boundary").says, /breaks the track 'shaft-speed' at 2\.0000000000000004, and its stream has no segment that starts there \(the nearest starts at 2\.0\)/);
   // A source package is not played: the reader names the packager.
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
+});
+
+test("a package that is no example may use the engine's registered names, at the source level and at the play level", async () => {
+  // The driven shaft with no `example`, its shaft of the type cells.rotor and its changes of torque of the kind
+  // cells.control_set (made above): the tools' validator passes its source, the packager packs it, and both validators
+  // pass its play package.
+  const source = tool("check_replay_package.py", "--json", engineSource);
+  assert.equal(source.status, 0, source.stdout);
+  assert.deepEqual([JSON.parse(source.stdout).problems, JSON.parse(source.stdout).example], [[], false]);
+  assert.equal(enginePacked.status, 0, enginePacked.stdout + enginePacked.stderr);
+  const packed = path.join(play, "driven-shaft-engine"), said = tool("check_replay_package.py", "--json", packed);
+  assert.deepEqual([said.status, JSON.parse(said.stdout).problems], [0, []], said.stdout);
+  assert.deepEqual(await checkPackage(folderResolver(packed)), { readable: true, problems: [], notes: [] });
+  const run = await open("driven-shaft-engine", "drag-1");
+  assert.deepEqual([run.package.example, run.entities.get("shaft-0").type, run.events.map((event) => event.kind)], [null, "cells.rotor", ["cells.control_set", "cells.control_set"]]);
 });
 
 // ---------------------------------------------------------------- the reader, against numbers written down by hand

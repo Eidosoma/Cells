@@ -101,11 +101,21 @@ MANIFEST_LIMIT = 1 << 20  # experiment_package.json
 JSON_LIMIT = 8 << 20  # every other JSON document
 RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
 ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
-NAMESPACED_PATTERN = r"^[a-z0-9]+(_[a-z0-9]+)*(\.[a-z0-9]+(_[a-z0-9]+)*)+$"  # <namespace>.<word>
+NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
+CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
 # The words an example keeps on the picture and in the legend (schema/QUANTITY_LAYERS.md, rule 6).
 EXAMPLE_SAYS = "Invented numbers · no run of Cells' engine"
+
+# ---------------------------------------------------------------- the engine's own names (section 9.3)
+
+# The namespace of entity types and event kinds that is the engine's own, and the names in it the engine has registered.
+# Another name in it is refused, and so is any name in it in a package whose numbers are invented (one that carries
+# `example`): an example never speaks for the engine.
+ENGINE_NAMESPACE = "cells"
+CELLS_ENTITY_TYPES = ("cells.rotor",)
+CELLS_EVENT_KINDS = ("cells.control_set",)
 
 
 def safe_path(text):
@@ -181,6 +191,9 @@ def names():
         "lifetime_capability": LIFETIME_CAPABILITY,
         "unit_norm_bound": UNIT_NORM_BOUND,
         "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
-        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
+        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
         "example_says": EXAMPLE_SAYS,
+        "engine_namespace": ENGINE_NAMESPACE,
+        "cells_entity_types": list(CELLS_ENTITY_TYPES),
+        "cells_event_kinds": list(CELLS_EVENT_KINDS),
     }

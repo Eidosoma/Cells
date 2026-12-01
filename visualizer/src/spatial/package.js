@@ -140,7 +140,7 @@ export class ReplayPackage {
     const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`) : undefined;
     const indexData = indexRaw ? parse(indexRaw, entry.replay, add) : undefined;
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId);
-    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId);
+    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: "example" in this.manifest });
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
     const beside = new Map();
     for (const name of namedDocuments(view)) {
