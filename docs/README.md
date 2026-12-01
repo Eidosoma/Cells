@@ -32,6 +32,7 @@ the [project README](../README.md) gives the short feature overview.
 | [Closed compartment design](CLOSED_COMPARTMENT_DESIGN.md) | FR-1's cell-owned compartment and its refusals (refusal 4 to version 1.3, refusal 5 to version 1.2, and refusal 6 to version 1.1, 25 November) |
 | [Calcium store and channels design](CALCIUM_STORE_AND_CHANNELS_DESIGN.md) | Calcium-permeant channels, a store with its own capacitor, its pump, leaks and gated release, the sodium-calcium exchange, and the step rules they need; built 25 November 2026, not judged ([the short version](ARCHITECTURE.md#what-the-calcium-store-adds)) |
 | [Site occupancy design](SITE_OCCUPANCY_DESIGN.md) | FR-3's binding to sites (`site_occupancy@1`) |
+| [Static level-of-detail contract design](STATIC_LOD_CONTRACT_DESIGN.md) | Pre-code design (D299 item 4, D301, D454 B3): executable static LoD pair (`site_occupancy@1` ↔ `scheduled_species_exchange@1` saturable uptake), collective QSS validity envelope, always-on one-representation-per-scope conservation check, and error budgets |
 | [Bath schedule design](BATH_SCHEDULE_DESIGN.md) | Scheduled changes of bath composition |
 | [Inventory coupling design](INVENTORY_COUPLING_DESIGN.md) | Coupling out of the shared inventory (D155, D156) |
 | [Compartment pH and transfer design](COMPARTMENT_PH_TRANSFER_DESIGN.md) | FR-4's compartment acidification and FR-5's transfer across a damaged membrane |
