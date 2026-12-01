@@ -15,6 +15,7 @@
 //   - the view takes the stage's rich look, its parts cast shadows on one another with nothing drawn under them, each
 //     shape is drawn in its finish, and a mark keeps its size on the screen;
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
+//   - a shape turned too fast to follow is drawn as the form its turn sweeps out, in its own finish, and sharp when paused;
 //   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
 //   - a part moved by a recorded pose, a heading, points with lives and a curve are drawn where the fixtures' rules put them;
@@ -226,6 +227,14 @@ try {
   await press("cells-timeline .tl-play");
   check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
   const began = await playhead();
+  // Playing at true speed from just after 2 s, the shaft turns at 64 rad/s, about a sixth of a turn in a drawn frame of
+  // 1/60 s: past an eighth, so the shaft is drawn as the form its turn sweeps out, solid in its place and in its own
+  // finish (an illustration's), and the shaft itself is not drawn (section 13.4). Paused, it is sharp again.
+  const sweptNow = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, body = scene.bodies[0], form = scene.forms.get("cylinder:illustrated"), k = form.parts.findIndex((item) => item.shape.representation_id === "shaft-shape"), m = new (${VIEWER}.stage.camera.matrix.constructor)(); form.mesh.getMatrixAt(k, m); return { body: body.mesh.visible, solid: body.mesh.material === body.solid, finish: body.mesh.material.userData.finish, shaft: Math.abs(m.determinant()) > 0, time: ${LENS}.player.time }; })()`);
+  const solid = await until(`(() => { const body = ${LENS}.arms[0].scene.bodies[0]; return body.mesh.visible && body.mesh.material === body.solid; })()`, 5000);
+  let sweep = await sweptNow();
+  check("playing fast, the shaft is drawn as the form its turn sweeps out, solid, in the illustration's finish, in its place", solid && sweep.finish === "illustrated" && !sweep.shaft, JSON.stringify(sweep));
+  await picture("spatial-swept-shaft");
   check("the playhead moves while it plays", await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000), JSON.stringify(await playhead()));
   await press("cells-timeline .tl-play");
   await until(`!${LENS}.player.playing`, 10000);
@@ -233,6 +242,8 @@ try {
   const held = await playhead();
   await sleep(600);
   check("a press on pause holds the playhead and the picture's time", (await playhead()).time === held.time && (await evaluate(`${LENS}.shown.time`)) === held.time, JSON.stringify(held));
+  sweep = await sweptNow();
+  check("paused, the shaft is drawn sharp at its recorded angle, and its swept form is gone", !sweep.body && sweep.shaft, JSON.stringify(sweep));
 
   // ---- many seeks make no new graphics objects: the picture's meshes are made once and placed again
   const objects = () => evaluate(`(() => { const memory = ${VIEWER}.stage.renderer.info.memory; return { geometries: memory.geometries, textures: memory.textures }; })()`);

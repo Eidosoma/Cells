@@ -58,6 +58,7 @@ export function legendOf(view) {
   if (all.some((shape) => shape.kind === "tube" || shape.kind === "polyline")) notes.push("A curve is drawn through its recorded points and no smoother: straight from one point to the next and round at each; nothing is drawn to a point that is missing.");
   if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");
   if (all.some((shape) => shape.kind === "marker")) notes.push("A mark keeps one size on the screen, the picture's own, and shows faintly through a part in front of it.");
+  if (arms.some((arm) => arm.scene?.rings.length || arm.scene?.bodies.length)) notes.push("Where a recorded angle turns a part more than a sixteenth of a turn from one drawn frame to the next, the part fades into the form its turn sweeps out, wholly past an eighth: that form, in the part's own finish, has no angle of its own.");
   if (arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
   notes.push("Light and shadow are the picture's own.");
   if (look) notes.push(look);

@@ -113,6 +113,37 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   near([ring.geometry.parameters.radius, ring.material.opacity], [0.75, 0.75 * 0.75]);
   // As the mark fades it is drawn smaller, 0.6 + 0.4 of its size at a sharpness of 0.25: 0.16 * 0.7.
   near(instances(scene)["shaft-mark:marker"].size, [0.112, 0.112, 0.112]);
+  // The shaft's own swept form (section 13.4), by the same rule: its capsule, 6 long and 0.5 round along the mount's axis
+  // and 1 nm from it, fills as it turns the ring from 1 - 0.5 = 0.5 to 1 + 0.5 = 1.5 nm across the axis, 3 nm each way
+  // along it and its caps' 0.5 beyond. At half a unit a nanometre: 0.25 to 0.75 across and 1.75 each way along, about
+  // the mount at (5, 0, 0), along +z. The body, on a frame that does not turn, has none.
+  assert.deepEqual(scene.bodies.map((body) => body.shape.representation_id), ["shaft-shape"]);
+  const body = scene.bodies[0], swept = () => {
+    body.mesh.updateMatrixWorld(true);
+    const p = body.mesh.geometry.attributes.position, v = new T.Vector3(), across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      v.fromBufferAttribute(p, k).applyMatrix4(body.mesh.matrixWorld);
+      across.push(Math.hypot(v.x - 5, v.y));
+      along.push(v.z);
+    }
+    // The least distance across the axis on the straight part, where the outline's near side stands at its full width.
+    return { most: Math.max(...across), least: Math.min(...across.filter((value, k) => Math.abs(along[k]) < 1.4)), low: Math.min(...along), high: Math.max(...along) };
+  };
+  assert.ok(body.mesh.visible && body.mesh.material === body.clear, "as the shaft fades, its swept form is see-through over it");
+  near([body.clear.opacity], [0.75]);
+  near(Object.values(swept()), [0.75, 0.25, -1.75, 1.75], 1e-6);
+  assert.ok(!gone(instances(scene)["shaft-shape:shaft"]), "the shaft is still drawn inside its swept form");
+  assert.equal(body.mesh.userData.pick({}), "spatial:turns-a:shaft-0");
+  // Turned too far to be followed at all, the shaft is not drawn, and its swept form stands solid in its place, in the
+  // shaft's own finish (an illustration's), casting its shadow as the shaft would.
+  scene.setSharpness("shaft-frame", 0);
+  scene.place(DT);
+  parts = instances(scene);
+  assert.ok(gone(parts["shaft-shape:shaft"]) && gone(parts["shaft-shape:cap1"]) && gone(parts["shaft-shape:cap-1"]), "the shaft gives way to its swept form");
+  assert.ok(body.mesh.visible && body.mesh.material === body.solid && body.mesh.castShadow);
+  assert.equal(body.solid.userData.finish, "illustrated");
+  scene.setSharpness("shaft-frame", 0.25);
+  scene.place(DT);
   // A press on any part of a shape chooses its entity; the shaft's straight part is the first of its form.
   assert.equal(scene.forms.get("cylinder:illustrated").mesh.userData.pick({ instanceId: 0 }), "spatial:turns-a:shaft-0");
   // Given a screen, a mark keeps MARKER_PIXELS on it: a camera 20 units straight in front of the mark, with a field of
@@ -123,10 +154,31 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   camera.position.set(5, 0.75, 20);
   scene.setView({ camera, height: 400 });
   near(instances(scene)["shaft-mark:marker"].size, [MARKER_PIXELS / 10, MARKER_PIXELS / 10, MARKER_PIXELS / 10]);
-  // Outside the run's time nothing is alive, so nothing is drawn.
+  // Outside the run's time nothing is alive, so nothing is drawn, and neither is a swept form.
   assert.deepEqual([scene.place(run.end + 1), scene.absent], [0, 3]);
   assert.ok(Object.values(instances(scene)).every(gone), "nothing drawn outside the run's time");
+  assert.ok(!body.mesh.visible && !ring.visible, "no swept form of a part that is not there");
   scene.dispose();
+
+  // A shape already the same all the way round the turn's axis gets no swept form, nothing of it could seem to turn: a
+  // capsule along the axis and a sphere on it. Off the axis, a sphere 1 nm round 2 nm from it sweeps the ring from 1 to
+  // 3 nm across and 1 nm each way along; a capsule across the axis, 2 nm long and 0.5 round, a disc 1 + 0.5 = 1.5 nm
+  // round and 0.5 each way along, filled to the axis. Each is made in its own coordinates, the axis along +y.
+  const spun = { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } };
+  const shape = (id, kind, extra) => [id, { representation_id: id, entity_id: "e", frame_id: "spun", kind, origin: { kind: "illustrative" }, ...extra }];
+  const made = new ArmScene({ id: "made", shapes: new Map([shape("along", "capsule", { axis: [0, 0, 1], length: 4, radius: 0.5 }), shape("on", "sphere", { radius: 1 }), shape("off", "sphere", { radius: 1, position: [2, 0, 0] }), shape("across", "capsule", { axis: [1, 0, 0], length: 2, radius: 0.5 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["off", "across"]);
+  const extent = (item) => {
+    const p = item.mesh.geometry.attributes.position, across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      across.push(Math.hypot(p.getX(k), p.getZ(k)));
+      along.push(p.getY(k));
+    }
+    return [Math.min(...across), Math.max(...across), Math.min(...along), Math.max(...along)];
+  };
+  near(extent(made.bodies[0]), [1, 3, -1, 1], 1e-6);
+  near(extent(made.bodies[1]), [0, 1.5, -0.5, 0.5], 1e-6);
+  made.dispose();
 });
 
 test("each form is one smooth surface the same all the way round its axis, and a capsule's pieces meet with no seam", () => {

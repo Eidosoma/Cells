@@ -17,8 +17,11 @@
 //                                           and light, the opening view, the colour by value, and placing every arm
 //                                           at the playhead. `timeOf(arm)` is the one place that says at what time of
 //                                           its own run an arm is read.
-//   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept rings
-//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube
+//   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
+//   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
+//                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
+//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
+//                                           body of revolution
 //   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart
 //   colour by value spatial_colour.js       what can colour the picture, and its scale
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;

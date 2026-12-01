@@ -30,6 +30,7 @@ import { apply } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, unitForm } from "./spatial_forms.js";
 import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
+import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -230,24 +231,35 @@ export class ArmScene {
       sweep.mesh.userData.pick = (hit) => this.pointOf(sweep, hit) ?? this.idOf(sweep.shape);
       this.group.add(sweep.mesh);
     }
-    // The swept form of a mark on a frame that a recorded phase turns: a ring about the axis, shown in the mark's place
-    // when the frame turns too far in one drawn frame for the mark to be followed (section 13.4).
+    // The swept forms of the parts on a frame a recorded phase turns, shown in their place when the frame turns too far
+    // in one drawn frame for them to be followed (section 13.4; src/lenses/spatial_swept.js): a mark's ring about the
+    // axis, and a shape's body of revolution, in the shape's own finish. A part on the axis, or one that is the same all
+    // the way round it, has none: nothing of it could seem to turn.
     this.rings = [];
-    for (const shape of this.shapes) {
+    this.bodies = [];
+    this.bodyOf = new Array(this.shapes.length).fill(null);
+    const arrow = (length) => ({ thick: length * AXIS, head: NOSE * length * AXIS, back: (HEAD_BACK + NOSE) * length * AXIS });
+    this.shapes.forEach((shape, i) => {
       const attachment = run.frames.get(shape.frame_id)?.frame.phase_attachment;
-      if (shape.kind !== "marker" || !attachment) continue;
-      // The mark's place in the mount's coordinates at phase zero, split along the axis and across it.
-      const axis = attachment.axis_in_mount, rest = apply(attachment.rest, shape.position);
-      const along = rest[0] * axis[0] + rest[1] * axis[1] + rest[2] * axis[2];
-      const radius = Math.hypot(rest[0] - along * axis[0], rest[1] - along * axis[1], rest[2] - along * axis[2]);
-      if (!(radius > 0)) continue; // a mark on the axis does not move as the frame turns
-      const ring = new T.Mesh(new T.TorusGeometry(radius * scale, MARKER_SIZE * 0.45, 10, 96), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-      ring.visible = false;
-      ring.material.userData.noContact = true;
-      ring.userData.pick = () => this.idOf(shape);
-      this.rings.push({ ring, shape, frame: shape.frame_id, attachment, along, axis: new T.Vector3(...axis), mount: new T.Quaternion(...attachment.mount.orientation) });
-      this.group.add(ring);
-    }
+      if (!attachment) return;
+      if (shape.kind === "marker") {
+        const mark = SweptMark.of(shape, i, attachment, scale, MARKER_SIZE * 0.45);
+        if (!mark) return;
+        mark.mesh.userData.pick = () => this.idOf(shape);
+        this.rings.push(mark);
+        this.group.add(mark.mesh);
+        return;
+      }
+      const finish = finishOfHere(shape), clear = finishMaterial(finish, { numbers, vertexColours: true, dark });
+      Object.assign(clear, { transparent: true, depthWrite: false });
+      clear.userData.noContact = true;
+      const body = SweptBody.of(shape, i, attachment, scale, { solid: this.material(finish, true), clear, spacing: ringSpacing(this.thickness(shape)), arrow });
+      if (!body) return void clear.dispose();
+      body.mesh.userData.pick = () => this.idOf(shape);
+      this.bodies.push(body);
+      this.bodyOf[i] = body;
+      this.group.add(body.mesh);
+    });
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
     // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
     const n = this.shapes.length;
@@ -346,7 +358,8 @@ export class ArmScene {
       form.parts.forEach((item, k) => form.mesh.setColorAt(k, this.toneOf(item.shape, item.part)));
       if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
     }
-    for (const { ring } of this.rings) ring.material.color.copy(colours.mark);
+    for (const mark of this.rings) mark.tint(colours.mark);
+    for (const body of this.bodies) body.tint(this.toneOf(body.shape));
     if (this.ghost) this.ghost.instanceColor = this.forms.get("sphere:mark").mesh.instanceColor;
     for (const sweep of this.sweeps) {
       const tone = this.toneOf(sweep.shape);
@@ -359,6 +372,7 @@ export class ArmScene {
     this.dark = dark;
     this.blankColour.set(BLANK[dark ? "dark" : "light"][0]);
     for (const material of this.materials.values()) setTheme(material, dark);
+    for (const body of this.bodies) setTheme(body.clear, dark);
   }
 
   /** The scale that colours the picture, made again for the page's theme (src/lenses/spatial_colour.js). */
@@ -399,8 +413,13 @@ export class ArmScene {
       if (looked) form.look.needsUpdate = true;
     }
     for (let k = 0; k < this.rings.length; k += 1) {
-      const { ring, shape } = this.rings[k], i = this.shapeIndex.get(shape.representation_id);
-      ring.material.color.copy(!this.covered[i] ? this.colours.mark : this.blankAt[i] ? this.blankColour : this.valueColour[i]);
+      const i = this.rings[k].index;
+      this.rings[k].tint(!this.covered[i] ? this.colours.mark : this.blankAt[i] ? this.blankColour : this.valueColour[i]);
+    }
+    // A shape's swept form takes its colour, or the look of no value; one the quantity does not cover keeps its tone.
+    for (let k = 0; k < this.bodies.length; k += 1) {
+      const body = this.bodies[k], i = body.index;
+      if (this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
     }
     for (let s = 0; s < this.sweeps.length; s += 1) {
       const sweep = this.sweeps[s], i = this.shapeIndex.get(sweep.shape.representation_id);
@@ -554,7 +573,7 @@ export class ArmScene {
       mesh.boundingSphere = null; // its instances moved: a press is tested against where they are now
     }
     for (const sweep of this.sweeps) this.placeSweep(sweep, origin);
-    this.placeRings(time, side, origin);
+    this.placeSwept(time, side, origin);
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
@@ -564,6 +583,8 @@ export class ArmScene {
   placePart(item, time, side, origin) {
     const i = item.si, shape = item.shape, scale = this.scale;
     if (!this.shown[i]) return false;
+    // A shape whose frame turns too far to be followed is drawn as its swept form, which stands solid in its place.
+    if (this.bodyOf[i] && !SweptBody.drawn(this.sharp.get(shape.frame_id) ?? 1)) return false;
     const frame = this.frameAt[i], q = frame.orientation;
     const { position, turn, align, size, along } = this;
     if (item.part === "tick") {
@@ -663,23 +684,22 @@ export class ArmScene {
     sweep.mesh.visible = sweep.tube.update(sweep.points, sweep.valid, count, sweep.radius, sweep.colours, sweep.blank) > 0;
   }
 
-  /** The swept forms of the marks of turning frames, where a frame turns too far in one drawn frame to be followed. */
-  placeRings(time, side, origin) {
-    const run = this.run, scale = this.scale, { turn, along, position } = this;
-    for (let k = 0; k < this.rings.length; k += 1) {
-      const { ring, frame, attachment, along: height, axis, mount } = this.rings[k];
-      const sharp = this.sharp.get(frame) ?? 1;
-      const parent = this.frameOf(run.frames.get(frame).frame.parent_frame_id, time, side);
-      ring.visible = parent.available && sharp < 0.999;
-      if (!ring.visible) continue;
-      // The ring lies in the mount's own coordinates, which do not turn: about the axis, at the mark's height along it.
-      const m = attachment.mount.position, q = parent.orientation;
-      turn.set(q[0], q[1], q[2], q[3]).multiply(mount);
-      along.copy(axis).multiplyScalar(height).applyQuaternion(turn);
-      toPicture(parent, m[0], m[1], m[2], origin, scale, position);
-      ring.position.set(position.x + along.x * scale, position.y + along.y * scale, position.z + along.z * scale);
-      ring.quaternion.copy(turn).multiply(this.align.setFromUnitVectors(this.tip.set(0, 0, 1), axis)); // a torus lies about its own +z
-      ring.material.opacity = 0.75 * (1 - sharp);
+  /**
+   * The swept forms of the parts of turning frames, where a frame turns too far in one drawn frame to be followed: each
+   * in the mount's own coordinates, which do not turn, about the axis. A part that is not drawn has none.
+   */
+  placeSwept(time, side, origin) {
+    const run = this.run, scale = this.scale, position = this.position;
+    for (const forms of [this.rings, this.bodies]) {
+      for (let k = 0; k < forms.length; k += 1) {
+        const form = forms[k], sharp = this.sharp.get(form.frame) ?? 1;
+        const parent = this.frameOf(run.frames.get(form.frame).frame.parent_frame_id, time, side);
+        form.show(sharp, parent.available && this.shown[form.index] === 1);
+        if (!form.mesh.visible) continue;
+        const m = form.attachment.mount.position;
+        toPicture(parent, m[0], m[1], m[2], origin, scale, position);
+        form.place(position, parent.orientation, scale, this);
+      }
     }
   }
 
@@ -704,9 +724,6 @@ export class ArmScene {
     this.ghost?.dispose();
     for (const material of this.materials.values()) material.dispose();
     for (const sweep of this.sweeps) sweep.tube.dispose();
-    for (const { ring } of this.rings) {
-      ring.geometry.dispose();
-      ring.material.dispose();
-    }
+    for (const form of [...this.rings, ...this.bodies]) form.dispose();
   }
 }
