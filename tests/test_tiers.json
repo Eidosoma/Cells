@@ -446,7 +446,8 @@
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json",
   "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json",
   "/mnt/workspaces/Cells/tier-measures-20261130/speedup-r4/measured.json",
-  "/mnt/workspaces/Cells/tier-measures-20261130/a2-gate-speed-v2/measured.json"
+  "/mnt/workspaces/Cells/tier-measures-20261130/a2-gate-speed-v2/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/mt1b/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3816,6 +3817,13 @@
    "root": ".claude/worktrees/a2-gate-speed",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T23:53:10+00:00"
+  },
+  {
+   "git_revision": "f09aa7a64cf78c93a722c38ce56c4b1920d4c704",
+   "dirty": false,
+   "root": ".claude/worktrees/mt1b-step-row",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:13:24+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5442,14 +5450,6 @@
    {
     "file": "tests/unit/test_mito_component_references.py",
     "seconds": 1.07,
-    "exit_code": 0,
-    "counts": {
-     "passed": 5
-    }
-   },
-   {
-    "file": "tests/unit/test_mito_cycle_laws.py",
-    "seconds": 10.75,
     "exit_code": 0,
     "counts": {
      "passed": 5
@@ -7299,6 +7299,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 113
+    }
+   },
+   {
+    "file": "tests/unit/test_mito_cycle_laws.py",
+    "seconds": 20.83,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
     }
    },
    {
