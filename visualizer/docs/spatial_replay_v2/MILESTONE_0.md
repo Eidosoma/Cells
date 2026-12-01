@@ -27,7 +27,7 @@ its fixture, its breaches and its rows of sampling.
 | The contract under `visualizer/schema/` | Waits for the lead's answers |
 | The recorder under `src/cells`, and the rotor's real run | Wait for the lead |
 | The browser check | Built on the fixtures (`tools/check_spatial.mjs`, listed in `tools/check_all.mjs`); the real run's package is checked by it when there is one |
-| The measurements | Not made: they are of the real run's package |
+| The measurements | Not made: they are of the real run's package. One trial without a browser, on a million samples of invented numbers (24 MB in six resources): the run opens in about 60 ms, a seek that fetches a resource takes about 35 ms and one that does not under 0.1 ms, playing costs about 0.1 ms a frame to sample, and the reader holds no more than its budget and what one state needs. A long run has not been played in a browser, and the card does not chart more than 200,000 samples of one quantity |
 
 No row of the tests below is met by the real run yet: what is built is proven on invented numbers only.
 
