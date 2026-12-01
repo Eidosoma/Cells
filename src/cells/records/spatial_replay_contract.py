@@ -53,6 +53,7 @@ CAPABILITIES = {
     "lifetimes@1": "Entities that are born or retired within the run",
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
+    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
@@ -95,6 +96,10 @@ TRACK_CAPABILITY = {
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
+# What a run requires where any of its quantities gives one of these fields, wherever it gives it and whatever it gives
+# (a reader of revision 1.6 would pass the field over): `members`, the named members of a quantity of numbers, whose
+# values then have one more axis, last, named `member`.
+QUANTITY_FIELD_CAPABILITY = {"members": "quantity_members@1"}
 # Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
 # points of a curve is read with the curve, and one on the faces or the vertices of a surface with the surface, not as
 # one value for each entity.
@@ -287,4 +292,5 @@ def names():
         "shape_capability": SHAPE_CAPABILITY,
         "see_through_capability": SEE_THROUGH_CAPABILITY,
         "camera_capability": CAMERA_CAPABILITY,
+        "quantity_field_capability": QUANTITY_FIELD_CAPABILITY,
     }

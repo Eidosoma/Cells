@@ -5,8 +5,9 @@
 //   const run = await pkg.openRun("run-id");          // the run's view and its array index; no array is read yet
 //   await run.prepare(time);                          // read what the state at `time` needs
 //   run.sample("track-id", time)                      // { status, value, label?, ... } of a phase or a quantity of one number
+//   run.sample("track-id", time, "at", { member })    // { status, values, members, value?, member?, ... } of a quantity that lists members
 //   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position, a direction or a vector quantity
-//   run.entitiesAt("track-id", time)                  // { status, values, valid, ids, count, width, ... } of a track of entities, every entity at once, typed
+//   run.entitiesAt("track-id", time)                  // { status, values, valid, ids, count, width, members?, ... } of a track of entities, every entity at once, typed
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
@@ -26,12 +27,12 @@
 // DRAFT, as the contract is: it reads the tracks and the domains built so far (check.js, TRACKS and DOMAINS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn, membersOf, membersWrong } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "camera_presets@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "camera_presets@1", "quantity_members@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -224,10 +225,21 @@ const UNAVAILABLE = (reason) => ({ status: "unavailable", reason });
 const MASKED = "This sample is missing from the run.";
 const NOT_ALIVE = "The entity is not alive at this time.";
 
-/** The numbers of one entity in one row of each array of a track: 1 for a scalar, 3 for xyz, 4 for xyzw. */
+/**
+ * The numbers of one entity (or one element) in one row of each array of a track: 1 for a scalar, 3 for xyz, 4 for
+ * xyzw, and for a quantity that lists members, its number of members. A track whose members cannot be had has none
+ * (0): it has no entry the reader reads (check.js).
+ */
 function layoutOf(track) {
   const { arrays } = TRACKS[track.kind](track);
-  return Object.fromEntries(Object.entries(arrays).map(([role, want]) => [role, want.axes.length > 1 ? NAMES.component_axes[want.axes[1]].length : 1]));
+  return Object.fromEntries(Object.entries(arrays).map(([role, want]) => [role, want.axes.slice(1).reduce((width, axis) => width * (axisLength(axis, track, null) ?? 0), 1)]));
+}
+
+/** A quantity's members as the reader gives them: a frozen list of { member_id, label }, the same at every call; null
+ *  where it lists none, or lists them where it cannot have them (and then no entry of it is read). */
+function membersList(track) {
+  if (membersOf(track) === null || membersWrong(track)) return null;
+  return Object.freeze(track.quantity.members.map((member) => Object.freeze({ member_id: member.member_id, label: member.label })));
 }
 
 const LOADING = Object.freeze({ status: "loading" });
@@ -327,8 +339,10 @@ class DomainReader {
   /**
    * The values of a track on this domain's elements at a time and a side, every element at once, each by the track's own
    * declared policy: what `RunView.evaluate` gives an entity, for all the elements of the entry's epoch together.
-   *   { status, sampleTime, nextTime?, row, segment, policy?, epoch, ids, count, width, values, valid }
-   * `values` holds `width` numbers for each element, `valid` 1 where an element is given. On a saved or a held sample
+   *   { status, sampleTime, nextTime?, row, segment, policy?, epoch, ids, count, width, values, valid, members? }
+   * `values` holds `width` numbers for each element, `valid` 1 where an element is given. A quantity that lists members
+   * gives them as `members` (its list of { member_id, label }, the same at every call), and `width` is their number: an
+   * element's numbers are its members', in the list's order, given or missing together. On a saved or a held sample
    * both are typed views over the store's own chunks; between two samples they are the entry's own buffers, written
    * anew at each call (a caller that keeps them copies them). An element masked in a sample used is not given, and
    * where none is the status is `unavailable` with the first element's reason. Unavailable or loading before an entry
@@ -387,6 +401,7 @@ class DomainReader {
   result(track, entry, segment, status, row, sampleTime, values, valid) {
     const out = { status, row, segment: segment.id, epoch: entry.epoch, ids: entry.ids, count: entry.count, width: track.layout[track.role], values, valid };
     if (sampleTime !== undefined) out.sampleTime = sampleTime;
+    if (track.members) out.members = track.members; // `width` is then its number of members
     return out;
   }
 
@@ -664,7 +679,10 @@ export class RunView {
       const domain = typeof domainId === "string" ? this.domains.get(domainId) ?? null : null;
       const frame = declared.frame_id ?? declared.quantity?.basis_frame_id ?? domain?.frame ?? null;
       const layout = layoutOf(declared);
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null });
+      // A quantity's members, where it lists them: each entity's (or element's) values are one number for each, in the
+      // list's order, given or missing together (quantity_members@1).
+      const members = declared.kind === "quantity" ? membersList(declared) : null;
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;
@@ -864,10 +882,29 @@ export class RunView {
    */
   sample(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && !track.onPoints && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
+    if (track && !track.onPoints && !track.members && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
+    if (track?.members) return this.memberSample(track, time, side, options);
+    if (track && options.member !== undefined) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lists no members.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     if (!values) return found;
     return track.categories ? { ...found, value: values.value[0], label: track.categories[String(values.value[0])] } : { ...found, value: values.value[0] };
+  }
+
+  /**
+   * `sample` of a quantity that lists members (quantity_members@1): what `evaluate` gives, with `values` the entity's
+   * numbers, one for each member in the track's order (given or missing together: one mask place holds all of them),
+   * and `members` the track's list of { member_id, label }, the same at every call. Where `options.member` names one,
+   * by its id or its place, `member` is its id and `value` its number too; a member the track does not list is
+   * unavailable.
+   */
+  memberSample(track, time, side, options) {
+    const asked = options.member, place = asked === undefined ? null : typeof asked === "string" ? track.members.findIndex((member) => member.member_id === asked) : asked;
+    if (place !== null && !(Number.isInteger(place) && place >= 0 && place < track.members.length)) return UNAVAILABLE(`The track ${JSON.stringify(track.id)} lists no member ${JSON.stringify(asked)}.`);
+    const { values, ...found } = this.evaluate(track.id, time, side, options);
+    if (!values) return found;
+    const out = { ...found, values: values.value, members: track.members };
+    if (place !== null) Object.assign(out, { member: track.members[place].member_id, value: values.value[place] });
+    return out;
   }
 
   /**
@@ -878,7 +915,7 @@ export class RunView {
    */
   vector(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && (track.onPoints || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity.`);
+    if (track && (track.onPoints || track.members || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is ${track.members ? "a quantity of members: sample() reads it" : `of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity`}.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     return values ? { ...found, value: values.value } : found;
   }
@@ -886,8 +923,9 @@ export class RunView {
   /**
    * A track of one array on entities at a time and a side, every entity at once: what `evaluate` gives each entity, typed,
    * in the manner of `DomainReader.elementsAt`.
-   *   { status, row, segment, sampleTime?, nextTime?, policy?, ids, count, width, values, valid }
-   * `ids` is the track's list of entities, the same list at every call; `values` holds `width` numbers for each, and
+   *   { status, row, segment, sampleTime?, nextTime?, policy?, ids, count, width, values, valid, members? }
+   * `ids` is the track's list of entities, the same list at every call; `values` holds `width` numbers for each (for a
+   * quantity that lists members, one for each member, in the order of `members`, its list of { member_id, label }), and
    * `valid` 1 where an entity is given: its sample (or both, between two) unmasked, and the entity alive at the time on
    * the side (section 6.2). On a saved or a held sample `values` is a typed view over the store's chunk; between two
    * samples it is the track's own buffer, and `valid` is always the track's own: both are written anew at each call (a
@@ -920,7 +958,7 @@ export class RunView {
     if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
     const role = track.role, width = track.layout[role], entities = track.entities, count = entities.length, how = entry.policy[role];
     const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
-    const shared = { ids: entities, count, width };
+    const shared = track.members ? { ids: entities, count, width, members: track.members } : { ids: entities, count, width };
     const none = (reason, more = {}) => ({ ...UNAVAILABLE(reason), ...more, ...shared, values: null, valid: null });
     // Which sample each entity is read from, and with what reason a masked one is no value (as `valuesAt` says it).
     let status, row = where.row, masked, first, second = null;
@@ -1060,7 +1098,8 @@ export class RunView {
     return this.onDomain(trackId, time, side, needs, keep, (domain, quantity) => {
       const { values, ...found } = domain.listAt(quantity, time, side, needs, keep);
       if (!values) return found;
-      const numbers = values.map((value) => (value === null ? null : value.length === 1 ? value[0] : value));
+      // A point's members are a list, even of one: `members` says which number is whose.
+      const numbers = values.map((value) => (value === null ? null : value.length === 1 && !quantity.members ? value[0] : value));
       return quantity.categories ? { ...found, values: numbers, labels: numbers.map((value) => (value === null ? null : quantity.categories[String(value)])) } : { ...found, values: numbers };
     });
   }

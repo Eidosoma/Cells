@@ -59,6 +59,13 @@ producer cuts the stream wherever an epoch of the domain starts or ends inside i
 that is not cut there is refused with the time: a cut changes every track on its stream, and
 which row each saves there is its producer's to say.
 
+**A quantity's members** (``quantity_members@1``). A quantity of numbers that lists ``members`` in
+its ``quantity`` gives its arrays one more axis, last: ``{"value": [T, entity, member]}``, or
+``[rows, element, member]`` for each epoch on a domain's elements. The axis's length is the
+number of members the list holds, by the validator's own word for it (``axis_length``), and an
+array of another is refused before anything is written; the axis is not mapped, and a mask stays
+``[T, entity]``: an entity's members are given or missing together.
+
 **Files** (sections 5.2, 5.5 and 11), for each run: ``runs/<run_id>/view.json``,
 ``source_arrays.json``, ``evidence.json``, ``events.json`` where there are events, and one raw
 data file, ``data/arrays.bin``: every array little-endian in C order, each at an 8-byte boundary,
@@ -71,9 +78,10 @@ written for one run or several. Documents are canonical JSON (the contract's ``j
 ``created_utc`` is the caller's, so the same input gives the same bytes.
 
 **Capabilities**, where a view gives none, are worked out from what the run holds, by the
-validator's and the name table's own entries: each track's (its kind, and where a quantity's
-values lie), each domain's kind's, each shape's (its form, and ``see_through``), camera presets,
-an entity born or retired within the run, events, and arrays. Camera presets pass as declared.
+validator's and the name table's own entries: each track's (its kind, where a quantity's values
+lie, and its quantity's members), each domain's kind's, each shape's (its form, and
+``see_through``), camera presets, an entity born or retired within the run, events, and arrays.
+Camera presets pass as declared.
 
 **Provenance** (section 14). A run of the engine names its frozen snapshot by identity
 (``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``, ``snapshot_manifest_sha256``,
@@ -813,9 +821,16 @@ def track_arrays(arrays, track, stream, epochs=None):
         own = None if group["validity"] is None else padded(group["validity"], rows, short)
         cuts = {}
         for role, (axes, dtypes) in roles.items():
-            want = [rows] + [count if a == axis else len(C.COMPONENT_AXES[a]) for a in axes]
+            # Each axis by the validator's own word for its length: the element axis this group's,
+            # a component axis its components', a member axis its quantity's members' (None where
+            # they are not listed as the contract does: the validator refuses that, after).
+            want = [rows] + [count if a == axis else V.axis_length(a, fields, ids) for a in axes]
             what = f"the {role} of the track {name!r}{where}"
-            values = fitted(padded(group["values"][role], rows, short), dtypes, want, what, why)
+            members = V.axis_length(V.MEMBER_AXIS, fields, ids) if V.MEMBER_AXIS in axes else None
+            said = f"; its quantity lists {members} members" if members else ""
+            values = fitted(
+                padded(group["values"][role], rows, short), dtypes, want, what, why + said
+            )
             fill = np.array([0.0, 0.0, 0.0, 1.0]) if role == unit_role else 0.0
             cuts[role] = segment_rows(values, local, at, own, fill=fill, **ends)
         static = {}
@@ -859,7 +874,7 @@ def track_arrays(arrays, track, stream, epochs=None):
 def capabilities_of(view, domains, tracks, events, arrays):
     """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
     the validator's and the name table's own entries."""
-    needed = {V.capability_of(track) for track in tracks}
+    needed = {need for track in tracks for need in V.track_needs(track)}
     needed |= {V.DOMAINS[domain["kind"]].CAPABILITY for domain in domains} - {None}
     shapes = V.section(view, "representations")
     needed |= {need for shape in shapes for need in V.shape_needs(shape)}

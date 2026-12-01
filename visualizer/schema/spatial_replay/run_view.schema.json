@@ -996,7 +996,8 @@
      "surface_quantity@1",
      "lifetimes@1",
      "shape_forms@1",
-     "camera_presets@1"
+     "camera_presets@1",
+     "quantity_members@1"
     ]
    }
   },
@@ -1305,6 +1306,26 @@
            "y",
            "z"
           ]
+         },
+         "members": {
+          "description": "The quantity's members, one more axis of its values, last (member): each an id once and a label (needs quantity_members@1).",
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "member_id",
+            "label"
+           ],
+           "properties": {
+            "member_id": {
+             "$ref": "#/$defs/id"
+            },
+            "label": {
+             "$ref": "#/$defs/words"
+            }
+           }
+          },
+          "minItems": 1
          }
         },
         "allOf": [
@@ -1334,7 +1355,8 @@
               "$ref": "#/$defs/words"
              }
             },
-            "components": false
+            "components": false,
+            "members": false
            }
           }
          },
@@ -1351,7 +1373,8 @@
            "properties": {
             "basis_frame_id": {
              "$ref": "#/$defs/id"
-            }
+            },
+            "members": false
            }
           }
          }

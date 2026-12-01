@@ -54,7 +54,8 @@
   "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
   "lifetimes@1": "Entities that are born or retired within the run",
   "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
-  "camera_presets@1": "Places to look at the run from, each given in a frame and going with it"
+  "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
+  "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together"
  },
  "reserved_capabilities": [],
  "dtypes": {
@@ -242,5 +243,8 @@
   "helix": "shape_forms@1"
  },
  "see_through_capability": "shape_forms@1",
- "camera_capability": "camera_presets@1"
+ "camera_capability": "camera_presets@1",
+ "quantity_field_capability": {
+  "members": "quantity_members@1"
+ }
 }

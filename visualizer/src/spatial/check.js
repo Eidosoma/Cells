@@ -52,6 +52,55 @@ export const elementAxis = (track) => liesOn(track).axis;
 /** The capability a track needs of its reader: by its kind, and for a quantity by where it lies. */
 export const capabilityOf = (track) => (track.kind === "quantity" ? (ownValue(NAMES.quantity_associations, associationOf(track)) ?? NAMES.track_capability.quantity) : ownValue(NAMES.track_capability, track.kind));
 
+/** A quantity track's `quantity` where it is an object; else an empty one (what is wrong is said by its check). */
+const quantityOf = (track) => (track?.kind === "quantity" && isObject(track.quantity) ? track.quantity : {});
+
+/**
+ * Every capability a track needs of its reader, decided by its declaration alone: its kind's (capabilityOf), and for a
+ * quantity each that a field of it needs wherever it gives the field, whatever it gives (the name table's
+ * quantity_field_capability: a reader of revision 1.6 would pass the field over). Sorted, each once.
+ */
+export function trackNeeds(track) {
+  const quantity = quantityOf(track), needs = new Set([capabilityOf(track)]);
+  for (const [key, need] of Object.entries(NAMES.quantity_field_capability)) if (own(quantity, key)) needs.add(need);
+  return [...needs].sort();
+}
+
+/** The axis of a quantity's members (quantity_members@1): last, after its entities or a domain's elements. The quantity
+ *  lists its members once, so no array maps the axis, as an epoch lists a surface's faces and vertices. */
+export const MEMBER_AXIS = "member";
+
+/**
+ * The ids of a quantity's members where it lists them as the contract does: a list of at least one object, each of a
+ * member_id of the id form, once in the list, and a label in words. Null where it lists none, or lists them otherwise
+ * (said by the quantity's check). Their number is the length of the list read, never a number a package declares.
+ */
+export function membersOf(track) {
+  const members = ownValue(quantityOf(track), "members");
+  if (!(Array.isArray(members) && members.length > 0 && members.every((member) => isObject(member) && isId(member.member_id) && isText(member.label)))) return null;
+  const ids = members.map((member) => member.member_id);
+  return new Set(ids).size === ids.length ? ids : null;
+}
+
+/** Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
+ *  category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on. */
+export function membersWrong(track) {
+  const quantity = quantityOf(track);
+  return own(quantity, "members") && (membersOf(track) === null || quantity.role === "categorical" || own(quantity, "components"));
+}
+
+/**
+ * The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities (`ids`,
+ * as the track names them), a component axis's components, its quantity's members (where it lists them as the contract
+ * does). Null where another holds it (a domain's elements, held with their epoch) or nothing says it.
+ */
+export function axisLength(axis, track, ids) {
+  if (axis === "entity") return (ids || []).length;
+  if (own(NAMES.component_axes, axis)) return NAMES.component_axes[axis].length;
+  if (axis === MEMBER_AXIS) return membersOf(track)?.length ?? null;
+  return null;
+}
+
 /**
  * The kinds of track this reader reads so far. Each gives, for a track, its arrays (the axes after `sample`, the dtypes
  * it may have) and the policies each of them may use, under the same name in the track's `interpolation`: a category
@@ -63,10 +112,12 @@ export const capabilityOf = (track) => (track.kind === "quantity" ? (ownValue(NA
  */
 export const TRACKS = {
   phase: () => ({ arrays: { value: { axes: ["entity"], dtypes: ["float64"] } }, policies: { value: ["phase_linear", "hold", "sample_only"] } }),
+  // A quantity of numbers that lists members has one more axis, last, of its members.
   quantity: (track) => {
     const base = elementAxis(track);
     if (track.quantity?.role === "categorical") return { arrays: { value: { axes: [base], dtypes: ["uint8", "int32", "uint32"] } }, policies: { value: ["hold", "sample_only"] } };
     if (own(track.quantity, "components")) return { arrays: { value: { axes: [base, "xyz"], dtypes: ["float64"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
+    if (own(track.quantity, "members")) return { arrays: { value: { axes: [base, MEMBER_AXIS], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
     return { arrays: { value: { axes: [base], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
   },
   rigid_pose: () => ({
@@ -900,9 +951,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       add("track.kind", `${file}: the track ${JSON.stringify(name)} is of the kind ${JSON.stringify(kind)}, which ${NAMES.track_kinds.includes(kind) ? "is a kind this reader does not read yet" : "is not a kind of this contract"}.`, file, `${at}.kind`);
       continue;
     }
-    if (!required.has(capabilityOf(track))) add("capability.undeclared", `${file}: the track ${JSON.stringify(name)} needs ${capabilityOf(track)}, which the run does not require.`, file, `${at}.kind`);
+    for (const need of trackNeeds(track)) if (!required.has(need)) add("capability.undeclared", `${file}: the track ${JSON.stringify(name)} needs ${need}, which the run does not require.`, file, `${at}.kind`);
     origin(add, track.origin, file, `${at}.origin`);
-    const base = elementAxis(track);
+    const base = elementAxis(track), listed = !membersWrong(track); // a track whose members cannot be had has no rows read
     let ids = track.entity_ids;
     if (!(Array.isArray(ids) && ids.length && ids.every((id) => declared.has(id)) && new Set(ids).size === ids.length)) {
       add("track.entity", `${file}: the track ${JSON.stringify(name)} does not name declared entities, each once.`, file, `${at}.entity_ids`);
@@ -920,9 +971,11 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
       // A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
       ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
+      // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
+      ok = ok && listed;
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame.`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; and a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words.`, file, `${at}.quantity`);
     }
     // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
     // elements it shares).
@@ -981,15 +1034,17 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         used.set(key, where);
         const components = NAMES.component_axes;
         // The number of a curve's points is its epoch's, held with the epochs (below): null here.
-        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : own(components, axis) ? components[axis].length : null))];
+        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => axisLength(axis, track, ids))];
         let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
         // A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis lists
-        // the ids of its elements where the arrays list them (a curve's points), and is not mapped where its epoch lists them.
+        // the ids of its elements where the arrays list them (a curve's points), and is not mapped where its epoch lists
+        // them; a member axis is not mapped, as its quantity lists its members.
         shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
         shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
+        shaped = shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
         if (!shaped) {
           const wide = d.dtype === "float32" && !want.dtypes.includes("float32") ? " 32-bit coordinates are not read yet: they need a stated error budget." : "";
-          const named = want.axes.filter((axis) => own(components, axis)).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("") + want.axes.filter((axis) => own(ELEMENT_AXES, axis)).map((axis) => (ELEMENT_AXES[axis].spec.ids === null ? `, its ${axis} axis mapped to the ids of ${elementsWords(axis)}` : `, its ${axis} axis not mapped (its epoch lists their ids)`)).join("");
+          const named = want.axes.filter((axis) => own(components, axis)).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("") + want.axes.filter((axis) => own(ELEMENT_AXES, axis)).map((axis) => (ELEMENT_AXES[axis].spec.ids === null ? `, its ${axis} axis mapped to the ids of ${elementsWords(axis)}` : `, its ${axis} axis not mapped (its epoch lists their ids)`)).join("") + (want.axes.includes(MEMBER_AXIS) ? `, its ${MEMBER_AXIS} axis not mapped (its quantity lists its members)` : "");
           add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples${named}.${wide}`, file, where);
           fits = false;
           continue;
@@ -1009,7 +1064,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         fits = false;
       }
       if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
-      if (fits && timed) read.entries.set(segment, { arrays, policy, at: here });
+      if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
     }
   }
 

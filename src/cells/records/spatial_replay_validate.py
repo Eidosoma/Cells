@@ -21,13 +21,13 @@ What it keeps to:
 Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
 1 December 2026); canonical validator under ``src/cells/records/``. This reader holds the documents and the tracks
 built so far: the manifest, a run's view (time, frames, entities and their lifetimes, shapes of fourteen kinds, camera
-presets, streams, phase tracks, quantities on entities with their masks (numbers, vectors and categories), poses,
-positions, directions, curves in their domains and topology epochs with their material frames and the quantities on
-their points, surfaces of polygons in their epochs, and events), its array index and its data. A track of a kind it
-does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and one class for each
-kind, named in DOMAINS); each kind of shape is an entry of a table (SHAPES, its dimensions by their rules). Standard
-library only. Surfaces, the six forms of shape_forms@1 and the camera presets are later than revision 1.6: proposals of
-the viewer's lane, built on a branch and not yet in the contract's text.
+presets, streams, phase tracks, quantities on entities with their masks (numbers, numbers over named members, vectors
+and categories), poses, positions, directions, curves in their domains and topology epochs with their material frames
+and the quantities on their points, surfaces of polygons in their epochs, and events), its array index and its data. A
+track of a kind it does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and
+one class for each kind, named in DOMAINS); each kind of shape is an entry of a table (SHAPES, its dimensions by their
+rules). Standard library only. Surfaces, the six forms of shape_forms@1, the camera presets and a quantity's members
+are later than revision 1.6: proposals of the viewer's lane, built on a branch and not yet in the contract's text.
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -191,12 +191,12 @@ CODES = {
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
     "track.entity": ("problem", "A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order."),
-    "track.array": ("problem", "A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
+    "track.array": ("problem", "A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
-    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in."),
+    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
     "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
@@ -862,6 +862,49 @@ def element_axis(track):
     return lies_on(track)["axis"]
 
 
+# The axis of a quantity's members (quantity_members@1): last, after its entities or a domain's elements. The quantity
+# lists its members once, so no array maps the axis, as an epoch lists a surface's faces and vertices.
+MEMBER_AXIS = "member"
+
+
+def quantity_of(track):
+    """A quantity track's `quantity` where it is an object; else an empty one (what is wrong is said by its check)."""
+    quantity = track.get("quantity") if track.get("kind") == "quantity" else None
+    return quantity if isinstance(quantity, dict) else {}
+
+
+def members_of(track):
+    """The ids of a quantity's members where it lists them as the contract does: a list of at least one object, each of a
+    member_id of the id form, once in the list, and a label in words. None where it lists none, or lists them otherwise
+    (said by the quantity's check). Their number is the length of the list read, never a number a package declares."""
+    members = quantity_of(track).get("members")
+    if not (isinstance(members, list) and members and all(isinstance(member, dict) and is_id(member.get("member_id")) and is_text(member.get("label")) for member in members)):
+        return None
+    ids = [member["member_id"] for member in members]
+    return ids if len(set(ids)) == len(ids) else None
+
+
+def members_wrong(track):
+    """Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
+    category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on."""
+    quantity = quantity_of(track)
+    return "members" in quantity and (members_of(track) is None or quantity.get("role") == "categorical" or "components" in quantity)
+
+
+def axis_length(axis, track, ids):
+    """The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities
+    (`ids`, as the track names them), a component axis's components, its quantity's members (where it lists them as the
+    contract does). None where another holds it (a domain's elements, held with their epoch) or nothing says it."""
+    if axis == "entity":
+        return len(ids or [])
+    if axis in C.COMPONENT_AXES:
+        return len(C.COMPONENT_AXES[axis])
+    if axis == MEMBER_AXIS:
+        members = members_of(track)
+        return None if members is None else len(members)
+    return None
+
+
 def check_quantity(report, track, at, file):
     quantity = track.get("quantity")
     good = isinstance(quantity, dict) and is_text(quantity.get("meaning")) and is_text(quantity.get("unit")) and quantity.get("role") in C.QUANTITY_ROLES
@@ -870,10 +913,12 @@ def check_quantity(report, track, at, file):
         good = isinstance(names, dict) and names and all(re.fullmatch(CATEGORY, key) and is_text(value) for key, value in names.items())
     # A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
     good = good and ("components" not in quantity or (quantity["components"] == list(C.COMPONENT_AXES["xyz"]) and is_id(quantity.get("basis_frame_id")) and quantity["role"] != "categorical"))
+    # A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
+    good = good and not members_wrong(track)
     said = track.get("association", "entity")
     good = good and isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
     if not good:
-        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame.", file, f"{at}.quantity")
+        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; and a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words.", file, f"{at}.quantity")
     check_lies(report, track, at, file)
 
 
@@ -897,13 +942,16 @@ def check_curve(report, track, at, file):
 
 def quantity_arrays(track):
     """What a quantity's value array is, and the policies it may use: a category is whole numbers and is never
-    interpolated; a vector is three 64-bit numbers. Its values run along its entities or a curve's points."""
+    interpolated; a vector is three 64-bit numbers; a quantity of numbers that lists members has one more axis, last, of
+    its members. Its values run along its entities or a domain's elements."""
     quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
     base = element_axis(track)
     if quantity.get("role") == "categorical":
         return {"value": ((base,), ("uint8", "int32", "uint32"))}, {"value": ("hold", "sample_only")}
     if "components" in quantity:
         return {"value": ((base, "xyz"), ("float64",))}, {"value": ("linear", "hold", "sample_only")}
+    if "members" in quantity:
+        return {"value": ((base, MEMBER_AXIS), ("float64", "float32"))}, {"value": ("linear", "hold", "sample_only")}
     return {"value": ((base,), ("float64", "float32"))}, {"value": ("linear", "hold", "sample_only")}
 
 
@@ -921,6 +969,14 @@ def capability_of(track):
     if track.get("kind") == "quantity":
         return C.QUANTITY_ASSOCIATIONS.get(association(track), C.TRACK_CAPABILITY["quantity"])
     return C.TRACK_CAPABILITY[track["kind"]]
+
+
+def track_needs(track):
+    """Every capability a track needs of its reader, decided by its declaration alone: its kind's (capability_of), and for
+    a quantity each that a field of it needs wherever it gives the field, whatever it gives (the name table's
+    quantity_field_capability: a reader of revision 1.6 would pass the field over)."""
+    quantity = quantity_of(track)
+    return {capability_of(track)} | {need for key, need in C.QUANTITY_FIELD_CAPABILITY.items() if key in quantity}
 
 
 def pose_frames(track):
@@ -1011,9 +1067,10 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
             reason = "is not a kind of this contract" if kind not in C.TRACK_KINDS else "is a kind this reader does not read yet"
             report.add("track.kind", f"{file}: the track {name!r} is of the kind {kind!r}, which {reason}.", file, f"{at}.kind")
             continue
-        if capability_of(track) not in required:
-            report.add("capability.undeclared", f"{file}: the track {name!r} needs {capability_of(track)}, which the run does not require.", file, f"{at}.kind")
+        for need in sorted(track_needs(track) - required):
+            report.add("capability.undeclared", f"{file}: the track {name!r} needs {need}, which the run does not require.", file, f"{at}.kind")
         base = element_axis(track)
+        listed = not members_wrong(track)  # a track whose members cannot be had has no rows read
         origin(report, track.get("origin"), file, f"{at}.origin")
         ids = track.get("entity_ids")
         if not (isinstance(ids, list) and ids and all(isinstance(item, str) and item in entities for item in ids) and len(set(ids)) == len(ids)):
@@ -1057,16 +1114,18 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                     continue
                 used[key] = where
                 # The number of a domain's elements is its epoch's, held with the epochs (check_on_domains): None here.
-                want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else len(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else None for axis in axes]
+                want = [len(times) if times is not None else d["shape"][0]] + [axis_length(axis, track, ids) for axis in axes]
                 fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"], strict=True))
                 # A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis
                 # lists the ids of its elements where the arrays list them (a curve's points), and is not mapped where its
-                # epoch lists them.
+                # epoch lists them; a member axis is not mapped, as its quantity lists its members.
                 fits = fits and all(d.get("index_maps", {}).get(axis) == list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES)
                 fits = fits and all(isinstance(d.get("index_maps", {}).get(axis), list) if ELEMENT_AXES[axis][1]["ids"] is None else axis not in d.get("index_maps", {}) for axis in axes if axis in ELEMENT_AXES)
+                fits = fits and all(axis not in d.get("index_maps", {}) for axis in axes if axis == MEMBER_AXIS)
                 if not fits:
                     named = "".join(f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" for axis in axes if axis in C.COMPONENT_AXES)
                     named += "".join(f", its {axis} axis mapped to the ids of {elements_words(axis)}" if ELEMENT_AXES[axis][1]["ids"] is None else f", its {axis} axis not mapped (its epoch lists their ids)" for axis in axes if axis in ELEMENT_AXES)
+                    named += f", its {MEMBER_AXIS} axis not mapped (its quantity lists its members)" if MEMBER_AXIS in axes else ""
                     wide = " 32-bit coordinates are not read yet: they need a stated error budget." if d["dtype"] == "float32" and "float32" not in dtypes else ""
                     report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples{named}.{wide}", file, where)
                     continue
@@ -1090,7 +1149,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here})
             # The rows of a sound entry: its unit rows, its categories, and (once the entities are read) the lifetimes of
             # its entities.
-            if not (ruled and ids is not None and times is not None and len(fitted) == len(roles)):
+            if not (ruled and listed and ids is not None and times is not None and len(fitted) == len(roles)):
                 continue
             rows = {role: index.read(key) for role, key in fitted.items()}
             if any(values is None for values in rows.values()) or any(value > 1 for value in rows.get("validity", ())):

@@ -402,6 +402,7 @@ it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps
 | --- | --- | --- | --- |
 | `phase` | `phase_attachment@1` | `value`: `[entity]`, `float64` | `phase_linear`, `hold`, `sample_only` |
 | `quantity`, a number | `entity_quantity@1`; on a curve's points, `curve_quantity@1`; on a surface's faces, `surface_quantity@1`; on a surface's vertices, `surface_quantity@1` | `value`: `[entity]` (on a curve's points `[point]`; on a surface's faces `[face]`; on a surface's vertices `[vertex]`), `float64` or `float32` | `linear`, `hold`, `sample_only` |
+| `quantity`, a number over its members | `entity_quantity@1` and `quantity_members@1`; on a curve's points, `curve_quantity@1` and `quantity_members@1`; on a surface's faces, `surface_quantity@1` and `quantity_members@1`; on a surface's vertices, `surface_quantity@1` and `quantity_members@1` | `value`: `[entity, member]` (on a curve's points `[point, member]`; on a surface's faces `[face, member]`; on a surface's vertices `[vertex, member]`), `float64` or `float32` | `linear`, `hold`, `sample_only` |
 | `quantity`, a vector | `entity_quantity@1`; on a curve's points, `curve_quantity@1`; on a surface's faces, `surface_quantity@1`; on a surface's vertices, `surface_quantity@1` | `value`: `[entity, xyz]` (on a curve's points `[point, xyz]`; on a surface's faces `[face, xyz]`; on a surface's vertices `[vertex, xyz]`), `float64` | `linear`, `hold`, `sample_only` |
 | `quantity`, a category | `entity_quantity@1`; on a curve's points, `curve_quantity@1`; on a surface's faces, `surface_quantity@1`; on a surface's vertices, `surface_quantity@1` | `value`: `[entity]` (on a curve's points `[point]`; on a surface's faces `[face]`; on a surface's vertices `[vertex]`), `uint8` or `int32` or `uint32` | `hold`, `sample_only` |
 | `rigid_pose` | `rigid_pose@1` | `position`: `[entity, xyz]`, `float64`; `orientation`: `[entity, xyzw]`, `float64` | `position`: `linear`, `hold`, `sample_only`; `orientation`: `slerp`, `hold`, `sample_only` |
@@ -782,6 +783,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `lifetimes@1` | Entities that are born or retired within the run |
 | `shape_forms@1` | Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen |
 | `camera_presets@1` | Places to look at the run from, each given in a frame and going with it |
+| `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
 <!-- end of capabilities -->
 
 **Reserved** (`reserved_capabilities`): `sheet_geometry@1`, with no reader. A package or a run that requires it is
@@ -921,7 +923,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -963,12 +965,12 @@ makes a package unreadable; a note does not.
 | `track.stream` | problem | A track's stream is not declared. |
 | `track.segment` | problem | A track gives an entry for a segment its stream does not have, or two entries for one segment. |
 | `track.entity` | problem | A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order. |
-| `track.array` | problem | A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk. |
+| `track.array` | problem | A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk. |
 | `track.interpolation` | problem | A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates. |
 | `track.field` | problem | A required field of a track is missing or of the wrong type. |
 | `array.shared` | problem | An array is named by two entries: an array belongs to one segment through the one entry that names it. |
 | `mask.values` | problem | A validity mask holds a value other than 0 and 1. |
-| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in. |
+| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category. |
 | `quantity.category` | problem | A categorical quantity stores a number that has no name in its categories (a masked one is exempt). |
 | `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what). |
 | `track.epoch` | problem | A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there). |

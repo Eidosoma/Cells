@@ -274,12 +274,21 @@ def track_schema():
     vector_roles = roles({"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}})
     assert number_roles[1] == vector_roles[1], "a vector quantity has the policies of a number"
     # A category's names are held only where the role is categorical, and a basis frame only where there are components.
+    # Members, where a quantity of numbers lists them: a list of at least one, each a member_id and a label (that each id
+    # stands once is the validators'); never on a category or a vector.
+    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
     quantity = obj(
         ["meaning", "unit", "role"],
-        {"meaning": ref("words"), "unit": ref("words"), "role": {"enum": list(C.QUANTITY_ROLES)}, "components": {"const": list(C.COMPONENT_AXES["xyz"])}},
+        {
+            "meaning": ref("words"),
+            "unit": ref("words"),
+            "role": {"enum": list(C.QUANTITY_ROLES)},
+            "components": {"const": list(C.COMPONENT_AXES["xyz"])},
+            "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
+        },
         allOf=[
-            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False}}),
-            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id")}}),
+            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False}}),
+            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False}}),
         ],
     )
     kind("quantity", {
@@ -625,6 +634,7 @@ def files():
 VARIANTS = [
     ("`phase`", {"kind": "phase"}),
     ("`quantity`, a number", {"kind": "quantity", "quantity": {"role": "state"}}),
+    ("`quantity`, a number over its members", {"kind": "quantity", "quantity": {"role": "state", "members": [{"member_id": "m0", "label": "First"}]}}),
     ("`quantity`, a vector", {"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}}),
     ("`quantity`, a category", {"kind": "quantity", "quantity": {"role": "categorical"}}),
     ("`rigid_pose`", {"kind": "rigid_pose"}),
@@ -648,10 +658,12 @@ def track_table():
     for label, track in VARIANTS:
         kinds.add(track["kind"])
         arrays, policies = checker.TRACKS[track["kind"]]["arrays"](track)
-        capability = f"`{checker.capability_of(track)}`"
+        # Its kind's capability first, then what its fields need (the validator's track_needs: a quantity's members).
+        needs = lambda track: " and ".join(f"`{name}`" for name in [checker.capability_of(track), *sorted(checker.track_needs(track) - {checker.capability_of(track)})])  # noqa: E731
+        capability = needs(track)
         # A quantity on a domain's elements, by its association (the validator's PLACES): its capability and its axes.
         placed = [(checker.elements_words(place["axis"]), {**track, "association": name}) for name, place in checker.PLACES.items() if "by" in place] if track["kind"] == "quantity" else []
-        capability += "".join(f"; on {words}, `{checker.capability_of(other)}`" for words, other in placed)
+        capability += "".join(f"; on {words}, {needs(other)}" for words, other in placed)
         parts = []
         for role, (axes, dtypes) in arrays.items():
             elsewhere = [f"on {words} `[{', '.join(checker.TRACKS['quantity']['arrays'](other)[0][role][0])}]`" for words, other in placed]
