@@ -23,7 +23,7 @@ An answer of "as proposed" is enough.
 facts below. Each answer stands under its question, shortened and in the lead's sense. What the lane has to say
 after an answer stands under it, and what is still to be settled is gathered at the end, as *Open 1* to *Open 8*.
 The lead answered Open 1 to Open 7 the same day, each as proposed and with the two facts asked for; those answers
-close the file. Open 8 is the owner's.
+close the file. Open 8 was the owner's, and the owner said yes the same day.
 
 ## What the questions rest on
 
@@ -394,7 +394,7 @@ then state a sheet in the v2 view from the declarations `cells.run_view@1` reads
 ## Open after the answers
 
 Eight things remained after the first answers. Seven were put to the lead, each with what the lane proposes, and
-are answered below the list. The eighth is the owner's and is not answered yet.
+are answered below the list. The eighth was the owner's, and its answer is the last line of the file.
 
 1. **Open 1. One entry of `detail`** (question 1). Each entry has an `id`, `applies_to` (the declared tracks,
    entities or representations it speaks of, or the whole run) and `says`, in words. The rest of section 10.3's
@@ -476,6 +476,10 @@ All seven as proposed. The two facts asked for were given, and the lane read bot
 7. **Open 7.** All three terms as proposed. The tier 1 test checks two things: a fresh `python3 -I` process
    imports `cells.records.spatial_replay_validate` with neither NumPy nor JAX loaded, and the validator passes a
    Milestone 0 package the recorder wrote and refuses a planted breach.
+
+8. **Open 8, the owner's word.** Given on 1 December 2026: yes. The lane drafts the recorder and the validator's
+   move under `src/cells/records/`, and Milestone 0's driver under `validation/spatial_replay/`, in a worktree of
+   its own, and the lead reviews and lands them.
 
 What follows from these on the lane's side is written into the specification's next revision and recorded in
 `AMENDMENTS.md`.
