@@ -535,7 +535,7 @@ try {
     const matrix = new camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
     return { width: stage.width, height: stage.height, mark: Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]) * perUnit, shaft: 0.5 * lens.scale * perUnit, legend: v.legend?.textContent || v.shadowRoot.querySelector("cells-legend")?.textContent || "" };
   })()`);
-  check("on a narrow window a mark is drawn no wider than the shaft it marks, and the legend says so", narrow.width === 390 && narrow.shaft < MARKER_PIXELS && Math.abs(narrow.mark - markPixels(narrow.shaft)) < 0.05 && narrow.mark <= Math.max(narrow.shaft, MARK_FLOOR) + 0.01 && narrow.legend.includes("A mark's size is the picture's own"), JSON.stringify({ ...narrow, legend: narrow.legend.slice(0, 80) }));
+  check("on a narrow window a mark is drawn no wider than the shaft it marks, and the legend says its size is the picture's own", narrow.width === 390 && narrow.shaft < MARKER_PIXELS && Math.abs(narrow.mark - markPixels(narrow.shaft)) < 0.05 && narrow.mark <= Math.max(narrow.shaft, MARK_FLOOR) + 0.01 && narrow.legend.includes("A mark's size is the picture's own"), JSON.stringify({ ...narrow, legend: narrow.legend.slice(0, 80) }));
   await picture("spatial-narrow-marks");
   // ---- the trace view, the lining up and the measuring on the phone's window, in the dark theme. There the card folds
   // to one line; opened, it shows them.

@@ -42,8 +42,20 @@ function inWorld(run, frameId, point, time, side) {
 /** The declaration of a surface's domain in a run (its epochs, as the view gives them), or null. */
 const surfaceOf = (run, domainId) => (run.view.domains ?? []).find((item) => item.domain_id === domainId && item.kind === "surface") ?? null;
 
+/** The entities each surface shape of a run has as its faces in some epoch (a sheet's cells), by shape: found once for each run. */
+const FACES = new WeakMap();
+function facesOfShapes(run) {
+  let found = FACES.get(run);
+  if (!found) {
+    found = new Map();
+    for (const shape of run.shapes.values()) if (shape.domain_id) found.set(shape, new Set((surfaceOf(run, shape.domain_id)?.epochs ?? []).flatMap((epoch) => epoch.face_entity_ids ?? [])));
+    FACES.set(run, found);
+  }
+  return found;
+}
+
 /** The surface shapes of a run whose faces are this entity in some epoch: a cell of a sheet is drawn as a face of it. */
-const sheetsOf = (run, entityId) => [...run.shapes.values()].filter((shape) => shape.domain_id && (surfaceOf(run, shape.domain_id)?.epochs ?? []).some((epoch) => epoch.face_entity_ids?.includes(entityId)));
+const sheetsOf = (run, entityId) => [...facesOfShapes(run)].filter(([, cells]) => cells.has(entityId)).map(([shape]) => shape);
 
 /** The tracks of a run on one surface's faces (`axis` "face") or vertices ("vertex"). */
 const onSurface = (run, domainId, axis) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && track.domain?.id === domainId && track.axis === axis);

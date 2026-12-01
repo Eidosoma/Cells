@@ -98,18 +98,14 @@ export function valueWords(run, track, time, side, entity = 0) {
     const given = (found.valid ?? []).filter(Boolean).length;
     return found.ids ? { text: `${given} of ${found.ids.length} points`, title: `The points of its epoch ${found.epoch}; a point that is missing at this time is not drawn.` } : { text: "No value", title: found.reason || "" };
   } else if (what === "frames") return { text: "A frame at each point", title: "How the curve's material is turned at each point, drawn as a tick on its tube." };
-  else if (what === "surface") {
-    // A surface has no one value: the card says how many faces it has in the epoch the time lies in.
-    const found = run.surface(track.domain?.id, time, side);
-    if (found.status === "loading") return { text: "…", title: "Being read" };
-    return found.vertices ? { text: `${found.faceCount} faces`, title: `The faces of its epoch ${found.epoch}, between ${found.vertexCount} vertices: ${STATUS[found.status]}${found.sampleTime !== undefined ? `, saved at ${seconds(found.sampleTime)}` : ""}.` } : { text: "No value", title: found.reason || "" };
-  } else if (what === "faces") {
-    // A value on each face or at each vertex has no one value: the card says on how many it is given at the time.
-    const found = run.onSurface(track.id, time, side), elements = track.axis === "face" ? "faces" : "vertices";
-    if (found.status === "loading") return { text: "…", title: "Being read" };
-    let given = 0;
-    for (let k = 0; k < (found.values ? found.count : 0); k += 1) if (found.valid[k] !== 0) given += 1;
-    return found.count !== undefined ? { text: `${given} of ${found.count} ${elements}`, title: `Its value ${track.axis === "face" ? "on each face is in that face's panel" : "at each vertex is in the panel of each face it is a corner of"}; an element with no value at this time is drawn in the look of no value.` } : { text: "No value", title: found.reason || "" };
+  else if (what === "surface" || what === "faces") {
+    // A surface, and a value on its faces or at its vertices, have no one value: the card says how many faces or
+    // vertices the epoch the time lies in has, from the epoch's own counts, at once, at every drawn frame. Each value
+    // is in its face's panel; one missing at the time is drawn in the look of no value.
+    const epoch = run.epoch(track.domain?.id, time, side);
+    if (!epoch) return { text: "No value", title: "The surface has no epoch at this time." };
+    if (what === "surface") return { text: `${epoch.face_count} faces`, title: `The faces of its epoch ${epoch.epoch_id}, between ${epoch.vertex_count} vertices.` };
+    return track.axis === "face" ? { text: `On ${epoch.face_count} faces`, title: `On each face of its epoch ${epoch.epoch_id}: each face's value is in its panel; a face with none at this time is drawn in the look of no value.` } : { text: `At ${epoch.vertex_count} vertices`, title: `At each vertex of its epoch ${epoch.epoch_id}: each corner's value is in its face's panel; a face with a corner that has none at this time is drawn in the look of no value.` };
   }
   else return { text: "A value at each point", title: "Its values at the curve's points are in the curve's own panel." };
   if (sample.status === "unavailable") return { text: "No value", title: sample.reason };

@@ -20,6 +20,7 @@ import { endSide } from "../src/lenses/spatial_card.js";
 import { lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
+import { cutFaces } from "../src/lenses/spatial_surface.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
@@ -520,6 +521,23 @@ test("a surface is drawn face by face between its recorded vertices, in the epoc
   }
   near([areas(surface.current)[2], areas(surface.current)[3]], [4, 0]); // face 2, (v0, v2, v8), at (0, 0), (2, 4) and (0, 4); face 3 folded
   body.dispose();
+
+  // A face that is not convex is cut in its own plane, not fanned from a corner: a U of eight corners, (0, 0), (3, 0),
+  // (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3), a square of 9 with a notch 1 wide and 2 deep, 7 in all. Six triangles,
+  // as large together as the U, each in it (a fan from the first corner would also cover the notch: 11).
+  const u = [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]];
+  const cut = cutFaces(Uint32Array.of(0, 8), Uint32Array.from(u.keys()), Float64Array.from(u.flatMap(([x, y]) => [x, y, 0])));
+  const triangle = (k) => [0, 1, 2].map((n) => u[cut[k + n]]);
+  const size = (k) => {
+    const [a, b, c] = triangle(k);
+    return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  };
+  assert.equal(cut.length, 6 * 3);
+  near([[0, 3, 6, 9, 12, 15].reduce((sum, k) => sum + size(k), 0)], [7]);
+  for (const k of [0, 3, 6, 9, 12, 15]) {
+    const [x, y] = [0, 1].map((n) => triangle(k).reduce((sum, corner) => sum + corner[n], 0) / 3);
+    assert.ok(!(x > 1 && x < 2 && y > 1), `triangle ${k / 3} lies in the notch`);
+  }
 });
 
 test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
@@ -862,8 +880,8 @@ test("a press on a face picks it: a cell of a sheet as its entity, a face of a b
   // The body's own panel lists its faces at the time, each to be chosen; the card gives on how many faces a value is.
   await at(0.25);
   assert.deepEqual(lens.describe("spatial:surface-a:body-0").opens[0].items.map((item) => item.id), [0, 1, 2, 3, 4, 5].map((f) => `spatial-face:surface-a:body-0-surface:e0:${f}`));
-  await lens.arms[0].run.prepare(0.625);
-  assert.deepEqual(valueWords(lens.arms[0].run, lens.arms[0].run.tracks.get("face-value"), 0.625, "at").text, "5 of 6 faces");
+  const words = (id, time) => valueWords(lens.arms[1].run, lens.arms[1].run.tracks.get(id), time, "at").text;
+  assert.deepEqual([words("face-value", 0.25), words("face-value", 0.75), words("body-0-vertices", 0.75)], ["On 6 faces", "On 12 faces", "12 faces"]);
   // What can colour it: each quantity of one number on its faces or its vertices; the push, three numbers, is not offered.
   assert.deepEqual(lens.colourChoices().map((choice) => [choice.id, choice.offered]), [["face-value", true], ["vertex-value", true], ["face-push", false], ["vertex-state", true]]);
   // The legend's key and note for a surface; coloured by a value at the vertices, how it is blended.

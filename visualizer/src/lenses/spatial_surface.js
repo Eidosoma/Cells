@@ -527,7 +527,10 @@ export class SurfaceDrawing {
   paintEntities(scene, mesh, time, side) {
     const { trackId, scale, track } = scene.colouring, paints = mesh.paints, run = this.run;
     const entities = this.found.faceEntityIds;
-    if (!paints.asked) paints.asked = Array.from({ length: mesh.faceCount }, (_, f) => (entities && track.entities.includes(entities[f]) ? { entity: entities[f] } : null));
+    if (!paints.asked) {
+      const recorded = new Set(track.entities);
+      paints.asked = Array.from({ length: mesh.faceCount }, (_, f) => (entities && recorded.has(entities[f]) ? { entity: entities[f] } : null));
+    }
     const own = track.entities.includes(this.shape.entity_id) ? run.sample(trackId, time, side, scene.asked[this.index]).value : undefined;
     for (let f = 0; f < mesh.faceCount; f += 1) {
       const value = paints.asked[f] ? run.sample(trackId, time, side, paints.asked[f]).value : own;
