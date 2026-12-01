@@ -12,7 +12,7 @@
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
 //   run.along("track-id", time)                       // { status, values, valid, ids, epoch, ... } of a quantity on a curve's points
-//   run.surface("domain-id", time)                    // { status, epoch, vertexCount, faceCount, vertices, faceOffsets, faceVertices, ... } of a surface, typed
+//   run.surface("domain-id", time)                    // { status, epoch, vertexCount, faceCount, vertices, faceOffsets, faceVertices, flat, ... } of a surface, typed
 //   run.onSurface("track-id", time)                   // { status, association, values, valid, ids, epoch, ... } of a quantity on a surface, typed
 //   run.epoch("domain-id", time)                      // the epoch of a domain in force then
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
@@ -311,6 +311,10 @@ class DomainReader {
   /** What the whole check holds of a track's entry beyond its rows, read whole (RunView.verify): a kind's static arrays of an entry. */
   verifyEntry() {}
 
+  /** What the whole check holds of the rows of a track's entry on this domain, read whole (RunView.verify, as its rows
+   *  are held): `values` by role, typed, its mask as `validity` where it has one. A kind may hold more of them. */
+  verifyRows() {}
+
   /** The buffers of an entry for its values between two samples: { values, valid }, made once for its number of elements. */
   buffersOf(entry, length, count) {
     let found = this.buffers.get(entry);
@@ -500,6 +504,12 @@ class CurveReader extends DomainReader {
 class SurfaceReader extends DomainReader {
   constructor(run, checked) {
     super(run, checked);
+    /** Whether the surface says it is flat (its `flat` is true): every vertex of every epoch, static or sampled and not
+     *  masked, at one height in its frame, held by the whole check (heights). */
+    this.flat = checked.data.flat === true;
+    /** The height of the first vertex the whole check held, and whether one at another height was said. */
+    this.height = null;
+    this.unflat = false;
     /** Each epoch's faces once read: { faceOffsets, faceVertices } held to the contract, or { problem } where they break
      *  it (said once, and given as unavailable from then on). */
     this.faces = new Map();
@@ -548,7 +558,8 @@ class SurfaceReader extends DomainReader {
 
   /**
    * The surface at a time, on a side: the epoch in force and its { status, epoch, vertexCount, faceCount, vertices,
-   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds }. `vertices` holds three numbers for each vertex
+   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds, flat }, `flat` whether the surface says it is
+   * flat (every vertex at one height in its frame, held by the whole check). `vertices` holds three numbers for each vertex
    * in the domain's frame, and `faceOffsets` and `faceVertices` what joins what: face f's vertices, by their places, are
    * faceVertices[faceOffsets[f]] up to faceVertices[faceOffsets[f + 1]]. All are typed arrays read through the store;
    * an id list is null where the epoch gives none. A surface that does not move has the status `static` and `valid`
@@ -576,27 +587,53 @@ class SurfaceReader extends DomainReader {
       found.faceIds = epoch.face_ids ?? null;
       found.faceEntityIds = epoch.face_entity_ids ?? null;
       found.track = track.id;
+      found.flat = this.flat;
       return found;
     }
     const vertices = this.whole(ids.vertices, needs, keep);
     if (faces === undefined || vertices === undefined) return LOADING;
     let surface = this.fixed.get(epoch.epoch_id);
-    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null })));
+    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null, flat: this.flat })));
     return surface;
   }
 
   verify() {
-    // Each epoch's arrays whose form is sound, read whole: what joins what, and the values of its static vertices. An
-    // array whose resource could not be read is said with the resource.
-    for (const epoch of this.epochs) {
+    // Each epoch's arrays whose form is sound, read whole: what joins what, and the values of its static vertices (and,
+    // where the surface says it is flat, their heights). An array whose resource could not be read is said with the
+    // resource.
+    for (const [k, epoch] of this.epochs.entries()) {
       const ids = this.arraysOf(epoch);
-      for (const read of [() => ids.face_offsets && ids.face_vertices && this.facesOf(epoch), () => ids.vertices && this.whole(ids.vertices)]) {
+      for (const read of [() => ids.face_offsets && ids.face_vertices && this.facesOf(epoch), () => ids.vertices && this.heights(this.whole(ids.vertices), null, `${this.checked.at}.epochs[${k}].arrays.vertices`)]) {
         try {
           read();
         } catch (error) {
           if (!(error instanceof ReplayProblem)) throw error;
           this.run.note(error);
         }
+      }
+    }
+  }
+
+  /** The rows of an entry of the surface's own track of kind surface, read whole: where it says it is flat, the heights
+   *  of its vertices, each unmasked one (`values.validity`, where the entry has a mask). */
+  verifyRows(track, entry, values) {
+    if (track.kind === this.checked.constructor.MOVING) this.heights(values.vertices, values.validity ?? null, `${entry.at}.arrays.vertices`);
+  }
+
+  /**
+   * Where the surface says it is flat, the heights of some of its vertices (three numbers each; `mask`, one place for
+   * each, or null): each z one 64-bit number with every z held before it (+0 and -0 are one), said once as
+   * surface.vertices. One pass over the typed values; nothing is made. The tools' validator holds the same (check_flat).
+   */
+  heights(vertices, mask, where) {
+    if (!this.flat || this.unflat || !vertices) return;
+    for (let place = 0, at = 2; at < vertices.length; place += 1, at += 3) {
+      if (mask !== null && mask[place] === 0) continue;
+      if (this.height === null) this.height = vertices[at];
+      else if (vertices[at] !== this.height) {
+        this.unflat = true;
+        this.run.note(new ReplayProblem("surface.vertices", `${this.run.entry.view}: the surface ${JSON.stringify(this.id)} says it is flat, and its vertices lie at the heights ${this.height} and ${vertices[at]} in its frame (${where}): a flat surface's vertices have one height, in every epoch and at every sample.`, this.run.entry.view, `${this.checked.at}.flat`));
+        return;
       }
     }
   }
@@ -1369,7 +1406,11 @@ export class RunView {
               }
             }
           }
-          if (entry && times && Object.values(parts).every(Boolean)) this.checkRows(track, entry, segment, whole(times), Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)])));
+          if (entry && times && Object.values(parts).every(Boolean)) {
+            const rows = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)]));
+            this.checkRows(track, entry, segment, whole(times), rows);
+            track.domain?.verifyRows(track, entry, rows); // what its domain holds of them (a flat surface's heights)
+          }
           // The static arrays of an entry (a curve's material coordinates), read whole and held by its domain.
           if (entry && track.domain && Object.values(entry.statics ?? {}).every((id) => touch(id))) {
             try {

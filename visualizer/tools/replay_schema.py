@@ -448,7 +448,10 @@ def domain_schema():
             required.append("arrays")
             properties["arrays"] = obj([role for role, spec in kind.STATICS.items() if spec["required"]], {role: {"description": f"The id of the epoch's {spec['words']}: a static {spec['dtype']} array over {list(spec['axes'])}.", "type": "string"} for role, spec in kind.STATICS.items()})
         properties.update(EPOCH_EXTRAS.get(name, {}))
-        kinds.append(when(has("kind", {"const": name}), {"properties": {"epochs": {"items": {"required": required, "properties": properties}}}}))
+        # What a declaration of the kind may say, true or false (a surface: whether it is flat, its vertices' heights held by
+        # the validators).
+        flags = {key: {"description": f"Optional: true or false ({key}).", "type": "boolean"} for key in kind.FLAGS}
+        kinds.append(when(has("kind", {"const": name}), {"properties": {**flags, "epochs": {"items": {"required": required, "properties": properties}}}}))
     assert set(checker.DOMAINS) == set(C.DOMAIN_KINDS) and set(EPOCH_EXTRAS) <= set(C.DOMAIN_KINDS), "every kind of domain has its rules here"
     return obj(
         ["domain_id", "kind", "entity_id", "frame_id", "epochs"],

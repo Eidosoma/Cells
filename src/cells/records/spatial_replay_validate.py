@@ -212,11 +212,11 @@ CODES = {
     "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a track with an entity that is no junction."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
-    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
+    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what); or a surface says whether it is flat other than as true or false."),
     "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
-    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
+    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others."),
     "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
@@ -1161,7 +1161,9 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
                 ruled = False
             if base != "entity":
-                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here})
+                # Whether its rows can be read on once its epoch is held (a flat surface's heights): its policies are the
+                # contract's, its segment's times read, and its track's entities named as they are.
+                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here, "ruled": ruled and listed, "times": times, "sound": ids is not None})
             # The rows of a sound entry: its unit rows, its categories, and (once the entities are read) the lifetimes of
             # its entities.
             if not (ruled and listed and ids is not None and times is not None and len(fitted) == len(roles)):
@@ -1461,6 +1463,7 @@ class Domain:
     # or None), whether the epoch must give it, the code of one that is not so, and its words.
     STATICS = {}
     IDS_CODE = None  # the code of an array whose ids are not its elements', where the arrays list the ids
+    FLAGS = ()  # the fields of a declaration of the kind that are true or false where it gives them
 
     def __init__(self, data, at, report, index, file, used):
         self.data, self.at, self.id = data, at, data["domain_id"]
@@ -1470,6 +1473,8 @@ class Domain:
         self.epoch_list = [{**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in self.ELEMENTS.values()}} for epoch in data["epochs"]]
         self.epochs = {epoch["epoch_id"]: epoch for epoch in self.epoch_list}
         self.report, self.index, self.file, self.used = report, index, file, used
+        self.statics = {}  # each epoch's static arrays, by its id: {role: its values, None where they cannot be read}
+        self.entries = []  # each track's entry held against its epoch and found sound: (track, item)
 
     @classmethod
     def sound(cls, data, entities, frames, start, end):
@@ -1478,6 +1483,7 @@ class Domain:
         kind asks. `start` and `end` are the run's time, None where it cannot be read."""
         epochs, names = data.get("epochs"), set()
         good = isinstance(data.get("entity_id"), str) and data["entity_id"] in entities and isinstance(data.get("frame_id"), str) and (data["frame_id"] == "world" or data["frame_id"] in frames)
+        good = good and all(key not in data or isinstance(data[key], bool) for key in cls.FLAGS)
         good = good and isinstance(epochs, list) and len(epochs) > 0
         for k, epoch in enumerate(epochs if good else []):
             good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id")) and epoch["epoch_id"] not in names and C.number(epoch.get("start_s")) and "end_s" in epoch
@@ -1502,10 +1508,12 @@ class Domain:
         return " and ".join(f"a {spec['count']} of at least {spec['least']}" for spec in cls.ELEMENTS.values())
 
     def check_epochs(self, entities, lives, end):
-        """The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it. `entities` are the
-        view's, `lives` the lifetime of each sound one, `end` the run's end (None where it cannot be read)."""
+        """The epochs of a sound declaration: each one's static arrays (kept, by the epoch's id), and the kind's own rules
+        of it. `entities` are the view's, `lives` the lifetime of each sound one, `end` the run's end (None where it cannot
+        be read)."""
         for k, epoch in enumerate(self.epoch_list):
-            self.check_epoch(epoch, k, self.check_statics(epoch, k), entities, lives, end)
+            self.statics[epoch["epoch_id"]] = self.check_statics(epoch, k)
+            self.check_epoch(epoch, k, self.statics[epoch["epoch_id"]], entities, lives, end)
 
     def check_statics(self, epoch, k):
         """An epoch's static arrays (STATICS), each held to its form and named once. Returns {role: its values} for each
@@ -1562,6 +1570,7 @@ class Domain:
             if wrong:
                 report.add("track.epoch", f"{file}: the array {wrong[1]!r} of the {track['kind']} track {name!r} holds {self.index.arrays[wrong[1]]['shape']} in {segment!r}, and its epoch {epoch['epoch_id']!r} has {count} of {spec['words']}.", file, f"{at}.arrays.{wrong[0]}")
                 return None
+        self.entries.append((track, item))
         return {"epoch": epoch["epoch_id"], "ids": ids}
 
     def same_ids(self, track, item, ids, whose):
@@ -1664,10 +1673,13 @@ class SurfaceDomain(Domain):
     where its faces are entities, as the cells of a sheet are (face_entity_ids), each alive throughout the epoch; and its
     vertices, given one way only: a static array of the epoch where the surface does not move, or the entries of one track
     of kind surface that name the epoch where it moves. Which way round a face's vertices go is not held: a reader draws
-    both sides."""
+    both sides. A surface may say it is flat (`flat`, true or false): where it is true, every vertex of every epoch, static
+    or sampled and not masked, has one height (one z, the same 64-bit number) in the surface's frame, held by reading the
+    vertices (check_flat)."""
 
     KIND = "surface"
     CAPABILITY = C.DOMAIN_CAPABILITY["surface"]
+    FLAGS = ("flat",)
     ELEMENTS = {
         "vertex": {"count": "vertex_count", "least": 3, "ids": "vertex_ids", "words": "a surface's vertices"},
         "face": {"count": "face_count", "least": 1, "ids": "face_ids", "words": "a surface's faces"},
@@ -1689,7 +1701,7 @@ class SurfaceDomain(Domain):
 
     @classmethod
     def wants(cls):
-        return f"{super().wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once"
+        return f"{super().wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once; and flat, where the domain says it, true or false"
 
     def check_epoch(self, epoch, k, arrays, entities, lives, end):
         """What joins what, held by reading its arrays, and the entity of each face."""
@@ -1751,6 +1763,39 @@ class SurfaceDomain(Domain):
                 ways = (["a static array"] if static else []) + [f"the track {name!r}" for name in moving]
                 report = self.report
                 report.add("surface.vertices", f"{self.file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} gives its vertices {' and '.join(ways) if ways else 'no way'}: exactly one way, a static array (arrays.vertices) or one track of kind {self.MOVING} whose entries name it.", self.file, f"{self.at}.epochs[{k}].arrays")
+        if self.data.get("flat") is True:
+            self.check_flat()
+
+    def check_flat(self):
+        """A flat surface's vertices have one height: the z of every vertex of every epoch's static array, and of every
+        unmasked vertex of every row of each entry of its track of kind surface, is one 64-bit number in its frame (+0 and
+        -0 are one), said once, as surface.vertices. Only what can be read is held: an epoch's array, or an entry, whose
+        values are not sound (said by its own check) holds nothing here, as the reader's validator reads no more. One pass
+        over the numbers; nothing is made the size of the data."""
+        height, width = None, len(C.COMPONENT_AXES["xyz"])
+        found = []  # each set of vertices held: (its values, its mask or None, where it is)
+        for k, epoch in enumerate(self.epoch_list):
+            values = self.statics.get(epoch["epoch_id"], {}).get("vertices")
+            if values is not None:
+                found.append((values, None, f"{self.at}.epochs[{k}].arrays.vertices"))
+        for track, item in self.entries:
+            if track.get("kind") != self.MOVING or not (item["ruled"] and item["times"] is not None and item["sound"]):
+                continue
+            values = self.index.read(item["fitted"]["vertices"])
+            mask = self.index.read(item["fitted"]["validity"]) if "validity" in item["fitted"] else None
+            if values is None or ("validity" in item["fitted"] and (mask is None or any(flag > 1 for flag in mask))):
+                continue  # what cannot be read, or a mask that is not 0 and 1, is said by its own check
+            found.append((values, mask, f"{item['at']}.arrays.vertices"))
+        for values, mask, where in found:
+            for place in range(len(values) // width):
+                if mask is not None and mask[place] == 0:
+                    continue
+                z = float(values[place * width + 2])
+                if height is None:
+                    height = z
+                elif z != height:
+                    self.report.add("surface.vertices", f"{self.file}: the surface {self.id!r} says it is flat, and its vertices lie at the heights {height!r} and {z!r} in its frame ({where}): a flat surface's vertices have one height, in every epoch and at every sample.", self.file, f"{self.at}.flat")
+                    return
 
 
 # The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here.

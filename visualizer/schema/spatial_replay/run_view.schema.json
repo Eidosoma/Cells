@@ -469,6 +469,10 @@
       },
       "then": {
        "properties": {
+        "flat": {
+         "description": "Optional: true or false (flat).",
+         "type": "boolean"
+        },
         "epochs": {
          "items": {
           "required": [

@@ -577,6 +577,7 @@ export class Domain {
   // null), whether the epoch must give it, the code of one that is not so, its words, and its own check of its values.
   static STATICS = {};
   static IDS_CODE = null; // the code of an array whose ids are not its elements', where the arrays list the ids
+  static FLAGS = []; // the fields of a declaration of the kind that are true or false where it gives them
 
   constructor(data, at, scope) {
     this.data = data;
@@ -598,6 +599,7 @@ export class Domain {
   static sound(data, entities, frames, time) {
     const epochs = data.epochs, names = new Set();
     let good = entities.has(data.entity_id) && (data.frame_id === "world" || frames.has(data.frame_id)) && Array.isArray(epochs) && epochs.length > 0;
+    good = good && this.FLAGS.every((key) => !own(data, key) || typeof data[key] === "boolean");
     for (const [k, epoch] of (good ? epochs : []).entries()) {
       good = isObject(epoch) && isId(epoch.epoch_id) && !names.has(epoch.epoch_id) && isNumber(epoch.start_s) && own(epoch, "end_s");
       good = good && (epoch.end_s === null || (isNumber(epoch.end_s) && epoch.start_s < epoch.end_s));
@@ -762,11 +764,14 @@ const idsOf = (value, count) => Array.isArray(value) && value.length === count &
  * its place); the one entity each face is, where its faces are entities, as the cells of a sheet are (face_entity_ids),
  * each alive throughout the epoch; and its vertices, given one way only: a static array of the epoch where the surface
  * does not move, or the entries of one track of kind surface that name the epoch where it moves. Which way round a
- * face's vertices go is not held: a reader draws both sides.
+ * face's vertices go is not held: a reader draws both sides. A surface may say it is flat (`flat`, true or false): where
+ * it is true, every vertex of every epoch, static or sampled and not masked, has one height (one z, the same 64-bit
+ * number) in the surface's frame, held when the vertices are read (package.js, SurfaceReader).
  */
 export class SurfaceDomain extends Domain {
   static KIND = "surface";
   static CAPABILITY = NAMES.domain_capability.surface;
+  static FLAGS = ["flat"];
   static ELEMENTS = {
     vertex: { count: "vertex_count", least: 3, ids: "vertex_ids", words: "a surface's vertices" },
     face: { count: "face_count", least: 1, ids: "face_ids", words: "a surface's faces" },
@@ -787,7 +792,7 @@ export class SurfaceDomain extends Domain {
   }
 
   static wants() {
-    return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once`;
+    return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once; and flat, where the domain says it, true or false`;
   }
 
   /** The entity of each face. What joins what is held when its arrays are read. */
