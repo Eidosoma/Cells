@@ -1048,11 +1048,13 @@ def surface(out):
     linear between samples.
 
     In the run surface-a the body is at rest: its vertices are a static array. Face 2's sample at 0.5 s is masked, and
-    there is a value on each vertex j too, j + 8t, held from each sample to the next.
+    there is a value on each vertex j too, j + 8t, held from each sample to the next. A vector lies on each face f as
+    well, (f, 2f, 4t) in the world, linear between samples; and a category on each vertex, held: the middle vertex v0 is
+    "middle" (1) throughout, v1 is "rim" (0) until 0.5 s and "pinned" (2) from it on, and every other vertex is "rim".
 
     In the run surface-b the body grows: the middle vertex stays where it is, and each other vertex moves outward from it
     at a constant rate, from its place p at 0 s to p (1 + t) at t (so v1 is at (2 + 2t, 0, 0)). Its vertices are a track of
-    kind surface, linear between samples. At 0.5 s its surface is described anew (a new mesh, not a division): the epoch e0
+    kind surface, linear between samples, and v3 is masked in its sample at 1 s. At 0.5 s its surface is described anew (a new mesh, not a division): the epoch e0
     ends and e1 starts there, as the same number, with the same seven vertices first and then the middle of each outer
     edge, v7 to v12: ((2, 0) + (1, 2)) / 2 = (1.5, 1), then (0, 2), (-1.5, 1), (-1.5, -1), (0, -2), (1.5, -1). Each fan
     triangle is cut in two at its outer edge's middle: the faces of e1 are (v0, v(k + 1), v(k + 7)) and (v0, v(k + 7),
@@ -1086,11 +1088,18 @@ def surface(out):
             entries["faces"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": face_arrays, "interpolation": {"value": "linear", **linear}})
             if grows:
                 moving = arrays.add(f"body-vertices{suffix}", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], [(1.0 + t) * value for t in times for x, y in vertices for value in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
-                entries["vertices"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}})
+                moving_arrays = {"vertices": moving}
+                if g == 1:  # v3 has no saved place at 1 s: masked, its stored place kept (a masked value is never read)
+                    moving_arrays["validity"] = arrays.add(f"body-vertices-valid{suffix}", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if (t, j) == (1.0, 3) else 1 for t in times for j in range(len(vertices))], times=times)
+                entries["vertices"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": moving_arrays, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}})
             else:
                 joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
                 vertex_value = arrays.add("vertex-values", "float64", ["sample", "vertex"], [len(times), len(vertices)], [j + 8.0 * t for t in times for j in range(len(vertices))], times=times)
                 tracks.append({"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]})
+                push = arrays.add("face-push", "float64", ["sample", "face", "xyz"], [len(times), len(faces), 3], [v for t in times for f in range(len(faces)) for v in (float(f), 2.0 * f, 4.0 * t)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+                tracks.append({"track_id": "face-push", "kind": "quantity", "label": "A push on each face", **on, "association": "face", "quantity": {"meaning": "An invented vector on each face, (f, 2f, 4t)", "unit": "pN", "role": "state", "components": list(C.COMPONENT_AXES["xyz"]), "basis_frame_id": "world"}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": push}, "interpolation": {"value": "linear", **linear}}]})
+                state = arrays.add("vertex-state", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [1 if j == 0 else 2 if (j == 1 and t >= 0.5) else 0 for t in times for j in range(len(vertices))], times=times)
+                tracks.append({"track_id": "vertex-state", "kind": "quantity", "label": "A state of each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented state of each vertex, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "rim", "1": "middle", "2": "pinned"}}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": state}, "interpolation": {"value": "hold"}}]})
             epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins})
         tracks.insert(0, {"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": entries["faces"]})
         events = []

@@ -463,6 +463,8 @@ const BREACHES = [
   { ...BODY_SURFACE, name: "a quantity on a surface's faces of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "face-value").entity_ids = ["body-1"]))) },
   { ...BODY_SURFACE, name: "a quantity on a surface's faces that names no domain", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").domain_id) },
   { ...BODY_SURFACE, name: "a quantity on a surface's faces with no unit", code: "quantity.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").quantity.unit) },
+  // At 1/4 s (row 1) v2 is "rim", stored 0: stored 7 instead, which the categories do not name. Place 1 * 7 + 2.
+  { ...BODY_SURFACE, name: "a stored category on a surface's vertices with no name", code: "quantity.category", make: (b) => b.array("vertex-state", (c) => (c[9] = 7)) },
   { ...BODY_SURFACE, name: "a mask of a quantity on a surface's faces that holds a 2", code: "mask.values", make: (b) => b.array("face-valid", (m) => (m[0] = 2)) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
@@ -1072,6 +1074,57 @@ test("a value on a surface's faces and one on its vertices keep to their faces a
   assert.equal(run.tracks.get("face-value").frame, "world");
 });
 
+// The body at rest once more, read by no validator: v2 stores 7 at 1/4 s on its category track, a number its categories
+// do not name. Its data file has its new digest, so only that is wrong.
+const surfaceStray = path.join(play, "surface-stray-unchecked");
+cpSync(path.join(play, "surface"), surfaceStray, { recursive: true });
+breaker(surfaceStray, "surface-a").array("vertex-state", (c) => (c[9] = 7));
+restamp(surfaceStray);
+
+test("a vector on a surface's faces, a category on its vertices and a mask on its moving vertices are read as declared", async () => {
+  // By hand (make_replay_fixtures.py, surface). At rest: the vector on face f is (f, 2f, 4t) in the world, linear between
+  // samples 1/4 s apart; the category of vertex j is held: v0 "middle" (1) throughout, v1 "rim" (0) until 0.5 s and
+  // "pinned" (2) from it on, the others "rim".
+  const rest = await open("surface", "surface-a");
+  await rest.prepare(0.25);
+  const push = rest.onSurface("face-push", 0.25); // (f, 2f, 1) on its sample at 1/4 s
+  assert.deepEqual([push.status, push.association, push.width, push.count, Array.from(push.values)], ["saved", "face", 3, 6, [0, 0, 1, 1, 2, 1, 2, 4, 1, 3, 6, 1, 4, 8, 1, 5, 10, 1]]);
+  await rest.prepare(0.375);
+  const between = rest.onSurface("face-push", 0.375); // half way to 1/2 s: (f, 2f, 1.5)
+  assert.deepEqual([between.status, Array.from(between.values)], ["interpolated", [0, 0, 1.5, 1, 2, 1.5, 2, 4, 1.5, 3, 6, 1.5, 4, 8, 1.5, 5, 10, 1.5]]);
+  const state = (time, side = "at") => rest.onSurface("vertex-state", time, side);
+  const held = state(0.375);
+  assert.deepEqual([held.status, held.sampleTime, Array.from(held.values), held.categories], ["held", 0.25, [1, 0, 0, 0, 0, 0, 0], { 0: "rim", 1: "middle", 2: "pinned" }]);
+  await rest.prepare(0.5);
+  const pinned = state(0.5);
+  assert.deepEqual([pinned.status, Array.from(pinned.values), pinned.categories[String(pinned.values[1])]], ["saved", [1, 2, 0, 0, 0, 0, 0], "pinned"]);
+  // Just before 0.5 s, a held category's limit from the left is the sample before: v1 still "rim".
+  await rest.prepare(0.5, { side: "before" });
+  assert.deepEqual([state(0.5, "before").status, Array.from(state(0.5, "before").values)], ["held", [1, 0, 0, 0, 0, 0, 0]]);
+  // A category is held to its names when it is read: a package no validator read, whose v2 stores 7 at 1/4 s, gives no
+  // values there, and says why.
+  const stray = await open("surface-stray-unchecked", "surface-a");
+  await stray.prepare(0.25);
+  const refused = stray.onSurface("vertex-state", 0.25);
+  assert.equal(refused.status, "unavailable");
+  assert.match(refused.reason, /stores 7, which its categories \(0, 1, 2\) do not name/);
+  assert.deepEqual(stray.problems.map((problem) => problem.code), ["quantity.category"]);
+  // Growing: from 0.5 s each vertex of e1 is at 1 + t times its place, the ring and then the middles of the outer edges;
+  // v3, the ring's (-1, 2), is masked in the sample at 1 s.
+  const PLACES = [[0, 0], [2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2], [1.5, 1], [0, 2], [-1.5, 1], [-1.5, -1], [0, -2], [1.5, -1]];
+  const growing = await open("surface", "surface-b");
+  const given = (found, t) => PLACES.forEach(([x, y], j) => j !== 3 && assert.deepEqual(Array.from(found.vertices.subarray(3 * j, 3 * j + 3)), [x * (1 + t), y * (1 + t), 0], `v${j} at ${t}`));
+  await growing.prepare(1);
+  const last = growing.surface("body-0-surface", 1);
+  assert.deepEqual([last.status, last.epoch, Array.from(last.valid)], ["saved", "e1", [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]]);
+  given(last, 1);
+  // Half way from 0.75 s, v3 has no place (missing beside this time); the others are at 1.875 times theirs.
+  await growing.prepare(0.875);
+  const late = growing.surface("body-0-surface", 0.875);
+  assert.deepEqual([late.status, Array.from(late.valid)], ["interpolated", [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]]);
+  given(late, 0.875);
+});
+
 test("a surface that moves gives its vertices by its track's policy, with what joins them its epoch's", async () => {
   // By hand (make_replay_fixtures.py, surface, the run surface-b): the middle vertex stays at (0, 0, 0) and each ring vertex
   // moves outward from it at a constant rate, from its place p at 0 s, (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2),
@@ -1452,10 +1505,11 @@ test("the readable contract's table of codes is the validator's, and its table o
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
 // document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,725 play and 801 source packages (of 50,016 and 23,221 pairs), and 50 to 75 seconds on four cores that other
+// That is 1,777 play and 823 source packages (of 51,516 and 23,875 pairs), and 45 to 70 seconds on four cores that other
 // work shared (1 December 2026; the first four packages alone took 23 to 46 seconds on 2 December). Every pair of the
 // first four, 48,514 packages, was run once outside the suite (2 December 2026), and every pair of the sheet and of the
-// surface's two runs as they now are, 11,684 and 13,039 packages, on 1 December 2026, each with no difference.
+// surface's two runs, 11,684 and 13,039 packages, on 1 December 2026 (before the surface gained its vector, its category
+// and its mask), each with no difference.
 const STRIDE = 29;
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
