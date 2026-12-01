@@ -1133,4 +1133,9 @@ test("the readable contract's table of codes is the validator's, and its table o
   assert.deepEqual(tableAfter(text, "## The codes"), Object.entries(JSON.parse(said.stdout)).map(([code, { kind, means }]) => [code, kind, means]));
   assert.deepEqual(tableAfter(text, "### Capabilities"), Object.entries(NAMES.capabilities));
   for (const name of NAMES.reserved_capabilities) assert.ok(text.includes(`\`${name}\``), `the reserved capability ${name} is named`);
+  // Every example in it is JSON.
+  const examples = [...text.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
+  assert.equal(examples.length, text.split("\n").filter((line) => line === "```json").length);
+  assert.ok(examples.length > 0);
+  for (const example of examples) assert.doesNotThrow(() => JSON.parse(example), example.slice(0, 120));
 });

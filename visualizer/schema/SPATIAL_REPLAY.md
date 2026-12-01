@@ -117,7 +117,7 @@ one of the contract's, or where it gives no run.
 | `view` | path | required | The run's view (`cells.run_view@2`), from the package's top. | `run.entry` |
 | `source_arrays` | path | at the source level | The run's array index, `cells.source_arrays@2`. At the play level it is absent. | `run.entry` |
 | `replay` | path | at the play level | The run's array index, `cells.visualizer.replay@2`. At the source level it is absent. | `run.entry` |
-| `documents` | object | at the play level | Each JSON document of the run by its path from the package's top: its view, its index, its events file where the view names one, and the document its provenance names. Each is `{byte_length, sha256}` of the file's exact bytes (rule 8). | `document.missing`, `document.digest` |
+| `documents` | object | at the play level | Each JSON document of the run by its path from the package's top: its view, its index, its events file where the view names one, and the document its provenance names. Each is `{byte_length, sha256}` of the file's exact bytes (rule 8). An entry for another path is not read. | `document.missing`, `document.digest` |
 
 Other fields of a run's entry (the fixtures write `parameters`) are not read.
 
@@ -625,9 +625,10 @@ Each rule is held by both validators unless it says otherwise; each names its co
    the view names one, and the document its provenance names, each by its path from the package's top
    (`document.missing`), and each file is those bytes (`document.digest`). A refused pick's entry does so for its file.
    At both levels, every data file a chunk names is in its index's `resources` with a whole-number length and a
-   digest (`resource.entry`), and the chunk ends inside that length (`chunk.bounds`). Each data file that is read is
-   that length (`resource.length`) and that digest (`resource.digest`): the tools' validator reads the files of the
-   arrays the view names, and the reader's validator reads every file of `resources`.
+   digest (`resource.entry`), and a raw or play chunk ends inside that length (`chunk.bounds`; an `.npz` member is
+   held by `npz.member` instead). Each data file that is read is that length (`resource.length`) and that digest
+   (`resource.digest`): the tools' validator reads the files of the arrays the view names, and the reader's validator
+   reads every file of `resources`.
 9. **Size caps**, held before a file is read: the manifest at most 1 MiB (1,048,576 bytes), every other JSON document
    at most 8 MiB (8,388,608 bytes), a data file at most 1 GiB (1,073,741,824 bytes) (`size.cap`; a refused pick's file,
    `refused.file`).
@@ -783,12 +784,19 @@ These are written in each validator's own code and are not in `registry.json`:
   as a word character and does not see a path; the reader's does.
 - **`null` in an event's `continuity` and `entity_ids`.** The tools' validator refuses it (`event.field`); the
   reader's reads it as none.
-- **Values the tools' validator cannot hash.** Where a field that names something declared holds a list or an object
-  (a track's `entity_ids` item, `stream_id` or an entry's `segment_id`; a frame's `parent_frame_id`; an entity's
-  `frame_id`; a shape's `entity_id` or `frame_id`; a relationship's `from` or `to`; an event's `entity_ids` item or a
-  `continuity` entry's `track_id`), the tools' validator stops with a `TypeError` and exit status 1, and names no code;
-  the reader's validator gives the field's code. A number written with more digits than a 64-bit number can hold (a
+- **Values the tools' validator cannot hash.** Where one of these fields holds a list or an object, the tools'
+  validator stops with a `TypeError` and exit status 1, and names no code: a track's `entity_ids` item, its
+  `stream_id`, an entry's `segment_id`; a frame's `parent_frame_id`; an entity's `frame_id`; a shape's `entity_id`,
+  `frame_id` or `kind`; the `frame_id` of a position or direction track a shape follows; a relationship's `from` or
+  `to`; an event's `entity_ids` item or a `continuity` entry's `track_id`; a descriptor's `dtype`; an item of a view's
+  `required_capabilities`. The reader's validator gives the field's code for each but two (the next item). These are
+  the ones found; the list may not be whole. A number written with more digits than a 64-bit number can hold (a
   400-digit integer) stops the tools' validator with an `OverflowError`; the reader reads it as not finite.
+- **Names that are keys of every JavaScript object.** The reader's validator tests a shape's `kind` and a descriptor's
+  `dtype` with JavaScript's `in` on a plain object. A `kind` of `constructor` or `toString` stops it with a
+  `TypeError`; a `kind` of `["sphere"]` is read as `sphere`; a `dtype` of `toString` or `["uint8"]` passes the
+  descriptor's check (an array of such a dtype that a track names is still refused, `track.array` or `segment.time`;
+  one that nothing names passes). The tools' validator refuses each, or stops on the lists.
 
 ## What a validator does not hold
 
@@ -866,8 +874,10 @@ A package that breaks it passes both.
 - The values and time bounds of an array that nothing names (its descriptor and chunks are held).
 - The size of a play resource, beyond the cap of a data file.
 
-**Where the validators hold otherwise than the specification says.** Each item states what the validators do; the
-specification's section is given.
+## Where the validators hold otherwise than the specification
+
+Each item states what the validators do, with the specification's section that says otherwise. A package that the
+specification allows here may be refused, or one it does not allow may pass.
 
 - Section 9.5 lets one mask serve several tracks of one segment; the validators refuse an array named by two entries,
   a mask too (rule 6).
@@ -981,9 +991,11 @@ makes a package unreadable; a note does not.
   tables (`TRACKS`, `SHAPES`, a category's form); `--check` exits 1 and names each committed file that is not what it
   would write. The test runs `--check`.
 - Each schema states what one document's structure can state: types, required fields, names and forms. What needs an
-  array's values or another document is the validators'. A schema refuses a document only where a validator refuses
-  it; where the two differ, it follows the stricter, except where JSON Schema cannot tell what they tell apart (`1.0`
-  from `1`, and which characters are white space), and there it is looser than both. Every document of every sound
-  fixture, at both levels, fits its schema, and a table of breaches fails theirs (the same test).
+  array's values or another document is the validators'. A schema refuses a document only where a validator that
+  reads its level refuses it, or stops on it (a list where the tools' validator wants a name); where the two differ,
+  it follows the stricter, except where JSON Schema cannot tell what they tell apart (`1.0` from `1`, and which
+  characters are white space), and there it is looser than both. Every document of every sound fixture, at both
+  levels, fits its schema, and a table of breaches fails theirs (the same test). The schemas were probed against the
+  edge cases of "Where the two validators differ" by hand, not by a test.
 - This text's table of codes is the tools' validator's, in its order and with its words, and its table of
   capabilities is the registry's: the test reads both tables and compares them.

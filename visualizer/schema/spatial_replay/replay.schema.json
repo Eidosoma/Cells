@@ -120,7 +120,7 @@
    }
   },
   "resources": {
-   "description": "Each data file by its path, relative to the index, with its length and digest. The Python validator holds an entry where a chunk names it; the JavaScript reader reads every entry.",
+   "description": "Each data file by its path, relative to the index, with its length and digest. The JavaScript reader reads every entry; the Python validator holds an entry where a chunk names it.",
    "type": "object",
    "additionalProperties": {
     "$ref": "#/$defs/document"

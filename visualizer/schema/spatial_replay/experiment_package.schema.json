@@ -161,11 +161,7 @@
       "$ref": "#/$defs/path"
      },
      "documents": {
-      "description": "At the play level: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest.",
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/$defs/document"
-      }
+      "description": "At the play level, an object: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest. The validators look up the paths they want and read no other entry, and read none at the source level."
      }
     }
    },
@@ -191,11 +187,7 @@
       "$ref": "#/$defs/path"
      },
      "documents": {
-      "description": "At the play level: the refused pick's file by its path, with its length and digest.",
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/$defs/document"
-      }
+      "description": "At the play level, an object: the refused pick's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."
      }
     }
    }
@@ -271,7 +263,10 @@
         "documents"
        ],
        "properties": {
-        "source_arrays": false
+        "source_arrays": false,
+        "documents": {
+         "type": "object"
+        }
        }
       }
      },
@@ -279,7 +274,12 @@
       "items": {
        "required": [
         "documents"
-       ]
+       ],
+       "properties": {
+        "documents": {
+         "type": "object"
+        }
+       }
       }
      }
     }
@@ -301,16 +301,6 @@
    "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
    "type": "string",
    "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
-  },
-  "count": {
-   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
-   "type": "integer",
-   "minimum": 0
-  },
-  "digest": {
-   "description": "A SHA-256 as 64 lower-case hexadecimal digits.",
-   "type": "string",
-   "pattern": "^[0-9a-f]{64}$"
   },
   "version": {
    "description": "The schema version: 2.x.y. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).",
@@ -342,22 +332,6 @@
    "items": {
     "type": "string",
     "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
-   }
-  },
-  "document": {
-   "description": "The length and the SHA-256 of one document's exact bytes.",
-   "type": "object",
-   "required": [
-    "byte_length",
-    "sha256"
-   ],
-   "properties": {
-    "byte_length": {
-     "$ref": "#/$defs/count"
-    },
-    "sha256": {
-     "$ref": "#/$defs/digest"
-    }
    }
   }
  }

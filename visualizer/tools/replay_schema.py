@@ -14,8 +14,9 @@ validator keeps beside it (tools/check_replay_package.py: the kinds of track wit
 of shape with their dimensions, a category's number): nothing is copied here. A schema states the structure of one
 document: types, required fields, names and forms. What needs an array's values or another document (a declared id,
 a time on a boundary, a digest) only the validators hold, and each schema says so. A schema refuses a document only
-where a validator refuses it; where the two validators differ, it follows the stricter one, except where JSON Schema
-cannot tell what they tell apart (1.0 from 1; which characters are white space), and there it is looser than both.
+where a validator that reads its level refuses it, or stops on it; where the two validators differ, it follows the
+stricter one, except where JSON Schema cannot tell what they tell apart (1.0 from 1; which characters are white
+space), and there it is looser than both.
 
 The same name table gives the same bytes. Standard library only.
 """
@@ -154,7 +155,7 @@ def manifest_schema():
             "view": ref("path"),
             "source_arrays": ref("path"),
             "replay": ref("path"),
-            "documents": {"description": "At the play level: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest.", **obj(additionalProperties=ref("document"))},
+            "documents": {"description": "At the play level, an object: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest. The validators look up the paths they want and read no other entry, and read none at the source level."},
         },
     )
     refused = obj(
@@ -163,7 +164,7 @@ def manifest_schema():
             "run_id": ref("id"),
             "case_id": ref("id"),
             "file": ref("path"),
-            "documents": {"description": "At the play level: the refused pick's file by its path, with its length and digest.", **obj(additionalProperties=ref("document"))},
+            "documents": {"description": "At the play level, an object: the refused pick's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."},
         },
     )
     source, play = C.LEVELS
@@ -187,7 +188,7 @@ def manifest_schema():
         },
         allOf=[
             when(has("level", {"const": source}), {"properties": {"runs": {"items": {"required": ["source_arrays"], "properties": {"replay": False}}}}}),
-            when(has("level", {"const": play}), {"properties": {"runs": {"items": {"required": ["replay", "documents"], "properties": {"source_arrays": False}}}, "refused": {"items": {"required": ["documents"]}}}}),
+            when(has("level", {"const": play}), {"properties": {"runs": {"items": {"required": ["replay", "documents"], "properties": {"source_arrays": False, "documents": {"type": "object"}}}}, "refused": {"items": {"required": ["documents"], "properties": {"documents": {"type": "object"}}}}}}),
         ],
     )
     return schema(f"{C.PACKAGE_FORMAT}: the manifest of a spatial replay package, at either level", f"{C.MANIFEST_FILE} at the package's top.", defs, body)
@@ -484,10 +485,14 @@ def index_schema(level):
         chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, **rows})
         top = {"format": {"const": C.SOURCE_ARRAYS_FORMAT}}
         required = ["format", "schema_version", "run_id", "arrays", "resources"]
+        # Only the tools' validator reads a source package, and it holds an entry of `resources` only where a chunk names it.
+        resources = {"description": "Each data file by its path, relative to the index, with its length and digest: held only where a chunk names it (resource.entry).", "type": "object"}
     else:
         chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, **rows})
         top = {"format": {"const": C.REPLAY_FORMAT}, "view": ref("path")}
         required = ["format", "schema_version", "run_id", "view", "arrays", "resources"]
+        # The reader's validator reads every entry of `resources` at the play level, named by a chunk or not.
+        resources = {"description": "Each data file by its path, relative to the index, with its length and digest. The JavaScript reader reads every entry; the Python validator holds an entry where a chunk names it.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))}
     descriptor = obj(
         ["array_id", "dtype", "byte_order", "order", "shape", "axes", "chunks"],
         {
@@ -508,7 +513,7 @@ def index_schema(level):
             "schema_version": ref("version"),
             "run_id": ref("id"),
             "arrays": obj(additionalProperties=descriptor),
-            "resources": {"description": "Each data file by its path, relative to the index, with its length and digest. The Python validator holds an entry where a chunk names it; the JavaScript reader reads every entry.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))},
+            "resources": resources,
         },
     )
     if level == "source":
