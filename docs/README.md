@@ -32,6 +32,7 @@ the [project README](../README.md) gives the short feature overview.
 | [Closed compartment design](CLOSED_COMPARTMENT_DESIGN.md) | FR-1's cell-owned compartment and its refusals (refusal 4 to version 1.3, refusal 5 to version 1.2, and refusal 6 to version 1.1, 25 November) |
 | [Calcium store and channels design](CALCIUM_STORE_AND_CHANNELS_DESIGN.md) | Calcium-permeant channels, a store with its own capacitor, its pump, leaks and gated release, the sodium-calcium exchange, and the step rules they need; built 25 November 2026, not judged ([the short version](ARCHITECTURE.md#what-the-calcium-store-adds)) |
 | [Site occupancy design](SITE_OCCUPANCY_DESIGN.md) | FR-3's binding to sites (`site_occupancy@1`) |
+| [Static level-of-detail contract design](STATIC_LOD_CONTRACT_DESIGN.md) | Pre-code design (D299 item 4, D301, D454 B3): executable static LoD pair (`site_occupancy@1` ↔ `scheduled_species_exchange@1` saturable uptake), collective QSS validity envelope, always-on one-representation-per-scope conservation check, and error budgets |
 | [Bath schedule design](BATH_SCHEDULE_DESIGN.md) | Scheduled changes of bath composition |
 | [Inventory coupling design](INVENTORY_COUPLING_DESIGN.md) | Coupling out of the shared inventory (D155, D156) |
 | [Compartment pH and transfer design](COMPARTMENT_PH_TRANSFER_DESIGN.md) | FR-4's compartment acidification and FR-5's transfer across a damaged membrane |
@@ -43,6 +44,7 @@ the [project README](../README.md) gives the short feature overview.
 | [Operator composition design](OPERATOR_COMPOSITION_DESIGN.md) | Operators that read each other's current state: one general rule, option A (D191, 16 November 2026); built in D194's step 3 |
 | [GARD design](GARD_DESIGN.md) | Catalytic assemblies, exchange, fission and lineage for the origin-of-life track (D192); the kernel finding's scope is in §2.5 |
 | [Origin-of-life engine design](ORIGIN_OF_LIFE_ENGINE_DESIGN.md) | Cells' own first-principles engine (D197): laws as detailed-balanced event pairs from one free energy, physical assemblies, declared energy sources, division by geometry and shear, GARD as a declared limit. Proposed, options for the user |
+| [Vesicle pores: rupture and resealing (FR-31, FR-39)](VESICLE_PORES.md) | Consolidated as-built design unifying FR-31 (`cells.assembly_hazard.pore_nucleation@1`, `cells.operator.tension_hold@1`) and FR-39 (`permeating_lumen@1`, `area_elasticity@1`, `pore_episode@1`), their conserved accounting, qualified regimes, acceptance verdicts, and unbuilt seams (D287, D433, D434, D444, D454) |
 | [Mitochondria design](MITOCHONDRIA_DESIGN.md) | One law set for mitochondria and bacteria, Beard 2005 as the source (D193) |
 | [Core laws roadmap](CORE_LAWS_ROADMAP.md) | The core law families' status and ordering options, and mitochondria readiness; Option 2 chosen (D234) |
 | [Gene regulation design](GENE_REGULATION_DESIGN.md) | Expression as templated polymerisation with one material and energy account; option A approved (D235), its build plan in §7: the neutral reduction registered first, the charged form later as its own arm; nothing built |
