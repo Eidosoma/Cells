@@ -222,6 +222,18 @@ cpSync(path.join(play, "sheet"), wholeCounts, { recursive: true });
   writeFileSync(file, text.replace('"vertex_count": 24,', '"vertex_count": 24.0,').replace('"face_count": 7,', '"face_count": 7.0,'));
 }
 restamp(wholeCounts);
+// The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
+// and the view lists no camera preset (an empty list), so it needs no camera_presets@1 and requires none. A sound package.
+const otherForms = path.join(play, "forms-other");
+cpSync(path.join(play, "forms"), otherForms, { recursive: true });
+edit(path.join(otherForms, NAMES.manifest_file), (m) => (m.required_capabilities = m.required_capabilities.filter((name) => name !== "camera_presets@1")));
+edit(path.join(otherForms, "runs", "forms-a", "view.json"), (v) => {
+  v.required_capabilities = v.required_capabilities.filter((name) => name !== "camera_presets@1");
+  v.representations.find((shape) => shape.representation_id === "body-shape").see_through = false;
+  v.representations.find((shape) => shape.representation_id === "filament-shape").hand = "left";
+  v.camera_presets = [];
+});
+restamp(otherForms);
 // The body with a part once more, its pose held (both of its arrays) and broken by an exact event at its sample 1: a
 // sample at an event's time breaks a track whose every array is held there, a sound package.
 const held = path.join(play, "body-with-part-held");
@@ -588,7 +600,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -1549,7 +1561,7 @@ const SOURCE_SCHEMA_BREACHES = {
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
