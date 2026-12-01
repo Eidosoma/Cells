@@ -31,7 +31,9 @@ claim is tested once, with a planted error it must catch (D187):
    frames and a value at each point: each entry names its segment's epoch, every array over the
    points lists that epoch's ids, the coordinates are static, one for each entry, and at the
    change of epoch each side's row is masked or kept as its `at_boundary` says (`after`, `same`,
-   `before`), against rows written down by hand and read back from the package's own bytes.
+   `before`), against rows written down by hand and read back from the package's own bytes; and
+   cut again inside its second epoch, with the producer's own mask on the value, two segments
+   from one epoch's array, each with its own coordinates and its masks.
 9. A sheet of cells whose faces are entities, one dividing, its vertices static: each epoch's
    static arrays one chunk of the validator's dtype and axes, as written down by hand; and a
    body that moves, its vertices a track over two epochs, with a value on its faces and one on
@@ -45,8 +47,8 @@ claim is tested once, with a planted error it must catch (D187):
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
 of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s);
-with claims 8 to 10 and their four rows of claim 2, 1.5 to 1.8 s (pytest's 0.9 to 1.2 s: each new
-test 0.01 to 0.03 s, each new row under 0.005 s).
+with claims 8 to 10 and their four rows of claim 2, 1.5 to 2.2 s on a shared machine (pytest's 0.9
+to 1.5 s: each new test 0.02 to 0.04 s, each new row under 0.005 s).
 """
 
 import ast
@@ -214,13 +216,14 @@ def on_domains(run_id, entities, domains, tracks, *, cuts=(0.5,), events=(), **s
     return rec.Run(run_id, run_id, run_id, view, streams, tracks, events, evidence, None, domains)
 
 
-def filament(*, cuts=(0.5,), points_in_e1=4):
+def filament(*, cuts=(0.5,), points_in_e1=4, masked=False):
     """A filament of three points, a0 to a2, until 0.5 s (epoch e0), and of four, b0 to b3, from it
     (e1). Point i of e0 is at (i, t, 0), 1 nm from the next along it; point j of e1 at (j/2, 0, t),
     0.5 nm from the next. Its material frames are the identity in e0 and a half turn about z in e1,
     and its value at each point is i + 10t in e0 and j + 10t in e1. Each epoch gives a row at
     0.5 s: the centerline's saved row is e1's (`after`), the material frames keep both (`same`),
-    and the value's saved row is e0's (`before`)."""
+    and the value's saved row is e0's (`before`). `masked`: the producer's own mask on the value,
+    b2 missing at 1 s."""
     i, j = np.arange(3.0), np.arange(points_in_e1) / 2.0
     zero0, zero1 = np.zeros((3, 3)), np.zeros((3, points_in_e1))
     line = {
@@ -251,6 +254,7 @@ def filament(*, cuts=(0.5,), points_in_e1=4):
     )
     follows = {"entity_ids": ["f0"], "curve_track_id": "f0-line"}
     meaning = {"meaning": "An invented value at each point", "unit": "pN", "role": "state"}
+    missing = np.array([[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1]], dtype=np.uint8)  # b2 at 1 s
     tracks = (
         on(
             "f0-line",
@@ -272,7 +276,7 @@ def filament(*, cuts=(0.5,), points_in_e1=4):
         on(
             "f0-tension",
             "quantity",
-            {"value": value},
+            {"value": value, "validity": {"e1": missing}} if masked else {"value": value},
             {"value": "linear", **LINEAR},
             "before",
             association="material_point",
@@ -784,6 +788,35 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
         [10, 11, 12, 13],
     ]
     assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4, [1] * 4]
+    # Cut at 0.75 s too, inside e1, with the producer's own mask on the value (b2 at 1 s): e1 now
+    # holds two segments, read from its one array, each with its own material coordinates.
+    folder = tmp_path / "filament-cut"
+    assert write(folder, filament(cuts=(0.5, 0.75), masked=True))["problems"] == []
+    tracks = entries(folder, "filament")[0]
+    lies = [(e["segment_id"], e["topology_epoch"]) for e in tracks["f0-line"]]
+    assert lies == [("s0", "e0"), ("s1", "e1"), ("s2", "e1")]
+    _, line1, line2 = (entry["arrays"] for entry in tracks["f0-line"])
+    _, value1, value2 = (entry["arrays"] for entry in tracks["f0-tension"])
+    assert line1["material"] != line2["material"]
+    for found in (line1, line2):
+        assert stored(folder, found["material"], "filament").tolist() == [0.0, 0.5, 1.0, 1.5]
+    # The centerline (`after`): s1, from 0.5 s to 0.75 s, ends in a masked row; s2 needs no mask.
+    assert stored(folder, line1["points"], "filament").tolist() == [
+        [[0, 0, 0.5], [0.5, 0, 0.5], [1, 0, 0.5], [1.5, 0, 0.5]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, line2["points"], "filament")[0].tolist() == [
+        [0, 0, 0.75],
+        [0.5, 0, 0.75],
+        [1, 0, 0.75],
+        [1.5, 0, 0.75],
+    ]
+    assert "validity" not in line2
+    # The value (`before`): s1 and s2 each start in a masked row, and s2 keeps b2's at 1 s.
+    assert stored(folder, value1["value"], "filament").tolist() == [[0] * 4, [7.5, 8.5, 9.5, 10.5]]
+    assert stored(folder, value2["value"], "filament").tolist() == [[0] * 4, [10, 11, 12, 13]]
+    assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4]
+    assert stored(folder, value2["validity"], "filament").tolist() == [[0] * 4, [1, 1, 0, 1]]
 
 
 # ------------------------------------------------------------------ 9. surfaces, static and moving
