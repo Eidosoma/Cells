@@ -212,13 +212,24 @@ def interpolation_of(roles, policies):
     return out
 
 
-def entries_of(roles, policies, epoch=False):
-    """The entries of a track of one kind: the arrays it names (and an optional mask, `validity`) and their policies."""
+def entries_of(roles, policies, epoch=None):
+    """The entries of a track of one kind: the arrays it names (and an optional mask, `validity`) and their policies, and
+    `epoch`, where given, the field that names the epoch each entry lies in."""
     arrays = obj(list(roles), {**{role: {"type": "string"} for role in roles}, "validity": {"type": "string"}})
-    entry = obj(["arrays", "interpolation"] + (["topology_epoch"] if epoch else []), {"arrays": arrays, "interpolation": interpolation_of(roles, policies)})
+    entry = obj(["arrays", "interpolation"] + ([epoch] if epoch else []), {"arrays": arrays, "interpolation": interpolation_of(roles, policies)})
     if epoch:
-        entry["properties"]["topology_epoch"] = {"type": "string"}
+        entry["properties"][epoch] = {"type": "string"}
     return {"properties": {"segments": {"items": entry}}}
+
+
+def epoch_field(place):
+    """The field of a track's entry that names its epoch, for a track that lies where `place` says (a domain's elements)."""
+    return checker.ELEMENT_AXES[place["axis"]][0].EPOCH_FIELD
+
+
+def lies_on_domain(place):
+    """What a track on a domain's elements gives: its one entity, where it lies (`by`), and its epoch in each entry."""
+    return {"required": [place["by"]], "properties": {"entity_ids": {"maxItems": 1}, place["by"]: ref("id"), "segments": {"items": {"required": [epoch_field(place)], "properties": {epoch_field(place): {"type": "string"}}}}}}
 
 
 def track_schema():
@@ -257,9 +268,10 @@ def track_schema():
         },
         "allOf": [entries_of(*roles({"kind": "phase"}))],
     })
-    # A quantity: a number, a vector of x, y and z, or a category; on entities or on a curve's points.
-    categorical, point = "categorical", "material_point"
-    assert categorical in C.QUANTITY_ROLES and point in C.QUANTITY_ASSOCIATIONS
+    # A quantity: a number, a vector of x, y and z, or a category; on entities, or on a domain's elements (a curve's
+    # points, a surface's faces or vertices: the validator's PLACES).
+    categorical = "categorical"
+    assert categorical in C.QUANTITY_ROLES and set(checker.PLACES) == set(C.QUANTITY_ASSOCIATIONS)
     number_roles = roles({"kind": "quantity", "quantity": {"role": "state"}})
     category_roles = roles({"kind": "quantity", "quantity": {"role": categorical}})
     vector_roles = roles({"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}})
@@ -278,7 +290,7 @@ def track_schema():
         "properties": {"quantity": quantity, "association": {"enum": list(C.QUANTITY_ASSOCIATIONS)}},
         "allOf": [
             when({"required": ["quantity"], "properties": {"quantity": has("role", {"const": categorical})}}, entries_of(*category_roles), entries_of(*number_roles)),
-            when(has("association", {"const": point}), {"required": ["curve_track_id"], "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id"), "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}),
+            *[when(has("association", {"const": name}), lies_on_domain(place)) for name, place in checker.PLACES.items() if "by" in place],
         ],
     })
     # A full pose: the frame each of its entities drives, under one parent.
@@ -300,13 +312,13 @@ def track_schema():
             "domain_id": ref("id"),
             "material": obj(["coordinate"], {"coordinate": {"enum": list(C.MATERIAL_COORDINATES)}}, **when(has("coordinate", {"const": arc}), {"required": ["unit"], "properties": {"unit": {"enum": list(C.LENGTH_UNITS)}}})),
         },
-        "allOf": [entries_of(*roles({"kind": "curve"}), epoch=True)],
+        "allOf": [entries_of(*roles({"kind": "curve"}), epoch=epoch_field(checker.TRACKS["curve"]["place"]))],
     })
     # Material frames: the curve track they lie on; each entry names its topology epoch.
     kind("material_frames", {
         "required": ["curve_track_id"],
         "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id")},
-        "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=True)],
+        "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=epoch_field(checker.TRACKS["material_frames"]["place"]))],
     })
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     base["allOf"] = kinds
@@ -613,13 +625,13 @@ def track_table():
         kinds.add(track["kind"])
         arrays, policies = checker.TRACKS[track["kind"]]["arrays"](track)
         capability = f"`{checker.capability_of(track)}`"
-        on_points = None
-        if track["kind"] == "quantity":
-            on_points, _ = checker.TRACKS["quantity"]["arrays"]({**track, "association": "material_point"})
-            capability += f"; on a curve's points, `{checker.capability_of({**track, 'association': 'material_point'})}`"
+        # A quantity on a domain's elements, by its association (the validator's PLACES): its capability and its axes.
+        placed = [(checker.elements_words(place["axis"]), {**track, "association": name}) for name, place in checker.PLACES.items() if "by" in place] if track["kind"] == "quantity" else []
+        capability += "".join(f"; on {words}, `{checker.capability_of(other)}`" for words, other in placed)
         parts = []
         for role, (axes, dtypes) in arrays.items():
-            shape = f"`[{', '.join(axes)}]`" + (f" (on a curve's points `[{', '.join(on_points[role][0])}]`)" if on_points else "")
+            elsewhere = [f"on {words} `[{', '.join(checker.TRACKS['quantity']['arrays'](other)[0][role][0])}]`" for words, other in placed]
+            shape = f"`[{', '.join(axes)}]`" + (f" ({'; '.join(elsewhere)})" if elsewhere else "")
             parts.append(f"`{role}`: {shape}, {code(dtypes, ' or ')}")
         if track["kind"] == "curve":
             parts.append("and `material`, a static array (below)")

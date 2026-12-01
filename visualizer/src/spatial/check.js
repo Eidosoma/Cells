@@ -34,6 +34,8 @@ const ON_ENTITIES = Object.freeze({ axis: "entity" });
 export const PLACES = Object.freeze({
   entity: ON_ENTITIES,
   material_point: Object.freeze({ axis: "point", by: "curve_track_id", follows: "curve" }),
+  face: Object.freeze({ axis: "face", by: "domain_id" }),
+  vertex: Object.freeze({ axis: "vertex", by: "domain_id" }),
 });
 const CURVE_PLACE = Object.freeze({ axis: "point", by: "domain_id" }); // a curve's own place: its points, in the domain it names
 

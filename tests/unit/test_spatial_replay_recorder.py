@@ -232,6 +232,32 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=toy(cut_at=0.0)), "strictly inside"),
         (dict(run=toy(angle=ANGLE.astype(np.float32))), "never converted"),
         (dict(run=toy(angle=ANGLE[:, 0])), "never converted"),
+        (
+            dict(
+                run=rec.Run(
+                    **{
+                        **vars(toy()),
+                        "tracks": (
+                            rec.Track(
+                                {
+                                    "track_id": "faces",
+                                    "kind": "quantity",
+                                    "association": "face",
+                                    "entity_ids": ["e0"],
+                                    "domain_id": "toy-surface",
+                                    "stream_id": "mech",
+                                    "quantity": {"meaning": "Faces", "unit": "1", "role": "state"},
+                                    "origin": INVENTED,
+                                },
+                                {"value": LEVEL},
+                                {"value": "hold"},
+                            ),
+                        ),
+                    }
+                )
+            ),
+            "lies on a surface's faces, which is not written yet",
+        ),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):

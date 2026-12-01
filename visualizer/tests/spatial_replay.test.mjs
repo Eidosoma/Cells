@@ -42,7 +42,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -242,7 +242,7 @@ const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft"
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
 const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" }, ENGINE = { of: "driven-shaft-engine", run: "drag-1" };
 const REFUSED = { of: "gaps", run: "refused" }; // the refused pick of gaps: its file is runs/refused/REFUSED.json
-const SHEET = { of: "sheet", run: "sheet-a" };
+const SHEET = { of: "sheet", run: "sheet-a" }, BODY_SURFACE = { of: "surface", run: "surface-a" };
 const epochOf = (view, k = 0) => view.domains[0].epochs[k];
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
@@ -431,6 +431,18 @@ const BREACHES = [
   { ...SHEET, name: "a surface and no sheet_geometry@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "sheet_geometry@1")))) },
   { ...SHEET, name: "a surface's shape of another entity than its domain's", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].entity_id = "cell-0")) },
   { ...SHEET, name: "a surface's shape whose domain is not declared", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].domain_id = "another")) },
+  // Values on a surface (the body's fan: one epoch e0 of 7 vertices and 6 faces; face-value on its faces, vertex-value on its vertices).
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces and no surface_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "surface_quantity@1")))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces in no epoch of its domain", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[0].epoch_id = "e9")) },
+  // The vertices' values read as a value on the faces: seven of them, where the epoch has six faces.
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces with another number of faces than its epoch", code: "track.epoch", make: (b) => (b.view((v) => (trackOf(v, "vertex-value").association = "face")), b.index((i) => (i.arrays["vertex-values"].axes = ["sample", "face"]))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces whose face axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["face-values"].index_maps = { face: ["a", "b", "c", "d", "e", "f"] })) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces over its vertices", code: "track.array", make: (b) => b.view((v) => (trackOf(v, "face-value").association = "vertex")) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces in a domain that is not declared", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "face-value").domain_id = "another")) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "face-value").entity_ids = ["body-1"]))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces that names no domain", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").domain_id) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces with no unit", code: "quantity.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").quantity.unit) },
+  { ...BODY_SURFACE, name: "a mask of a quantity on a surface's faces that holds a 2", code: "mask.values", make: (b) => b.array("face-valid", (m) => (m[0] = 2)) },
   // Vectors and categories.
   { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },
   { ...CLOCKS, name: "a vector quantity in a frame that is not declared", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.basis_frame_id = "another")) },
@@ -957,6 +969,50 @@ test("a sheet's faces are its cells: seven six-sided cells sharing their corners
   assert.equal(unchecked.surface("sheet-0-surface", 0.75).status, "unavailable", "and it stays so");
 });
 
+test("a value on a surface's faces and one on its vertices keep to their faces and vertices, typed, and a missing one stays missing", async () => {
+  // By hand (make_replay_fixtures.py, surface): one body whose surface is a flat fan, the middle vertex v0 at (0, 0, 0) and
+  // the ring v1 to v6 at (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2); face f is (v0, v(f + 1), v(f + 2)), the last
+  // (v0, v6, v1). Samples every 1/4 s. The value on face f is f + 4t, linear between samples, with face 2 masked at 0.5 s;
+  // the value on vertex j is j + 8t, held from each sample to the next.
+  const run = await open("surface", "surface-a");
+  assert.equal(run.blocked, null);
+  await run.prepare(0.25);
+  const surface = run.surface("body-0-surface", 0.25);
+  assert.deepEqual([surface.status, surface.vertexCount, surface.faceCount, Array.from(surface.faceOffsets), Array.from(surface.faceVertices), surface.vertexIds, surface.faceIds, surface.faceEntityIds], ["static", 7, 6, [0, 3, 6, 9, 12, 15, 18], [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 1], null, null, null]);
+  assert.deepEqual(Array.from(surface.vertices), [0, 0, 0, 2, 0, 0, 1, 2, 0, -1, 2, 0, -2, 0, 0, -1, -2, 0, 1, -2, 0]);
+  // On a sample, 1/4 s: face f has f + 1, vertex j has j + 2. Typed views, every face or vertex at once; no ids (each is
+  // known by its place).
+  const faces = run.onSurface("face-value", 0.25), vertices = run.onSurface("vertex-value", 0.25);
+  assert.deepEqual([faces.status, faces.association, faces.epoch, faces.count, faces.ids, faces.sampleTime], ["saved", "face", "e0", 6, null, 0.25]);
+  assert.ok(faces.values instanceof Float64Array && faces.valid instanceof Uint8Array);
+  assert.deepEqual([Array.from(faces.values.subarray(0, 6)), Array.from(faces.valid.subarray(0, 6))], [[1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1]]);
+  assert.deepEqual([vertices.status, vertices.association, vertices.count, Array.from(vertices.values)], ["saved", "vertex", 7, [2, 3, 4, 5, 6, 7, 8]]);
+  // Half way to 1/2 s, 3/8 s: face f has f + 1.5 by its linear policy, but face 2, masked at 1/2 s, has none; vertex j keeps
+  // j + 2, held from 1/4 s.
+  await run.prepare(0.375);
+  const between = run.onSurface("face-value", 0.375);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.policy], ["interpolated", 0.25, 0.5, "linear"]);
+  assert.deepEqual(Array.from(between.valid), [1, 1, 0, 1, 1, 1]);
+  assert.deepEqual([0, 1, 3, 4, 5].map((f) => between.values[f]), [1.5, 2.5, 4.5, 5.5, 6.5]);
+  const held = run.onSurface("vertex-value", 0.375);
+  assert.deepEqual([held.status, held.sampleTime, Array.from(held.values)], ["held", 0.25, [2, 3, 4, 5, 6, 7, 8]]);
+  // At 1/2 s face 2 is missing and the others are f + 2.
+  await run.prepare(0.5);
+  const masked = run.onSurface("face-value", 0.5);
+  assert.deepEqual([masked.status, Array.from(masked.valid), [0, 1, 3].map((f) => masked.values[f])], ["saved", [1, 1, 0, 1, 1, 1], [2, 3, 5]]);
+  // Between two samples the values are the track's own buffers, written anew at each call: nothing that grows with the
+  // faces is made for a call. On a sample they are views over the store's chunks.
+  await run.prepare(0.625);
+  const once = run.onSurface("face-value", 0.625), again = run.onSurface("face-value", 0.625);
+  assert.equal(once.values, again.values);
+  assert.deepEqual([once.values[0], once.values[5]], [2.5, 7.5]);
+  // A value on a surface is read by onSurface(); the reader of entities gives none of it, nor along() of a curve.
+  assert.equal(run.sample("face-value", 0.25).status, "unavailable");
+  assert.equal(run.along("face-value", 0.25).status, "unavailable");
+  assert.equal(run.onSurface("no-such-track", 0.25).status, "unavailable");
+  assert.equal(run.tracks.get("face-value").frame, "world");
+});
+
 test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
   // By hand (make_replay_fixtures.py, two-clocks): the fast value is n at n/64 s until the exact event at 20/64 s =
   // 0.3125 s, and n + 100 from it on; the fast stream is cut there. The slow stream, every 1/8 s, is not: it carries the
@@ -1194,6 +1250,8 @@ const SCHEMA_BREACHES = {
   "a surface's vertex ids with one twice": "view",
   "an epoch of a surface with no arrays": "view",
   "an epoch of a surface with no face": "view",
+  "a quantity on a surface's faces that names no domain": "view",
+  "a quantity on a surface's faces with no unit": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -1279,15 +1337,15 @@ test("the readable contract's table of codes is the validator's, and its table o
 // notes). The tools' validator reads every mutated package, both levels, in one process; the reader's validator reads
 // the play packages.
 //
-// The documents are those of five sound packages, at both levels, but for the ones that repeat another's form: the
+// The documents are those of six sound packages, at both levels, but for the ones that repeat another's form: the
 // second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
 // document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,281 play and 610 source packages (of 37,142 and 17,675 pairs), and 60 seconds on four cores that other work
-// shared (1 December 2026; the first four packages alone took 23 to 46 seconds on 2 December). Every pair of the first
-// four, 48,514 packages, was run once outside the suite (2 December 2026), and every pair of the sheet, 6,303 packages,
-// on 1 December 2026, each with no difference.
+// That is 1,425 play and 671 source packages (of 41,309 and 19,454 pairs), and about a minute on four cores that other
+// work shared (1 December 2026; the first four packages alone took 23 to 46 seconds on 2 December). Every pair of the
+// first four, 48,514 packages, was run once outside the suite (2 December 2026), and every pair of the sheet and of the
+// surface, 6,303 and 5,946 packages, on 1 December 2026, each with no difference.
 const STRIDE = 29;
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
@@ -1300,6 +1358,7 @@ const MUTATED = {
     gaps: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].flatMap((name) => [`runs/masked/${name}.json`, `runs/no-state/${name}.json`]), "runs/refused/REFUSED.json"],
     lives: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/lives-a/${name}.json`)],
     sheet: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/sheet-a/${name}.json`)],
+    surface: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/surface-a/${name}.json`)],
   },
   source: {
     "driven-shaft": [NAMES.manifest_file, "runs/drag-1/source_arrays.json", "runs/drag-2/source_arrays.json"],
@@ -1307,6 +1366,7 @@ const MUTATED = {
     gaps: [NAMES.manifest_file, "runs/masked/source_arrays.json", "runs/no-state/source_arrays.json", "runs/refused/REFUSED.json"],
     lives: [NAMES.manifest_file, "runs/lives-a/source_arrays.json"],
     sheet: [NAMES.manifest_file, "runs/sheet-a/source_arrays.json"],
+    surface: [NAMES.manifest_file, "runs/surface-a/source_arrays.json"],
   },
 };
 // Where the two validators cannot give the same codes after honest work: each with its reason. None today.
@@ -1325,7 +1385,7 @@ function replaced(value, at, wrong) {
   return copy;
 }
 
-test("every value of every document of five packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
+test("every value of every document of six packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
   const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
   let pair = 0;
   for (const [level, root] of [["play", play], ["source", fixtures]]) {

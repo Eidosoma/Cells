@@ -47,6 +47,7 @@ CAPABILITIES = {
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
     "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
+    "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
     "lifetimes@1": "Entities that are born or retired within the run",
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
@@ -81,8 +82,9 @@ TRACK_CAPABILITY = {
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
 # Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
-# points of a curve is read with the curve, not as one value for each entity.
-QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1"}
+# points of a curve is read with the curve, and one on the faces or the vertices of a surface with the surface, not as
+# one value for each entity.
+QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1", "face": "surface_quantity@1", "vertex": "surface_quantity@1"}
 # The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved. A run with a
 # domain of a kind named in DOMAIN_CAPABILITY requires that capability of its reader, beside its tracks' own (a material
 # curve needs none of its own: its curve track does).

@@ -958,6 +958,7 @@
      "material_frames@1",
      "curve_quantity@1",
      "sheet_geometry@1",
+     "surface_quantity@1",
      "lifetimes@1"
     ]
    }
@@ -1321,7 +1322,9 @@
        "association": {
         "enum": [
          "entity",
-         "material_point"
+         "material_point",
+         "face",
+         "vertex"
         ]
        }
       },
@@ -1492,6 +1495,80 @@
             ],
             "properties": {
              "topology_epoch": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "association"
+         ],
+         "properties": {
+          "association": {
+           "const": "face"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "domain_id"
+         ],
+         "properties": {
+          "entity_ids": {
+           "maxItems": 1
+          },
+          "domain_id": {
+           "$ref": "#/$defs/id"
+          },
+          "segments": {
+           "items": {
+            "required": [
+             "epoch_id"
+            ],
+            "properties": {
+             "epoch_id": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "association"
+         ],
+         "properties": {
+          "association": {
+           "const": "vertex"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "domain_id"
+         ],
+         "properties": {
+          "entity_ids": {
+           "maxItems": 1
+          },
+          "domain_id": {
+           "$ref": "#/$defs/id"
+          },
+          "segments": {
+           "items": {
+            "required": [
+             "epoch_id"
+            ],
+            "properties": {
+             "epoch_id": {
               "type": "string"
              }
             }

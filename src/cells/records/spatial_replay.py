@@ -409,8 +409,8 @@ def roles_of(fields):
     roles, _ = V.TRACKS[kind]["arrays"](fields)
     if V.element_axis(fields) != "entity":
         raise RecordingRefused(
-            f"the track {fields.get('track_id')!r} lies on a curve's points, which this recorder "
-            "does not write yet"
+            f"the {kind} track {fields.get('track_id')!r} lies on "
+            f"{V.elements_words(V.element_axis(fields))}, which is not written yet"
         )
     unit = V.TRACKS[kind].get("unit")
     return roles, unit[0] if unit and not unit[1] else None

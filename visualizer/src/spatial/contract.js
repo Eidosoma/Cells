@@ -59,6 +59,7 @@ export const NAMES = Object.freeze({
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
     "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
+    "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
     "lifetimes@1": "Entities that are born or retired within the run"
   },
   "reserved_capabilities": [],
@@ -103,7 +104,9 @@ export const NAMES = Object.freeze({
   ],
   "quantity_associations": {
     "entity": "entity_quantity@1",
-    "material_point": "curve_quantity@1"
+    "material_point": "curve_quantity@1",
+    "face": "surface_quantity@1",
+    "vertex": "surface_quantity@1"
   },
   "domain_kinds": [
     "material_curve",
