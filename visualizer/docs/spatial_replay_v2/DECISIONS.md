@@ -176,6 +176,9 @@ capability for a sheet of cells and for values on one body's surface, as the cap
 - **The same limits:** the lead's answers to its questions are awaited and what is built is revised to them;
   nothing of it enters the specification's text, the contract under `visualizer/schema/` or main before the lead
   has agreed.
+- **What it takes in** (put to the owner later on 1 December 2026, who let it stand): camera presets, which are the
+  proposal's fourth question, are built on the branch with the forms; a helix states where it starts round its
+  axis, so that every viewer draws it the same way round; and `see_through` is for a shape that has an inside.
 
 ## Earlier decisions these change
 
