@@ -13,6 +13,15 @@ import { h } from "../ui/dom.js";
 import { charts, eventName, lineupWords, seconds, valueWords } from "./spatial_words.js";
 import { SpatialChart } from "./spatial_chart.js";
 
+/**
+ * The side on which a run has state at the end of a stretch: "at" where a segment of one of its streams holds that time
+ * (it ends there inclusively, or goes on), else "before", where its segments end there with the state just before it.
+ */
+export function endSide(run, time) {
+  for (const stream of run.streams.values()) for (const segment of stream.segments) if (segment.start <= time && (time < segment.end || (time === segment.end && segment.endInclusive))) return "at";
+  return "before";
+}
+
 export class SpatialCard {
   /** `view` is the lens: what the card shows is read from it, and what is chosen on the card is set on it. */
   constructor(view) {
@@ -43,7 +52,7 @@ export class SpatialCard {
       { class: "sp-controls" },
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
-      ...this.completionWords().map((words) => h("p", { class: "sp-completion", role: "status" }, words)),
+      ...this.completionRows(),
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.armChoice(),
       this.lineupChoice(),
@@ -241,6 +250,30 @@ export class SpatialCard {
       });
   }
 
+  /**
+   * What each run shown that stopped or failed says of itself (completionWords), with a control to go to the start and
+   * to the end of each stretch it has state for (section 13.2): the playhead goes there for that run, which is then
+   * read at its own time exactly; at an end, on the side whose state the run recorded there.
+   */
+  completionRows() {
+    const view = this.view, words = this.completionWords(), partial = view.arms.filter((arm) => arm.run.view.completion.status !== "complete");
+    return partial.map((arm, n) =>
+      h(
+        "div",
+        { class: "sp-completion-row" },
+        h("p", { class: "sp-completion", role: "status" }, words[n]),
+        ...arm.run.view.completion.valid_intervals.map((span) =>
+          h(
+            "div",
+            { class: "sp-steps sp-valid", role: "group", "aria-label": `${arm.label}: the stretch it has state for, ${seconds(span.start_s)} to ${seconds(span.end_s)}` },
+            h("button", { type: "button", class: "sp-valid-start", onclick: () => view.seekRun(arm, span.start_s, "at") }, `Its start, ${seconds(span.start_s)}`),
+            h("button", { type: "button", class: "sp-valid-end", onclick: () => view.seekRun(arm, span.end_s, endSide(arm.run, span.end_s)) }, `Its end, ${seconds(span.end_s)}`)
+          )
+        )
+      )
+    );
+  }
+
   /** The picks a check refused before they ran, each with its reason. They are no runs, and nothing of them is drawn. */
   refusedWords() {
     return (this.view.refusals ?? []).map((pick) =>
@@ -287,6 +320,7 @@ export const CARD_STYLES = `
 .sp-colour select[aria-busy="true"]{opacity:.7}
 .sp-lineup-words,.sp-lineup-now{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
 .sp-lineup-now{color:var(--fg);font-variant-numeric:tabular-nums}
+.sp-completion-row{display:grid;gap:4px}
 .sp-measure{display:grid;gap:5px}
 .sp-measure-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
 .sp-measured{margin:0;font-size:12px;line-height:1.4;border-left:2px solid var(--accent);padding-left:7px;font-variant-numeric:tabular-nums}

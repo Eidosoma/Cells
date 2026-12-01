@@ -375,6 +375,19 @@ try {
   shown = await values();
   // At 0.625 s the complete run reads 5 on both tracks (sample 5), and the run that stopped at 0.5 s has nothing.
   check("a run that stopped says so, and has no value past where it stopped", same(gaps.shown, ["masked", "stopped"]) && gaps.words.length === 1 && gaps.words[0].includes("the run is not complete") && gaps.words[0].includes("0 s to 0.5 s") && same(Object.values(shown), [["5", "No value"], ["5", "No value"]]), `${JSON.stringify(gaps)} ${JSON.stringify(shown)}`);
+  // A real press goes to the end of the stretch the stopped run has state for, 0.5 s, sample 4: it reads 4 there, and
+  // the complete run's sample 4 is masked. Then to its start, sample 0: both 0.
+  await press(".sp-valid-end");
+  await until(`${LENS}.player.time === 0.5`, 10000);
+  await atRest();
+  shown = await values();
+  const atEnd = same(Object.values(shown), [["No value", "4"], ["No value", "4"]]);
+  await picture("spatial-valid-end");
+  await press(".sp-valid-start");
+  await until(`${LENS}.player.time === 0`, 10000);
+  await atRest();
+  const atStart = await values();
+  check("a press goes to the end and to the start of the stretch a run that stopped has state for", atEnd && same(Object.values(atStart), [["0", "0"], ["0", "0"]]), `${JSON.stringify(shown)} ${JSON.stringify(atStart)}`);
   await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelectorAll(".sp-arms select")[1]; select.value = "failed"; select.dispatchEvent(new Event("change")); })()`);
   await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "failed"`, 20000);
   await atRest();

@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
+import { endSide } from "../src/lenses/spatial_card.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
@@ -726,6 +727,10 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // Nothing stretched: an eighth of a second of the playhead is an eighth of each run (0.375 - 0.25 = 0.625 - 0.5).
   await at(0.375);
   assert.deepEqual(lens.arms.map((arm) => lens.timeOf(arm)), [0.375, 0.625]);
+  // Going to a time of one run's own (the card's way to the end of its stretch) sends the playhead where that run is read
+  // at it exactly: late's end, 1 s, is the playhead's (1 - 0.5) + 0.25 = 0.75 s.
+  lens.seekRun(late, 1);
+  assert.deepEqual([lens.player.time, lens.timeOf(late), lens.timeOf(early)], [0.75, 1, 0.75]);
   // A run with no state at its own time shows none: at 0.875 s late would be at 1.125 s, past its end; at -0.125 s,
   // early would be before its start. The other run is read as ever: 8 x 0.625 = 5, and late's sample at 0.125 s, 0.
   assert.deepEqual(await at(0.875), [5, null]);
@@ -913,6 +918,12 @@ test("a package marked private is played on its own server's page and refused on
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(gaps.completionWords(), ["Failed at a quarter of its time: the run failed (An invented numerical failure: the state after 0.25 s is not valid). It has state from 0 s to 0.25 s, of 1 s."]);
+  // The card's way to the start and the end of the stretch a run that stopped or failed has state for (section 13.2):
+  // the failed run's stretch, 0 s to 0.25 s, its last segment ending there with that state, on the side "at"; a run
+  // whose segment ends before its time with a left limit is gone to on the side "before".
+  assert.deepEqual([endSide(gaps.arms[0].run, 0.25), endSide({ streams: new Map([["s", { segments: [{ start: 0, end: 1, endInclusive: false }] }]]) }, 1)], ["at", "before"]);
+  gaps.seekRun(gaps.arms[0], 0.25);
+  assert.deepEqual([gaps.player.time, gaps.player.side], [0.25, "at"]);
   // A run that failed before it saved any state is still opened and says so: it has state from no time at all.
   gaps.setArms(["no-state"]);
   await new Promise((resolve) => setTimeout(resolve, 60));

@@ -624,6 +624,11 @@ export class SpatialLens {
     this.player.seek(time, side);
   }
 
+  /** Go to a time of one arm's own run, paused: the playhead's time that stands for it, at which the arm is read at that time exactly. */
+  seekRun(arm, time, side = "at") {
+    this.seek(this.lining.stop(arm.k, time), side);
+  }
+
   scaleInfo() {
     return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
   }
