@@ -1,9 +1,12 @@
 // What one run of a spatial replay looks like at a time: its shapes, each placed by the frame it sits in
 // (docs/spatial_replay_v2/SPECIFICATION.md, sections 7, 8.1, 8.2, 13.3 and 13.4).
 //
-// It draws what the package declares and nothing else. Every shape but a curve is drawn with instances of a few shared
-// unit forms (src/lenses/spatial_forms.js), one instanced mesh for each form and finish, so that a scene of many
-// entities is still a handful of draw calls:
+// It draws what the package declares and nothing else. Each kind of shape is a class of its own (src/lenses/
+// spatial_kinds.js, ShapeKind and KINDS), found once for each shape: how far it reaches, how thick it is, its parts,
+// how it is placed, what it sweeps out when turned fast and what colours it are asked of it, and the scene holds only
+// what every kind shares. Every shape but a curve is drawn with instances of a few shared unit forms (src/lenses/
+// spatial_forms.js), one instanced mesh for each form and finish, so that a scene of many entities is still a handful of
+// draw calls:
 //   - a sphere is a sphere; a capsule a cylinder with a hemisphere at each end, their rims meeting vertex on vertex, so
 //     that it is one smooth form; a marker a bead of one size on the screen, since a point has no size in the run;
 //   - a heading an arrow of revolution (a rounded tail, a rod, a cone for its head), the same all the way round its
@@ -27,54 +30,17 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
-import { HEAD_BACK, NOSE, TubeSweep, levelFor, unitForm } from "./spatial_forms.js";
+import { levelFor, unitForm } from "./spatial_forms.js";
 import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
+import { CurveSweep, MARKER_SIZE, kindOf, markPixels, toPicture } from "./spatial_kinds.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
-const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
+export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
-const MARKER_SIZE = 0.16; // a marker's radius in the picture where the scene is given no view of a screen
-/**
- * A marker's radius on the screen, in pixels: a point has no size in the run, and is drawn at the view's own size. A
- * mark on a part that has a shape of its own is drawn no wider than that shape is thick on the screen, so that it never
- * outweighs what it marks (a thin shaft on a narrow window, a filament seen from far off), and never under MARK_FLOOR,
- * so that it can still be seen.
- */
-export const MARKER_PIXELS = 6;
-export const MARK_FLOOR = 2;
-/** A mark's radius on the screen, in pixels, where the part it marks is `thick` pixels in radius there (null: it has no other shape). */
-export const markPixels = (thick) => Math.max(MARK_FLOOR, Math.min(MARKER_PIXELS, thick ?? Infinity));
-const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
-const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
-const AXIS = 0.025; // the thickness of frame axes, in their length
-
-/** The length a shape reaches from its frame's origin, in the run's length unit: for fitting the picture. */
-function reach(shape) {
-  const offset = Math.hypot(...(shape.position ?? [0, 0, 0]));
-  if (shape.kind === "sphere") return offset + shape.radius;
-  if (shape.kind === "capsule") return offset + shape.length / 2 + shape.radius;
-  if (shape.kind === "heading_glyph") return offset + shape.length / 2 + shape.radius * NOSE;
-  if (shape.kind === "axes") return offset + shape.length;
-  return offset;
-}
-
-const isCurve = (shape) => shape.kind === "tube" || shape.kind === "polyline";
 
 /** Which finish a shape is drawn in: a mark, an illustration, or a shape the run records (section 10.2). */
-export const finishOf = (shape) => (shape.kind === "marker" ? "mark" : shape.origin?.kind === "illustrative" ? "illustrated" : "recorded");
-
-/** The track of material frames recorded for a curve track, or null: its frames are drawn as ticks on the curve's tube. */
-function framesOf(run, curveTrackId) {
-  return [...run.tracks.values()].find((track) => track.kind === "material_frames" && track.curve === curveTrackId)?.id ?? null;
-}
-
-/** The most points a curve shape ever has: the largest of its domain's topology epochs. */
-function mostPoints(run, shape) {
-  const track = run.tracks.get(shape.curve_track_id);
-  const domain = (run.view.domains ?? []).find((item) => item.domain_id === track?.declared.domain_id);
-  return Math.max(0, ...(domain?.epochs ?? []).map((epoch) => epoch.point_count));
-}
+export const finishOf = (shape) => (kindOf(shape).mark ? "mark" : shape.origin?.kind === "illustrative" ? "illustrated" : "recorded");
 
 /** Where a shape sits in its frame at a time: its own static place, or its position track's; null where the track has none. */
 function anchorOf(run, shape, time, side) {
@@ -90,7 +56,7 @@ export function extentOf(run, time) {
   let extent = 0;
   for (const shape of run.shapes.values()) {
     const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
-    if (frame.available && anchor) extent = Math.max(extent, Math.hypot(...apply(frame, anchor)) + reach({ ...shape, position: [0, 0, 0] }));
+    if (frame.available && anchor) extent = Math.max(extent, Math.hypot(...apply(frame, anchor)) + kindOf(shape).reach());
   }
   return extent;
 }
@@ -98,35 +64,28 @@ export function extentOf(run, time) {
 /**
  * The middle of a run's shapes at one time and how far they reach from it, in the run's length unit: { centre, radius }.
  * The middle is that of the box that holds every shape; shapes with no state there are left out. Null where nothing
- * can be placed.
+ * can be placed. Each shape reaches as far as its kind says (`spots`): a curve as far as each of its points, any other
+ * shape as far as it reaches from its own place.
  */
 export function boundsOf(run, time) {
-  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], placed = [];
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], spots = [];
   for (const shape of run.shapes.values()) {
     if (run.alive && !run.alive(shape.entity_id, time)) continue;
     const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
     if (!frame.available || !anchor) continue;
-    // A curve reaches as far as each of its points; any other shape, as far as it reaches from its own place.
-    const spots = isCurve(shape) ? (run.curve(shape.curve_track_id, time).points ?? []).filter(Boolean).map((point) => ({ at: apply(frame, point), far: shape.radius ?? 0 })) : [{ at: apply(frame, anchor), far: reach({ ...shape, position: [0, 0, 0] }) }];
-    for (const { at, far } of spots) {
-      placed.push({ at, far });
-      for (let n = 0; n < 3; n += 1) {
-        low[n] = Math.min(low[n], at[n] - far);
-        high[n] = Math.max(high[n], at[n] + far);
-      }
+    kindOf(shape).spots(run, frame, anchor, time, spots);
+  }
+  if (!spots.length) return null;
+  for (let k = 0; k < spots.length; k += 4) {
+    for (let n = 0; n < 3; n += 1) {
+      low[n] = Math.min(low[n], spots[k + n] - spots[k + 3]);
+      high[n] = Math.max(high[n], spots[k + n] + spots[k + 3]);
     }
   }
-  if (!placed.length) return null;
   const centre = low.map((value, n) => (value + high[n]) / 2);
-  return { centre, radius: Math.max(...placed.map(({ at, far }) => Math.hypot(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]) + far)) };
-}
-
-/** A point of a frame (x, y, z in the frame) in the picture, about `origin` and at `scale`, written into `out`. */
-function toPicture(frame, x, y, z, origin, scale, out) {
-  const q = frame.orientation, p = frame.position;
-  const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
-  const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
-  return out.set((wx - origin[0]) * scale, (wy - origin[1]) * scale, (wz - origin[2]) * scale);
+  let radius = -Infinity;
+  for (let k = 0; k < spots.length; k += 4) radius = Math.max(radius, Math.hypot(spots[k] - centre[0], spots[k + 1] - centre[1], spots[k + 2] - centre[2]) + spots[k + 3]);
+  return { centre, radius };
 }
 
 export class ArmScene {
@@ -146,17 +105,18 @@ export class ArmScene {
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
+    // Each shape's kind (spatial_kinds.js), found once: everything the scene asks of a shape, it asks of its kind.
+    this.kinds = this.shapes.map(kindOf);
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
-    // its values lie on. A mark keeps its finish, a mark's look, whether it is coloured or not.
+    // its values lie on (its kind says). A mark keeps its finish, a mark's look, whether it is coloured or not.
     const track = colouring ? run.tracks.get(colouring.trackId) : null;
     this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
     this.covered = new Uint8Array(this.shapes.length);
-    this.shapes.forEach((shape, i) => (this.covered[i] = !track ? 0 : track.onPoints ? (isCurve(shape) && shape.curve_track_id === track.curve ? 1 : 0) : track.entities.includes(shape.entity_id) ? 1 : 0));
+    this.kinds.forEach((kind, i) => (this.covered[i] = track && kind.covers(track) ? 1 : 0));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
-    const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && shape.kind !== "marker").map((shape) => shape.entity_id));
-    this.shapes.forEach((shape, i) => shape.kind === "marker" && colouredBodies.has(shape.entity_id) && (this.covered[i] = 0));
-    const finishOfHere = (shape) => (this.colouring && !this.covered[this.shapeIndex.get(shape.representation_id)] && shape.kind !== "marker" ? "faded" : finishOf(shape));
+    const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && !this.kinds[i].mark).map((shape) => shape.entity_id));
+    this.shapes.forEach((shape, i) => this.kinds[i].mark && colouredBodies.has(shape.entity_id) && (this.covered[i] = 0));
     // Each instance: which shape it draws, as which part, in which form and finish.
     this.forms = new Map(); // "<unit form>:<finish>" -> { unit, finish, parts, mesh, look, reach, level, geometries }
     const add = (unit, finish, item, reachInPicture) => {
@@ -167,37 +127,22 @@ export class ArmScene {
       form.parts.push(item);
       form.reach = Math.max(form.reach, reachInPicture);
     };
-    this.sweeps = [];
+    // What is drawn as a drawing of its own, made anew at each time (a curve's tube), and each shape's, or null.
+    this.drawings = [];
+    this.drawingOf = new Array(this.shapes.length).fill(null);
+    this.sweeps = []; // the curves' tubes among them (spatial_kinds.js, CurveSweep)
     // The radius in the picture of the thinnest shape of each part that is not a mark: no mark of the part is drawn wider.
     const thinnest = new Map();
-    for (const shape of this.shapes) if (shape.kind !== "marker") thinnest.set(shape.entity_id, Math.min(thinnest.get(shape.entity_id) ?? Infinity, this.thickness(shape)));
-    for (const shape of this.shapes) {
-      const finish = finishOfHere(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
-      if (shape.kind === "sphere") add("sphere", finish, { shape, part: "ball", axial: 0, way: 1 }, r);
-      else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1, thick: thinnest.get(shape.entity_id) ?? null }, 0);
-      else if (shape.kind === "capsule") {
-        add("cylinder", finish, { shape, part: "shaft", axial: 0, way: 1 }, r);
-        add("hemisphere", finish, { shape, part: "cap", end: 1, axial: half, way: 1 }, r);
-        add("hemisphere", finish, { shape, part: "cap", end: -1, axial: -half, way: -1 }, r);
-      } else if (shape.kind === "heading_glyph") {
-        add("cylinder", finish, { shape, part: "rod", axial: (-HEAD_BACK * r) / 2, way: 1 }, r);
-        add("hemisphere", finish, { shape, part: "tail", end: -1, axial: -half, way: -1 }, r);
-        add("head", finish, { shape, part: "head", end: 1, axial: half, way: 1 }, r * NOSE);
-      } else if (isCurve(shape)) {
-        const most = mostPoints(run, shape);
-        const sweep = { shape, most, radius: shape.kind === "tube" ? shape.radius * scale : LINE, finish, points: new Float64Array(Math.max(1, most) * 3), valid: new Uint8Array(Math.max(1, most)), colours: new Float32Array(Math.max(1, most) * 3), blank: new Uint8Array(Math.max(1, most)), count: 0, tube: null, mesh: null };
-        this.sweeps.push(sweep);
-        // Where the curve's material frames are recorded, a tube carries a tick at each point: how the material is turned there.
-        const frames = shape.kind === "tube" ? framesOf(run, shape.curve_track_id) : null;
-        if (frames) for (let k = 0; k < most; k += 1) add("cylinder", "mark", { shape, part: "tick", k, frames, axial: 0, way: 1 }, sweep.radius * 0.3);
-      } else if (shape.kind === "axes") {
-        const thick = shape.length * scale * AXIS;
-        for (const axis of [0, 1, 2]) {
-          add("cylinder", finish, { shape, part: "axis", axis, axial: 0, way: 1 }, thick);
-          add("head", finish, { shape, part: "axis-head", axis, axial: 0, way: 1 }, thick * NOSE);
-        }
-      }
-    }
+    this.kinds.forEach((kind, i) => !kind.mark && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
+    this.shapes.forEach((shape, i) => {
+      const kind = this.kinds[i], context = { finish: this.finishHere(i), scale, run, thinnest };
+      kind.parts(add, context);
+      const drawing = kind.drawing(i, context);
+      if (!drawing) return;
+      this.drawings.push(drawing);
+      this.drawingOf[i] = drawing;
+      if (drawing instanceof CurveSweep) this.sweeps.push(drawing);
+    });
     // The materials of the finishes, one for the instanced forms and one for the tubes, which carry their colour in their vertices.
     this.materials = new Map();
     this.units = new Map(); // "<unit form>:<level>" -> its geometry, made when first wanted
@@ -205,7 +150,7 @@ export class ArmScene {
       const count = Math.max(1, form.parts.length);
       // Each instance's look: where its piece stands along its shape's axis and which way, whether it has no value, and its rings' spacing.
       form.look = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(T.DynamicDrawUsage);
-      form.parts.forEach((item, k) => form.look.setXYZW(k, item.axial, item.way, 0, ringSpacing(this.thickness(item.shape))));
+      form.parts.forEach((item, k) => form.look.setXYZW(k, item.axial, item.way, 0, ringSpacing(this.kinds[item.si].thickness(scale))));
       form.geometries = [];
       form.level = 1;
       form.mesh = new T.InstancedMesh(this.formGeometry(form, form.level), this.material(form.finish, false), count);
@@ -232,44 +177,27 @@ export class ArmScene {
       this.ghost.userData.unpickable = true; // a press goes to the mark itself, or to what stands in front of it
       this.group.add(this.ghost);
     }
-    for (const sweep of this.sweeps) {
-      sweep.tube = new TubeSweep(sweep.most, 1, ringSpacing(sweep.radius));
-      sweep.mesh = new T.Mesh(sweep.tube.geometry, this.material(sweep.finish, true));
-      sweep.mesh.castShadow = sweep.mesh.receiveShadow = sweep.finish !== "faded";
-      sweep.mesh.frustumCulled = false;
-      sweep.mesh.visible = false;
-      // A press on a curve chooses the point whose rings it falls on, by the point's own id (section 13.5).
-      sweep.mesh.userData.pick = (hit) => this.pointOf(sweep, hit) ?? this.idOf(sweep.shape);
-      this.group.add(sweep.mesh);
-    }
+    // Each drawing's mesh, in the material of its finish for a form whose colour is in its vertices.
+    for (const drawing of this.drawings) this.group.add(drawing.make(this));
     // The swept forms of the parts on a frame a recorded phase turns, shown in their place when the frame turns too far
     // in one drawn frame for them to be followed (section 13.4; src/lenses/spatial_swept.js): a mark's ring about the
-    // axis, and a shape's body of revolution, in the shape's own finish. A part on the axis, or one that is the same all
-    // the way round it, has none: nothing of it could seem to turn.
+    // axis, and a shape's body of revolution, in the shape's own finish, each as its kind says. A part on the axis, or one
+    // that is the same all the way round it, has none: nothing of it could seem to turn.
     this.rings = [];
     this.bodies = [];
     this.bodyOf = new Array(this.shapes.length).fill(null);
-    const arrow = (length) => ({ thick: length * AXIS, head: NOSE * length * AXIS, back: (HEAD_BACK + NOSE) * length * AXIS });
     this.shapes.forEach((shape, i) => {
       const attachment = run.frames.get(shape.frame_id)?.frame.phase_attachment;
       if (!attachment) return;
-      if (shape.kind === "marker") {
-        const mark = SweptMark.of(shape, i, attachment, scale, MARKER_SIZE * 0.45);
-        if (!mark) return;
-        mark.mesh.userData.pick = () => this.idOf(shape);
-        this.rings.push(mark);
-        this.group.add(mark.mesh);
-        return;
+      const form = this.kinds[i].swept(this, i, attachment);
+      if (!form) return;
+      form.mesh.userData.pick = () => this.idOf(shape);
+      if (form instanceof SweptMark) this.rings.push(form);
+      else {
+        this.bodies.push(form);
+        this.bodyOf[i] = form;
       }
-      const finish = finishOfHere(shape), clear = finishMaterial(finish, { numbers, vertexColours: true, dark });
-      Object.assign(clear, { transparent: true, depthWrite: false });
-      clear.userData.noContact = true;
-      const body = SweptBody.of(shape, i, attachment, scale, { solid: this.material(finish, true), clear, spacing: ringSpacing(this.thickness(shape)), arrow });
-      if (!body) return void clear.dispose();
-      body.mesh.userData.pick = () => this.idOf(shape);
-      this.bodies.push(body);
-      this.bodyOf[i] = body;
-      this.group.add(body.mesh);
+      this.group.add(form.mesh);
     });
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
     // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
@@ -309,11 +237,12 @@ export class ArmScene {
     this.setColours(colours);
   }
 
-  /** How thick a shape is drawn, in the picture's units: what its finish's rings are spaced by. */
-  thickness(shape) {
-    if (shape.kind === "axes") return shape.length * this.scale * AXIS;
-    if (isCurve(shape)) return shape.kind === "tube" ? shape.radius * this.scale : LINE;
-    return (shape.radius ?? 0) * this.scale;
+  /**
+   * The finish shape `i` is drawn in here: its own (finishOf), or, while colour carries a quantity that does not cover it,
+   * faint glass; a mark keeps its own.
+   */
+  finishHere(i) {
+    return this.colouring && !this.covered[i] && !this.kinds[i].mark ? "faded" : finishOf(this.shapes[i]);
   }
 
   /** The geometry of a form at a level: the unit form's, with the form's own look of each instance beside it. */
@@ -347,16 +276,6 @@ export class ArmScene {
     return k >= 0 && ids && ids[k] !== null && ids[k] !== undefined ? pointId(this.run.id, shape.curve_track_id, ids[k]) : null;
   }
 
-  /**
-   * The point of a curve a press on its tube falls on: each ring of the tube stands on one point (a link's half beside
-   * it, its joint, its cap), and the face pressed lies between a ring and the next, whose first is `face.a`'s.
-   */
-  pointOf(sweep, hit) {
-    const tube = sweep.tube; // read as it is now: a change of tessellation makes it anew
-    if (!hit?.face) return null;
-    return this.pointAt(this.shapeIndex.get(sweep.shape.representation_id), tube.ringPoint[Math.floor(hit.face.a / tube.round)], sweep.shape);
-  }
-
   /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
   toneOf(shape, part = null) {
     const finish = part === "tick" ? "mark" : finishOf(shape); // a faded part keeps the tone of its own finish
@@ -372,10 +291,7 @@ export class ArmScene {
     for (const mark of this.rings) mark.tint(colours.mark);
     for (const body of this.bodies) body.tint(this.toneOf(body.shape));
     if (this.ghost) this.ghost.instanceColor = this.forms.get("sphere:mark").mesh.instanceColor;
-    for (const sweep of this.sweeps) {
-      const tone = this.toneOf(sweep.shape);
-      for (let k = 0; k < sweep.colours.length; k += 3) tone.toArray(sweep.colours, k);
-    }
+    for (const drawing of this.drawings) drawing.tint(this.toneOf(drawing.shape));
   }
 
   /** The page's theme: how the finishes draw their edges, and the look of no value. */
@@ -399,7 +315,7 @@ export class ArmScene {
   paint(time, side) {
     const { run, rgb } = this, { trackId, scale } = this.colouring;
     for (let i = 0; i < this.shapes.length; i += 1) {
-      if (!this.covered[i] || !this.shown[i] || isCurve(this.shapes[i])) continue;
+      if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
       const found = run.sample(trackId, time, side, this.asked[i]);
       const ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
       this.blankAt[i] = ok ? 0 : 1;
@@ -432,22 +348,9 @@ export class ArmScene {
       const body = this.bodies[k], i = body.index;
       if (this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
     }
-    for (let s = 0; s < this.sweeps.length; s += 1) {
-      const sweep = this.sweeps[s], i = this.shapeIndex.get(sweep.shape.representation_id);
-      if (!this.covered[i] || !this.shown[i]) continue;
-      // A quantity on the curve's points gives each point its own value; one of the curve's entity, the whole tube one.
-      const along = this.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, this.asked[i]).value;
-      const count = Math.min(this.curveAt[i].length, sweep.most), colour = this.colour;
-      for (let p = 0; p < count; p += 1) {
-        const value = along ? (values ? values[p] : null) : own;
-        const ok = value !== null && value !== undefined && scale.at(value, rgb) !== null;
-        sweep.blank[p] = ok ? 0 : 1;
-        if (!ok) continue;
-        colour.setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
-        sweep.colours[p * 3] = colour.r;
-        sweep.colours[p * 3 + 1] = colour.g;
-        sweep.colours[p * 3 + 2] = colour.b;
-      }
+    for (let k = 0; k < this.drawings.length; k += 1) {
+      const drawing = this.drawings[k];
+      if (this.covered[drawing.index] && this.shown[drawing.index]) drawing.paint(this, time, side);
     }
   }
 
@@ -473,16 +376,7 @@ export class ArmScene {
       form.mesh.geometry = this.formGeometry(form, level);
       changed = true;
     }
-    for (const sweep of this.sweeps) {
-      const level = levelFor(sweep.radius * pixels);
-      if (level === sweep.tube.level) continue;
-      // A tube drawn finer or coarser: its buffers made again for the new tessellation, and written at once.
-      sweep.tube.dispose();
-      sweep.tube = new TubeSweep(sweep.most, level, ringSpacing(sweep.radius));
-      sweep.mesh.geometry = sweep.tube.geometry;
-      if (sweep.count) sweep.tube.update(sweep.points, sweep.valid, sweep.count, sweep.radius, sweep.colours, sweep.blank);
-      changed = true;
-    }
+    for (const drawing of this.drawings) if (drawing.setView(pixels)) changed = true;
     this.resizeMarks();
     return changed;
   }
@@ -513,7 +407,7 @@ export class ArmScene {
     let moved = false;
     for (let k = 0; k < form.parts.length; k += 1) {
       const item = form.parts[k];
-      if (item.part !== "marker" || !this.shown[item.si] || item.fade <= 0.001) continue;
+      if (!this.kinds[item.si].mark || !this.shown[item.si] || item.fade <= 0.001) continue;
       this.size.setScalar(this.markerSize(item.at, item.thick) * (0.6 + 0.4 * item.fade));
       form.mesh.setMatrixAt(k, this.matrix.compose(item.at, this.turn.identity(), this.size));
       moved = true;
@@ -537,13 +431,14 @@ export class ArmScene {
    * shapes that have no state at the time and are not drawn.
    */
   place(time, side = "at", origin = [0, 0, 0]) {
-    const run = this.run, scale = this.scale;
+    const run = this.run;
     this.stamp += 1;
     this.ticks.clear();
     let missing = 0, gone = 0;
-    // What each shape needs, read once for all its parts: whether it is alive, its frame, its place, its heading, its curve.
+    // What each shape needs, read once for all its parts: whether it is alive, its frame, its place, and what its kind
+    // reads beyond them (a heading, a curve).
     for (let i = 0; i < this.shapes.length; i += 1) {
-      const shape = this.shapes[i];
+      const shape = this.shapes[i], kind = this.kinds[i];
       this.shown[i] = 0;
       this.alive[i] = !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
       if (!this.alive[i]) {
@@ -552,34 +447,13 @@ export class ArmScene {
       }
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
       this.anchorAt[i] = shape.position_track_id ? (run.vector(shape.position_track_id, time, side, this.asked[i]).value ?? null) : (shape.position ?? ORIGIN);
-      this.headingAt[i] = shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, this.asked[i]).value ?? null) : undefined;
-      if (isCurve(shape)) {
-        const curve = run.curve(shape.curve_track_id, time, side);
-        this.curveAt[i] = curve.points ?? null;
-        this.curveIds[i] = curve.ids ?? null;
-      } else this.curveAt[i] = undefined;
-      const has = frame.available && this.anchorAt[i] && this.headingAt[i] !== null && this.curveAt[i] !== null;
-      if (!has) {
+      const ready = kind.read(this, i, time, side);
+      if (!(frame.available && this.anchorAt[i] && ready)) {
         missing += 1;
         continue;
       }
-      this.shown[i] = 1;
-      const anchor = this.anchorAt[i];
-      if (isCurve(shape)) {
-        const first = this.curveAt[i].find(Boolean);
-        if (first) toPicture(frame, first[0], first[1], first[2], origin, scale, this.at[i]);
-        else this.shown[i] = 0;
-        continue;
-      }
-      toPicture(frame, anchor[0], anchor[1], anchor[2], origin, scale, this.at[i]);
-      if (shape.kind !== "capsule" && shape.kind !== "heading_glyph") continue;
-      // The shape's axis in its frame (a capsule's own, a heading's recorded direction), and so its turn and its axis in the picture.
-      const heading = this.headingAt[i], q = frame.orientation, along = this.along;
-      if (heading) along.set(heading[0], heading[1], heading[2]);
-      else if (shape.axis) along.set(shape.axis[0], shape.axis[1], shape.axis[2]);
-      else along.set(0, 1, 0);
-      this.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(this.align.setFromUnitVectors(UP, along));
-      this.axisAt[i].copy(UP).applyQuaternion(this.turnAt[i]);
+      // Where it stands in the picture (for an axial shape, its turn and its axis there too), as its kind says.
+      this.shown[i] = kind.locate(this, i, frame, origin) ? 1 : 0;
     }
     if (this.colouring) this.paint(time, side);
     for (const form of this.forms.values()) {
@@ -588,116 +462,20 @@ export class ArmScene {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null; // its instances moved: a press is tested against where they are now
     }
-    for (const sweep of this.sweeps) this.placeSweep(sweep, origin);
+    for (let k = 0; k < this.drawings.length; k += 1) this.drawings[k].place(this, origin);
     this.placeSwept(time, side, origin);
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
   }
 
-  /** One instance of a part at the time, written into this.matrix; false where it is not drawn. */
+  /** One instance of a part at the time, written into this.matrix, as its shape's kind places it; false where it is not drawn. */
   placePart(item, time, side, origin) {
-    const i = item.si, shape = item.shape, scale = this.scale;
+    const i = item.si;
     if (!this.shown[i]) return false;
     // A shape whose frame turns too far to be followed is drawn as its swept form, which stands solid in its place.
-    if (this.bodyOf[i] && !SweptBody.drawn(this.sharp.get(shape.frame_id) ?? 1)) return false;
-    const frame = this.frameAt[i], q = frame.orientation;
-    const { position, turn, align, size, along } = this;
-    if (item.part === "tick") {
-      // A material frame's tick: from its point along the frame's own +y, turned as the recorded frame is.
-      const curve = this.curveAt[i], a = curve?.[item.k];
-      if (!a) return false;
-      let frames = this.ticks.get(item.frames);
-      if (frames === undefined) this.ticks.set(item.frames, (frames = this.run.materialFrames(item.frames, time, side).orientations ?? null));
-      const turned = frames?.[item.k];
-      if (!turned) return false;
-      // The frame's +y, turned by the point's own frame (q v q* for v = +y): the tick's direction in the curve's frame.
-      const x = turned[0], y = turned[1], z = turned[2], w = turned[3];
-      const ux = 2 * (x * y - w * z), uy = 1 - 2 * (x * x + z * z), uz = 2 * (y * z + w * x);
-      const reachOf = shape.radius * TICK;
-      toPicture(frame, a[0] + (ux * reachOf) / 2, a[1] + (uy * reachOf) / 2, a[2] + (uz * reachOf) / 2, origin, scale, position);
-      turn.set(q[0], q[1], q[2], q[3]).multiply(align.setFromUnitVectors(UP, along.set(ux, uy, uz).normalize()));
-      size.set(shape.radius * scale * 0.3, reachOf * scale, shape.radius * scale * 0.3);
-      this.matrix.compose(position, turn, size);
-      return true;
-    }
-    if (item.part === "marker") {
-      const fade = this.sharp.get(shape.frame_id) ?? 1;
-      item.fade = fade;
-      if (fade <= 0.001) return false;
-      item.at.copy(this.at[i]);
-      size.setScalar(this.markerSize(item.at, item.thick) * (0.6 + 0.4 * fade));
-      this.matrix.compose(item.at, turn.identity(), size);
-      return true;
-    }
-    const centre = this.at[i];
-    if (item.part === "ball") {
-      size.setScalar(shape.radius * scale);
-      this.matrix.compose(centre, turn.set(q[0], q[1], q[2], q[3]), size);
-      return true;
-    }
-    if (item.part === "axis" || item.part === "axis-head") {
-      // A frame axis: along the frame's own x, y or z.
-      along.set(item.axis === 0 ? 1 : 0, item.axis === 1 ? 1 : 0, item.axis === 2 ? 1 : 0);
-      turn.set(q[0], q[1], q[2], q[3]).multiply(align.setFromUnitVectors(UP, along));
-      along.applyQuaternion(this.align.set(q[0], q[1], q[2], q[3]));
-    } else {
-      // A capsule's or a heading's parts share the shape's turn and its axis in the picture, worked out once at the time.
-      turn.copy(this.turnAt[i]);
-      along.copy(this.axisAt[i]);
-    }
-    const r = shape.radius ?? 0, half = (shape.length ?? 0) / 2;
-    // How far along the axis the part's own origin stands from the shape's place, in the run's length unit, and its size.
-    let offset = 0;
-    if (item.part === "shaft") size.set(r * scale, shape.length * scale, r * scale);
-    else if (item.part === "cap" || item.part === "tail" || item.part === "head") {
-      // A capsule's two ends; a heading's tail behind and its head ahead, the head's back where its rod stops.
-      offset = item.end * half;
-      size.setScalar(r * scale);
-    } else if (item.part === "rod") {
-      // From the tail to the head's back.
-      const length = shape.length - HEAD_BACK * r;
-      if (!(length > 0)) return false;
-      offset = -half + length / 2;
-      size.set(r * scale, length * scale, r * scale);
-    } else if (item.part === "axis") {
-      // An axis from the shape's place to its length: its rod up to its head's back, and its head, whose tip is at the length.
-      const thick = shape.length * AXIS, length = shape.length - (HEAD_BACK + NOSE) * thick;
-      offset = length / 2;
-      size.set(thick * scale, length * scale, thick * scale);
-    } else if (item.part === "axis-head") {
-      const thick = shape.length * AXIS;
-      offset = shape.length - NOSE * thick;
-      size.setScalar(thick * scale);
-    }
-    if (item.end === -1) turn.multiply(this.flip); // the half that faces back along the axis
-    // The part's own origin: the shape's place in the picture, moved along its axis there.
-    position.copy(along).multiplyScalar(offset * scale).add(centre);
-    this.matrix.compose(position, turn, size);
-    return true;
-  }
-
-  /** A curve's tube at the time: through the recorded points of the epoch the time lies in, in the picture. */
-  placeSweep(sweep, origin) {
-    const i = this.shapeIndex.get(sweep.shape.representation_id);
-    const curve = this.shown[i] ? this.curveAt[i] : null;
-    if (!curve) {
-      sweep.count = 0;
-      sweep.mesh.visible = false;
-      return;
-    }
-    const frame = this.frameAt[i], count = Math.min(curve.length, sweep.most);
-    for (let k = 0; k < count; k += 1) {
-      const point = curve[k];
-      sweep.valid[k] = point ? 1 : 0; // a point this epoch has not, or one that is missing: nothing is drawn to it
-      if (!point) continue;
-      toPicture(frame, point[0], point[1], point[2], origin, this.scale, this.position);
-      sweep.points[k * 3] = this.position.x;
-      sweep.points[k * 3 + 1] = this.position.y;
-      sweep.points[k * 3 + 2] = this.position.z;
-    }
-    sweep.count = count;
-    sweep.mesh.visible = sweep.tube.update(sweep.points, sweep.valid, count, sweep.radius, sweep.colours, sweep.blank) > 0;
+    if (this.bodyOf[i] && !SweptBody.drawn(this.sharp.get(item.shape.frame_id) ?? 1)) return false;
+    return this.kinds[i].placePart(this, item, time, side, origin, this.frameAt[i].orientation);
   }
 
   /**
@@ -740,7 +518,7 @@ export class ArmScene {
     this.ghost?.material.dispose();
     this.ghost?.dispose();
     for (const material of this.materials.values()) material.dispose();
-    for (const sweep of this.sweeps) sweep.tube.dispose();
+    for (const drawing of this.drawings) drawing.dispose();
     for (const form of [...this.rings, ...this.bodies]) form.dispose();
   }
 }

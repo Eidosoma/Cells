@@ -19,6 +19,7 @@
 import { Ramp, parse } from "../replay/ramp.js";
 import { TISSUE_COLOURS } from "../ui/tissue_styles.js";
 import { BLANK } from "./spatial_finish.js";
+import { kindOf } from "./spatial_kinds.js";
 import { number } from "./spatial_words.js";
 
 /** The page's ramp of a magnitude (--seq-0 to --seq-4), where the page gives none (a check without a page). */
@@ -44,13 +45,12 @@ const unitOf = (track) => (track.unit && track.unit !== "1" ? track.unit : "");
 export function colourChoices(runs) {
   const found = new Map();
   for (const run of runs) {
-    const drawn = new Set([...run.shapes.values()].map((shape) => shape.entity_id));
-    const curves = new Set([...run.shapes.values()].filter((shape) => shape.kind === "tube" || shape.kind === "polyline").map((shape) => shape.curve_track_id));
+    const kinds = [...run.shapes.values()].map(kindOf); // what each shape drawn says it is coloured by (spatial_kinds.js)
     for (const track of run.tracks.values()) {
       if (track.kind !== "quantity" || found.has(track.id)) continue;
       const along = Boolean(track.onPoints), scalar = track.layout?.value === 1 && Object.keys(track.layout).length === 1;
       const category = Boolean(track.categories), count = category ? Object.keys(track.categories).length : 0;
-      const shown = along ? curves.has(track.curve) : track.entities.some((id) => drawn.has(id));
+      const shown = kinds.some((kind) => kind.covers(track));
       const why = !scalar ? "three numbers, not one: not offered" : !shown ? (along ? "its curve is not drawn" : "none of its parts is drawn") : count > CATEGORY.light.length ? `${count} categories: more than the ${CATEGORY.light.length} told apart by colour` : null;
       found.set(track.id, { id: track.id, label: track.label, unit: unitOf(track), kind: category ? "category" : "scalar", along, offered: !why, why });
     }

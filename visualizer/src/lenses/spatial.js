@@ -22,6 +22,9 @@
 //                                           middle. `timeOf(arm)` is the one place that says at what time of its own
 //                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
+//   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
+//                                           reach, thickness, parts, placing, swept form and what colours it; and
+//                                           CurveSweep, a curve's tube at each time
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
@@ -41,8 +44,8 @@
 //                                           lined up at an exact event of a kind both runs have
 //
 // Where the next thing goes: a new behaviour of the picture as a whole, here, as a method of the lens with its state
-// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
-// its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
+// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, one class in spatial_kinds.js
+// and one line in its KINDS, with any new geometry in spatial_forms.js and its key in the legend;
 // a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
 // describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js.
 
@@ -56,6 +59,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
+import { undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -142,6 +146,9 @@ export class SpatialLens {
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
+      // A shape of a kind the picture has no class for (spatial_kinds.js) is named, and the package is not played.
+      const undrawn = undrawnShape(this.runs);
+      if (undrawn) return this.fail(`${undrawn.run.label}: this viewer does not draw a shape of the kind ${JSON.stringify(undrawn.shape.kind)} yet (${undrawn.shape.representation_id}).`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       this.setArms(this.runs.slice(0, 2).map((run) => run.id));
