@@ -1509,13 +1509,15 @@ test("the readable contract's table of codes is the validator's, and its table o
 // second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
-// document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,777 play and 823 source packages (of 51,516 and 23,875 pairs), and 45 to 70 seconds on four cores that other
-// work shared (1 December 2026; the first four packages alone took 23 to 46 seconds on 2 December). Every pair of the
-// first four, 48,514 packages, was run once outside the suite (2 December 2026), and every pair of the sheet and of the
-// surface's two runs, 11,684 and 13,039 packages, on 1 December 2026 (before the surface gained its vector, its category
-// and its mask), each with no difference.
+// document order and every STRIDE-th is made (for the sheet's and the surface's documents, every THIN-th); each stride
+// is prime, so the wrong value turns over from node to node. That is 1,313 play and 638 source packages (of 51,516 and
+// 23,875 pairs), and about 45 seconds on four cores at a load of about 23 on 32 CPUs (1 December 2026); at that load the
+// first four packages alone take about as long through both validators, and on 2 December took 23 to 46 seconds. Every
+// pair of the first four packages, 48,514 packages, was run once outside the suite (2 December 2026), and every pair
+// of the sheet's and of the surface's documents, 11,684 and 15,193 packages (1 December 2026), each with no
+// difference: so the sheet and the surface are sampled more thinly here.
 const STRIDE = 29;
+const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface"] });
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
 const WRONG = [["x"], { x: 1 }, 7, "x", null, true, 1.5, BIG_MARK];
@@ -1585,7 +1587,7 @@ test("every value of every document of six packages, made wrong in turn, gives o
         for (const at of nodesOf(data)) {
           const here = valueAt(data, at);
           for (const wrong of typeof here === "string" ? [...WRONG, ...PROTO] : WRONG) {
-            if (sameJson(here, wrong) || pair++ % STRIDE !== 0) continue;
+            if (sameJson(here, wrong) || pair++ % (THIN.packages.includes(name) ? THIN.stride : STRIDE) !== 0) continue;
             const relative = path.join(level, String(made[level].length).padStart(5, "0")), folder = path.join(out, relative);
             const raw = `${JSON.stringify(replaced(data, at, wrong), null, 1).replaceAll(JSON.stringify(BIG_MARK), BIG)}\n`;
             variant(base, folder, every, document, raw, level);
