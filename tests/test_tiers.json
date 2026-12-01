@@ -449,7 +449,8 @@
   "/mnt/workspaces/Cells/tier-measures-20261130/a2-gate-speed-v2/measured.json",
   "/mnt/workspaces/Cells/tier-measures-20261130/mt1b/measured.json",
   "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured/measured.json",
-  "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured-v2-clean/measured.json"
+  "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured-v2-clean/measured.json",
+  "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3840,6 +3841,13 @@
    "root": ".claude/worktrees/fr59-landing2",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-01T18:20:02+00:00"
+  },
+  {
+   "git_revision": "bda58259b739662d081705163275e41b15f1e814",
+   "dirty": false,
+   "root": ".claude/worktrees/spatial-replay-m0-land",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-01T22:20:34+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6089,6 +6097,14 @@
     }
    },
    {
+    "file": "tests/unit/test_spatial_replay_recorder.py",
+    "seconds": 2.88,
+    "exit_code": 0,
+    "counts": {
+     "passed": 10
+    }
+   },
+   {
     "file": "tests/unit/test_species_cap.py",
     "seconds": 4.48,
     "exit_code": 0,
@@ -7771,6 +7787,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 38
+    }
+   },
+   {
+    "file": "tests/unit/test_spatial_replay_m0.py",
+    "seconds": 36.75,
+    "exit_code": 0,
+    "counts": {
+     "passed": 3
     }
    },
    {
