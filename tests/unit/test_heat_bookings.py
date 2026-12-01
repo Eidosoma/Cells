@@ -780,3 +780,126 @@ def test_initially_empty_refuses_kinds_forms_operators_families_projective_batch
     m_leak.check_steps(spec_leak, np.array([0.01]), None)
     with pytest.raises(ConfigError, match="exceeds the initially_empty material-rate bound"):
         m_leak.check_steps(spec_leak, np.array([0.1]), None)
+
+
+def test_composite_empty_operators_initially_empty_and_check_background_guard():
+    """FR-59 landing 2 regression (F1, N1): resolved_pump_composite@1 with operators=[] and
+    initially_empty (including a CompositeChange schedule step) runs through check_steps,
+    runner.timeline, runner.run, plan_windows and run_windowed bitwise equal to standalone @3;
+    direct species_registry.check_background admits only exact 0.0 on initially_empty rows."""
+    from cells.definitions import pump_composite_spec as composite_spec
+    from cells.execution import runner
+    from cells.execution import windows as exec_windows
+    from cells.registry import species_registry
+
+    steps, dt = 2, 1e-3
+    raw_v3 = pool_worlds.cell_pool(
+        0.0,
+        dt=dt,
+        steps=steps,
+        bath=False,
+        leak={"K": 1e-12},
+        bookings=pool_worlds.EXACT_PICKS,
+        solver=pool_worlds.EULER,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"]},
+        observe_every=1,
+    )
+    raw_v3["experiment"]["pump_controls"] = [
+        {
+            "pump_id": "pump",
+            "schedule": [
+                {"time": 0.0, "availability": 1.0},
+                {"time": dt, "availability": 0.5},
+            ],
+        }
+    ]
+    raw_comp = composite_spec.frozen_definition(raw_v3)
+    assert raw_comp["model"]["id"] == composite_spec.MODEL_ID
+    assert raw_comp["model"]["operators"] == []
+
+    spec_v3 = parse_spec(raw_v3)
+    spec_comp = parse_spec(raw_comp)
+    assert len(spec_comp.experiment.changes) == 2
+    assert all(
+        isinstance(c, composite_spec.CompositeChange) for c in spec_comp.experiment.changes
+    )
+
+    comp_model = get_model(spec_comp.model)
+    comp_model.check_steps(spec_comp, np.array([dt]), None)
+    # Composite StepChecks enforces empty_row_rate identically to standalone @3.
+    v3_checks = get_model(spec_v3.model).bind_step_checks(spec_v3)
+    comp_checks = comp_model.inner.bind_step_checks(spec_comp)
+    assert comp_checks.empty_row_rate == v3_checks.empty_row_rate > 0.0
+    leak_v3 = pool_worlds.cell_pool(
+        0.0,
+        dt=1e-3,
+        steps=2,
+        leak={"K": 1e-11},
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP,
+        initially_empty={"pool": ["K"]},
+    )
+    _tiny_pool_with_k_leak(leak_v3, v_pool_pL=1e-6, p_k=1e-11)
+    leak_comp = parse_spec(composite_spec.frozen_definition(leak_v3))
+    leak_model = get_model(leak_comp.model)
+    leak_model.check_steps(leak_comp, np.array([1e-3]), None)
+    with pytest.raises(ConfigError, match="exceeds the initially_empty material-rate bound"):
+        leak_model.check_steps(leak_comp, np.array([0.1]), None)
+
+    assert np.array_equal(runner.timeline(spec_v3), runner.timeline(spec_comp))
+
+    # Host runner.run and run_windowed (jit=False) match standalone @3 bitwise across changes.
+    raw_v3_host = copy.deepcopy(raw_v3)
+    raw_v3_host["execution"]["jit"] = False
+    raw_comp_host = copy.deepcopy(raw_comp)
+    raw_comp_host["execution"]["jit"] = False
+    res_v3 = runner.run(parse_spec(raw_v3_host))
+    res_comp = runner.run(parse_spec(raw_comp_host))
+    assert np.array_equal(res_v3.times, res_comp.times)
+    for field in res_v3.history._fields:
+        a = np.asarray(getattr(res_v3.history, field))
+        b = np.asarray(getattr(res_comp.history, field))
+        assert a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes(), field
+    for field in vars(res_v3.observations):
+        a = np.asarray(getattr(res_v3.observations, field))
+        b = np.asarray(getattr(res_comp.observations, field))
+        assert a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes(), field
+    comp_summary = comp_model.summarize(res_comp.history, res_comp.diagnostics, spec_comp)
+    assert comp_summary["initially_empty"] == {"pool": ["K"]}
+    assert comp_summary["pump_law"] == pool_worlds.NONNEGATIVE_PUMP
+
+    policy = exec_windows.WindowPolicy(steps, "full", "host")
+    plan_v3 = exec_windows.plan_windows(spec_v3, policy)
+    plan_comp = exec_windows.plan_windows(spec_comp, policy)
+    assert (plan_v3.start_step, plan_v3.window_count, plan_v3.max_observations) == (
+        plan_comp.start_step,
+        plan_comp.window_count,
+        plan_comp.max_observations,
+    )
+    win_comp = exec_windows.run_windowed(parse_spec(raw_comp_host), policy)
+    assert win_comp.final.step_index == steps
+    for a, b, c in zip(
+        res_v3.final.state, res_comp.final.state, win_comp.final.state, strict=True
+    ):
+        a, b, c = np.asarray(a), np.asarray(b), np.asarray(c)
+        assert a.dtype == b.dtype == c.dtype and a.shape == b.shape == c.shape
+        assert a.tobytes() == b.tobytes() == c.tobytes()
+
+    # N1: direct species_registry.check_background admits exact 0.0 and refuses nonzero/non-finite.
+    reg = species_registry.build([{"id": "Na"}, {"id": "K"}, {"id": "Cl"}])
+    with_reg = dataclasses.replace(
+        spec_v3, model=dataclasses.replace(spec_v3.model, species_registry=reg)
+    )
+    species_registry.check_background(with_reg)
+    k_idx = list(spec_v3.model.species_ids).index("K")
+    for bad in (-1e-12, 1.0, math.nan, math.inf):
+        pool_node = with_reg.model.extracellular[0]
+        amounts = list(pool_node.initial_amount_fmol)
+        amounts[k_idx] = bad
+        bad_pool = dataclasses.replace(pool_node, initial_amount_fmol=tuple(amounts))
+        bad_model = dataclasses.replace(
+            with_reg.model, extracellular=(bad_pool, *with_reg.model.extracellular[1:])
+        )
+        with pytest.raises(ConfigError, match="initially_empty"):
+            species_registry.check_background(dataclasses.replace(with_reg, model=bad_model))
