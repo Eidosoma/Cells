@@ -24,8 +24,8 @@ claim is tested once, with a planted error it must catch (D187):
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
-questions 2 and 9, Open 7). Its seconds: about 1.5 s cold on one core (the fresh process about
-0.4 s of it).
+questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
+of which the fresh process takes 0.46 s).
 """
 
 import ast
