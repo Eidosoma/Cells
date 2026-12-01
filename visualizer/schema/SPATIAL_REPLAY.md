@@ -403,6 +403,7 @@ it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps
 | `direction` | `direction@1` | `value`: `[entity, xyz]`, `float64` | `slerp`, `hold`, `sample_only` |
 | `curve` | `curve_geometry@1` | `points`: `[point, xyz]`, `float64`; and `material`, a static array (below) | `points`: `linear`, `hold`, `sample_only` |
 | `material_frames` | `material_frames@1` | `orientation`: `[point, xyzw]`, `float64` | `orientation`: `slerp`, `hold`, `sample_only` |
+| `surface` | `sheet_geometry@1` | `vertices`: `[vertex, xyz]`, `float64` | `vertices`: `linear`, `hold`, `sample_only` |
 <!-- end of track kinds -->
 
 Every kind may name a mask, `validity`: `uint8` over `[sample, entity]`, or `[sample, point]` for a curve, its
@@ -961,7 +962,7 @@ makes a package unreadable; a note does not.
 | `track.epoch` | problem | A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there). |
 | `curve.material` | problem | A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order. |
 | `surface.faces` | problem | A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices, and each face's vertices the epoch's own, none twice in one face. |
-| `surface.vertices` | problem | A surface's epoch does not give its vertices as a static float64 array over [vertex, xyz], with a row for each of its vertices. |
+| `surface.vertices` | problem | A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] with a row for each of its vertices, or the entries of one track of kind surface that name the epoch. |
 | `surface.entities` | problem | A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch. |
 | `event.field` | problem | An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared. |
 | `event.timing` | problem | An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run. |

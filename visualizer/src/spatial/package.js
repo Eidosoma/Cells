@@ -294,10 +294,11 @@ class DomainReader {
     return values;
   }
 
-  /** Put in `needs` the resources of the static arrays of the epoch in force at a time (those read in `keep`). */
+  /** Put in `needs` the resources of the static arrays of the epoch in force at a time that are not held yet (those read in
+   *  `keep`). A static array once read whole is held here, and needs no resource again. */
   touch(time, side, needs, keep) {
     const epoch = this.epochAt(time, side), arrays = epoch ? this.checked.statics.get(epoch.epoch_id) : null;
-    for (const id of Object.values(arrays ?? {})) if (id) for (const chunk of this.run.store.descriptor(id).chunks) (this.run.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
+    for (const id of Object.values(arrays ?? {})) if (id && !this.wholes.has(id)) for (const chunk of this.run.store.descriptor(id).chunks) (this.run.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
   }
 
   /** What the whole check holds of the static arrays of every epoch, each read whole (RunView.verify). */
@@ -480,7 +481,8 @@ class CurveReader extends DomainReader {
 /**
  * A surface of polygons, opened (sheet_geometry@1): in each epoch what joins what (face_offsets and face_vertices, read
  * whole through the store and held to the contract once, in one pass, when they are first read), the ids of its vertices
- * and faces and the entity of each face where the epoch gives them, and its vertices: the epoch's static array.
+ * and faces and the entity of each face where the epoch gives them, and its vertices: the epoch's static array, or where
+ * the surface moves, the values of its track of kind surface at a time, by the track's own policy (elementsAt).
  */
 class SurfaceReader extends DomainReader {
   constructor(run, checked) {
@@ -490,6 +492,18 @@ class SurfaceReader extends DomainReader {
     this.faces = new Map();
     /** Each epoch's surface that does not move, once read: a frozen result, the same object at every call. */
     this.fixed = new Map();
+    /** Each epoch's track of kind surface, where the surface moves in it: its reader's track, found once. */
+    this.moving = new Map();
+  }
+
+  /** The track of kind surface whose entries name an epoch (its reader's track), or null: found once, by declaration. */
+  movingOf(epoch) {
+    if (!this.moving.has(epoch.epoch_id)) {
+      const field = this.checked.constructor.EPOCH_FIELD, kind = this.checked.constructor.MOVING;
+      const found = [...this.run.tracks.values()].find((track) => track.kind === kind && track.domain === this && Array.isArray(track.declared.segments) && track.declared.segments.some((entry) => isObject(entry) && entry[field] === epoch.epoch_id));
+      this.moving.set(epoch.epoch_id, found ?? null);
+    }
+    return this.moving.get(epoch.epoch_id);
   }
 
   /** The ids of an epoch's static arrays whose form is sound (check.js), by role. */
@@ -525,14 +539,33 @@ class SurfaceReader extends DomainReader {
    * in the domain's frame, and `faceOffsets` and `faceVertices` what joins what: face f's vertices, by their places, are
    * faceVertices[faceOffsets[f]] up to faceVertices[faceOffsets[f + 1]]. All are typed arrays read through the store;
    * an id list is null where the epoch gives none. A surface that does not move has the status `static` and `valid`
-   * null, and is the same object at every call within its epoch: nothing is made for a call.
+   * null, and is the same object at every call within its epoch: nothing is made for a call. Where it moves, its vertices
+   * are its track's at the time, by the track's policy, with that status (saved, held or interpolated), `sampleTime` and
+   * the rest of what elementsAt gives, `valid` 1 for each vertex given and `track` the track's id: one object a call,
+   * its vertices typed views over the store on a sample and the track's own buffer between two.
    */
   surfaceAt(time, side, needs, keep) {
     const epoch = this.epochAt(time, side);
     if (!epoch) return UNAVAILABLE("The surface has no epoch at this time.");
-    const ids = this.arraysOf(epoch);
-    if (!ids.face_offsets || !ids.face_vertices || !ids.vertices) return UNAVAILABLE("The arrays of the surface's epoch at this time cannot be read.");
-    const faces = this.facesOf(epoch, needs, keep), vertices = this.whole(ids.vertices, needs, keep);
+    const ids = this.arraysOf(epoch), fixed = own(epoch.arrays, "vertices"), track = fixed ? null : this.movingOf(epoch);
+    if (!ids.face_offsets || !ids.face_vertices || (fixed ? !ids.vertices : !track)) return UNAVAILABLE("The arrays of the surface's epoch at this time cannot be read.");
+    const faces = this.facesOf(epoch, needs, keep);
+    if (!fixed) {
+      const found = this.elementsAt(track, time, side, needs, keep);
+      if (faces === undefined || found.status === "loading") return LOADING;
+      if (found.count === undefined || !found.values || found.epoch !== epoch.epoch_id) return found.count === undefined ? found : UNAVAILABLE(found.reason ?? "The surface's track has no vertices in this epoch at this time.");
+      found.vertexCount = epoch.vertex_count;
+      found.faceCount = epoch.face_count;
+      found.vertices = found.values;
+      found.faceOffsets = faces.faceOffsets;
+      found.faceVertices = faces.faceVertices;
+      found.vertexIds = epoch.vertex_ids ?? null;
+      found.faceIds = epoch.face_ids ?? null;
+      found.faceEntityIds = epoch.face_entity_ids ?? null;
+      found.track = track.id;
+      return found;
+    }
+    const vertices = this.whole(ids.vertices, needs, keep);
     if (faces === undefined || vertices === undefined) return LOADING;
     let surface = this.fixed.get(epoch.epoch_id);
     if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null })));

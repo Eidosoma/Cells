@@ -77,7 +77,8 @@ export const NAMES = Object.freeze({
     "direction",
     "quantity",
     "curve",
-    "material_frames"
+    "material_frames",
+    "surface"
   ],
   "interpolations": [
     "sample_only",
@@ -93,7 +94,8 @@ export const NAMES = Object.freeze({
     "direction": "direction@1",
     "quantity": "entity_quantity@1",
     "curve": "curve_geometry@1",
-    "material_frames": "material_frames@1"
+    "material_frames": "material_frames@1",
+    "surface": "sheet_geometry@1"
   },
   "quantity_roles": [
     "state",

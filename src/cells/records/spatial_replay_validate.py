@@ -137,7 +137,7 @@ CODES = {
     "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices, and each face's vertices the epoch's own, none twice in one face."),
-    "surface.vertices": ("problem", "A surface's epoch does not give its vertices as a static float64 array over [vertex, xyz], with a row for each of its vertices."),
+    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
     "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
@@ -896,6 +896,9 @@ TRACKS = {
     # their own (arrays.material), held with the curve's epochs (CurveDomain), not here.
     "curve": {"arrays": lambda track: ({"points": (("point", "xyz"), ("float64",))}, {"points": ("linear", "hold", "sample_only")}), "check": check_curve, "place": {"axis": "point", "by": "domain_id"}},
     "material_frames": {"arrays": lambda track: ({"orientation": (("point", "xyzw"), ("float64",))}, {"orientation": ("slerp", "hold", "sample_only")}), "check": check_lies, "unit": ("orientation", False), "place": {"axis": "point", "by": "curve_track_id", "follows": "curve"}},
+    # A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
+    # the epoch each entry names (what joins them is the epoch's own).
+    "surface": {"arrays": lambda track: ({"vertices": (("vertex", "xyz"), ("float64",))}, {"vertices": ("linear", "hold", "sample_only")}), "check": check_lies, "place": {"axis": "vertex", "by": "domain_id"}},
 }
 INTERPOLATED = ("linear", "slerp", "phase_linear")
 
@@ -1499,8 +1502,9 @@ class SurfaceDomain(Domain):
     face's vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays); the ids of
     its vertices and of its faces where it lists them (else each is known by its place); the one entity each face is,
     where its faces are entities, as the cells of a sheet are (face_entity_ids), each alive throughout the epoch; and its
-    vertices, a static array of the epoch where the surface does not move. Which way round a face's vertices go is not
-    held: a reader draws both sides."""
+    vertices, given one way only: a static array of the epoch where the surface does not move, or the entries of one track
+    of kind surface that name the epoch where it moves. Which way round a face's vertices go is not held: a reader draws
+    both sides."""
 
     KIND = "surface"
     CAPABILITY = C.DOMAIN_CAPABILITY["surface"]
@@ -1514,6 +1518,7 @@ class SurfaceDomain(Domain):
         "vertices": {"dtype": "float64", "axes": ("vertex", "xyz"), "rows": lambda epoch: epoch["vertex_count"], "required": False, "code": "surface.vertices", "words": "vertices"},
     }
     EPOCH_FIELD = "epoch_id"
+    MOVING = "surface"  # the kind of track that gives its vertices where it moves
 
     @classmethod
     def epoch_fields(cls, epoch):
@@ -1528,15 +1533,13 @@ class SurfaceDomain(Domain):
         return f"{super().wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once"
 
     def check_epoch(self, epoch, k, arrays, entities, lives, end):
-        """What joins what, held by reading its arrays; that the epoch gives its vertices; and the entity of each face."""
+        """What joins what, held by reading its arrays, and the entity of each face."""
         report, file, at = self.report, self.file, f"{self.at}.epochs[{k}]"
         offsets, vertices = arrays.get("face_offsets"), arrays.get("face_vertices")
         if offsets is not None and vertices is not None:
             wrong = faces_wrong(offsets, vertices, epoch["vertex_count"], epoch["face_count"])
             if wrong:
                 report.add("surface.faces", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} does not say what joins what: {wrong}.", file, f"{at}.arrays")
-        if "vertices" not in epoch["arrays"]:
-            report.add("surface.vertices", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} gives no vertices: a static array of them (arrays.vertices).", file, f"{at}.arrays")
         if "face_entity_ids" in epoch:
             self.check_entities(epoch, at, entities, lives, end)
 
@@ -1555,6 +1558,18 @@ class SurfaceDomain(Domain):
             if not ((birth is None or birth <= start) and (death is None or limit is None or death >= limit)):
                 report.add("surface.entities", f"{file}: the face of {entity!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r} is not alive throughout the epoch, [{float(start)!r}, {limit!r}): its lifetime is [{birth!r}, {death!r}).", file, f"{at}.face_entity_ids")
                 return
+
+
+    def check_tracks(self, tracks):
+        """Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name
+        it. Decided by the declarations alone (an array or a track that cannot be read is said by its own check)."""
+        for k, epoch in enumerate(self.data["epochs"]):
+            moving = sorted(name for name, track in tracks.items() if track.get("kind") == self.MOVING and track.get("domain_id") == self.id and any(isinstance(entry, dict) and entry.get(self.EPOCH_FIELD) == epoch["epoch_id"] for entry in (track["segments"] if isinstance(track.get("segments"), list) else [])))
+            static = "vertices" in epoch["arrays"]
+            if static + len(moving) != 1:
+                ways = (["a static array"] if static else []) + [f"the track {name!r}" for name in moving]
+                report = self.report
+                report.add("surface.vertices", f"{self.file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} gives its vertices {' and '.join(ways) if ways else 'no way'}: exactly one way, a static array (arrays.vertices) or one track of kind {self.MOVING} whose entries name it.", self.file, f"{self.at}.epochs[{k}].arrays")
 
 
 # The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here.

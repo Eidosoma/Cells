@@ -38,6 +38,7 @@ export const PLACES = Object.freeze({
   vertex: Object.freeze({ axis: "vertex", by: "domain_id" }),
 });
 const CURVE_PLACE = Object.freeze({ axis: "point", by: "domain_id" }); // a curve's own place: its points, in the domain it names
+const SURFACE_PLACE = Object.freeze({ axis: "vertex", by: "domain_id" }); // a moving surface's: its vertices, in the domain it names
 
 /** Where a track's values lie: its quantity's association, or its kind's place; its entities where neither says another. */
 export const liesOn = (track) => (track?.kind === "quantity" ? ownValue(PLACES, associationOf(track)) ?? ON_ENTITIES : own(TRACKS, track?.kind) ? TRACKS[track.kind](track).place ?? ON_ENTITIES : ON_ENTITIES);
@@ -78,6 +79,9 @@ export const TRACKS = {
   direction: () => ({ arrays: { value: { axes: ["entity", "xyz"], dtypes: ["float64"] } }, policies: { value: ["slerp", "hold", "sample_only"] }, unit: "value", maskedExempt: true }),
   curve: () => ({ arrays: { points: { axes: ["point", "xyz"], dtypes: ["float64"] } }, policies: { points: ["linear", "hold", "sample_only"] }, place: CURVE_PLACE }),
   material_frames: () => ({ arrays: { orientation: { axes: ["point", "xyzw"], dtypes: ["float64"] } }, policies: { orientation: ["slerp", "hold", "sample_only"] }, unit: "orientation", maskedExempt: false, place: PLACES.material_point }),
+  // A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
+  // the epoch each entry names (what joins them is the epoch's own).
+  surface: () => ({ arrays: { vertices: { axes: ["vertex", "xyz"], dtypes: ["float64"] } }, policies: { vertices: ["linear", "hold", "sample_only"] }, place: SURFACE_PLACE }),
 };
 const CATEGORY = new RegExp(NAMES.patterns.category); // a category's number, written as a JSON object's key: whole, with no leading zero
 
@@ -617,8 +621,9 @@ const idsOf = (value, count) => Array.isArray(value) && value.length === count &
  * vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays, whose values are held
  * when they are read: package.js); the ids of its vertices and of its faces where it lists them (else each is known by
  * its place); the one entity each face is, where its faces are entities, as the cells of a sheet are (face_entity_ids),
- * each alive throughout the epoch; and its vertices, a static array of the epoch where the surface does not move. Which
- * way round a face's vertices go is not held: a reader draws both sides.
+ * each alive throughout the epoch; and its vertices, given one way only: a static array of the epoch where the surface
+ * does not move, or the entries of one track of kind surface that name the epoch where it moves. Which way round a
+ * face's vertices go is not held: a reader draws both sides.
  */
 export class SurfaceDomain extends Domain {
   static KIND = "surface";
@@ -633,6 +638,7 @@ export class SurfaceDomain extends Domain {
     vertices: { dtype: "float64", axes: ["vertex", "xyz"], rows: (epoch) => epoch.vertex_count, required: false, code: "surface.vertices", words: "vertices" },
   };
   static EPOCH_FIELD = "epoch_id";
+  static MOVING = "surface"; // the kind of track that gives its vertices where it moves
 
   /** An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids of its
    *  vertices and of its faces, where it lists them, as words, each once, one for each. */
@@ -646,11 +652,22 @@ export class SurfaceDomain extends Domain {
     return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once`;
   }
 
-  /** That the epoch gives its vertices, and the entity of each face. What joins what is held when its arrays are read. */
+  /** The entity of each face. What joins what is held when its arrays are read. */
   checkEpoch(epoch, k, arrays, entities, lives, end) {
-    const { add, file } = this.scope, at = `${this.at}.epochs[${k}]`;
-    if (!own(epoch.arrays, "vertices")) add("surface.vertices", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives no vertices: a static array of them (arrays.vertices).`, file, `${at}.arrays`);
-    if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, at, entities, lives, end);
+    if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, `${this.at}.epochs[${k}]`, entities, lives, end);
+  }
+
+  /** Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name it.
+   *  Decided by the declarations alone (an array or a track that cannot be read is said by its own check). */
+  checkTracks(tracks) {
+    const { add, file } = this.scope, Kind = this.constructor;
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const moving = [...tracks].filter(([, { track }]) => track.kind === Kind.MOVING && track.domain_id === this.id && Array.isArray(track.segments) && track.segments.some((entry) => isObject(entry) && entry[Kind.EPOCH_FIELD] === epoch.epoch_id)).map(([name]) => name).sort();
+      const fixed = own(epoch.arrays, "vertices");
+      if (Number(fixed) + moving.length === 1) continue;
+      const ways = [...(fixed ? ["a static array"] : []), ...moving.map((name) => `the track ${JSON.stringify(name)}`)];
+      add("surface.vertices", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives its vertices ${ways.length ? ways.join(" and ") : "no way"}: exactly one way, a static array (arrays.vertices) or one track of kind ${Kind.MOVING} whose entries name it.`, file, `${this.at}.epochs[${k}].arrays`);
+    }
   }
 
   /** The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each alive

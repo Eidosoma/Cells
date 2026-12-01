@@ -1044,7 +1044,8 @@
       "direction",
       "quantity",
       "curve",
-      "material_frames"
+      "material_frames",
+      "surface"
      ]
     },
     "entity_ids": {
@@ -2153,6 +2154,124 @@
              }
             },
             "topology_epoch": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "surface"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "domain_id"
+      ],
+      "properties": {
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "domain_id": {
+        "$ref": "#/$defs/id"
+       },
+       "segments": {
+        "items": {
+         "required": [
+          "epoch_id"
+         ],
+         "properties": {
+          "epoch_id": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "epoch_id"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "vertices"
+             ],
+             "properties": {
+              "vertices": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "vertices"
+             ],
+             "properties": {
+              "vertices": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "vertices"
+                ],
+                "properties": {
+                 "vertices": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "epoch_id": {
              "type": "string"
             }
            }

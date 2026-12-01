@@ -66,7 +66,7 @@ RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
 
 # ---------------------------------------------------------------- tracks and time (sections 7 and 9)
 
-TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames")
+TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames", "surface")
 # The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
 INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
 # The capability a track of each kind needs of its reader.
@@ -78,6 +78,7 @@ TRACK_CAPABILITY = {
     "quantity": "entity_quantity@1",
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1",
+    "surface": "sheet_geometry@1",
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")

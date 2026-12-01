@@ -320,6 +320,8 @@ def track_schema():
         "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id")},
         "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=epoch_field(checker.TRACKS["material_frames"]["place"]))],
     })
+    # A surface's vertices where it moves: its one entity, its domain; each entry names its epoch.
+    kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=epoch_field(checker.TRACKS["surface"]["place"]))]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     base["allOf"] = kinds
     return base
@@ -609,6 +611,7 @@ VARIANTS = [
     ("`direction`", {"kind": "direction"}),
     ("`curve`", {"kind": "curve"}),
     ("`material_frames`", {"kind": "material_frames"}),
+    ("`surface`", {"kind": "surface"}),
 ]
 
 

@@ -1008,53 +1008,67 @@ def fan(points):
 
 
 def surface(out):
-    """One body whose surface is a flat fan of six triangles round a middle vertex, with a value on its faces and one on its
-    vertices.
+    """One body whose surface is a flat fan of six triangles round a middle vertex: at rest in one run, growing in another.
 
     In nm, at z = 0, from 0 to 1 s, samples every 1/4 s. The middle vertex v0 is at (0, 0); the ring v1 to v6 at (2, 0),
     (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2), counter-clockwise; face f (0 to 5) is (v0, v(f + 1), v(f + 2)), the last
-    (v0, v6, v1). The epoch lists no ids: each vertex and face is known by its place. The surface does not move: its
-    vertices are a static array. The value on face f is f + 4t, linear between samples; face 2's sample at 0.5 s is
-    masked. The value on vertex j is j + 8t, held from each sample to the next.
+    (v0, v6, v1). The epoch lists no ids: each vertex and face is known by its place. The value on face f is f + 4t,
+    linear between samples.
+
+    In the run surface-a the body is at rest: its vertices are a static array. Face 2's sample at 0.5 s is masked, and
+    there is a value on each vertex j too, j + 8t, held from each sample to the next.
+
+    In the run surface-b the body grows: the middle vertex stays where it is, and each ring vertex moves outward from it at
+    a constant rate, from its place p at 0 s to p (1 + t) at t (so v1 is at (2 + 2t, 0, 0)). Its vertices are a track of
+    kind surface, linear between samples.
     """
-    run_id, dt = "surface-a", 0.25
-    arrays = Arrays(run_id)
-    vertices, joins = add_faces(arrays, "e0", fan(CORNERS))
-    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
-    faces = len(CORNERS)
-    epoch = {"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": faces, "arrays": joins}
+    dt, folder, runs = 0.25, out / "surface", []
     times = [n * dt for n in range(5)]
-    arrays.add("surface-time", "float64", ["sample"], [len(times)], times, times=times)
-    face_value = arrays.add("face-values", "float64", ["sample", "face"], [len(times), faces], [f + 4.0 * t for t in times for f in range(faces)], times=times)
-    face_valid = arrays.add("face-valid", "uint8", ["sample", "face"], [len(times), faces], [0 if (t, f) == (0.5, 2) else 1 for t in times for f in range(faces)], times=times)
-    vertex_value = arrays.add("vertex-values", "float64", ["sample", "vertex"], [len(times), len(vertices)], [j + 8.0 * t for t in times for j in range(len(vertices))], times=times)
-    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"]
-    on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": INVENTED}
-    drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
-    view = view_of(
-        run_id,
-        0.0,
-        1.0,
-        capabilities=capabilities,
-        detail=invented("A flat fan of six triangles lies still; the value on face f is f + 4t and on vertex j is j + 8t.", rendering=[drawn]),
-        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
-        domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "epochs": [epoch]}],
-        shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": SURFACE_SHAPE}],
-        streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "surface-time"}]}],
-        tracks=[
-            {"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "epoch_id": "e0", "arrays": {"value": face_value, "validity": face_valid}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}]},
-            {"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "epoch_id": "e0", "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]},
-        ],
-    )
-    folder = out / "surface"
-    write_run(folder, run_id, view, arrays)
+    faces = len(CORNERS)
+    for run_id, label, grows in (("surface-a", "At rest", False), ("surface-b", "Growing", True)):
+        arrays = Arrays(run_id)
+        vertices, joins = add_faces(arrays, "e0", fan(CORNERS))
+        place = lambda j, t: [(1.0 + t) * value for value in (*vertices[j], 0)]  # noqa: E731 - the middle vertex is at (0, 0)
+        arrays.add("surface-time", "float64", ["sample"], [len(times)], times, times=times)
+        on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": INVENTED}
+        linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+        masked = {(0.5, 2)} if not grows else set()
+        face_arrays = {"value": arrays.add("face-values", "float64", ["sample", "face"], [len(times), faces], [f + 4.0 * t for t in times for f in range(faces)], times=times)}
+        if masked:
+            face_arrays["validity"] = arrays.add("face-valid", "uint8", ["sample", "face"], [len(times), faces], [0 if (t, f) in masked else 1 for t in times for f in range(faces)], times=times)
+        tracks = [{"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "epoch_id": "e0", "arrays": face_arrays, "interpolation": {"value": "linear", **linear}}]}]
+        if grows:
+            moving = arrays.add("body-vertices", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], [v for t in times for j in range(len(vertices)) for v in place(j, t)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+            tracks.insert(0, {"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface", **on, "segments": [{"segment_id": "s0", "epoch_id": "e0", "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}}]})
+        else:
+            joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+            vertex_value = arrays.add("vertex-values", "float64", ["sample", "vertex"], [len(times), len(vertices)], [j + 8.0 * t for t in times for j in range(len(vertices))], times=times)
+            tracks.append({"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "epoch_id": "e0", "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]})
+        epoch = {"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": faces, "arrays": joins}
+        capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"]
+        drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+        follows = "Each ring vertex moves outward at a constant rate, from p to p (1 + t); the value on face f is f + 4t." if grows else "A flat fan of six triangles lies still; the value on face f is f + 4t and on vertex j is j + 8t."
+        view = view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=capabilities,
+            detail=invented(follows, rendering=[drawn]),
+            entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
+            domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "epochs": [epoch]}],
+            shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": INVENTED if grows else SURFACE_SHAPE}],
+            streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "surface-time"}]}],
+            tracks=tracks,
+        )
+        write_run(folder, run_id, view, arrays)
+        runs.append(run_entry(run_id, "growing" if grows else "at-rest", label, {"sample_interval_s": dt}))
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-surface", "title": "A body's surface (conformance fixture)", "question": "Do values on a surface's faces and vertices keep to their faces and vertices, and is a missing one missing?", "description": "An invented body's surface is a flat fan of six triangles, with a value on its faces and one on its vertices. Nothing here is a result."},
+            {"id": "fixture-surface", "title": "A body's surface (conformance fixture)", "question": "Do values on a surface's faces and vertices keep to their faces and vertices as the surface moves, and is a missing one missing?", "description": "An invented body's surface is a flat fan of six triangles, at rest and growing, with a value on its faces and one on its vertices. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented body"}],
-            [run_entry(run_id, "a", "At rest", {"sample_interval_s": dt})],
-            capabilities,
+            runs,
+            ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"],
         ),
     )
     return folder
