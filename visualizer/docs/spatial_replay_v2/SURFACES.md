@@ -101,6 +101,14 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 5. Is anything missing from the table above that the first path's retirement needs?
 6. Two rules the build added: every vertex of an epoch is on a face, and a static array is one chunk. The second
    also binds a curve's material coordinates, which are in the contract you are reading. Agreed?
+7. A quantity's members: is one place in the mask for each entity enough (its members given or missing together),
+   or must one member be able to be missing alone?
+8. A junction's quantity says how it is signed with `directed`: `from_to` for a flow, `to_minus_from` or
+   `from_minus_to` for a difference. Are those the three?
+9. A junction whose two ends share no edge states its seam as a shape of kind `segment`, the two ends of a straight
+   line in a frame. Is that the explicit seam you meant?
+10. A view that uses a member list, a junction's two relationships, `directed` or a `segment` must require the
+    capability, though revision 1.6 would pass each over. Agreed, for packages written after these are promoted?
 
 ## The lead's answers
 
@@ -120,14 +128,15 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 
 ## What the answers add
 
-Proposed by the lane on 1 December 2026 and built on its branch, as the rest is. Each is put to the lead with the
-next reading.
+Proposed by the lane on 1 December 2026. None of it is built yet: it is to be built on the lane's branch, as the
+rest was, and each point is put to the lead with the next reading (questions 7 to 10).
 
 - **Members** (`quantity_members@1`). A quantity whose values are numbers may list `members`, each with an id
   and a label. Its values then have one more axis, last, named `member`: `[sample, entity, member]`, or over a
-  curve's points or a surface's faces or vertices in the entity's place. Unit, role, origin and policy are one
-  for all members. A mask, where there is one, has a place for each member of each entity, so one member can be
-  missing alone. The view offers the quantity with a choice of member.
+  curve's points or a surface's faces or vertices in the entity's place. The track lists its members once, and no
+  array lists them again. Unit, role, origin and policy are one for all members. A mask, where there is one, has
+  one place for each entity, as today: an entity's members are given or missing together. The view offers the
+  quantity with a choice of member.
 - **Junctions** (`junctions@1`). A junction is an entity with two relationships of kinds the contract holds:
   `junction_from`, from the junction to its first end, and `junction_to`, to its second. It has exactly one of
   each, over the same times, to two different entities. A quantity of a junction may say how it is signed
@@ -142,8 +151,12 @@ next reading.
   `simulated`, and the view says which.
 - **Totals over the sheet** need nothing new: they are entity quantities on the entity the surface belongs to,
   whose instance kind is `context`.
-- **How a sheet is drawn.** The owner asked on 1 December 2026 for a flat sheet to be drawn as a thin slab. The
-  thickness is the picture's own, and the legend says so.
+- **How a sheet is drawn.** A flat sheet is to be drawn as a thin slab (`DECISIONS.md`, decision 12). The
+  thickness is the picture's own, and the legend says so. A sheet that is not flat stays a skin.
+- **What a reader of revision 1.6 makes of these.** Revision 1.6 passes over a field it does not know, and holds
+  a relationship's kind to no list. So one rule covers all of them: a view that uses any (`members`, a
+  relationship of kind `junction_from` or `junction_to`, `directed`, a `segment`) requires the capability, and is
+  refused where it does not, as a view that gives `see_through` is.
 
 ## As built on the lane's branch
 
