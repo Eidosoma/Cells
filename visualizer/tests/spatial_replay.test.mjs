@@ -209,6 +209,8 @@ const BREACHES = [
   { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
   { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
   { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
+  // A partial run has state somewhere; only a failed run may have none (the run `no-state` of the same package).
+  { of: "gaps", run: "stopped", name: "a partial run with no valid interval", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals = [])) },
   // Poses, headings and lives.
   { ...BODY, name: "a stored quaternion that is not of norm 1", code: "unit.norm", make: (b) => b.array("body-orientation", (q) => (q[7] *= 1.001)) },
   { ...BODY, name: "a pose track whose frame has another parent", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").parent_frame_id = "part-0-frame")) },
@@ -417,6 +419,9 @@ test("what is missing stays missing: a masked sample, a run that stopped, a run 
   assert.deepEqual([failed.view.completion.status, failed.view.completion.reason], ["failed", "An invented numerical failure: the state after 0.25 s is not valid."]);
   assert.deepEqual(await told(failed, 0.25), [2, 2]);
   assert.deepEqual(await told(failed, 0.375), [null, null]);
+  // A run that failed at its start opens, plays, and has nothing: no valid interval, no stream, no track, no shape.
+  const none = await open("gaps", "no-state");
+  assert.deepEqual([none.readable, none.blocked, none.view.completion, none.streams.size, none.tracks.size, none.shapes.size, [none.start, none.end]], [true, null, { status: "failed", valid_intervals: [], reason: "An invented failure at the start: the run stopped before its first state was saved." }, 0, 0, 0, [0, 1]]);
 });
 
 test("a recorded pose moves its frame and the parts on it in the right order and hand, keeps its roll, and takes the shorter arc", async () => {

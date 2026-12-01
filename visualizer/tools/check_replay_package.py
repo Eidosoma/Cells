@@ -84,7 +84,7 @@ CODES = {
     "view.run": ("problem", "A document's run_id is not the id of the run that names it."),
     "view.field": ("problem", "A required section or field of a view is missing or of the wrong type."),
     "view.time": ("problem", "The run's time range is not two finite numbers in order."),
-    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time."),
+    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval."),
     "view.coordinates": ("problem", "The coordinates are not right-handed with a known length unit and quaternions as x, y, z, w."),
     "frame.id": ("problem", "A frame's id is empty, used twice, or is `world`, which is the root and is never declared."),
     "frame.parent": ("problem", "A frame's parent is not a declared frame or `world`, or the frames form a cycle."),
@@ -1303,8 +1303,10 @@ def check_run(package, manifest, k, run, ids):
     good = completion.get("status") in C.COMPLETIONS and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and C.number(span.get("end_s")) and span["start_s"] <= span["end_s"] for span in spans)
     good = good and (not timed or all(start <= span["start_s"] and span["end_s"] <= end for span in spans))
     good = good and (completion.get("status") != "complete" or (timed and len(spans) == 1 and C.same_time(spans[0]["start_s"], start) and C.same_time(spans[0]["end_s"], end)))
+    # A partial run has state somewhere; a failed one may have none.
+    good = good and (completion.get("status") != "partial" or len(spans) >= 1)
     if not good:
-        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run.", file, "completion")
+        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.", file, "completion")
     coordinates = view.get("coordinates") if isinstance(view.get("coordinates"), dict) else {}
     if coordinates.get("handedness") != "right" or coordinates.get("length_unit") not in C.LENGTH_UNITS or coordinates.get("quaternion_order") != C.QUATERNION_ORDER:
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")

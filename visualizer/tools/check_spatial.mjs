@@ -284,7 +284,7 @@ try {
   const unsure = await evaluate(`({ stops: ${LENS}.player.run.events.length, row: ${VIEWER}.shadowRoot.querySelector(".sp-interval-row")?.textContent || "", buttons: ${VIEWER}.shadowRoot.querySelectorAll(".sp-event-go").length })`);
   check("an event known only within an interval is said as its stretch, with no time to go to", unsure.stops === 0 && unsure.buttons === 0 && unsure.row.startsWith("Some time between 0.25 s and 0.375 s"), JSON.stringify(unsure));
 
-  // Three runs with no shape at all, one that stopped and one that failed: the card still plays their values, offers the
+  // Four runs with no shape at all, one that stopped and two that failed: the card still plays their values, offers the
   // runs to choose from, and says of each run that is not complete that it is not, with its own reason.
   await openAt("gaps", 0.625);
   const told = () => evaluate(`({ words: [...${VIEWER}.shadowRoot.querySelectorAll(".sp-completion")].map((p) => p.textContent), runs: [...${VIEWER}.shadowRoot.querySelectorAll(".sp-arms select")].map((select) => [...select.options].map((option) => option.textContent)), shown: ${LENS}.arms.map((arm) => arm.run.id) })`);
@@ -296,7 +296,8 @@ try {
   await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "failed"`, 20000);
   await atRest();
   gaps = await told();
-  check("a run chosen beside it that failed says that it failed, in the run's own words", same(gaps.shown, ["masked", "failed"]) && gaps.words.length === 1 && gaps.words[0].includes("the run failed (An invented numerical failure") && gaps.runs.length === 2 && gaps.runs[0].length === 3, JSON.stringify(gaps));
+  // Four runs to choose from: the fourth failed before it had any state.
+  check("a run chosen beside it that failed says that it failed, in the run's own words", same(gaps.shown, ["masked", "failed"]) && gaps.words.length === 1 && gaps.words[0].includes("the run failed (An invented numerical failure") && gaps.runs.length === 2 && gaps.runs[0].length === 4, JSON.stringify(gaps));
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

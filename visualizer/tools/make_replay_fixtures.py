@@ -62,7 +62,9 @@ class Arrays:
         return array_id
 
     def write(self, folder, kind="raw"):
-        """Write the data file under `folder` and return the index document."""
+        """Write the data file under `folder` and return the index document. A run with no array has no data file."""
+        if not self.items:
+            return {"format": C.SOURCE_ARRAYS_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": self.run_id, "arrays": {}, "resources": {}}
         resource = "data/native-0000.bin" if kind == "raw" else "data/native-0000.npz"
         raw, arrays, members = bytearray(), {}, []
         for item in self.items:
@@ -363,11 +365,13 @@ def driven_shaft(out):
 
 
 def gaps(out):
-    """Three runs of one quantity with something missing: masked samples, a run that stopped early, a run that failed.
+    """Four runs of one quantity with something missing: masked samples, a run that stopped early, a run that failed,
+    and a run that failed before it had any state.
 
     The quantity is n at sample n (times n/8 s), kept twice: on a track that interpolates and on a track that holds.
     Samples 3 and 4 are masked in the first run. The second run was to last 1 s and stopped at 0.5 s; the third
-    failed at 0.25 s. Neither says more than it recorded.
+    failed at 0.25 s. None says more than it recorded. The fourth was to last 1 s too and failed at its start: it has no
+    valid interval, no stream, no track and no shape.
     """
     dt, planned = 1.0 / 8.0, 1.0
     folder, runs = out / "gaps", []
@@ -400,13 +404,20 @@ def gaps(out):
         )
         write_run(folder, run_id, view, arrays)
         runs.append(run_entry(run_id, case_id, label, {"planned_end_s": planned, "sample_interval_s": dt}))
+    # A run that failed before it had any state: no valid interval, and nothing recorded.
+    run_id = "no-state"
+    completion = {"status": "failed", "valid_intervals": [], "reason": "An invented failure at the start: the run stopped before its first state was saved."}
+    write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], completion=completion, streams=[], tracks=[]), Arrays(run_id))
+    runs.append(run_entry(run_id, "failed-at-start", "Failed before any state", {"planned_end_s": planned}))
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in three runs: with two samples masked, stopped early, and failed. Nothing here is a result."},
+            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in four runs: with two samples masked, stopped early, failed, and failed before any state. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented value on an invented shaft"}],
             runs,
-            ["raw_binary@1", "entity_quantity@1"],
+            # What every run requires, and nothing more (specification, section 5.6): the run that failed at its start
+            # requires nothing, so the package does not either; each other run's view requires its own.
+            [],
         ),
     )
     return folder

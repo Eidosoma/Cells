@@ -266,7 +266,9 @@ export function checkView(add, view, index, file, runId) {
   let good = NAMES.completions.includes(completion.status) && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && isNumber(span.end_s) && span.start_s <= span.end_s);
   good = good && (!timed || spans.every((span) => time.start_s <= span.start_s && span.end_s <= time.end_s));
   good = good && (completion.status !== "complete" || (timed && spans.length === 1 && sameTime(spans[0].start_s, time.start_s) && sameTime(spans[0].end_s, time.end_s)));
-  if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run.`, file, "completion");
+  // A partial run has state somewhere; a failed one may have none.
+  good = good && (completion.status !== "partial" || spans.length >= 1);
+  if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.`, file, "completion");
   const coordinates = isObject(view.coordinates) ? view.coordinates : {};
   if (coordinates.handedness !== "right" || !NAMES.length_units.includes(coordinates.length_unit) || coordinates.quaternion_order !== NAMES.quaternion_order) add("view.coordinates", `${file}: coordinates are right-handed, in one of ${NAMES.length_units.join(", ")}, with quaternions as ${NAMES.quaternion_order}.`, file, "coordinates");
   if (!index) return null;
