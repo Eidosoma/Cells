@@ -142,6 +142,10 @@ export class SpatialLens {
     this.flight = null;
     this.upEase = null;
     this.aimAt = { position: new T.Vector3(), target: new T.Vector3(), up: new T.Vector3(), offset: new T.Vector3(), last: { position: new T.Vector3(NaN, 0, 0), target: new T.Vector3(), up: new T.Vector3() } };
+    // The anchor of the words that the numbers are invented, and where they stand on the screen in the opening view.
+    this.noteAt = null;
+    this.noteScreen = null;
+    this.noteDepth = new T.Vector3();
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
@@ -534,6 +538,12 @@ export class SpatialLens {
     stage.camera.up.set(0, 1, 0);
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
+    // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
+    // cards taken in), to be kept there under any camera.
+    stage.camera.updateMatrixWorld();
+    const screen = this.noteDepth.set(0, this.noteRise(), 0).project(stage.camera);
+    this.noteScreen = [screen.x, screen.y];
+    this.placeNote();
   }
 
   // ------------------------------------------------------------ camera presets (spatial_presets.js)
@@ -688,7 +698,26 @@ export class SpatialLens {
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height });
+    this.placeNote();
     stage.invalidate?.();
+  }
+
+  /** How high above the picture's middle the words that the numbers are invented stand in the opening view, in its units. */
+  noteRise() {
+    return RADIUS * (this.arms.length > 1 ? 1.42 : 1.15);
+  }
+
+  /**
+   * The words that the numbers are invented at the picture's top under any camera (a preset's, or one the visitor
+   * turned): where they stand on the screen in the opening view (`noteScreen`, found where it is fitted), at the depth
+   * of what the camera looks at. In the opening view that is the place they were given.
+   */
+  placeNote() {
+    const camera = this.stage?.camera, rig = this.stage?.rig, screen = this.noteScreen;
+    if (!this.noteAt || !screen || !camera || !rig) return;
+    camera.updateMatrixWorld();
+    const depth = this.noteDepth.copy(rig.target).project(camera).z;
+    this.noteAt.set(screen[0], screen[1], depth).unproject(camera);
   }
 
   names() {
@@ -696,10 +725,12 @@ export class SpatialLens {
     this.tags = [];
     // What the picture says of itself for as long as it shows: that the numbers are invented (rule 6).
     if (this.pkg?.example) {
-      const note = this.labels.add({ text: this.pkg.example.says, anchor: new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0), priority: 980, kind: "note label-region label-example", lift: 10 }); // above the picture, clear of the bar: the timeline stands below it
+      this.noteAt = new T.Vector3(0, this.noteRise(), 0); // above the picture, clear of the bar: the timeline stands below it
+      const note = this.labels.add({ text: this.pkg.example.says, anchor: this.noteAt, priority: 980, kind: "note label-region label-example", lift: 10 });
       note.boost = 1000;
       this.tags.push(note);
-    }
+      this.placeNote();
+    } else this.noteAt = null;
     // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
     if (this.traced) {
       this.tags.push(this.labels.add({ text: `${this.arms.length > 1 ? "These runs record" : "This run records"} no shape to draw: ${this.arms.length > 1 ? "their" : "its"} values are traced on the card.`, anchor: new T.Vector3(0, 0, 0), priority: 960, kind: "note label-region", lift: 0 }));

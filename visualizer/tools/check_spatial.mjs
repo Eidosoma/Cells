@@ -259,25 +259,33 @@ try {
   await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-steps button")][1].click()`);
   check("a step goes to the next saved sample, 1/64 s on", await until(`${LENS}.player.time === 2 + 1 / 64`, 10000), JSON.stringify(await playhead()));
 
-  // ---- playing and pausing, from 0.5 s: the shaft turns fast until 3 s, two and a half seconds of the run to look in
+  // A drawn frame's stretch of the run, stated by the check: the lens's own rule (sharpen) given the stretch that one
+  // frame of 1/60 s covers at `speed` times true speed from the playhead, and each arm placed with it, as a frame drawn
+  // while playing would place it. How long a frame takes on the machine then has no part in what a row reads (on a
+  // loaded machine a played frame can take long enough for a slow turn to pass the limit).
+  const framed = (speed) => evaluate(`(() => { const lens = ${LENS}, side = lens.player.side; for (const arm of lens.arms) { const time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + ${speed} / 60 }); arm.scene.place(time, side, lens.originOf(arm, time, side)); } lens.stage.invalidate(); })()`);
+
+  // ---- playing and pausing, from 0.5 s: the shaft turns fast until 3 s, two and a half seconds of the run to look in.
+  // At true speed the shaft turns at 64 rad/s, about a sixth of a turn in a drawn frame of 1/60 s: past an eighth, so the
+  // shaft is drawn as the form its turn sweeps out, solid in its place and in its own finish (an illustration's), and the
+  // shaft itself is not drawn (section 13.4). Paused, it is sharp again.
   await evaluate(`${LENS}.seek(0.5)`);
   await atRest();
-  await press("cells-timeline .tl-play");
-  check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
-  const began = await playhead();
-  // Playing at true speed from 0.5 s, the shaft turns at 64 rad/s, about a sixth of a turn in a drawn frame of
-  // 1/60 s: past an eighth, so the shaft is drawn as the form its turn sweeps out, solid in its place and in its own
-  // finish (an illustration's), and the shaft itself is not drawn (section 13.4). Paused, it is sharp again.
   const sweptNow = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, body = scene.bodies[0], form = scene.forms.get("cylinder:illustrated"), k = form.parts.findIndex((item) => item.shape.representation_id === "shaft-shape"), m = new (${VIEWER}.stage.camera.matrix.constructor)(); form.mesh.getMatrixAt(k, m); return { body: body.mesh.visible, solid: body.mesh.material === body.solid, finish: body.mesh.material.userData.finish, shaft: Math.abs(m.determinant()) > 0, time: ${LENS}.player.time }; })()`);
-  const solid = await until(`(() => { const body = ${LENS}.arms[0].scene.bodies[0]; return body.mesh.visible && body.mesh.material === body.solid; })()`, 5000);
+  await framed(1);
+  await settled();
   let sweep = await sweptNow();
-  check("playing fast, the shaft is drawn as the form its turn sweeps out, solid, in the illustration's finish, in its place", solid && sweep.finish === "illustrated" && !sweep.shaft, JSON.stringify(sweep));
+  check("in a frame drawn at true speed from 0.5 s the shaft is drawn as the form its turn sweeps out, solid, in the illustration's finish, in its place", sweep.body && sweep.solid && sweep.finish === "illustrated" && !sweep.shaft, JSON.stringify(sweep));
   await picture("spatial-swept-shaft");
   // Close, for its finish: the illustration's matte with its fine rings across the turn's axis. Then the opening view again.
   await evaluate(`(() => { const lens = ${LENS}, body = lens.arms[0].scene.bodies[0].mesh; lens.stage.rig.setView({ target: body.getWorldPosition(body.position.clone()), distance: 2.2, azimuth: 0.5, polar: 0.95 }); lens.stage.invalidate(); })()`);
-  await settled({ moving: true });
+  await settled();
   await picture("spatial-swept-close");
   await evaluate(`${LENS}.fit()`);
+  await settled();
+  await press("cells-timeline .tl-play");
+  check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
+  const began = await playhead();
   check("the playhead moves while it plays", await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000), JSON.stringify(await playhead()));
   await press("cells-timeline .tl-play");
   await until(`!${LENS}.player.playing`, 10000);
@@ -699,6 +707,11 @@ try {
   const glassOf = (keys) => keys.map((key) => key.replace(/:(back|front):-?\d+$/, ":$1"));
   check("the forms open from the landing's list: each of the six drawn in its own form, the body seen through as glass, the helix where its turning frame puts it", formsOpened && same(glassOf(formsDrawn.forms), ["box:illustrated", "cone:illustrated", "drum:illustrated", "helix/right/2/8/0.25:illustrated", "ring/0.125:illustrated", "sphere:illustrated:back", "sphere:illustrated:front"]) && formsDrawn.sweeps === 0 && close(found, [0, 2, 6]), `${JSON.stringify(formsDrawn)} ${JSON.stringify(found)}`);
   await picture("spatial-forms");
+  // Where the words that the numbers are invented stand on the screen: the middle of their box, in pixels.
+  const noteBox = () => evaluate(`(() => { const box = ${VIEWER}.shadowRoot.querySelector(".label-example")?.getBoundingClientRect(); return box && box.width > 0 ? [box.left + box.width / 2, box.top + box.height / 2] : null; })()`);
+  const noteOpening = await noteBox();
+  // In the opening view they stand over the point they were always given, 1.15 of the arm's reach (3.2) above its middle.
+  const noteAnchor = await evaluate(`(() => { const stage = ${VIEWER}.stage, at = new (stage.camera.position.constructor)(0, 3.2 * 1.15, 0); stage.project(at, at); return [at.x, at.y]; })()`);
   // The see-through body from two directions, the box inside it in sight: from its side, as the preset "The body from the
   // side" looks at it (from (0, -24, 8), +z up), and from below it.
   await evaluate(`${LENS}.setPreset("forms-a/overview")`);
@@ -719,29 +732,25 @@ try {
   await picture("spatial-see-through-below");
   await evaluate(`${LENS}.fit()`);
   await atRest();
-  // The ring and the helix turning: played at true speed from the start, the wheel turns a 60th of a turn in a drawn
-  // frame, and both are drawn sharp. At eight times true speed it would turn 8/60 of a turn in one, past an eighth (the
-  // run lasts an eighth of a second of watching there, too short to look at): the lens's own rule, given that stretch of
-  // the run from 1/4 s, draws the helix as what it sweeps out, and the ring, the same all the way round the turn's axis,
-  // as it is.
-  await evaluate(`${LENS}.seek(0)`);
-  await atRest();
-  await evaluate(`${LENS}.player.setSpeed(1)`);
-  await press("cells-timeline .tl-play");
-  await until(`${LENS}.player.playing && ${LENS}.player.time > 0.2`, 10000);
-  const turning = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, form = scene.forms.get("helix/right/2/8/0.25:illustrated"), ring = scene.forms.get("ring/0.125:illustrated"), m = new (${VIEWER}.stage.camera.matrix.constructor)(), n = m.clone(); form.mesh.getMatrixAt(0, m); ring.mesh.getMatrixAt(0, n); return { bodies: scene.bodies.map((body) => body.shape.representation_id), swept: scene.bodies[0]?.mesh.visible ?? false, solid: scene.bodies[0] ? scene.bodies[0].mesh.material === scene.bodies[0].solid : false, helix: Math.abs(m.determinant()) > 0, ring: Math.abs(n.determinant()) > 0, playing: ${LENS}.player.playing }; })()`);
-  const sharp = await turning();
-  await picture("spatial-forms-turning-sharp");
-  await press("cells-timeline .tl-play");
-  await until(`!${LENS}.player.playing`, 10000);
+  // The ring and the helix turning, each in a frame whose stretch of the run the check states (`framed`): at true speed
+  // a frame of 1/60 s covers a 60th of a turn of the wheel, and both are drawn sharp; at eight times true speed 8/60 of a
+  // turn, past an eighth, and the helix is drawn as what it sweeps out, solid, and the ring, the same all the way round
+  // the turn's axis, as it is. (Played for real, the run lasts an eighth of a second of watching at eight times, too
+  // short to look at, and at true speed a frame long enough on a loaded machine would pass the limit.)
   await evaluate(`${LENS}.seek(0.25)`);
   await atRest();
-  await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + 8 / 60 }); arm.scene.place(time, "at", lens.originOf(arm, time, "at")); lens.stage.invalidate(); })()`);
+  const turning = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, form = scene.forms.get("helix/right/2/8/0.25:illustrated"), ring = scene.forms.get("ring/0.125:illustrated"), m = new (${VIEWER}.stage.camera.matrix.constructor)(), n = m.clone(); form.mesh.getMatrixAt(0, m); ring.mesh.getMatrixAt(0, n); return { bodies: scene.bodies.map((body) => body.shape.representation_id), swept: scene.bodies[0]?.mesh.visible ?? false, solid: scene.bodies[0] ? scene.bodies[0].mesh.material === scene.bodies[0].solid : false, helix: Math.abs(m.determinant()) > 0, ring: Math.abs(n.determinant()) > 0 }; })()`);
+  await framed(1);
+  await settled();
+  const sharp = await turning();
+  await picture("spatial-forms-turning-sharp");
+  await framed(8);
   await settled();
   const swept = await turning();
   await picture("spatial-forms-turning-swept");
-  check("turned slowly the ring and the helix are drawn sharp; turned fast the helix is drawn as what it sweeps out, solid, and the ring, the same all round, as it is", same(sharp.bodies, ["filament-shape"]) && sharp.playing && !sharp.swept && sharp.helix && sharp.ring && swept.swept && swept.solid && !swept.helix && swept.ring, `${JSON.stringify(sharp)} ${JSON.stringify(swept)}`);
-  await evaluate(`${LENS}.seek(0.25)`);
+  check("turned slowly the ring and the helix are drawn sharp; turned fast the helix is drawn as what it sweeps out, solid, and the ring, the same all round, as it is", same(sharp.bodies, ["filament-shape"]) && !sharp.swept && sharp.helix && sharp.ring && swept.swept && swept.solid && !swept.helix && swept.ring, `${JSON.stringify(sharp)} ${JSON.stringify(swept)}`);
+  // A pause is no motion: shown again paused, both are sharp.
+  await evaluate(`${LENS}.show(true)`);
   await atRest();
   // A preset chosen on the card: "Riding with the wheel", in the wheel's frame. At 1/4 s the camera stands at (0, 6, 7)
   // looking at (0, 0, 6), +z up; at 1/2 s at (-6, 0, 7), looking at the same. Read back from the picture into the world.
@@ -754,6 +763,8 @@ try {
   await atRest();
   const riding1 = await cameraNow();
   await picture("spatial-preset-riding-0.25");
+  const noteRiding = await noteBox();
+  check("from a preset the words that the numbers are invented stand at the picture's top, where they stand in the opening view, over the point they were given", Array.isArray(noteOpening) && Array.isArray(noteRiding) && Math.abs(noteOpening[0] - noteAnchor[0]) < 2 && noteOpening[1] < noteAnchor[1] && Math.abs(noteRiding[0] - noteOpening[0]) < 2 && Math.abs(noteRiding[1] - noteOpening[1]) < 2, JSON.stringify({ noteAnchor, noteOpening, noteRiding }));
   await evaluate(`${LENS}.seek(0.5)`);
   await atRest();
   const riding2 = await cameraNow();

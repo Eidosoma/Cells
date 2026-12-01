@@ -848,12 +848,25 @@ test("a camera preset stands where its frame puts it at the playhead, rides with
 
   // In the view, on a stand-in stage that asks for reduced motion: the card offers both by their labels, beside the
   // opening view; the opening view is not a preset.
-  const stage = standInStage(), lens = new SpatialLens(stage, null, { resolver: folderResolver(path.join(packages, "forms")), document: null, autoplay: false });
+  const labels = { add: (spec) => ({ ...spec }), clear() {} }; // a stand-in for the page's labels: each keeps its anchor
+  const stage = standInStage(), lens = new SpatialLens(stage, labels, { resolver: folderResolver(path.join(packages, "forms")), document: null, autoplay: false });
   await lens.ready;
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal(lens.failed, null, "the forms package opens: the view draws shape_forms@1 and camera_presets@1");
   assert.deepEqual(lens.presets().map((item) => [item.id, item.label]), [["forms-a/overview", "The body from the side"], ["forms-a/riding", "Riding with the wheel"]]);
   assert.equal(lens.preset, null);
+  // The opening view, and the words that the numbers are invented on the picture: where they stand on the screen there
+  // (as a point of the screen, -1 to 1 each way), where their anchor above the picture's middle, (0, 1.15 x 3.2, 0) in
+  // the picture, stands: above its middle, in its top half.
+  lens.fit();
+  lens.names();
+  const onScreen = (point) => {
+    stage.camera.updateMatrixWorld();
+    return point.clone().project(stage.camera).toArray().slice(0, 2);
+  };
+  const noteOnScreen = () => onScreen(lens.noteAt), opening = noteOnScreen();
+  near(opening, onScreen(new T.Vector3(0, 1.15 * 3.2, 0)), 1e-9);
+  assert.ok(Math.abs(opening[0]) < 1e-9 && opening[1] > 0.5, JSON.stringify(opening));
   // Where the camera stands, read back into the run's world: the picture is drawn about the arm's middle, at its scale.
   const arm = lens.arms[0], world = (v) => [(v.x - arm.offset) / lens.scale + arm.centre[0], v.y / lens.scale + arm.centre[1], v.z / lens.scale + arm.centre[2]];
   const looking = () => ({ position: world(stage.camera.position), target: world(stage.rig.target), up: stage.camera.up.toArray(), aim: stage.camera.getWorldDirection(new T.Vector3()).toArray() });
@@ -875,6 +888,9 @@ test("a camera preset stands where its frame puts it at the playhead, rides with
     seen({ position, target });
   }
   assert.equal(lens.presetWords(), "It goes with the frame “wheel-frame” as the playhead moves. Moving the camera leaves it.");
+  // From the preset, its up the run's +z, the words still stand at the picture's top, where they stood in the opening view.
+  lens.watch();
+  near(noteOnScreen(), opening, 1e-9);
   // A move of the camera by the visitor (a drag turns the rig) leaves the preset: the camera stays where the drag put it,
   // the card says which preset was left, and the camera's up is the page's again (at once, with reduced motion).
   stage.rig.azimuth += 0.3;
