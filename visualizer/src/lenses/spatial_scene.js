@@ -216,6 +216,9 @@ export class ArmScene {
     this.curveAt = new Array(n).fill(null);
     this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
     this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
+    this.places = new Map(); // a position track's id -> { stamp, found, slots }: every entity's place, read once at each time
+    this.anchors = this.shapes.map(() => new Float64Array(3)); // each shape's place in its frame, where a track gives it
+    this.slotOf = new Array(n).fill(undefined); // each shape's entity's place in its position track's list
     this.stamp = 0;
     this.asked = this.shapes.map((shape) => ({ entity: shape.entity_id })); // what the reader is asked of each shape's entity
     this.ticks = new Map(); // a curve's material frames at the time, by track
@@ -459,7 +462,7 @@ export class ArmScene {
         continue;
       }
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
-      this.anchorAt[i] = shape.position_track_id ? (run.vector(shape.position_track_id, time, side, this.asked[i]).value ?? null) : (shape.position ?? ORIGIN);
+      this.anchorAt[i] = shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
       const ready = kind.read(this, i, time, side);
       if (!(frame.available && this.anchorAt[i] && ready)) {
         missing += 1;
@@ -480,6 +483,33 @@ export class ArmScene {
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
+  }
+
+  /**
+   * Where shape `i` stands in its frame at the time, by its position track: every entity of the track read at once,
+   * typed (RunView.entitiesAt), once for each track at each time, and the shape's own three numbers copied into a
+   * buffer of its own; null where its entity has no place then. A reader without that read (a stand-in) is asked for
+   * the entity alone.
+   */
+  placeAt(i, shape, time, side) {
+    const run = this.run, id = shape.position_track_id;
+    if (!run.entitiesAt) return run.vector(id, time, side, this.asked[i]).value ?? null;
+    let held = this.places.get(id);
+    if (!held) {
+      const track = run.tracks.get(id), slots = new Map((track?.entities ?? []).map((entity, k) => [entity, k]));
+      this.places.set(id, (held = { stamp: -1, found: null, slots }));
+    }
+    if (held.stamp !== this.stamp) {
+      held.found = run.entitiesAt(id, time, side);
+      held.stamp = this.stamp;
+    }
+    const { found } = held, k = (this.slotOf[i] ??= held.slots.get(shape.entity_id) ?? -1), out = this.anchors[i];
+    if (!found.values || k < 0 || found.valid[k] === 0) return null;
+    const at = k * found.width;
+    out[0] = found.values[at];
+    out[1] = found.values[at + 1];
+    out[2] = found.values[at + 2];
+    return out;
   }
 
   /** One instance of a part at the time, written into this.matrix, as its shape's kind places it; false where it is not drawn. */
