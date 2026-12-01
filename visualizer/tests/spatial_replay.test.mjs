@@ -1511,8 +1511,8 @@ test("the readable contract's table of codes is the validator's, and its table o
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
 // document order and every STRIDE-th is made (for the sheet's and the surface's documents, every THIN-th); each stride
 // is prime, so the wrong value turns over from node to node. That is 1,313 play and 638 source packages (of 51,516 and
-// 23,875 pairs), and about 45 seconds on four cores at a load of about 23 on 32 CPUs (1 December 2026); at that load the
-// first four packages alone take about as long through both validators, and on 2 December took 23 to 46 seconds. Every
+// 23,875 pairs), and about 45 seconds on four cores at a load of about 23 on 32 CPUs (1 December 2026); the first four
+// packages alone, then 1,114 and 559 packages, took 23 to 46 seconds on 2 December. Every
 // pair of the first four packages, 48,514 packages, was run once outside the suite (2 December 2026), and every pair
 // of the sheet's and of the surface's documents, 11,684 and 15,193 packages (1 December 2026), each with no
 // difference: so the sheet and the surface are sampled more thinly here.
