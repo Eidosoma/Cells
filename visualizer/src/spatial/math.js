@@ -48,3 +48,26 @@ export function phaseAttachment(attachment, phase) {
 }
 
 export const norm = (values) => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+
+/**
+ * The point a fraction `u` of the way along the great arc from one unit vector to another, of any length (section
+ * 9.2): null where the two are opposite, since then no one arc joins them. The angle between them is taken as
+ * 2 atan2(|a - b|, |a + b|), which keeps its precision where they are close.
+ */
+export function arc(a, b, u) {
+  const apart = norm(a.map((value, k) => value - b[k])), together = norm(a.map((value, k) => value + b[k]));
+  if (together <= 1e-9) return null;
+  const angle = 2 * Math.atan2(apart, together);
+  if (angle === 0) return [...a];
+  const s = Math.sin(angle), wa = Math.sin((1 - u) * angle) / s, wb = Math.sin(u * angle) / s;
+  return a.map((value, k) => wa * value + wb * b[k]);
+}
+
+/**
+ * Shortest-arc interpolation of two unit quaternions [x, y, z, w] (section 9.2): q and -q are one orientation, so the
+ * second is taken on the first's side before the arc is followed. `u` is 0 at `a` and 1 at `b`.
+ */
+export function slerp(a, b, u) {
+  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  return arc(a, dot < 0 ? b.map((value) => -value) : b, u);
+}

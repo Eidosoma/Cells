@@ -3,7 +3,8 @@
 // It is written apart from the tools' validator (tools/check_replay_package.py) and must agree with it, code for
 // code, on every conformance fixture (tests/spatial_replay.test.mjs). Each function reads one document that is
 // already parsed, and says each thing wrong through `add(code, says, file, field)`. What needs an array's values
-// (times in order, a support's ends, a chunk's time bounds) is checked when the chunk is read (run_view.js).
+// (times in order, a support's ends, a chunk's time bounds, unit quaternions and directions, samples inside a life)
+// is checked when the chunk or the row is read, and by the whole check (package.js, RunView.verify).
 //
 // DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
 // not read yet as a problem.
@@ -17,18 +18,32 @@ const CREATED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const VERSION = /^2\.\d+\.\d+$/;
 /**
  * The kinds of track this reader reads so far. Each gives, for a track, its arrays (the axes after `sample`, the dtypes
- * it may have) and the policies it may use: a category is whole numbers and is never interpolated.
+ * it may have) and the policies each of them may use, under the same name in the track's `interpolation`: a category
+ * is whole numbers and is never interpolated. `unit` names the array whose rows are unit vectors or unit quaternions,
+ * held to the contract's bound on their norm; `maskedExempt`, that a masked row of it is exempt (a direction may be
+ * left undefined where it is masked; a quaternion is a unit quaternion wherever it is stored). 32-bit coordinates are
+ * not read yet: they need a stated error budget (section 7.2).
  */
 export const TRACKS = {
-  phase: () => ({ arrays: { value: { axes: ["entity"], dtypes: ["float64"] } }, policies: ["phase_linear", "hold", "sample_only"] }),
+  phase: () => ({ arrays: { value: { axes: ["entity"], dtypes: ["float64"] } }, policies: { value: ["phase_linear", "hold", "sample_only"] } }),
   quantity: (track) =>
     track.quantity?.role === "categorical"
-      ? { arrays: { value: { axes: ["entity"], dtypes: ["uint8", "int32", "uint32"] } }, policies: ["hold", "sample_only"] }
-      : { arrays: { value: { axes: ["entity"], dtypes: ["float64", "float32"] } }, policies: ["linear", "hold", "sample_only"] },
+      ? { arrays: { value: { axes: ["entity"], dtypes: ["uint8", "int32", "uint32"] } }, policies: { value: ["hold", "sample_only"] } }
+      : { arrays: { value: { axes: ["entity"], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } },
+  rigid_pose: () => ({
+    arrays: { position: { axes: ["entity", "xyz"], dtypes: ["float64"] }, orientation: { axes: ["entity", "xyzw"], dtypes: ["float64"] } },
+    policies: { position: ["linear", "hold", "sample_only"], orientation: ["slerp", "hold", "sample_only"] },
+    unit: "orientation",
+    maskedExempt: false,
+  }),
+  position: () => ({ arrays: { value: { axes: ["entity", "xyz"], dtypes: ["float64"] } }, policies: { value: ["linear", "hold", "sample_only"] } }),
+  direction: () => ({ arrays: { value: { axes: ["entity", "xyz"], dtypes: ["float64"] } }, policies: { value: ["slerp", "hold", "sample_only"] }, unit: "value", maskedExempt: true }),
 };
 const MASK = { axes: ["entity"], dtypes: ["uint8"] }; // a validity mask: one value for each sampled element, 0 or 1
 const CATEGORY = /^\d+$/;
-const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: ["position"], axes: ["length"] };
+// The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
+// track, and a heading glyph follows a direction track: it is drawn along the heading with its roll unknown (7.3).
+const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: [], axes: ["length"], heading_glyph: ["length", "radius"] };
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 function machinePaths(data, at = "") {
@@ -192,14 +207,22 @@ function rigid(add, value, file, field, what) {
   return unit(add, value.orientation, 4, file, `${field}.orientation`, `the orientation of ${what}`);
 }
 
+/** A pose track's frame_ids where they name one frame for each of its entities, each once; else null. */
+function poseFrames(track) {
+  const frames = track?.frame_ids, ids = track?.entity_ids;
+  return Array.isArray(frames) && Array.isArray(ids) && frames.length === ids.length && frames.length > 0 && frames.every(isId) && new Set(frames).size === frames.length ? frames : null;
+}
+
 function origin(add, value, file, field) {
   if (!(isObject(value) && NAMES.origins.includes(value.kind))) add("origin.kind", `${file}: the origin at ${field} is not one of ${NAMES.origins.join(", ")}.`, file, field);
 }
 
 /**
- * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities }, each a
- * Map of what is sound, or null where the view cannot be read at all.
+ * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
+ * shapes }, each a Map, or null where the view cannot be read at all.
  *   streams: id -> Map(segment id -> { segment, timeId } or null where its times cannot be read)
+ *   tracks: id -> { track, entries: Map(segment id -> { arrays, policy, at } or null where it cannot be read), sound }
+ *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  */
 export function checkView(add, view, index, file, runId) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
@@ -305,6 +328,11 @@ export function checkView(add, view, index, file, runId) {
       if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
       if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words and a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers.`, file, `${at}.quantity`);
     }
+    if (kind === "rigid_pose") {
+      // The frames a pose drives, one for each of its entities and in their order, all under one parent.
+      if (!(isId(track.parent_frame_id) && poseFrames(track))) add("track.field", `${file}: the pose track ${JSON.stringify(name)} gives its parent frame (parent_frame_id) and the frame each of its ${Array.isArray(track.entity_ids) ? track.entity_ids.length : 0} entities drives (frame_ids), each once and in the entities' order.`, file, at);
+    }
+    if ((kind === "position" || kind === "direction") && !isId(track.frame_id)) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} names no frame (frame_id) its values are expressed in.`, file, `${at}.frame_id`);
     const segments = streams.get(track.stream_id);
     if (!segments) {
       add("track.stream", `${file}: the track ${JSON.stringify(name)} is on the stream ${JSON.stringify(track.stream_id)}, which is not declared.`, file, `${at}.stream_id`);
@@ -342,10 +370,15 @@ export function checkView(add, view, index, file, runId) {
           continue;
         }
         used.set(key, where);
-        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : null))];
-        const shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
+        const components = NAMES.component_axes;
+        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : axis in components ? components[axis].length : null))];
+        let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
+        // A component axis lists its components by name, in the contract's order: x, y, z (and w).
+        shaped = shaped && want.axes.every((axis) => !(axis in components) || JSON.stringify(d.index_maps?.[axis]) === JSON.stringify(components[axis]));
         if (!shaped) {
-          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples.`, file, where);
+          const wide = d.dtype === "float32" && !want.dtypes.includes("float32") ? " 32-bit coordinates are not read yet: they need a stated error budget." : "";
+          const named = want.axes.filter((axis) => axis in components).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("");
+          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples${named}.${wide}`, file, where);
           fits = false;
           continue;
         }
@@ -353,15 +386,17 @@ export function checkView(add, view, index, file, runId) {
         if (!index.sound.has(key)) fits = false;
         arrays[role] = key;
       }
+      // One policy for each array of the track, under the array's name: `value`, or a pose's `position` and `orientation`.
       const policy = isObject(entry.interpolation) ? entry.interpolation : {};
-      if (!holds.policies.includes(policy.value)) {
-        add("track.interpolation", `${file}: the ${kind} track ${JSON.stringify(name)} gives the interpolation ${JSON.stringify(policy.value)} in ${JSON.stringify(segment)}; it may use ${holds.policies.join(", ")}.`, file, `${here}.interpolation`);
+      const wrong = Object.entries(holds.policies).find(([role, allowed]) => !allowed.includes(policy[role]));
+      if (wrong) {
+        add("track.interpolation", `${file}: the ${kind} track ${JSON.stringify(name)} gives the interpolation ${JSON.stringify(policy[wrong[0]])} for its ${wrong[0]} in ${JSON.stringify(segment)}; it may use ${wrong[1].join(", ")}.`, file, `${here}.interpolation`);
         fits = false;
-      } else if (INTERPOLATED.includes(policy.value) && !(isNumber(policy.max_gap_s) && policy.max_gap_s > 0 && isText(policy.basis))) {
+      } else if (Object.keys(holds.policies).some((role) => INTERPOLATED.includes(policy[role])) && !(isNumber(policy.max_gap_s) && policy.max_gap_s > 0 && isText(policy.basis))) {
         add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
         fits = false;
       }
-      if (fits && timed) read.entries.set(segment, { arrays, policy });
+      if (fits && timed) read.entries.set(segment, { arrays, policy, at: here });
     }
   }
 
@@ -411,13 +446,31 @@ export function checkView(add, view, index, file, runId) {
       const rest = rigid(add, mount.rest, file, `${at}.phase_attachment.rest`, `the rest transform of ${JSON.stringify(name)}`);
       read.sound = read.sound && axis && mounted && rest;
     } else {
-      add("frame.track", `${file}: the frame ${JSON.stringify(name)} is driven by a pose track, which this reader does not read yet.`, file, `${at}.pose_track_id`);
-      read.sound = false;
+      // A frame a pose drives: a declared rigid pose that lists it, under the parent the pose is given in. A heading
+      // (a direction track) is never a full pose.
+      const found = tracks.get(frame.pose_track_id), track = found?.track, listed = poseFrames(track);
+      let says = null, field = `${at}.pose_track_id`;
+      if (!track || track.kind !== "rigid_pose") says = `is driven by ${JSON.stringify(frame.pose_track_id)}, which is ${track ? `a ${track.kind} track, not a rigid pose: a heading or a position is never a full pose` : "not a declared track"}`;
+      else if (listed && !listed.includes(name)) says = `is driven by the pose track ${JSON.stringify(track.track_id)}, whose frame_ids ${JSON.stringify(listed)} do not list it`;
+      else if (frame.parent_frame_id !== track.parent_frame_id) [says, field] = [`has the parent ${JSON.stringify(frame.parent_frame_id)}, and the pose track ${JSON.stringify(track.track_id)} that drives it gives its poses in ${JSON.stringify(track.parent_frame_id)}: one parent`, `${at}.parent_frame_id`];
+      if (says) add("frame.track", `${file}: the frame ${JSON.stringify(name)} ${says}.`, file, field);
+      read.sound = read.sound && !says && Boolean(listed) && found.sound;
     }
+  }
+  // Each frame a pose track lists is a declared frame that the track drives: the two name each other.
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    const listed = isObject(track) && track.kind === "rigid_pose" && tracks.get(track.track_id)?.track === track ? poseFrames(track) : null;
+    for (const frameId of listed ?? []) {
+      if (frames.get(frameId)?.frame.pose_track_id !== track.track_id) add("frame.track", `${file}: the pose track ${JSON.stringify(track.track_id)} lists the frame ${JSON.stringify(frameId)}, which is ${frames.has(frameId) ? "not driven by it" : "not declared"}.`, file, `tracks[${t}].frame_ids`);
+    }
+  }
+  // A position or a direction is expressed in a declared frame, or in the world.
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    if (isObject(track) && (track.kind === "position" || track.kind === "direction") && tracks.get(track.track_id)?.track === track && isId(track.frame_id) && track.frame_id !== "world" && !frames.has(track.frame_id)) add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(track.track_id)} is expressed in the frame ${JSON.stringify(track.frame_id)}, which is not declared.`, file, `tracks[${t}].frame_id`);
   }
 
   // ---- entities, shapes and relationships
-  const entities = new Map();
+  const entities = new Map(), lives = new Map();
   for (const [e, entity] of (Array.isArray(view.entities) ? view.entities : []).entries()) {
     const at = `entities[${e}]`;
     if (!(isObject(entity) && isText(entity.id) && !entities.has(entity.id))) {
@@ -430,8 +483,21 @@ export function checkView(add, view, index, file, runId) {
     ok = ok && isObject(life) && "birth_s" in life && "death_s" in life && ["birth_s", "death_s"].every((key) => life[key] === null || isNumber(life[key]));
     ok = ok && (life.birth_s === null || life.death_s === null || life.birth_s < life.death_s);
     ok = ok && (!("frame_id" in entity) || frames.has(entity.frame_id) || entity.frame_id === "world");
-    if (!ok) add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.`, file, at);
+    if (!ok) {
+      add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.`, file, at);
+      continue;
+    }
+    lives.set(entity.id, life);
+    // An entity born or retired within the run needs the reader of lifetimes (section 6.2).
+    if ((life.birth_s !== null || life.death_s !== null) && !required.has(NAMES.lifetime_capability)) add("capability.undeclared", `${file}: the entity ${JSON.stringify(entity.id)} has the lifetime [${life.birth_s}, ${life.death_s}), which needs ${NAMES.lifetime_capability}, and the run does not require it.`, file, `${at}.lifetime`);
   }
+  // A shape's track: a declared track of the kind it needs that records the shape's entity, in the shape's frame. A
+  // track expressed in a frame that is not declared is said once, of the track (track.field), and not again here.
+  const drawnBy = (shape, key, kind) => {
+    const track = tracks.get(shape[key])?.track;
+    if (!(track && track.kind === kind && Array.isArray(track.entity_ids) && track.entity_ids.includes(shape.entity_id))) return false;
+    return track.frame_id === shape.frame_id || !(track.frame_id === "world" || frames.has(track.frame_id));
+  };
   const shapes = new Map();
   for (const [r, shape] of (Array.isArray(view.representations) ? view.representations : []).entries()) {
     const at = `representations[${r}]`;
@@ -440,11 +506,17 @@ export function checkView(add, view, index, file, runId) {
     if (ok) {
       for (const key of SHAPES[shape.kind]) {
         const value = shape[key];
-        ok = ok && (key === "axis" || key === "position" ? Array.isArray(value) && value.length === 3 && value.every(isNumber) : isNumber(value) && value > 0);
+        ok = ok && (key === "axis" ? Array.isArray(value) && value.length === 3 && value.every(isNumber) : isNumber(value) && value > 0);
       }
     }
+    // A marker or a heading glyph stands at a static position or follows a position track: one of the two.
+    if (ok && (shape.kind === "marker" || shape.kind === "heading_glyph")) {
+      ok = "position" in shape !== "position_track_id" in shape;
+      ok = ok && ("position" in shape ? Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber) : drawnBy(shape, "position_track_id", "position"));
+    }
+    if (ok && shape.kind === "heading_glyph") ok = drawnBy(shape, "direction_track_id", "direction");
     if (!ok) {
-      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions.`, file, at);
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; and each track it follows must record its entity in its frame.`, file, at);
       continue;
     }
     shapes.set(shape.representation_id, shape);
@@ -458,7 +530,7 @@ export function checkView(add, view, index, file, runId) {
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
   for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
-  return { streams, tracks, frames, entities, shapes, start: timed ? time.start_s : null, end: timed ? time.end_s : null };
+  return { streams, tracks, frames, entities, lives, shapes, start: timed ? time.start_s : null, end: timed ? time.end_s : null };
 }
 
 /**

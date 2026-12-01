@@ -113,6 +113,20 @@ export const NAMES = Object.freeze({
     "nm"
   ],
   "quaternion_order": "xyzw",
+  "component_axes": {
+    "xyz": [
+      "x",
+      "y",
+      "z"
+    ],
+    "xyzw": [
+      "x",
+      "y",
+      "z",
+      "w"
+    ]
+  },
+  "lifetime_capability": "lifetimes@1",
   "unit_norm_bound": {
     "float64": 1e-09,
     "json": 1e-09,
