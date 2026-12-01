@@ -103,8 +103,9 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 
 1 December 2026. The contract's side is built on a local branch that sits on the engine draft: the names, both
 validators, the reader, the packager, two fixtures (a sheet of cells in which one divides, and one body's surface
-with values on it, at rest and moving) and their tests. The view does not draw a surface yet, the recorder does
-not write one, and the contract's prose is not changed. What the build settled beyond the text above:
+with values on it, at rest and moving) and their tests. Since then the view draws a surface and the recorder
+writes one ("The view and the recorder", below). The contract's prose is not changed. What the build settled
+beyond the text above:
 
 - **An epoch of a surface gives** `vertex_count` (at least 3), `face_count` (at least 1), and `arrays` with
   `face_offsets` and `face_vertices` (unsigned 32-bit: face *f*'s vertices are `face_vertices` from
@@ -143,6 +144,25 @@ first read.
 with one line in a registry each. The mutation test covers both fixtures, and has a pass of its own over whole
 numbers (each written with a fraction part, and each made very large), because the first build crashed on those
 and no test had tried them.
+
+**The view and the recorder** (1 December 2026, later).
+
+- **The view draws a surface:** each face flat between its recorded vertices, cut into triangles for drawing only
+  and once for each epoch, both sides drawn. A sheet's faces have their seams drawn as thin lines, which are the
+  picture's own. Nothing is blended across a change of epoch. A sheet is flat: no thickness is drawn.
+- **Colour by value:** a value on faces colours each face; a number on vertices blends across a face, and a
+  category on vertices does not; an entity's value colours its face of a sheet. An element with no value is drawn
+  in the look of no value, never in a colour of the scale.
+- **A press picks a face.** Where the face is an entity it is chosen as any entity is. Otherwise its panel gives
+  its epoch, its place among the epoch's faces, and each value on it and at its corners. A face has no one
+  recorded place, so nothing is measured from it.
+- **Cost,** measured once on a loaded machine with 100,000 faces: a frame at rest takes under a millisecond to
+  place, a moving surface 9 to 10 ms, and colouring by a face's value about 12 ms more. An epoch's drawing is
+  built once, in 0.1 to 0.3 s.
+- **The recorder writes** a domain's epochs with their arrays, and the tracks on a curve's points and a surface's
+  faces and vertices, one array for each epoch. The producer makes the cut where an epoch ends and states which
+  row its run saved there; the recorder refuses and names the time where either is missing, and never records a
+  padded row as data.
 
 ## Not in this proposal
 
