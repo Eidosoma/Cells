@@ -942,6 +942,35 @@ test("an entity is alive from its birth to its retirement, a division gives new 
   assert.deepEqual(ids, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]);
   assert.deepEqual(run.view.relationships.map((link) => [link.kind, link.from, link.to, link.intervals[0].start_s]), [["descends_from", "entity-4", "entity-3", 0.5], ["descends_from", "entity-5", "entity-3", 0.5]]);
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["entity-1-born", 0.25, ["entity-1"]], ["entity-3-divided", 0.5, ["entity-3", "entity-4", "entity-5"]], ["entity-2-retired", 0.75, ["entity-2"]]]);
+  // Every entity of the track at once, typed (RunView.entitiesAt): three numbers for each of the six, in the track's order,
+  // and given only where its sample is unmasked and it is alive then. On sample 1, 1/8 s: entity-0 at (1, 0, 0), entity-2
+  // at (1, 20, 0) and entity-3 at (1, 30, 0); entity-1 is not born yet, and entity-4 and entity-5 are not either.
+  const every = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    const found = run.entitiesAt("positions", time, side);
+    return { status: found.status, sampleTime: found.sampleTime, valid: found.valid && Array.from(found.valid), given: found.values && Array.from(found.valid, (ok, k) => (ok ? Array.from(found.values.subarray(3 * k, 3 * k + 3)) : null)) };
+  };
+  const early = await every(1 / 8);
+  assert.deepEqual(early, { status: "saved", sampleTime: 0.125, valid: [1, 0, 1, 1, 0, 0], given: [[1, 0, 0], null, [1, 20, 0], [1, 30, 0], null, null] });
+  // At the division, both sides of it: just before, the first segment's left-limit sample, entity-3 at (4, 30, 0) and its
+  // two not yet there; at it, entity-3 gone and its two at (4, 30, 0), where it ended.
+  assert.deepEqual((await every(0.5, "before")).given, [[4, 0, 0], [4, 10, 0], [4, 20, 0], [4, 30, 0], null, null]);
+  assert.deepEqual((await every(0.5)).given, [[4, 0, 0], [4, 10, 0], [4, 20, 0], null, [4, 30, 0], [4, 30, 0]]);
+  // Half way to 5/8 s, linear: entity-0 at (4.5, 0, 0), ..., entity-4 at (4, 30.5, 0) and entity-5 at (4, 29.5, 0).
+  await run.prepare(0.5625);
+  const between = run.entitiesAt("positions", 0.5625);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.policy, between.count, between.width, between.ids], ["interpolated", 0.5, 0.625, "linear", 6, 3, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]]);
+  assert.deepEqual(Array.from(between.values.subarray(12, 18)), [4, 30.5, 0, 4, 29.5, 0]);
+  assert.ok(between.values instanceof Float64Array && between.valid instanceof Uint8Array);
+  // Half way to 3/4 s entity-2's next sample is masked (it is retired then): it is given no place beside it. The values are
+  // the track's own buffers, the same as half way to 5/8 s, written anew: nothing that grows with the entities is made.
+  await run.prepare(0.6875);
+  const later = run.entitiesAt("positions", 0.6875);
+  assert.ok(later.values === between.values && later.valid === between.valid);
+  assert.deepEqual([Array.from(later.valid), Array.from(later.values.subarray(0, 3)), Array.from(later.values.subarray(12, 15))], [[1, 1, 0, 0, 1, 1], [5.5, 0, 0], [4, 31.5, 0]]);
+  // Outside what was recorded, and a track that does not lie on entities: unavailable, with the reason.
+  assert.deepEqual([run.entitiesAt("positions", 1.25).status, run.entitiesAt("positions", 1.25).reason], ["unavailable", "Nothing was recorded at this time."]);
+  assert.equal(run.entitiesAt("no-such-track", 0.5).status, "unavailable");
 });
 
 test("a curve's points keep their ids within an epoch, nothing is blended across a change of epoch, and a masked point is no point", async () => {
