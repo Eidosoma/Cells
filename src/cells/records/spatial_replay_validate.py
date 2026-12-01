@@ -1861,7 +1861,7 @@ def along(up, position, target):
     between them within rule 7's bound of 0. The line is taken as half the target less half the position, and scaled by
     its largest part, so that neither a long line overflows nor a short one vanishes; each product is written out, term
     by term, as the reader's validator writes it. The two places are not one (where they are, there is no line)."""
-    d = [0.5 * float(t) - 0.5 * float(p) for p, t in zip(position, target)]
+    d = [0.5 * float(target[k]) - 0.5 * float(position[k]) for k in range(3)]
     m = max(abs(d[0]), abs(d[1]), abs(d[2]))
     e, u = [d[0] / m, d[1] / m, d[2] / m], [float(v) for v in up]
     c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]]
@@ -1870,7 +1870,7 @@ def along(up, position, target):
 
 def one_place(position, target):
     """Whether a camera's position and target are one place: half the one less half the other is nought in every part."""
-    return all(0.5 * float(t) - 0.5 * float(p) == 0 for p, t in zip(position, target))
+    return all(0.5 * float(target[k]) - 0.5 * float(position[k]) == 0 for k in range(3))
 
 
 def check_presets(report, view, frames, file, required):
