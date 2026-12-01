@@ -244,6 +244,11 @@ const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run:
 const REFUSED = { of: "gaps", run: "refused" }; // the refused pick of gaps: its file is runs/refused/REFUSED.json
 const SHEET = { of: "sheet", run: "sheet-a" }, BODY_SURFACE = { of: "surface", run: "surface-a" }, GROWING = { of: "surface", run: "surface-b" };
 const epochOf = (view, k = 0) => view.domains[0].epochs[k];
+/** The growing body's view with no track of its vertices: the track, and the event's word on it, taken away. */
+const withoutVertices = (view) => {
+  view.tracks = view.tracks.filter((track) => track.kind !== "surface");
+  for (const event of view.events) event.continuity = event.continuity.filter((item) => item.track_id !== "body-0-vertices");
+};
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
@@ -445,10 +450,16 @@ const BREACHES = [
   { ...BODY_SURFACE, name: "a mask of a quantity on a surface's faces that holds a 2", code: "mask.values", make: (b) => b.array("face-valid", (m) => (m[0] = 2)) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
-  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
-  { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view((v) => (v.tracks = v.tracks.filter((track) => track.kind !== "surface"))) },
+  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
+  { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view(withoutVertices) },
   { ...GROWING, name: "a surface's vertices interpolated as quaternions", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-0-vertices").segments[0].interpolation.vertices = "slerp")) },
-  { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
+  { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices-s0"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
+  // A new epoch. The sheet's epochs are e0 to 0.5 s and e1 from it; the growing body's too, its stream cut there.
+  { ...SHEET, name: "an epoch that starts one step of a 64-bit number after the one before it ends", code: "domain.field", make: (b) => b.view((v) => (epochOf(v, 1).start_s = 0.5 + 2 ** -53)) },
+  { ...SHEET, name: "a face whose entity is not alive throughout its epoch", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v, 1).face_entity_ids[6] = "cell-3")) },
+  // The growing body's first epoch made to end at 0.25 s: its first segment, 0 to 0.5 s, runs past it.
+  { ...GROWING, name: "a surface's segment that crosses the end of its epoch", code: "track.epoch", make: (b) => b.view((v) => (Object.assign(epochOf(v, 0), { end_s: 0.25 }), Object.assign(epochOf(v, 1), { start_s: 0.25 }))) },
+  { ...GROWING, name: "a quantity on a surface's faces whose later segment names the earlier epoch", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[1].epoch_id = "e0")) },
   { ...GROWING, name: "a surface's moving vertices of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "body-0-vertices").entity_ids = ["body-1"]))) },
   // Vectors and categories.
   { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },
@@ -489,7 +500,7 @@ const SOURCE_BREACHES = [
   { of: "many-turns", name: "a document a source view's provenance names that is not JSON", code: "json.invalid", make: (folder) => writeFileSync(path.join(folder, "runs", "turns-a", "evidence.json"), "{ not JSON\n") },
   // A surface at the source level, held as at the play level.
   { of: "sheet", name: "a face whose entity is not declared, in a source package", code: "surface.entities", make: (folder) => edit(path.join(folder, "runs", "sheet-a", "view.json"), (v) => (v.domains[0].epochs[0].face_entity_ids[3] = "cell-9")) },
-  { of: "surface", name: "a moving surface's epoch with no track of its vertices, in a source package", code: "surface.vertices", make: (folder) => edit(path.join(folder, "runs", "surface-b", "view.json"), (v) => (v.tracks = v.tracks.filter((track) => track.kind !== "surface"))) },
+  { of: "surface", name: "a moving surface's epoch with no track of its vertices, in a source package", code: "surface.vertices", make: (folder) => edit(path.join(folder, "runs", "surface-b", "view.json"), withoutVertices) },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
@@ -938,9 +949,9 @@ test("a sheet's faces are its cells: seven six-sided cells sharing their corners
   const run = await open("sheet", "sheet-a");
   assert.equal(run.blocked, null);
   // Nothing is read until a time is asked for.
-  assert.deepEqual(run.surface("sheet-0-surface", 0.5), { status: "loading" });
-  await run.prepare(0.5);
-  const surface = run.surface("sheet-0-surface", 0.5);
+  assert.deepEqual(run.surface("sheet-0-surface", 0.25), { status: "loading" });
+  await run.prepare(0.25);
+  const surface = run.surface("sheet-0-surface", 0.25);
   assert.deepEqual([surface.status, surface.epoch, surface.vertexCount, surface.faceCount, surface.valid], ["static", "e0", 24, 7, null]);
   assert.deepEqual(Array.from(surface.faceOffsets), [0, 6, 12, 18, 24, 30, 36, 42]);
   assert.ok(surface.faceOffsets instanceof Uint32Array && surface.faceVertices instanceof Uint32Array && surface.vertices instanceof Float64Array);
@@ -957,11 +968,28 @@ test("a sheet's faces are its cells: seven six-sided cells sharing their corners
   assert.deepEqual([surface.vertexIds.length, surface.vertexIds[0], surface.vertexIds[23], surface.faceIds, surface.faceEntityIds], [24, "v0", "v23", CELLS.map((_, k) => `f${k}`), CELLS]);
   // A surface that does not move is the same object at every call within its epoch, and nothing more is read for it.
   const fetched = run.store.held().fetched;
-  assert.equal(run.surface("sheet-0-surface", 0.75), surface);
+  assert.equal(run.surface("sheet-0-surface", 0.375), surface);
   assert.equal(run.store.held().fetched, fetched);
-  // The epoch in force: e0 from the run's start to its end, none before the start or after the end.
-  assert.deepEqual([run.epoch("sheet-0-surface", 0)?.epoch_id, run.epoch("sheet-0-surface", 1)?.epoch_id, run.epoch("sheet-0-surface", 0, "before"), run.epoch("sheet-0-surface", 1.25)], ["e0", "e0", null, null]);
+  // The epoch in force: e0 from the run's start to 0.5 s, e1 from it to the run's end; on the side `before` of 0.5 s, e0;
+  // none before the start or after the end.
+  assert.deepEqual(["at", "before"].map((side) => run.epoch("sheet-0-surface", 0.5, side)?.epoch_id), ["e1", "e0"]);
+  assert.deepEqual([run.epoch("sheet-0-surface", 0)?.epoch_id, run.epoch("sheet-0-surface", 1)?.epoch_id, run.epoch("sheet-0-surface", 0, "before"), run.epoch("sheet-0-surface", 1.25)], ["e0", "e1", null, null]);
   assert.equal(run.surface("sheet-0-surface", 1.25).status, "unavailable");
+  // At 0.5 s cell 3, centred at (-3, 2), divides along its middle: cell-7 its upper half, (-1, 2), (-2, 4), (-4, 4),
+  // (-5, 2), cell-8 its lower half, (-5, 2), (-4, 0), (-2, 0), (-1, 2). e1 has the same 24 vertices with the same ids and
+  // eight faces: the cells 0, 1, 2, 4, 5, 6, 7 and 8; six faces of six, then two of four: offsets 0, 6, ..., 36, 40, 44.
+  await run.prepare(0.5);
+  const divided = run.surface("sheet-0-surface", 0.5), before = run.surface("sheet-0-surface", 0.5, "before");
+  assert.deepEqual([before.epoch, before.faceCount, before.faceEntityIds[3]], ["e0", 7, "cell-3"]);
+  assert.deepEqual([divided.epoch, divided.vertexCount, divided.faceCount, Array.from(divided.faceOffsets), divided.faceEntityIds, divided.faceIds.length], ["e1", 24, 8, [0, 6, 12, 18, 24, 30, 36, 40, 44], ["cell-0", "cell-1", "cell-2", "cell-4", "cell-5", "cell-6", "cell-7", "cell-8"], 8]);
+  const cornersOf = (found, face) => Array.from(found.faceVertices.subarray(found.faceOffsets[face], found.faceOffsets[face + 1]), (vertex) => Array.from(found.vertices.subarray(3 * vertex, 3 * vertex + 2)));
+  assert.deepEqual([cornersOf(divided, 6), cornersOf(divided, 7)], [[[-1, 2], [-2, 4], [-4, 4], [-5, 2]], [[-5, 2], [-4, 0], [-2, 0], [-1, 2]]]);
+  // A corner keeps its id across the division: (-1, 2), the middle cell's corner 2, is v2 in both epochs.
+  assert.deepEqual([before.faceVertices[2], divided.faceVertices[36], before.vertexIds[2], divided.vertexIds[2]], [2, 2, "v2", "v2"]);
+  // The parent is alive just before the division and not at it; its halves from it on, with their own values: k + t.
+  assert.deepEqual([run.alive("cell-3", 0.5, "before"), run.alive("cell-3", 0.5), run.alive("cell-7", 0.5, "before"), run.alive("cell-7", 0.5)], [true, false, false, true]);
+  assert.deepEqual([run.sample("cell-value", 0.5, "before", { entity: "cell-3" }).value, run.sample("cell-value", 0.5, "at", { entity: "cell-3" }).status, run.sample("cell-value", 0.5, "at", { entity: "cell-8" }).value], [3.5, "unavailable", 8.5]);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["cell-3-divided", 0.5, ["cell-3", "cell-7", "cell-8"]]]);
   // A cell's value is an ordinary quantity of the cell, k + t: cell 3 half way from 1/4 s to 1/2 s is 3.375.
   await run.prepare(0.375);
   near([run.sample("cell-value", 0.375, "at", { entity: "cell-3" }).value], [3.375]);
@@ -971,12 +999,12 @@ test("a sheet's faces are its cells: seven six-sided cells sharing their corners
   // A package no validator read, whose first face names the vertex 0 twice: the reader holds what joins what when it reads
   // it, gives no surface, and says why.
   const unchecked = await open("sheet-twice-unchecked", "sheet-a");
-  await unchecked.prepare(0.5);
-  const refused = unchecked.surface("sheet-0-surface", 0.5);
+  await unchecked.prepare(0.25);
+  const refused = unchecked.surface("sheet-0-surface", 0.25);
   assert.equal(refused.status, "unavailable");
   assert.match(refused.reason, /its face 0 names the vertex 0 twice/);
   assert.deepEqual(unchecked.problems.map((problem) => problem.code), ["surface.faces"]);
-  assert.equal(unchecked.surface("sheet-0-surface", 0.75).status, "unavailable", "and it stays so");
+  assert.equal(unchecked.surface("sheet-0-surface", 0.375).status, "unavailable", "and it stays so");
 });
 
 test("a value on a surface's faces and one on its vertices keep to their faces and vertices, typed, and a missing one stays missing", async () => {
@@ -1031,10 +1059,10 @@ test("a surface that moves gives its vertices by its track's policy, with what j
   const at = (t) => [0, 0, 0, ...RING.flatMap(([x, y]) => [x * (1 + t), y * (1 + t), 0])];
   const run = await open("surface", "surface-b");
   assert.equal(run.blocked, null);
-  await run.prepare(0.5);
-  const saved = run.surface("body-0-surface", 0.5);
-  assert.deepEqual([saved.status, saved.epoch, saved.track, saved.sampleTime, saved.vertexCount, saved.faceCount, Array.from(saved.faceOffsets), Array.from(saved.valid)], ["saved", "e0", "body-0-vertices", 0.5, 7, 6, [0, 3, 6, 9, 12, 15, 18], [1, 1, 1, 1, 1, 1, 1]]);
-  assert.deepEqual(Array.from(saved.vertices), at(0.5)); // v1 at (3, 0, 0), v2 at (1.5, 3, 0), ...
+  await run.prepare(0.25);
+  const saved = run.surface("body-0-surface", 0.25);
+  assert.deepEqual([saved.status, saved.epoch, saved.track, saved.sampleTime, saved.vertexCount, saved.faceCount, Array.from(saved.faceOffsets), Array.from(saved.valid)], ["saved", "e0", "body-0-vertices", 0.25, 7, 6, [0, 3, 6, 9, 12, 15, 18], [1, 1, 1, 1, 1, 1, 1]]);
+  assert.deepEqual(Array.from(saved.vertices), at(0.25)); // v1 at (2.5, 0, 0), v2 at (1.25, 2.5, 0), ...
   assert.ok(saved.vertices instanceof Float64Array);
   // Half way from 1/4 s to 1/2 s, 3/8 s: each ring vertex at p (1 + 3/8), by the track's linear policy (exact in 64 bits).
   await run.prepare(0.375);
@@ -1050,6 +1078,27 @@ test("a surface that moves gives its vertices by its track's policy, with what j
   assert.equal(run.onSurface("body-0-vertices", 0.375).status, "unavailable");
   assert.equal(run.sample("body-0-vertices", 0.375).status, "unavailable");
   assert.equal(run.surface("body-0-surface", 1.25).status, "unavailable", "nothing past the run's end");
+  // At 0.5 s the surface is described anew. On the side `before`, the first epoch's left limit: seven vertices at 1.5 p.
+  // At it, e1: the same seven, then the middles of the outer edges, (1.5, 1), (0, 2), (-1.5, 1), (-1.5, -1), (0, -2),
+  // (1.5, -1), all at 1.5 times their place; twelve faces, (v0, v1, v7), (v0, v7, v2), ... (v0, v12, v1).
+  const MIDDLES = [[1.5, 1], [0, 2], [-1.5, 1], [-1.5, -1], [0, -2], [1.5, -1]];
+  const anew = (t) => [...at(t), ...MIDDLES.flatMap(([x, y]) => [x * (1 + t), y * (1 + t), 0])];
+  await run.prepare(0.5, { side: "before" });
+  const limit = run.surface("body-0-surface", 0.5, "before");
+  assert.deepEqual([limit.status, limit.epoch, limit.vertexCount, Array.from(limit.vertices)], ["saved", "e0", 7, at(0.5)]);
+  await run.prepare(0.5);
+  const described = run.surface("body-0-surface", 0.5);
+  assert.deepEqual([described.status, described.epoch, described.vertexCount, described.faceCount, Array.from(described.faceOffsets).at(-1), Array.from(described.faceVertices.subarray(0, 6)), Array.from(described.faceVertices.subarray(33, 36))], ["saved", "e1", 13, 12, 36, [0, 1, 7, 0, 7, 2], [0, 12, 1]]);
+  assert.deepEqual(Array.from(described.vertices), anew(0.5));
+  // Nothing is blended across the change: half way to 0.75 s, the new mesh by its own samples, 1.625 times each place.
+  await run.prepare(0.625);
+  const later = run.surface("body-0-surface", 0.625);
+  assert.deepEqual([later.status, later.epoch, later.sampleTime], ["interpolated", "e1", 0.5]);
+  assert.deepEqual(Array.from(later.vertices), anew(0.625));
+  // The value on the faces follows the mesh: six faces at f + 2 just before 0.5 s, twelve at f + 2 from it.
+  assert.deepEqual(Array.from(run.onSurface("face-value", 0.5, "before").values), [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(Array.from(run.onSurface("face-value", 0.5).values), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time]), [["surface-described-anew", 0.5]]);
 });
 
 test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
@@ -1382,10 +1431,10 @@ test("the readable contract's table of codes is the validator's, and its table o
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
 // document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,530 play and 709 source packages (of 44,344 and 20,574 pairs), and about a minute on four cores that other
+// That is 1,725 play and 801 source packages (of 50,016 and 23,221 pairs), and 50 to 75 seconds on four cores that other
 // work shared (1 December 2026; the first four packages alone took 23 to 46 seconds on 2 December). Every pair of the
 // first four, 48,514 packages, was run once outside the suite (2 December 2026), and every pair of the sheet and of the
-// surface's two runs, 6,303 and 10,101 packages, on 1 December 2026, each with no difference.
+// surface's two runs as they now are, 11,684 and 13,039 packages, on 1 December 2026, each with no difference.
 const STRIDE = 29;
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text

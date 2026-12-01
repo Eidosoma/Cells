@@ -365,21 +365,27 @@ class DomainReader {
     // Between two samples: each element given in both, by the policy (a quaternion by the shorter arc, a direction by
     // its great arc, a number or a vector linearly), into the entry's buffers.
     const width = track.layout[track.role], count = entry.count, { values, valid } = this.buffersOf(entry, count * width, count);
-    const a = first.values, b = second.values, u = where.u;
-    let any = false, reason = null;
-    for (let k = 0; k < count; k += 1) {
-      let ok = (!first.mask || first.mask[k] !== 0) && (!second.mask || second.mask[k] !== 0), why = BESIDE_MISSING;
-      const at = k * width;
-      if (ok && how === "slerp") {
+    const a = first.values, b = second.values, u = where.u, ma = first.mask, mb = second.mask, turning = how === "slerp";
+    let any = false;
+    for (let k = 0, at = 0; k < count; k += 1, at += width) {
+      if ((ma !== null && ma[k] === 0) || (mb !== null && mb[k] === 0)) {
+        valid[k] = 0;
+        continue;
+      }
+      if (turning) {
+        // Only a curve's material frames turn: a few points, each its own small arc.
         const turned = width === 4 ? slerp(a.subarray(at, at + width), b.subarray(at, at + width), u) : arc(a.subarray(at, at + width), b.subarray(at, at + width), u);
-        if (turned) values.set(turned, at);
-        else [ok, why] = [false, OPPOSITE];
-      } else if (ok) for (let c = at; c < at + width; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
-      valid[k] = ok ? 1 : 0;
-      any ||= ok;
-      if (k === 0 && !ok) reason = why;
+        if (!turned) {
+          valid[k] = 0;
+          continue;
+        }
+        values.set(turned, at);
+      } else for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
+      valid[k] = 1;
+      any = true;
     }
-    if (!any) return this.none(track, entry, segment, reason);
+    // Where no element is given, the first one's reason: missing beside this time, or two opposite directions.
+    if (!any) return this.none(track, entry, segment, (ma !== null && ma[0] === 0) || (mb !== null && mb[0] === 0) ? BESIDE_MISSING : OPPOSITE);
     const out = this.result(track, entry, segment, "interpolated", where.row, where.time0, values, valid);
     out.nextTime = where.time1;
     out.policy = how;

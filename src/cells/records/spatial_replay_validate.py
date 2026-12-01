@@ -922,7 +922,7 @@ def check_unit_rows(report, values, mask, count, width, key, name, ids, file, wh
 def check_tracks(report, view, index, streams, entities, file, used, required, left_limits):
     """The tracks of a view. Returns (tracks, sampled, points): every track with an id of its own; each sound entry of a
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
-    domain's elements, for the check of its epoch and its elements once the domains are read (check_placed)."""
+    domain's elements, for the check of its epoch and its elements once the domains are read (check_on_domains)."""
     tracks, sampled, points = {}, [], []
     for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
@@ -980,7 +980,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                     report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
                     continue
                 used[key] = where
-                # The number of a domain's elements is its epoch's, held with the epochs (check_placed): None here.
+                # The number of a domain's elements is its epoch's, held with the epochs (check_on_domains): None here.
                 want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else len(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else None for axis in axes]
                 fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"]))
                 # A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis
@@ -1610,7 +1610,7 @@ def check_domains(report, view, index, entities, lives, frames, file, start, end
     return domains
 
 
-def check_placed(report, view, index, tracks, placed, domains, file, used):
+def check_on_domains(report, view, index, tracks, placed, domains, file, used):
     """The entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is of
     the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.check_entry). A
     track that shares another track's elements (a curve's material frames, a quantity on its points) is of the same
@@ -1902,7 +1902,7 @@ def check_run(package, manifest, k, run, ids):
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
     entities, lives = check_entities(report, view, frames, file, required, example)
     domains = check_domains(report, view, index, entities, lives, frames, file, start if timed else None, end if timed else None, used, required)
-    check_placed(report, view, index, tracks, points, domains, file, used)
+    check_on_domains(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file)
     for r, relation in enumerate(section(view, "relationships")):
