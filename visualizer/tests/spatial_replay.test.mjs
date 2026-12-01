@@ -1294,6 +1294,7 @@ test("every value of every document of four packages, made wrong in turn, gives 
     else if (!exception && JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
   }
   assert.deepEqual(wrong, []);
+});
 
 // ---------------------------------------------------------------- the engine's recorder, held from outside it
 
