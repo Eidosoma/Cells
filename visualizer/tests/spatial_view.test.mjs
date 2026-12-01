@@ -619,6 +619,15 @@ test("the six forms are drawn from their declared dimensions where their frames 
   near(helix(0.25).flat(), [0, 2.5, 4, -0.5, 2, 4.25, 0, 2.5, 6, 0, 2.5, 8], 1e-12);
   near(helix(0.25).map((point) => nearest(filament.vertices, point)), [0.125, 0.125, 0.125, 0.125], 1e-5);
   assert.ok(nearest(filament.vertices, [0.5, 2, 4.25]) > 0.3, "the hand is the declared one");
+  // The same helix made left-handed, in the world: from its start towards -(+z x +x) = -y, a quarter turn on at
+  // (2, -0.5, 0.25), where its tube is drawn 0.125 round; the right hand's quarter turn, (2, 0.5, 0.25), is not on it.
+  const leftHanded = new ArmScene({ id: "made", shapes: new Map([["coil", { ...run.shapes.get("filament-shape"), representation_id: "coil", frame_id: "world", hand: "left" }]]), frames: new Map(), tracks: new Map(), view: { domains: [] }, entities: new Map(), frame: () => ({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] }) }, { scale: 1, colours: COLOURS });
+  leftHanded.place(0);
+  const coil = drawnOf(leftHanded, "coil");
+  assert.equal(coil.form, "helix/left/2/8/0.25:illustrated");
+  near([nearest(coil.vertices, [2.5, 0, 0]), nearest(coil.vertices, [2, -0.5, 0.25]), nearest(coil.vertices, [2.5, 0, 2]), nearest(coil.vertices, [2.5, 0, 4])], [0.125, 0.125, 0.125, 0.125], 1e-5);
+  assert.ok(nearest(coil.vertices, [2, 0.5, 0.25]) > 0.3);
+  leftHanded.dispose();
   // At 1/2 s, half a turn on, the frame has carried it round: its low end at (-2.5, 0, 4), its high end at (-2.5, 0, 8).
   await run.prepare(0.5);
   scene.place(0.5);
@@ -752,6 +761,29 @@ test("a see-through shape is glass in its finish, in order from every direction,
   };
   assert.deepEqual([take(0), take(1), take(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
   nested.dispose();
+
+  // A see-through capsule along +z, 10 long and 2 round, about the origin, a solid ball 0.5 round at its middle and a
+  // see-through ellipsoid of radii (4, 1, 1) inside it. A press straight down its axis enters by one cap and leaves by
+  // the other: the ball is taken. Down at y = 1.5, through both caps and nothing inside: the capsule. Down at x = 1.5,
+  // through the ellipsoid, which holds nothing there: the ellipsoid. The capsule's glass is ordered by its whole reach,
+  // 10 / 2 + 2 = 7 (the quarter octave floor(4 log2 7) = 11), not its shaft's 2: its far sides before the ellipsoid's
+  // (reach 4, the quarter octave 8) and its near sides after.
+  const shell = new ArmScene(stand([["pod", { representation_id: "pod", entity_id: "pod", frame_id: "world", kind: "capsule", axis: [0, 0, 1], length: 10, radius: 2, see_through: true, origin: { kind: "simulated" } }], ball("seed", 0.5, [0, 0, 0], false), ["grain", { representation_id: "grain", entity_id: "grain", frame_id: "world", kind: "ellipsoid", radii: [4, 1, 1], see_through: true, origin: { kind: "simulated" } }]]), { scale: 1, colours: COLOURS });
+  shell.place(0);
+  const pressDown = (x, y) => {
+    camera.position.set(x, y, 30);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(new T.Vector3(x, y, 0));
+    camera.updateMatrixWorld(true);
+    shell.setView({ camera, height: W });
+    shell.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [shell.group])?.id ?? null;
+  };
+  assert.deepEqual([pressDown(0, 0), pressDown(0, 1.5), pressDown(1.5, 0)], ["spatial:made:seed", "spatial:made:pod", "spatial:made:grain"]);
+  const orderOf = (prefix) => [...shell.forms.values()].filter((form) => form.key.startsWith(prefix)).map((form) => form.mesh.renderOrder);
+  const [podBack, podFront, grainBack, grainFront] = [orderOf("cylinder:recorded:back:11").concat(orderOf("hemisphere:recorded:back:11")), orderOf("cylinder:recorded:front:11").concat(orderOf("hemisphere:recorded:front:11")), orderOf("sphere:recorded:back:8"), orderOf("sphere:recorded:front:8")];
+  assert.ok(podBack.length === 2 && podFront.length === 2 && Math.max(...podBack) < Math.min(...grainBack) && Math.max(...grainFront) < Math.min(...podFront), JSON.stringify({ podBack, podFront, grainBack, grainFront }));
+  shell.dispose();
 
   // Within one mesh, two see-through shapes of one form and quarter octave are drawn far to near from the camera: their
   // far sides by the distance to their furthest point, their near sides by the distance to their nearest. Spheres of

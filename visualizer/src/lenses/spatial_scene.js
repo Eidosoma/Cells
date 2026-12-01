@@ -60,13 +60,10 @@ import { SweptBody, SweptMark } from "./spatial_swept.js";
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
 
-/** Swap the `width` numbers at places a and b of an array. */
-function swap(array, a, b, width) {
-  for (let n = 0, i = a * width, j = b * width; n < width; n += 1, i += 1, j += 1) {
-    const value = array[i];
-    array[i] = array[j];
-    array[j] = value;
-  }
+/** Put the first `count` rows of `width` numbers of an array into the order `perm` gives (row k takes row perm[k]), through `scratch`. */
+function gather(array, perm, count, width, scratch) {
+  for (let k = 0, to = 0; k < count; k += 1) for (let n = 0, from = perm[k] * width; n < width; n += 1) scratch[to++] = array[from + n];
+  for (let i = 0, size = count * width; i < size; i += 1) array[i] = scratch[i];
 }
 
 /** Which finish a shape is drawn in: a mark, an illustration, or a shape the run records (section 10.2). */
@@ -159,14 +156,16 @@ export class ArmScene {
       form.reach = Math.max(form.reach, reachInPicture);
       return form;
     };
+    // A see-through part is ordered by its whole shape's reach (a capsule's, not its shaft's), and a press that enters
+    // one of a shape's parts may leave by another: each shape's far sides are listed, every part of it.
+    this.farSides = this.shapes.map(() => []);
     const add = (unit, finish, item, reachInPicture) => {
       item.si = this.shapeIndex.get(item.shape.representation_id);
-      item.reach = reachInPicture;
       if (!this.seeHere(item.si, finish)) return void put(`${unit}:${finish}`, unit, finish, null, null, item, reachInPicture);
-      const bin = Math.floor(4 * Math.log2(Math.max(reachInPicture, 1e-9)));
+      item.reach = this.kinds[item.si].reach() * scale;
+      const bin = Math.floor(4 * Math.log2(Math.max(item.reach, 1e-9)));
       const back = put(`${unit}:${finish}:back:${bin}`, unit, finish, "back", bin, item, reachInPicture), front = put(`${unit}:${finish}:front:${bin}`, unit, finish, "front", bin, item, reachInPicture);
-      back.twin = front;
-      front.twin = back;
+      this.farSides[item.si].push({ form: back, item });
     };
     // What is drawn as a drawing of its own, made anew at each time (a curve's tube), and each shape's, or null.
     this.drawings = [];
@@ -221,7 +220,11 @@ export class ArmScene {
     for (const form of this.seeForms) {
       const rank = bins.indexOf(form.bin);
       form.mesh.renderOrder = form.side === "back" ? SEE_ORDER.back + rank / 1000 : SEE_ORDER.front + (bins.length - 1 - rank) / 1000;
+      // The scratch its order is found and gathered in (order): each instance's key and place, and room for one array.
       form.keys = new Float64Array(Math.max(1, form.parts.length));
+      form.perm = new Uint32Array(Math.max(1, form.parts.length));
+      form.scratch = new Float32Array(Math.max(1, form.parts.length) * 16);
+      form.held = new Array(form.parts.length).fill(null);
     }
     this.glassy = this.seeing.some(Boolean);
     if (this.glassy) for (const form of this.forms.values()) if (form.finish === "faded") form.mesh.renderOrder = SEE_ORDER.faded;
@@ -376,16 +379,23 @@ export class ArmScene {
     mesh.userData.pickFilter = (hit) => this.takesShell(hit);
   }
 
-  /** Where a ray leaves the shape of an instance of a see-through form whose near side it met: the same instance of its far sides. */
+  /**
+   * Where a ray leaves the shape of an instance of a see-through form whose near side it met: every far side of that
+   * shape, each of its parts (a ray that enters a capsule's shaft may leave by a cap).
+   */
   exitOf(form, hit, caster, out) {
-    const twin = form.twin, k = twin.parts.indexOf(form.parts[hit.instanceId]);
-    if (k < 0) return;
+    const item = form.parts[hit.instanceId];
+    if (!item) return;
     const probe = (this.probe ??= new T.Mesh());
-    probe.geometry = twin.mesh.geometry;
-    probe.material = twin.mesh.material;
-    twin.mesh.getMatrixAt(k, this.matrix);
-    probe.matrixWorld.multiplyMatrices(twin.mesh.matrixWorld, this.matrix);
-    probe.raycast(caster, out);
+    for (const far of this.farSides[item.si]) {
+      const k = far.form.parts.indexOf(far.item);
+      if (k < 0) continue;
+      probe.geometry = far.form.mesh.geometry;
+      probe.material = far.form.mesh.material;
+      far.form.mesh.getMatrixAt(k, this.matrix);
+      probe.matrixWorld.multiplyMatrices(far.form.mesh.matrixWorld, this.matrix);
+      probe.raycast(caster, out);
+    }
   }
 
   /**
@@ -428,32 +438,37 @@ export class ArmScene {
 
   /**
    * Each see-through form's instances in the order they are drawn, far to near from the camera: its far sides by the
-   * distance to their furthest point, its near sides by the distance to their nearest. Each instance's matrix, colour
-   * and look move with it. An insertion sort on what was in order at the last placing, which allocates nothing.
+   * distance to their furthest point, its near sides by the distance to their nearest. The order is an insertion sort of
+   * the instances' places (`perm`) from the order they stood in at the last placing, which is nearly in order from one
+   * frame to the next; where it changed, each instance's matrix, colour and look are gathered into it once, through
+   * scratch made once. Nothing is allocated.
    */
   order() {
     if (!this.view || !this.seeForms.length) return;
     const eye = this.eye.copy(this.view.camera.position).sub(this.group.position);
     for (const form of this.seeForms) {
-      const { parts, keys } = form, way = form.side === "back" ? 1 : -1;
-      for (let k = 0; k < parts.length; k += 1) keys[k] = this.at[parts[k].si].distanceTo(eye) + way * parts[k].reach;
-      const matrices = form.mesh.instanceMatrix.array, colours = form.mesh.instanceColor?.array ?? null, looks = form.look.array;
+      const { parts, keys, perm } = form, count = parts.length, way = form.side === "back" ? 1 : -1;
       let moved = false;
-      for (let k = 1; k < parts.length; k += 1) {
-        for (let j = k; j > 0 && keys[j - 1] < keys[j]; j -= 1) {
-          swap(keys, j, j - 1, 1);
-          swap(matrices, j, j - 1, 16);
-          if (colours) swap(colours, j, j - 1, 3);
-          swap(looks, j, j - 1, 4);
-          const item = parts[j];
-          parts[j] = parts[j - 1];
-          parts[j - 1] = item;
-          moved = true;
-        }
+      for (let k = 0; k < count; k += 1) {
+        keys[k] = this.at[parts[k].si].distanceTo(eye) + way * parts[k].reach;
+        perm[k] = k;
+      }
+      for (let k = 1; k < count; k += 1) {
+        const p = perm[k], key = keys[p];
+        let j = k;
+        for (; j > 0 && keys[perm[j - 1]] < key; j -= 1) perm[j] = perm[j - 1];
+        if (j !== k) moved = true;
+        perm[j] = p;
       }
       if (!moved) continue;
+      gather(form.mesh.instanceMatrix.array, perm, count, 16, form.scratch);
+      if (form.mesh.instanceColor) gather(form.mesh.instanceColor.array, perm, count, 3, form.scratch);
+      gather(form.look.array, perm, count, 4, form.scratch);
+      const held = form.held;
+      for (let k = 0; k < count; k += 1) held[k] = parts[perm[k]];
+      for (let k = 0; k < count; k += 1) parts[k] = held[k];
       form.mesh.instanceMatrix.needsUpdate = true;
-      if (colours) form.mesh.instanceColor.needsUpdate = true;
+      if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
       form.look.needsUpdate = true;
     }
   }

@@ -562,12 +562,17 @@ export class SpatialLens {
     const camera = this.stage?.camera, rig = this.stage?.rig;
     this.preset = choice;
     this.upEase = null;
-    this.flight = camera && rig && !this.stage.reducedMotion ? { position: camera.position.clone(), target: rig.target.clone(), up: camera.up.clone(), elapsed: 0, duration: FLIGHT } : null;
+    this.flight = camera && rig && !this.still ? { position: camera.position.clone(), target: rig.target.clone(), up: camera.up.clone(), elapsed: 0, duration: FLIGHT } : null;
     this.held = null;
     this.aimAt.last.position.set(NaN, 0, 0); // drawn at once
     this.aim(0);
     this.stage?.invalidate?.();
     this.onChrome?.();
+  }
+
+  /** Whether the camera moves at once, with no flight: where the page asks for reduced motion, or for still pictures (the rig's `instant`). */
+  get still() {
+    return Boolean(this.stage?.reducedMotion || this.stage?.rig?.instant);
   }
 
   /** The card's words of the preset chosen: what it follows, whose it is with two runs, and where its frame has no state. */
@@ -641,7 +646,7 @@ export class SpatialLens {
     const camera = this.stage?.camera;
     this.presetLeft = this.preset?.label ?? null;
     this.preset = this.held = this.flight = null;
-    if (camera && !(camera.up.x === 0 && camera.up.y === 1 && camera.up.z === 0)) this.upEase = this.stage.reducedMotion ? { from: camera.up.clone(), elapsed: UP_EASE, duration: UP_EASE } : { from: camera.up.clone(), elapsed: 0, duration: UP_EASE };
+    if (camera && !(camera.up.x === 0 && camera.up.y === 1 && camera.up.z === 0)) this.upEase = this.still ? { from: camera.up.clone(), elapsed: UP_EASE, duration: UP_EASE } : { from: camera.up.clone(), elapsed: 0, duration: UP_EASE };
     this.onChrome?.();
   }
 
