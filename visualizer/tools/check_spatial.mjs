@@ -18,6 +18,7 @@
 //   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
 //   - a part moved by a recorded pose, a heading, points with lives and a curve are drawn where the fixtures' rules put them;
+//   - a press on a curve picks the point it falls on, and the inspector names that point by its own id, with its values;
 //   - two clocks are each read on their own, a vector is three numbers, a category is its word, and an event known only
 //     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
@@ -296,6 +297,17 @@ try {
   shown = await values();
   check("a curve is drawn through its recorded points, and says how many it has", close(found, [8, 0, 2]) && Object.values(shown).some((cells) => cells[0] === "8 of 9 points"), `${JSON.stringify(found)} ${JSON.stringify(shown)}`);
   await picture("spatial-curve");
+  // A press on the curve picks the point it falls on, and the inspector shows that point by its own id with the values
+  // recorded at it: at 1/4 s p3 is at (2 * 3, 16 * 0.25 * 3, 0) = (6, 12, 0), 6 nm along its material, its value 3 + 8 * 0.25 = 5.
+  await openAt("curve", 0.25);
+  const p3 = await evaluate(`(() => { const v = ${VIEWER}, scene = v.current.arms[0].scene, sweep = scene.sweeps.find((item) => item.shape.representation_id === "curve-0-tube"); const at = new (v.stage.camera.position.constructor)(sweep.points[9], sweep.points[10], sweep.points[11]).add(scene.group.position); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
+  for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: p3.x, y: p3.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  const pointPanel = async () => evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll("cells-panel .facts dt")]; return { head: ${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "", facts: Object.fromEntries(terms.map((term) => [term.textContent, term.nextElementSibling?.textContent || ""])) }; })()`);
+  const picked = (await until(`${VIEWER}.state.selected === "spatial-point:curve-a:curve-0-centerline:p3"`, 10000)) && (await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "") === "Point p3"`, 10000));
+  const pointWords = await pointPanel();
+  check("a press on a curve picks the point it falls on, and the inspector shows it by its own id with its recorded values", picked && pointWords.facts.Centerline === "(6, 12, 0) nm · simulated" && pointWords.facts["Along its material"] === "6 nm" && pointWords.facts["A value at each point"] === "5 · simulated" && pointWords.facts["Its epoch"] === "e0, point 4 of 5", `${JSON.stringify(p3)} ${await evaluate(`${VIEWER}.state.selected`)} ${JSON.stringify(pointWords)}`);
+  await picture("spatial-point-picked");
+  await evaluate(`${VIEWER}.select(null)`);
   // Two clocks at 0.3125 s, where the fast one has its event: its value is 20 + 100 after the event. The slow one has no
   // sample there: its vector is half way between (2, 4, -2) and (3, 6, -3), and its category is still the first, "free",
   // until 0.625 s, when it is "held".

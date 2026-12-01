@@ -296,6 +296,62 @@ test("a curve is drawn through its recorded points and no smoother, never across
   scene.dispose();
 });
 
+test("a press on a curve picks one of its points, and the inspector shows that point by its own id at the playhead", async () => {
+  // The curve fixture, by hand (section 13.5): at 1/4 s point p3 is at (2 * 3, 16 * 0.25 * 3, 0) = (6, 12, 0), 6 nm
+  // along the curve's material; its frame is turned by 3 pi 0.25 about +x, the quaternion (sin 3pi/8, 0, 0, cos 3pi/8)
+  // = (0.92388, 0, 0, 0.38268); its value is 3 + 8 * 0.25 = 5. 1/4 s is a saved sample (every 1/8 s).
+  const run = await open("curve", "curve-a"), P3 = "spatial-point:curve-a:curve-0-centerline:p3";
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.25);
+  scene.place(0.25);
+  const tube = scene.sweeps.find((sweep) => sweep.shape.representation_id === "curve-0-tube");
+  // A real ray straight down onto p3 meets the tube's top there, in the rings that stand on p3: the press picks p3.
+  const [hit] = new T.Raycaster(new T.Vector3(6, 12, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.ok(hit && Math.abs(hit.point.z - 0.5) < 1e-3, "the ray meets the tube's top, half a nanometre above p3");
+  assert.equal(tube.mesh.userData.pick(hit), P3);
+  // Half way between p3 and p4 the second half of the link is p4's.
+  const [beyond] = new T.Raycaster(new T.Vector3(7.2, 14.4, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.equal(tube.mesh.userData.pick(beyond), "spatial-point:curve-a:curve-0-centerline:p4");
+  // A press on the tick of a material frame picks the point it stands on.
+  const ticks = scene.forms.get("cylinder:mark");
+  assert.equal(ticks.mesh.userData.pick({ instanceId: ticks.parts.findIndex((item) => item.part === "tick" && item.k === 2) }), "spatial-point:curve-a:curve-0-centerline:p2");
+  scene.dispose();
+
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "curve")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at = async (time) => {
+    await lens.arms[0].run.prepare(time);
+    lens.player.seek(time);
+  };
+  await at(0.25);
+  // A point is known by its curve and its id at any time; an id the curve never had, or a track that is no curve, is not.
+  assert.deepEqual([P3, "spatial-point:curve-a:curve-0-centerline:p9", "spatial-point:curve-a:curve-0-value:p3"].map((id) => lens.has(id)), [true, false, false]);
+  const panel = lens.describe(P3);
+  assert.equal(panel.label, "Point p3");
+  assert.deepEqual(panel.facts.slice(0, 9), [
+    ["Run", "Two epochs"],
+    ["Run time", "0.25 s"],
+    ["Of the curve", "A curve (Centerline)"],
+    ["Its epoch", "e0, point 4 of 5"],
+    ["Along its material", "6 nm"],
+    ["Centerline", "(6, 12, 0) nm · simulated"],
+    ["Material frames", "(0.92388, 0, 0, 0.38268) as x, y, z, w · simulated"],
+    ["A value at each point", "5 · simulated"],
+    ["How its values were got", "a saved sample, saved at 0.25 s"],
+  ]);
+  assert.deepEqual(panel.opens[0].items, [{ id: "spatial:curve-a:curve-0", label: "A curve" }]);
+  // The curve's own panel lists its points at the time, each to be chosen.
+  assert.deepEqual(lens.describe("spatial:curve-a:curve-0").opens[0].items.map((item) => item.label), ["Point p0", "Point p1", "Point p2", "Point p3", "Point p4"]);
+  // At 0.75 s the curve's points are its second epoch's, q0 to q8: p3 is none of them, and q4 is missing from the
+  // centerline and its frames (its value, saved on its own, is 4 + 8 (0.75 - 0.5) = 6).
+  await at(0.75);
+  assert.deepEqual(lens.describe(P3).facts.find(([label]) => label === "Its place"), ["Its place", "Not a point of the curve at this time: its points then are those of its epoch e1."]);
+  const q4 = Object.fromEntries(lens.describe("spatial-point:curve-a:curve-0-centerline:q4").facts);
+  assert.deepEqual([q4.Centerline, q4["Material frames"], q4["A value at each point"], q4["Along its material"]], ["No value: this point is missing from the run at this time · simulated", "No value · simulated", "6 · simulated", "6.2832 nm"]); // q4 is 4 pi / 2 = 2 pi nm along its material
+  lens.dispose();
+});
+
 test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
   // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
   // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)

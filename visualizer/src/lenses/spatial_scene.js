@@ -29,6 +29,7 @@ import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, unitForm } from "./spatial_forms.js";
 import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
+import { entityId, pointId } from "./spatial_ids.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -201,7 +202,11 @@ export class ArmScene {
       form.mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
       // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none.
       form.mesh.castShadow = form.mesh.receiveShadow = form.finish !== "mark" && form.finish !== "faded";
-      form.mesh.userData.pick = (hit) => (hit.instanceId == null ? null : this.idOf(form.parts[hit.instanceId]?.shape));
+      // A press chooses the shape's entity; a press on a material frame's tick, the point it stands on.
+      form.mesh.userData.pick = (hit) => {
+        const item = hit.instanceId == null ? null : form.parts[hit.instanceId];
+        return item ? ((item.part === "tick" ? this.pointAt(item.si, item.k, item.shape) : null) ?? this.idOf(item.shape)) : null;
+      };
       this.group.add(form.mesh);
     }
     // The marks once more, faint and over everything, where a part stands in front of them: the same instances, the same colours.
@@ -221,7 +226,8 @@ export class ArmScene {
       sweep.mesh.castShadow = sweep.mesh.receiveShadow = sweep.finish !== "faded";
       sweep.mesh.frustumCulled = false;
       sweep.mesh.visible = false;
-      sweep.mesh.userData.pick = () => this.idOf(sweep.shape);
+      // A press on a curve chooses the point whose rings it falls on, by the point's own id (section 13.5).
+      sweep.mesh.userData.pick = (hit) => this.pointOf(sweep, hit) ?? this.idOf(sweep.shape);
       this.group.add(sweep.mesh);
     }
     // The swept form of a mark on a frame that a recorded phase turns: a ring about the axis, shown in the mark's place
@@ -254,6 +260,7 @@ export class ArmScene {
     this.anchorAt = new Array(n).fill(null);
     this.headingAt = new Array(n).fill(null);
     this.curveAt = new Array(n).fill(null);
+    this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
     this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
     this.stamp = 0;
     this.asked = this.shapes.map((shape) => ({ entity: shape.entity_id })); // what the reader is asked of each shape's entity
@@ -308,7 +315,23 @@ export class ArmScene {
 
   /** The id the page selects a shape by: its entity's. */
   idOf(shape) {
-    return shape ? `spatial:${this.run.id}:${shape.entity_id}` : null;
+    return shape ? entityId(this.run.id, shape.entity_id) : null;
+  }
+
+  /** The id of the k-th point of a curve shape (its index `i`) at the time last placed, or null where it has none. */
+  pointAt(i, k, shape) {
+    const ids = this.shown[i] ? this.curveIds[i] : null;
+    return k >= 0 && ids && ids[k] !== null && ids[k] !== undefined ? pointId(this.run.id, shape.curve_track_id, ids[k]) : null;
+  }
+
+  /**
+   * The point of a curve a press on its tube falls on: each ring of the tube stands on one point (a link's half beside
+   * it, its joint, its cap), and the face pressed lies between a ring and the next, whose first is `face.a`'s.
+   */
+  pointOf(sweep, hit) {
+    const tube = sweep.tube; // read as it is now: a change of tessellation makes it anew
+    if (!hit?.face) return null;
+    return this.pointAt(this.shapeIndex.get(sweep.shape.representation_id), tube.ringPoint[Math.floor(hit.face.a / tube.round)], sweep.shape);
   }
 
   /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
@@ -495,7 +518,11 @@ export class ArmScene {
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
       this.anchorAt[i] = shape.position_track_id ? (run.vector(shape.position_track_id, time, side, this.asked[i]).value ?? null) : (shape.position ?? ORIGIN);
       this.headingAt[i] = shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, this.asked[i]).value ?? null) : undefined;
-      this.curveAt[i] = isCurve(shape) ? (run.curve(shape.curve_track_id, time, side).points ?? null) : undefined;
+      if (isCurve(shape)) {
+        const curve = run.curve(shape.curve_track_id, time, side);
+        this.curveAt[i] = curve.points ?? null;
+        this.curveIds[i] = curve.ids ?? null;
+      } else this.curveAt[i] = undefined;
       const has = frame.available && this.anchorAt[i] && this.headingAt[i] !== null && this.curveAt[i] !== null;
       if (!has) {
         missing += 1;

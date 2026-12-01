@@ -24,7 +24,9 @@
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
 //   SpatialChart    spatial_chart.js        a chart of a track over the playhead's time; Series, the samples it reads
-//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen, and the index's list of parts
+//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
+//                                           point by its own id), and the index's list of parts
+//   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
@@ -33,7 +35,7 @@
 // on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
 // its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
 // a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
-// describe, in SpatialInspector, with its id read by `parseId`.
+// describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js.
 
 import * as T from "../three.js";
 import { mountStyles } from "../ui/entry_views.js";
