@@ -266,6 +266,7 @@ and one set of codes on every package of a test that puts a wrong value into eac
 | A track's `segments` is always there; an index map's ids are words, each once | §9.1, §11.2 |
 | Every data file an index lists is held to its length and digest | §11.3 |
 | A path of a machine in an object's key, as in a value | §5.7 |
+| A shape's stated position is three numbers, on any kind of shape | §8.1 |
 
 **Places where the text had to be made one thing.**
 

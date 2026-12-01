@@ -7,8 +7,9 @@ and events, saved so that the viewer can play it in 3D. It states what the two v
 names what they do not hold. The reasons are in the specification (`docs/spatial_replay_v2/SPECIFICATION.md`,
 revision 1.6, sections 5 to 12), and are not repeated here.
 
-**Status: draft.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December 2026
-(`docs/spatial_replay_v2/FOR_THE_LEAD.md`). The contract is frozen once the lead has read this text. Until then a
+**Status: draft.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December 2026,
+at its revision 1.5 (`docs/spatial_replay_v2/FOR_THE_LEAD.md`). What revision 1.6 adds is listed in
+`docs/spatial_replay_v2/AMENDMENTS.md` and is put to the lead with this text. The contract is frozen once the lead has read this text. Until then a
 name may still change, and it changes in the name table first ("Where each name is written").
 
 **What holds it.**
@@ -295,7 +296,7 @@ Invented numbers (the fixture `many-turns`):
 Each `radius` and `length` is a number above 0. A `position_track_id` names a declared `position` track, and a
 `direction_track_id` a declared `direction` track, that records the shape's entity and is expressed in the shape's
 frame. A `curve_track_id` names a declared `curve` track whose one entity is the shape's, in a domain whose frame is
-the shape's frame. A `position` on any other kind of shape is not read.
+the shape's frame. Any other kind of shape may give a `position`, three numbers in its frame, where it stands in place of the frame's origin (`representation.field`).
 
 Invented numbers (the fixture `many-turns`):
 
@@ -843,7 +844,6 @@ A package that breaks it passes both.
 
 **Geometry, material state and fields (section 8).**
 
-- A `position` on a sphere, a capsule, axes, a polyline or a tube (not read).
 - A curve's radius and its physical or visual status, beyond a tube's `radius` above 0.
 - A domain's reference geometry and extent.
 - A field's `attachment`, `geometry_configuration` and `validity` support (not read).

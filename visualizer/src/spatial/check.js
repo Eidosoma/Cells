@@ -860,6 +860,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       ok = own(shape, "position") !== own(shape, "position_track_id");
       ok = ok && (own(shape, "position") ? Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber) : drawnBy(shape, "position_track_id", "position"));
     }
+    // Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
+    if (ok && shape.kind !== "marker" && shape.kind !== "heading_glyph" && own(shape, "position")) ok = Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber);
     if (ok && shape.kind === "heading_glyph") ok = drawnBy(shape, "direction_track_id", "direction");
     // A polyline or a tube follows the curve track of its entity, whose domain is in the shape's frame. A domain that is
     // not sound or not declared is said once, of the domain or the curve.
