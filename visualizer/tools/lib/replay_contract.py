@@ -96,6 +96,24 @@ LIFETIME_CAPABILITY = "lifetimes@1"
 # How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
 UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
 
+# ---------------------------------------------------------------- the three declarations of detail (section 10.3)
+
+# A view's `detail` holds exactly these three lists. Each entry has an id, what it applies to (the run, or named tracks,
+# entities and shapes) and what it says; the named fields of each list are checked for their type where they are
+# given: words, lists of words, or true or false. Any other field is left alone.
+DETAIL = {
+    "physical_approximation": {"words": ("model", "equations", "validity", "evidence"), "lists": ("resolved", "eliminated", "assumptions"), "flags": ()},
+    "recording_reduction": {"words": ("sampling", "selection", "precision", "filtering", "interpolation", "checked_error"), "lists": (), "flags": ()},
+    "rendering_representation": {"words": ("primitive", "tessellation", "aggregation", "magnification"), "lists": (), "flags": ("context_only",)},
+}
+# Where a recording reduction was made (its `stage`, of recording_reduction only; absent: the source). A source
+# package states none of the packager's.
+DETAIL_STAGES = ("source", "packaging")
+# What an entry applies to where it is not the string "run": one or more of these, each a list of the view's own ids.
+DETAIL_APPLIES = ("tracks", "entities", "representations")
+# A view with a track of one of these origins declares at least one physical approximation.
+DETAIL_PHYSICAL_ORIGINS = ("simulated", "reconstructed")
+
 # ---------------------------------------------------------------- untrusted input (section 5.7)
 
 MANIFEST_LIMIT = 1 << 20  # experiment_package.json
@@ -192,6 +210,10 @@ def names():
         "component_axes": {axis: list(names) for axis, names in COMPONENT_AXES.items()},
         "lifetime_capability": LIFETIME_CAPABILITY,
         "unit_norm_bound": UNIT_NORM_BOUND,
+        "detail": {name: {kind: list(fields) for kind, fields in named.items()} for name, named in DETAIL.items()},
+        "detail_stages": list(DETAIL_STAGES),
+        "detail_applies": list(DETAIL_APPLIES),
+        "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
         "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
         "example_says": EXAMPLE_SAYS,

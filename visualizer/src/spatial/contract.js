@@ -145,6 +145,36 @@ export const NAMES = Object.freeze({
     "json": 1e-09,
     "float32": 1e-05
   },
+  "detail": {
+    "physical_approximation": {
+      "words": ["model", "equations", "validity", "evidence"],
+      "lists": ["resolved", "eliminated", "assumptions"],
+      "flags": []
+    },
+    "recording_reduction": {
+      "words": ["sampling", "selection", "precision", "filtering", "interpolation", "checked_error"],
+      "lists": [],
+      "flags": []
+    },
+    "rendering_representation": {
+      "words": ["primitive", "tessellation", "aggregation", "magnification"],
+      "lists": [],
+      "flags": ["context_only"]
+    }
+  },
+  "detail_stages": [
+    "source",
+    "packaging"
+  ],
+  "detail_applies": [
+    "tracks",
+    "entities",
+    "representations"
+  ],
+  "detail_physical_origins": [
+    "simulated",
+    "reconstructed"
+  ],
   "limits": {
     "manifest": 1048576,
     "json": 8388608,

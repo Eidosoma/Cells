@@ -259,6 +259,55 @@ function origin(add, value, file, field) {
   if (!(isObject(value) && NAMES.origins.includes(value.kind))) add("origin.kind", `${file}: the origin at ${field} is not one of ${NAMES.origins.join(", ")}.`, file, field);
 }
 
+/** What is wrong with one entry of a view's detail, in words; null where nothing is. A play package may state a
+ *  reduction of the packaging (stage "packaging"); the tools' validator refuses one in a source package. */
+function detailEntry(entry, name, seen) {
+  const named = NAMES.detail[name], applies = isObject(entry) ? entry.applies_to : null;
+  if (!isObject(entry)) return "is not an object";
+  if (!isId(entry.id)) return "has no id of the contract's form";
+  if (seen.has(entry.id)) return `gives the id ${JSON.stringify(entry.id)}, which another entry of the view's detail has`;
+  const listed = isObject(applies) && Object.keys(applies).length > 0 && Object.keys(applies).every((key) => NAMES.detail_applies.includes(key)) && Object.values(applies).every((names) => Array.isArray(names) && names.length > 0 && names.every((item) => typeof item === "string"));
+  if (applies !== "run" && !listed) return `applies to neither "run" nor an object of ${NAMES.detail_applies.join(", ")} (one or more, and no other), each a list of ids`;
+  if (!isText(entry.says)) return "does not say in words what it declares";
+  for (const key of named.words) if (key in entry && !isText(entry[key])) return `gives ${key} that is not words`;
+  for (const key of named.lists) if (key in entry && !(Array.isArray(entry[key]) && entry[key].every(isText))) return `gives ${key} that is not a list of words`;
+  for (const key of named.flags) if (key in entry && typeof entry[key] !== "boolean") return `gives ${key} that is not true or false`;
+  if ("stage" in entry) {
+    if (name !== "recording_reduction") return "gives a stage, which only a recording reduction has";
+    if (!NAMES.detail_stages.includes(entry.stage)) return `gives the stage ${JSON.stringify(entry.stage)}, which is not one of ${NAMES.detail_stages.join(", ")}`;
+  }
+  return null;
+}
+
+/**
+ * A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
+ * tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed.
+ */
+function checkDetail(add, view, file) {
+  const detail = view.detail, names = Object.keys(NAMES.detail);
+  if (!isObject(detail)) return; // a required section, said with the others
+  if (Object.keys(detail).length !== names.length || !names.every((name) => Array.isArray(detail[name]))) return add("detail.field", `${file}: detail holds exactly the three lists ${names.join(", ")}, each a list (it may be empty).`, file, "detail");
+  const listed = (section, key) => new Set(Array.isArray(view[section]) ? view[section].filter(isObject).map((item) => item[key]) : []);
+  const declared = { tracks: listed("tracks", "track_id"), entities: listed("entities", "id"), representations: listed("representations", "representation_id") };
+  const words = { tracks: "track", entities: "entity", representations: "shape" };
+  const seen = new Set();
+  for (const name of names) {
+    for (const [k, entry] of detail[name].entries()) {
+      const at = `detail.${name}[${k}]`, wrong = detailEntry(entry, name, seen);
+      if (wrong) {
+        add("detail.field", `${file}: the entry at ${at} ${wrong}.`, file, at);
+        continue;
+      }
+      seen.add(entry.id);
+      if (entry.applies_to === "run") continue;
+      const stray = Object.entries(entry.applies_to).flatMap(([key, items]) => items.filter((item) => !declared[key].has(item)).map((item) => [key, item]))[0];
+      if (stray) add("detail.applies", `${file}: the entry ${JSON.stringify(entry.id)} of ${name} applies to the ${words[stray[0]]} ${JSON.stringify(stray[1])}, which the view does not declare.`, file, `${at}.applies_to.${stray[0]}`);
+    }
+  }
+  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind));
+  if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
+}
+
 /**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
  * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
@@ -275,7 +324,7 @@ export function checkView(add, view, index, file, runId, { example = false } = {
   }
   checkVersion(add, view, file);
   if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
-  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray };
+  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray, detail: isObject };
   for (const [key, is] of Object.entries(kinds)) if (!is(view[key])) add("view.field", `${file}: the section ${key} is missing or of the wrong type.`, file, key);
   checkCapabilities(add, view, file);
   const time = isObject(view.time) ? view.time : {};
@@ -290,6 +339,7 @@ export function checkView(add, view, index, file, runId, { example = false } = {
   if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.`, file, "completion");
   const coordinates = isObject(view.coordinates) ? view.coordinates : {};
   if (coordinates.handedness !== "right" || !NAMES.length_units.includes(coordinates.length_unit) || coordinates.quaternion_order !== NAMES.quaternion_order) add("view.coordinates", `${file}: coordinates are right-handed, in one of ${NAMES.length_units.join(", ")}, with quaternions as ${NAMES.quaternion_order}.`, file, "coordinates");
+  checkDetail(add, view, file);
   if (!index) return null;
 
   const used = new Map();

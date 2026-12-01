@@ -9,7 +9,8 @@ package that cannot be read is refused with its problems; the play package is ch
 
 What it keeps to (specification, section 3.3):
   * It computes no physics. It fits nothing, invents no coordinate and fills in nothing that was not recorded.
-  * Every id and meaning of the source is kept: the view is carried over with what the packaging did added to it.
+  * Every id and meaning of the source is kept: the view is carried over as it is, with its declarations of detail
+    (it reduces nothing, so it adds no recording reduction of its own); its own identity is in the play manifest.
   * A 64-bit array passes through as its own bytes.
   * The same source gives the same bytes: no clock is read, and nothing of the machine is written.
   * Each segment's arrays are cut at the same rows into resources of about --target bytes, so that a seek fetches
@@ -38,7 +39,7 @@ import check_replay_package as checker  # noqa: E402
 from lib import replay_contract as C  # noqa: E402
 
 TOOL = "visualizer/tools/pack_replay.py"
-VERSION = "0.1.0"  # raised whenever the bytes it writes for a source change
+VERSION = "0.2.0"  # raised whenever the bytes it writes for a source change
 REPORT_FILE = C.REPORT_FILE
 
 
@@ -115,9 +116,10 @@ def pack_run(package, out, run, target, report):
             arrays[key] = descriptor(key)
             arrays[key]["chunks"].append({"resource": "data/static-0000.bin", "row_start": 0, "row_count": index.arrays[key]["shape"][0], "byte_offset": offset, "byte_length": length})
 
+    # The view is carried over as it is, its declarations of detail with it: this packager reduces nothing, so it adds
+    # no entry of its own. What made the play package is in the play manifest's provenance.
     play_view = copy.deepcopy(view)
-    play_view["export"] = {"packager": {"tool": TOOL, "version": VERSION}, "transformations": []}
-    replay = {"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
+    replay ={"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
     documents = {}
 
     def document(path, raw):

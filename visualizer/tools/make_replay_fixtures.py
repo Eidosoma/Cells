@@ -139,7 +139,14 @@ DRAWN = {"kind": "illustrative", "says": "Drawn for context. No state of a model
 WORDS = {"positive": "counter-clockwise", "negative": "clockwise", "seen_from": "the positive end of the mount axis"}
 
 
-def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=()):
+def invented(follows, recording=(), rendering=(), physical=()):
+    """A view's three declarations of detail (section 10.3) for invented numbers: no model was solved, and its numbers
+    follow the rule given in words. A fixture may declare more of each."""
+    entry = {"id": "invented", "applies_to": "run", "says": f"Invented numbers: no model was solved. {follows}"}
+    return {"physical_approximation": [entry, *physical], "recording_reduction": list(recording), "rendering_representation": list(rendering)}
+
+
+def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=()):
     """A run's view with every section the contract asks for, each written even where it is empty."""
     view = {
         "format": C.VIEW_FORMAT,
@@ -160,6 +167,7 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "unavailable": [],
         "required_capabilities": capabilities,
         "optional_capabilities": [],
+        "detail": detail,
     }
     return view
 
@@ -259,6 +267,7 @@ def many_turns(out):
         0.0,
         end,
         capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1"],
+        detail=invented("The angle is a quarter turn more at each sample for 200 turns, then a quarter turn less for 100."),
         frames=frames,
         entities=entities,
         shapes=shapes,
@@ -284,6 +293,39 @@ def many_turns(out):
         ),
     )
     return folder
+
+
+def driven_detail(dt):
+    """The driven shaft's three declarations of detail, each list filled: what its invented numbers follow, how they
+    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes."""
+    rule = {
+        "id": "speed-rule",
+        "applies_to": {"tracks": ["shaft-speed", "shaft-work", "shaft-heat"]},
+        "says": "The rule the invented numbers follow: a shaft with no inertia, whose speed follows the torque at once.",
+        "model": "A stated rule, not a solved model: a shaft with no inertia under a set torque against a linear drag",
+        "equations": "speed = torque / drag; the rate of work = torque times speed; the rate of heat = drag times speed squared",
+        "resolved": ["The shaft's angle", "The shaft's angular speed"],
+        "eliminated": ["The shaft's inertia"],
+        "assumptions": ["The drag is the same throughout a run", "The torque changes only where an event says so"],
+        "validity": "These invented numbers only",
+    }
+    kept = [
+        {
+            "id": "every-step",
+            "applies_to": {"tracks": ["shaft-phase", "shaft-speed", "shaft-work", "shaft-heat"]},
+            "says": f"The mechanics are kept at every step of {dt:g} s in 64-bit numbers, and cut at each change of the torque.",
+            "stage": "source",
+            "sampling": f"Every {dt:g} s, with a left-limit sample at each change of the torque",
+            "precision": "64-bit numbers",
+            "interpolation": "The angle and the energies change at a constant rate between two steps",
+        },
+        {"id": "one-shaft", "applies_to": {"entities": ["shaft-0"]}, "says": "Only the shaft is recorded: the body it is on is drawn for context.", "selection": "The one shaft"},
+    ]
+    drawn = [
+        {"id": "body-drawn", "applies_to": {"representations": ["body-shape"]}, "says": "The body is a sphere drawn for context: no state of a model is behind it.", "primitive": "A sphere", "magnification": "None: drawn in the run's nanometres", "context_only": True},
+        {"id": "shaft-drawn", "applies_to": {"representations": ["shaft-shape", "shaft-mark"]}, "says": "The shaft is drawn as a capsule with a mark on it, turned by its recorded angle; their sizes are the picture's choice.", "primitive": "A capsule and a marker", "tessellation": "The picture's own", "context_only": False},
+    ]
+    return invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
 
 
 def driven_shaft(out):
@@ -333,6 +375,7 @@ def driven_shaft(out):
             0.0,
             end,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"],
+            detail=driven_detail(dt),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -394,6 +437,7 @@ def gaps(out):
             0.0,
             planned,
             capabilities=["raw_binary@1", "entity_quantity@1"],
+            detail=invented("The value is n at sample n, 1/8 s apart."),
             completion=completion,
             entities=[{"id": "shaft-0", "label": "Shaft", "type": "example.shaft", "instance_kind": "individual", "lifetime": ALWAYS}],
             streams=[{"stream_id": "steps", "label": "Every step", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": times[-1], "end_inclusive": True}, "time": "time"}]}],
@@ -407,7 +451,8 @@ def gaps(out):
     # A run that failed before it had any state: no valid interval, and nothing recorded.
     run_id = "no-state"
     completion = {"status": "failed", "valid_intervals": [], "reason": "An invented failure at the start: the run stopped before its first state was saved."}
-    write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], completion=completion, streams=[], tracks=[]), Arrays(run_id))
+    detail = invented("The run was to follow the same rule, and failed before it saved anything.")
+    write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], detail=detail, completion=completion, streams=[], tracks=[]), Arrays(run_id))
     runs.append(run_entry(run_id, "failed-at-start", "Failed before any state", {"planned_end_s": planned}))
     write_json(
         folder / C.MANIFEST_FILE,
@@ -489,6 +534,7 @@ def body_with_part(out):
         0.0,
         times[-1],
         capabilities=capabilities,
+        detail=invented("The body moves 8 nm along y each sample and is turned and rolled by quarter turns; the second part turns a quarter turn each sample."),
         frames=frames,
         entities=entities,
         shapes=shapes,
@@ -536,6 +582,7 @@ def heading(out):
         0.0,
         times[-1],
         capabilities=capabilities,
+        detail=invented("The entity moves 4 nm at a time along the axes and heads along them, and rests once with no heading."),
         entities=[{"id": "entity-0", "label": "An entity with a heading", "type": "example.entity", "instance_kind": "individual", "lifetime": ALWAYS}],
         shapes=[
             {
@@ -628,6 +675,7 @@ def lives(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("Each entity moves 1 nm along x each sample; one is born, one retired, and one divides into two that move apart along y."),
         entities=entities,
         relationships=[{"kind": "descends_from", "from": entity, "to": "entity-3", "intervals": [{"start_s": 0.5, "end_s": None}]} for entity in ("entity-4", "entity-5")],
         shapes=[{"representation_id": f"{entity}-mark", "entity_id": entity, "frame_id": "world", "kind": "marker", "position_track_id": "positions", "origin": DRAWN} for entity in ids],
@@ -675,6 +723,7 @@ def two_clocks(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The fast value is n at sample n and steps up by 100 at 0.3125 s; the slow vector is (k, 2k, -k) at sample k; the state is set from outside."),
         entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
         shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 1.0, "origin": DRAWN}],
         streams=[
@@ -720,6 +769,7 @@ def interval(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The value is 0 before the switch and 1 after it, read at each sample."),
         entities=[{"id": "part-0", "label": "Part", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS}],
         streams=[{"stream_id": "steps", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "steps-time"}]}],
         tracks=[quantity_track("part-value", "steps", "A value read at each sample", "An invented value, 0 before the switch and 1 after it, read at each sample", "1", "state", [{"segment_id": "s0", "arrays": {"value": "part-values"}, "interpolation": {"value": "sample_only"}}], entity="part-0")],
@@ -799,6 +849,7 @@ def curve(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The curve shears as a straight line of five points, then is described anew as a quarter circle of nine that rises along z."),
         entities=[{"id": "curve-0", "label": "A curve", "type": "example.curve", "instance_kind": "individual", "lifetime": ALWAYS}],
         domains=[{"domain_id": "curve-0-domain", "kind": "material_curve", "entity_id": "curve-0", "frame_id": "world", "epochs": epochs}],
         shapes=[

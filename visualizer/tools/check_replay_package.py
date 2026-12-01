@@ -99,6 +99,10 @@ CODES = {
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
     "origin.kind": ("problem", "An origin is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
+    # a view's three declarations of detail (section 10.3)
+    "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
+    "detail.applies": ("problem", "A declaration of detail applies to a track, an entity or a shape the view does not declare."),
+    "detail.physical": ("problem", "A view with a simulated or reconstructed track declares no physical approximation."),
     # streams and time
     "stream.id": ("problem", "A stream's id is empty or used twice, or a segment's id is used twice in its stream."),
     "segment.time": ("problem", "A segment's time array is not declared, or is not one axis of 64-bit numbers."),
@@ -1296,6 +1300,70 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
         origin(report, shape.get("origin"), file, f"{at}.origin")
 
 
+def detail_entry(entry, name, seen, level):
+    """What is wrong with one entry of a view's detail, in words; None where nothing is."""
+    named = C.DETAIL[name]
+    if not isinstance(entry, dict):
+        return "is not an object"
+    if not is_id(entry.get("id")):
+        return "has no id of the contract's form"
+    if entry["id"] in seen:
+        return f"gives the id {entry['id']!r}, which another entry of the view's detail has"
+    applies = entry.get("applies_to")
+    if applies != "run" and not (isinstance(applies, dict) and applies and set(applies) <= set(C.DETAIL_APPLIES) and all(isinstance(names, list) and names and all(isinstance(item, str) for item in names) for names in applies.values())):
+        return f"applies to neither \"run\" nor an object of {', '.join(C.DETAIL_APPLIES)} (one or more, and no other), each a list of ids"
+    if not is_text(entry.get("says")):
+        return "does not say in words what it declares"
+    for key in named["words"]:
+        if key in entry and not is_text(entry[key]):
+            return f"gives {key} that is not words"
+    for key in named["lists"]:
+        if key in entry and not (isinstance(entry[key], list) and all(is_text(item) for item in entry[key])):
+            return f"gives {key} that is not a list of words"
+    for key in named["flags"]:
+        if key in entry and not isinstance(entry[key], bool):
+            return f"gives {key} that is not true or false"
+    if "stage" in entry:
+        if name != "recording_reduction":
+            return "gives a stage, which only a recording reduction has"
+        if entry["stage"] not in C.DETAIL_STAGES:
+            return f"gives the stage {entry['stage']!r}, which is not one of {', '.join(C.DETAIL_STAGES)}"
+        if entry["stage"] == "packaging" and level == "source":
+            return "states a reduction of the packaging in a source package, which no packager has made"
+    return None
+
+
+def check_detail(report, view, file, level):
+    """A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
+    tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed."""
+    detail = view.get("detail")
+    if not isinstance(detail, dict):
+        return  # a required section, said with the others (check_run)
+    if set(detail) != set(C.DETAIL) or not all(isinstance(detail[name], list) for name in C.DETAIL):
+        report.add("detail.field", f"{file}: detail holds exactly the three lists {', '.join(C.DETAIL)}, each a list (it may be empty).", file, "detail")
+        return
+    listed = lambda section, key: {item.get(key) for item in view.get(section) or [] if isinstance(item, dict)} if isinstance(view.get(section), list) else set()  # noqa: E731
+    declared = {"tracks": listed("tracks", "track_id"), "entities": listed("entities", "id"), "representations": listed("representations", "representation_id")}
+    seen = set()
+    for name in C.DETAIL:
+        for k, entry in enumerate(detail[name]):
+            at = f"detail.{name}[{k}]"
+            wrong = detail_entry(entry, name, seen, level)
+            if wrong:
+                report.add("detail.field", f"{file}: the entry at {at} {wrong}.", file, at)
+                continue
+            seen.add(entry["id"])
+            if entry["applies_to"] == "run":
+                continue
+            stray = next(((key, item) for key, names in entry["applies_to"].items() for item in names if item not in declared[key]), None)
+            if stray:
+                what = {"tracks": "track", "entities": "entity", "representations": "shape"}.get(stray[0], stray[0])
+                report.add("detail.applies", f"{file}: the entry {entry['id']!r} of {name} applies to the {what} {stray[1]!r}, which the view does not declare.", file, f"{at}.applies_to.{stray[0]}")
+    physical = [track.get("track_id") for track in view.get("tracks") or [] if isinstance(track, dict) and isinstance(track.get("origin"), dict) and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS] if isinstance(view.get("tracks"), list) else []
+    if physical and not detail["physical_approximation"]:
+        report.add("detail.physical", f"{file}: the track {physical[0]!r} is {' or '.join(C.DETAIL_PHYSICAL_ORIGINS)}, and the view declares no physical approximation.", file, "detail.physical_approximation")
+
+
 def check_run(package, manifest, k, run, ids):
     report, level = package.report, package.level
     at = f"runs[{k}]"
@@ -1326,7 +1394,7 @@ def check_run(package, manifest, k, run, ids):
     check_version(report, view, file)
     if view.get("run_id") != run_id:
         report.add("view.run", f"{file} gives the run {view.get('run_id')!r}; the manifest names it for {run_id!r}.", file, "run_id")
-    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list)):
+    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list), ("detail", dict)):
         if not isinstance(view.get(key), kind):
             report.add("view.field", f"{file}: the section {key} is missing or of the wrong type.", file, key)
     check_capabilities(report, view, file)
@@ -1347,6 +1415,7 @@ def check_run(package, manifest, k, run, ids):
     coordinates = view.get("coordinates") if isinstance(view.get("coordinates"), dict) else {}
     if coordinates.get("handedness") != "right" or coordinates.get("length_unit") not in C.LENGTH_UNITS or coordinates.get("quaternion_order") != C.QUATERNION_ORDER:
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")
+    check_detail(report, view, file, level)
     if index.data is None:
         return {"run": run_id, "tracks": 0}
     used, left_limits = {}, set()

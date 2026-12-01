@@ -91,7 +91,17 @@ test("a fixture and its play package are the same bytes each time they are writt
   assert.deepEqual(column("work-s1"), times.map((t) => 2048 * t));
   // The packager says what it did, names every document the view names, and writes nothing of the machine.
   const report = readJson(path.join(play, "driven-shaft", "packaging_report.json"));
-  assert.deepEqual([report.packager.tool, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", [], [], ["drag-1", "drag-2"]]);
+  assert.deepEqual([report.packager.tool, report.packager.version, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", "0.2.0", [], [], ["drag-1", "drag-2"]]);
+  // It carries each view over as it is, with its three declarations of detail: it reduces nothing, so it adds no entry
+  // of its own, and it writes no `export` (its identity is in the play manifest's provenance). The driven shaft's
+  // entries, as its fixture writes them: physical `invented` and `speed-rule`, recording `every-step` and `one-shaft`,
+  // rendering `body-drawn` and `shaft-drawn`.
+  for (const run of ["drag-1", "drag-2"]) {
+    const [sourceView, playView] = [fixtures, play].map((root) => readJson(path.join(root, "driven-shaft", "runs", run, "view.json")));
+    assert.deepEqual(playView, sourceView);
+    assert.deepEqual(Object.values(playView.detail).map((entries) => entries.map((entry) => entry.id)), [["invented", "speed-rule"], ["every-step", "one-shaft"], ["body-drawn", "shaft-drawn"]]);
+  }
+  assert.deepEqual(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).provenance.packager, { tool: "visualizer/tools/pack_replay.py", version: "0.2.0" });
   assert.deepEqual(Object.keys(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).runs[0].documents).sort(), ["events.json", "evidence.json", "replay.json", "view.json"].map((name) => `runs/drag-1/${name}`));
   // Nothing is written over, and a play package is not packed again.
   assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(play, "many-turns")).status, 2);
@@ -220,7 +230,30 @@ const BREACHES = [
   // `domains` is required even where it is empty, as `relationships` is: here a run with no curve.
   { ...TURNS, name: "a view with no domains", code: "view.field", make: (b) => b.view((v) => delete v.domains) },
   { ...TURNS, name: "domains that are not a list", code: "view.field", make: (b) => b.view((v) => (v.domains = {})) },
+  // A view's three declarations of detail (section 10.3). Many turns declares one physical entry, `invented`, of the run.
+  { ...TURNS, name: "a view with no detail", code: "view.field", make: (b) => b.view((v) => delete v.detail) },
+  { ...TURNS, name: "detail that is a list", code: "view.field", make: (b) => b.view((v) => (v.detail = [])) },
+  { ...TURNS, name: "detail with no rendering representation", code: "detail.field", make: (b) => b.view((v) => delete v.detail.rendering_representation) },
+  { ...TURNS, name: "a recording reduction that is not a list", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction = {})) },
+  { ...TURNS, name: "detail with a fourth list", code: "detail.field", make: (b) => b.view((v) => (v.detail.other = [])) },
+  { ...TURNS, name: "an entry that applies to no track", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].applies_to = { tracks: [] })) },
+  { ...TURNS, name: "an entry that applies to frames", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].applies_to = { frames: ["body-frame"] })) },
+  { ...TURNS, name: "an entry that says nothing", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].says = " ")) },
+  { ...TURNS, name: "an entry with no id", code: "detail.field", make: (b) => b.view((v) => delete v.detail.physical_approximation[0].id) },
+  // Its tracks are simulated (INVENTED): with no physical approximation, the view says nothing of what they approximate.
+  { ...TURNS, name: "simulated tracks and no physical approximation", code: "detail.physical", make: (b) => b.view((v) => (v.detail.physical_approximation = [])) },
   { ...SHAFT, name: "a quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.tracks[1].quantity.unit) },
+  // The driven shaft fills all three lists of detail: physical `invented` and `speed-rule`, recording `every-step` and
+  // `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
+  { ...SHAFT, name: "one id for two entries of detail, in two lists", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[1].id = "speed-rule")) },
+  { ...SHAFT, name: "a context-only flag that is not true or false", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[0].context_only = "yes")) },
+  { ...SHAFT, name: "assumptions that are not a list of words", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].assumptions = "The drag is the same")) },
+  { ...SHAFT, name: "a model that is not words", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].model = 7)) },
+  { ...SHAFT, name: "a stage given to a physical approximation", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].stage = "source")) },
+  { ...SHAFT, name: "a recording reduction of a stage that is not known", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].stage = "export")) },
+  { ...SHAFT, name: "an entry of detail that applies to a track that is not there", code: "detail.applies", make: (b) => b.view((v) => v.detail.recording_reduction[0].applies_to.tracks.push("another")) },
+  { ...SHAFT, name: "an entry of detail that applies to an entity that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.recording_reduction[1].applies_to.entities = ["another"])) },
+  { ...SHAFT, name: "an entry of detail that applies to a shape that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.rendering_representation[0].applies_to.representations = ["another"])) },
   { ...SHAFT, name: "a rate interpolated as a phase", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[1].segments[0].interpolation.value = "phase_linear")) },
   { ...SHAFT, name: "a stream's segments out of order", code: "segment.order", make: (b) => b.view((v) => v.streams[0].segments.unshift(v.streams[0].segments.splice(1, 1)[0])) },
   { ...SHAFT, name: "a terminal sample of a role that is not known", code: "segment.role", make: (b) => b.view((v) => (v.streams[0].segments[0].terminal_sample_role = "right_limit")) },
@@ -299,6 +332,8 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  // A source package states no reduction of the packaging: no packager has made one yet.
+  { of: "driven-shaft", name: "a recording reduction of the packaging in a source package", code: "detail.field", make: (folder) => edit(path.join(folder, "runs", "drag-1", "view.json"), (v) => (v.detail.recording_reduction[0].stage = "packaging")) },
   // A source package is read for a path of a machine as a play package is: every JSON document of it.
   { of: "many-turns", name: "a path of a machine in a source manifest", code: "machine.path", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.provenance.says = "written at /srv/runs/abc")) },
   { of: "many-turns", name: "a path of a machine in a source view", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "view.json"), (v) => v.unavailable.push({ quantity: "heat", reason: "kept at /mnt/somewhere/run" })) },
