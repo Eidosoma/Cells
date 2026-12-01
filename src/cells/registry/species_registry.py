@@ -1601,7 +1601,12 @@ def check_background(spec, *, rtol=1e-12):
         for node in (*m.cells, *m.extracellular):
             amount = node.initial_amount_fmol[row]
             if b is None and (node.id, species) in empty:
-                continue
+                if math.isfinite(amount) and amount == 0.0:
+                    continue
+                raise ConfigError(
+                    f"species {species}: {node.id} is declared in initially_empty and requires "
+                    f"initial_amount_fmol == 0 (got {amount:g} fmol)"
+                )
             if b is None and not (math.isfinite(amount) and amount > 0):
                 raise ConfigError(
                     f"species {species}: {node.id} holds {amount:g} fmol. A row absent from a "

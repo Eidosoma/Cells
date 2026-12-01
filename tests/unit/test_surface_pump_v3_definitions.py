@@ -334,6 +334,7 @@ def test_initially_empty_default_omission_and_round_trip():
 def test_initially_empty_parse_refusals(fault, message):
     """FR-59 landing 2: parse-time refusals for initially_empty and the closed-domain Na/K law."""
     import copy
+
     from validation.empty_pool_transport import worlds as pool_worlds
 
     def base_v3(k_out=0.0, **kw):

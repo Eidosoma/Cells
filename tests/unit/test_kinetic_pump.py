@@ -317,6 +317,7 @@ def test_nonnegative_nak_law_equals_parity_law_on_positive_interior_and_slopes_m
 
 def test_static_cycle_admission_rule_for_empty_rows():
     import dataclasses
+
     from cells.laws.cycles.forms import CycleForm, Parameter, Saturation
     from cells.laws.pumps import (
         ca_atp_mass_action_positive,

@@ -70,7 +70,6 @@ from cells.definitions.surface_pump_v3_spec import (
     LAW_CODES,
     MODEL_ID,
     NAV1P2_LAW_ID,
-    NONNEGATIVE_NAK_LAW_ID,
     ONE_WAY_ENTITIES,
     ONE_WAY_RECORDS_KEY,
     SERIES_GATE_LAW_ID,
@@ -80,17 +79,20 @@ from cells.definitions.surface_pump_v3_spec import (
     channel_factors,
     channel_laws,
     channel_shifts,
+    exact_patch_picks,  # FR-59's landing 1.
     initially_empty_to_dict,
     law_codes,
     one_way_pairs,
     projection,
     shifted_readers,
 )
-from cells.definitions.surface_pump_v3_spec import exact_patch_picks  # FR-59's landing 1.
+from cells.definitions.surface_pump_v3_spec import (
+    NONNEGATIVE_NAK_LAW_ID as NONNEGATIVE_NAK_LAW_ID,
+)
 from cells.execution.errors import NumericalError
 from cells.laws.channels import open_channel_block as block_law
-from cells.laws.channels import voltage_shift as vshift
 from cells.laws.channels import sodium_channels, voltage_gates
+from cells.laws.channels import voltage_shift as vshift
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, MOL_PER_FMOL, F, R, bernoulli
 from cells.laws.junctions import junction_gate
 from cells.laws.junctions import junction_series_gates as series_gates
@@ -5026,7 +5028,7 @@ def empty_row_material_rates(state, control, p, potentials, *, xp=jnp, structure
     at declared initially_empty rows, from the declared movers' own slopes at the stage:
     constant-field A P m B(+-x) / V for membrane routes and channel populations, and
     |nu_r dJ/dc_r| / V for the closed-domain Na/K cycle. Zero on every non-listed row."""
-    n, o = p.active.size, p.outside_active.size
+    n = p.active.size
     ci, co = physical_amounts(state, p)
     ci = xp.where(p.active, ci / p.volume, 1.0)
     co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
@@ -5513,9 +5515,14 @@ class StepChecks(first.StepChecks):
         declared start state, or 0.0 when no initially_empty row is declared."""
         if not getattr(self.spec.model, INITIALLY_EMPTY_KEY, ()):
             return 0.0
+        from cells.definitions import pump_composite_spec as composite_spec
         from cells.definitions.surface_pump_v3_spec import control_values
 
-        spec = self.spec
+        spec = (
+            composite_spec.projection(self.spec)
+            if isinstance(self.spec.model, composite_spec.CompositeModel)
+            else self.spec
+        )
         struct = structure(spec.model)
         state, p = initial_values(spec, structure=struct)
         controls = control_values(spec, [0.0])
