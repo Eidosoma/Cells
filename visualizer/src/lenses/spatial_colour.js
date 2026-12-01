@@ -105,7 +105,7 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
       label,
       unit,
       at,
-      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero: the saved samples of ${many} run from ${span}; each end is the larger of the two.`, behind, ...lacking].filter(Boolean).join(" ") },
+      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero. Saved samples of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
     };
   }
   const ramp = rgb(sequenceStops(palette, dark)), flat = high === low;

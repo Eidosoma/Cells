@@ -897,9 +897,10 @@ export class SpatialLens {
             )
           )
         : null,
+      // Above the values: in sight when the legend takes its room for a scale.
+      this.colourControl(),
       this.table(),
       this.sideNote,
-      this.colourControl(),
       this.chart(),
       h(
         "div",
@@ -944,22 +945,24 @@ export class SpatialLens {
     // While colour carries a quantity, the swatches of the finishes are drawn without a tone of their own: the colour is the quantity's.
     const colouring = this.colouring, form = colouring ? "-form" : "";
     // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
-    const markForm = colouring && this.arms.every((arm) => !arm.scene?.shapes.some((shape, i) => shape.kind === "marker" && !arm.scene.covered[i])) ? "-form" : "";
+    const kept = colouring && this.arms.some((arm) => arm.scene?.shapes.some((shape, i) => shape.kind === "marker" && !arm.scene.covered[i]));
+    const markForm = colouring && !kept ? "-form" : "";
+    // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
     const items = [
-      ...(recorded ? [{ label: "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
-      ...(drawnAs ? [{ label: "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
-      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
-      ...(points ? [{ label: "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
+      ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
+      ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+      // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
+      ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
+      ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ];
     const colourNotes = [];
     if (colouring) {
       const scenes = this.arms.map((arm) => arm.scene).filter(Boolean);
       const coloured = scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i]));
       const faded = scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && shape.kind !== "marker"));
-      items.push({ label: "No value at the time shown: bands of grey", swatch: "sp-blank", passive: true });
-      if (faded) items.push({ label: `Faint glass: ${colouring.track.label.toLowerCase()} is not recorded for this part`, swatch: "sp-faded", passive: true });
-      if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("An illustrated shape that is coloured: its colour is the recorded quantity, its form an illustration.");
-      if (scenes.some((scene) => scene.shapes.some((shape, i) => shape.kind === "marker" && !scene.covered[i] && scene.colouring?.track?.entities.includes(shape.entity_id)))) colourNotes.push("A mark keeps its own tone on a coloured part, so that it can be followed.");
+      items.push({ label: "No value at this time", swatch: "sp-blank", passive: true });
+      if (faded) items.push({ label: "Glass: not recorded here", swatch: "sp-faded", passive: true });
+      if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("A coloured illustration: its colour is the recorded quantity, its form an illustration.");
       if (coloured.some((shape) => shape.kind === "tube" || shape.kind === "polyline") && colouring.track.onPoints) colourNotes.push("Along a tube, each point's value colours the half of each link beside it.");
     } else if (this.reading) colourNotes.push("Reading the range of the quantity chosen.");
     // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `legend.example`
@@ -969,7 +972,6 @@ export class SpatialLens {
     // While colour carries a quantity, the scale takes the room: the notes keep to what the colour needs, so that the
     // card above the legend keeps its values and its controls in sight.
     if (colouring) {
-      if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
       if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
       const look = this.stage?.look?.says?.();
       if (look) notes.push(look);
