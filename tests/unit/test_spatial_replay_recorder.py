@@ -22,10 +22,12 @@ claim is tested once, with a planted error it must catch (D187):
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
+7. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
+   written and passes. Planted: the same package without the capability, which is refused.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
-of which the fresh process takes 0.46 s).
+of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s).
 """
 
 import ast
@@ -406,3 +408,31 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
     done = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[] False []"
+
+
+# ------------------------------------------------------------------ 7. a shape as declared
+
+
+def test_a_declared_form_passes_through_with_its_capability(tmp_path):
+    cylinder = {
+        "representation_id": "toy-shape",
+        "entity_id": "e0",
+        "frame_id": "world",
+        "kind": "cylinder",
+        "axis": [0.0, 0.0, 1.0],
+        "length": 2.0,
+        "radius": 0.5,
+        "origin": {"kind": "illustrative", "says": "Drawn for context: no state is behind it."},
+    }
+    needed = ["entity_quantity@1", "events@1", "phase_attachment@1", "raw_binary@1"]
+
+    def run(capabilities):
+        base = toy()
+        view = {**base.view, "representations": [cylinder], "required_capabilities": capabilities}
+        return rec.Run(**{**vars(base), "view": view})
+
+    assert write(tmp_path / "toy", run([*needed, "shape_forms@1"]))["problems"] == []
+    assert entries(tmp_path / "toy")[1]["representations"] == [cylinder]
+    with pytest.raises(rec.PackageInvalid) as refused:
+        write(tmp_path / "planted", run(needed))
+    assert {item["code"] for item in refused.value.problems} == {"capability.undeclared"}

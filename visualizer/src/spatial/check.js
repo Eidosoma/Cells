@@ -91,11 +91,87 @@ export function categoriesOf(track) {
   if (quantity?.role !== "categorical" || !(isObject(names) && Object.keys(names).length > 0 && Object.keys(names).every((key) => CATEGORY.test(key)))) return null;
   return names;
 }
-// The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
-// track, and a heading glyph follows a direction track: it is drawn along the heading with its roll unknown (7.3). A
-// polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2). A surface
-// draws a domain of the kind surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS).
-const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: [], axes: ["length"], heading_glyph: ["length", "radius"], polyline: [], tube: ["radius"], surface: [] };
+/**
+ * The dimensions of shapes, in three tables that the tools' validator holds the same (a test compares them), so that a
+ * later form is one entry of SHAPES here and there, and one of the name table's shape_capability.
+ *   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
+ *     vector (their norm is held after, by rule 7, as unit.norm), or one of two words.
+ *   DIMENSIONS: the one rule of each dimension, by its name.
+ *   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
+ *     `see_through`), and its one rule across its dimensions (ACROSS), or null. A rule across dimensions is held once its
+ *     unit vectors are units.
+ * A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
+ * direction track: it is drawn along the heading with its roll unknown (7.3). A polyline and a tube follow a curve track:
+ * the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind surface: its
+ * faces, as its epoch in force gives them (SHAPE_DOMAINS). Every other kind is centred on its shape's position (the
+ * frame's origin where it gives none), as a capsule is: a cone's base half its length behind it and its tip half ahead
+ * along its axis, a helix from half its length behind to half ahead.
+ */
+export const HANDS = Object.freeze(["right", "left"]); // a helix's hand: as a right-handed or a left-handed screw going along its axis
+const RULES = Object.freeze({
+  positive: (value) => isNumber(value) && value > 0,
+  positives: (value) => Array.isArray(value) && value.length === 3 && value.every((item) => isNumber(item) && item > 0),
+  unit: (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber),
+  hand: (value) => typeof value === "string" && HANDS.includes(value),
+});
+/** What each rule says of a dimension, in words (for the sentences). */
+const RULE_WORDS = Object.freeze({ positive: "a number above 0", positives: "three numbers, each above 0", unit: "three numbers, a unit vector, rule 7", hand: "right or left" });
+export const DIMENSIONS = Object.freeze({ radius: "positive", length: "positive", pitch: "positive", tube_radius: "positive", radii: "positives", size: "positives", axis: "unit", start: "unit", hand: "hand" });
+/** A ring's or a helix's tube is thinner than its radius: tube_radius less than radius. */
+const thinner = (shape) => shape.tube_radius < shape.radius;
+/** A helix's tube is thinner than its radius, and its start lies at a right angle to its axis: the two unit vectors' dot
+ *  product within rule 7's bound of 0 (written out, term by term, as the tools' validator writes it). */
+const coiled = (shape) => {
+  const a = shape.axis, s = shape.start;
+  return thinner(shape) && Math.abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= NAMES.unit_norm_bound.json;
+};
+/** Each rule across a form's dimensions: what holds, and its words. */
+const ACROSS = Object.freeze({
+  thinner: { holds: thinner, words: "its tube_radius less than its radius" },
+  coiled: { holds: coiled, words: "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound" },
+});
+const form = (fields, inside, across = null) => Object.freeze({ fields: Object.freeze(fields), inside, across });
+export const SHAPES = Object.freeze({
+  sphere: form(["radius"], true),
+  capsule: form(["axis", "length", "radius"], true),
+  marker: form([], false),
+  axes: form(["length"], false),
+  heading_glyph: form(["length", "radius"], false),
+  polyline: form([], false),
+  tube: form(["radius"], true),
+  surface: form([], true),
+  ellipsoid: form(["radii"], true), // its three radii along its frame's x, y and z
+  cylinder: form(["axis", "length", "radius"], true), // flat ends; a disc is a short one
+  ring: form(["axis", "radius", "tube_radius"], true, "thinner"), // in the plane across its axis; radius to its tube's middle
+  cone: form(["axis", "length", "radius"], true), // its axis from its base to its tip; radius of its base
+  box: form(["size"], true), // its three sizes along its frame's x, y and z
+  helix: form(["axis", "radius", "pitch", "length", "tube_radius", "hand", "start"], true, "coiled"), // start: from its axis to it at its low end
+});
+/** The capabilities a shape needs of its reader, decided by its declaration alone, sound or not: its kind's (the name
+ *  table's shape_capability), and see_through's wherever it is given, whatever it gives. */
+function shapeNeeds(shape) {
+  if (!isObject(shape)) return [];
+  const needs = new Set();
+  if (typeof shape.kind === "string" && own(NAMES.shape_capability, shape.kind)) needs.add(NAMES.shape_capability[shape.kind]);
+  if (own(shape, "see_through")) needs.add(NAMES.see_through_capability);
+  return [...needs].sort();
+}
+
+/**
+ * Whether a camera's `up` lies along the line from its `position` to its `target`, either way: the sine of the angle
+ * between them within rule 7's bound of 0. The line is taken as half the target less half the position, and scaled by
+ * its largest part, so that neither a long line overflows nor a short one vanishes; each product is written out, term by
+ * term, as the tools' validator writes it. The two places are not one (where they are, there is no line).
+ */
+function along(up, position, target) {
+  const d = [0, 1, 2].map((k) => 0.5 * target[k] - 0.5 * position[k]);
+  const m = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
+  const e = [d[0] / m, d[1] / m, d[2] / m], u = up;
+  const c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]];
+  return Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) <= NAMES.unit_norm_bound.json * Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+}
+/** Whether a camera's position and target are one place: half the one less half the other is nought in every part. */
+const onePlace = (position, target) => [0, 1, 2].every((k) => 0.5 * target[k] - 0.5 * position[k] === 0);
 /** The shapes that draw a domain (named by their domain_id), and the kind of domain each draws. */
 const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
@@ -1131,17 +1207,19 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (!(track && track.kind === kind && Array.isArray(track.entity_ids) && track.entity_ids.includes(shape.entity_id))) return false;
     return track.frame_id === shape.frame_id || !(track.frame_id === "world" || frames.has(track.frame_id));
   };
+  // The shapes, in this order, so that one fault gives one code: the capabilities each needs (capability.undeclared); its
+  // id, entity, frame and kind, each dimension by its rule, what it stands at or follows, and see_through
+  // (representation.field, and nothing more of it is read); the norm of each of its unit vectors (rule 7, unit.norm);
+  // where they are units, its kind's rule across its dimensions (representation.field); its origin.
   const shapes = new Map(), seenShapes = new Set();
   for (const [r, shape] of (Array.isArray(view.representations) ? view.representations : []).entries()) {
     const at = `representations[${r}]`;
+    for (const name of shapeNeeds(shape)) if (!required.has(name)) add("capability.undeclared", `${file}: the shape at ${at} needs ${name}, which the run does not require.`, file, at);
     let ok = isObject(shape) && isId(shape.representation_id) && !seenShapes.has(shape.representation_id);
     ok = ok && entities.has(shape.entity_id) && (frames.has(shape.frame_id) || shape.frame_id === "world") && typeof shape.kind === "string" && own(SHAPES, shape.kind);
     if (ok) {
       seenShapes.add(shape.representation_id); // its id is taken, whatever its dimensions
-      for (const key of SHAPES[shape.kind]) {
-        const value = shape[key];
-        ok = ok && (key === "axis" ? Array.isArray(value) && value.length === 3 && value.every(isNumber) : isNumber(value) && value > 0);
-      }
+      ok = SHAPES[shape.kind].fields.every((key) => RULES[DIMENSIONS[key]](ownValue(shape, key)));
     }
     // A marker or a heading glyph stands at a static position or follows a position track: one of the two.
     if (ok && (shape.kind === "marker" || shape.kind === "heading_glyph")) {
@@ -1167,13 +1245,49 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       else if (!domain) ok = Array.isArray(view.domains) && view.domains.some((item) => isObject(item) && item.domain_id === key);
       else ok = domain.constructor.KIND === SHAPE_DOMAINS[shape.kind] && domain.entity === shape.entity_id && domain.frame === shape.frame_id;
     }
+    // Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
+    if (ok && own(shape, "see_through")) ok = SHAPES[shape.kind].inside && typeof shape.see_through === "boolean";
     if (!ok) {
-      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; and each track it follows must record its entity in its frame.`, file, at);
+      const dimensions = Object.entries(DIMENSIONS).map(([key, rule]) => `${key}: ${RULE_WORDS[rule]}`).join("; "), inside = Object.keys(SHAPES).filter((kind) => SHAPES[kind].inside).join(", ");
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions (${dimensions}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside (${inside}); and each track it follows must record its entity in its frame.`, file, at);
       continue;
     }
     shapes.set(shape.representation_id, shape);
-    if (shape.kind === "capsule") unit(add, shape.axis, 3, file, `${at}.axis`, `the axis of the shape ${JSON.stringify(shape.representation_id)}`);
+    const spec = SHAPES[shape.kind], name = shape.representation_id;
+    // Every unit vector of the shape is held (each said), and its rule across its dimensions only where all are units.
+    const units = spec.fields.filter((key) => DIMENSIONS[key] === "unit").map((key) => unit(add, shape[key], 3, file, `${at}.${key}`, `the ${key} of the shape ${JSON.stringify(name)}`));
+    if (units.every(Boolean) && spec.across !== null && !ACROSS[spec.across].holds(shape)) add("representation.field", `${file}: the ${shape.kind} ${JSON.stringify(name)} at ${at} needs ${ACROSS[spec.across].words}.`, file, at);
     origin(add, shape.origin, file, `${at}.origin`);
+  }
+
+  // The camera presets (camera_presets@1, section 13), in this order, so that one fault gives one code: the capability,
+  // wherever the view lists any (capability.undeclared); each preset's id (once in the view), label, frame (world or a
+  // declared one), position, target and up, each of three numbers, and its position and target not one place
+  // (camera.preset, and nothing more of it is read); its up a unit vector (rule 7, unit.norm); and, where it is one, not
+  // along the line of sight (camera.preset). Absent, a view has none; a value that is not a list is refused.
+  if (own(view, "camera_presets")) {
+    const presets = view.camera_presets, seenPresets = new Set();
+    if (!Array.isArray(presets)) add("camera.preset", `${file}: camera_presets is not a list of presets.`, file, "camera_presets");
+    else if (presets.length && !required.has(NAMES.camera_capability)) add("capability.undeclared", `${file}: the view lists ${presets.length} camera presets, which need ${NAMES.camera_capability}, and the run does not require it.`, file, "camera_presets");
+    const triple = (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber);
+    for (const [p, preset] of (Array.isArray(presets) ? presets : []).entries()) {
+      const at = `camera_presets[${p}]`;
+      if (!(isObject(preset) && isId(preset.preset_id) && !seenPresets.has(preset.preset_id))) {
+        add("camera.preset", `${file}: the camera preset at ${at} has no id of its own.`, file, at);
+        continue;
+      }
+      const name = preset.preset_id, frame = ownValue(preset, "frame_id");
+      seenPresets.add(name);
+      if (!(isText(preset.label) && typeof frame === "string" && (frame === "world" || frames.has(frame)) && ["position", "target", "up"].every((key) => triple(ownValue(preset, key))))) {
+        add("camera.preset", `${file}: the camera preset ${JSON.stringify(name)} needs a label in words, a frame (world or a declared one), and a position, a target and an up, each of three numbers.`, file, at);
+        continue;
+      }
+      if (onePlace(preset.position, preset.target)) {
+        add("camera.preset", `${file}: the camera preset ${JSON.stringify(name)} looks from ${JSON.stringify(preset.position)} at ${JSON.stringify(preset.target)}, one place: it looks at nothing.`, file, `${at}.target`);
+        continue;
+      }
+      if (unit(add, preset.up, 3, file, `${at}.up`, `the up of the camera preset ${JSON.stringify(name)}`) && along(preset.up, preset.position, preset.target)) add("camera.preset", `${file}: the up ${JSON.stringify(preset.up)} of the camera preset ${JSON.stringify(name)} lies along its line of sight, from ${JSON.stringify(preset.position)} to ${JSON.stringify(preset.target)}: it says no way up.`, file, `${at}.up`);
+    }
   }
   for (const [r, relation] of (Array.isArray(view.relationships) ? view.relationships : []).entries()) {
     const spans = isObject(relation) ? relation.intervals : null;

@@ -49,9 +49,20 @@ CAPABILITIES = {
     "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
     "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
     "lifetimes@1": "Entities that are born or retired within the run",
+    "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
+    "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
+
+# ---------------------------------------------------------------- shapes and views of a run (sections 8.1 and 13)
+
+# The capability a shape of each kind needs of its reader, for the kinds that need one: a later form is one entry here
+# (and its dimensions one entry of SHAPES in each validator). A shape of another kind needs none of its own.
+SHAPE_CAPABILITY = {kind: "shape_forms@1" for kind in ("ellipsoid", "cylinder", "ring", "cone", "box", "helix")}
+# What a run requires where any of its shapes says `see_through`, and where its view lists any camera preset.
+SEE_THROUGH_CAPABILITY = "shape_forms@1"
+CAMERA_CAPABILITY = "camera_presets@1"
 
 # ---------------------------------------------------------------- arrays (section 11)
 
@@ -271,4 +282,7 @@ def names():
         "engine_namespace": ENGINE_NAMESPACE,
         "cells_entity_types": list(CELLS_ENTITY_TYPES),
         "cells_event_kinds": list(CELLS_EVENT_KINDS),
+        "shape_capability": SHAPE_CAPABILITY,
+        "see_through_capability": SEE_THROUGH_CAPABILITY,
+        "camera_capability": CAMERA_CAPABILITY,
     }

@@ -1137,7 +1137,84 @@ def surface(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface}
+def forms(out):
+    """A body drawn in the six forms of shape_forms@1, with a wheel and a filament turned on it by a recorded angle, a core
+    seen inside it, and two camera presets.
+
+    In nm, from 0 to 1 s, nine samples n/8 s apart. Only the wheel's angle is recorded (invented): an eighth of a turn
+    each sample, n pi/4, so a whole turn by 1 s. It turns the frame wheel-frame about the +z of a mount at (0, 0, 4) in
+    the body's frame (body-frame, the world's): at 0.5 s, half a turn, a point at (1, 0, 0) of the wheel's frame is at
+    (-1, 0, 4). Every shape is drawn for context, an illustration: the body an ellipsoid of radii (6, 4, 3) that is seen
+    through, the core inside it a box of sizes (2, 2, 2) at (-2, 0, 0), a collar under the mount a cylinder along +z of
+    length 1 and radius 0.75 at (0, 0, 3.5), a tip a cone of length 3 and radius 1 at (-7.5, 0, 0) pointing along -x
+    (its base at x = -6, on the body, and its tip at x = -9); on the wheel's frame, the wheel a ring about +z of radius 2
+    and tube 0.25, and a filament a right-handed helix along +z of radius 0.5, pitch 1, length 4 and tube 0.125 at
+    (2, 0, 2), starting from its axis towards +x at its low end. The camera presets look at the body from the world and
+    ride with the wheel.
+    """
+    run_id, dt, samples = "forms-a", 1.0 / 8.0, 9
+    times = [n * dt for n in range(samples)]
+    arrays = Arrays(run_id)
+    arrays.add("wheel-time", "float64", ["sample"], [samples], times, times=times)
+    arrays.add("wheel-phase-values", "float64", ["sample", "entity"], [samples, 1], [n * math.pi / 4.0 for n in range(samples)], index_maps={"entity": ["wheel-0"]}, times=times)
+    up = [0.0, 0.0, 1.0]
+    frames = [
+        {"frame_id": "body-frame", "parent_frame_id": "world", "static": IDENTITY, "origin": DRAWN},
+        {
+            "frame_id": "wheel-frame",
+            "parent_frame_id": "body-frame",
+            "phase_attachment": {"track_id": "wheel-phase", "axis_in_mount": up, "mount": {"position": [0.0, 0.0, 4.0], "orientation": [0.0, 0.0, 0.0, 1.0]}, "rest": IDENTITY},
+            "origin": {**DRAWN, "says": "The mount and its axis are drawn for context: the wheel's turn is recorded, its place is not."},
+        },
+    ]
+    entity = lambda name, label, frame: {"id": name, "label": label, "type": f"example.{name.split('-')[0]}", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": frame}  # noqa: E731
+    entities = [entity("body-0", "A body", "body-frame"), entity("core-0", "A core inside the body", "body-frame"), entity("wheel-0", "A wheel on the body", "wheel-frame"), entity("filament-0", "A filament on the wheel", "wheel-frame")]
+    shape = lambda name, of, frame, kind, **dimensions: {"representation_id": name, "entity_id": of, "frame_id": frame, "kind": kind, **dimensions, "origin": DRAWN}  # noqa: E731
+    shapes = [
+        shape("body-shape", "body-0", "body-frame", "ellipsoid", radii=[6.0, 4.0, 3.0], see_through=True),
+        shape("core-shape", "core-0", "body-frame", "box", size=[2.0, 2.0, 2.0], position=[-2.0, 0.0, 0.0]),
+        shape("collar-shape", "body-0", "body-frame", "cylinder", axis=up, length=1.0, radius=0.75, position=[0.0, 0.0, 3.5]),
+        shape("tip-shape", "body-0", "body-frame", "cone", axis=[-1.0, 0.0, 0.0], length=3.0, radius=1.0, position=[-7.5, 0.0, 0.0]),
+        shape("wheel-shape", "wheel-0", "wheel-frame", "ring", axis=up, radius=2.0, tube_radius=0.25),
+        shape("filament-shape", "filament-0", "wheel-frame", "helix", axis=up, radius=0.5, pitch=1.0, length=4.0, tube_radius=0.125, hand="right", start=[1.0, 0.0, 0.0], position=[2.0, 0.0, 2.0]),
+    ]
+    rendering = [
+        {"id": "filament-drawn", "applies_to": {"representations": ["filament-shape"]}, "says": "The helix is a picture of a filament on the turning wheel: no curve of it is recorded, only the wheel's angle.", "primitive": "A tube along a helix", "context_only": True},
+        {"id": "body-seen-through", "applies_to": {"representations": ["body-shape"]}, "says": "The body is drawn so that the core inside it can be seen; what lies inside what is the relationships'."},
+    ]
+    capabilities = ["raw_binary@1", "phase_attachment@1", "shape_forms@1", "camera_presets@1"]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("The wheel turns an eighth of a turn each sample; every shape is drawn for context.", rendering=rendering),
+        frames=frames,
+        entities=entities,
+        shapes=shapes,
+        relationships=[{"kind": kind, "from": part, "to": whole, "intervals": [{"start_s": 0.0, "end_s": None}]} for kind, part, whole in (("located_in", "core-0", "body-0"), ("attached_to", "wheel-0", "body-0"), ("attached_to", "filament-0", "wheel-0"))],
+        streams=[{"stream_id": "wheel", "label": "The wheel, every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "wheel-time"}]}],
+        tracks=[{"track_id": "wheel-phase", "kind": "phase", "label": "The wheel's angle", "entity_ids": ["wheel-0"], "unit": "rad", "unwrapped": True, "stream_id": "wheel", "direction_words": WORDS, "zero_definition": "The wheel's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": "wheel-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": INVENTED}],
+    )
+    view["camera_presets"] = [
+        {"preset_id": "overview", "label": "The body from the side", "frame_id": "world", "position": [0.0, -24.0, 8.0], "target": [0.0, 0.0, 2.0], "up": up},
+        {"preset_id": "riding", "label": "Riding with the wheel", "frame_id": "wheel-frame", "position": [6.0, 0.0, 3.0], "target": [0.0, 0.0, 2.0], "up": up},
+    ]
+    folder = out / "forms"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-forms", "title": "Forms of shapes (conformance fixture)", "question": "Can a package say what its picture is of, in six forms, see inside one, and name where to look from?", "description": "An invented body drawn as an ellipsoid with a core inside it, a collar, a tip, and a wheel and a filament that a recorded angle turns. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body with a turning wheel"}],
+            [run_entry(run_id, "a", "An eighth of a turn each sample", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms}
 
 
 def main(argv=None):

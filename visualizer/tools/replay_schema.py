@@ -2,7 +2,8 @@
 """Write the name registry and the JSON Schemas of the spatial replay contract, v2, from its name table.
 
     python3 -I tools/replay_schema.py --write      write the files under schema/spatial_replay/, and the tables of
-                                                   track kinds and of shapes in schema/SPATIAL_REPLAY.md
+                                                   track kinds, shapes, capabilities and codes in
+                                                   schema/SPATIAL_REPLAY.md
     python3 -I tools/replay_schema.py --check      exit 1, naming each committed file (or table) that is not what
                                                    --write writes
 
@@ -11,7 +12,8 @@ The files (schema/SPATIAL_REPLAY.md is the readable contract; tests/spatial_repl
   * One JSON Schema (draft 2020-12) for each document of a package: experiment_package, run_view, source_arrays,
     replay, events and refused (.schema.json each).
   * In schema/SPATIAL_REPLAY.md, between its marks, the table of the kinds of track (their arrays, axes, dtypes and
-    interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES.
+    interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES; the
+    table of capabilities, from the name table; and the table of codes, from the validator's CODES.
 
 Every name, pattern and limit comes from the name table (tools/lib/replay_contract.py) or from the tables the tools'
 validator keeps beside it (tools/check_replay_package.py: the kinds of track with their arrays and policies, the kinds
@@ -322,12 +324,25 @@ def track_schema():
     return base
 
 
+# What each rule of a shape's dimensions (the validator's RULES) is as a schema. A unit vector's norm, and a rule across
+# a form's dimensions (ACROSS), are the validators'.
+RULE_SCHEMA = {
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "positives": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3},
+    "unit": ref("triple"),
+    "hand": {"enum": list(checker.HANDS)},
+}
+
+
 def shape_schema():
-    """A shape of a representation: its kind's dimensions (the validator's SHAPES), and what it stands at or follows."""
-    dimension = {"type": "number", "exclusiveMinimum": 0}
+    """A shape of a representation: its kind's dimensions (the validator's SHAPES, each by its rule), see_through where
+    its kind has an inside, and what it stands at or follows."""
+    assert set(RULE_SCHEMA) == set(checker.RULES), "every rule of a dimension has its schema"
     rules = []
-    for kind, dimensions in checker.SHAPES.items():
-        then = {"required": list(dimensions), "properties": {name: (ref("triple") if name == "axis" else dimension) for name in dimensions}}
+    for kind, spec in checker.SHAPES.items():
+        dimensions = spec["fields"]
+        then = {"required": list(dimensions), "properties": {name: RULE_SCHEMA[checker.DIMENSIONS[name]] for name in dimensions}}
+        then["properties"]["see_through"] = {"type": "boolean"} if spec["inside"] else False
         if kind in ("marker", "heading_glyph"):
             then["oneOf"] = [{"required": ["position"]}, {"required": ["position_track_id"]}]
             then["properties"].update(position=ref("triple"), position_track_id=ref("id"))
@@ -345,6 +360,16 @@ def shape_schema():
         ["representation_id", "entity_id", "frame_id", "kind", "origin"],
         {"representation_id": ref("id"), "entity_id": ref("words"), "frame_id": ref("id"), "kind": {"enum": list(checker.SHAPES)}, "origin": ref("origin")},
         allOf=rules,
+    )
+
+
+def preset_schema():
+    """A camera preset of a view: its id, label, frame, and position, target and up. That an id stands once, that a frame
+    is declared, that the position and the target are not one place, and that up is a unit vector not along the line
+    between them are the validators'."""
+    return obj(
+        ["preset_id", "label", "frame_id", "position", "target", "up"],
+        {"preset_id": ref("id"), "label": ref("words"), "frame_id": ref("id"), "position": ref("triple"), "target": ref("triple"), "up": ref("triple")},
     )
 
 
@@ -502,6 +527,7 @@ def view_schema():
             "detail": detail_schema(),
             "required_capabilities": ref("required_capabilities"),
             "optional_capabilities": ref("optional_capabilities"),
+            "camera_presets": {"description": "Optional: places to look at the run from, each in a frame (camera_presets@1 where any is listed).", **array_of(preset_schema())},
             "laws": {"description": "Optional; read by no validator."},
             "constants": {"description": "Optional; read by no validator."},
             "unstated": {"description": "Optional; read by no validator."},
@@ -640,18 +666,37 @@ def track_table():
 
 
 def shape_table():
-    """The table of the kinds of shape: each one's dimensions (the validator's SHAPES) and what it stands at or follows."""
-    lines = ["| Kind | Its fields, each required | What follows |", "| --- | --- | --- |"]
-    for kind, dimensions in checker.SHAPES.items():
-        fields = ["`axis` (three numbers, a unit vector, rule 7)" if name == "axis" else f"`{name}`" for name in dimensions]
+    """The table of the kinds of shape: each one's capability (the name table's shape_capability), its dimensions by their
+    rules (the validator's SHAPES, DIMENSIONS and RULE_WORDS), what it stands at or follows, its rule across its
+    dimensions (ACROSS), and whether it may say see_through."""
+    lines = ["| Kind | Capability | Its fields, each required | What follows | `see_through` |", "| --- | --- | --- | --- | --- |"]
+    for kind, spec in checker.SHAPES.items():
+        fields = [f"`{name}` ({checker.RULE_WORDS[checker.DIMENSIONS[name]]})" for name in spec["fields"]]
         fields += {"heading_glyph": ["`direction_track_id`"], "polyline": ["`curve_track_id`"], "tube": ["`curve_track_id`"]}.get(kind, [])
         fields += ["`domain_id`"] if kind in checker.SHAPE_DOMAINS else []
-        follows = "exactly one of `position` (three numbers) and `position_track_id`" if kind in ("marker", "heading_glyph") else ""
-        lines.append(f"| `{kind}` | {', '.join(fields) or 'none'} | {follows} |")
+        follows = ["exactly one of `position` (three numbers) and `position_track_id`"] if kind in ("marker", "heading_glyph") else []
+        follows += [checker.ACROSS[spec["across"]][1]] if spec["across"] else []
+        capability = f"`{C.SHAPE_CAPABILITY[kind]}`" if kind in C.SHAPE_CAPABILITY else "none"
+        see = f"`true` or `false`, optional (`{C.SEE_THROUGH_CAPABILITY}`)" if spec["inside"] else "never"
+        lines.append(f"| `{kind}` | {capability} | {', '.join(fields) or 'none'} | {'; '.join(follows)} | {see} |")
     return "\n".join(lines)
 
 
-TABLES = {"track kinds": track_table, "shape kinds": shape_table}
+def code_table():
+    """The table of the codes: the tools' validator's CODES, in its order and with its words."""
+    lines = ["| Code | Kind | What it means |", "| --- | --- | --- |"]
+    lines += [f"| `{name}` | {kind} | {means} |" for name, (kind, means) in checker.CODES.items()]
+    return "\n".join(lines)
+
+
+def capability_table():
+    """The table of the capabilities: the name table's, in its order and with its words."""
+    lines = ["| Capability | A package that requires it holds |", "| --- | --- |"]
+    lines += [f"| `{name}` | {says} |" for name, says in C.CAPABILITIES.items()]
+    return "\n".join(lines)
+
+
+TABLES = {"track kinds": track_table, "shape kinds": shape_table, "capabilities": capability_table, "codes": code_table}
 
 
 def contract(text):
@@ -692,7 +737,7 @@ def main(argv=None):
     for name in stray:
         print(f"schema/spatial_replay/{name} is not a file this tool writes", file=sys.stderr)
     if written != text:
-        print("schema/SPATIAL_REPLAY.md: its tables of track kinds and shape kinds are not what `python3 -I tools/replay_schema.py --write` writes", file=sys.stderr)
+        print(f"schema/SPATIAL_REPLAY.md: its tables of {', '.join(TABLES)} are not what `python3 -I tools/replay_schema.py --write` writes", file=sys.stderr)
     return 1 if differ or stray or written != text else 0
 
 
