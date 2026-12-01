@@ -643,6 +643,8 @@ cells-trace { display: grid; gap: 4px; }
   cells-legend:not(.is-open) .legend-body { display: none; }
   cells-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 56%; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
   cells-index { top: 68px; }
+  /* The List opened over a detail ends above its sheet, as the view's card does: every row of it scrolls into reach. */
+  .has-panel cells-index { bottom: calc(var(--sheet, 56%) + 8px); }
   .view { top: 68px; width: 208px; max-height: calc(100% - 68px - 160px); padding: 6px 8px; gap: 4px; }
   .view-note { display: none; }
   .seg-row { grid-template-columns: 46px 1fr; }
