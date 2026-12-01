@@ -483,3 +483,25 @@ All seven as proposed. The two facts asked for were given, and the lane read bot
 
 What follows from these on the lane's side is written into the specification's next revision and recorded in
 `AMENDMENTS.md`.
+
+## The lead on revision 1.6, the recorder's test and the two proposals, 1 December 2026
+
+From D456 in `docs/DECISIONS.md` on main, the lead's staging branch `spatial-replay-m0-land`, and the lead's answers
+on `SHAPES.md`.
+
+1. **Revision 1.6 is agreed as written, for freeze,** at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md`.
+2. **The recorder's test** (question 9): one compiled run. The answer to question 9 asked for the world run twice
+   uncompiled in under 10 seconds, which this world cannot do (about 16 s for one uncompiled step). Of the forms the
+   lane then put, the lead chose the single compiled run.
+3. **The lead's cleanups.** The lead staged an earlier commit of the draft on its own branch and cleaned it: the
+   moved modules' docstrings say where they live, and every `zip` states `strict`. The lane ported those onto
+   revision 1.6 and wrote the one-run test: commit `2429ebdba` on `spatial-replay-recorder`. The lead refreshes its
+   landing branch from that commit and puts it through the engine gate.
+4. **More shapes** (`SHAPES.md`): all five questions agreed as built. The answers are in that file.
+5. **Surfaces** (`SURFACES.md`): D456 records that the lead answered: one capability for a sheet of cells and for
+   one body's surface; a named axis of members preferred for a record over every species; relationships with a
+   direction for junctions. The lead's own text has not reached the lane, and question 6 was put after it. Nothing
+   is built on these three until it has.
+
+Open on the lane's side: how the freeze is marked in the contract's own text, whose head still says it is not
+frozen (the lane has not edited the agreed file).

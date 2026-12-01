@@ -3,9 +3,10 @@
 From the visualizer lane, 1 December 2026. **A proposal, not part of the contract that is being frozen.**
 
 **Where it stands.** The owner agreed on 1 December 2026 that the visualizer lane builds it on a branch, after
-surfaces, ahead of the lead's answers (`DECISIONS.md`, decision 11). The lead's answers to the questions at its end
-are awaited, and its contract side is built ("As built on the lane's branch", below). Nothing of it enters the
-contract's text or main before the lead has agreed.
+surfaces, ahead of the lead's answers (`DECISIONS.md`, decision 11). Its contract side is built ("As built on the
+lane's branch", below), and the lead agreed all five questions as built on 1 December 2026 ("The lead's answers",
+at the end). It comes after the freeze: revision 1.6 and Milestone 0 stay as they are, and it enters the
+contract's text when it is promoted, after Milestone 0 has landed.
 
 ## Why
 
@@ -101,3 +102,23 @@ held to its list of kinds only); that a preset's target is in view, or that labe
 them, and a test holds the two tables equal. The fixture has one of each form, a ring and a helix on a frame that
 a recorded angle turns, a see-through form with another inside it, and two presets. The recorder passes a
 declared form through as it is.
+
+## The lead's answers
+
+1 December 2026, on this file as pushed at `3a61b8a75`.
+
+1. **The six forms:** agreed as built. None is missing and none is too many.
+2. **`see_through`:** yes, the one word of appearance a package may say. Colours, finishes, lights and shaders
+   stay the viewer's.
+3. **A helix as an illustration of a filament:** enough, with two things kept explicit.
+   - The inspector's readout of the entity says that the helix's geometry is an illustration, and that only its
+     frame's angle or pose is recorded. To be built with the drawing of the forms.
+   - A helix carries no quantity on a curve's points. This holds by the contract's structure today: such a quantity
+     names a track of kind `curve` (anything else is `track.field`), and a helix is a shape with no track. The view
+     colours by such a quantity only a tube or a polyline of that curve track.
+4. **Camera presets:** agreed as built. When they enter the contract's text, it states the exact tests both
+   validators make: `position` and `target` are one place where half the one less half the other is zero in every
+   part; `up` lies along the line of sight where the sine of the angle between them is at most 1e-9.
+5. **A helix's `start`, and `see_through` only on a shape with an inside:** both agreed as built. When promoted,
+   the text states the tolerance: the dot product of `start` and `axis` is at most 1e-9 in size, the bound a unit
+   vector's norm has.
