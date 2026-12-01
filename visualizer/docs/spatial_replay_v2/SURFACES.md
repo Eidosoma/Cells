@@ -6,7 +6,8 @@ release draws bodies, shafts, headings and curves. This is the capability that c
 
 **Where it stands.** The owner read this draft and approved it on 1 December 2026 (`DECISIONS.md`, decision 10).
 It is put to the engine's lead, whose answers to the questions at its end are awaited. The visualizer lane builds
-its own side on a branch meanwhile. Nothing of it enters the contract's text or main before the lead has agreed.
+its own side on a branch meanwhile, and the contract's side is built ("As built on the lane's branch", below).
+Nothing of it enters the contract's text or main before the lead has agreed.
 
 ## Why one capability
 
@@ -95,6 +96,53 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 3. A junction as an entity of its own, tied to its two ends by relationships?
 4. When: after Milestone 1 as decided, or earlier if a producer needs it sooner?
 5. Is anything missing from the table above that the first path's retirement needs?
+6. Two rules the build added: every vertex of an epoch is on a face, and a static array is one chunk. The second
+   also binds a curve's material coordinates, which are in the contract you are reading. Agreed?
+
+## As built on the lane's branch
+
+1 December 2026. The contract's side is built on a local branch that sits on the engine draft: the names, both
+validators, the reader, the packager, two fixtures (a sheet of cells in which one divides, and one body's surface
+with values on it, at rest and moving) and their tests. The view does not draw a surface yet, the recorder does
+not write one, and the contract's prose is not changed. What the build settled beyond the text above:
+
+- **An epoch of a surface gives** `vertex_count` (at least 3), `face_count` (at least 1), and `arrays` with
+  `face_offsets` and `face_vertices` (unsigned 32-bit: face *f*'s vertices are `face_vertices` from
+  `face_offsets[f]` up to `face_offsets[f + 1]`), and, where the surface does not move, `vertices` (64-bit, three
+  numbers for each vertex). It may list `vertex_ids` and `face_ids`, and `face_entity_ids` where its faces are
+  entities.
+- **An entry names its epoch as `topology_epoch`,** the field a curve's entry uses. One idea has one name.
+- **What joins what is held by reading it:** the offsets start at 0, give each face at least three vertices and
+  end at the length of `face_vertices`; every index is a vertex of the epoch; no face names a vertex twice.
+- **Every vertex is on a face.** This rule is new. With it no reader ever sizes anything by a number a package
+  only declares: a count is always backed by data that was read.
+- **A static array is one chunk.** The packager never writes one in more. This holds for a surface's arrays and,
+  newly, for a curve's material coordinates.
+- **A count that is whole by value is that integer** (`24.0` is 24), as revision 1.6 says of every whole number.
+- **Vertices are given exactly one way in each epoch:** a static array, or the entries of one track of kind
+  `surface` that name the epoch.
+- **Face entities** are declared, each once, and each alive throughout the epoch.
+- **The face and vertex axes of a track's arrays are not mapped to ids:** the epoch lists them.
+- **A shape of kind `surface`** names its domain, and is of the domain's entity in the domain's frame.
+- **Three codes are new:** `surface.faces`, `surface.vertices` and `surface.entities`, 90 in all.
+- **A quantity on faces or vertices** may be a number, a vector or a category, with a mask, as on a curve's
+  points.
+
+**Neither validator holds:** which way round a face's vertices go (a viewer draws both sides); that a face is
+flat, convex, or does not cross itself; that faces share edges consistently; that a sheet's faces do not overlap,
+or that a flat sheet has every vertex at one height; that equal ids in two epochs mean the same vertex or face;
+that a change of epoch has an event; that a face's entity is related to the surface's owner.
+
+**How it reads.** The reader gives a surface at a time as typed arrays (`run.surface`), and a quantity's values on
+its faces or vertices the same way (`run.onSurface`). Measured once, on a loaded machine: on a saved sample a call
+took a few microseconds from 6 faces to 100,000, and between two samples one to two milliseconds at 100,000, as
+one pass over the values into a buffer made once. What joins what is checked once for each epoch, when it is
+first read.
+
+**How it is held.** A kind of domain is one class in each validator and one in the reader, behind a shared parent,
+with one line in a registry each. The mutation test covers both fixtures, and has a pass of its own over whole
+numbers (each written with a fraction part, and each made very large), because the first build crashed on those
+and no test had tried them.
 
 ## Not in this proposal
 

@@ -25,7 +25,8 @@
 // refused the first band alone; each replay card opens its view (the one the card's rule names), the way back stands in
 // one place in every view, clear of the view's other controls, and returns to the landing with the same bands open, where
 // it was scrolled, with the keyboard on the card it left; a card asked for by its detail's address, from the List, and by
-// the way back opens its band first, the other bands staying folded; the List lists every card, folded or not; a
+// the way back opens its band first, the other bands staying folded; the List lists every card, folded or not, and on a
+// phone, opened again over a card's detail, stands clear of its sheet with its last row in reach; a
 // standing's detail opens by a press, with its own address, and by that address, and the cards' details are fetched the
 // first time a detail is asked for and once; the rows' card lists its rows; the
 // not-run line opens the view it names. Last, at each size, About and the first-visit line (src/ui/about.js), on a first
@@ -662,6 +663,14 @@ try {
         const holder = bandHolding(landing, plays.id);
         if (!(await evaluate(`${V}.state.indexOpen`))) await press(`${V}.indexButton`);
         await until(`${R}.querySelectorAll("cells-index .index-row").length > 0 && ${R}.querySelector("cells-index").checkVisibility()`, 10000);
+        // On a phone the List opened again over a card's detail stands clear of the detail's sheet, so that each of its rows
+        // can be scrolled into reach: its last row too, which under the sheet no scroll could bring out.
+        if (PHONE) {
+          const CLEAR = `(() => { const root = ${R}, index = root.querySelector("cells-index"), list = index.querySelector(".index-list"), panel = root.querySelector("cells-panel"), last = [...list.querySelectorAll(".index-row")].at(-1); if (!last || panel.hidden) return { sheet: !panel.hidden, last: null }; const top = list.scrollTop; list.scrollTop = list.scrollHeight; const r = last.getBoundingClientRect(), hit = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const said = { sheet: true, last: last.querySelector(".index-name")?.textContent || "", reached: hit?.closest?.(".index-row") === last, list: Math.round(index.getBoundingClientRect().bottom), sheetTop: Math.round(panel.getBoundingClientRect().top), hit: hit ? hit.tagName + "." + hit.className : null }; list.scrollTop = top; return said; })()`;
+          await until(`(() => { const one = ${CLEAR}; return one.sheet && one.reached && one.list <= one.sheetTop; })()`, 10000);
+          const clear = await evaluate(CLEAR);
+          check(`on a phone the List opened again over a card's detail stands clear of its sheet, its last row (${clear.last}) in reach`, clear.sheet && clear.reached && clear.list <= clear.sheetTop, JSON.stringify(clear));
+        }
         await pressRow(plays.title);
         await until(`${R}.querySelector("cells-panel h2")?.textContent === ${JSON.stringify(plays.title)} && [...${R}.querySelectorAll("cells-panel .panel-door button")].some((b) => /Open its replay/.test(b.textContent) && b.checkVisibility())`, 15000);
         await press(`[...${R}.querySelectorAll("cells-panel .panel-door button")].find((b) => /Open its replay/.test(b.textContent))`);
