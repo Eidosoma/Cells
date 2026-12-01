@@ -10,7 +10,7 @@ folder holds the specification and what has been decided about it.
   on invented numbers: a source package is checked, packed, read back to a state at a time, and played in the
   viewer's Experiments tab from the local server. `MILESTONE_0.md` says where each part stands.
 - **Nothing is written under `src/cells`, and no engine run is recorded.** Both wait for the engine's lead.
-- **The specification is at revision 1.3.** It was reviewed against main `f7e841628`; the review's thirteen fixes,
+- **The specification is at revision 1.4.** It was reviewed against main `f7e841628`; the review's thirteen fixes,
   and what the first slice settled, are written into its text (`AMENDMENTS.md` records them).
 - **The owner's decisions** are in `DECISIONS.md`: the five points the review raised, and three that followed.
 - **Ten of the fixes, and the names, await the engine lead's agreement.** The source contract is agreed jointly.
@@ -23,9 +23,9 @@ Read them in this order.
 
 | Document | What it is |
 | --- | --- |
-| `SPECIFICATION.md` | The implementation specification, revision 1.3: the contract, the viewer's behaviour, the milestones and the acceptance tests |
+| `SPECIFICATION.md` | The implementation specification, revision 1.4: the contract, the viewer's behaviour, the milestones and the acceptance tests |
 | `DECISIONS.md` | The owner's decisions of 30 November 2026, and the earlier decisions they change |
-| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.3 changed: thirteen fixes, each with its gap and where it now stands, and what the first slice settled |
+| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.4 changed: thirteen fixes, each with its gap and where it now stands, and what the first slice settled |
 | `FOR_THE_LEAD.md` | What the engine's lead is asked: ten questions, and five gaps in the engine with a proposed fix each, with room for the answers |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |

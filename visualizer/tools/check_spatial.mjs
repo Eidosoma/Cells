@@ -15,7 +15,9 @@
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
 //   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
-//   - a part moved by a recorded pose, a heading and points with lives are drawn where the fixtures' rules put them;
+//   - a part moved by a recorded pose, a heading, points with lives and a curve are drawn where the fixtures' rules put them;
+//   - two clocks are each read on their own, a vector is three numbers, a category is its word, and an event known only
+//     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
@@ -45,7 +47,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "driven-shaft", "heading", "lives", "many-turns"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "heading", "interval", "lives", "many-turns", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 
@@ -259,6 +261,28 @@ try {
   found = await placeOf("entity-4-mark");
   check("at a division the one that divided is not drawn and the two new ones are, where it ended", same(lives.drawn, ["entity-0-mark", "entity-1-mark", "entity-2-mark", "entity-4-mark", "entity-5-mark"]) && lives.absent === 1 && lives.events === 3 && close(found, [4, 30, 0]), `${JSON.stringify(lives)} ${JSON.stringify(found)}`);
   await picture("spatial-lives");
+  // The curve at 0.75 s is on its second set of points, a quarter circle of radius 8 lifted to z = 8 (0.75 - 0.5) = 2: its
+  // first point is at (8, 0, 2). Its middle point is missing there, so 8 of its 9 points are drawn.
+  await openAt("curve", 0.75);
+  found = await placeOf("curve-0-tube");
+  shown = await values();
+  check("a curve is drawn through its recorded points, and says how many it has", close(found, [8, 0, 2]) && Object.values(shown).some((cells) => cells[0] === "8 of 9 points"), `${JSON.stringify(found)} ${JSON.stringify(shown)}`);
+  await picture("spatial-curve");
+  // Two clocks at 0.3125 s, where the fast one has its event: its value is 20 + 100 after the event. The slow one has no
+  // sample there: its vector is half way between (2, 4, -2) and (3, 6, -3), and its category is still the first, "free",
+  // until 0.625 s, when it is "held".
+  await openAt("two-clocks", 0.3125);
+  const said = async () => Object.values(await values()).map((cells) => cells[0]);
+  let cells = await said();
+  check("two clocks at one time: each track by its own samples, a vector as three numbers, a category by its word", cells.some((text) => text.startsWith("120")) && cells.some((text) => text.startsWith("(2.5, 5, -2.5)")) && cells.includes("free"), JSON.stringify(cells));
+  await evaluate(`${LENS}.seek(0.625)`);
+  await atRest();
+  cells = await said();
+  check("the category is its next word from the sample that changes it", cells.includes("held") && !cells.includes("free"), JSON.stringify(cells));
+  // An event known only to lie between 0.25 s and 0.375 s: no stop and no tick on the timeline, and its stretch in words.
+  await openAt("interval", 0.3);
+  const unsure = await evaluate(`({ stops: ${LENS}.player.run.events.length, row: ${VIEWER}.shadowRoot.querySelector(".sp-interval-row")?.textContent || "", buttons: ${VIEWER}.shadowRoot.querySelectorAll(".sp-event-go").length })`);
+  check("an event known only within an interval is said as its stretch, with no time to go to", unsure.stops === 0 && unsure.buttons === 0 && unsure.row.startsWith("Some time between 0.25 s and 0.375 s"), JSON.stringify(unsure));
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

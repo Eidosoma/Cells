@@ -31,7 +31,8 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-for (const name of ["many-turns", "driven-shaft", "gaps", "heading", "lives", "body-with-part"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
+for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
@@ -160,6 +161,67 @@ test("a heading is drawn the same all the way round, a point follows its recorde
   posed.dispose();
 });
 
+test("a curve is drawn through its recorded points and no smoother, never across a change of epoch or a missing point", async () => {
+  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
+  const read = (scene, kind) => Object.fromEntries(scene.parts[kind].map((item, k) => {
+    scene.meshes[kind].getMatrixAt(k, matrix);
+    matrix.decompose(position, turn, size);
+    return [`${item.shape.representation_id}:${item.part}${item.k}`, { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() }];
+  }));
+  const gone = (part) => part.size.every((value) => value === 0);
+  // The curve fixture, by hand: until 0.5 s five points, point i at (2i, 16 t i, 0); from 0.5 s nine new points on a
+  // quarter circle of radius 8 about z, point j at (8 cos(j pi/16), 8 sin(j pi/16), 8 (t - 0.5)). Its tube is 0.5 in
+  // radius; one picture unit for each nanometre here.
+  const run = await open("curve", "curve-a"), R2 = Math.SQRT2;
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const drawn = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    const unplaced = scene.place(time, side);
+    return { unplaced, links: read(scene, "cylinder"), joints: read(scene, "sphere") };
+  };
+  // At 1/8 s point i is at (2i, 2i, 0): four links, each from one point to the next, 2 sqrt 2 long along (1, 1, 0),
+  // centred half way; five joints on the points. The tube has room for nine points, and the other four are not drawn.
+  let now = await drawn(1 / 8);
+  assert.equal(now.unplaced, 0);
+  for (let k = 0; k < 4; k += 1) {
+    near(now.links[`curve-0-tube:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]);
+    near(now.links[`curve-0-tube:link${k}`].up, [1 / R2, 1 / R2, 0]);
+    near(now.links[`curve-0-tube:link${k}`].size, [0.5, 2 * R2, 0.5]);
+    near(now.links[`curve-0-line:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]); // the polyline through the same points, thinner
+  }
+  for (let k = 0; k < 5; k += 1) near(now.joints[`curve-0-tube:joint${k}`].at, [2 * k, 2 * k, 0]);
+  assert.ok([4, 5, 6, 7].every((k) => gone(now.links[`curve-0-tube:link${k}`])) && [5, 6, 7, 8].every((k) => gone(now.joints[`curve-0-tube:joint${k}`])));
+  assert.ok(now.links["curve-0-line:link0"].size[0] < now.links["curve-0-tube:link0"].size[0]);
+  // Its material frames as ticks: at 1/4 s point 2 is at (4, 8, 0) and its frame is turned a quarter turn about +x, so
+  // its own +y points along +z. The tick is three radii long from the point: centred at (4, 8, 0.75).
+  now = await drawn(1 / 4);
+  near(now.links["curve-0-tube:tick2"].at, [4, 8, 0.75]);
+  near(now.links["curve-0-tube:tick2"].up, [0, 0, 1]);
+  near(now.links["curve-0-tube:tick2"].size, [0.15, 1.5, 0.15]);
+  near(now.links["curve-0-tube:tick0"].up, [0, 1, 0]); // point 0 is never turned
+  // Just before 0.5 s: still the five points, the last at (8, 32, 0). At 0.5 s: the nine new ones, from (8, 0, 0) to
+  // (0, 8, 0), each link a chord of 16 sin(pi/32).
+  now = await drawn(0.5, "before");
+  near(now.joints["curve-0-tube:joint4"].at, [8, 32, 0]);
+  assert.ok(gone(now.joints["curve-0-tube:joint5"]));
+  now = await drawn(0.5);
+  near(now.joints["curve-0-tube:joint0"].at, [8, 0, 0]);
+  near(now.joints["curve-0-tube:joint8"].at, [0, 8, 0]);
+  near(now.joints["curve-0-tube:joint4"].at, [4 * R2, 4 * R2, 0]);
+  for (let k = 0; k < 8; k += 1) near([now.links[`curve-0-tube:link${k}`].size[1]], [16 * Math.sin(Math.PI / 32)]);
+  // At 0.75 s the middle point is missing: its joint, its tick and the two links to it are not drawn; its neighbours are, at z = 2.
+  now = await drawn(0.75);
+  assert.ok(gone(now.joints["curve-0-tube:joint4"]) && gone(now.links["curve-0-tube:link3"]) && gone(now.links["curve-0-tube:link4"]) && gone(now.links["curve-0-tube:tick4"]));
+  near(now.joints["curve-0-tube:joint3"].at, [8 * Math.cos((3 * Math.PI) / 16), 8 * Math.sin((3 * Math.PI) / 16), 2]);
+  assert.ok(!gone(now.links["curve-0-tube:link2"]) && !gone(now.links["curve-0-tube:link5"]));
+  // The picture's middle at the start, when the five points lie from (0, 0, 0) to (8, 0, 0): (4, 0, 0), reaching 4.5 with the tube's radius.
+  await run.prepare(0);
+  const bounds = boundsOf(run, 0);
+  near(bounds.centre, [4, 0, 0]);
+  near([bounds.radius], [4.5]);
+  scene.dispose();
+});
+
 test("the playhead has a side, steps along saved samples through an event's left limit, and compares times exactly", async () => {
   const pkg = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
   const run = await pkg.openRun("drag-1"), other = await pkg.openRun("drag-2");
@@ -188,6 +250,11 @@ test("the playhead has a side, steps along saved samples through an event's left
   assert.deepEqual([stopped.start, stopped.end], [0, 1]);
   assert.deepEqual([0.25, 0.5, 0.75].map((time) => stopped.isValid(stopped.indexAt(time))), [true, true, false]);
 
+  // An event known only within an interval is no stop and no point of time: it is given as the stretch it lies in.
+  const unsure = timelineRun([await (await openPackage(folderResolver(path.join(packages, "interval")))).openRun("interval-a")]);
+  assert.deepEqual([unsure.events, unsure.intervals.map((span) => [span.earliest, span.latest])], [[], [[0.25, 0.375]]]);
+  assert.ok(unsure.intervals[0].label);
+
   const player = new SpatialPlayer();
   player.load(line);
   let moved = 0;
@@ -208,14 +275,14 @@ test("the playhead has a side, steps along saved samples through an event's left
 
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
   symlinkSync(path.join(packages, "gaps", "experiment_package.json"), path.join(packages, "many-turns", "linked.json"));
-  assert.deepEqual((await listPackages(packages)).map((item) => [item.id, item.level, item.example]), ["body-with-part", "driven-shaft", "gaps", "heading", "lives", "many-turns"].map((id) => [id, "play", "Invented numbers · no run of Cells' engine"]));
+  assert.deepEqual((await listPackages(packages)).map((item) => [item.id, item.level, item.example]), PACKED.map((id) => [id, "play", "Invented numbers · no run of Cells' engine"]));
   const server = createServer({ packages, log: () => {} });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     assert.ok((await (await fetch(`${base}/`)).text()).includes('<meta name="cells-packages" content="/packages/">'), "the page is told where its server keeps packages");
     const listed = await (await fetch(`${base}/packages/index.json`)).json();
-    assert.deepEqual(listed.packages.map((item) => item.id), ["body-with-part", "driven-shaft", "gaps", "heading", "lives", "many-turns"]);
+    assert.deepEqual(listed.packages.map((item) => item.id), PACKED);
     const data = await fetch(`${base}/packages/many-turns/runs/turns-a/data/segment-0000-0000.bin`);
     assert.deepEqual([data.status, data.headers.get("content-type"), Number(data.headers.get("content-length"))], [200, "application/octet-stream", 1201 * 16]);
     for (const bad of ["many-turns/linked.json", "many-turns/..%2Fgaps/experiment_package.json", "nothing/experiment_package.json", "many-turns/runs"]) assert.equal((await fetch(`${base}/packages/${bad}`)).status, 404, bad);

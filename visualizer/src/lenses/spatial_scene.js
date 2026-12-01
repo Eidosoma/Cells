@@ -8,6 +8,10 @@
 // far from the run's origin keeps its precision on the graphics card. A shape whose frame, place or heading has no
 // state at the time is not drawn, and neither is the shape of an entity outside its life.
 //
+// A curve is drawn from its recorded points and nothing smoother (section 8.2): a straight link between each two
+// neighbouring points and a round joint at each point. Nothing is drawn to or from a point that is missing, and the
+// points of one topology epoch are never joined to those of another, since the reader gives one epoch's at a time.
+//
 // A heading is drawn as a shape that is the same all the way round its own axis: a run that records where a thing
 // points and not how it is turned about that line gets no mark that could seem to show a turn (section 7.3).
 //
@@ -28,6 +32,22 @@ function reach(shape) {
   if (shape.kind === "heading_glyph") return offset + shape.length / 2 + shape.radius * NOSE;
   if (shape.kind === "axes") return offset + shape.length;
   return offset;
+}
+
+const isCurve = (shape) => shape.kind === "tube" || shape.kind === "polyline";
+const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
+const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
+
+/** The track of material frames recorded for a curve track, or null: its frames are drawn as ticks on the curve's tube. */
+function framesOf(run, curveTrackId) {
+  return [...run.tracks.values()].find((track) => track.kind === "material_frames" && track.curve === curveTrackId)?.id ?? null;
+}
+
+/** The most points a curve shape ever has: the largest of its domain's topology epochs. */
+function mostPoints(run, shape) {
+  const track = run.tracks.get(shape.curve_track_id);
+  const domain = (run.view.domains ?? []).find((item) => item.domain_id === track?.declared.domain_id);
+  return Math.max(0, ...(domain?.epochs ?? []).map((epoch) => epoch.point_count));
 }
 
 /** Where a shape sits in its frame at a time: its own static place, or its position track's; null where the track has none. */
@@ -60,11 +80,14 @@ export function boundsOf(run, time) {
     if (run.alive && !run.alive(shape.entity_id, time)) continue;
     const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
     if (!frame.available || !anchor) continue;
-    const at = apply(frame, anchor), far = reach({ ...shape, position: [0, 0, 0] });
-    placed.push({ at, far });
-    for (let n = 0; n < 3; n += 1) {
-      low[n] = Math.min(low[n], at[n] - far);
-      high[n] = Math.max(high[n], at[n] + far);
+    // A curve reaches as far as each of its points; any other shape, as far as it reaches from its own place.
+    const spots = isCurve(shape) ? (run.curve(shape.curve_track_id, time).points ?? []).filter(Boolean).map((point) => ({ at: apply(frame, point), far: shape.radius ?? 0 })) : [{ at: apply(frame, anchor), far: reach({ ...shape, position: [0, 0, 0] }) }];
+    for (const { at, far } of spots) {
+      placed.push({ at, far });
+      for (let n = 0; n < 3; n += 1) {
+        low[n] = Math.min(low[n], at[n] - far);
+        high[n] = Math.max(high[n], at[n] + far);
+      }
     }
   }
   if (!placed.length) return null;
@@ -93,6 +116,13 @@ export class ArmScene {
       } else if (shape.kind === "heading_glyph") {
         this.parts.cylinder.push({ shape, part: "rod" });
         this.parts.sphere.push({ shape, part: "nose", end: 1 }, { shape, part: "tail", end: -1 });
+      } else if (isCurve(shape)) {
+        const most = mostPoints(run, shape);
+        for (let k = 0; k + 1 < most; k += 1) this.parts.cylinder.push({ shape, part: "link", k });
+        for (let k = 0; k < most; k += 1) this.parts.sphere.push({ shape, part: "joint", k });
+        // Where the curve's material frames are recorded, a tube carries a tick at each point: how the material is turned there.
+        const frames = shape.kind === "tube" ? framesOf(run, shape.curve_track_id) : null;
+        if (frames) for (let k = 0; k < most; k += 1) this.parts.cylinder.push({ shape, part: "tick", k, frames });
       } else if (shape.kind === "axes") for (const axis of [0, 1, 2]) this.parts.cylinder.push({ shape, part: "axis", axis });
     }
     const material = () => new T.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, transparent: true });
@@ -137,7 +167,7 @@ export class ArmScene {
   setColours(colours) {
     this.colours = colours;
     for (const [kind, mesh] of Object.entries(this.meshes)) {
-      this.parts[kind].forEach((item, k) => mesh.setColorAt(k, item.part === "marker" ? colours.mark : item.shape.origin?.kind === "illustrative" ? colours.context : colours.simulated));
+      this.parts[kind].forEach((item, k) => mesh.setColorAt(k, item.part === "marker" || item.part === "tick" ? colours.mark : item.shape.origin?.kind === "illustrative" ? colours.context : colours.simulated));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     for (const { ring } of this.rings) ring.material.color.copy(colours.mark);
@@ -163,9 +193,12 @@ export class ArmScene {
     // Where each shape sits and, for a heading, where it points, read once for all its parts.
     const places = new Map();
     const placeOfShape = (shape) => {
-      if (!places.has(shape)) places.set(shape, { anchor: anchorOf(run, shape, time, side), heading: shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, { entity: shape.entity_id }).value ?? null) : undefined });
+      if (!places.has(shape)) places.set(shape, { anchor: anchorOf(run, shape, time, side), heading: shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, { entity: shape.entity_id }).value ?? null) : undefined, curve: isCurve(shape) ? (run.curve(shape.curve_track_id, time, side).points ?? null) : undefined });
       return places.get(shape);
     };
+    // A curve's material frames at the time, read once for all its ticks: [x, y, z, w] for each point, or null.
+    const turns = new Map();
+    const framesAt = (trackId) => turns.get(trackId) ?? (turns.set(trackId, run.materialFrames(trackId, time, side).orientations ?? null), turns.get(trackId));
     for (const [kind, mesh] of Object.entries(this.meshes)) {
       this.parts[kind].forEach((item, k) => {
         const shape = item.shape, frame = frameOf(shape.frame_id);
@@ -176,7 +209,41 @@ export class ArmScene {
           mesh.setMatrixAt(k, hidden);
           return;
         }
-        const { anchor, heading } = placeOfShape(shape);
+        const { anchor, heading, curve } = placeOfShape(shape);
+        if (item.part === "tick") {
+          // A material frame's tick: from its point along the frame's own +y, turned as the recorded frame is.
+          const turned = curve?.[item.k] ? (framesAt(item.frames)?.[item.k] ?? null) : null;
+          if (!frame.available || !turned) return void mesh.setMatrixAt(k, hidden);
+          const along = rotate(turned, [0, 1, 0]), reach_ = shape.radius * TICK, a = curve[item.k];
+          const middle = apply(frame, [a[0] + (along[0] * reach_) / 2, a[1] + (along[1] * reach_) / 2, a[2] + (along[2] * reach_) / 2]);
+          position.set((middle[0] - origin[0]) * scale, (middle[1] - origin[1]) * scale, (middle[2] - origin[2]) * scale);
+          turn.set(...frame.orientation).multiply(align.setFromUnitVectors(UP, new T.Vector3(...along)));
+          size.set(shape.radius * scale * 0.3, reach_ * scale, shape.radius * scale * 0.3);
+          return void mesh.setMatrixAt(k, matrix.compose(position, turn, size));
+        }
+        if (item.part === "link" || item.part === "joint") {
+          // A curve's link or joint: from the recorded points of the epoch the time lies in.
+          if (!frame.available || !curve) {
+            missing.add(shape.representation_id);
+            mesh.setMatrixAt(k, hidden);
+            return;
+          }
+          const a = curve[item.k] ?? null, b = item.part === "link" ? (curve[item.k + 1] ?? null) : a;
+          if (!a || !b) return void mesh.setMatrixAt(k, hidden); // a point this epoch has not, or one that is missing: nothing is drawn to it
+          const thick = shape.kind === "tube" ? shape.radius * scale : LINE;
+          const middle = apply(frame, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
+          position.set((middle[0] - origin[0]) * scale, (middle[1] - origin[1]) * scale, (middle[2] - origin[2]) * scale);
+          turn.set(...frame.orientation);
+          if (item.part === "link") {
+            const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+            if (!(length > 0)) return void mesh.setMatrixAt(k, hidden);
+            turn.multiply(align.setFromUnitVectors(UP, new T.Vector3((b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length)));
+            size.set(thick, length * scale, thick);
+          } else size.setScalar(thick);
+          mesh.setMatrixAt(k, matrix.compose(position, turn, size));
+          if (item.part === "joint" && !this.placed.has(shape.representation_id)) this.placed.set(shape.representation_id, position.clone()); // its first point that is there
+          return;
+        }
         if (!frame.available || !anchor || heading === null || fade <= 0.001) {
           if (!frame.available || !anchor || heading === null) missing.add(shape.representation_id);
           mesh.setMatrixAt(k, hidden);

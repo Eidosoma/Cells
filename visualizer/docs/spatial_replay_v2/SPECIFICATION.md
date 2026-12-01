@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.3  
+**Document revision:** 1.4  
 **Date:** 2026-11-30  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revisions 1.2 and 1.3 what building it settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revisions 1.2 to 1.4 what building it settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -260,6 +260,8 @@ Required top-level sections are:
 
 Empty collections are allowed where meaningful. Missing required metadata is a validation error.
 
+As built so far, a view's sections are `time`, `completion`, `coordinates`, `frames`, `entities`, `relationships`, `representations`, `streams`, `tracks`, `events` (its own list, or the name of its events file), `provenance`, `unavailable`, and the two lists of capabilities, each required even where it is empty; and `domains`, given where the run has a curve. Origin is stated on each track, frame, shape, and event. The three detail declarations of section 10.3 have no place in the view yet: where they are written is to be settled with the engine lead.
+
 A run view MAY also carry `laws`, `constants`, and `unstated`, each optional, with the meaning `visualizer/schema/RUN_VIEW.md` gives them. A v2 reader shows them in the inspector and draws nothing from them.
 
 The semantic run view points to array IDs. The source-array or replay index determines where the bytes live. Storage offsets do not define biological meaning.
@@ -481,6 +483,12 @@ A curve declares:
 
 The first implementation uses fixed point count and connectivity within each topology epoch. It MUST support recorded centerlines with shape `[sample, point, xyz]`.
 
+As a track, a curve names its one entity, its domain (section 8.3), and its material coordinate: `reference_arc_length` with a length unit, `normalized` in the range 0 to 1, or `index`, which gives no coordinates. Each of its segments names the topology epoch it lies in and gives `points` over `[sample, point, xyz]` with the ordered ids of its material points; a static `material` array over `[point]`, strictly increasing, for the same points (none where the coordinate is `index`); and an optional mask over `[sample, point]`. A masked point is no point: nothing is drawn or measured to it, and between two samples a point is given only where it is valid in both.
+
+A track of material frames names its curve track, lies on that track's stream, and gives a unit quaternion at each point over `[sample, point, xyzw]`, from the point's own frame into the frame of the curve's domain. A quantity on a curve's points says `association: "material_point"` and names its curve track; its values are over `[sample, point]`, and it needs `curve_quantity@1`. Both name the same entity, the same epoch in each segment, and the same points in the same order as the curve.
+
+A curve is drawn by a `polyline`, or by a `tube` with a `radius`, each naming the curve track of its own entity, in the frame of the curve's domain.
+
 If material spin/twist is visualized, local material-frame orientation or an equivalent supported reconstruction is required. A tangent determines direction but not rotation about that direction. Material markers must follow material coordinates, not whichever point index happens to be nearest on the rendered curve.
 
 The scientific centerline is the recorded polyline. Smoother tube tessellation may be used for display only if it does not create a new claimed centerline. Quantitative picking and measurements use scientific geometry.
@@ -498,7 +506,9 @@ A domain identifies where geometry and quantities live. Its descriptor includes:
 - Current geometry track or reference-to-current mapping where applicable.
 - Physical extent and boundary description where relevant.
 
-Initial domain kinds are entity sets and material curves. Reserved kinds include surfaces, regular grids, unstructured volumes, and networks.
+Initial domain kinds are entity sets and material curves. Reserved kinds include surfaces, regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves only: an entity set needs no domain of its own, since a track's entities and their ids say where its values live.
+
+A material curve's domain names its entity, its frame, and its topology epochs in time order. An epoch is `[start_s, end_s)` with its number of points, at least two. Each epoch starts exactly where the one before it ends, as the same float64 number; only the last may have no end, which means the run's end; and all lie inside the run's time. A track segment's support lies inside the epoch it names, and may end exactly at the epoch's end where the segment excludes its own end. A change of epoch needs no event.
 
 ### 8.4 Fields and association
 
@@ -661,6 +671,8 @@ Every displayed quantity identifies:
 - Validation status and evidence where available.
 
 Distinguish amount from concentration, rate from cumulative total, signed work from nonnegative dissipation, and body-relative angular velocity from world-frame angular velocity.
+
+A quantity of three components says so (`components` of `x`, `y`, `z`) with the frame they are expressed in (`basis_frame_id`), and holds its values over `[sample, entity, xyz]`. A category names each of its whole numbers in `categories`, written without leading zeros; a stored number with no name is refused unless it is masked, and a category is shown by its word, never as a number.
 
 For `kBT` quantities, retain the temperature and definition used, or a temperature track when necessary. Unit display conversions must be reversible and documented. Unknown units can be shown literally but cannot be silently converted.
 

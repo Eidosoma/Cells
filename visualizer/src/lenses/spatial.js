@@ -23,12 +23,13 @@ import { ArmScene, boundsOf } from "./spatial_scene.js";
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
 const SERIES_LIMIT = 200_000; // samples of one quantity the card's chart reads; a longer one is not charted here yet
+const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1"]);
 /**
  * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
  * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", or "other"
@@ -37,7 +38,10 @@ export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entit
 function holds(track) {
   const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
   if (track.kind === "rigid_pose") return "pose";
-  if (track.declared.association === "material_point" || !("value" in layout) || roles.length !== 1) return "other";
+  if (track.kind === "curve") return "curve";
+  if (track.kind === "material_frames") return "frames";
+  if (track.onPoints || track.declared.association === "material_point") return "along";
+  if (!("value" in layout) || roles.length !== 1) return "other";
   return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
 }
 /** Whether the card can chart a track: one number, of one entity. */
@@ -132,19 +136,37 @@ export class SpatialLens {
     const chartable = [...(runs[0]?.tracks.values() ?? [])].filter(charts);
     this.plot = chartable.some((track) => track.id === this.plot) ? this.plot : (chartable.find((track) => track.kind === "quantity")?.id ?? chartable[0]?.id ?? null);
     this.built = false;
-    // The shapes are sized once the first state is read: the picture's scale comes from where they are at the start.
-    Promise.all(runs.map((run) => run.prepare(run.start))).then(() => {
+    // The picture is fitted once where the shapes are is read: over five times of a small run, so that what moves stays
+    // in the picture; at the start alone of a run too large to read through for that.
+    const survey = async (run) => {
+      const bytes = Object.values(run.store.index.resources).reduce((sum, entry) => sum + entry.byte_length, 0);
+      const found = [];
+      for (const part of bytes <= SURVEY_LIMIT ? [1, 0.75, 0.5, 0.25, 0] : [0]) {
+        const time = run.start + part * (run.end - run.start);
+        await run.prepare(time);
+        const bounds = boundsOf(run, time);
+        if (bounds) found.push(bounds);
+      }
+      return found; // the start is read last: it is the first state shown
+    };
+    Promise.all(runs.map(survey)).then((surveyed) => {
       if (this.arms.some((arm, k) => arm.run !== runs[k])) return;
-      this.build();
+      this.build(surveyed);
       if (keep || (this.autoplay && this.active)) this.player.play();
       else this.show(true); // a time asked for while the package was read: what it needs is read now
     });
   }
 
-  build() {
+  /** Make the picture. `surveyed` holds, for each arm, where its shapes were at the times looked at ({ centre, radius } each). */
+  build(surveyed) {
     const runs = this.arms.map((arm) => arm.run);
-    // Each arm is drawn about the middle of its own shapes at the start, and all at one scale: the widest arm's.
-    const bounds = runs.map((run) => boundsOf(run, run.start));
+    // Each arm is drawn about the middle of where its shapes were at those times, and all at one scale: the widest arm's.
+    const bounds = surveyed.map((found) => {
+      if (!found.length) return null;
+      const low = [0, 1, 2].map((n) => Math.min(...found.map((item) => item.centre[n] - item.radius))), high = [0, 1, 2].map((n) => Math.max(...found.map((item) => item.centre[n] + item.radius)));
+      const centre = low.map((value, n) => (value + high[n]) / 2);
+      return { centre, radius: Math.max(...found.map((item) => Math.hypot(item.centre[0] - centre[0], item.centre[1] - centre[1], item.centre[2] - centre[2]) + item.radius)) };
+    });
     const extent = Math.max(...bounds.map((found) => found?.radius ?? 0), 0);
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
     this.scale = extent > 0 ? RADIUS / extent : 1;
@@ -237,7 +259,7 @@ export class SpatialLens {
     this.tags = [];
     // What the picture says of itself for as long as it shows: that the numbers are invented (rule 6).
     if (this.pkg?.example) {
-      const note = this.labels.add({ text: this.pkg.example.says, anchor: new T.Vector3(0, RADIUS * 1.42, 0), priority: 980, kind: "note label-region label-example", lift: 10 }); // above the picture: the timeline stands below it
+      const note = this.labels.add({ text: this.pkg.example.says, anchor: new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0), priority: 980, kind: "note label-region label-example", lift: 10 }); // above the picture, clear of the bar: the timeline stands below it
       note.boost = 1000;
       this.tags.push(note);
     }
@@ -389,7 +411,14 @@ export class SpatialLens {
       sample = run.sample(track.id, time, side, { entity });
       // A category is said by its word, never as a number.
       text = sample.value === undefined ? null : track.declared.quantity?.role === "categorical" ? (sample.label ?? track.declared.quantity.categories?.[String(sample.value)] ?? `Category ${sample.value}`) : `${number(sample.value)}${unit}`;
-    } else return { text: "Along its points", title: "A value for each point of a curve: the card gives no one value of it." };
+    } else if (what === "curve") {
+      // A curve has no one value: the card says how many points it has in the epoch the time lies in.
+      const found = run.curve(track.id, time, side);
+      if (found.status === "loading") return { text: "…", title: "Being read" };
+      const given = (found.valid ?? []).filter(Boolean).length;
+      return found.ids ? { text: `${given} of ${found.ids.length} points`, title: `The points of its epoch ${found.epoch}; a point that is missing at this time is not drawn.` } : { text: "No value", title: found.reason || "" };
+    } else if (what === "frames") return { text: "A frame at each point", title: "How the curve's material is turned at each point, drawn as a tick on its tube." };
+    else return { text: "A value at each point", title: "Its values at the curve's points are in the curve's own panel." };
     if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
     if (sample.status === "loading") return { text: "…", title: "Being read" };
     return { text, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
@@ -410,6 +439,13 @@ export class SpatialLens {
       ["Drawn as", drawn],
       ...tracks.map((track) => [track.label, `${this.valueWords(run, track, entityId).text} · ${track.declared.origin.kind}`]),
     ];
+    // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
+    for (const track of tracks.filter((item) => holds(item) === "along")) {
+      const found = run.along(track.id, this.player.time, this.player.side);
+      if (!found.values) continue;
+      const shown = found.ids.slice(0, 12).map((id, k) => `${id}: ${found.values[k] === null ? "missing" : (found.labels?.[k] ?? (Array.isArray(found.values[k]) ? `(${found.values[k].map(number).join(", ")})` : number(found.values[k])))}`);
+      facts.push([`${track.label}, point by point`, `${shown.join(" · ")}${found.ids.length > 12 ? ` · and ${found.ids.length - 12} more` : ""}`]);
+    }
     const life = entity.lifetime;
     if (life.birth_s !== null || life.death_s !== null) facts.push(["Its life in the run", `${life.birth_s === null ? "From the start" : `From ${seconds(life.birth_s)}`} ${life.death_s === null ? "to the end" : `until ${seconds(life.death_s)}`} · ${run.alive(entityId, this.player.time, this.player.side) ? "alive at the time shown" : "not alive at the time shown"}`]);
     const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
@@ -638,6 +674,7 @@ export class SpatialLens {
     if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
     if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+    if (all.some((shape) => shape.kind === "tube" || shape.kind === "polyline")) notes.push("A curve is drawn through its recorded points and no smoother; nothing is drawn to a point that is missing.");
     if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");
     if (this.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
     return {

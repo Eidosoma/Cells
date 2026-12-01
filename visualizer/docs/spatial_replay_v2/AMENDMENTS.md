@@ -209,3 +209,14 @@ the specification now, and each is the lead's to agree with the rest of the sour
 | A heading glyph's and a marker's fields: one of a static place and a position track; the tracks a shape follows record its entity, in its frame | §8.1 |
 | A run with a birth or a retirement requires `lifetimes@1`; no unmasked sample outside a life; a left-limit sample is judged as the state just before its time; outside the run's time nothing is alive | §6.2 |
 
+## Revision 1.4: settled while building curves, a second clock, vectors and categories
+
+| Settled | Where |
+| --- | --- |
+| A view's sections as built, with `domains` given where the run has a curve; the three detail declarations have no place in the view yet | §5.4 |
+| A curve track: one entity, its domain, its material coordinate (arc length with a unit, normalized, or by index), and for each segment its epoch, its points with their ids, its static coordinates and its mask | §8.2 |
+| Material frames and a quantity on a curve's points name the curve track, its entity, its stream, its epoch in each segment and its points in order; a quantity on points needs `curve_quantity@1` | §8.2 |
+| A `polyline` and a `tube` name the curve track of their own entity, in the domain's frame | §8.2 |
+| A material curve's domain: its epochs in time order, each starting exactly where the one before ends, at least two points, inside the run's time; a change of epoch needs no event | §8.3 |
+| A quantity of three components names them and its basis frame; a category's numbers are written without leading zeros, and a stored number with no name is refused unless masked | §10.1 |
+
