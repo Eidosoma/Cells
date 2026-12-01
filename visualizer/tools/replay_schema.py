@@ -328,6 +328,9 @@ def shape_schema():
         if kind in ("polyline", "tube"):
             then["required"].append("curve_track_id")
             then["properties"]["curve_track_id"] = ref("id")
+        if kind in checker.SHAPE_DOMAINS:
+            then["required"].append("domain_id")
+            then["properties"]["domain_id"] = ref("id")
         rules.append(when(has("kind", {"const": kind}), then))
     return obj(
         ["representation_id", "entity_id", "frame_id", "kind", "origin"],
@@ -378,6 +381,41 @@ def detail_schema():
     return obj(list(C.DETAIL), lists, additionalProperties=False)
 
 
+# What an epoch of a kind of domain gives beyond its counts, its ids and its arrays (which the kind's class states): a
+# surface whose faces are entities names one entity for each face (held to the view's entities by the validators).
+EPOCH_EXTRAS = {"surface": {"face_entity_ids": {"description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).", "type": "array", "items": {"type": "string"}, "uniqueItems": True}}}
+
+
+def domain_schema():
+    """A domain: what every kind gives, then each kind's epochs (their counts, the ids they list and the arrays they name),
+    from the validator's classes of the kinds of domain (DOMAINS)."""
+    kinds = []
+    for name, kind in checker.DOMAINS.items():
+        required, properties = [], {}
+        for spec in kind.ELEMENTS.values():
+            required.append(spec["count"])
+            properties[spec["count"]] = {"allOf": [ref("count"), {"minimum": spec["least"]}]}
+            if spec["ids"] is not None:
+                properties[spec["ids"]] = {"description": "The ids of the epoch's elements, one for each, each once, in their order.", "type": "array", "items": ref("words"), "uniqueItems": True}
+        if kind.STATICS:
+            required.append("arrays")
+            properties["arrays"] = obj([role for role, spec in kind.STATICS.items() if spec["required"]], {role: {"description": f"The id of the epoch's {spec['words']}: a static {spec['dtype']} array over {list(spec['axes'])}.", "type": "string"} for role, spec in kind.STATICS.items()})
+        properties.update(EPOCH_EXTRAS.get(name, {}))
+        kinds.append(when(has("kind", {"const": name}), {"properties": {"epochs": {"items": {"required": required, "properties": properties}}}}))
+    assert set(checker.DOMAINS) == set(C.DOMAIN_KINDS) and set(EPOCH_EXTRAS) <= set(C.DOMAIN_KINDS), "every kind of domain has its rules here"
+    return obj(
+        ["domain_id", "kind", "entity_id", "frame_id", "epochs"],
+        {
+            "domain_id": ref("id"),
+            "kind": {"enum": list(C.DOMAIN_KINDS)},
+            "entity_id": ref("words"),
+            "frame_id": ref("id"),
+            "epochs": array_of(obj(["epoch_id", "start_s", "end_s"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null")}), minItems=1),
+        },
+        allOf=kinds,
+    )
+
+
 def view_schema():
     defs = common_defs()
     defs.update(track=track_schema(), shape=shape_schema(), event=event_schema())
@@ -408,16 +446,7 @@ def view_schema():
         ["kind", "from", "to", "intervals"],
         {"kind": ref("words"), "from": ref("words"), "to": ref("words"), "intervals": array_of(obj(["start_s"], {"start_s": ref("number"), "end_s": ref("number_or_null")}))},
     )
-    domain = obj(
-        ["domain_id", "kind", "entity_id", "frame_id", "epochs"],
-        {
-            "domain_id": ref("id"),
-            "kind": {"enum": list(C.DOMAIN_KINDS)},
-            "entity_id": ref("words"),
-            "frame_id": ref("id"),
-            "epochs": array_of(obj(["epoch_id", "start_s", "end_s", "point_count"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), "point_count": {"allOf": [ref("count"), {"minimum": 2}]}}), minItems=1),
-        },
-    )
+    domain = domain_schema()
     segment = obj(
         ["segment_id", "support", "time"],
         {
@@ -606,6 +635,7 @@ def shape_table():
     for kind, dimensions in checker.SHAPES.items():
         fields = ["`axis` (three numbers, a unit vector, rule 7)" if name == "axis" else f"`{name}`" for name in dimensions]
         fields += {"heading_glyph": ["`direction_track_id`"], "polyline": ["`curve_track_id`"], "tube": ["`curve_track_id`"]}.get(kind, [])
+        fields += ["`domain_id`"] if kind in checker.SHAPE_DOMAINS else []
         follows = "exactly one of `position` (three numbers) and `position_track_id`" if kind in ("marker", "heading_glyph") else ""
         lines.append(f"| `{kind}` | {', '.join(fields) or 'none'} | {follows} |")
     return "\n".join(lines)

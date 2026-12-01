@@ -920,7 +920,87 @@ def curve(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve}
+def joined(faces):
+    """Faces given by their corners as points: the vertices, each once, in the order the faces first name them, and what
+    joins what as the contract writes it (face_offsets, face_vertices: each face's vertices by their places)."""
+    vertices, place, offsets, named = [], {}, [0], []
+    for face in faces:
+        for point in face:
+            if point not in place:
+                place[point] = len(vertices)
+                vertices.append(point)
+            named.append(place[point])
+        offsets.append(len(named))
+    return vertices, offsets, named
+
+
+def add_faces(arrays, name, faces):
+    """An epoch's arrays of what joins what (static uint32 arrays, with no time bounds), from faces given by their corners.
+    Returns the vertices and the epoch's `arrays`."""
+    vertices, offsets, named = joined(faces)
+    return vertices, {
+        "face_offsets": arrays.add(f"{name}-face-offsets", "uint32", ["face_bound"], [len(offsets)], offsets),
+        "face_vertices": arrays.add(f"{name}-face-vertices", "uint32", ["face_vertex"], [len(named)], named),
+    }
+
+
+# A six-sided cell of the invented sheet about (x, y), in nm: its corners counter-clockwise from its right.
+CORNERS = ((2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2))
+CELL_CENTRES = ((0, 0), (3, 2), (0, 4), (-3, 2), (-3, -2), (0, -4), (3, -2))
+SURFACE_SHAPE = {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented polygons, given as a fixed layout would be."}
+
+
+def sheet(out):
+    """A sheet of seven six-sided cells lying flat, one in the middle and six round it, sharing their corners; each face a cell.
+
+    In nm, at z = 0, from 0 to 1 s. Cell k is centred at c_k: (0, 0), (3, 2), (0, 4), (-3, 2), (-3, -2), (0, -4), (3, -2), for
+    k = 0 to 6, and its corners, counter-clockwise from its right, are c_k + (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2) and
+    (1, -2). The sheet's one epoch lists its vertices once each, in the order the cells name them first (the six of cell
+    0, then four, three, three, three, three and two new ones: 24), with the ids v0 to v23; its faces are the cells in
+    order, f0 to f6, each of six vertices; face k is the entity cell-k. The sheet as a whole is the entity sheet-0, and the
+    surface is its. Its vertices do not move: a static array of the epoch. A value of each cell, k + t at t (in s),
+    recorded every 1/4 s, is an ordinary quantity of the cells.
+    """
+    run_id, dt = "sheet-a", 0.25
+    arrays = Arrays(run_id)
+    faces = [tuple((cx + x, cy + y) for x, y in CORNERS) for cx, cy in CELL_CENTRES]
+    vertices, joins = add_faces(arrays, "e0", faces)
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+    cells = [f"cell-{k}" for k in range(len(faces))]
+    epoch = {"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "vertex_ids": [f"v{n}" for n in range(len(vertices))], "face_ids": [f"f{k}" for k in range(len(faces))], "face_entity_ids": cells, "arrays": joins}
+    times = [n * dt for n in range(5)]
+    arrays.add("cells-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("cell-values", "float64", ["sample", "entity"], [len(times), len(cells)], [k + t for t in times for k in range(len(cells))], index_maps={"entity": cells}, times=times)
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1"]
+    drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each face is drawn as a flat polygon of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("Seven six-sided cells lie flat and still; the value of cell k is k + t.", rendering=[drawn]),
+        entities=[{"id": "sheet-0", "label": "A sheet of cells", "type": "example.sheet", "instance_kind": "individual", "lifetime": ALWAYS}] + [{"id": cell, "label": f"Cell {k}", "type": "example.cell", "instance_kind": "individual", "lifetime": ALWAYS} for k, cell in enumerate(cells)],
+        relationships=[{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": [{"start_s": 0.0, "end_s": None}]} for cell in cells],
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "epochs": [epoch]}],
+        shapes=[{"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": SURFACE_SHAPE}],
+        streams=[{"stream_id": "cells", "label": "The cells, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "cells-time"}]}],
+        tracks=[{"track_id": "cell-value", "kind": "quantity", "label": "A value of each cell", "entity_ids": cells, "stream_id": "cells", "quantity": {"meaning": "An invented value of each cell, k + t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": "cell-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": INVENTED}],
+    )
+    folder = out / "sheet"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-sheet", "title": "A sheet of cells (conformance fixture)", "question": "Are a sheet's cells its faces, sharing their corners, each with its own values?", "description": "Seven invented six-sided cells lie flat, one in the middle and six round it. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented sheet of seven cells"}],
+            [run_entry(run_id, "a", "Seven cells", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet}
 
 
 def main(argv=None):

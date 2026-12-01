@@ -10,23 +10,26 @@
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
 //   run.along("track-id", time)                       // { status, values, valid, ids, epoch, ... } of a quantity on a curve's points
+//   run.surface("domain-id", time)                    // { status, epoch, vertexCount, faceCount, vertices, faceOffsets, faceVertices, ... } of a surface, typed
+//   run.epoch("domain-id", time)                      // the epoch of a domain in force then
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
 //   run.alive("entity-id", time)                      // whether the entity is alive then
 //
 // There is no drawing here, and it runs in Node as it does in a browser. The reader plays what was recorded and
 // nothing else: a value between samples is given only by the track's own declared policy, a missing value stays
-// unavailable with its reason, nothing is interpolated across a change of a curve's points, and a time is compared as
-// a 64-bit number with no slack.
+// unavailable with its reason, nothing is interpolated across a change of a domain's epoch, and a time is compared as
+// a 64-bit number with no slack. Each kind of domain is read by a class of its own (DomainReader, and one class for each
+// kind, named in READERS); the values on a domain's elements come from one typed kernel (DomainReader.elementsAt).
 //
-// DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
+// DRAFT, as the contract is: it reads the tracks and the domains built so far (check.js, TRACKS and DOMAINS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, liesOn } from "./check.js";
+import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, TYPED, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "lifetimes@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "lifetimes@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -455,8 +458,87 @@ class CurveReader extends DomainReader {
   }
 }
 
+/**
+ * A surface of polygons, opened (sheet_geometry@1): in each epoch what joins what (face_offsets and face_vertices, read
+ * whole through the store and held to the contract once, in one pass, when they are first read), the ids of its vertices
+ * and faces and the entity of each face where the epoch gives them, and its vertices: the epoch's static array.
+ */
+class SurfaceReader extends DomainReader {
+  constructor(run, checked) {
+    super(run, checked);
+    /** Each epoch's faces once read: { faceOffsets, faceVertices } held to the contract, or { problem } where they break
+     *  it (said once, and given as unavailable from then on). */
+    this.faces = new Map();
+    /** Each epoch's surface that does not move, once read: a frozen result, the same object at every call. */
+    this.fixed = new Map();
+  }
+
+  /** The ids of an epoch's static arrays whose form is sound (check.js), by role. */
+  arraysOf(epoch) {
+    return this.checked.statics.get(epoch.epoch_id) ?? {};
+  }
+
+  /**
+   * What joins what in an epoch: { faceOffsets, faceVertices }, read whole through the store and held to the contract
+   * once, in one pass (facesWrong); undefined while a resource is not read (put in `needs`). Throws the ReplayProblem
+   * where they break the contract, at every call.
+   */
+  facesOf(epoch, needs = null, keep = null) {
+    const held = this.faces.get(epoch.epoch_id), ids = this.arraysOf(epoch);
+    if (held?.problem) throw held.problem;
+    if (held) return held;
+    const faceOffsets = this.whole(ids.face_offsets, needs, keep), faceVertices = this.whole(ids.face_vertices, needs, keep);
+    if (faceOffsets === undefined || faceVertices === undefined) return undefined;
+    const wrong = facesWrong(faceOffsets, faceVertices, epoch.vertex_count, epoch.face_count);
+    if (wrong) {
+      const problem = new ReplayProblem("surface.faces", `${this.run.entry.view}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} does not say what joins what: ${wrong}.`, this.run.entry.view, `${this.checked.at}.epochs[${this.epochs.indexOf(epoch)}].arrays`);
+      this.faces.set(epoch.epoch_id, { problem });
+      throw problem;
+    }
+    const faces = { faceOffsets, faceVertices };
+    this.faces.set(epoch.epoch_id, faces);
+    return faces;
+  }
+
+  /**
+   * The surface at a time, on a side: the epoch in force and its { status, epoch, vertexCount, faceCount, vertices,
+   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds }. `vertices` holds three numbers for each vertex
+   * in the domain's frame, and `faceOffsets` and `faceVertices` what joins what: face f's vertices, by their places, are
+   * faceVertices[faceOffsets[f]] up to faceVertices[faceOffsets[f + 1]]. All are typed arrays read through the store;
+   * an id list is null where the epoch gives none. A surface that does not move has the status `static` and `valid`
+   * null, and is the same object at every call within its epoch: nothing is made for a call.
+   */
+  surfaceAt(time, side, needs, keep) {
+    const epoch = this.epochAt(time, side);
+    if (!epoch) return UNAVAILABLE("The surface has no epoch at this time.");
+    const ids = this.arraysOf(epoch);
+    if (!ids.face_offsets || !ids.face_vertices || !ids.vertices) return UNAVAILABLE("The arrays of the surface's epoch at this time cannot be read.");
+    const faces = this.facesOf(epoch, needs, keep), vertices = this.whole(ids.vertices, needs, keep);
+    if (faces === undefined || vertices === undefined) return LOADING;
+    let surface = this.fixed.get(epoch.epoch_id);
+    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null })));
+    return surface;
+  }
+
+  verify() {
+    // Each epoch's arrays whose form is sound, read whole: what joins what, and the values of its static vertices. An
+    // array whose resource could not be read is said with the resource.
+    for (const epoch of this.epochs) {
+      const ids = this.arraysOf(epoch);
+      for (const read of [() => ids.face_offsets && ids.face_vertices && this.facesOf(epoch), () => ids.vertices && this.whole(ids.vertices)]) {
+        try {
+          read();
+        } catch (error) {
+          if (!(error instanceof ReplayProblem)) throw error;
+          this.run.note(error);
+        }
+      }
+    }
+  }
+}
+
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
-const READERS = Object.freeze({ material_curve: CurveReader });
+const READERS = Object.freeze({ material_curve: CurveReader, surface: SurfaceReader });
 
 /** One run, opened. */
 export class RunView {
@@ -811,6 +893,28 @@ export class RunView {
     });
   }
 
+  /**
+   * A surface at a time, on a side (sheet_geometry@1): the epoch of its domain in force then, with its counts, its
+   * vertices and what joins what, as typed arrays (SurfaceReader.surfaceAt), or { status: "unavailable", reason } or
+   * { status: "loading" } (see prepare). A problem met while reading is noted and given as unavailable.
+   */
+  surface(domainId, time, side = "at", { needs = null, keep = null } = {}) {
+    const domain = this.domains.get(domainId);
+    if (!(domain instanceof SurfaceReader)) return UNAVAILABLE(`The run has no readable surface ${JSON.stringify(domainId)}.`);
+    try {
+      return domain.surfaceAt(time, side, needs, keep);
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
+  epoch(domainId, time, side = "at") {
+    return this.domains.get(domainId)?.epochAt(time, side) ?? null;
+  }
+
   /** One row of an array, for `length` numbers from its start: a typed view over the store's chunk (no copy), or undefined
    *  while its resource is not read (it is put in `needs`; one read from is put in `keep`). */
   rowView(id, row, length, needs, keep) {
@@ -1027,6 +1131,8 @@ export class RunView {
         }
       }
     }
+    // Each domain's static arrays, read whole and held by its kind (a surface: what joins what).
+    for (const domain of this.domains.values()) domain.verify();
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.

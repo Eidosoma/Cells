@@ -59,7 +59,8 @@ def little(values):
 def segment_groups(view, index):
     """The sampled arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])].
     A static array a track names (a curve's material coordinates) has no sample axis and is not cut by rows: it goes with
-    the run's static arrays."""
+    the run's static arrays, as does every array no segment names (a domain's epoch's own: what joins what on a surface,
+    and its static vertices)."""
     groups = []
     for stream in view.get("streams", []):
         for segment in stream["segments"]:

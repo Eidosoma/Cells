@@ -291,6 +291,7 @@ Invented numbers (the fixture `many-turns`):
 | `heading_glyph` | `length`, `radius`, `direction_track_id` | exactly one of `position` (three numbers) and `position_track_id` |
 | `polyline` | `curve_track_id` |  |
 | `tube` | `radius`, `curve_track_id` |  |
+| `surface` | `domain_id` |  |
 <!-- end of shape kinds -->
 
 Each `radius` and `length` is a number above 0. A `position_track_id` names a declared `position` track, and a
@@ -768,6 +769,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `curve_geometry@1` | A centerline of fixed point count within a topology epoch |
 | `material_frames@1` | An orientation at each point of a curve |
 | `curve_quantity@1` | Quantities at the points of a curve |
+| `sheet_geometry@1` | A surface of polygons with topology epochs, its vertices static or sampled |
 | `lifetimes@1` | Entities that are born or retired within the run |
 
 **Reserved** (`reserved_capabilities`): `sheet_geometry@1`, with no reader. A package or a run that requires it is
@@ -906,7 +908,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track whose capability it does not require, an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -954,9 +956,12 @@ makes a package unreadable; a note does not.
 | `mask.values` | problem | A validity mask holds a value other than 0 and 1. |
 | `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity or material_point); or a vector does not give its components as x, y, z and a declared frame (or world) they are in. |
 | `quantity.category` | problem | A categorical quantity stores a number that has no name in its categories (a masked one is exempt). |
-| `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and its number of points. |
+| `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what). |
 | `track.epoch` | problem | A segment of a track on a curve's points names no epoch of its domain, lies outside its epoch's time, holds another number of points than its epoch, or names another epoch than its curve does in that segment (or its curve has no points there). |
 | `curve.material` | problem | A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order. |
+| `surface.faces` | problem | A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices, and each face's vertices the epoch's own, none twice in one face. |
+| `surface.vertices` | problem | A surface's epoch does not give its vertices as a static float64 array over [vertex, xyz], with a row for each of its vertices. |
+| `surface.entities` | problem | A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch. |
 | `event.field` | problem | An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared. |
 | `event.timing` | problem | An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run. |
 | `event.boundary` | problem | A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number. |

@@ -22,8 +22,9 @@ DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source s
 agreement. This reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames,
 entities and their lifetimes, shapes, streams, phase tracks, quantities on entities with their masks (numbers, vectors
 and categories), poses, positions, directions, curves in their domains and topology epochs with their material frames
-and the quantities on their points, and events), its array index and its data. A track of a kind it does not read yet
-is a problem, never passed in silence. Standard library only.
+and the quantities on their points, surfaces of polygons in their epochs, and events), its array index and its data. A
+track of a kind it does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and
+one class for each kind, named in DOMAINS). Standard library only.
 """
 
 from __future__ import annotations
@@ -52,8 +53,11 @@ SENTENCE_LIMIT = 2_000
 MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
 # The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
 # track, and a heading glyph follows a direction track: it is drawn along the heading, its roll unknown (section 7.3). A
-# polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2).
-SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": (), "axes": ("length",), "heading_glyph": ("length", "radius"), "polyline": (), "tube": ("radius",)}
+# polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2). A
+# surface draws a domain of the kind surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS).
+SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": (), "axes": ("length",), "heading_glyph": ("length", "radius"), "polyline": (), "tube": ("radius",), "surface": ()}
+# The shapes that draw a domain (named by their domain_id), and the kind of domain each draws.
+SHAPE_DOMAINS = {"surface": "surface"}
 
 CODES = {
     # files
@@ -76,7 +80,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -128,10 +132,13 @@ CODES = {
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
     "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity or material_point); or a vector does not give its components as x, y, z and a declared frame (or world) they are in."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
-    # curves (sections 8.2, 8.3 and 8.5)
-    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and its number of points."),
+    # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
+    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
     "track.epoch": ("problem", "A segment of a track on a curve's points names no epoch of its domain, lies outside its epoch's time, holds another number of points than its epoch, or names another epoch than its curve does in that segment (or its curve has no points there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
+    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices, and each face's vertices the epoch's own, none twice in one face."),
+    "surface.vertices": ("problem", "A surface's epoch does not give its vertices as a static float64 array over [vertex, xyz], with a row for each of its vertices."),
+    "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
     "event.timing": ("problem", "An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run."),
@@ -1337,10 +1344,11 @@ class Domain:
         """What an epoch of the kind gives, in words."""
         return " and ".join(f"a {spec['count']} of at least {spec['least']}" for spec in cls.ELEMENTS.values())
 
-    def check_epochs(self, lives, end):
-        """The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it."""
+    def check_epochs(self, entities, lives, end):
+        """The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it. `entities` are the
+        view's, `lives` the lifetime of each sound one, `end` the run's end (None where it cannot be read)."""
         for k, epoch in enumerate(self.data["epochs"]):
-            self.check_epoch(epoch, k, self.check_statics(epoch, k), lives, end)
+            self.check_epoch(epoch, k, self.check_statics(epoch, k), entities, lives, end)
 
     def check_statics(self, epoch, k):
         """An epoch's static arrays (STATICS), each held to its form and named once. Returns {role: its values} for each
@@ -1354,7 +1362,7 @@ class Domain:
             out[role] = self.index.read(named[role]) if d is not None else None
         return out
 
-    def check_epoch(self, epoch, k, arrays, lives, end):
+    def check_epoch(self, epoch, k, arrays, entities, lives, end):
         """The kind's own rules of one epoch, its static arrays read (`arrays`, as check_statics gives them)."""
 
     def ready(self, track):
@@ -1456,8 +1464,99 @@ class CurveDomain(Domain):
         return {"point": d["index_maps"]["point"]}
 
 
+def faces_wrong(offsets, vertices, vertex_count, face_count):
+    """What is wrong with what joins what in an epoch of a surface, in words, or None: the face_offsets start at 0, go up by
+    at least three for each face (a face has at least three vertices) and end at the length of face_vertices; each face's
+    vertices are places of the epoch's vertices, none twice in one face. One pass; the reader holds the same (check.js,
+    facesWrong). Which way round a face's vertices go is not held."""
+    if offsets[0] != 0:
+        return f"its face_offsets start at {offsets[0]}, not 0"
+    for face in range(face_count):
+        if not offsets[face + 1] - offsets[face] >= 3:
+            return f"its face {face} runs from {offsets[face]} to {offsets[face + 1]} in face_vertices: a face has at least three vertices"
+    if offsets[face_count] != len(vertices):
+        return f"its face_offsets end at {offsets[face_count]}, and it has {len(vertices)} face_vertices"
+    stamp = [0] * vertex_count  # the last face (from 1) that named each vertex
+    for face in range(face_count):
+        for vertex in vertices[offsets[face] : offsets[face + 1]]:
+            if vertex >= vertex_count:
+                return f"its face {face} names the vertex {vertex}, and the epoch has {vertex_count}"
+            if stamp[vertex] == face + 1:
+                return f"its face {face} names the vertex {vertex} twice"
+            stamp[vertex] = face + 1
+    return None
+
+
+def ids_of(value, count):
+    """Whether a value is a list of ids for `count` elements: words, each once."""
+    return isinstance(value, list) and len(value) == count and all(is_text(item) for item in value) and len(set(value)) == len(value)
+
+
+class SurfaceDomain(Domain):
+    """A surface of polygons (sheet_geometry@1): in each epoch a number of vertices and of faces; what joins what, each
+    face's vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays); the ids of
+    its vertices and of its faces where it lists them (else each is known by its place); the one entity each face is,
+    where its faces are entities, as the cells of a sheet are (face_entity_ids), each alive throughout the epoch; and its
+    vertices, a static array of the epoch where the surface does not move. Which way round a face's vertices go is not
+    held: a reader draws both sides."""
+
+    KIND = "surface"
+    CAPABILITY = C.DOMAIN_CAPABILITY["surface"]
+    ELEMENTS = {
+        "vertex": {"count": "vertex_count", "least": 3, "ids": "vertex_ids", "words": "a surface's vertices"},
+        "face": {"count": "face_count", "least": 1, "ids": "face_ids", "words": "a surface's faces"},
+    }
+    STATICS = {
+        "face_offsets": {"dtype": "uint32", "axes": ("face_bound",), "rows": lambda epoch: epoch["face_count"] + 1, "required": True, "code": "surface.faces", "words": "face offsets"},
+        "face_vertices": {"dtype": "uint32", "axes": ("face_vertex",), "rows": None, "required": True, "code": "surface.faces", "words": "face vertices"},
+        "vertices": {"dtype": "float64", "axes": ("vertex", "xyz"), "rows": lambda epoch: epoch["vertex_count"], "required": False, "code": "surface.vertices", "words": "vertices"},
+    }
+    EPOCH_FIELD = "epoch_id"
+
+    @classmethod
+    def epoch_fields(cls, epoch):
+        """An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids
+        of its vertices and of its faces, where it lists them, as words, each once, one for each."""
+        arrays = epoch.get("arrays")
+        good = isinstance(arrays, dict) and all(role in arrays for role, spec in cls.STATICS.items() if spec["required"])
+        return good and all(spec["ids"] not in epoch or ids_of(epoch[spec["ids"]], epoch[spec["count"]]) for spec in cls.ELEMENTS.values())
+
+    @classmethod
+    def wants(cls):
+        return f"{super().wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once"
+
+    def check_epoch(self, epoch, k, arrays, entities, lives, end):
+        """What joins what, held by reading its arrays; that the epoch gives its vertices; and the entity of each face."""
+        report, file, at = self.report, self.file, f"{self.at}.epochs[{k}]"
+        offsets, vertices = arrays.get("face_offsets"), arrays.get("face_vertices")
+        if offsets is not None and vertices is not None:
+            wrong = faces_wrong(offsets, vertices, epoch["vertex_count"], epoch["face_count"])
+            if wrong:
+                report.add("surface.faces", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} does not say what joins what: {wrong}.", file, f"{at}.arrays")
+        if "vertices" not in epoch["arrays"]:
+            report.add("surface.vertices", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} gives no vertices: a static array of them (arrays.vertices).", file, f"{at}.arrays")
+        if "face_entity_ids" in epoch:
+            self.check_entities(epoch, at, entities, lives, end)
+
+    def check_entities(self, epoch, at, entities, lives, end):
+        """The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each
+        alive throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers."""
+        report, file, named = self.report, self.file, epoch["face_entity_ids"]
+        if not (isinstance(named, list) and len(named) == epoch["face_count"] and all(isinstance(item, str) and item in entities for item in named) and len(set(named)) == len(named)):
+            report.add("surface.entities", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} names in face_entity_ids one declared entity for each of its {epoch['face_count']} faces, each once.", file, f"{at}.face_entity_ids")
+            return
+        start, limit = epoch["start_s"], epoch["end_s"] if epoch["end_s"] is not None else end
+        for entity in named:
+            if entity not in lives:
+                continue  # its lifetime cannot be read, which is said of the entity
+            birth, death = lives[entity]
+            if not ((birth is None or birth <= start) and (death is None or limit is None or death >= limit)):
+                report.add("surface.entities", f"{file}: the face of {entity!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r} is not alive throughout the epoch, [{float(start)!r}, {limit!r}): its lifetime is [{birth!r}, {death!r}).", file, f"{at}.face_entity_ids")
+                return
+
+
 # The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here.
-DOMAINS = {kind.KIND: kind for kind in (CurveDomain,)}
+DOMAINS = {kind.KIND: kind for kind in (CurveDomain, SurfaceDomain)}
 assert set(DOMAINS) == set(C.DOMAIN_KINDS), "every kind of domain of the name table has its class"
 # Each element axis of every kind: (its kind's class, its entry of the kind's ELEMENTS).
 ELEMENT_AXES = {axis: (kind, spec) for kind in DOMAINS.values() for axis, spec in kind.ELEMENTS.items()}
@@ -1490,7 +1589,7 @@ def check_domains(report, view, index, entities, lives, frames, file, start, end
             continue
         domain = kind(data, at, report, index, file, used)
         domains[domain.id] = domain
-        domain.check_epochs(lives, end)
+        domain.check_epochs(entities, lives, end)
     return domains
 
 
@@ -1594,6 +1693,18 @@ def follows_curve(shape, tracks, domains):
     return domain is None or domain.frame == shape["frame_id"]
 
 
+def draws_domain(shape, view, domains):
+    """Whether a shape that draws a domain names a declared domain of its kind, of the shape's entity, in the shape's frame.
+    A domain that is not sound is said once, of the domain."""
+    key = shape.get("domain_id")
+    if not isinstance(key, str):
+        return False
+    domain = domains.get(key)
+    if domain is None:
+        return any(isinstance(item, dict) and item.get("domain_id") == key for item in section(view, "domains"))
+    return domain.KIND == SHAPE_DOMAINS[shape["kind"]] and domain.entity == shape["entity_id"] and domain.frame == shape["frame_id"]
+
+
 def check_shapes(report, view, entities, frames, tracks, domains, file):
     seen = set()
     for r, shape in enumerate(section(view, "representations")):
@@ -1623,8 +1734,10 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
             good = drawn_by(shape, "direction_track_id", "direction", tracks, frames)
         if good and shape["kind"] in ("polyline", "tube"):
             good = follows_curve(shape, tracks, domains)
+        if good and shape["kind"] in SHAPE_DOMAINS:
+            good = draws_domain(shape, view, domains)
         if not good:
-            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; and each track it follows must record its entity in its frame.", file, at)
+            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; and each track it follows must record its entity in its frame.", file, at)
             continue
         if shape["kind"] == "capsule":
             unit(report, shape["axis"], 3, file, f"{at}.axis", f"the axis of the shape {shape['representation_id']!r}")

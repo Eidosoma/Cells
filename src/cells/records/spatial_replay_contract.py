@@ -46,10 +46,11 @@ CAPABILITIES = {
     "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
+    "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
     "lifetimes@1": "Entities that are born or retired within the run",
 }
-# Reserved, with no reader: a package that requires one is refused with its name.
-RESERVED_CAPABILITIES = ("sheet_geometry@1",)
+# Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
+RESERVED_CAPABILITIES = ()
 
 # ---------------------------------------------------------------- arrays (section 11)
 
@@ -82,8 +83,11 @@ QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
 # Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
 # points of a curve is read with the curve, not as one value for each entity.
 QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1"}
-# The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved.
-DOMAIN_KINDS = ("material_curve",)
+# The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved. A run with a
+# domain of a kind named in DOMAIN_CAPABILITY requires that capability of its reader, beside its tracks' own (a material
+# curve needs none of its own: its curve track does).
+DOMAIN_KINDS = ("material_curve", "surface")
+DOMAIN_CAPABILITY = {"surface": "sheet_geometry@1"}
 # What a curve's material coordinate s is (section 8.2): a length along the curve as it was made, a number from 0 to 1,
 # or the point's place in its epoch's list (and then there is no array of s).
 MATERIAL_COORDINATES = ("reference_arc_length", "normalized", "index")
@@ -241,6 +245,7 @@ def names():
         "quantity_roles": list(QUANTITY_ROLES),
         "quantity_associations": QUANTITY_ASSOCIATIONS,
         "domain_kinds": list(DOMAIN_KINDS),
+        "domain_capability": DOMAIN_CAPABILITY,
         "material_coordinates": list(MATERIAL_COORDINATES),
         "event_timings": list(EVENT_TIMINGS),
         "length_units": list(LENGTH_UNITS),

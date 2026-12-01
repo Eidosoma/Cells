@@ -87,8 +87,11 @@ export function categoriesOf(track) {
 }
 // The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
 // track, and a heading glyph follows a direction track: it is drawn along the heading with its roll unknown (7.3). A
-// polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2).
-const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: [], axes: ["length"], heading_glyph: ["length", "radius"], polyline: [], tube: ["radius"] };
+// polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2). A surface
+// draws a domain of the kind surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS).
+const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: [], axes: ["length"], heading_glyph: ["length", "radius"], polyline: [], tube: ["radius"], surface: [] };
+/** The shapes that draw a domain (named by their domain_id), and the kind of domain each draws. */
+const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 /** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). */
@@ -480,20 +483,22 @@ export class Domain {
   }
 
   /** The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it. */
-  checkEpochs(lives, end) {
+  checkEpochs(entities, lives, end) {
     for (const [k, epoch] of this.data.epochs.entries()) {
       const arrays = this.checkStatics(epoch, k);
       this.statics.set(epoch.epoch_id, arrays);
-      this.checkEpoch(epoch, k, arrays, lives, end);
+      this.checkEpoch(epoch, k, arrays, entities, lives, end);
     }
   }
 
-  /** An epoch's static arrays (STATICS), each held to its form and named once. Returns { role: its id, or null where it cannot be read }. */
+  /** An epoch's static arrays (STATICS), each held to its form and named once. Returns { role: its id, or null where it
+   *  cannot be read (said; or its chunks cannot be located, which is said with the index) } for each it gives. */
   checkStatics(epoch, k) {
     const named = isObject(epoch.arrays) ? epoch.arrays : {}, out = {};
     for (const [role, spec] of Object.entries(this.constructor.STATICS)) {
       if (!own(named, role)) continue;
-      out[role] = staticArray(this.scope, named[role], `${this.at}.epochs[${k}].arrays.${role}`, { dtype: spec.dtype, axes: spec.axes, rows: spec.rows ? spec.rows(epoch) : null, code: spec.code, what: `the ${spec.words} of the epoch ${JSON.stringify(epoch.epoch_id)} of the domain ${JSON.stringify(this.id)}` });
+      const id = staticArray(this.scope, named[role], `${this.at}.epochs[${k}].arrays.${role}`, { dtype: spec.dtype, axes: spec.axes, rows: spec.rows ? spec.rows(epoch) : null, code: spec.code, what: `the ${spec.words} of the epoch ${JSON.stringify(epoch.epoch_id)} of the domain ${JSON.stringify(this.id)}` });
+      out[role] = id !== null && this.scope.index.sound.has(id) ? id : null;
     }
     return out;
   }
@@ -580,8 +585,88 @@ export class CurveDomain extends Domain {
   }
 }
 
+/**
+ * What is wrong with what joins what in an epoch of a surface, in words, or null: the face_offsets start at 0, go up by
+ * at least three for each face (a face has at least three vertices) and end at the length of face_vertices; each face's
+ * vertices are places of the epoch's vertices, none twice in one face. One pass over the typed arrays, with one stamp for
+ * each vertex; the tools' validator holds the same (faces_wrong). Which way round a face's vertices go is not held.
+ */
+export function facesWrong(offsets, vertices, vertexCount, faceCount) {
+  if (offsets[0] !== 0) return `its face_offsets start at ${offsets[0]}, not 0`;
+  for (let face = 0; face < faceCount; face += 1) if (!(offsets[face + 1] - offsets[face] >= 3)) return `its face ${face} runs from ${offsets[face]} to ${offsets[face + 1]} in face_vertices: a face has at least three vertices`;
+  if (offsets[faceCount] !== vertices.length) return `its face_offsets end at ${offsets[faceCount]}, and it has ${vertices.length} face_vertices`;
+  const stamp = new Uint32Array(vertexCount); // the last face (from 1) that named each vertex
+  for (let face = 0; face < faceCount; face += 1) {
+    for (let n = offsets[face]; n < offsets[face + 1]; n += 1) {
+      const vertex = vertices[n];
+      if (vertex >= vertexCount) return `its face ${face} names the vertex ${vertex}, and the epoch has ${vertexCount}`;
+      if (stamp[vertex] === face + 1) return `its face ${face} names the vertex ${vertex} twice`;
+      stamp[vertex] = face + 1;
+    }
+  }
+  return null;
+}
+
+/** Whether a value is a list of ids for `count` elements: words, each once. */
+const idsOf = (value, count) => Array.isArray(value) && value.length === count && value.every(isText) && new Set(value).size === value.length;
+
+/**
+ * A surface of polygons (sheet_geometry@1): in each epoch a number of vertices and of faces; what joins what, each face's
+ * vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays, whose values are held
+ * when they are read: package.js); the ids of its vertices and of its faces where it lists them (else each is known by
+ * its place); the one entity each face is, where its faces are entities, as the cells of a sheet are (face_entity_ids),
+ * each alive throughout the epoch; and its vertices, a static array of the epoch where the surface does not move. Which
+ * way round a face's vertices go is not held: a reader draws both sides.
+ */
+export class SurfaceDomain extends Domain {
+  static KIND = "surface";
+  static CAPABILITY = NAMES.domain_capability.surface;
+  static ELEMENTS = {
+    vertex: { count: "vertex_count", least: 3, ids: "vertex_ids", words: "a surface's vertices" },
+    face: { count: "face_count", least: 1, ids: "face_ids", words: "a surface's faces" },
+  };
+  static STATICS = {
+    face_offsets: { dtype: "uint32", axes: ["face_bound"], rows: (epoch) => epoch.face_count + 1, required: true, code: "surface.faces", words: "face offsets" },
+    face_vertices: { dtype: "uint32", axes: ["face_vertex"], rows: null, required: true, code: "surface.faces", words: "face vertices" },
+    vertices: { dtype: "float64", axes: ["vertex", "xyz"], rows: (epoch) => epoch.vertex_count, required: false, code: "surface.vertices", words: "vertices" },
+  };
+  static EPOCH_FIELD = "epoch_id";
+
+  /** An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids of its
+   *  vertices and of its faces, where it lists them, as words, each once, one for each. */
+  static epochFields(epoch) {
+    const arrays = epoch.arrays;
+    const good = isObject(arrays) && Object.entries(this.STATICS).every(([role, spec]) => !spec.required || own(arrays, role));
+    return good && Object.values(this.ELEMENTS).every((spec) => !own(epoch, spec.ids) || idsOf(epoch[spec.ids], epoch[spec.count]));
+  }
+
+  static wants() {
+    return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once`;
+  }
+
+  /** That the epoch gives its vertices, and the entity of each face. What joins what is held when its arrays are read. */
+  checkEpoch(epoch, k, arrays, entities, lives, end) {
+    const { add, file } = this.scope, at = `${this.at}.epochs[${k}]`;
+    if (!own(epoch.arrays, "vertices")) add("surface.vertices", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives no vertices: a static array of them (arrays.vertices).`, file, `${at}.arrays`);
+    if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, at, entities, lives, end);
+  }
+
+  /** The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each alive
+   *  throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers. */
+  checkEntities(epoch, at, entities, lives, end) {
+    const { add, file } = this.scope, named = epoch.face_entity_ids;
+    if (!(Array.isArray(named) && named.length === epoch.face_count && named.every((id) => typeof id === "string" && entities.has(id)) && new Set(named).size === named.length)) return add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} names in face_entity_ids one declared entity for each of its ${epoch.face_count} faces, each once.`, file, `${at}.face_entity_ids`);
+    const start = epoch.start_s, limit = epoch.end_s ?? end;
+    for (const id of named) {
+      const life = lives.get(id);
+      if (!life) continue; // its lifetime cannot be read, which is said of the entity
+      if (!((life.birth_s === null || life.birth_s <= start) && (life.death_s === null || limit === null || life.death_s >= limit))) return add("surface.entities", `${file}: the face of ${JSON.stringify(id)} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} is not alive throughout the epoch, [${start}, ${limit}): its lifetime is [${life.birth_s}, ${life.death_s}).`, file, `${at}.face_entity_ids`);
+    }
+  }
+}
+
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
-export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain });
+export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain, [SurfaceDomain.KIND]: SurfaceDomain });
 /** Each element axis of every kind: { kind, spec }, its kind's class and its entry of the kind's ELEMENTS. */
 const ELEMENT_AXES = Object.freeze(Object.fromEntries(Object.values(DOMAINS).flatMap((Kind) => Object.entries(Kind.ELEMENTS).map(([axis, spec]) => [axis, { kind: Kind, spec }]))));
 /** The elements of an axis in words: a curve's points; a track's entities. */
@@ -922,7 +1007,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     }
     const domain = new Kind(data, at, scope);
     domains.set(domain.id, domain);
-    domain.checkEpochs(lives, timed ? time.end_s : null);
+    domain.checkEpochs(entities, lives, timed ? time.end_s : null);
   }
 
   // ---- the entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is
@@ -1049,8 +1134,16 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       const domain = ok && typeof track.domain_id === "string" ? domains.get(track.domain_id) : null;
       ok = ok && (!domain || domain.frame === shape.frame_id);
     }
+    // A shape that draws a domain names a declared domain of its kind, of its entity, in its frame. A domain that is not
+    // sound is said once, of the domain.
+    if (ok && own(SHAPE_DOMAINS, shape.kind)) {
+      const key = shape.domain_id, domain = typeof key === "string" ? domains.get(key) : null;
+      if (typeof key !== "string") ok = false;
+      else if (!domain) ok = Array.isArray(view.domains) && view.domains.some((item) => isObject(item) && item.domain_id === key);
+      else ok = domain.constructor.KIND === SHAPE_DOMAINS[shape.kind] && domain.entity === shape.entity_id && domain.frame === shape.frame_id;
+    }
     if (!ok) {
-      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; and each track it follows must record its entity in its frame.`, file, at);
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; and each track it follows must record its entity in its frame.`, file, at);
       continue;
     }
     shapes.set(shape.representation_id, shape);

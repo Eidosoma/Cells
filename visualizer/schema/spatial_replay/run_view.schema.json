@@ -386,7 +386,8 @@
      },
      "kind": {
       "enum": [
-       "material_curve"
+       "material_curve",
+       "surface"
       ]
      },
      "entity_id": {
@@ -402,8 +403,7 @@
        "required": [
         "epoch_id",
         "start_s",
-        "end_s",
-        "point_count"
+        "end_s"
        ],
        "properties": {
         "epoch_id": {
@@ -414,22 +414,141 @@
         },
         "end_s": {
          "$ref": "#/$defs/number_or_null"
-        },
-        "point_count": {
-         "allOf": [
-          {
-           "$ref": "#/$defs/count"
-          },
-          {
-           "minimum": 2
-          }
-         ]
         }
        }
       },
       "minItems": 1
      }
-    }
+    },
+    "allOf": [
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "material_curve"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "epochs": {
+         "items": {
+          "required": [
+           "point_count"
+          ],
+          "properties": {
+           "point_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 2
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "surface"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "epochs": {
+         "items": {
+          "required": [
+           "vertex_count",
+           "face_count",
+           "arrays"
+          ],
+          "properties": {
+           "vertex_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 3
+             }
+            ]
+           },
+           "vertex_ids": {
+            "description": "The ids of the epoch's elements, one for each, each once, in their order.",
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            },
+            "uniqueItems": true
+           },
+           "face_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1
+             }
+            ]
+           },
+           "face_ids": {
+            "description": "The ids of the epoch's elements, one for each, each once, in their order.",
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            },
+            "uniqueItems": true
+           },
+           "arrays": {
+            "type": "object",
+            "required": [
+             "face_offsets",
+             "face_vertices"
+            ],
+            "properties": {
+             "face_offsets": {
+              "description": "The id of the epoch's face offsets: a static uint32 array over ['face_bound'].",
+              "type": "string"
+             },
+             "face_vertices": {
+              "description": "The id of the epoch's face vertices: a static uint32 array over ['face_vertex'].",
+              "type": "string"
+             },
+             "vertices": {
+              "description": "The id of the epoch's vertices: a static float64 array over ['vertex', 'xyz'].",
+              "type": "string"
+             }
+            }
+           },
+           "face_entity_ids": {
+            "description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).",
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "uniqueItems": true
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
    }
   },
   "streams": {
@@ -838,6 +957,7 @@
      "curve_geometry@1",
      "material_frames@1",
      "curve_quantity@1",
+     "sheet_geometry@1",
      "lifetimes@1"
     ]
    }
@@ -1995,7 +2115,8 @@
       "axes",
       "heading_glyph",
       "polyline",
-      "tube"
+      "tube",
+      "surface"
      ]
     },
     "origin": {
@@ -2210,6 +2331,28 @@
         "exclusiveMinimum": 0
        },
        "curve_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "surface"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "domain_id"
+      ],
+      "properties": {
+       "domain_id": {
         "$ref": "#/$defs/id"
        }
       }

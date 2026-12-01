@@ -58,11 +58,10 @@ export const NAMES = Object.freeze({
     "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
+    "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
     "lifetimes@1": "Entities that are born or retired within the run"
   },
-  "reserved_capabilities": [
-    "sheet_geometry@1"
-  ],
+  "reserved_capabilities": [],
   "dtypes": {
     "float64": 8,
     "float32": 4,
@@ -107,8 +106,12 @@ export const NAMES = Object.freeze({
     "material_point": "curve_quantity@1"
   },
   "domain_kinds": [
-    "material_curve"
+    "material_curve",
+    "surface"
   ],
+  "domain_capability": {
+    "surface": "sheet_geometry@1"
+  },
   "material_coordinates": [
     "reference_arc_length",
     "normalized",
