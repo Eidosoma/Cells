@@ -22,6 +22,8 @@ An answer of "as proposed" is enough.
 **Answered on 1 December 2026.** The lead answered the ten questions and the five gaps and corrected two of the
 facts below. Each answer stands under its question, shortened and in the lead's sense. What the lane has to say
 after an answer stands under it, and what is still to be settled is gathered at the end, as *Open 1* to *Open 8*.
+The lead answered Open 1 to Open 7 the same day, each as proposed and with the two facts asked for; those answers
+close the file. Open 8 is the owner's.
 
 ## What the questions rest on
 
@@ -391,8 +393,8 @@ then state a sheet in the v2 view from the declarations `cells.run_view@1` reads
 
 ## Open after the answers
 
-Eight things remain. Seven are put to the lead, each with what the lane proposes; "as proposed" is again enough.
-The eighth is the owner's.
+Eight things remained after the first answers. Seven were put to the lead, each with what the lane proposes, and
+are answered below the list. The eighth is the owner's and is not answered yet.
 
 1. **Open 1. One entry of `detail`** (question 1). Each entry has an `id`, `applies_to` (the declared tracks,
    entities or representations it speaks of, or the whole run) and `says`, in words. The rest of section 10.3's
@@ -439,3 +441,41 @@ The eighth is the owner's.
 8. **Open 8. The owner's word** (question 2). The lead's answer has the lane draft files under `src/cells` and,
    if Open 5 is taken, under `validation/`. Decision 2 kept the lane out of both until the lead had answered. The
    lane writes nothing there until the owner has said so.
+
+## The lead on the open points, 1 December 2026
+
+All seven as proposed. The two facts asked for were given, and the lane read both in the code the lead names.
+
+1. **Open 1.** As proposed. `export.transformations` is retired, so that every reduction is stated in `detail`.
+2. **Open 2.** As proposed, in every JSON document of a package at both levels: the manifest, the view, the
+   index, the events, the evidence and a refused pick's file. The recorder refuses a machine path at finalization,
+   and the packager leaves nothing behind when it fails.
+   - **The fact.** A frozen snapshot is known without its path by three things (`validation/source_snapshot.py`,
+     `src/cells/records/run_view.py`): `git_revision`, the commit in 40 hex digits; `clean`, true or false, with
+     `patch_sha256`, the SHA-256 of `checkout.patch` (of an empty file where the checkout was clean); and
+     `snapshot_manifest_sha256`, the SHA-256 of `SNAPSHOT.json` itself, which is what `source_snapshot.verify`
+     takes as the snapshot's identity, since that file holds the digest of every frozen file. A plain
+     `snapshot_name` may be added: the folder's own name, with no `/`.
+   - `SNAPSHOT.json` itself holds a `repository` path of its host. The recorder reads the fields above and never
+     copies that one.
+3. **Open 3.** As proposed. `cells.rotor` and `cells.control_set` are agreed. The second covers a torque, a lock
+   and any scheduled control to come, with the control and its values in the event's `state_change`.
+4. **Open 4.** As proposed. The file is read for machine paths, and at play level it is held by its `byte_length`
+   and `sha256`.
+5. **Open 5.** As proposed, if the owner agrees (Open 8): the lane drafts the driver beside the recorder in one
+   worktree, and the lead reviews and lands both.
+6. **Open 6.** As proposed.
+   - **The fact.** The saved row at a change holds the speed of the step that starts there. Controls are taken at
+     each observation's own time (`src/cells/models/surface_pump_v3.py`), and a schedule's values are
+     right-continuous (`src/cells/registry/kind_registry.py`).
+   - So the later segment's first row holds the saved speed, unmasked, and the earlier segment's last row, its
+     limit from the left, is masked and never filled in. The totals that do not jump (the angle, the two works
+     and the population's energy) hold the saved value in both rows, unmasked.
+   - For Milestone 0 the last change, the stop, lies strictly inside the run, so that the run's last row lies in
+     the stopped segment.
+7. **Open 7.** All three terms as proposed. The tier 1 test checks two things: a fresh `python3 -I` process
+   imports `cells.records.spatial_replay_validate` with neither NumPy nor JAX loaded, and the validator passes a
+   Milestone 0 package the recorder wrote and refuses a planted breach.
+
+What follows from these on the lane's side is written into the specification's next revision and recorded in
+`AMENDMENTS.md`.
