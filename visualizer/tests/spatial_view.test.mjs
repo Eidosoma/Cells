@@ -875,6 +875,26 @@ test("a camera preset stands where its frame puts it at the playhead, rides with
   assert.equal(SpatialLens.prototype.presetWords.call({ preset: { arm: two[1], preset: overview, none: null }, arms: two }), "The camera stands in Run B's picture; Run A stays beside it, at its own time. Moving the camera leaves it.");
 });
 
+test("the panel of an illustrated form says plainly that it is an illustration and what of it the run records, and the legend keys the see-through body", async () => {
+  // By hand (make_replay_fixtures.py, forms): every shape is drawn for context. The filament's helix is on the wheel's
+  // frame, which the wheel's recorded angle turns ("The wheel's angle"); that frame's mount and axis are drawn, and so is
+  // the body's frame it hangs from. The body's three forms are on the body's frame, which does not move and is drawn.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "forms")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const facts = (id) => Object.fromEntries(lens.describe(id).facts);
+  const filament = facts("spatial:forms-a:filament-0");
+  assert.equal(filament["Drawn as"], "helix (an illustration)");
+  assert.equal(filament["A helix: an illustration"], "A helix, drawn as an illustration, never a recorded curve: the run records nothing of its form. Of it the run records only the angle of the frame “wheel-frame”, the track “The wheel's angle”. Where the frame “wheel-frame” stands, and what it turns about, are drawn for context; the frame “body-frame” is drawn for context.");
+  assert.equal(facts("spatial:forms-a:wheel-0")["A ring: an illustration"], "A ring, drawn as an illustration: the run records nothing of its form. Of it the run records only the angle of the frame “wheel-frame”, the track “The wheel's angle”. Where the frame “wheel-frame” stands, and what it turns about, are drawn for context; the frame “body-frame” is drawn for context.");
+  assert.equal(facts("spatial:forms-a:body-0")["An ellipsoid, a cylinder and a cone: illustrations"], "An ellipsoid, a cylinder and a cone, drawn as illustrations: the run records nothing of their form. Nor does it record where they stand. The frame “body-frame” is drawn for context.");
+  // The legend: one key for see-through glass, and the note that the picture says nothing of what contains what.
+  const legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.label === "See-through: glass, to show what lies inside" && item.swatch === "sp-see"));
+  assert.ok(legend.note.text.includes("A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.") && legend.note.text.includes("A helix is a declared form, never a recorded curve."), legend.note.text);
+  lens.dispose();
+});
+
 test("a form is coloured by its own entity's value, and a helix by no quantity on a curve's points", async () => {
   // The wheel's angle, 2 pi t, on a scale from 0 to 2 pi (its saved samples, invented): at 1/2 s it stands half way, the
   // middle of the page's ramp of a magnitude (light: #256abf, its third stop), and the ring of the wheel takes it. The
