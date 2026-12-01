@@ -19,18 +19,30 @@ packager makes a play package of it, and the viewer replays it in three dimensio
 Milestone 0's real run can start.
 An answer of "as proposed" is enough.
 
+**Answered on 1 December 2026.** The lead answered the ten questions and the five gaps and corrected two of the
+facts below. Each answer stands under its question, shortened and in the lead's sense. What the lane has to say
+after an answer stands under it, and what is still to be settled is gathered at the end, as *Open 1* to *Open 8*.
+
 ## What the questions rest on
 
-Read from main `f7e841628`. Correct anything that is wrong.
+Read from main `f7e841628`. Correct anything that is wrong. Main stood at `6b82af179` when the lead answered, and
+two facts are corrected below as the lead gave them.
 
-- **Saved numbers are 64-bit.** Times and observations are `float64` throughout `src/cells/records`.
+- **Times are 64-bit; other saved numbers follow the run.** A run's times are always `float64`
+  (`src/cells/execution/runner.py`), and `relations.py` writes `<f8` and `<i8`. `write_run` and its three siblings
+  save every other array as the run computed it: `float64` by default and on every qualified run, `float32` where
+  a run selects `precision: "float32"`. (Corrected by the lead: the lane had written that all were 64-bit.) For v2
+  the recorder holds times and phase to `float64` and states the precision a run computed in.
 - **The run view's writer** (`cells.run_view@1`, `src/cells/records/run_view.py`) accepts
   `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3`, and `@3` alone. It refuses
   every other family.
 - **The rotor** (FR-61, FR-62) is hosted by `cells.model.resolved_pump_tissue@3` through `cells.kind.transporter@1`,
   on the axis `cycle_rotor` (`src/cells/kinds/transporter.py`, `src/cells/laws/mechanics/overdamped_rotor.py`).
   - Saved: `rotor_angle_rad` (unwrapped, from 0 at the start), `rotor_dissipated_energy_pJ`,
-    `rotor_external_work_pJ`, `rotor_population_energy_pJ`.
+    `rotor_external_work_pJ`, `rotor_population_energy_pJ`. Two more are saved for the books' own scales,
+    `rotor_energy_scale_pJ` and `rotor_angle_scale_rad`. (Added by the lead.)
+  - The kind already declares units, record kinds and layers for all eight in its view set, and deliberately gives
+    the rotor's fields no orientation, which is gap 2. (Added by the lead.)
   - Read out: `rotor_speed_rad_s`, and `rotor_population_torque_pN_nm`, the torque of the population that turns
     it (zero for a free rotor).
   - The external torque and the lock are controls (`rotor_torque_pN_nm`, `rotor_lock`), scheduled by
@@ -110,6 +122,21 @@ becomes a feature request is yours and the owner's. None is asked to be built no
   event kind or an entity type is `<namespace>.<word>`, with `cells.` kept for the engine's own.
 - **Answered under** question 3b.
 
+### The lead on the five gaps, 1 December 2026
+
+- **Gap 1.** Milestone 0's way is accepted: the controls are read from `experiment.rotor_controls`. A general way
+  for a kind to state its controls or events for a view waits until a second controlled kind needs it. No feature
+  request is filed now.
+- **Gap 2.** Accepted as proposed. The model turns in one dimension (γω = τ_u + τ_x) and has no geometry, so no
+  handedness in space is invented in the kind. A short note beside the kind's fields ("positive rises under a
+  positive τ_u + τ_x; no axis in space is modelled") may follow later and holds nothing up.
+- **Gap 3.** Accepted as proposed. `validation/rotary_load/` stays untouched, and Milestone 0 gets a small driver
+  of its own.
+- **Gap 4.** Accepted as proposed. A recorder on the standard library and NumPy, apart from the registry, is the
+  right boundary.
+- **Gap 5.** Accepted, with the forms under question 3b. The lead records the rule in `docs/DECISIONS.md` when the
+  contract is frozen.
+
 ## The questions
 
 ### 1. The source contract
@@ -123,7 +150,32 @@ paragraph and says where it stands in the text.
 *Proposed:* agreed as written. Its readable text is written under `visualizer/schema/` in Milestone 0, and you
 read it before it is frozen, as you did the first contract on 20 November.
 
-> Answer:
+> Answer (the lead, 1 December 2026): Agreed as written, with A1, A2, A4, A5, A7, A8, A9, A10, A11 and A12 and revisions 1.2 to
+> 1.4, once the open point of section 10.3 is settled and three small things are tidied before the freeze.
+>
+> - **Section 10.3.** A required top-level `detail` object in `cells.run_view@2`, beside `provenance` and
+>   `unavailable`, with three lists: `physical_approximation`, `recording_reduction` and
+>   `rendering_representation`. The producer writes the first, which is not empty for a run with anything
+>   simulated or reconstructed, and the source's own reductions (how often it sampled, in what precision). The
+>   packager adds its reductions to `recording_reduction` and overwrites none. `rendering_representation` holds
+>   what is said of geometry, magnification and context shown for illustration. A list is empty where nothing
+>   applies.
+> - **Before the freeze.** (1) Section 5.4 makes `domains` always required, empty where a run has none, as
+>   `relationships` and `unavailable` are. (2) Sections 5.7 and 14: show that the validator refuses a machine path
+>   anywhere in a play package, as the first contract's adapter does. (3) Section 9.6: say that a failed run with
+>   no valid sample has `valid_intervals: []`.
+> - The lead reads the text under `visualizer/schema/` before it is frozen.
+>
+> The lane, after the answer:
+>
+> - `detail` is taken, and so is (1). The shape of one entry is **Open 1**.
+> - (2) was tried, and a hole was found. Both validators read the manifest, the index and the view of a play
+>   package for machine paths. Neither reads a run's events file or a document the view names: a path put into
+>   either passes both. A source package whose view or manifest holds one passes the source check and is refused
+>   only by the packager. The rule proposed for it is **Open 2**.
+> - (3) was tried on a failed run with no stream and no track. Both validators, the packager and the reader take
+>   it, and the timeline hatches the whole of it. It has not been opened in a browser. The sentence, a fixture and
+>   its rows follow.
 
 ### 2. Who writes the engine side, and where
 
@@ -147,7 +199,19 @@ Who writes it?
 
 And does it stand alone, or is it reached through `write_run(view=…)` and its three siblings?
 
-> Answer:
+> Answer (the lead, 1 December 2026):
+>
+> - **Where.** As proposed: one passive module, `src/cells/records/spatial_replay.py`, on the standard library
+>   and NumPy only. It imports nothing of `jax`, `cells.models`, `cells.registry` or `cells.operators`, and it
+>   refuses to finalize a package that is not valid.
+> - **Who.** (b): the visualizer lane drafts the module and its unit tests in a worktree. The lead reviews it,
+>   checks that it is passive and what its tests cost (D224), and lands it under the landing gate.
+> - **Wiring.** It stands alone for Milestones 0 and 1, as `src/cells/records/relations.py` does. `write_run`,
+>   its three siblings and `run_view.py` are not changed until v2 gains `sheet_geometry@1`.
+>
+> The lane, after the answer: taken, once the owner has said that the lane may draft files under `src/cells`
+> (decision 2 let nothing be written there before this answer, and the answer makes the lane the drafter). It is
+> drafted after the freeze, in a worktree of its own from main.
 
 ### 3. Names
 
@@ -159,7 +223,8 @@ what `@1` holds (no sets, records or layers). `cells.source_arrays` has no `@1`.
 *Proposed:* keep the specification's names. `@2` is where sheets end up, and one number for the family is easier to
 say than four. If you would rather the spatial view had a name of its own until then, say which.
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed. The text of `cells.run_view@2` says that `@1` and `@2` stand side by side
+> until `sheet_geometry@1` lands.
 
 **b. Capabilities, event kinds and entity types** (gap 5).
 
@@ -167,19 +232,34 @@ say than four. If you would rather the spatial view had a name of its own until 
 are `<namespace>.<word>`, with `cells.` kept for the engine's own, so that a producer's kinds cannot collide with
 them. The specification is written so (§6.1, §9.3).
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed, with the forms written out.
+>
+> - A capability is `<name>@<major>`, `^[a-z][a-z0-9_]*@[1-9][0-9]*$`, in one registry under `visualizer/schema/`.
+> - An event kind and an entity type are `<namespace>.<word>`, `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`. `cells.` is
+>   kept for the engine's own definitions, and a synthetic fixture uses `example.`.
+> - The lead records the rule in `docs/DECISIONS.md` when the contract is frozen.
+>
+> The lane, after the answer: both forms are taken as written. The lane's own form was looser (several dots, a
+> leading digit) and gives way, in both name tables. The fixtures use `example.` already. How "kept for the
+> engine" is checked, and the two names Milestone 0 needs, are **Open 3**.
 
 **c. Visibility and licence.** The first contract has `visibility` and `licence` at the manifest's top, the names
 you settled on 20 November. Revision 1.0 of the specification wrote `access.visibility` and `access.license`.
 
 *Proposed:* keep the names of 20 November. Revision 1.1 is written so (§5.3).
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed: `visibility` and `licence` at the manifest's top.
 
 **d. What v2 keeps of the first contract** (§5.3): `experiment.status`, `experiment.judgement` (`judged`,
 `answer`, `summary`, `source`), `experiment.group` and `refused`. Are the names right?
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed: `experiment.status`, `experiment.judgement` (`judged`, `answer`, `summary`
+> of `count`, `day`, `tag`, and `source`), `experiment.group` and `refused`. One thing to settle: a run has a
+> `run_id` and a `case_id`, and a case may have several replicates. Say whether an entry of `refused` is keyed by
+> its `case_id`, or names a `run_id` too where one replicate was refused, and hold it to be there once.
+>
+> The lane, after the answer: `refused` is in the specification and in neither validator: it is not built. The
+> rule proposed is **Open 4**.
 
 ### 4. Milestone 0's run
 
@@ -200,7 +280,30 @@ and is not `rotary-load-v1`.
 - **e.** The rotor model has no geometry: where a shaft sits and what it looks like are not states of the model.
   The package would declare the angle and the energies as simulated and the shapes as illustration. Agreed?
 
-> Answer:
+> Answer (the lead, 1 December 2026):
+>
+> - **a.** Agreed: one free overdamped rotor (`count: 1`, `external_source` declared, no `turned_by`) on
+>   `cells.model.resolved_pump_tissue@3` with `cells.kind.transporter@1`, its torque reversed once and stopped
+>   once, and a second arm at twice the drag. `judged: false`, and its status says it is for development only.
+>   `validation/rotary_load/` is neither touched nor reused. The driver is small and new, at
+>   `validation/spatial_replay/m0_rotor.py`; it runs from a frozen snapshot and saves through `write_run` and the
+>   recorder.
+> - **b.** Agreed: `rotor_angle_rad` rises under a positive τ_u + τ_x, and the model fixes no axis in space and no
+>   handedness. The mount frame and `axis_in_mount` are declared as illustration, and the package says that the
+>   direction drawn is a convention of the picture (section 7.4). A note to the same effect beside the kind's
+>   fields may follow on its own and holds nothing up. The kind is never given an invented direction in space.
+> - **c.** Agreed: the exact prescribed events and a held torque track are read from `experiment.rotor_controls`,
+>   with the run's own float64 times (`result.times`), so that an event's time, a segment's boundary and the
+>   timestamp arrays are the same numbers bit for bit (A4).
+> - **d.** No. D453 changes only how one-way records are closed (`one_way_split.close_one_way`), which a free
+>   rotor does not trace. Milestone 0 does not wait for it.
+> - **e.** Agreed: `rotor_angle_rad`, `rotor_speed_rad_s`, `rotor_external_work_pJ` and
+>   `rotor_dissipated_energy_pJ` are simulated; the torque's schedule and its events are prescribed; the mount
+>   frame, the shaft's axis and the shapes are illustration.
+>
+> The lane, after the answer: taken. That a free rotor does not trace the closure is taken on the lead's word; the
+> lane did not check it. Who writes the driver is **Open 5**. Which speed the saved row at a change of torque
+> holds is **Open 6**.
 
 ### 5. Events of a kind
 
@@ -208,7 +311,9 @@ Should a kind state its scheduled controls for a view, as an operator states its
 *Proposed for Milestone 0:* the recorder states them from the experiment's schedule, as in 4c, and the general fix
 is yours to decide later.
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed. For Milestone 0 the scheduled controls are read from the experiment's
+> definition, as under 4c. A general way for a kind to state its controls or its events for a view waits until a
+> second controlled kind asks for it.
 
 ### 6. Provenance
 
@@ -218,7 +323,12 @@ layer of its own. The digests in its array index are of data files only.
 *Proposed:* a producer whose models are outside the checkout states their identities in the package's provenance
 in its own words until the module system records them (gap 4); the validator holds only that the fields are there.
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed: the run's Git revision, its dirty diff and its frozen snapshot, with no
+> further layer. A producer from outside states its models' identities in its own words until D185's loader
+> exists. The validator holds the fields to be there, and holds a play package to name no machine path.
+>
+> The lane, after the answer: taken. A run's record of its frozen snapshot is where a machine path would come in:
+> see **Open 2**.
 
 ### 7. The manifest's writer
 
@@ -226,7 +336,8 @@ For the first contract you settled that a tool beside the run view's writer writ
 driver at the end of its run. *Proposed:* the same for v2: the recorder's last step writes
 `experiment_package.json` at the source level, from words the driver gives.
 
-> Answer:
+> Answer (the lead, 1 December 2026): As proposed: the recorder writes `experiment_package.json` at level `source` from what
+> the driver hands it, for one run or for several in one package (Milestone 0's two arms).
 
 ### 8. Schema files and fixtures
 
@@ -239,18 +350,85 @@ validator: it records a small run and runs `check_replay_package.py` on the resu
 engine test run a tool under `visualizer/tools/`? If not, where should the validator live so that both sides hold to
 one copy?
 
-> Answer:
+> Answer (the lead, 1 December 2026): No: a test under `tests/` cannot run a file under `visualizer/tools/`.
+> `scripts/gates/freeze_snapshot.py` leaves `visualizer/` out of the snapshot a full gate runs from, and
+> `tests/unit/test_gates_fr_landing_set.py` holds it to that. Such a test would fail in every landing gate and every
+> nightly run.
+>
+> - The one Python validator, on the standard library only, goes to
+>   `src/cells/records/spatial_replay_validate.py`. It is then in every frozen snapshot, and both the recorder and
+>   the tests under `tests/unit/` import it.
+> - `visualizer/tools/check_replay_package.py` stays as a thin command line over it.
+> - The schema text under `visualizer/schema/` and `visualizer/tools/make_replay_fixtures.py` stay where they are.
+>
+> The lane, after the answer: the exclusion is there as the lead says, and the specification itself asks for it
+> (the recorder refuses to finalize what breaks the contract, so a validator has to be where the recorder can
+> import it). Taken. The part of the validator that only a play package needs is small and runs through the rest
+> at about ten places, so it moves whole and is not split. When it moves, what moves with it and which tests hold
+> it are **Open 7**.
 
 ### 9. The recorder's test
 
 One test shows the recorder passive: Milestone 0's world run with and without it saves the same results. It runs a
 world twice. Which tier, and is that cost acceptable? Its seconds are stated at landing.
 
-> Answer:
+> Answer (the lead, 1 December 2026): Agreed, in tier 1, under 10 seconds cold. The recorder works on the host, on arrays it
+> is handed outside JAX, so the test runs Milestone 0's free rotor with `jit=False`, once with the recorder off and
+> once with it on. It asserts that every saved array and diagnostic is the same bit for bit and that the validator
+> passes. If recording is ever hooked into a compiled path, both arms run in one process, so that JAX compiles
+> once, and the landing states the cold seconds.
 
 ### 10. Sheets, later
 
 When v2 gains polygons and links (specification §4.2), the first replay path is retired. Would the engine's writer
 then state a sheet in the v2 view from the declarations `cells.run_view@1` reads today? No answer is needed now.
 
-> Answer:
+> Answer (the lead, 1 December 2026): Agreed in principle; nothing to do now. When `sheet_geometry@1` lands, the engine's
+> writer can state sheets in `cells.run_view@2` from what kinds and operators already declare (`view_sets`,
+> `VIEW_LAYERS`, `view_events`), and `cells.run_view@1` is retired after that.
+
+## Open after the answers
+
+Eight things remain. Seven are put to the lead, each with what the lane proposes; "as proposed" is again enough.
+The eighth is the owner's.
+
+1. **Open 1. One entry of `detail`** (question 1). Each entry has an `id`, `applies_to` (the declared tracks,
+   entities or representations it speaks of, or the whole run) and `says`, in words. The rest of section 10.3's
+   table is given in named fields where a producer has it. The packager's own entries say `stage: "packaging"`,
+   and the source's are carried over unchanged. The list `export.transformations` that the packager writes into a
+   play view today gives way to it, so that a reduction is stated in one place.
+2. **Open 2. No machine path at either level, in any document** (questions 1 and 6). The hole found is closed:
+   both validators read every JSON document of a package for machine paths, the events file and the documents a
+   view names among them. Proposed beyond that: a source package is held to the same rule, so that the recorder
+   refuses one at finalization and the packager never has to refuse or strike out what a run wrote. A run then
+   names its frozen snapshot by an identity and not by where it lies. *Asked:* which identity of a snapshot, other
+   than its path, does a run's record give?
+3. **Open 3. `cells.` kept for the engine, as a check** (question 3b). Proposed: the registry under
+   `visualizer/schema/` lists the entity types and event kinds that begin with `cells.`, and a validator refuses
+   one that is not listed; a package that carries `example` uses none. Milestone 0 needs one of each. Proposed:
+   the entity type `cells.rotor` and the event kind `cells.control_set`. The names are the lead's to give.
+4. **Open 4. `refused`** (question 3d). Proposed, after the first contract's rule that an arm stands once across
+   its two lists: each entry is `{run_id, case_id, file}`. A `run_id` stands once across `runs` and `refused`
+   together, so one refused replicate of a case is told from its siblings by its own id. `file` is a path inside
+   the package, in that run's folder, and at play level it is among the documents held by length and digest.
+5. **Open 5. Who writes the driver** `validation/spatial_replay/m0_rotor.py` (question 4a). Proposed: the lane
+   drafts it with the recorder, in the same worktree, and the lead reviews and lands both.
+6. **Open 6. The speed at a change of torque** (question 4c). The speed is τ/γ, so it jumps where the torque
+   changes, and a run saves one row for that time. *Asked:* does that row hold the speed of the step that ended
+   there, or of the step that starts there? The contract can say either, and the recorder must not guess: in the
+   first case the row is the earlier segment's last sample, a limit from the left, and the later segment's first
+   sample is masked; in the second it is the later segment's first sample.
+7. **Open 7. The validator's move** (question 8). Three terms:
+   - **When.** At the freeze, in the landing that brings the recorder. Until then it stays in the lane, so that
+     the contract can still change without a landing gate.
+   - **What moves.** The validator, the table of names and the reader of NPY headers, all on the standard library.
+     The lane's tool becomes the command line over it. `import cells.records` was tried on the system's Python
+     with neither NumPy nor JAX installed, and it imports; a change to a package's `__init__` could end that.
+   - **Which tests hold it.** Its rows (the breaches of the shared table, and the test that holds the Python and
+     the JavaScript tables of names equal) are in `visualizer/tests`, which no gate runs. Proposed: the viewer's
+     suite is the test of record, and its result is stated in every landing that touches the module. One lean row
+     in tier 1 is added: the module imports with NumPy not loaded, and it passes a package the recorder wrote.
+     After the freeze a change to it is drafted by the lane and landed by the lead.
+8. **Open 8. The owner's word** (question 2). The lead's answer has the lane draft files under `src/cells` and,
+   if Open 5 is taken, under `validation/`. Decision 2 kept the lane out of both until the lead had answered. The
+   lane writes nothing there until the owner has said so.
