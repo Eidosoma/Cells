@@ -242,3 +242,40 @@ open after them (`FOR_THE_LEAD.md` has every answer). What that changed in the t
 
 Two holes were found on the way and are closed by the same revision: a path of a machine in a run's events file or
 in a document its view names passed both validators, and `refused` was in the text and in neither validator.
+
+## Revision 1.6: found while writing the contract's text, 1 December 2026
+
+The readable contract under `visualizer/schema/` was written against the two validators, field by field. That
+found three kinds of thing. The lead reads the contract with these in it.
+
+**Faults, now mended.** Neither validator stops on a wrongly typed value any more, and the two give one verdict
+and one set of codes on every package of a test that puts a wrong value into each field of sound packages in turn
+(`tests/spatial_replay.test.mjs`).
+
+**Rules the agreed text states, which no validator held until now.**
+
+| Now held | Where |
+| --- | --- |
+| Every frame states its origin | §5.4 |
+| A judged experiment gives its answer, its summary and its source | §5.3 |
+| A partial or failed run gives its reason | §9.6 |
+| A capability the manifest requires is required by every run; a run with an event requires `events@1`, and one with an array `raw_binary@1` | §5.6 |
+| A segment's support lies inside the run's time and inside an interval in which the run has state | §9.1 |
+| A track of several arrays is broken by a sample at an event's time where every one of them is `hold` or `sample_only` | §9.3 |
+| A play index names its run's view | §5.5 |
+| A track's `segments` is always there; an index map's ids are words, each once | §9.1, §11.2 |
+| Every data file an index lists is held to its length and digest | §11.3 |
+| A path of a machine in an object's key, as in a value | §5.7 |
+
+**Places where the text had to be made one thing.**
+
+| Settled | Where |
+| --- | --- |
+| A whole number is judged by its value (`1` and `1.0` are one number), `true` and `false` are never numbers, words are not blank, digits are ASCII, and no document begins with a byte order mark: so that a reader in Python and one in a browser read a package alike | §5.7 |
+| A field the contract does not name is passed over, except where an object holds nothing else | §5.7 |
+| A mask belongs to the one entry that names it: §9.5 had allowed one mask for several tracks, against §11.2 | §9.5 |
+| `static` is reserved and no track uses it; a category is `hold` or `sample_only` | §9.2 |
+| A marker always says where it is | §8.1 |
+
+Two codes are new: `segment.outside` and `capability.scope`. The contract's text says, in its own section, what a
+validator still does not hold.

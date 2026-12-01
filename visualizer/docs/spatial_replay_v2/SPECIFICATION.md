@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.5  
+**Document revision:** 1.6  
 **Date:** 2026-12-01  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, and revision 1.5 the Cells engine lead's answers of 1 December 2026; `AMENDMENTS.md` lists each one and where it now stands. The lead has agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The contract is frozen once the lead has read its text under `visualizer/schema/`; until then nothing is frozen. `MILESTONE_0.md` says where the build stands. The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead has agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The contract is frozen once the lead has read its text under `visualizer/schema/`; until then nothing is frozen. `MILESTONE_0.md` says where the build stands. The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -187,6 +187,8 @@ Use:
 
 `cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that.
 
+A play index (`cells.visualizer.replay@2`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
+
 Each document also carries `schema_version: "2.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
 
 The new loading path accepts v2 only. Do not infer schemas from filenames, array names, or familiar-looking v1 fields.
@@ -301,7 +303,9 @@ This empty envelope is valid only for a complete semantic view whose supported s
 
 ### 5.6 Capability scope
 
-Experiment-level `required_capabilities` gate the whole package's playback. Run-level `required_capabilities` gate only that run. A manifest must not promote the union of run-specific requirements to experiment-level requirements unless every run depends on them.
+Experiment-level `required_capabilities` gate the whole package's playback. Run-level `required_capabilities` gate only that run. A manifest must not promote the union of run-specific requirements to experiment-level requirements unless every run depends on them. A validator holds that: a capability the manifest requires is required by every one of its runs.
+
+A run requires what it holds. Besides the capability of each kind of track (section 12.6): a run with at least one event requires `events@1`, and a run whose index holds at least one array requires `raw_binary@1`, at both levels, since the play view is the source view carried over.
 
 Each optional representation/layer may declare `requires_capabilities`. If those are unavailable, that representation is disabled with its reason while other supported representations remain usable. A capability necessary to understand the run's authoritative spatial behavior belongs in that run's required list, not solely in an optional representation.
 
@@ -316,7 +320,9 @@ A reader, a validator, and the packager treat every package as input they do not
 - **Sizes.** The manifest is at most 1 MiB, as in the first contract. Every other JSON document is at most 8 MiB until real packages give a better number. A document's size is checked before it is parsed.
 - **Text** from a package is shown as text and never read as markup. A link is offered only where it is an `https:` or `http:` address, or a DOI.
 - **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped. A refused pick's entry gives `documents` for its file in the same form.
-- **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
+- **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one, an object's keys as well as its values: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
+- **Numbers and words are read one way by every reader.** A whole number is a JSON number whose value is an integer no larger in size than 2^53 - 1, however it is written: `1` and `1.0` are one number, since a reader in a browser cannot tell them apart. `true` and `false` are never numbers. Every number is finite and fits a 64-bit float. An integer larger than a whole number may be is read exactly by one reader and rounded by another, so a producer does not rely on its last digits. Words are a string with at least one character that is not a space, a tab, or a line end. The digits of a version and of a time are the ten ASCII digits. A document does not begin with a byte order mark.
+- **A field this contract does not name is passed over,** except where it says that an object holds nothing else. A reader draws nothing from one.
 
 ## 6. Identity, relationships, and lifetimes
 
@@ -464,7 +470,7 @@ The dimensions of the initial shapes, in the run's length unit and in the frame 
 - A shape sits at its frame's origin unless it gives a `position` in that frame.
 - A sphere has a `radius`.
 - A capsule has a unit `axis`, a `radius`, and a `length`, which is the length of its straight part: it reaches `length / 2 + radius` each way along the axis from its centre.
-- A marker is a point. It has no size in the run, and a viewer draws it at a size of its own choosing, which it says is not a measurement. In place of a `position` it may name a `position_track_id`, and then follows that track's place for its entity.
+- A marker is a point, and always says where it is. It has no size in the run, and a viewer draws it at a size of its own choosing, which it says is not a measurement. In place of a `position` it may name a `position_track_id`, and then follows that track's place for its entity.
 - A heading glyph has a `length` and a `radius`, a `direction_track_id`, and a `position` or a `position_track_id` (one of the two, never both). It is centred on its place, lies along its direction, and is the same all the way round that line.
 - A shape that follows a track names a track of the right kind, which records the shape's entity and is expressed in the shape's frame.
 - Frame axes have a `length`.
@@ -562,10 +568,11 @@ The run view has a `streams` list. A stream is one shared sampling schedule, and
 
 - A stream declares one or more segments, once, in time order and without overlap. Each has a `segment_id` unique within the stream, its `support`, and `time`, the ID of its own float64, strictly increasing timestamp array in seconds.
 - A segment's `support.start_s` is the first number of its timestamp array and its `support.end_s` is the last.
-- A track names its `stream_id` and gives one entry for each segment of that stream in which it has data: the `segment_id`, the track's value arrays, its optional validity mask (section 9.5), and its interpolation. A track's entry has no support and no timestamp array of its own, so two tracks of one stream cannot state two supports for one segment.
+- A track names its `stream_id` and gives, in `segments`, a list that is always there, one entry for each segment of that stream in which it has data: the `segment_id`, the track's value arrays, its optional validity mask (section 9.5), and its interpolation. A track's entry has no support and no timestamp array of its own, so two tracks of one stream cannot state two supports for one segment.
 - Where a track has no entry for a segment of its stream, it is unavailable there.
 - Every track on a stream is split where the stream is split. A track that is continuous across the boundary holds the same value in the earlier segment's last sample and the later segment's first. A track that should not be split there belongs on a stream of its own.
 - A track that jumps at the boundary holds its value just before it in the earlier segment's last sample and its value from then on in the later segment's first. Where a producer saved one of the two, the other is masked (section 9.5) and never filled in (section 17.4).
+- A segment's support lies inside the run's time, and inside one of the intervals in which the run has state (section 9.6). A run gives no sample where it says it has no state.
 
 Different streams may have different sampling rates. The first release uses explicit timestamps; compact regular-time encodings can be added later. Section 12.2 shows a stream and a track of it.
 
@@ -589,11 +596,11 @@ Any source-to-stream synchronization tolerance belongs in the producer's recorde
 | `linear` | Componentwise interpolation between valid bracketing samples in one continuous segment |
 | `slerp` | Shortest-arc quaternion interpolation where sampling/continuity makes that path valid |
 | `phase_linear` | Interpolation of unwrapped scalar phase, followed by the standard phase attachment |
-| `static` | Constant within its explicitly declared validity interval |
+| `static` | Reserved. No track of the first release uses it: a value that does not change is a static array or a field of the view |
 
 `hold` is valid only where the producer establishes that the value applies throughout the interval, such as a prescribed piecewise-constant control or a modeled state backed by complete transition capture. Matching sampled categorical endpoints do not establish persistence between them. Otherwise use `sample_only` or explicitly unavailable/uncertain intervals. `hold` does not reach past a segment's last sample, where its support ends (section 9.1): a value that holds until a later time is stated by a sample at that time.
 
-No extrapolation beyond support. No automatically selected cubic splines or smoothing. Categorical, boolean, and identifier-valued tracks permit only `hold`, `sample_only`, or `static`; numeric encodings of categories never permit numeric interpolation. Each interpolated track declares `max_gap_s` and a producer-supported reconstruction/error basis. If absent or violated, the value is unavailable between samples.
+No extrapolation beyond support. No automatically selected cubic splines or smoothing. Categorical, boolean, and identifier-valued tracks permit only `hold` or `sample_only`; numeric encodings of categories never permit numeric interpolation. Each interpolated track declares `max_gap_s` and a producer-supported reconstruction/error basis. If absent or violated, the value is unavailable between samples.
 
 For `slerp`, the producer must establish that the interval resolves the intended rotation; endpoints alone cannot establish this. `phase_linear` also needs an adequate phase/time sampling policy around acceleration or reversal.
 
@@ -626,7 +633,7 @@ The playhead is one float64 physical time with a side, `at` or `before`:
 - A segment's left-limit sample is itself the limit from the left at its time, and is read as it is, whether its track is held or not. Where it is masked, the track has no value on the side `before`: a run that did not save the state just before a change is not given one (section 17.4).
 - States between two events at one time are still not shown; the event list gives each record.
 
-A track that an exact event says it breaks (`continuous: false`) MUST be broken at the event's time, as the same float64 number: by a segment of its stream that starts there, or, for a `hold` or `sample_only` track, by a sample there. A validator names the event, the track, and the nearest boundary where there is none.
+A track that an exact event says it breaks (`continuous: false`) MUST be broken at the event's time, as the same float64 number: by a segment of its stream that starts there, or, for a `hold` or `sample_only` track, by a sample there. A track of several arrays, such as a pose, is such a track where every one of its arrays is `hold` or `sample_only` there. A validator names the event, the track, and the nearest boundary where there is none.
 
 An event does not automatically make every quantity discontinuous. A reversal can change angular velocity while phase remains continuous; a resolved turn of a body can have continuous orientation. Continuity is declared per affected track.
 
@@ -653,7 +660,7 @@ Use:
 
 Numeric payloads use finite values with validity masks; JSON uses null only where the schema permits absence. A masked payload value has no scientific meaning and must not be plotted or used in interpolation.
 
-A track's segment entry binds its optional mask through `arrays.validity`, and that is the one place: an array descriptor carries no mask reference. One mask may serve several tracks of one segment only where their sample and entity axes are the same. Masks are `uint8`, contain exactly 0 or 1, and have one value per sampled semantic element, applying atomically to all its components. An entity scalar/vector or rigid pose uses `[sample, entity]`; a material-point/curve quantity uses `[sample, point]`. Mask axes and dense index maps must match the record exactly; implicit broadcasting is prohibited. A rigid pose's position and orientation share one combined validity mask, and a quaternion cannot be partially valid. If a parent frame is unavailable, dependent world geometry is unavailable even when its local values are valid; local values may still be inspected as such.
+A track's segment entry binds its optional mask through `arrays.validity`, and that is the one place: an array descriptor carries no mask reference. A mask belongs to the one entry that names it, as every array does (section 11.2): two tracks that miss the same samples each carry a mask of their own. Masks are `uint8`, contain exactly 0 or 1, and have one value per sampled semantic element, applying atomically to all its components. An entity scalar/vector or rigid pose uses `[sample, entity]`; a material-point/curve quantity uses `[sample, point]`. Mask axes and dense index maps must match the record exactly; implicit broadcasting is prohibited. A rigid pose's position and orientation share one combined validity mask, and a quaternion cannot be partially valid. If a parent frame is unavailable, dependent world geometry is unavailable even when its local values are valid; local values may still be inspected as such.
 
 Separate centerline and material-frame tracks may have different masks. A curve must not be drawn across a missing material point as if that segment were known. An invalid sample interrupts interpolation; for `hold`, it makes the value unavailable until a later valid sample instead of extending an earlier valid value through the gap.
 
@@ -661,7 +668,7 @@ An unknown/missing field must not be inferred from a related aggregate. No body 
 
 ### 9.6 Completion and numerical failure
 
-Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation. The run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` says in words why a partial or failed run has no more. A complete run has the one interval of its whole time. A partial run has at least one. A failed run that saved no valid state has `valid_intervals: []` and may hold no stream, no track, and an empty array index with no data file; it requires no capability. A reader opens it and shows that it failed, with its reason.
+Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation. The run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` says in words why a partial or failed run has no more, and is required of both. A complete run has the one interval of its whole time. A partial run has at least one. A failed run that saved no valid state has `valid_intervals: []` and may hold no stream, no track, and an empty array index with no data file; it requires no capability. A reader opens it and shows that it failed, with its reason.
 
 A source interrupted during recording may finalize a partial package with explicit valid time intervals. The packager must never mark it complete by inspecting only the last available chunk. Invalid numerical state must not be concealed by smoothing or holding the last good frame indefinitely.
 
@@ -766,13 +773,13 @@ A chunk descriptor includes:
 - Time bounds for time-indexed chunks.
 - Resource identity/checksum through the resource table.
 
-For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
+For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
 
 Static arrays may be one chunk. Large static spatial tiling is reserved.
 
 ### 11.3 Resource identity and integrity
 
-Each play resource is immutable within a finalized package and identified in the resource table by path, byte length, and SHA-256. A run's JSON documents are identified the same way in the manifest (section 5.7). These are data-integrity checks, not a new source-code attestation system.
+Each play resource is immutable within a finalized package and identified in the resource table by path, byte length, and SHA-256. Every data file an index lists is held to its length and its digest, whether an array names it or not, and none is read further than the length the index gives. A run's JSON documents are identified the same way in the manifest (section 5.7). These are data-integrity checks, not a new source-code attestation system.
 
 The baseline `raw_binary@1` reader fetches each complete, bounded resource, validates its length/digest, and then exposes the arrays within it. The packager groups time chunks into resources small enough for useful random access and declares their sizes. HTTP range reads are reserved for a future capability with explicit subresource integrity. A range response must not be called verified against a whole-file digest unless all required bytes have actually been checked.
 

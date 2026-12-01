@@ -8,10 +8,12 @@ folder holds the specification and what has been decided about it.
 
 - **The engine's lead has answered.** The ten questions, the five gaps and the seven points that stayed open are
   all answered (`FOR_THE_LEAD.md`). The lead agreed the source contract and the names.
-- **The specification is at revision 1.5,** which has those answers written in (`AMENDMENTS.md` records them).
+- **The specification is at revision 1.6.** Revision 1.5 has those answers written in, and revision 1.6 what
+  writing the contract's text against the validators found (`AMENDMENTS.md` records both).
 - **The visualizer lane's side is built on invented numbers** for every kind of the first release: fixtures, two
   validators, the packager, the reader and the view. `MILESTONE_0.md` says where each part stands.
-- **Nothing is frozen yet.** The contract is frozen when the lead has read its text under `visualizer/schema/`.
+- **Nothing is frozen yet.** The contract's text is written (`visualizer/schema/SPATIAL_REPLAY.md`, with the name
+  registry and the schema files beside it) and is frozen when the lead has read it.
 - **Nothing is written under `src/cells` or `validation/`, and no engine run is recorded.** The lead's way is
   that the lane drafts the recorder and Milestone 0's driver and the lead lands them, and the owner agreed to it
   (`DECISIONS.md`, decision 9). They land after the freeze.
@@ -22,9 +24,9 @@ Read them in this order.
 
 | Document | What it is |
 | --- | --- |
-| `SPECIFICATION.md` | The implementation specification, revision 1.5: the contract, the viewer's behaviour, the milestones and the acceptance tests |
+| `SPECIFICATION.md` | The implementation specification, revision 1.6: the contract, the viewer's behaviour, the milestones and the acceptance tests |
 | `DECISIONS.md` | The owner's decisions of 30 November and 1 December 2026, and the earlier decisions they change |
-| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.5 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
+| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.6 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
 | `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, and the seven points that stayed open after the first answers |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the contract being frozen; put to the engine's lead |

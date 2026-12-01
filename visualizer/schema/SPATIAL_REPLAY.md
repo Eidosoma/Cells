@@ -5,7 +5,7 @@
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
 names what they do not hold. The reasons are in the specification (`docs/spatial_replay_v2/SPECIFICATION.md`,
-revision 1.5, sections 5 to 12), and are not repeated here.
+revision 1.6, sections 5 to 12), and are not repeated here.
 
 **Status: draft.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December 2026
 (`docs/spatial_replay_v2/FOR_THE_LEAD.md`). The contract is frozen once the lead has read this text. Until then a
@@ -876,15 +876,9 @@ A package that breaks it passes both.
 
 ## Where the validators hold otherwise than the specification
 
-Each item states what the validators do, with the specification's section that says otherwise. A package that the
-specification allows here is refused.
-
-- Section 9.5 lets one mask serve several tracks of one segment. The validators' rule stands: an array, a mask too,
-  belongs to one entry (rule 6); the lead corrects the specification.
-- Section 8.1 sets a shape at its frame's origin unless it gives a `position`; the validators refuse a marker with
-  neither a `position` nor a `position_track_id`.
-- Section 9.2 lists `static` as a policy, and allows it for categories. The contract does not: no kind of track
-  allows it, and the registry's `interpolations` leaves it out (a constant is a static array or a field).
+Nothing is known to. Three places where they did were settled in revision 1.6 of the specification, each the way
+the validators already held it: a mask belongs to the one entry that names it (section 9.5), a marker always says
+where it is (section 8.1), and `static` is reserved, used by no kind of track (section 9.2).
 
 ## The codes
 
