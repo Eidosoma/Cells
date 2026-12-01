@@ -35,6 +35,10 @@
 //   - a sheet of cells and a body's surface open from the landing's list and are drawn face by face, a sheet with its
 //     seams; played across a division the sheet is its new epoch's; a press on a face picks it (a cell, or a face by
 //     its epoch and place, with its panel); a face quantity colours each face and a vertex quantity each vertex;
+//   - the six forms open from the landing's list, each in its own form, the see-through body as glass from two sides; a
+//     real press through it takes what is inside it; the ring and the helix turn sharp, and fast the helix is swept and
+//     the ring is not; a camera preset in the turning frame stands where the frame puts it at two times, and a real drag
+//     leaves it; the helix's panel says that its shape is an illustration and what of it is recorded;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -77,7 +81,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -676,6 +680,112 @@ try {
   sheet = await drawnSurface();
   check("on a phone's window in the dark theme, the divided sheet is drawn", sheet.visible && sheet.faces === 8, JSON.stringify(sheet));
   await picture("spatial-sheet-narrow-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- the forms (shape_forms@1, camera_presets@1), by hand from the fixture's own numbers: an ellipsoid of radii
+  // (6, 4, 3) about the world's origin, seen through, with a box of sides (2, 2, 2) at (-2, 0, 0) inside it, a collar, a
+  // tip, and a ring and a helix on a wheel's frame that turns by 2 pi t about +z of a mount at (0, 0, 4); two presets.
+  await open(`${base}?lens=experiments&still=1`);
+  await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000);
+  await press('.landing-local-open[data-package="forms"]');
+  const formsOpened = await until(`${VIEWER}.state.package?.id === "forms" && ${LENS}.id === "spatial" && ${LENS}.built && !${LENS}.failed`, 60000);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  // The filament's place, its helix's middle, at 1/4 s: (2, 0, 2) of the wheel's frame a quarter turn on, (0, 2, 6).
+  const formsDrawn = await evaluate(`(() => { const scene = ${LENS}.arms[0].scene; return { forms: [...scene.forms.keys()].sort(), sweeps: scene.sweeps.length }; })()`);
+  found = await placeOf("filament-shape");
+  // (The body's glass is two meshes, its far sides and its near sides, named by the quarter octave its size in the picture is in.)
+  const glassOf = (keys) => keys.map((key) => key.replace(/:(back|front):-?\d+$/, ":$1"));
+  check("the forms open from the landing's list: each of the six drawn in its own form, the body seen through as glass, the helix where its turning frame puts it", formsOpened && same(glassOf(formsDrawn.forms), ["box:illustrated", "cone:illustrated", "drum:illustrated", "helix/right/2/8/0.25:illustrated", "ring/0.125:illustrated", "sphere:illustrated:back", "sphere:illustrated:front"]) && formsDrawn.sweeps === 0 && close(found, [0, 2, 6]), `${JSON.stringify(formsDrawn)} ${JSON.stringify(found)}`);
+  await picture("spatial-forms");
+  // The see-through body from two directions, the box inside it in sight: from its side, as the preset "The body from the
+  // side" looks at it (from (0, -24, 8), +z up), and from below it.
+  await evaluate(`${LENS}.setPreset("forms-a/overview")`);
+  await until(`!${LENS}.flight`, 10000);
+  await atRest();
+  await picture("spatial-see-through-side");
+  // A real press through the body onto the core inside it takes the core; a press on the body where nothing is inside it
+  // (at (3, 0, 0), half way from its middle to its end along x) takes the body.
+  await pressWorld(0, [-2, 0, 0]);
+  const coreTaken = await until(`${VIEWER}.state.selected === "spatial:forms-a:core-0"`, 10000);
+  await evaluate(`${VIEWER}.select(null)`);
+  await pressWorld(0, [3, 0, 0]);
+  const bodyTaken = await until(`${VIEWER}.state.selected === "spatial:forms-a:body-0"`, 10000);
+  check("a real press through the see-through body takes the core inside it, and the body where nothing is inside it", coreTaken && bodyTaken, await evaluate(`${VIEWER}.state.selected`));
+  await evaluate(`${VIEWER}.select(null)`);
+  await evaluate(`(() => { const lens = ${LENS}; lens.setPreset(null); lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(0, 0, 0), distance: 8.5, azimuth: 2.6, polar: 2.3 }); lens.stage.invalidate(); })()`);
+  await atRest();
+  await picture("spatial-see-through-below");
+  await evaluate(`${LENS}.fit()`);
+  await atRest();
+  // The ring and the helix turning: played at true speed from the start, the wheel turns a 60th of a turn in a drawn
+  // frame, and both are drawn sharp. At eight times true speed it would turn 8/60 of a turn in one, past an eighth (the
+  // run lasts an eighth of a second of watching there, too short to look at): the lens's own rule, given that stretch of
+  // the run from 1/4 s, draws the helix as what it sweeps out, and the ring, the same all the way round the turn's axis,
+  // as it is.
+  await evaluate(`${LENS}.seek(0)`);
+  await atRest();
+  await evaluate(`${LENS}.player.setSpeed(1)`);
+  await press("cells-timeline .tl-play");
+  await until(`${LENS}.player.playing && ${LENS}.player.time > 0.2`, 10000);
+  const turning = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, form = scene.forms.get("helix/right/2/8/0.25:illustrated"), ring = scene.forms.get("ring/0.125:illustrated"), m = new (${VIEWER}.stage.camera.matrix.constructor)(), n = m.clone(); form.mesh.getMatrixAt(0, m); ring.mesh.getMatrixAt(0, n); return { bodies: scene.bodies.map((body) => body.shape.representation_id), swept: scene.bodies[0]?.mesh.visible ?? false, solid: scene.bodies[0] ? scene.bodies[0].mesh.material === scene.bodies[0].solid : false, helix: Math.abs(m.determinant()) > 0, ring: Math.abs(n.determinant()) > 0, playing: ${LENS}.player.playing }; })()`);
+  const sharp = await turning();
+  await picture("spatial-forms-turning-sharp");
+  await press("cells-timeline .tl-play");
+  await until(`!${LENS}.player.playing`, 10000);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + 8 / 60 }); arm.scene.place(time, "at", lens.originOf(arm, time, "at")); lens.stage.invalidate(); })()`);
+  await settled();
+  const swept = await turning();
+  await picture("spatial-forms-turning-swept");
+  check("turned slowly the ring and the helix are drawn sharp; turned fast the helix is drawn as what it sweeps out, solid, and the ring, the same all round, as it is", same(sharp.bodies, ["filament-shape"]) && sharp.playing && !sharp.swept && sharp.helix && sharp.ring && swept.swept && swept.solid && !swept.helix && swept.ring, `${JSON.stringify(sharp)} ${JSON.stringify(swept)}`);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  // A preset chosen on the card: "Riding with the wheel", in the wheel's frame. At 1/4 s the camera stands at (0, 6, 7)
+  // looking at (0, 0, 6), +z up; at 1/2 s at (-6, 0, 7), looking at the same. Read back from the picture into the world.
+  const cameraNow = () => evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], c = lens.stage.camera, t = lens.stage.rig.target, w = (v) => [(v.x - arm.offset) / lens.scale + arm.centre[0], v.y / lens.scale + arm.centre[1], v.z / lens.scale + arm.centre[2]]; return { position: w(c.position), target: w(t), up: c.up.toArray(), preset: lens.preset?.id ?? null, left: lens.presetLeft, words: ${VIEWER}.shadowRoot.querySelector(".sp-preset-words")?.textContent || "", chosen: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Look from"]')?.selectedOptions[0]?.textContent || "" }; })()`);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  const presetOptions = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Look from"] option')].map((option) => option.textContent)`);
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Look from"]'); select.value = "forms-a/riding"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${LENS}.preset?.id === "forms-a/riding" && !${LENS}.flight`, 10000);
+  await atRest();
+  const riding1 = await cameraNow();
+  await picture("spatial-preset-riding-0.25");
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  const riding2 = await cameraNow();
+  await picture("spatial-preset-riding-0.5");
+  const standsAt = (found, position, target) => close(found.position, position) && close(found.target, target) && close(found.up, [0, 0, 1]);
+  check("the card offers the presets by their labels beside the opening view; one in the turning frame stands where the frame puts it, at two times", same(presetOptions, ["The opening view", "The body from the side", "Riding with the wheel"]) && standsAt(riding1, [0, 6, 7], [0, 0, 6]) && standsAt(riding2, [-6, 0, 7], [0, 0, 6]) && riding1.words.startsWith("It goes with the frame “wheel-frame”"), JSON.stringify({ presetOptions, riding1, riding2 }));
+  // A real drag on the picture leaves the preset: the card says so, and the camera's up is the page's again.
+  const { left: canvasLeft, top: canvasTop } = await evaluate(`(() => { const box = ${VIEWER}.stage.canvas.getBoundingClientRect(); return { left: box.left + box.width * 0.62, top: box.top + box.height * 0.5 }; })()`);
+  await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: canvasLeft, y: canvasTop, button: "none", buttons: 0 });
+  await page("Input.dispatchMouseEvent", { type: "mousePressed", x: canvasLeft, y: canvasTop, button: "left", buttons: 1, clickCount: 1 });
+  for (let k = 1; k <= 8; k += 1) await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: canvasLeft + 12 * k, y: canvasTop + 3 * k, button: "left", buttons: 1 });
+  await page("Input.dispatchMouseEvent", { type: "mouseReleased", x: canvasLeft + 96, y: canvasTop + 24, button: "left", buttons: 0, clickCount: 1 });
+  await until(`${LENS}.preset === null && !${LENS}.upEase`, 10000);
+  await atRest();
+  const leftView = await cameraNow();
+  check("a drag leaves the preset: the control says it was left, and the camera's up is the page's again", leftView.preset === null && leftView.left === "Riding with the wheel" && leftView.chosen === "Where you moved the camera" && leftView.words.startsWith("You moved the camera, so it no longer looks from “Riding with the wheel”") && close(leftView.up, [0, 1, 0]), JSON.stringify(leftView));
+  await picture("spatial-preset-left");
+  await evaluate(`${LENS}.fit()`);
+  // The helix's panel says plainly that its shape is an illustration and what of it the run records.
+  await evaluate(`${VIEWER}.select("spatial:forms-a:filament-0")`);
+  await atRest();
+  const helixWords = await panelWords();
+  check("the helix's panel says its shape is an illustration, never a recorded curve, and that only its frame's angle is recorded, naming the track", helixWords.facts["A helix: an illustration"]?.startsWith("A helix, drawn as an illustration, never a recorded curve: the run records nothing of its form. Of it the run records only the angle of the frame “wheel-frame”, the track “The wheel's angle”."), JSON.stringify(helixWords));
+  await picture("spatial-helix-panel");
+  await evaluate(`${VIEWER}.select(null)`);
+  // On a phone's window in the dark theme: the forms in their opening view.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openAt("forms", 0.25);
+  const narrowForms = await evaluate(`(() => { const lens = ${LENS}; return { width: lens.stage.width, built: lens.built, failed: lens.failed, glass: [...lens.arms[0].scene.forms.keys()].filter((key) => key.includes(":back:") || key.includes(":front:")).length }; })()`);
+  check("on a phone's window in the dark theme, the forms are drawn, the body as glass", narrowForms.width === 390 && narrowForms.built && !narrowForms.failed && narrowForms.glass === 2, JSON.stringify(narrowForms));
+  await picture("spatial-forms-narrow-dark");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

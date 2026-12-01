@@ -1,9 +1,13 @@
 """The packages the spatial view's own checks write for themselves (tests/spatial_view.test.mjs and tools/check_spatial.mjs,
 through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, with the fixture tool's own functions
 (tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
+"many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
+of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
+serve theirs).
 
     python3 -I tools/lib/spatial_test_packages.py OUT NAME...
 """
+import math
 import sys
 from pathlib import Path
 
@@ -72,7 +76,53 @@ def surface_drawn(out):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn}
+FORMS = (
+    ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
+    ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
+    ("ring", {"axis": [0.0, 0.0, 1.0], "radius": 0.5, "tube_radius": 0.1}),
+    ("cone", {"axis": [1.0, 0.0, 0.0], "length": 0.8, "radius": 0.35}),
+    ("box", {"size": [0.7, 0.5, 0.4]}),
+    ("helix", {"axis": [0.0, 0.0, 1.0], "radius": 0.25, "pitch": 0.2, "length": 0.8, "tube_radius": 0.05, "hand": "right", "start": [1.0, 0.0, 0.0]}),
+)
+
+
+def many_forms(out, name="many-forms", see=True):
+    """4,096 bodies of the six declared forms in turn, four at a time, the first of each four see-through (none in
+    many-forms-solid), each drawn for context and placed by one position track: body n at (2 (n mod 64) - 63,
+    2 floor(n / 64) - 63, sin(4 t + n / 8)) nm, sampled every 1/8 s from 0 to 1 s, linear between. For the speed of the
+    view's drawing: a bench, not a check."""
+    count, dt = 4096, 1.0 / 8.0
+    folder, run_id, times = out / name, "forms-many", [k * dt for k in range(9)]
+    ids = [f"body-{n}" for n in range(count)]
+    arrays = F.Arrays(run_id)
+    arrays.add("places-time", "float64", ["sample"], [len(times)], times, times=times)
+    places = [v for t in times for n in range(count) for v in (2.0 * (n % 64) - 63.0, 2.0 * (n // 64) - 63.0, math.sin(4.0 * t + n / 8.0))]
+    arrays.add("places-values", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], places, index_maps={"entity": ids, "xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
+    shapes = []
+    for n, entity in enumerate(ids):
+        kind, dimensions = FORMS[(n // 4) % len(FORMS)]
+        shape = {"representation_id": f"{entity}-shape", "entity_id": entity, "frame_id": "world", "kind": kind, **dimensions, "position_track_id": "places", "origin": F.DRAWN}
+        if see and n % 4 == 0:
+            shape["see_through"] = True
+        shapes.append(shape)
+    capabilities = ["raw_binary@1", "position@1", "shape_forms@1"]
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("4,096 bodies drawn for context in the six forms, moving up and down."),
+        entities=[{"id": entity, "label": f"Body {n}", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS} for n, entity in enumerate(ids)],
+        shapes=shapes,
+        streams=[{"stream_id": "places", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "places-time"}]}],
+        tracks=[{"track_id": "places", "kind": "position", "label": "Places", "entity_ids": ids, "frame_id": "world", "stream_id": "places", "segments": [{"segment_id": "s0", "arrays": {"value": "places-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant velocity between samples"}}], "origin": F.INVENTED}],
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": f"fixture-{name}", "title": "Many forms (a bench's own package)", "question": "How fast is a picture of many declared forms drawn?", "description": "4,096 invented bodies in the six forms, a quarter of them see-through. Nothing here is a result."}, [{"id": "subject-0", "label": "Invented bodies"}], [F.run_entry(run_id, "many", "4,096 bodies", {"bodies": count})], capabilities))
+    return folder
+
+
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):
