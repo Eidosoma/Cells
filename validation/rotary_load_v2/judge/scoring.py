@@ -3575,6 +3575,11 @@ def _score_all_plants(
                 named_ledgers = {
                     strings_res.roles[r] for r in spec.stop_roles if r in strings_res.roles
                 }
+                ledger_to_roles: dict[str, set[str]] = {}
+                for role_name in spec.stop_roles:
+                    eng_ledger = strings_res.roles.get(role_name)
+                    if eng_ledger is not None:
+                        ledger_to_roles.setdefault(eng_ledger, set()).add(role_name)
                 se = evaluate_plant_stop_path(
                     plant_id=pid,
                     run_name=prname,
@@ -3583,6 +3588,7 @@ def _score_all_plants(
                     named_ledgers=named_ledgers,
                     all_ledgers=strings_res.ledgers,
                     plants_reported_index=plants_reported_index,
+                    ledger_to_roles=ledger_to_roles,
                 )
                 outcome = se.outcome
                 reason = se.reason

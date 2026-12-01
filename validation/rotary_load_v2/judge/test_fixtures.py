@@ -702,7 +702,7 @@ class MiniV2Suite:
         *,
         distance: str = "100",
         expected_tolerance: str = "1",
-        planted_order: float | None = None,
+        planted_order: str | None = None,
     ) -> dict[str, Any]:
         if cls == "E":
             return {
@@ -898,10 +898,10 @@ class MiniV2Suite:
                             "W4a",
                             st,
                             8.0,
-                            planted_order=1.0 if pid == "P14" else None,
+                            planted_order="1.0" if pid == "P14" else None,
                         )
                     )
-                for ledger, rp_val in (("local", "2.0e-8"), ("energy", "3.0e-9")):
+                for ledger, rp_val in (("material", "2.0e-8"), ("energy", "3.0e-9")):
                     plants_reported.append(
                         {
                             "plant": "P7",

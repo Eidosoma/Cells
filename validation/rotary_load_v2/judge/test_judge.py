@@ -688,6 +688,16 @@ class JudgeSelfTestsT1ToT20(unittest.TestCase):
         r2, _ = self._score_mutated(t2)
         self.assertEqual(r2["plants"]["P7"]["outcome"], "NOT_CAUGHT")
 
+        # 2b) Both row clauses on P7 pass M2 (resolving engine 'local' -> role 'material') -> CAUGHT
+        t2b = copy.deepcopy(t2)
+        t2b[4]["P7 W4a h=0.0078125"]["refusal"]["message"] = (
+            "local ledger: residual 2.0e-8 fmol, tolerance 1.0e-15 fmol; "
+            "outside ledger: residual 2.0e-8 fmol, tolerance 1.0e-15 fmol; "
+            "energy ledger: residual 3.0e-9 pJ, tolerance 1.0e-15 pJ"
+        )
+        r2b, _ = self._score_mutated(t2b)
+        self.assertEqual(r2b["plants"]["P7"]["outcome"], "CAUGHT")
+
         # 3) Printed-digits rule on 1.234e-11 (ulp = 1e-14):
         #    distance exceeds other terms by 0.4 ulp -> CAUGHT; by 0.6 ulp -> NOT_CAUGHT!
         from fractions import Fraction
@@ -1267,6 +1277,18 @@ class JudgeSelfTestsT1ToT20(unittest.TestCase):
             p10["distance"] = "0"
 
         check_c0(3, _zero_e_dist, expect_accept=False, label="E plant zero distance")
+        # 15b) P14 planted_order > 1.25, missing, or non-string -> C0 refusal
+        def _p14_order_high(d: dict[str, Any]) -> None:
+            p14 = next(p for p in d["plants"] if p["plant"] == "P14")
+            p14["planted_order"] = "1.26"
+
+        def _p14_order_float(d: dict[str, Any]) -> None:
+            p14 = next(p for p in d["plants"] if p["plant"] == "P14")
+            p14["planted_order"] = 1.0
+
+        check_c0(4, _p14_order_high, expect_accept=False, label="P14 planted_order > 1.25")
+        check_c0(4, _p14_order_float, expect_accept=False, label="P14 planted_order JSON float")
+
         # 16) Accuracy above bound
         check_c0(
             3,

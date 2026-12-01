@@ -965,11 +965,11 @@ def _check_plants_block(
                     )
 
             if pid == "P14":
-                po = row["planted_order"]
-                if po is None or not is_finite_real(po):
-                    reasons.append(f"plants[{i}](P14) missing or non-finite planted_order")
-                elif Decimal(str(po)) > Decimal("1.25"):
-                    reasons.append(f"plants[{i}](P14) planted_order={po} > 1.25")
+                po_d = _parse_dec_safe(
+                    row["planted_order"], f"plants[{i}](P14).planted_order", reasons
+                )
+                if po_d is not None and po_d > Decimal("1.25"):
+                    reasons.append(f"plants[{i}](P14) planted_order={po_d} > 1.25")
 
     if arm in REGISTERED_PLANT_PLACES_BY_ARM:
         missing_places = sorted(REGISTERED_PLANT_PLACES_BY_ARM[arm] - seen_places)

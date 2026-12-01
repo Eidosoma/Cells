@@ -337,6 +337,7 @@ def evaluate_plant_stop_path(
     plants_reported_index: dict[
         tuple[str, str, str], dict[Fraction, tuple[Decimal, Decimal, Decimal]]
     ],
+    ledger_to_roles: dict[str, set[str]] | None = None,
 ) -> StopEvalResult:
     """Evaluate M1 and M2 on a refused plant run per CRITERIA.md §3.6, §6.3, T11, T12."""
     if not isinstance(refusal, dict):
@@ -422,6 +423,11 @@ def evaluate_plant_stop_path(
                 continue
             assert c.residual is not None and c.tolerance is not None and c.half_ulp is not None
             tmap = plants_reported_index.get((plant_id, run_name, c.ledger))
+            if tmap is None and ledger_to_roles:
+                for role_name in sorted(ledger_to_roles.get(c.ledger, ())):
+                    tmap = plants_reported_index.get((plant_id, run_name, role_name))
+                    if tmap is not None:
+                        break
             if tmap is None or t_stop_frac not in tmap:
                 clause_records[idx]["m2_status"] = "UNFORMED"
                 any_m2_unformed = True
