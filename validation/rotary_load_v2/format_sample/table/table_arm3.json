@@ -1,0 +1,2241 @@
+{
+ "arm": 7,
+ "kind": "rotary-load engine table, version 2",
+ "missing": [],
+ "runs": {
+  "inv-L-h h=0.125": {
+   "checks": {
+    "charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "global_charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "local": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "metabolic_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "outside": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "reservoir_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_turns": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "total": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    }
+   },
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "energy_check": {
+      "check": "cells.execution.step_doubled_energy@1",
+      "integration_error_cap": 0.5
+     },
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rad_per_s",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": {
+     "cap": 0.5,
+     "id": "cells.execution.step_doubled_energy@1",
+     "other": {}
+    },
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": null,
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 0.5,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": null,
+   "record": "records/inv-L-h h=0.125.json",
+   "record_sha256": "7133f13d4d8e1ed22adf44b8b3da1f45f5ed6b62176aab04b3d2cd6bf8cc34ef",
+   "refusal": null,
+   "restart": null,
+   "seed": null,
+   "series": {
+    "cycle_one_way_gap_relative": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "drag_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "external_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "forward": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "kinetic_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "omega": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "population_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "reverse": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "theta": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "completed",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "variant": null,
+   "world": "inv-L-h"
+  },
+  "inv-L-h h=0.125 definition": {
+   "checks": {},
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "energy_check": {
+      "check": "cells.execution.step_doubled_energy@1",
+      "integration_error_cap": 0.5
+     },
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rpm",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": {
+     "cap": 0.5,
+     "id": "cells.execution.step_doubled_energy@1",
+     "other": {}
+    },
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": null,
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 7,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": null,
+   "record": "records/inv-L-h h=0.125 definition.json",
+   "record_sha256": "636ee8b2781fb48e4d0db89b8ca8b8431ec8ff0a9a88f58e2e0b599a0002b96e",
+   "refusal": {
+    "kind": "definition",
+    "message": "rotor 'rotor': drag.per is 'rad_per_s' or 'Hz' (the drag's convention: torque per rad/s, or per revolution per second)",
+    "time_s": null
+   },
+   "restart": null,
+   "seed": null,
+   "series": {},
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "refused",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [],
+   "variant": null,
+   "world": "inv-L-h"
+  },
+  "inv-L-h h=0.125 domain": {
+   "checks": {},
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "energy_check": {
+      "check": "cells.execution.step_doubled_energy@1",
+      "integration_error_cap": 0.5
+     },
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rad_per_s",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": {
+     "cap": 0.5,
+     "id": "cells.execution.step_doubled_energy@1",
+     "other": {}
+    },
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": null,
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 7,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": null,
+   "record": "records/inv-L-h h=0.125 domain.json",
+   "record_sha256": "f5a2a72124b7c0b73c94aa6915b8b181b0444b1198df52f29f8ab4a78c9690d8",
+   "refusal": {
+    "kind": "domain",
+    "message": "transporter 'rotary_step': parameter load_share is at most 1.0",
+    "time_s": null
+   },
+   "restart": null,
+   "seed": null,
+   "series": {},
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "refused",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [],
+   "variant": null,
+   "world": "inv-L-h"
+  },
+  "inv-L-h h=0.125 harness": {
+   "checks": {
+    "charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "global_charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "local": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "metabolic_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "outside": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "reservoir_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_turns": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "total": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    }
+   },
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "energy_check": {
+      "check": "cells.execution.step_doubled_energy@1",
+      "integration_error_cap": 0.5
+     },
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rad_per_s",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": {
+     "cap": 0.5,
+     "id": "cells.execution.step_doubled_energy@1",
+     "other": {}
+    },
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": null,
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 0.5,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": null,
+   "record": "records/inv-L-h h=0.125 harness.json",
+   "record_sha256": "4c7974528400fcfb53ca3a9aa9309ba0d6cc07b3c7201746d747b002431c1a83",
+   "refusal": {
+    "kind": "harness",
+    "message": "the driver's time limit stops the run before step 2",
+    "time_s": null
+   },
+   "restart": null,
+   "seed": null,
+   "series": {
+    "cycle_one_way_gap_relative": [
+     0.5,
+     0.5
+    ],
+    "drag_heat": [
+     0.5,
+     0.5
+    ],
+    "external_work": [
+     0.5,
+     0.5
+    ],
+    "forward": [
+     0.5,
+     0.5
+    ],
+    "kinetic_heat": [
+     0.5,
+     0.5
+    ],
+    "omega": [
+     0.5,
+     0.5
+    ],
+    "population_work": [
+     0.5,
+     0.5
+    ],
+    "reverse": [
+     0.5,
+     0.5
+    ],
+    "theta": [
+     0.5,
+     0.5
+    ]
+   },
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "refused",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [
+    0.5,
+    0.5
+   ],
+   "variant": null,
+   "world": "inv-L-h"
+  },
+  "inv-P1 inv-L-h h=0.125": {
+   "checks": {
+    "charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "global_charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "local": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "metabolic_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "outside": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "reservoir_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_turns": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "total": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    }
+   },
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rad_per_s",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": null,
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": {
+    "change": "the population's work on its rotor is not booked",
+    "id": "P1",
+    "sha256": "5169f3086edb7dd0fa8e3dc981cb412809cf996bdddc43b764038b1d3f7bf2d5"
+   },
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 0.5,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": "P1",
+   "record": "records/inv-P1 inv-L-h h=0.125.json",
+   "record_sha256": "bad5fbbebb387c02a35fd4875c743a9ebe6cca1b5f6be7dbcf10d6d23d8e9546",
+   "refusal": {
+    "kind": "check",
+    "message": "Resolved pump accounting failed: rotor_energy | rotor_energy ledger: residual -2.5981568618332925e-08 pJ, tolerance 1.481692695462279e-17 pJ, ratio 1753505885.390549, element ion; accepted step 1",
+    "time_s": 0.5
+   },
+   "restart": null,
+   "seed": null,
+   "series": {
+    "cycle_one_way_gap_relative": [
+     0.5
+    ],
+    "drag_heat": [
+     0.5
+    ],
+    "external_work": [
+     0.5
+    ],
+    "forward": [
+     0.5
+    ],
+    "kinetic_heat": [
+     0.5
+    ],
+    "omega": [
+     0.5
+    ],
+    "population_work": [
+     0.5
+    ],
+    "reverse": [
+     0.5
+    ],
+    "theta": [
+     0.5
+    ]
+   },
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "refused",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [
+    0.5
+   ],
+   "variant": "the population's work on its rotor is not booked",
+   "world": "inv-L-h"
+  },
+  "inv-P22 inv-L-h h=0.125": {
+   "checks": {
+    "charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "global_charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "local": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "metabolic_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "outside": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "reservoir_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_turns": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "total": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    }
+   },
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "rad_per_s",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": null,
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": {
+    "change": "the one-way forward flux scaled by 1 + 2^-20 in _population_one_way while the booked net is unchanged",
+    "id": "P22",
+    "sha256": "541ceea7596c39faf378ef58eab14c5553ae04f277b44328671939f775d75da9"
+   },
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 0.5,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "rad_per_s",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": "P22",
+   "record": "records/inv-P22 inv-L-h h=0.125.json",
+   "record_sha256": "99a01ed7dbbca60e0bf1a5e58ef0364750f1d6ecfdfed70a6cb91031d5a99341",
+   "refusal": null,
+   "restart": null,
+   "seed": null,
+   "series": {
+    "cycle_one_way_gap_relative": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "drag_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "external_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "forward": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "kinetic_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "omega": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "population_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "reverse": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "theta": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "completed",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "variant": "the one-way forward flux scaled by 1 + 2^-20 in _population_one_way while the booked net is unchanged",
+   "world": "inv-L-h"
+  },
+  "inv-P6 inv-H h=0.125": {
+   "checks": {
+    "charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "electrode_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "global_charge": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "local": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "metabolic_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "outside": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "reservoir_work": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_energy": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "rotor_turns": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    },
+    "total": {
+     "residual": 0.5,
+     "tolerance": 0.5
+    }
+   },
+   "definition": {
+    "execution": {
+     "backend": "cpu",
+     "capacity": 7,
+     "channel_capacity": 7,
+     "dt": 0.5,
+     "edge_capacity": 7,
+     "extracellular_capacity": 7,
+     "face_capacity": 7,
+     "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+     "jit": true,
+     "material_balance_atol_fmol": {
+      "ion": 0.5
+     },
+     "max_steps": 7,
+     "max_trace_bytes": 7,
+     "membrane_capacity": 7,
+     "precision": "float64",
+     "solver": "cells.solver.imex_ars222_face_electromigration@1"
+    },
+    "experiment": {
+     "calcium_pump_controls": [],
+     "channel_controls": [],
+     "end_time": 0.5,
+     "junction_controls": [],
+     "membrane_controls": [
+      {
+       "membrane_id": "patch_PN",
+       "schedule": [
+        {
+         "availability": 0.5,
+         "time": 0.5
+        }
+       ]
+      }
+     ],
+     "observation_times": [
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pump_controls": []
+    },
+    "model": {
+     "cells": [
+      {
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "cell_P",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "volume_pL": 0.5
+      }
+     ],
+     "channels": [],
+     "closure": {
+      "gauge_reference": null,
+      "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1"
+     },
+     "extracellular": [
+      {
+       "boundary_potential_V": 0.5,
+       "fixed_charge_equivalent_fmol": 0.5,
+       "id": "node_N",
+       "initial_amount_fmol": {
+        "ion": 0.5
+       },
+       "initial_charge_C": 0.5,
+       "reservoir": true,
+       "volume_pL": 0.5
+      }
+     ],
+     "faces": [],
+     "id": "cells.model.resolved_pump_tissue@3",
+     "junctions": [],
+     "membranes": [
+      {
+       "area_m2": 0.5,
+       "calcium_pump": null,
+       "capacitance_F": 0.5,
+       "id": "patch_PN",
+       "inside": "cell_P",
+       "law": "cells.route.constant_field@1",
+       "outside": "node_N",
+       "permeability_m_per_s": {
+        "ion": 0.5
+       },
+       "pump": null
+      }
+     ],
+     "species": [
+      {
+       "id": "ion",
+       "valence": 7
+      }
+     ],
+     "temperature_K": 0.5,
+     "transporters": {
+      "populations": [
+       {
+        "capacity_fmol_s": 0.5,
+        "held_rows": [
+         [
+          "ion",
+          "P"
+         ],
+         [
+          "ion",
+          "N"
+         ]
+        ],
+        "host": "patch_PN",
+        "id": "rotary_step",
+        "law": "cells.cycle.ion_rotary_step@1",
+        "one_way": true,
+        "orientation": {
+         "N": "b"
+        },
+        "parameters": {
+         "load_share": 0.5,
+         "steps_per_turn": 7,
+         "voltage_share": 0.5
+        },
+        "roles": {
+         "ion": "ion"
+        }
+       }
+      ],
+      "rotors": [
+       {
+        "count": 7,
+        "drag": {
+         "per": "Hz",
+         "value": 0.5
+        },
+        "host": "patch_PN",
+        "id": "rotor",
+        "turned_by": "rotary_step"
+       }
+      ]
+     }
+    },
+    "schema_version": 7
+   },
+   "execution": {
+    "energy_check": null,
+    "material_tolerance_fmol": 0.5
+   },
+   "host_patch": {
+    "change": "a drag declared per Hz taken as per rad/s",
+    "id": "P6",
+    "sha256": "79b7717ae433ec5f0b09f0bce65903a013c3c61a467125bd8f6e1d81aa491f86"
+   },
+   "ids": {
+    "kinds": [
+     "cells.kind.transporter@1"
+    ],
+    "laws": [
+     "cells.cycle.ion_rotary_step@1"
+    ],
+    "model": "cells.model.resolved_pump_tissue@3",
+    "operators": [],
+    "solver": "cells.solver.imex_ars222_face_electromigration@1"
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "ion": {
+     "held": true,
+     "start_mM": {
+      "N": 0.5,
+      "P": 0.5
+     },
+     "valence": 0.5,
+     "volumes_pL": null
+    },
+    "lock": [
+     [
+      0.5,
+      7
+     ]
+    ],
+    "membrane": null,
+    "population": {
+     "capacity_fmol_s": 0.5,
+     "load_share": 0.5,
+     "slip": null,
+     "steps_per_turn": 7,
+     "voltage_share": 0.5
+    },
+    "rotor": {
+     "count": 7,
+     "drag": {
+      "per": "Hz",
+      "value": 0.5
+     },
+     "turned": true
+    },
+    "step_s": 0.5,
+    "temperature_K": 0.5,
+    "torque_pN_nm": [
+     [
+      0.5,
+      0.5
+     ]
+    ]
+   },
+   "lanes": {},
+   "plant": "P6",
+   "record": "records/inv-P6 inv-H h=0.125.json",
+   "record_sha256": "495c164598ccd4c8d1a3662fb9710d2c53a739a5dfd84e9637f122006d147da7",
+   "refusal": null,
+   "restart": null,
+   "seed": null,
+   "series": {
+    "cycle_one_way_gap_relative": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "drag_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "external_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "forward": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "kinetic_heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "omega": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "population_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "reverse": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "theta": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "c77062cdf6d62869207b1f8a32c6dd1dce4b7acd",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v2-build-sample/snapshot-c77062cdf",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "completed",
+   "step_s": 0.5,
+   "steps": 7,
+   "t": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "variant": "a drag declared per Hz taken as per rad/s",
+   "world": "inv-H"
+  }
+ },
+ "units": {
+  "amount": "fmol",
+  "angle": "rad",
+  "energy": "pJ",
+  "gap": "1",
+  "register_count": "1",
+  "register_energy": "kBT",
+  "speed": "rad/s",
+  "time": "s",
+  "voltage": "mV"
+ }
+}

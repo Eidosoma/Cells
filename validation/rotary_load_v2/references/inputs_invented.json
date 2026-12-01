@@ -1,0 +1,1803 @@
+{
+ "draw_seed": 20261202,
+ "retry": {
+  "arm4_step_s": 0.0078125,
+  "arm6_seeds": {
+   "inv-G6a": 71071611,
+   "inv-G6b": 71071612,
+   "inv-G6c": 71071613
+  }
+ },
+ "runs": [
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-L0 h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-L0"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-L0 h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-L0"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-Lh h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-Lh"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-Lh h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-Lh"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-L1 h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-L1"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-L1 h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-L1"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-SR h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-SR"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-SR h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-SR"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-Z h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-Z"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-S h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-S"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-P h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-P"
+  },
+  {
+   "arm": 3,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-H h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-H"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4a h=0.0625",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0625
+   },
+   "variant": null,
+   "world": "inv-W4a"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4a h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-W4a"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4a h=0.015625",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.015625
+   },
+   "variant": null,
+   "world": "inv-W4a"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4b h=0.0625",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0625
+   },
+   "variant": null,
+   "world": "inv-W4b"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4b h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-W4b"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4b h=0.015625",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.015625
+   },
+   "variant": null,
+   "world": "inv-W4b"
+  },
+  {
+   "arm": 4,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-W4a h=0.03125 restart",
+   "plant": null,
+   "role": "support",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": "restart at 1.5 s",
+   "world": "inv-W4a"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5f h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-T5f"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5f h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-T5f"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5r h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-T5r"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5r h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-T5r"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5c h=0.03125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": null,
+   "world": "inv-T5c"
+  },
+  {
+   "arm": 5,
+   "energy_check": {
+    "cap": 0.002
+   },
+   "expects": null,
+   "name": "inv-T5c h=0.0078125",
+   "plant": null,
+   "role": "judged",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": null,
+   "world": "inv-T5c"
+  },
+  {
+   "arm": 6,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-G6a",
+   "plant": null,
+   "role": "judged",
+   "seed": 71071601,
+   "step": null,
+   "variant": null,
+   "world": "inv-G6a"
+  },
+  {
+   "arm": 6,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-G6b",
+   "plant": null,
+   "role": "judged",
+   "seed": 71071602,
+   "step": null,
+   "variant": null,
+   "world": "inv-G6b"
+  },
+  {
+   "arm": 6,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-G6c",
+   "plant": null,
+   "role": "judged",
+   "seed": 71071603,
+   "step": null,
+   "variant": null,
+   "world": "inv-G6c"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P1 inv-L0 h=0.0078125",
+   "plant": "P1",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "the population's work on its rotor is not booked",
+   "world": "inv-L0"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P2 inv-Z h=0.03125",
+   "plant": "P2",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": "the load's work enters the affinity with its sign reversed",
+   "world": "inv-Z"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P3 inv-S h=0.03125",
+   "plant": "P3",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": "a slip mode at a twentieth of the capacity, and the angle read from the population's ion transfer",
+   "world": "inv-S"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P4 inv-Lh h=0.0078125",
+   "plant": "P4",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "no load in the reverse rate",
+   "world": "inv-Lh"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P6 inv-H h=0.03125",
+   "plant": "P6",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.03125
+   },
+   "variant": "a drag declared per Hz taken as per rad/s",
+   "world": "inv-H"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P8 inv-L1 h=0.0078125",
+   "plant": "P8",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "the angle advanced per fmol of cycles, not per rotor",
+   "world": "inv-L1"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P9 inv-L0 h=0.0078125",
+   "plant": "P9",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "the drag torque lagged one step",
+   "world": "inv-L0"
+  },
+  {
+   "arm": 3,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P22 inv-SR h=0.0078125",
+   "plant": "P22",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "the one-way forward flux scaled by 1 + 2^-20 in _population_one_way while the booked net is unchanged",
+   "world": "inv-SR"
+  },
+  {
+   "arm": 4,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P7 inv-W4a h=0.015625",
+   "plant": "P7",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.015625
+   },
+   "variant": "the reverse step's ion not moved",
+   "world": "inv-W4a"
+  },
+  {
+   "arm": 5,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P4 inv-T5c h=0.0078125",
+   "plant": "P4",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "no load in the reverse rate",
+   "world": "inv-T5c"
+  },
+  {
+   "arm": 5,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P5 inv-T5f h=0.0078125",
+   "plant": "P5",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "the drag heat booked from the mean speed since t = 0",
+   "world": "inv-T5f"
+  },
+  {
+   "arm": 5,
+   "energy_check": null,
+   "expects": null,
+   "name": "inv-P6 inv-T5f h=0.0078125",
+   "plant": "P6",
+   "role": "plant",
+   "seed": null,
+   "step": {
+    "s": 0.0078125
+   },
+   "variant": "a drag declared per Hz taken as per rad/s",
+   "world": "inv-T5f"
+  }
+ ],
+ "schedule_rule": "deterministic invented rehearsal schedule: 10 switches on 1/32 s grid in [0, 2.5] s, including output-aligned switches and a final zero-torque segment holding the horizon",
+ "schema": "rotary-load inputs, version 2",
+ "worlds": {
+  "inv-G6a": {
+   "end_s": 25.0,
+   "register": {
+    "drive_kBT": 3.6,
+    "drive_share": 0.5,
+    "lanes": 1024,
+    "load_kBT": 1.1,
+    "load_share": 0.5,
+    "rate_per_s": 12.0,
+    "states": 3
+   },
+   "temperature_K": 310.0
+  },
+  "inv-G6b": {
+   "end_s": 12.0,
+   "register": {
+    "drive_kBT": 3.6,
+    "drive_share": 0.5,
+    "lanes": 1024,
+    "load_kBT": 3.6,
+    "load_share": 0.5,
+    "rate_per_s": 12.0,
+    "states": 3
+   },
+   "temperature_K": 310.0
+  },
+  "inv-G6c": {
+   "end_s": 25.0,
+   "register": {
+    "drive_kBT": 3.6,
+    "drive_share": 0.5,
+    "lanes": 1024,
+    "load_kBT": 6.1,
+    "load_share": 0.5,
+    "rate_per_s": 12.0,
+    "states": 3
+   },
+   "temperature_K": 310.0
+  },
+  "inv-H": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "Hz",
+     "value": 0.115
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-L0": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.0,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.0065
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-L1": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 1.0,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.095
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-Lh": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.014
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-P": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.028
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     -23.5
+    ]
+   ]
+  },
+  "inv-S": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.028
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     -14.437853585702566
+    ]
+   ]
+  },
+  "inv-SR": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.0021,
+     "P": 420.0
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 3.1e-06
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-T5c": {
+   "end_s": 2.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0,
+    1.125,
+    1.25,
+    1.375,
+    1.5,
+    1.625,
+    1.75,
+    1.875,
+    2.0,
+    2.125,
+    2.25,
+    2.375,
+    2.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.028
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     -1.8
+    ],
+    [
+     0.25,
+     -7.4
+    ],
+    [
+     0.59375,
+     -1.8
+    ],
+    [
+     0.90625,
+     -7.4
+    ],
+    [
+     1.125,
+     -1.8
+    ],
+    [
+     1.375,
+     -7.4
+    ],
+    [
+     1.5,
+     -1.8
+    ],
+    [
+     1.75,
+     -7.4
+    ],
+    [
+     1.90625,
+     -1.8
+    ],
+    [
+     2.0,
+     -7.4
+    ],
+    [
+     2.125,
+     -1.8
+    ]
+   ]
+  },
+  "inv-T5f": {
+   "end_s": 2.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": null,
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0,
+    1.125,
+    1.25,
+    1.375,
+    1.5,
+    1.625,
+    1.75,
+    1.875,
+    2.0,
+    2.125,
+    2.25,
+    2.375,
+    2.5
+   ],
+   "population": null,
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "Hz",
+     "value": 31.5
+    },
+    "turned": false
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.25,
+     7.5
+    ],
+    [
+     0.59375,
+     0.0
+    ],
+    [
+     0.90625,
+     7.5
+    ],
+    [
+     1.125,
+     0.0
+    ],
+    [
+     1.375,
+     7.5
+    ],
+    [
+     1.5,
+     0.0
+    ],
+    [
+     1.75,
+     7.5
+    ],
+    [
+     1.90625,
+     0.0
+    ],
+    [
+     2.0,
+     7.5
+    ],
+    [
+     2.125,
+     0.0
+    ]
+   ]
+  },
+  "inv-T5r": {
+   "end_s": 2.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": null,
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0,
+    1.125,
+    1.25,
+    1.375,
+    1.5,
+    1.625,
+    1.75,
+    1.875,
+    2.0,
+    2.125,
+    2.25,
+    2.375,
+    2.5
+   ],
+   "population": null,
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 3.2
+    },
+    "turned": false
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     4.2
+    ],
+    [
+     0.25,
+     -6.8
+    ],
+    [
+     0.59375,
+     4.2
+    ],
+    [
+     0.90625,
+     -6.8
+    ],
+    [
+     1.125,
+     4.2
+    ],
+    [
+     1.375,
+     -6.8
+    ],
+    [
+     1.5,
+     4.2
+    ],
+    [
+     1.75,
+     -6.8
+    ],
+    [
+     1.90625,
+     4.2
+    ],
+    [
+     2.0,
+     -6.8
+    ],
+    [
+     2.125,
+     4.2
+    ]
+   ]
+  },
+  "inv-W4a": {
+   "compare_s": [
+    0.0625,
+    0.125,
+    0.1875,
+    0.25,
+    0.3125,
+    0.375,
+    0.4375,
+    0.5,
+    0.5625,
+    0.625,
+    0.6875,
+    0.75,
+    0.8125,
+    0.875,
+    0.9375,
+    1.0,
+    1.0625,
+    1.125,
+    1.1875,
+    1.25,
+    1.3125,
+    1.375,
+    1.4375,
+    1.5,
+    1.5625,
+    1.625,
+    1.6875,
+    1.75,
+    1.8125,
+    1.875,
+    1.9375,
+    2.0,
+    2.0625,
+    2.125,
+    2.1875,
+    2.25,
+    2.3125,
+    2.375,
+    2.4375,
+    2.5,
+    2.5625,
+    2.625,
+    2.6875,
+    2.75,
+    2.8125,
+    2.875,
+    2.9375,
+    3.0,
+    3.0625,
+    3.125,
+    3.1875,
+    3.25,
+    3.3125,
+    3.375,
+    3.4375,
+    3.5,
+    3.5625,
+    3.625,
+    3.6875,
+    3.75,
+    3.8125,
+    3.875,
+    3.9375,
+    4.0,
+    4.0625,
+    4.125,
+    4.1875,
+    4.25,
+    4.3125,
+    4.375,
+    4.4375,
+    4.5,
+    4.5625,
+    4.625,
+    4.6875,
+    4.75,
+    4.8125,
+    4.875,
+    4.9375,
+    5.0
+   ],
+   "end_s": 5.0,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": false,
+    "start_mM": {
+     "N": 0.45,
+     "P": 30.0
+    },
+    "valence": 1,
+    "volumes_pL": {
+     "N": 0.0018,
+     "P": 0.12
+    }
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ],
+    [
+     2.75,
+     1
+    ],
+    [
+     3.5,
+     0
+    ]
+   ],
+   "membrane": {
+    "capacitance_pF": 0.3,
+    "start_voltage_mV": 28.5
+   },
+   "outputs_s": [
+    0.0,
+    0.0625,
+    0.125,
+    0.1875,
+    0.25,
+    0.3125,
+    0.375,
+    0.4375,
+    0.5,
+    0.5625,
+    0.625,
+    0.6875,
+    0.75,
+    0.8125,
+    0.875,
+    0.9375,
+    1.0,
+    1.0625,
+    1.125,
+    1.1875,
+    1.25,
+    1.3125,
+    1.375,
+    1.4375,
+    1.5,
+    1.5625,
+    1.625,
+    1.6875,
+    1.75,
+    1.8125,
+    1.875,
+    1.9375,
+    2.0,
+    2.0625,
+    2.125,
+    2.1875,
+    2.25,
+    2.3125,
+    2.375,
+    2.4375,
+    2.5,
+    2.5625,
+    2.625,
+    2.6875,
+    2.75,
+    2.8125,
+    2.875,
+    2.9375,
+    3.0,
+    3.0625,
+    3.125,
+    3.1875,
+    3.25,
+    3.3125,
+    3.375,
+    3.4375,
+    3.5,
+    3.5625,
+    3.625,
+    3.6875,
+    3.75,
+    3.8125,
+    3.875,
+    3.9375,
+    4.0,
+    4.0625,
+    4.125,
+    4.1875,
+    4.25,
+    4.3125,
+    4.375,
+    4.4375,
+    4.5,
+    4.5625,
+    4.625,
+    4.6875,
+    4.75,
+    4.8125,
+    4.875,
+    4.9375,
+    5.0
+   ],
+   "population": {
+    "capacity_fmol_s": 1.1e-05,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 8,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 128,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.22
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.5,
+     -42.0
+    ]
+   ]
+  },
+  "inv-W4b": {
+   "compare_s": [
+    0.0625,
+    0.125,
+    0.1875,
+    0.25,
+    0.3125,
+    0.375,
+    0.4375,
+    0.5,
+    0.5625,
+    0.625,
+    0.6875,
+    0.75,
+    0.8125,
+    0.875,
+    0.9375,
+    1.0,
+    1.0625,
+    1.125,
+    1.1875,
+    1.25,
+    1.3125,
+    1.375,
+    1.4375,
+    1.5,
+    1.5625,
+    1.625,
+    1.6875,
+    1.75,
+    1.8125,
+    1.875,
+    1.9375,
+    2.0,
+    2.0625,
+    2.125,
+    2.1875,
+    2.25,
+    2.3125,
+    2.375,
+    2.4375,
+    2.5,
+    2.5625,
+    2.625,
+    2.6875,
+    2.75,
+    2.8125,
+    2.875,
+    2.9375,
+    3.0,
+    3.0625,
+    3.125,
+    3.1875,
+    3.25,
+    3.3125,
+    3.375,
+    3.4375,
+    3.5,
+    3.5625,
+    3.625,
+    3.6875,
+    3.75,
+    3.8125,
+    3.875,
+    3.9375,
+    4.0,
+    4.0625,
+    4.125,
+    4.1875,
+    4.25,
+    4.3125,
+    4.375,
+    4.4375,
+    4.5,
+    4.5625,
+    4.625,
+    4.6875,
+    4.75,
+    4.8125,
+    4.875,
+    4.9375,
+    5.0
+   ],
+   "end_s": 5.0,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": false,
+    "start_mM": {
+     "N": 30.0,
+     "P": 0.45
+    },
+    "valence": 1,
+    "volumes_pL": {
+     "N": 0.12,
+     "P": 0.0018
+    }
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": {
+    "capacitance_pF": 0.3,
+    "start_voltage_mV": -28.5
+   },
+   "outputs_s": [
+    0.0,
+    0.0625,
+    0.125,
+    0.1875,
+    0.25,
+    0.3125,
+    0.375,
+    0.4375,
+    0.5,
+    0.5625,
+    0.625,
+    0.6875,
+    0.75,
+    0.8125,
+    0.875,
+    0.9375,
+    1.0,
+    1.0625,
+    1.125,
+    1.1875,
+    1.25,
+    1.3125,
+    1.375,
+    1.4375,
+    1.5,
+    1.5625,
+    1.625,
+    1.6875,
+    1.75,
+    1.8125,
+    1.875,
+    1.9375,
+    2.0,
+    2.0625,
+    2.125,
+    2.1875,
+    2.25,
+    2.3125,
+    2.375,
+    2.4375,
+    2.5,
+    2.5625,
+    2.625,
+    2.6875,
+    2.75,
+    2.8125,
+    2.875,
+    2.9375,
+    3.0,
+    3.0625,
+    3.125,
+    3.1875,
+    3.25,
+    3.3125,
+    3.375,
+    3.4375,
+    3.5,
+    3.5625,
+    3.625,
+    3.6875,
+    3.75,
+    3.8125,
+    3.875,
+    3.9375,
+    4.0,
+    4.0625,
+    4.125,
+    4.1875,
+    4.25,
+    4.3125,
+    4.375,
+    4.4375,
+    4.5,
+    4.5625,
+    4.625,
+    4.6875,
+    4.75,
+    4.8125,
+    4.875,
+    4.9375,
+    5.0
+   ],
+   "population": {
+    "capacity_fmol_s": 1.1e-05,
+    "load_share": 0.0,
+    "slip": null,
+    "steps_per_turn": 8,
+    "voltage_share": 1.0
+   },
+   "rotor": {
+    "count": 128,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.22
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  "inv-Z": {
+   "end_s": 0.5,
+   "execution": {
+    "material_tolerance_fmol": 1e-11
+   },
+   "ion": {
+    "held": true,
+    "start_mM": {
+     "N": 0.95,
+     "P": 32.5
+    },
+    "valence": 0,
+    "volumes_pL": null
+   },
+   "lock": [
+    [
+     0.0,
+     0
+    ]
+   ],
+   "membrane": null,
+   "outputs_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5
+   ],
+   "population": {
+    "capacity_fmol_s": 2.4e-08,
+    "load_share": 0.5,
+    "slip": null,
+    "steps_per_turn": 6,
+    "voltage_share": 0.5
+   },
+   "rotor": {
+    "count": 2,
+    "drag": {
+     "per": "rad_per_s",
+     "value": 0.0
+    },
+    "turned": true
+   },
+   "temperature_K": 310.0,
+   "torque_pN_nm": [
+    [
+     0.0,
+     -6.25
+    ]
+   ]
+  }
+ }
+}
