@@ -115,21 +115,38 @@ export class SweptBody extends SweptForm {
     if (outlines.every((outline) => outline === null)) return null;
     // A piece on the axis is its own swept form: its outline is the piece's, turned.
     const loops = outlines.map((outline, k) => outline ?? onAxis(pieces[k], attachment, axis)).map((loop) => Object.assign(loop.map(([r, h]) => [r * scale, h * scale]), { open: Boolean(loop.open) }));
-    const mesh = new T.Mesh(revolvedForm(loops, ROUND, spacing), solid);
+    // Its geometry is made the first time it is shown, once: most runs never turn a part that fast.
+    const mesh = new T.Mesh(new T.BufferGeometry(), solid);
     mesh.visible = false;
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = solid.userData.finish !== "faded";
-    return new SweptBody(shape, index, attachment, mesh, new T.Vector3(0, 1, 0), 0, { solid, clear });
+    return new SweptBody(shape, index, attachment, mesh, new T.Vector3(0, 1, 0), 0, { solid, clear, loops, spacing });
   }
 
-  constructor(shape, index, attachment, mesh, local, height, { solid, clear }) {
+  constructor(shape, index, attachment, mesh, local, height, { solid, clear, loops, spacing }) {
     super(shape, index, attachment, mesh, local, height);
     this.solid = solid;
     this.clear = clear;
+    this.loops = loops;
+    this.spacing = spacing;
+    this.made = false;
     this.casts = solid.userData.finish !== "faded";
     this.glass = clear.opacity; // a faded finish is glass already: it stays as faint
+    this.wanted = new T.Color(1, 1, 1); // the colour it is to have (linear), or none for the look of no value
+    this.wantBlank = 0;
     this.colour = new T.Color(-1, -1, -1); // the colour last written, and whether it was the look of no value
     this.blank = -1;
+  }
+
+  /** Its geometry, made where it is not yet: the body of revolution of its outlines, in its colour. */
+  ensure() {
+    if (!this.made) {
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = revolvedForm(this.loops, ROUND, this.spacing);
+      this.made = true;
+      this.write();
+    }
+    return this.mesh.geometry;
   }
 
   /** Whether the shape itself is drawn at this sharpness: not once its swept form stands solid in its place. */
@@ -140,15 +157,22 @@ export class SweptBody extends SweptForm {
   /** Shown where the part is drawn and its frame turns too far to be followed: clear over the part, then solid in its place. */
   show(sharp, drawn) {
     const on = drawn && sharp < SHARP, solid = !on || sharp <= SOLID; // hidden, it rests as the solid form
+    if (on) this.ensure();
     this.mesh.visible = on;
     this.mesh.material = solid ? this.solid : this.clear;
     if (!solid) this.clear.opacity = this.glass * (1 - sharp);
     this.mesh.castShadow = this.mesh.receiveShadow = solid && this.casts;
   }
 
-  /** Its colour (linear), or null for the look of no value: written into its vertices where it changed. */
+  /** Its colour (linear), or null for the look of no value: written into its vertices where it changed, once they are made. */
   tint(colour) {
-    const geometry = this.mesh.geometry, blank = colour ? 0 : 1;
+    this.wantBlank = colour ? 0 : 1;
+    if (colour) this.wanted.copy(colour);
+    if (this.made) this.write();
+  }
+
+  write() {
+    const geometry = this.mesh.geometry, blank = this.wantBlank, colour = blank ? null : this.wanted;
     if (blank !== this.blank) {
       const look = geometry.attributes.aSpLook;
       for (let v = 0; v < look.count; v += 1) look.array[v * 4 + 2] = blank;

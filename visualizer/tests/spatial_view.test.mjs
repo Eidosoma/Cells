@@ -135,6 +135,7 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   const { ring } = scene.rings[0];
   scene.place(DT);
   assert.equal(ring.visible, false);
+  assert.equal(scene.bodies[0].made, false, "a swept form's geometry is made the first time it is shown, not before");
   scene.setSharpness("shaft-frame", 0.25);
   scene.place(DT);
   assert.equal(ring.visible, true);
@@ -206,7 +207,7 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   const made = new ArmScene({ id: "made", shapes: new Map([shape("along", "capsule", { axis: [0, 0, 1], length: 4, radius: 0.5 }), shape("on", "sphere", { radius: 1 }), shape("off", "sphere", { radius: 1, position: [2, 0, 0] }), shape("across", "capsule", { axis: [1, 0, 0], length: 2, radius: 0.5 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
   assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["off", "across"]);
   const extent = (item) => {
-    const p = item.mesh.geometry.attributes.position, across = [], along = [];
+    const p = item.ensure().attributes.position, across = [], along = [];
     for (let k = 0; k < p.count; k += 1) {
       across.push(Math.hypot(p.getX(k), p.getZ(k)));
       along.push(p.getY(k));
