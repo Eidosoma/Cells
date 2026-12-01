@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { apply } from "../src/spatial/math.js";
+import { DIMENSIONS, HANDS, SHAPES } from "../src/spatial/check.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
@@ -42,7 +43,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -57,10 +58,14 @@ const open = async (name, run, options) => (await openPackage(folderResolver(pat
 
 const QUARTER = Math.PI / 2, DT = 1 / 1024; // many turns: a quarter turn each sample, 1/1024 s apart
 
-test("the tools and the reader hold one table of names", () => {
+test("the tools and the reader hold one table of names, and one table of the shapes' dimensions", () => {
   const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nprint(json.dumps(C.names()))`]);
   assert.equal(said.status, 0, said.stderr);
   assert.deepEqual(JSON.parse(JSON.stringify(NAMES)), JSON.parse(said.stdout));
+  // The kinds of shape, their dimensions, each dimension's rule and a helix's hands, as each validator holds them.
+  const shapes = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nimport check_replay_package as V\nprint(json.dumps([V.SHAPES, V.DIMENSIONS, V.HANDS]))`]);
+  assert.equal(shapes.status, 0, shapes.stderr);
+  assert.deepEqual(JSON.parse(JSON.stringify([SHAPES, DIMENSIONS, HANDS])), JSON.parse(shapes.stdout));
 });
 
 test("a fixture and its play package are the same bytes each time they are written, and a 64-bit array passes through as its own bytes", () => {
@@ -260,6 +265,14 @@ const withoutVertices = (view) => {
   for (const event of view.events) event.continuity = event.continuity.filter((item) => item.track_id !== "body-0-vertices");
 };
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
+// The forms (shape_forms@1 and camera_presets@1, a proposal: docs/spatial_replay_v2/SHAPES.md). The body is an ellipsoid
+// seen through, its core a box, its collar a cylinder, its tip a cone; the wheel a ring and the filament a helix on the
+// frame the wheel's angle turns; two camera presets, overview in the world and riding in the wheel's frame.
+const FORMS = { of: "forms", run: "forms-a" };
+const shapeOf = (view, id) => view.representations.find((shape) => shape.representation_id === id);
+const presetOf = (view, id) => view.camera_presets.find((preset) => preset.preset_id === id);
+/** A capability taken from what the manifest and the view require (from both, so that capability.scope is not said). */
+const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((item) => item !== name))));
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
@@ -510,6 +523,51 @@ const BREACHES = [
   { ...TURNS, name: "a path of a machine in a key", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance["/srv/runs/abc"] = "written there")) },
   { ...TURNS, name: "a document that begins with a byte order mark", code: "json.invalid", make: (b) => writeFileSync(b.evidenceFile(), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), readFileSync(b.evidenceFile())])) },
   { ...TURNS, name: "a shape whose kind is a key of every JavaScript object", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].kind = "constructor")) },
+  // Forms: for each, a dimension missing, one of 0 or below, and one of the wrong type.
+  { ...FORMS, name: "an ellipsoid with no radii", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "body-shape").radii) },
+  { ...FORMS, name: "an ellipsoid with a radius of 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").radii[1] = 0)) },
+  { ...FORMS, name: "an ellipsoid whose radii are one number", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").radii = 6)) },
+  { ...FORMS, name: "a box with no size", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "core-shape").size) },
+  { ...FORMS, name: "a box with a size below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "core-shape").size[1] = -2)) },
+  { ...FORMS, name: "a box whose size is an object", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "core-shape").size = { x: 2, y: 2, z: 2 })) },
+  { ...FORMS, name: "a cylinder with no radius", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "collar-shape").radius) },
+  { ...FORMS, name: "a cylinder of length 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").length = 0)) },
+  { ...FORMS, name: "a cylinder whose axis is a word", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").axis = "z")) },
+  { ...FORMS, name: "a cone with no axis", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "tip-shape").axis) },
+  { ...FORMS, name: "a cone of a length below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "tip-shape").length = -3)) },
+  { ...FORMS, name: "a cone whose radius is a string", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "tip-shape").radius = "1")) },
+  { ...FORMS, name: "a ring with no tube radius", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "wheel-shape").tube_radius) },
+  { ...FORMS, name: "a ring of a radius below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").radius = -2)) },
+  { ...FORMS, name: "a ring whose tube radius is true", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").tube_radius = true)) },
+  { ...FORMS, name: "a helix with no start", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "filament-shape").start) },
+  { ...FORMS, name: "a helix of pitch 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").pitch = 0)) },
+  { ...FORMS, name: "a helix whose length is a string", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").length = "4")) },
+  // The rules across a form's dimensions, and its words. The wheel's radius is 2; the filament's 0.5, along +z.
+  { ...FORMS, name: "a ring whose tube is as thick as its radius", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").tube_radius = 2)) },
+  { ...FORMS, name: "a helix whose tube is thicker than its radius", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").tube_radius = 0.75)) },
+  // A unit vector each time: the start along the axis, and the start 1e-8 off a right angle (its norm within 1e-9 of 1).
+  { ...FORMS, name: "a helix whose start lies along its axis", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [0, 0, 1])) },
+  { ...FORMS, name: "a helix whose start is 1e-8 off a right angle to its axis", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [1, 0, 1e-8])) },
+  { ...FORMS, name: "a helix of another hand", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").hand = "clockwise")) },
+  // A unit vector's norm is rule 7's; a helix whose start is not a unit is not held to a right angle.
+  { ...FORMS, name: "a cylinder whose axis is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").axis = [0, 0, 1.001])) },
+  { ...FORMS, name: "a helix whose start is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [2, 0, 0])) },
+  // see_through: true or false, on a shape with an inside. Many turns' shaft-mark is a marker.
+  { ...TURNS, name: "see_through on a marker", code: "representation.field", make: (b) => (b.manifest((m) => m.required_capabilities.push("shape_forms@1")), b.view((v) => (v.required_capabilities.push("shape_forms@1"), (v.representations[2].see_through = true)))) },
+  { ...FORMS, name: "see_through as a number", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").see_through = 1)) },
+  // The capabilities: a form alone (many turns' shaft drawn as a cylinder), see_through alone (on its body's sphere), and
+  // the presets.
+  { ...TURNS, name: "a cylinder and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[1].kind = "cylinder")) },
+  { ...TURNS, name: "see_through on a sphere and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[0].see_through = true)) },
+  { ...FORMS, name: "camera presets and no camera_presets@1", code: "capability.undeclared", make: dropped("camera_presets@1") },
+  // Camera presets. Overview looks from (0, -24, 8) at (0, 0, 2), its up +z.
+  { ...FORMS, name: "two camera presets with one id", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "riding").preset_id = "overview")) },
+  { ...FORMS, name: "a camera preset in a frame that is not declared", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").frame_id = "another")) },
+  { ...FORMS, name: "a camera preset whose position is its target", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").target = [0, -24, 8])) },
+  { ...FORMS, name: "a camera preset whose up lies along its line of sight", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").target = [0, -24, 2])) },
+  { ...FORMS, name: "a camera preset whose up is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (presetOf(v, "overview").up = [0, 0, 2])) },
+  { ...FORMS, name: "a camera preset with no label", code: "camera.preset", make: (b) => b.view((v) => delete presetOf(v, "riding").label) },
+  { ...FORMS, name: "camera presets that are not a list", code: "camera.preset", make: (b) => b.view((v) => (v.camera_presets = {})) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1180,6 +1238,44 @@ test("a surface that moves gives its vertices by its track's policy, with what j
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time]), [["surface-described-anew", 0.5]]);
 });
 
+test("a body in the six forms is read as declared: its shapes in their frames, the filament turned with its wheel, and two camera presets", async () => {
+  // By hand (make_replay_fixtures.py, forms): the wheel turns an eighth of a turn each sample, n pi/4 at n/8 s, about the
+  // +z of its mount at (0, 0, 4) in the body's frame, which is the world's.
+  const pkg = await openPackage(folderResolver(path.join(play, "forms")));
+  assert.equal(pkg.blocked, null, "the reader reads shape_forms@1 and camera_presets@1");
+  const run = await pkg.openRun("forms-a");
+  assert.equal(run.blocked, null);
+  assert.deepEqual([...run.shapes.values()].map((shape) => [shape.representation_id, shape.kind, shape.frame_id, shape.see_through ?? null]), [
+    ["body-shape", "ellipsoid", "body-frame", true],
+    ["core-shape", "box", "body-frame", null],
+    ["collar-shape", "cylinder", "body-frame", null],
+    ["tip-shape", "cone", "body-frame", null],
+    ["wheel-shape", "ring", "wheel-frame", null],
+    ["filament-shape", "helix", "wheel-frame", null],
+  ]);
+  assert.deepEqual([run.shapes.get("body-shape").radii, run.shapes.get("core-shape").size], [[6, 4, 3], [2, 2, 2]]);
+  const helix = run.shapes.get("filament-shape");
+  assert.deepEqual([helix.radius, helix.pitch, helix.length, helix.tube_radius, helix.hand, helix.start, helix.position], [0.5, 1, 4, 0.125, "right", [1, 0, 0], [2, 0, 2]]);
+  // The filament's low end, from its axis towards its start: (2, 0, 2) - (0, 0, 4) / 2 + 0.5 (1, 0, 0) = (2.5, 0, 0) in the
+  // wheel's frame. A quarter turn at 0.25 s takes it to (0, 2.5, 4); half a turn at 0.5 s to (-2.5, 0, 4); a whole turn
+  // at 1 s back to (2.5, 0, 4).
+  for (const [time, wanted] of [[0, [2.5, 0, 4]], [0.25, [0, 2.5, 4]], [0.5, [-2.5, 0, 4]], [1, [2.5, 0, 4]]]) {
+    await run.prepare(time);
+    near(apply(run.frame("wheel-frame", time), [2.5, 0, 0]), wanted, 1e-12);
+  }
+  // Between samples the angle follows its policy, a constant rate: at 3/16 s, three sixteenths of a turn.
+  await run.prepare(3 / 16);
+  near(apply(run.frame("wheel-frame", 3 / 16), [1, 0, 0]), [Math.cos((3 * Math.PI) / 8), Math.sin((3 * Math.PI) / 8), 4]);
+  // The body's frame does not move: the core stays where it is drawn, inside the body seen through.
+  near(apply(run.frame("body-frame", 0.5), [-2, 0, 0]), [-2, 0, 0]);
+  assert.deepEqual(run.view.relationships.find((item) => item.from === "core-0"), { kind: "located_in", from: "core-0", to: "body-0", intervals: [{ start_s: 0, end_s: null }] });
+  // The presets, as the view gives them: one in the world, one riding with the wheel.
+  assert.deepEqual(run.view.camera_presets.map((preset) => [preset.preset_id, preset.frame_id, preset.position, preset.target, preset.up]), [
+    ["overview", "world", [0, -24, 8], [0, 0, 2], [0, 0, 1]],
+    ["riding", "wheel-frame", [6, 0, 3], [0, 0, 2], [0, 0, 1]],
+  ]);
+});
+
 test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
   // By hand (make_replay_fixtures.py, two-clocks): the fast value is n at n/64 s until the exact event at 20/64 s =
   // 0.3125 s, and n + 100 from it on; the fast stream is cut there. The slow stream, every 1/8 s, is not: it carries the
@@ -1420,6 +1516,29 @@ const SCHEMA_BREACHES = {
   "a quantity on a surface's faces that names no domain": "view",
   "a quantity on a surface's faces with no unit": "view",
   "a surface's vertices interpolated as quaternions": "view",
+  "an ellipsoid with no radii": "view",
+  "an ellipsoid with a radius of 0": "view",
+  "an ellipsoid whose radii are one number": "view",
+  "a box with no size": "view",
+  "a box with a size below 0": "view",
+  "a box whose size is an object": "view",
+  "a cylinder with no radius": "view",
+  "a cylinder of length 0": "view",
+  "a cylinder whose axis is a word": "view",
+  "a cone with no axis": "view",
+  "a cone of a length below 0": "view",
+  "a cone whose radius is a string": "view",
+  "a ring with no tube radius": "view",
+  "a ring of a radius below 0": "view",
+  "a ring whose tube radius is true": "view",
+  "a helix with no start": "view",
+  "a helix of pitch 0": "view",
+  "a helix whose length is a string": "view",
+  "a helix of another hand": "view",
+  "see_through on a marker": "view",
+  "see_through as a number": "view",
+  "a camera preset with no label": "view",
+  "camera presets that are not a list": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -1505,19 +1624,20 @@ test("the readable contract's table of codes is the validator's, and its table o
 // notes). The tools' validator reads every mutated package, both levels, in one process; the reader's validator reads
 // the play packages.
 //
-// The documents are those of six sound packages, at both levels, but for the ones that repeat another's form: the
+// The documents are those of seven sound packages, at both levels, but for the ones that repeat another's form: the
 // second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
-// document order and every STRIDE-th is made (for the sheet's and the surface's documents, every THIN-th); each stride
-// is prime, so the wrong value turns over from node to node. That is 1,313 play and 638 source packages (of 51,516 and
-// 23,875 pairs), and about 45 seconds on four cores at a load of about 23 on 32 CPUs (1 December 2026); the first four
-// packages alone, then 1,114 and 559 packages, took 23 to 46 seconds on 2 December. Every
-// pair of the first four packages, 48,514 packages, was run once outside the suite (2 December 2026), and every pair
-// of the sheet's and of the surface's documents, 11,684 and 15,193 packages (1 December 2026), each with no
-// difference: so the sheet and the surface are sampled more thinly here.
+// document order and every STRIDE-th is made (for the sheet's, the surface's and the forms' documents, every
+// THIN-th); each stride is prime, so the wrong value turns over from node to node. With the forms, that is 1,358 play
+// and 647 source packages (of 55,942 and 24,734 pairs), 51 seconds on eight CPUs at a load of about 40 on 32 (1
+// December 2026); before them, 1,313 and 638 packages took about 45 to 50 seconds. Every pair of the first four
+// packages, 48,514 packages, was run once outside the suite (2 December 2026), every pair of the sheet's and of the
+// surface's documents, 11,684 and 15,193 packages, and every pair of the forms' documents, 4,426 play and 859 source
+// packages (both 1 December 2026), each with no difference: so the sheet, the surface and the forms are sampled more
+// thinly here.
 const STRIDE = 29;
-const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface"] });
+const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface", "forms"] });
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
 const WRONG = [["x"], { x: 1 }, 7, "x", null, true, 1.5, BIG_MARK];
@@ -1530,6 +1650,7 @@ const MUTATED = {
     lives: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/lives-a/${name}.json`)],
     sheet: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/sheet-a/${name}.json`)],
     surface: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/surface-a/${name}.json`), ...["view", "replay"].map((name) => `runs/surface-b/${name}.json`)],
+    forms: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/forms-a/${name}.json`)],
   },
   source: {
     "driven-shaft": [NAMES.manifest_file, "runs/drag-1/source_arrays.json", "runs/drag-2/source_arrays.json"],
@@ -1538,6 +1659,7 @@ const MUTATED = {
     lives: [NAMES.manifest_file, "runs/lives-a/source_arrays.json"],
     sheet: [NAMES.manifest_file, "runs/sheet-a/source_arrays.json"],
     surface: [NAMES.manifest_file, "runs/surface-a/source_arrays.json", "runs/surface-b/source_arrays.json"],
+    forms: [NAMES.manifest_file, "runs/forms-a/source_arrays.json"],
   },
 };
 // Where the two validators cannot give the same codes after honest work: each with its reason. None today.
@@ -1576,7 +1698,7 @@ function replaced(value, at, wrong) {
   return copy;
 }
 
-test("every value of every document of six packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
+test("every value of every document of seven packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
   const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
   let pair = 0;
   for (const [level, root] of [["play", play], ["source", fixtures]]) {
@@ -1632,7 +1754,9 @@ test("every value of every document of six packages, made wrong in turn, gives o
 // package's verdict: readable, with nothing said. Made 10**12, a whole number larger than any count a package holds,
 // both must give one verdict and one set of codes, and neither may stop or throw: nothing is made the size of a
 // number a package only declares. The first form reaches only the tools' validator's reading (JavaScript's JSON reader
-// reads n.0 as n); the second reaches both.
+// reads n.0 as n); the second reaches both. With the forms, 744 packages, 486 of them play packages, in 20 seconds (1
+// December 2026); every whole number of the forms' documents, 268 packages, was run once outside the suite, with no
+// difference.
 const NUMBER_STRIDE = 5;
 const WHOLE_MARK = "\u0000whole\u0000"; // stands for the whole number written n.0 until it is written as text
 
