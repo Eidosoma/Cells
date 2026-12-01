@@ -9,14 +9,15 @@ folder holds the specification and what has been decided about it.
 - **The engine's lead has answered.** The ten questions, the five gaps and the seven points that stayed open are
   all answered (`FOR_THE_LEAD.md`). The lead agreed the source contract and the names.
 - **The specification is at revision 1.6.** Revision 1.5 has those answers written in, and revision 1.6 what
-  writing the contract's text against the validators found (`AMENDMENTS.md` records both).
+  writing the contract's text against the validators found (`AMENDMENTS.md` records both). The lead agreed
+  revision 1.5 and has not read revision 1.6 yet.
 - **The visualizer lane's side is built on invented numbers** for every kind of the first release: fixtures, two
   validators, the packager, the reader and the view. `MILESTONE_0.md` says where each part stands.
 - **Nothing is frozen yet.** The contract's text is written (`visualizer/schema/SPATIAL_REPLAY.md`, with the name
   registry and the schema files beside it) and is frozen when the lead has read it.
-- **Nothing is written under `src/cells` or `validation/`, and no engine run is recorded.** The lead's way is
-  that the lane drafts the recorder and Milestone 0's driver and the lead lands them, and the owner agreed to it
-  (`DECISIONS.md`, decision 9). They land after the freeze.
+- **The engine's files are drafted, and none is on main.** The recorder, the validator's move and Milestone 0's
+  driver are on a local branch for the lead to review and land after the freeze (`DECISIONS.md`, decision 9;
+  `MILESTONE_0.md`). A trial run from a checkout plays in the viewer. No run is recorded as the milestone's.
 
 ## The documents
 
@@ -39,7 +40,8 @@ Read them in this order.
    in.
 
 - **What is agreed.** The engine's lead agreed sections 5 to 11 of the specification, and its names, on 1 December
-  2026. A later change to them is agreed with the lead again, and the specification's revision number is raised.
+  2026, at revision 1.5. Revision 1.6 is put to the lead with the contract's text. A later change is agreed with
+  the lead again, and the specification's revision number is raised.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
 - **`FOR_THE_LEAD.md`, `MILESTONE_0.md` and `VIEWER_AND_PACKAGER.md`** are questions and plans. They decide nothing

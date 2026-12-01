@@ -1431,6 +1431,9 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
                 good = isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
             elif good:
                 good = drawn_by(shape, "position_track_id", "position", tracks, frames)
+        if good and shape["kind"] not in ("marker", "heading_glyph") and "position" in shape:
+            # Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
+            good = isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
         if good and shape["kind"] == "heading_glyph":
             good = drawn_by(shape, "direction_track_id", "direction", tracks, frames)
         if good and shape["kind"] in ("polyline", "tube"):
