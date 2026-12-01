@@ -1111,3 +1111,26 @@ test("every document of every sound package fits its schema at both levels, and 
     assert.notDeepEqual(schemaErrors(schemas[schema], readJson(path.join(folder, file))), [], `${schema}.schema.json lets ${name} pass`);
   }
 });
+
+/** The rows of the first table after a heading of schema/SPATIAL_REPLAY.md, each as its cells' text (the header and its rule left out). */
+function tableAfter(markdown, heading) {
+  const lines = markdown.split("\n"), at = lines.indexOf(heading), rows = [];
+  assert.ok(at >= 0, `schema/SPATIAL_REPLAY.md has no heading ${JSON.stringify(heading)}`);
+  for (const line of lines.slice(at + 1)) {
+    if (line.startsWith("#")) break;
+    if (line.startsWith("|")) rows.push(line);
+    else if (rows.length) break;
+  }
+  assert.ok(rows.length > 2, `no table under ${JSON.stringify(heading)}`);
+  return rows.slice(2).map((row) => row.slice(1, -1).split(" | ").map((cell) => cell.trim().replace(/^`(.*)`$/, "$1")));
+}
+
+test("the readable contract's table of codes is the validator's, and its table of capabilities is the registry's", () => {
+  const text = readFileSync(path.join(ROOT, "schema", "SPATIAL_REPLAY.md"), "utf8");
+  const said = tool("check_replay_package.py", "--codes", "--json");
+  assert.equal(said.status, 0, said.stderr);
+  // In the order --codes prints them, with each code's kind and its words.
+  assert.deepEqual(tableAfter(text, "## The codes"), Object.entries(JSON.parse(said.stdout)).map(([code, { kind, means }]) => [code, kind, means]));
+  assert.deepEqual(tableAfter(text, "### Capabilities"), Object.entries(NAMES.capabilities));
+  for (const name of NAMES.reserved_capabilities) assert.ok(text.includes(`\`${name}\``), `the reserved capability ${name} is named`);
+});
