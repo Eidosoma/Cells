@@ -3215,10 +3215,12 @@ def stage_junction_gates(
 # destination node [entity] on the combined axis, cells then outside nodes). The state and validity
 # are the unlabelled call's bit for bit; without labels nothing is traced. Each entity's amounts are
 # the trapezoid of its one-way fluxes at the step's start and end states (the Euler IMEX, whose
-# weights are all >= 0, combines its one explicit stage directly), plus the gap to the booked move
-# (O(dt^3)) on the side its sign gives: forward - backward is the booked net at rounding, both stay
-# >= 0 and second order. ARS(2,2,2)'s explicit weights (delta, 1 - delta, 0), delta < 0, would make
-# a stage-weighted one-way amount negative where a flux falls by more than 59% within a step.
+# weights are all >= 0, combines its one explicit stage directly), closed to the booked move by the
+# shared rule (numerics/one_way_split.close_one_way; D453: the gap on the larger amount, clamped at
+# zero): forward - backward is the booked net at rounding, both stay >= 0 and second order, and a
+# smaller amount keeps its own scale. ARS(2,2,2)'s explicit weights (delta, 1 - delta, 0),
+# delta < 0, would make a stage-weighted one-way amount negative where a flux falls by more than
+# 59% within a step.
 # Declared kinds report theirs through their own hook (D303 item 6, kind_registry.Kind's
 # label_transfers, the same rule on their own one-way fluxes and booked nets), appended after the
 # core's; their refusals are their label_refusals (kind_registry.label_refusal_errors).
@@ -3351,8 +3353,8 @@ def one_way_fluxes(view, p, rows, *, xp=jnp):
 def step_transfers(start, end, p, dt, rows, *, xp=jnp, direct=None):
     """FR-42: the step's transfers (module comment above) between its two ends (LabelViews): the
     trapezoid of the start and end one-way fluxes (or `direct`, the Euler IMEX's combined stage
-    terms, the end then carrying only its state), plus the gap to the booked net (the end state's
-    accumulators less the start's) on the side its sign gives."""
+    terms, the end then carrying only its state), closed to the booked net (the end state's
+    accumulators less the start's) by the shared rule (numerics/one_way_split.close_one_way)."""
     idx = xp.asarray(rows)
     s = tissue.field_layout(p).surface
     n = p.active.size
@@ -3386,9 +3388,9 @@ def step_transfers(start, end, p, dt, rows, *, xp=jnp, direct=None):
 # gives each record's one-way fluxes at the step's two ends (one_way_fluxes) and its net record at
 # each end state (one_way_nets). The step applies the labels' rule (numerics/one_way_split.py) at
 # the labels' ends, one end view serving both where both are declared, and writes after the kinds
-# book: each record F += F_t + max(g, 0), B += B_t + max(-g, 0), and its gap field max(gap, r),
-# r the step's relative gap measured before the correction. Without a declared record nothing is
-# traced.
+# book: each record F and B gains its closed amount (numerics/one_way_split.close_one_way, D453),
+# and its gap field max(gap, r), r the step's relative gap measured before the correction. Without
+# a declared record nothing is traced.
 #
 # The records are passive (the lead's ruling, 24 November 2026): they never refuse a step. A pair
 # whose step is unresolved (its end-of-step solve failed, or an amount came out not finite) keeps
@@ -3472,9 +3474,9 @@ def _record_step(before_f, before_b, before_gap, split, resolved, *, xp):
 # - a channel population: channel_rates' own split (channel_one_way_split), with the gates, the
 #   read's concentrations, the end's potentials, the routed availability and the block's u there.
 # The step applies the shared rule at the ends the kinds' records and the labels read (_step_ends)
-# and writes after the tableau and the kinds' records: F += F_t + max(g, 0), B += B_t + max(-g, 0),
-# gap max(gap, r), with the kinds' passive semantics (_record_step). Nothing reads the records, so
-# a world's every other field is its twin's without the key.
+# and writes after the tableau and the kinds' records: F and B gain their closed amounts, the gap
+# max(gap, r), with the kinds' passive semantics (_record_step). Nothing reads the records, so a
+# world's every other field is its twin's without the key.
 
 
 def own_one_way_fluxes(view, p, structure, *, xp=jnp):
@@ -6335,8 +6337,9 @@ ONE_WAY_NOTES = MappingProxyType(
     {
         "one_way_forward_fmol": "the cumulative one-way amount of each declared pair (an entity of "
         "@3's and a species row, one_way_records) in its net record's positive direction: the "
-        "trapezoid of the step's two ends' one-way fluxes, or the Euler IMEX's start, plus the gap "
-        "to the booked net where it is positive (numerics/one_way_split.py). Forward less backward "
+        "trapezoid of the step's two ends' one-way fluxes, or the Euler IMEX's start, closed to "
+        "the booked net by the shared rule (numerics/one_way_split.py: the gap on the larger "
+        "amount, clamped at zero). Forward less backward "
         "is the net record's change at rounding; the records are the declared laws' one-way "
         "fluxes, which follow their independence assumption (FR-50)",
         "one_way_backward_fmol": "as one_way_forward_fmol, against the net record's positive "

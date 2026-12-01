@@ -3780,10 +3780,11 @@ def held_drive(name="m0", lam=0.3, **over):
     return rotary(name, ion="W", lam=lam, zeta=0.0, held_rows=[["ion", "P"], ["ion", "N"]], **over)
 
 
-def held_reference(spec, entry, rotor, tau):
-    """rotary_exact at held_drive's drive, at the world's temperature."""
+def held_reference(spec, entry, rotor, tau, bath=0.2):
+    """rotary_exact at held_drive's drive (W held at 0.8 mM in the cell and `bath` in the bath), at
+    the world's temperature."""
     case = RotaryCase(entry, rotor, 0)
-    return rotary_exact(case, 0.8, 0.2, 0.0, tau, spec.model.temperature_K)
+    return rotary_exact(case, 0.8, bath, 0.0, tau, spec.model.temperature_K)
 
 
 def test_a_turned_rotor_at_a_held_drive_books_its_root_and_closes_both_ledgers():
@@ -3791,23 +3792,27 @@ def test_a_turned_rotor_at_a_held_drive_books_its_root_and_closes_both_ledgers()
     held drive and a constant torque the root is constant, so over five steps the angle, the
     cycles, the one-way records, the heat -RT J X, the population's work RT J w, the drag heat and
     the external work are the 50-digit root's rates times the time, and both ledgers close. At
-    the stall torque J+ = J- != 0: no cycles and no turn, while both records grow. An availability
-    of 0 holds the rotor (ω 0, its records still), and a lock holds the population's records and
-    the rotor's bit for bit. Host only: about 3 s."""
+    the stall torque J+ = J- != 0: no cycles and no turn, while both records grow. A drive of 10^6
+    (W at 8e-7 mM in the bath) under the same load: the backward record, 3.5e5 times smaller than
+    the net, keeps its own scale. The step rule before D453 booked the net count's rounding on it
+    and missed by about 120 times the tolerance in these five steps (one row, about 1 s). An
+    availability of 0 holds the rotor (ω 0, its records still), and a lock holds the population's
+    records and the rotor's bit for bit. Host only: about 4 s."""
     rotor = shaft("r0", "m0", (0.01, "Hz"), 2)
     rt = float(SI_R * Decimal(CORE_T_K))
-    for tau in (-1.0, None):  # A load against the motor, and its stall.
+    # A load against the motor, its stall, and a strong drive under the load (D453).
+    for bath, tau in ((0.2, -1.0), (0.2, None), (8e-7, -1.0)):
         entry = held_drive()
-        raw = rotor_world([entry], [rotor], end=0.005)
+        raw = rotor_world([entry], [rotor], end=0.005, w=(0.8, bath))
         with scoped():
             spec = parse_spec(copy.deepcopy(raw))
         if tau is None:  # Stall: X = 0, tau = -k_B T x / Θ.
             kbt = SI_KB * Decimal(spec.model.temperature_K) * Decimal("1e21")
-            x = (Decimal(0.2) / Decimal(0.8)).ln()
+            x = (Decimal(bath) / Decimal(0.8)).ln()
             tau = float(kbt * x / (2 * Decimal(math.pi) / 3))
         raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [torque("r0", (0.0, tau))]
         spec, impl, p, states, _, diagnostics = rotor_steps(raw, 5)
-        ref = held_reference(spec, entry, rotor, tau)
+        ref = held_reference(spec, entry, rotor, tau, bath)
         t, f = Decimal(5 * spec.execution.dt), states[-1]
         scale = (ref.plus + ref.minus) * t
         checks = dict(
@@ -3825,7 +3830,8 @@ def test_a_turned_rotor_at_a_held_drive_books_its_root_and_closes_both_ledgers()
             ),
         )  # fmt: skip
         for name, (value, exact, size) in checks.items():
-            assert abs(Decimal(float(value)) - exact) <= Decimal(JUDGED_TOL) * size, (tau, name)
+            error = abs(Decimal(float(value)) - exact)
+            assert error <= Decimal(JUDGED_TOL) * size, (bath, tau, name)
         assert diagnostics["max_rotor_energy_error_pJ"] <= 1e-22, tau
         assert diagnostics["max_rotor_turns_error_rad"] <= 1e-12, tau
         if abs(ref.X) < Decimal("1e-12"):  # The stall: both records grow, no turn.

@@ -112,7 +112,8 @@ refuses any other route law it hosts.
   charged kernels are linear in their two ends at a fixed voltage, so a route's one-way fluxes
   are its kernel with c_in = 0 (inward) and minus its kernel with c_out = 0 (outward)
   (one_way_fluxes). label_transfers reports them over the step, the trapezoid of its two ends
-  plus the gap to passive_transferred; label_refusals refuses a labelled row a rectifier moves.
+  closed to passive_transferred by the shared rule (numerics/one_way_split.py, D453);
+  label_refusals refuses a labelled row a rectifier moves.
   Neither is traced without labels.
 - **FR-50's one-way records** (D327; the registered protocol fr50-one-way-records-v1): a route asks
   with its optional key `"one_way": true`. Then the kind holds `passive_inward_fmol` and
@@ -837,9 +838,9 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=Fal
     amounts of the labelled rows over one step, (inward [m, route], outside end, inside end) and
     (outward, inside end, outside end), fmol, each >= 0, ends on the combined node axis. Each is
     the trapezoid of the start's and end's one-way fluxes, or under the Euler IMEX `weight` times
-    the start's, plus the gap to the booked net passive_transferred (end less start, inward) on the
-    side its sign gives: the shared rule (numerics/one_way_split.py). conversions (FR-58's option
-    (b)) changes nothing: a route only crosses."""
+    the start's, closed to the booked net passive_transferred (end less start, inward) by the
+    shared rule (numerics/one_way_split.py). conversions (FR-58's option (b)) changes nothing: a
+    route only crosses."""
     del conversions
     at_start = one_way_fluxes(start, p, rows, xp=xp)
     at_end = one_way_fluxes(end, p, rows, xp=xp) if weight is None else None

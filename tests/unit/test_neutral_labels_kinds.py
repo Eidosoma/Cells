@@ -336,7 +336,7 @@ def test_a_net_flow_population_beside_reports_finite_zeros():
 
 def _gaps(raw, row_id, one_way, booked, *, steps=(4e-3, 2e-3, 1e-3)):
     """The booked net less the trapezoid of the kind's one-way fluxes (forward - backward) over one
-    host step from the world's start, at each dt: what the hook adds on the gap's side."""
+    host step from the world's start, at each dt: the closure gap (D453: closed by close_one_way)."""
     spec, impl, state, p, control = host(raw)
     rows = np.asarray([list(spec.model.species_ids).index(row_id)])
     structure = surface_pump_v3.structure(spec.model)
@@ -356,7 +356,7 @@ def _gaps(raw, row_id, one_way, booked, *, steps=(4e-3, 2e-3, 1e-3)):
 
 
 def test_the_gap_to_the_booked_net_falls_as_dt_cubed():
-    """The gap the hook adds on one side is the booked net less the trapezoid of the one-way
+    """The closure gap (closed by close_one_way) is the booked net less the trapezoid of the one-way
     fluxes at the step's two ends: O(dt^3), falling 8 times per halving of dt under ARS(2,2,2)
     (8.000 and 8.005 to 8.009 measured), for a neutral route (S at a tenth of the cell's in the
     node) and the transporter (Y)."""

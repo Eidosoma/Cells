@@ -278,10 +278,36 @@ unlabelled run's, bit for bit, in each test row.
 - Faces and routes report their one-way amounts over the step:
   - for an uncharged face, c a and c b;
   - for a constant-field route, the GHK terms.
-- Under ARS222 and N2, those amounts are the trapezoid of the start and end fluxes, plus the O(dt³)
-  gap to the booked net, added to the side whose sign it has. So forward − backward equals the
-  booked net at rounding, both are ≥ 0, and both are second order.
+- Under ARS222 and N2, those amounts are the trapezoid of the start and end fluxes, closed to the
+  booked net by the shared rule (`numerics/one_way_split.close_one_way`). So forward − backward
+  equals the booked net at rounding, both are ≥ 0, and both are second order.
 - Under the Euler IMEX, the stage terms are combined directly. RK4 refuses labels.
+
+**The closing rule, superseded by D453** (30 November 2026).
+- **The rule here until D453:** the gap g = net − (F_t − B_t) went to the side whose sign it has: F_t + max(g, 0) and
+  B_t + max(−g, 0). That was FR-42 stage 2's rule (ac9f03e79), and FR-50 inherited it (its design note §2.1; D327's
+  ruling 3).
+- **Why it was replaced:**
+  - The gap was taken for O(dt³) truncation.
+  - At a held drive it is the net record's rounding, at the net record's size.
+  - The side its sign gives can be the record 200 to 10⁶ times smaller, so that record's relative error grew as
+    S u J/J⁻. That is D442's finding, and it failed rotary-load-v1's arm 3.
+- **The rule since D453, "larger, clamped":** the gap goes on the larger uncorrected amount, clamped at zero, with any
+  remainder on the other side:
+  - where F_t ≥ B_t: forward max(B_t + net, 0) and backward max(B_t, −net);
+  - otherwise: forward max(F_t, net) and backward max(F_t − net, 0).
+- **What it guarantees:**
+  - both amounts are ≥ 0;
+  - f − b = net, with one rounding, and exactly where the clamp acts;
+  - where the net agrees in sign with F_t − B_t, the smaller amount is its own trapezoid bit for bit;
+  - the gap diagnostic is unchanged.
+- **The labels and FR-50's records share the rule** in all five callers. The plan and its evidence are
+  `/mnt/workspaces/Cells/rotor-closure-fix-plan-20261130/PLAN.md`.
+- **The trade:**
+  - The rule before D453 restored a one-sided deflation of either kernel exactly (FR-50's probe A).
+  - The new rule restores any one-sided error of the larger kernel instead, since the larger amount never reads its
+    own trapezoid.
+  - Either way, only the gap diagnostic sees such an error.
 
 **The transfer update** (numerics/label_shares.advance_transfers).
 - Each node is advanced by stage 1's kernel. Its arrivals carry their sources' shares: first at the
@@ -441,9 +467,9 @@ leave for the kinds owner.
     routed control. `p` is the presence-gated layout the kind's rates see.
   - Under ARS(2,2,2), N2 and other tableaux: the trapezoid of the kind's one-way fluxes at the two
     ends. Under the Euler IMEX: weight = dt a[last, 0] times the start's.
-  - Either way, the gap to the kind's own booked net (its cumulative field, end less start) is added
-    on the side its sign gives. So forward less backward is the booked move at rounding, both stay
-    >= 0, and nothing is stage-weighted.
+  - Either way, the amounts are closed to the kind's own booked net (its cumulative field, end less
+    start) by the shared rule (§8's closing rule, since D453). So forward less backward is the
+    booked move at rounding, both stay >= 0, and nothing is stage-weighted.
 - **Static:** @3 calls a kind's hook only where rows are labelled, after its own transfers. KindRates,
   the per-stage programs and every unlabelled trace are unchanged (D148 case 2), at two evaluations
   per labelled step.

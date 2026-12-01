@@ -13,8 +13,9 @@ together pass 60 s.
 - Every step holds; the closure diagnostic stays at rounding and every row's shares a partition.
 - Each body's tracer moves as the run's own one-way cycles (FR-50's records) say. NAD's and QH2's
   tracer copies at the cell are c1's forward cycles, and oxidised cytochrome c's at the lumen four
-  times c4's, to first order (rel 1e-5): the second-order part is the backward flux's dilution,
-  about 1e-7 of them here.
+  times c4's, within rel 1e-5. Under the step rule since D453 they agree to about 1e-10 (the
+  rule's plan, §3.5). The about 1e-7 seen before was the closure's gap booked on c1's backward
+  record, not a backward flux (D453's correction to D447).
 - Each body's tracer total over its sites is the start's, within K4's stated bound summed over the
   steps: no body crosses to the bath.
 - The readout (cells.assays.group_amounts) gives the same copies.
