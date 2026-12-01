@@ -207,6 +207,16 @@ edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
   for (const entry of centerline.segments) delete entry.arrays.material;
 });
 restamp(indexed);
+// The sheet once more, the counts of its first epoch written with a fraction part, 24.0 vertices and 7.0 faces: the same
+// numbers, since a whole number is judged by its value (the JSON text is changed, not the data). A sound package.
+const wholeCounts = path.join(play, "sheet-whole-counts");
+cpSync(path.join(play, "sheet"), wholeCounts, { recursive: true });
+{
+  const file = path.join(wholeCounts, "runs", "sheet-a", "view.json"), text = readFileSync(file, "utf8");
+  assert.ok(text.includes('"vertex_count": 24,') && text.includes('"face_count": 7,'));
+  writeFileSync(file, text.replace('"vertex_count": 24,', '"vertex_count": 24.0,').replace('"face_count": 7,', '"face_count": 7.0,'));
+}
+restamp(wholeCounts);
 // The body with a part once more, its pose held (both of its arrays) and broken by an exact event at its sample 1: a
 // sample at an event's time breaks a track whose every array is held there, a sound package.
 const held = path.join(play, "body-with-part-held");
@@ -421,6 +431,12 @@ const BREACHES = [
   { ...SHEET, name: "face offsets that end before the last face vertex", code: "surface.faces", make: (b) => b.array("e0-face-offsets", (o) => (o[7] = 41)) },
   { ...SHEET, name: "a face that names a vertex the epoch does not have", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[0] = 24)) },
   { ...SHEET, name: "a face that names one vertex twice", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[1] = f[0])) },
+  // Cell 6's corner 5, (3, -2) + (1, -2) = (4, -4), is the last vertex named, v23, and no other cell has it: face 6's sixth
+  // vertex (place 41 of face_vertices) made v1, which face 6 does not have, leaves v23 on no face.
+  { ...SHEET, name: "a vertex that no face names", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[41] = 1)) },
+  // 10**12 vertices for 42 places of face_vertices: refused by a comparison, before anything is made of the number. Its
+  // static vertices then have another number of rows than it, which the one fault cannot help breaking.
+  { ...SHEET, name: "an epoch of a surface that declares 10**12 vertices and lists no ids", code: "surface.faces", also: ["surface.vertices"], make: (b) => b.view((v) => (Object.assign(epochOf(v), { vertex_count: 1e12 }), delete epochOf(v).vertex_ids)) },
   { ...SHEET, name: "face offsets that are not uint32", code: "surface.faces", make: (b) => b.index((i) => (i.arrays["e0-face-offsets"].dtype = "int32")) },
   { ...SHEET, name: "face vertices that are not declared", code: "surface.faces", make: (b) => b.view((v) => (epochOf(v).arrays.face_vertices = "another")) },
   { ...SHEET, name: "an epoch of a surface that gives no vertices", code: "surface.vertices", make: (b) => b.view((v) => delete epochOf(v).arrays.vertices) },
@@ -504,7 +520,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -532,10 +548,12 @@ test("the two validators pass the sound packages and give the same code for each
   // Every row is held before the test says what is wrong, so that one run names every row that fails.
   const wrong = [];
   for (const [k, breach] of BREACHES.entries()) {
+    // A row's one code, and what else its one fault cannot help breaking where it says so (`also`).
+    const wanted = [breach.code, ...(breach.also ?? [])].sort();
     const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
-    if (JSON.stringify(theirs) !== JSON.stringify([breach.code])) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
-    if (JSON.stringify(ours) !== JSON.stringify([breach.code])) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
-    assert.ok(known.has(breach.code));
+    if (JSON.stringify(theirs) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
+    if (JSON.stringify(ours) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
+    for (const code of wanted) assert.ok(known.has(code));
   }
   for (const [k, breach] of SOURCE_BREACHES.entries()) {
     const theirs = codesOf(reports[clean + BREACHES.length + k]);
@@ -1351,7 +1369,7 @@ const SOURCE_SCHEMA_BREACHES = {
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
@@ -1464,6 +1482,26 @@ const MUTATION_EXCEPTIONS = [];
 // reads, such as a report's, leaves its package readable).
 const MUTATION_FLOOR = 0.5;
 
+/**
+ * A copy of a sound package in `folder`, its files hard links to the sound one's, with `document` written anew as `raw`;
+ * at the play level the manifest gives that document its new length and digest, so that one thing is wrong. A hard link
+ * shares its bytes with the sound package: the link is removed before its new bytes are written.
+ */
+function variant(base, folder, every, document, raw, level) {
+  for (const file of every) {
+    mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+    linkSync(path.join(base, file), path.join(folder, file));
+  }
+  unlinkSync(path.join(folder, document));
+  writeFileSync(path.join(folder, document), raw);
+  if (level === "play" && document !== NAMES.manifest_file) {
+    const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
+    for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
+    unlinkSync(file);
+    writeJson(file, manifest);
+  }
+}
+
 /** Every node of a JSON value as its path (a list of keys), the value itself first, in document order. */
 const nodesOf = (value, at = []) => [at, ...(Array.isArray(value) ? value.flatMap((item, k) => nodesOf(item, [...at, k])) : isPlain(value) ? Object.entries(value).flatMap(([key, item]) => nodesOf(item, [...at, key])) : [])];
 const valueAt = (value, at) => at.reduce((here, key) => here[key], value);
@@ -1487,21 +1525,9 @@ test("every value of every document of six packages, made wrong in turn, gives o
           for (const wrong of typeof here === "string" ? [...WRONG, ...PROTO] : WRONG) {
             if (sameJson(here, wrong) || pair++ % STRIDE !== 0) continue;
             const relative = path.join(level, String(made[level].length).padStart(5, "0")), folder = path.join(out, relative);
-            for (const file of every) {
-              mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
-              linkSync(path.join(base, file), path.join(folder, file));
-            }
-            // A hard link shares its bytes with the sound package: the link is removed before its new bytes are written.
             const raw = `${JSON.stringify(replaced(data, at, wrong), null, 1).replaceAll(JSON.stringify(BIG_MARK), BIG)}\n`;
-            unlinkSync(path.join(folder, document));
-            writeFileSync(path.join(folder, document), raw);
+            variant(base, folder, every, document, raw, level);
             assert.ok(!readFileSync(path.join(folder, document)).equals(readFileSync(path.join(base, document))), `${relative}: ${document} is not made wrong`);
-            if (level === "play" && document !== NAMES.manifest_file) {
-              const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
-              for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
-              unlinkSync(file);
-              writeJson(file, manifest);
-            }
             made[level].push({ relative, folder, what: `${name} (${level}) ${document} ${JSON.stringify(at)} made ${wrong === BIG_MARK ? "a 400-digit integer" : JSON.stringify(wrong)}` });
           }
         }
@@ -1533,6 +1559,59 @@ test("every value of every document of six packages, made wrong in turn, gives o
     // (2) One verdict, and (3) one set of codes.
     if (theirs.readable !== ours.readable) wrong.push(`${item.what}: the tools' validator says ${theirs.readable ? "readable" : "unreadable"}, the reader's ${ours.readable ? "readable" : "unreadable"} (${JSON.stringify(codes(theirs, "problems"))} and ${JSON.stringify(codes(ours, "problems"))})`);
     else if (!exception && JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+// Every NUMBER_STRIDE-th whole number of the same documents (document order), in two forms. Written as n.0 in the JSON
+// text it is the same number (a whole number is judged by its value), and both validators must give the sound
+// package's verdict: readable, with nothing said. Made 10**12, a whole number larger than any count a package holds,
+// both must give one verdict and one set of codes, and neither may stop or throw: nothing is made the size of a
+// number a package only declares. The first form reaches only the tools' validator's reading (JavaScript's JSON reader
+// reads n.0 as n); the second reaches both.
+const NUMBER_STRIDE = 5;
+const WHOLE_MARK = "\u0000whole\u0000"; // stands for the whole number written n.0 until it is written as text
+
+test("a whole number written with a fraction part changes no verdict, and one made 10**12 gives one verdict and one set of codes from both validators", async (t) => {
+  const out = path.join(scratch, "numbers"), made = [];
+  let node = 0;
+  for (const [level, root] of [["play", play], ["source", fixtures]]) {
+    for (const [name, documents] of Object.entries(MUTATED[level])) {
+      const base = path.join(root, name), every = files(base);
+      for (const document of documents) {
+        const data = readJson(path.join(base, document));
+        for (const at of nodesOf(data)) {
+          const here = valueAt(data, at);
+          if (!Number.isInteger(here) || node++ % NUMBER_STRIDE !== 0) continue;
+          for (const form of ["fraction", "huge"]) {
+            const relative = path.join(level, String(made.length).padStart(5, "0")), folder = path.join(out, relative);
+            const raw = form === "fraction" ? `${JSON.stringify(replaced(data, at, WHOLE_MARK), null, 1).replace(JSON.stringify(WHOLE_MARK), `${here}.0`)}\n` : `${JSON.stringify(replaced(data, at, 1e12), null, 1)}\n`;
+            variant(base, folder, every, document, raw, level);
+            made.push({ level, form, relative, folder, what: `${name} (${level}) ${document} ${JSON.stringify(at)}: ${here} ${form === "fraction" ? `written ${here}.0` : "made 10**12"}` });
+          }
+        }
+      }
+    }
+  }
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", ...made.map((item) => item.relative)], { cwd: out });
+  assert.ok(said.status === 0 || said.status === 1, `the tools' validator stopped: ${said.stderr.split("\n").slice(-4).join(" ")}`);
+  const reports = JSON.parse(said.stdout), codes = (report, kind) => [...new Set(report[kind].map((item) => item.code))].sort();
+  assert.equal(reports.length, made.length);
+  t.diagnostic(`${made.length} packages, ${made.filter((item) => item.level === "play").length} of them play packages`);
+  const wrong = [];
+  for (const [k, item] of made.entries()) {
+    const theirs = reports[k];
+    if (item.form === "fraction" && !(theirs.readable && theirs.problems.length === 0 && theirs.notes.length === 0)) wrong.push(`${item.what}: the tools' validator gives ${JSON.stringify(codes(theirs, "problems"))}`);
+    if (item.level !== "play") continue;
+    let ours;
+    try {
+      ours = await checkPackage(folderResolver(item.folder));
+    } catch (error) {
+      wrong.push(`${item.what}: the reader's validator throws ${error?.name}: ${error?.message}`);
+      continue;
+    }
+    if (item.form === "fraction" && !(ours.readable && ours.problems.length === 0 && ours.notes.length === 0)) wrong.push(`${item.what}: the reader's validator gives ${JSON.stringify(codes(ours, "problems"))}`);
+    if (theirs.readable !== ours.readable || JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
   }
   assert.deepEqual(wrong, []);
 });

@@ -592,17 +592,22 @@ export class CurveDomain extends Domain {
 }
 
 /**
- * What is wrong with what joins what in an epoch of a surface, in words, or null: the face_offsets start at 0, go up by
- * at least three for each face (a face has at least three vertices) and end at the length of face_vertices; each face's
- * vertices are places of the epoch's vertices, none twice in one face. One pass over the typed arrays, with one stamp for
- * each vertex; the tools' validator holds the same (faces_wrong). Which way round a face's vertices go is not held.
+ * What is wrong with what joins what in an epoch of a surface, in words, or null, held in this order: the face_offsets
+ * start at 0, go up by at least three for each face (a face has at least three vertices) and end at the length of
+ * face_vertices; the epoch has no more vertices than face_vertices has places (a comparison, before anything is made);
+ * each face's vertices are places of the epoch's vertices, none twice in one face; and every vertex is on a face. The
+ * faces are counted by the offsets read, never by a number the package declares, so the one stamp for each vertex is
+ * never longer than the data read. One pass over the typed arrays; the tools' validator holds the same (faces_wrong).
+ * Which way round a face's vertices go is not held.
  */
-export function facesWrong(offsets, vertices, vertexCount, faceCount) {
+export function facesWrong(offsets, vertices, vertexCount) {
+  const faces = offsets.length - 1; // the epoch's face_count, which the offsets' form was held to
   if (offsets[0] !== 0) return `its face_offsets start at ${offsets[0]}, not 0`;
-  for (let face = 0; face < faceCount; face += 1) if (!(offsets[face + 1] - offsets[face] >= 3)) return `its face ${face} runs from ${offsets[face]} to ${offsets[face + 1]} in face_vertices: a face has at least three vertices`;
-  if (offsets[faceCount] !== vertices.length) return `its face_offsets end at ${offsets[faceCount]}, and it has ${vertices.length} face_vertices`;
+  for (let face = 0; face < faces; face += 1) if (!(offsets[face + 1] - offsets[face] >= 3)) return `its face ${face} runs from ${offsets[face]} to ${offsets[face + 1]} in face_vertices: a face has at least three vertices`;
+  if (offsets[faces] !== vertices.length) return `its face_offsets end at ${offsets[faces]}, and it has ${vertices.length} face_vertices`;
+  if (vertexCount > vertices.length) return `it has ${vertexCount} vertices and ${vertices.length} places in face_vertices: some vertex is on no face`;
   const stamp = new Uint32Array(vertexCount); // the last face (from 1) that named each vertex
-  for (let face = 0; face < faceCount; face += 1) {
+  for (let face = 0; face < faces; face += 1) {
     for (let n = offsets[face]; n < offsets[face + 1]; n += 1) {
       const vertex = vertices[n];
       if (vertex >= vertexCount) return `its face ${face} names the vertex ${vertex}, and the epoch has ${vertexCount}`;
@@ -610,7 +615,8 @@ export function facesWrong(offsets, vertices, vertexCount, faceCount) {
       stamp[vertex] = face + 1;
     }
   }
-  return null;
+  const alone = stamp.indexOf(0);
+  return alone >= 0 ? `its vertex ${alone} is on no face` : null;
 }
 
 /** Whether a value is a list of ids for `count` elements: words, each once. */

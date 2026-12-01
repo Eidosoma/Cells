@@ -136,7 +136,7 @@ CODES = {
     "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
     "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
-    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices, and each face's vertices the epoch's own, none twice in one face."),
+    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
     "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
     "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch."),
     # events
@@ -1316,7 +1316,10 @@ class Domain:
     def __init__(self, data, at, report, index, file, used):
         self.data, self.at, self.id = data, at, data["domain_id"]
         self.entity, self.frame = data["entity_id"], data["frame_id"]
-        self.epochs = {epoch["epoch_id"]: epoch for epoch in data["epochs"]}
+        # Its epochs in order, each with its counts read once as the integers they are by value (a count written 24.0
+        # is 24), the view's own data left as it is; and by id.
+        self.epoch_list = [{**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in self.ELEMENTS.values()}} for epoch in data["epochs"]]
+        self.epochs = {epoch["epoch_id"]: epoch for epoch in self.epoch_list}
         self.report, self.index, self.file, self.used = report, index, file, used
 
     @classmethod
@@ -1352,7 +1355,7 @@ class Domain:
     def check_epochs(self, entities, lives, end):
         """The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it. `entities` are the
         view's, `lives` the lifetime of each sound one, `end` the run's end (None where it cannot be read)."""
-        for k, epoch in enumerate(self.data["epochs"]):
+        for k, epoch in enumerate(self.epoch_list):
             self.check_epoch(epoch, k, self.check_statics(epoch, k), entities, lives, end)
 
     def check_statics(self, epoch, k):
@@ -1469,26 +1472,34 @@ class CurveDomain(Domain):
         return {"point": d["index_maps"]["point"]}
 
 
-def faces_wrong(offsets, vertices, vertex_count, face_count):
-    """What is wrong with what joins what in an epoch of a surface, in words, or None: the face_offsets start at 0, go up by
-    at least three for each face (a face has at least three vertices) and end at the length of face_vertices; each face's
-    vertices are places of the epoch's vertices, none twice in one face. One pass; the reader holds the same (check.js,
-    facesWrong). Which way round a face's vertices go is not held."""
+def faces_wrong(offsets, vertices, vertex_count):
+    """What is wrong with what joins what in an epoch of a surface, in words, or None, held in this order: the face_offsets
+    start at 0, go up by at least three for each face (a face has at least three vertices) and end at the length of
+    face_vertices; the epoch has no more vertices than face_vertices has places (a comparison, before anything is made);
+    each face's vertices are places of the epoch's vertices, none twice in one face; and every vertex is on a face. The
+    faces are counted by the offsets read, never by a number the package declares, so nothing made here is longer than
+    the data read. One pass; the viewer's reader holds the same. Which way round a face's vertices go is not held."""
+    faces = len(offsets) - 1  # the epoch's face_count, which the offsets' form was held to
     if offsets[0] != 0:
         return f"its face_offsets start at {offsets[0]}, not 0"
-    for face in range(face_count):
+    for face in range(faces):
         if not offsets[face + 1] - offsets[face] >= 3:
             return f"its face {face} runs from {offsets[face]} to {offsets[face + 1]} in face_vertices: a face has at least three vertices"
-    if offsets[face_count] != len(vertices):
-        return f"its face_offsets end at {offsets[face_count]}, and it has {len(vertices)} face_vertices"
+    if offsets[faces] != len(vertices):
+        return f"its face_offsets end at {offsets[faces]}, and it has {len(vertices)} face_vertices"
+    if vertex_count > len(vertices):
+        return f"it has {vertex_count} vertices and {len(vertices)} places in face_vertices: some vertex is on no face"
     stamp = [0] * vertex_count  # the last face (from 1) that named each vertex
-    for face in range(face_count):
+    for face in range(faces):
         for vertex in vertices[offsets[face] : offsets[face + 1]]:
             if vertex >= vertex_count:
                 return f"its face {face} names the vertex {vertex}, and the epoch has {vertex_count}"
             if stamp[vertex] == face + 1:
                 return f"its face {face} names the vertex {vertex} twice"
             stamp[vertex] = face + 1
+    alone = next((vertex for vertex, last in enumerate(stamp) if last == 0), None)
+    if alone is not None:
+        return f"its vertex {alone} is on no face"
     return None
 
 
@@ -1537,7 +1548,7 @@ class SurfaceDomain(Domain):
         report, file, at = self.report, self.file, f"{self.at}.epochs[{k}]"
         offsets, vertices = arrays.get("face_offsets"), arrays.get("face_vertices")
         if offsets is not None and vertices is not None:
-            wrong = faces_wrong(offsets, vertices, epoch["vertex_count"], epoch["face_count"])
+            wrong = faces_wrong(offsets, vertices, epoch["vertex_count"])
             if wrong:
                 report.add("surface.faces", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} does not say what joins what: {wrong}.", file, f"{at}.arrays")
         if "face_entity_ids" in epoch:
@@ -1563,7 +1574,7 @@ class SurfaceDomain(Domain):
     def check_tracks(self, tracks):
         """Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name
         it. Decided by the declarations alone (an array or a track that cannot be read is said by its own check)."""
-        for k, epoch in enumerate(self.data["epochs"]):
+        for k, epoch in enumerate(self.epoch_list):
             moving = sorted(name for name, track in tracks.items() if track.get("kind") == self.MOVING and track.get("domain_id") == self.id and any(isinstance(entry, dict) and entry.get(self.EPOCH_FIELD) == epoch["epoch_id"] for entry in (track["segments"] if isinstance(track.get("segments"), list) else [])))
             static = "vertices" in epoch["arrays"]
             if static + len(moving) != 1:

@@ -528,7 +528,7 @@ class SurfaceReader extends DomainReader {
     if (held) return held;
     const faceOffsets = this.whole(ids.face_offsets, needs, keep), faceVertices = this.whole(ids.face_vertices, needs, keep);
     if (faceOffsets === undefined || faceVertices === undefined) return undefined;
-    const wrong = facesWrong(faceOffsets, faceVertices, epoch.vertex_count, epoch.face_count);
+    const wrong = facesWrong(faceOffsets, faceVertices, epoch.vertex_count);
     if (wrong) {
       const problem = new ReplayProblem("surface.faces", `${this.run.entry.view}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} does not say what joins what: ${wrong}.`, this.run.entry.view, `${this.checked.at}.epochs[${this.epochs.indexOf(epoch)}].arrays`);
       this.faces.set(epoch.epoch_id, { problem });
