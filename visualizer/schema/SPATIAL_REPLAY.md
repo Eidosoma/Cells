@@ -21,7 +21,7 @@ name may still change, and it changes in the name table first ("Where each name 
   none; and on packages made wrong one value at a time (a node of a document of four sound packages replaced by a
   list, an object, a number, a string, `null`, `true`, `1.5`, a 400-digit integer or, for a string, a key of every
   JavaScript object; every 29th such pair, in document order), neither stops, and the two give the same verdict and
-  the same codes. Every pair was run once outside the suite, with no difference.
+  the same codes. Every pair (48,514 packages) was run once outside the suite, with no difference.
 - `schema/spatial_replay/`: `registry.json`, the name table, and one JSON Schema (draft 2020-12) of each document,
   written by `tools/replay_schema.py`, which also writes this text's tables of track kinds and of shape kinds.
 
@@ -792,6 +792,11 @@ These are written in each validator's own code and are not in `registry.json`:
 - **Links and folders.** `path.link` and `path.kind` come, in the reader, from the resolver that reads the files: the
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
   page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
+- **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
+  limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
+  own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
+  is kept exact by the tools' validator and read as the nearest 64-bit number by the reader; the two can then judge
+  an order of two such numbers differently. The mutation test makes neither.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of four sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may

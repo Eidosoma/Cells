@@ -199,15 +199,6 @@ def words(value):
     return isinstance(value, str) and re.search(WORDS_PATTERN, value) is not None
 
 
-def json_int(text):
-    """An integer of a JSON document as the readers hold it: exact within WHOLE_LIMIT, else the 64-bit number nearest
-    it (infinite where it is too large for one), as JavaScript reads it."""
-    if len(text.lstrip("-")) > 16:  # past 2**53 whatever its digits; and int() of thousands of digits is refused
-        return float(text)
-    value = int(text)
-    return value if abs(value) <= WHOLE_LIMIT else float(text)
-
-
 def same_time(a, b):
     """Two times are the same only as the same 64-bit number: no tolerance (section 9.1). +0 and -0 are one time."""
     return number(a) and number(b) and float(a) == float(b)

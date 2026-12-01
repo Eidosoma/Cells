@@ -1196,9 +1196,8 @@ test("the readable contract's table of codes is the validator's, and its table o
 // stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
 // evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
 // document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,114 play and 559 source packages (of 32,300 and 16,214 pairs), and about 24 seconds on four cores (2 December
-// 2026); every pair of the play and source documents but the reports and evidence was run once, outside the suite,
-// with no difference.
+// That is 1,114 play and 559 source packages (of 32,300 and 16,214 pairs), and 23 to 46 seconds on four cores, by the machine's
+// load (2 December 2026). Every pair, all 48,514 packages, was run once outside the suite (2 December 2026), with no difference.
 const STRIDE = 29;
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
@@ -1220,6 +1219,9 @@ const MUTATED = {
 };
 // Where the two validators cannot give the same codes after honest work: each with its reason. None today.
 const MUTATION_EXCEPTIONS = [];
+// At least this share of the packages made wrong cannot be read, at each level (a wrong value in a field no validator
+// reads, such as a report's, leaves its package readable).
+const MUTATION_FLOOR = 0.5;
 
 /** Every node of a JSON value as its path (a list of keys), the value itself first, in document order. */
 const nodesOf = (value, at = []) => [at, ...(Array.isArray(value) ? value.flatMap((item, k) => nodesOf(item, [...at, k])) : isPlain(value) ? Object.entries(value).flatMap(([key, item]) => nodesOf(item, [...at, key])) : [])];
@@ -1231,7 +1233,7 @@ function replaced(value, at, wrong) {
   return copy;
 }
 
-test("every value of every document of four packages, made wrong in turn, gives one verdict and one set of codes from both validators", async () => {
+test("every value of every document of four packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
   const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
   let pair = 0;
   for (const [level, root] of [["play", play], ["source", fixtures]]) {
@@ -1252,6 +1254,7 @@ test("every value of every document of four packages, made wrong in turn, gives 
             const raw = `${JSON.stringify(replaced(data, at, wrong), null, 1).replaceAll(JSON.stringify(BIG_MARK), BIG)}\n`;
             unlinkSync(path.join(folder, document));
             writeFileSync(path.join(folder, document), raw);
+            assert.ok(!readFileSync(path.join(folder, document)).equals(readFileSync(path.join(base, document))), `${relative}: ${document} is not made wrong`);
             if (level === "play" && document !== NAMES.manifest_file) {
               const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
               for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
@@ -1271,6 +1274,10 @@ test("every value of every document of four packages, made wrong in turn, gives 
   assert.ok(said.status === 0 || said.status === 1, `the tools' validator stopped: ${said.stderr.split("\n").slice(-4).join(" ")}`);
   const reports = JSON.parse(said.stdout);
   assert.equal(reports.length, all.length);
+  // The packages are made wrong: a test whose mutations missed their documents would pass on sound packages alone.
+  const unreadable = { play: reports.slice(0, made.play.length).filter((report) => !report.readable).length, source: reports.slice(made.play.length).filter((report) => !report.readable).length };
+  t.diagnostic(`${made.play.length} play and ${made.source.length} source packages; ${unreadable.play} and ${unreadable.source} of them cannot be read`);
+  assert.ok(unreadable.play > MUTATION_FLOOR * made.play.length && unreadable.source > MUTATION_FLOOR * made.source.length, JSON.stringify(unreadable));
   const codes = (report, kind) => [...new Set(report[kind].map((item) => item.code))].sort();
   const wrong = [];
   for (const [k, item] of made.play.entries()) {

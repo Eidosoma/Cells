@@ -296,9 +296,10 @@ class Package:
         self.parsed[path] = None
         self.unparsed.add(path)  # until it is parsed: a document that is JSON `null` is read, and is not this
         try:
-            # An integer past 2**53 is read as the 64-bit number nearest it, as the reader reads it (C.json_int). A
-            # document that begins with a byte order mark is not JSON (json.loads refuses it).
-            data = json.loads(raw.decode("utf-8"), parse_constant=refuse, parse_int=C.json_int)
+            # A document that begins with a byte order mark is not JSON (json.loads refuses it). An integer is kept as it
+            # is written, so that the packager carries it over unchanged; one too large for a 64-bit number is no number
+            # where a number is held (C.number), as it is not to the reader.
+            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
         except UnicodeDecodeError:
             self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
             return None
