@@ -1,28 +1,43 @@
 // What one run of a spatial replay looks like at a time: its shapes, each placed by the frame it sits in
-// (docs/spatial_replay_v2/SPECIFICATION.md, sections 7, 8.1 and 13.3).
+// (docs/spatial_replay_v2/SPECIFICATION.md, sections 7, 8.1, 8.2, 13.3 and 13.4).
 //
-// It draws what the package declares and nothing else. Every shape is one or more instances of two shared meshes (a
-// sphere and a cylinder), so that a scene of many entities is still two draw calls: a capsule is a cylinder with a
-// sphere at each end, a marker a small sphere, a heading a rod with a round nose. A frame's place comes from the reader
-// (src/spatial/package.js) in 64-bit numbers; the scene is drawn about a local origin, so that a small part on a body
-// far from the run's origin keeps its precision on the graphics card. A shape whose frame, place or heading has no
-// state at the time is not drawn, and neither is the shape of an entity outside its life.
+// It draws what the package declares and nothing else. Every shape but a curve is drawn with instances of a few shared
+// unit forms (src/lenses/spatial_forms.js), one instanced mesh for each form and finish, so that a scene of many
+// entities is still a handful of draw calls:
+//   - a sphere is a sphere; a capsule a cylinder with a hemisphere at each end, their rims meeting vertex on vertex, so
+//     that it is one smooth form; a marker a bead of one size on the screen, since a point has no size in the run;
+//   - a heading an arrow of revolution (a rounded tail, a rod, a cone for its head), the same all the way round its
+//     own line: a run that records where a thing points and not how it is turned about that line gets no mark that
+//     could seem to show a turn (section 7.3);
+//   - frame axes three thin arrows.
+// A curve is one continuous swept tube through its recorded points (section 8.2), rebuilt at each time into buffers
+// made once: straight between neighbouring points, round at each point and at each end of a run of points that are
+// there. Nothing is drawn to a point that is missing, the points of one topology epoch are never joined to those of
+// another (the reader gives one epoch's at a time), and no spline is laid through them. Where a curve's material
+// frames are recorded, a tick at each point shows how its material is turned there.
 //
-// A curve is drawn from its recorded points and nothing smoother (section 8.2): a straight link between each two
-// neighbouring points and a round joint at each point. Nothing is drawn to or from a point that is missing, and the
-// points of one topology epoch are never joined to those of another, since the reader gives one epoch's at a time.
+// A frame's place comes from the reader (src/spatial/package.js) in 64-bit numbers; the scene is drawn about a local
+// origin, so that a small part on a body far from the run's origin keeps its precision on the graphics card. A shape
+// whose frame, place or heading has no state at the time is not drawn, and neither is the shape of an entity outside
+// its life. Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
 //
-// A heading is drawn as a shape that is the same all the way round its own axis: a run that records where a thing
-// points and not how it is turned about that line gets no mark that could seem to show a turn (section 7.3).
-//
-// It names no species and no model: a package's own words are all the words it shows.
+// Each form is drawn at a tessellation that fits its size on the screen (`setView`), and its finish says what it is
+// (src/lenses/spatial_finish.js): glazed for a shape the run records, unglazed and engraved for an illustration, a
+// bright bead for a mark. It names no species and no model: a package's own words are all the words it shows.
 
 import * as T from "../three.js";
-import { apply, rotate } from "../spatial/math.js";
+import { apply } from "../spatial/math.js";
+import { HEAD_BACK, NOSE, TubeSweep, levelFor, unitForm } from "./spatial_forms.js";
+import { finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 
-const UP = new T.Vector3(0, 1, 0); // the cylinder's own axis
-const MARKER_SIZE = 0.16; // a marker's radius in the picture: a point has no size in the run
-const NOSE = 1.6; // a heading's nose, in the rod's radii: which end it points with
+const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
+const ORIGIN = Object.freeze([0, 0, 0]);
+const MARKER_SIZE = 0.16; // a marker's radius in the picture where the scene is given no view of a screen
+/** A marker's radius on the screen, in pixels: a point has no size in the run, and is drawn at the view's own size. */
+export const MARKER_PIXELS = 6;
+const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
+const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
+const AXIS = 0.025; // the thickness of frame axes, in their length
 
 /** The length a shape reaches from its frame's origin, in the run's length unit: for fitting the picture. */
 function reach(shape) {
@@ -35,8 +50,9 @@ function reach(shape) {
 }
 
 const isCurve = (shape) => shape.kind === "tube" || shape.kind === "polyline";
-const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
-const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
+
+/** Which finish a shape is drawn in: a mark, an illustration, or a shape the run records (section 10.2). */
+export const finishOf = (shape) => (shape.kind === "marker" ? "mark" : shape.origin?.kind === "illustrative" ? "illustrated" : "recorded");
 
 /** The track of material frames recorded for a curve track, or null: its frames are drawn as ticks on the curve's tube. */
 function framesOf(run, curveTrackId) {
@@ -95,46 +111,104 @@ export function boundsOf(run, time) {
   return { centre, radius: Math.max(...placed.map(({ at, far }) => Math.hypot(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]) + far)) };
 }
 
+/** A point of a frame (x, y, z in the frame) in the picture, about `origin` and at `scale`, written into `out`. */
+function toPicture(frame, x, y, z, origin, scale, out) {
+  const q = frame.orientation, p = frame.position;
+  const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
+  const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
+  return out.set((wx - origin[0]) * scale, (wy - origin[1]) * scale, (wz - origin[2]) * scale);
+}
+
 export class ArmScene {
   /**
    * `run` is an opened RunView; `scale` the picture's units for one of the run's length units; `colours` gives
-   * { simulated, context, mark } as three.js colours. The scene's root is `group`.
+   * { simulated, context, mark } as three.js colours. `numbers` is the stage's shared set of the resting look (none in a
+   * check without a stage), `dark` whether the page is dark. The scene's root is `group`.
    */
-  constructor(run, { scale, colours }) {
+  constructor(run, { scale, colours, numbers = null, dark = false }) {
     this.run = run;
     this.scale = scale;
+    this.numbers = numbers;
+    this.dark = dark;
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
-    // Each instance: which shape it draws, as which part (a capsule has three), in which of the two meshes.
-    this.parts = { sphere: [], cylinder: [] };
+    this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
+    // Each instance: which shape it draws, as which part, in which form and finish.
+    this.forms = new Map(); // "<unit form>:<finish>" -> { unit, finish, parts, mesh, look, reach, level, geometries }
+    const add = (unit, finish, item, reachInPicture) => {
+      const key = `${unit}:${finish}`;
+      if (!this.forms.has(key)) this.forms.set(key, { key, unit, finish, parts: [], reach: 0 });
+      const form = this.forms.get(key);
+      item.si = this.shapeIndex.get(item.shape.representation_id);
+      form.parts.push(item);
+      form.reach = Math.max(form.reach, reachInPicture);
+    };
+    this.sweeps = [];
     for (const shape of this.shapes) {
-      if (shape.kind === "sphere") this.parts.sphere.push({ shape, part: "ball" });
-      else if (shape.kind === "marker") this.parts.sphere.push({ shape, part: "marker" });
+      const finish = finishOf(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
+      if (shape.kind === "sphere") add("sphere", finish, { shape, part: "ball", axial: 0, way: 1 }, r);
+      else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1 }, 0);
       else if (shape.kind === "capsule") {
-        this.parts.cylinder.push({ shape, part: "shaft" });
-        this.parts.sphere.push({ shape, part: "cap", end: 1 }, { shape, part: "cap", end: -1 });
+        add("cylinder", finish, { shape, part: "shaft", axial: 0, way: 1 }, r);
+        add("hemisphere", finish, { shape, part: "cap", end: 1, axial: half, way: 1 }, r);
+        add("hemisphere", finish, { shape, part: "cap", end: -1, axial: -half, way: -1 }, r);
       } else if (shape.kind === "heading_glyph") {
-        this.parts.cylinder.push({ shape, part: "rod" });
-        this.parts.sphere.push({ shape, part: "nose", end: 1 }, { shape, part: "tail", end: -1 });
+        add("cylinder", finish, { shape, part: "rod", axial: (-HEAD_BACK * r) / 2, way: 1 }, r);
+        add("hemisphere", finish, { shape, part: "tail", end: -1, axial: -half, way: -1 }, r);
+        add("head", finish, { shape, part: "head", end: 1, axial: half, way: 1 }, r * NOSE);
       } else if (isCurve(shape)) {
         const most = mostPoints(run, shape);
-        for (let k = 0; k + 1 < most; k += 1) this.parts.cylinder.push({ shape, part: "link", k });
-        for (let k = 0; k < most; k += 1) this.parts.sphere.push({ shape, part: "joint", k });
+        const sweep = { shape, most, radius: shape.kind === "tube" ? shape.radius * scale : LINE, finish, points: new Float64Array(Math.max(1, most) * 3), valid: new Uint8Array(Math.max(1, most)), colours: new Float32Array(Math.max(1, most) * 3), blank: new Uint8Array(Math.max(1, most)), count: 0, tube: null, mesh: null };
+        this.sweeps.push(sweep);
         // Where the curve's material frames are recorded, a tube carries a tick at each point: how the material is turned there.
         const frames = shape.kind === "tube" ? framesOf(run, shape.curve_track_id) : null;
-        if (frames) for (let k = 0; k < most; k += 1) this.parts.cylinder.push({ shape, part: "tick", k, frames });
-      } else if (shape.kind === "axes") for (const axis of [0, 1, 2]) this.parts.cylinder.push({ shape, part: "axis", axis });
+        if (frames) for (let k = 0; k < most; k += 1) add("cylinder", "mark", { shape, part: "tick", k, frames, axial: 0, way: 1 }, sweep.radius * 0.3);
+      } else if (shape.kind === "axes") {
+        const thick = shape.length * scale * AXIS;
+        for (const axis of [0, 1, 2]) {
+          add("cylinder", finish, { shape, part: "axis", axis, axial: 0, way: 1 }, thick);
+          add("head", finish, { shape, part: "axis-head", axis, axial: 0, way: 1 }, thick * NOSE);
+        }
+      }
     }
-    const material = () => new T.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, transparent: true });
-    this.meshes = {
-      sphere: new T.InstancedMesh(new T.SphereGeometry(1, 28, 18), material(), Math.max(1, this.parts.sphere.length)),
-      cylinder: new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 24, 1, false), material(), Math.max(1, this.parts.cylinder.length)),
-    };
-    for (const [kind, mesh] of Object.entries(this.meshes)) {
-      mesh.count = this.parts[kind].length;
-      mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
-      mesh.userData.pick = (hit) => (hit.instanceId == null ? null : this.idOf(this.parts[kind][hit.instanceId]?.shape));
-      this.group.add(mesh);
+    // The materials of the finishes, one for the instanced forms and one for the tubes, which carry their colour in their vertices.
+    this.materials = new Map();
+    this.units = new Map(); // "<unit form>:<level>" -> its geometry, made when first wanted
+    for (const form of this.forms.values()) {
+      const count = Math.max(1, form.parts.length);
+      // Each instance's look: where its piece stands along its shape's axis and which way, whether it has no value, and its rings' spacing.
+      form.look = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(T.DynamicDrawUsage);
+      form.parts.forEach((item, k) => form.look.setXYZW(k, item.axial, item.way, 0, ringSpacing(this.thickness(item.shape))));
+      form.geometries = [];
+      form.level = 1;
+      form.mesh = new T.InstancedMesh(this.formGeometry(form, form.level), this.material(form.finish, false), count);
+      form.mesh.count = form.parts.length;
+      form.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      form.mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
+      // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none.
+      form.mesh.castShadow = form.mesh.receiveShadow = form.finish !== "mark";
+      form.mesh.userData.pick = (hit) => (hit.instanceId == null ? null : this.idOf(form.parts[hit.instanceId]?.shape));
+      this.group.add(form.mesh);
+    }
+    // The marks once more, faint and over everything, where a part stands in front of them: the same instances, the same colours.
+    const marks = this.forms.get("sphere:mark");
+    if (marks) {
+      this.ghost = new T.InstancedMesh(marks.mesh.geometry, ghostMaterial(), Math.max(1, marks.parts.length));
+      this.ghost.instanceMatrix = marks.mesh.instanceMatrix;
+      this.ghost.count = marks.parts.length;
+      this.ghost.frustumCulled = false;
+      this.ghost.renderOrder = 10;
+      this.ghost.userData.unpickable = true; // a press goes to the mark itself, or to what stands in front of it
+      this.group.add(this.ghost);
+    }
+    for (const sweep of this.sweeps) {
+      sweep.tube = new TubeSweep(sweep.most, 1, ringSpacing(sweep.radius));
+      sweep.mesh = new T.Mesh(sweep.tube.geometry, this.material(sweep.finish, true));
+      sweep.mesh.castShadow = sweep.mesh.receiveShadow = true;
+      sweep.mesh.frustumCulled = false;
+      sweep.mesh.visible = false;
+      sweep.mesh.userData.pick = () => this.idOf(sweep.shape);
+      this.group.add(sweep.mesh);
     }
     // The swept form of a mark on a frame that a recorded phase turns: a ring about the axis, shown in the mark's place
     // when the frame turns too far in one drawn frame for the mark to be followed (section 13.4).
@@ -147,16 +221,70 @@ export class ArmScene {
       const along = rest[0] * axis[0] + rest[1] * axis[1] + rest[2] * axis[2];
       const radius = Math.hypot(rest[0] - along * axis[0], rest[1] - along * axis[1], rest[2] - along * axis[2]);
       if (!(radius > 0)) continue; // a mark on the axis does not move as the frame turns
-      const ring = new T.Mesh(new T.TorusGeometry(radius * scale, MARKER_SIZE * 0.45, 8, 72), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      const ring = new T.Mesh(new T.TorusGeometry(radius * scale, MARKER_SIZE * 0.45, 10, 96), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
       ring.visible = false;
+      ring.material.userData.noContact = true;
       ring.userData.pick = () => this.idOf(shape);
-      this.rings.push({ ring, shape, frame: shape.frame_id, attachment, along });
+      this.rings.push({ ring, shape, frame: shape.frame_id, attachment, along, axis: new T.Vector3(...axis), mount: new T.Quaternion(...attachment.mount.orientation) });
       this.group.add(ring);
     }
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
-    this.placed = new Map(); // shape id -> its place in the picture, for labels and the camera
+    // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
+    const n = this.shapes.length;
+    this.at = this.shapes.map(() => new T.Vector3()); // each shape's place in the picture
+    this.turnAt = this.shapes.map(() => new T.Quaternion()); // a capsule's or a heading's turn from a unit form's +y onto its axis
+    this.axisAt = this.shapes.map(() => new T.Vector3()); // and that axis in the picture
+    this.shown = new Uint8Array(n); // whether it is drawn at the time last placed
+    this.alive = new Uint8Array(n);
+    this.frameAt = new Array(n).fill(null);
+    this.anchorAt = new Array(n).fill(null);
+    this.headingAt = new Array(n).fill(null);
+    this.curveAt = new Array(n).fill(null);
+    this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
+    this.stamp = 0;
+    this.asked = this.shapes.map((shape) => ({ entity: shape.entity_id })); // what the reader is asked of each shape's entity
+    this.ticks = new Map(); // a curve's material frames at the time, by track
+    this.matrix = new T.Matrix4();
+    this.hidden = new T.Matrix4().makeScale(0, 0, 0);
+    this.position = new T.Vector3();
+    this.turn = new T.Quaternion();
+    this.align = new T.Quaternion();
+    this.flip = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI);
+    this.size = new T.Vector3();
+    this.along = new T.Vector3();
+    this.tip = new T.Vector3();
+    this.colour = new T.Color();
+    this.view = null; // { camera, height }: the screen the scene is drawn on, for its marks' size and its tessellation
     this.unplaced = 0;
+    this.absent = 0;
     this.setColours(colours);
+  }
+
+  /** How thick a shape is drawn, in the picture's units: what its finish's rings are spaced by. */
+  thickness(shape) {
+    if (shape.kind === "axes") return shape.length * this.scale * AXIS;
+    if (isCurve(shape)) return shape.kind === "tube" ? shape.radius * this.scale : LINE;
+    return (shape.radius ?? 0) * this.scale;
+  }
+
+  /** The geometry of a form at a level: the unit form's, with the form's own look of each instance beside it. */
+  formGeometry(form, level) {
+    if (form.geometries[level]) return form.geometries[level];
+    const key = `${form.unit}:${level}`;
+    if (!this.units.has(key)) this.units.set(key, unitForm(form.unit, level));
+    const unit = this.units.get(key), geometry = new T.BufferGeometry();
+    if (unit.index) geometry.setIndex(unit.index);
+    for (const [name, attribute] of Object.entries(unit.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setAttribute("aSpLook", form.look);
+    geometry.boundingSphere = unit.boundingSphere;
+    form.geometries[level] = geometry;
+    return geometry;
+  }
+
+  material(finish, vertexColours) {
+    const key = `${finish}${vertexColours ? ":tube" : ""}`;
+    if (!this.materials.has(key)) this.materials.set(key, finishMaterial(finish, { numbers: this.numbers, vertexColours, dark: this.dark }));
+    return this.materials.get(key);
   }
 
   /** The id the page selects a shape by: its entity's. */
@@ -164,13 +292,30 @@ export class ArmScene {
     return shape ? `spatial:${this.run.id}:${shape.entity_id}` : null;
   }
 
+  /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
+  toneOf(shape, part = null) {
+    const finish = part === "tick" ? "mark" : finishOf(shape);
+    return finish === "mark" ? this.colours.mark : finish === "illustrated" ? this.colours.context : this.colours.simulated;
+  }
+
   setColours(colours) {
     this.colours = colours;
-    for (const [kind, mesh] of Object.entries(this.meshes)) {
-      this.parts[kind].forEach((item, k) => mesh.setColorAt(k, item.part === "marker" || item.part === "tick" ? colours.mark : item.shape.origin?.kind === "illustrative" ? colours.context : colours.simulated));
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const form of this.forms.values()) {
+      form.parts.forEach((item, k) => form.mesh.setColorAt(k, this.toneOf(item.shape, item.part)));
+      if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
     }
     for (const { ring } of this.rings) ring.material.color.copy(colours.mark);
+    if (this.ghost) this.ghost.instanceColor = this.forms.get("sphere:mark").mesh.instanceColor;
+    for (const sweep of this.sweeps) {
+      const tone = this.toneOf(sweep.shape);
+      for (let k = 0; k < sweep.colours.length; k += 3) tone.toArray(sweep.colours, k);
+    }
+  }
+
+  /** The page's theme: how the finishes draw their edges. */
+  setTheme(dark) {
+    this.dark = dark;
+    for (const material of this.materials.values()) setTheme(material, dark);
   }
 
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
@@ -179,126 +324,278 @@ export class ArmScene {
   }
 
   /**
+   * The screen the scene is drawn on (`{ camera, height }`, the height in pixels), or null. A marker is then drawn the
+   * same size on the screen at any distance, and each form at the tessellation its largest instance needs there. Returns
+   * whether a form's tessellation changed.
+   */
+  setView(view) {
+    this.view = view;
+    if (!view) return false;
+    const pixels = this.pixelsPerUnit();
+    let changed = false;
+    for (const form of this.forms.values()) {
+      const level = form.finish === "mark" && form.unit === "sphere" ? 1 : levelFor(form.reach * pixels);
+      if (level === form.level) continue;
+      form.level = level;
+      form.mesh.geometry = this.formGeometry(form, level);
+      changed = true;
+    }
+    for (const sweep of this.sweeps) {
+      const level = levelFor(sweep.radius * pixels);
+      if (level === sweep.tube.level) continue;
+      // A tube drawn finer or coarser: its buffers made again for the new tessellation, and written at once.
+      sweep.tube.dispose();
+      sweep.tube = new TubeSweep(sweep.most, level, ringSpacing(sweep.radius));
+      sweep.mesh.geometry = sweep.tube.geometry;
+      if (sweep.count) sweep.tube.update(sweep.points, sweep.valid, sweep.count, sweep.radius, sweep.colours, sweep.blank);
+      changed = true;
+    }
+    this.resizeMarks();
+    return changed;
+  }
+
+  /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
+  pixelsPerUnit(place = null) {
+    const { camera, height } = this.view;
+    this.tip.copy(this.group.position);
+    if (place) this.tip.add(place);
+    const distance = Math.max(1e-6, camera.position.distanceTo(this.tip));
+    return height / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
+  }
+
+  /** A marker's radius in the picture at its place: MARKER_PIXELS on the screen, or MARKER_SIZE with no screen given. */
+  markerSize(place) {
+    return this.view ? MARKER_PIXELS / this.pixelsPerUnit(place) : MARKER_SIZE;
+  }
+
+  /** Draw every marker again at its size on the screen, where it was placed: the camera moved, and nothing else did. */
+  resizeMarks() {
+    const form = this.forms.get("sphere:mark");
+    if (!form) return;
+    let moved = false;
+    for (let k = 0; k < form.parts.length; k += 1) {
+      const item = form.parts[k];
+      if (item.part !== "marker" || !this.shown[item.si] || item.fade <= 0.001) continue;
+      this.size.setScalar(this.markerSize(item.at) * (0.6 + 0.4 * item.fade));
+      form.mesh.setMatrixAt(k, this.matrix.compose(item.at, this.turn.identity(), this.size));
+      moved = true;
+    }
+    if (moved) form.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A frame's place at the time, read once for every shape it holds: its slot is made once and read again at each time. */
+  frameOf(id, time, side) {
+    let slot = this.frameSlots.get(id);
+    if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
+    if (slot.stamp !== this.stamp) {
+      slot.frame = this.run.frame(id, time, side);
+      slot.stamp = this.stamp;
+    }
+    return slot.frame;
+  }
+
+  /**
    * Place every shape at a time, about `origin` (a point of the world, in the run's length unit). Returns the number of
    * shapes that have no state at the time and are not drawn.
    */
   place(time, side = "at", origin = [0, 0, 0]) {
     const run = this.run, scale = this.scale;
-    const frames = new Map();
-    const frameOf = (id) => frames.get(id) ?? (frames.set(id, run.frame(id, time, side)), frames.get(id));
-    const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), align = new T.Quaternion();
-    const hidden = new T.Matrix4().makeScale(0, 0, 0);
-    this.placed.clear();
-    const missing = new Set(), gone = new Set();
-    // Where each shape sits and, for a heading, where it points, read once for all its parts.
-    const places = new Map();
-    const placeOfShape = (shape) => {
-      if (!places.has(shape)) places.set(shape, { anchor: anchorOf(run, shape, time, side), heading: shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, { entity: shape.entity_id }).value ?? null) : undefined, curve: isCurve(shape) ? (run.curve(shape.curve_track_id, time, side).points ?? null) : undefined });
-      return places.get(shape);
-    };
-    // A curve's material frames at the time, read once for all its ticks: [x, y, z, w] for each point, or null.
-    const turns = new Map();
-    const framesAt = (trackId) => turns.get(trackId) ?? (turns.set(trackId, run.materialFrames(trackId, time, side).orientations ?? null), turns.get(trackId));
-    for (const [kind, mesh] of Object.entries(this.meshes)) {
-      this.parts[kind].forEach((item, k) => {
-        const shape = item.shape, frame = frameOf(shape.frame_id);
-        const fade = item.part === "marker" ? (this.sharp.get(shape.frame_id) ?? 1) : 1;
-        // An entity outside its life is not there to draw, whatever its arrays hold.
-        if (run.alive && !run.alive(shape.entity_id, time, side)) {
-          gone.add(shape.representation_id);
-          mesh.setMatrixAt(k, hidden);
-          return;
-        }
-        const { anchor, heading, curve } = placeOfShape(shape);
-        if (item.part === "tick") {
-          // A material frame's tick: from its point along the frame's own +y, turned as the recorded frame is.
-          const turned = curve?.[item.k] ? (framesAt(item.frames)?.[item.k] ?? null) : null;
-          if (!frame.available || !turned) return void mesh.setMatrixAt(k, hidden);
-          const along = rotate(turned, [0, 1, 0]), reach_ = shape.radius * TICK, a = curve[item.k];
-          const middle = apply(frame, [a[0] + (along[0] * reach_) / 2, a[1] + (along[1] * reach_) / 2, a[2] + (along[2] * reach_) / 2]);
-          position.set((middle[0] - origin[0]) * scale, (middle[1] - origin[1]) * scale, (middle[2] - origin[2]) * scale);
-          turn.set(...frame.orientation).multiply(align.setFromUnitVectors(UP, new T.Vector3(...along)));
-          size.set(shape.radius * scale * 0.3, reach_ * scale, shape.radius * scale * 0.3);
-          return void mesh.setMatrixAt(k, matrix.compose(position, turn, size));
-        }
-        if (item.part === "link" || item.part === "joint") {
-          // A curve's link or joint: from the recorded points of the epoch the time lies in.
-          if (!frame.available || !curve) {
-            missing.add(shape.representation_id);
-            mesh.setMatrixAt(k, hidden);
-            return;
-          }
-          const a = curve[item.k] ?? null, b = item.part === "link" ? (curve[item.k + 1] ?? null) : a;
-          if (!a || !b) return void mesh.setMatrixAt(k, hidden); // a point this epoch has not, or one that is missing: nothing is drawn to it
-          const thick = shape.kind === "tube" ? shape.radius * scale : LINE;
-          const middle = apply(frame, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
-          position.set((middle[0] - origin[0]) * scale, (middle[1] - origin[1]) * scale, (middle[2] - origin[2]) * scale);
-          turn.set(...frame.orientation);
-          if (item.part === "link") {
-            const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-            if (!(length > 0)) return void mesh.setMatrixAt(k, hidden);
-            turn.multiply(align.setFromUnitVectors(UP, new T.Vector3((b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length)));
-            size.set(thick, length * scale, thick);
-          } else size.setScalar(thick);
-          mesh.setMatrixAt(k, matrix.compose(position, turn, size));
-          if (item.part === "joint" && !this.placed.has(shape.representation_id)) this.placed.set(shape.representation_id, position.clone()); // its first point that is there
-          return;
-        }
-        if (!frame.available || !anchor || heading === null || fade <= 0.001) {
-          if (!frame.available || !anchor || heading === null) missing.add(shape.representation_id);
-          mesh.setMatrixAt(k, hidden);
-          return;
-        }
-        // The part's centre in the frame's coordinates, then in the world, then about the picture's origin.
-        const axis = heading ?? shape.axis ?? [0, 1, 0], centre = [...anchor];
-        if (item.part === "cap" || item.part === "nose" || item.part === "tail") for (let n = 0; n < 3; n += 1) centre[n] += (item.end * axis[n] * shape.length) / 2;
-        if (item.part === "axis") centre[item.axis] += shape.length / 2;
-        const world = apply(frame, centre);
-        position.set((world[0] - origin[0]) * scale, (world[1] - origin[1]) * scale, (world[2] - origin[2]) * scale);
-        turn.set(...frame.orientation);
-        if (item.part === "shaft" || item.part === "axis" || item.part === "rod") {
-          // The cylinder's own axis is +y: it is turned onto the shape's axis in the frame, then with the frame.
-          const along = item.part === "axis" ? [0, 1, 2].map((n) => (n === item.axis ? 1 : 0)) : axis;
-          align.setFromUnitVectors(UP, new T.Vector3(...along));
-          turn.multiply(align);
-          const radius = item.part === "axis" ? MARKER_SIZE * 0.25 : shape.radius * scale;
-          size.set(radius, shape.length * scale, radius);
-        } else if (item.part === "marker") size.setScalar(MARKER_SIZE * (0.6 + 0.4 * fade));
-        else size.setScalar(shape.radius * scale * (item.part === "nose" ? NOSE : 1));
-        mesh.setMatrixAt(k, matrix.compose(position, turn, size));
-        if (!["cap", "nose", "tail"].includes(item.part) || (item.part === "cap" && item.end === 1 && shape.kind !== "capsule")) this.placed.set(shape.representation_id, position.clone());
-      });
-      mesh.instanceMatrix.needsUpdate = true;
+    this.stamp += 1;
+    this.ticks.clear();
+    let missing = 0, gone = 0;
+    // What each shape needs, read once for all its parts: whether it is alive, its frame, its place, its heading, its curve.
+    for (let i = 0; i < this.shapes.length; i += 1) {
+      const shape = this.shapes[i];
+      this.shown[i] = 0;
+      this.alive[i] = !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
+      if (!this.alive[i]) {
+        gone += 1; // an entity outside its life is not there to draw, whatever its arrays hold
+        continue;
+      }
+      const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
+      this.anchorAt[i] = shape.position_track_id ? (run.vector(shape.position_track_id, time, side, this.asked[i]).value ?? null) : (shape.position ?? ORIGIN);
+      this.headingAt[i] = shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, this.asked[i]).value ?? null) : undefined;
+      this.curveAt[i] = isCurve(shape) ? (run.curve(shape.curve_track_id, time, side).points ?? null) : undefined;
+      const has = frame.available && this.anchorAt[i] && this.headingAt[i] !== null && this.curveAt[i] !== null;
+      if (!has) {
+        missing += 1;
+        continue;
+      }
+      this.shown[i] = 1;
+      const anchor = this.anchorAt[i];
+      if (isCurve(shape)) {
+        const first = this.curveAt[i].find(Boolean);
+        if (first) toPicture(frame, first[0], first[1], first[2], origin, scale, this.at[i]);
+        else this.shown[i] = 0;
+        continue;
+      }
+      toPicture(frame, anchor[0], anchor[1], anchor[2], origin, scale, this.at[i]);
+      if (shape.kind !== "capsule" && shape.kind !== "heading_glyph") continue;
+      // The shape's axis in its frame (a capsule's own, a heading's recorded direction), and so its turn and its axis in the picture.
+      const heading = this.headingAt[i], q = frame.orientation, along = this.along;
+      if (heading) along.set(heading[0], heading[1], heading[2]);
+      else if (shape.axis) along.set(shape.axis[0], shape.axis[1], shape.axis[2]);
+      else along.set(0, 1, 0);
+      this.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(this.align.setFromUnitVectors(UP, along));
+      this.axisAt[i].copy(UP).applyQuaternion(this.turnAt[i]);
     }
-    for (const { ring, frame, attachment, along } of this.rings) {
+    for (const form of this.forms.values()) {
+      const { parts, mesh } = form;
+      for (let k = 0; k < parts.length; k += 1) mesh.setMatrixAt(k, this.placePart(parts[k], time, side, origin) ? this.matrix : this.hidden);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null; // its instances moved: a press is tested against where they are now
+    }
+    for (const sweep of this.sweeps) this.placeSweep(sweep, origin);
+    this.placeRings(time, side, origin);
+    this.unplaced = missing;
+    this.absent = gone; // shapes of entities not alive at the time
+    return this.unplaced;
+  }
+
+  /** One instance of a part at the time, written into this.matrix; false where it is not drawn. */
+  placePart(item, time, side, origin) {
+    const i = item.si, shape = item.shape, scale = this.scale;
+    if (!this.shown[i]) return false;
+    const frame = this.frameAt[i], q = frame.orientation;
+    const { position, turn, align, size, along } = this;
+    if (item.part === "tick") {
+      // A material frame's tick: from its point along the frame's own +y, turned as the recorded frame is.
+      const curve = this.curveAt[i], a = curve?.[item.k];
+      if (!a) return false;
+      let frames = this.ticks.get(item.frames);
+      if (frames === undefined) this.ticks.set(item.frames, (frames = this.run.materialFrames(item.frames, time, side).orientations ?? null));
+      const turned = frames?.[item.k];
+      if (!turned) return false;
+      // The frame's +y, turned by the point's own frame (q v q* for v = +y): the tick's direction in the curve's frame.
+      const x = turned[0], y = turned[1], z = turned[2], w = turned[3];
+      const ux = 2 * (x * y - w * z), uy = 1 - 2 * (x * x + z * z), uz = 2 * (y * z + w * x);
+      const reachOf = shape.radius * TICK;
+      toPicture(frame, a[0] + (ux * reachOf) / 2, a[1] + (uy * reachOf) / 2, a[2] + (uz * reachOf) / 2, origin, scale, position);
+      turn.set(q[0], q[1], q[2], q[3]).multiply(align.setFromUnitVectors(UP, along.set(ux, uy, uz).normalize()));
+      size.set(shape.radius * scale * 0.3, reachOf * scale, shape.radius * scale * 0.3);
+      this.matrix.compose(position, turn, size);
+      return true;
+    }
+    if (item.part === "marker") {
+      const fade = this.sharp.get(shape.frame_id) ?? 1;
+      item.fade = fade;
+      if (fade <= 0.001) return false;
+      item.at.copy(this.at[i]);
+      size.setScalar(this.markerSize(item.at) * (0.6 + 0.4 * fade));
+      this.matrix.compose(item.at, turn.identity(), size);
+      return true;
+    }
+    const centre = this.at[i];
+    if (item.part === "ball") {
+      size.setScalar(shape.radius * scale);
+      this.matrix.compose(centre, turn.set(q[0], q[1], q[2], q[3]), size);
+      return true;
+    }
+    if (item.part === "axis" || item.part === "axis-head") {
+      // A frame axis: along the frame's own x, y or z.
+      along.set(item.axis === 0 ? 1 : 0, item.axis === 1 ? 1 : 0, item.axis === 2 ? 1 : 0);
+      turn.set(q[0], q[1], q[2], q[3]).multiply(align.setFromUnitVectors(UP, along));
+      along.applyQuaternion(this.align.set(q[0], q[1], q[2], q[3]));
+    } else {
+      // A capsule's or a heading's parts share the shape's turn and its axis in the picture, worked out once at the time.
+      turn.copy(this.turnAt[i]);
+      along.copy(this.axisAt[i]);
+    }
+    const r = shape.radius ?? 0, half = (shape.length ?? 0) / 2;
+    // How far along the axis the part's own origin stands from the shape's place, in the run's length unit, and its size.
+    let offset = 0;
+    if (item.part === "shaft") size.set(r * scale, shape.length * scale, r * scale);
+    else if (item.part === "cap" || item.part === "tail" || item.part === "head") {
+      // A capsule's two ends; a heading's tail behind and its head ahead, the head's back where its rod stops.
+      offset = item.end * half;
+      size.setScalar(r * scale);
+    } else if (item.part === "rod") {
+      // From the tail to the head's back.
+      const length = shape.length - HEAD_BACK * r;
+      if (!(length > 0)) return false;
+      offset = -half + length / 2;
+      size.set(r * scale, length * scale, r * scale);
+    } else if (item.part === "axis") {
+      // An axis from the shape's place to its length: its rod up to its head's back, and its head, whose tip is at the length.
+      const thick = shape.length * AXIS, length = shape.length - (HEAD_BACK + NOSE) * thick;
+      offset = length / 2;
+      size.set(thick * scale, length * scale, thick * scale);
+    } else if (item.part === "axis-head") {
+      const thick = shape.length * AXIS;
+      offset = shape.length - NOSE * thick;
+      size.setScalar(thick * scale);
+    }
+    if (item.end === -1) turn.multiply(this.flip); // the half that faces back along the axis
+    // The part's own origin: the shape's place in the picture, moved along its axis there.
+    position.copy(along).multiplyScalar(offset * scale).add(centre);
+    this.matrix.compose(position, turn, size);
+    return true;
+  }
+
+  /** A curve's tube at the time: through the recorded points of the epoch the time lies in, in the picture. */
+  placeSweep(sweep, origin) {
+    const i = this.shapeIndex.get(sweep.shape.representation_id);
+    const curve = this.shown[i] ? this.curveAt[i] : null;
+    if (!curve) {
+      sweep.count = 0;
+      sweep.mesh.visible = false;
+      return;
+    }
+    const frame = this.frameAt[i], count = Math.min(curve.length, sweep.most);
+    for (let k = 0; k < count; k += 1) {
+      const point = curve[k];
+      sweep.valid[k] = point ? 1 : 0; // a point this epoch has not, or one that is missing: nothing is drawn to it
+      if (!point) continue;
+      toPicture(frame, point[0], point[1], point[2], origin, this.scale, this.position);
+      sweep.points[k * 3] = this.position.x;
+      sweep.points[k * 3 + 1] = this.position.y;
+      sweep.points[k * 3 + 2] = this.position.z;
+    }
+    sweep.count = count;
+    sweep.mesh.visible = sweep.tube.update(sweep.points, sweep.valid, count, sweep.radius, sweep.colours, sweep.blank) > 0;
+  }
+
+  /** The swept forms of the marks of turning frames, where a frame turns too far in one drawn frame to be followed. */
+  placeRings(time, side, origin) {
+    const run = this.run, scale = this.scale, { turn, along, position } = this;
+    for (let k = 0; k < this.rings.length; k += 1) {
+      const { ring, frame, attachment, along: height, axis, mount } = this.rings[k];
       const sharp = this.sharp.get(frame) ?? 1;
-      const parent = frameOf(run.frames.get(frame).frame.parent_frame_id);
+      const parent = this.frameOf(run.frames.get(frame).frame.parent_frame_id, time, side);
       ring.visible = parent.available && sharp < 0.999;
       if (!ring.visible) continue;
       // The ring lies in the mount's own coordinates, which do not turn: about the axis, at the mark's height along it.
-      const mount = { position: apply(parent, attachment.mount.position), orientation: null };
-      const q = new T.Quaternion(...parent.orientation).multiply(new T.Quaternion(...attachment.mount.orientation));
-      const axis = attachment.axis_in_mount, centre = rotate([q.x, q.y, q.z, q.w], [axis[0] * along, axis[1] * along, axis[2] * along]);
-      ring.position.set((mount.position[0] + centre[0] - origin[0]) * scale, (mount.position[1] + centre[1] - origin[1]) * scale, (mount.position[2] + centre[2] - origin[2]) * scale);
-      ring.quaternion.copy(q).multiply(align.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(...axis))); // a torus lies about its own +z
+      const m = attachment.mount.position, q = parent.orientation;
+      turn.set(q[0], q[1], q[2], q[3]).multiply(mount);
+      along.copy(axis).multiplyScalar(height).applyQuaternion(turn);
+      toPicture(parent, m[0], m[1], m[2], origin, scale, position);
+      ring.position.set(position.x + along.x * scale, position.y + along.y * scale, position.z + along.z * scale);
+      ring.quaternion.copy(turn).multiply(this.align.setFromUnitVectors(this.tip.set(0, 0, 1), axis)); // a torus lies about its own +z
       ring.material.opacity = 0.75 * (1 - sharp);
     }
-    this.unplaced = missing.size;
-    this.absent = gone.size; // shapes of entities not alive at the time
-    return this.unplaced;
   }
 
   /** A shape's place in the picture at the time last placed, or null where it is not drawn. */
   placeOf(representationId) {
-    return this.placed.get(representationId) ?? null;
+    const i = this.shapeIndex.get(representationId);
+    return i !== undefined && this.shown[i] ? this.at[i] : null;
+  }
+
+  /** The shapes drawn at the time last placed, by id, with their places in the picture. */
+  get placed() {
+    return new Map(this.shapes.flatMap((shape, i) => (this.shown[i] ? [[shape.representation_id, this.at[i]]] : [])));
   }
 
   dispose() {
-    for (const mesh of Object.values(this.meshes)) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      mesh.dispose();
+    for (const form of this.forms.values()) {
+      for (const geometry of form.geometries) geometry?.dispose();
+      form.mesh.dispose();
     }
+    for (const geometry of this.units.values()) geometry.dispose();
+    this.ghost?.material.dispose();
+    this.ghost?.dispose();
+    for (const material of this.materials.values()) material.dispose();
+    for (const sweep of this.sweeps) sweep.tube.dispose();
     for (const { ring } of this.rings) {
       ring.geometry.dispose();
       ring.material.dispose();

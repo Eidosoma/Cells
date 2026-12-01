@@ -12,6 +12,8 @@
 //     a page whose server keeps none is told of none: no list, and `package=` in its address opens nothing;
 //   - the values at the playhead are the fixture's own, for both arms, at a time, at an event and just before it;
 //   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
+//   - the view takes the stage's rich look, its parts cast shadows on one another with nothing drawn under them, each
+//     shape is drawn in its finish, and a mark keeps its size on the screen;
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
 //   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
@@ -30,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
+import { MARKER_PIXELS } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-spatial"));
@@ -167,6 +170,23 @@ try {
   const wanted = { x: 10 + 1.5 * Math.cos(80), y: 1.5 * Math.sin(80), z: 0 };
   check("the mark is drawn where the recorded angle puts it", ["x", "y", "z"].every((axis) => Math.abs(drawn[axis] - wanted[axis]) < 1e-4), `${JSON.stringify(drawn)} for ${JSON.stringify(wanted)}`);
   await picture("spatial-at-1.25");
+
+  // ---- the look: the stage's own, with shadows the parts cast on one another and nothing drawn under them; each shape
+  // in its finish (every shape of this fixture is marked as an illustration); a mark the same size on the screen.
+  const look = await evaluate(`(() => {
+    const v = ${VIEWER}, stage = v.stage, lens = v.current, scene = lens.arms[0].scene;
+    const meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object));
+    const solid = meshes.filter((mesh) => mesh.material.userData.finish && mesh.material.userData.finish !== "mark");
+    const marks = scene.forms.get("sphere:mark"), k = marks.parts.findIndex((item) => item.shape.representation_id === "shaft-mark");
+    const matrix = new stage.camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
+    const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
+    const at = scene.placeOf("shaft-mark").clone().add(scene.group.position);
+    const pixels = (size * stage.height) / (2 * stage.camera.position.distanceTo(at) * Math.tan((stage.camera.fov * Math.PI) / 360));
+    return { rich: stage.look.rich, cast: stage.sun.castShadow, solid: solid.length, shadows: solid.every((mesh) => mesh.castShadow && mesh.receiveShadow), finishes: [...new Set(solid.map((mesh) => mesh.material.userData.finish))], others: meshes.filter((mesh) => !lens.arms.some((arm) => arm.scene.group === mesh.parent)).length, pixels, wanted: ${MARKER_PIXELS} };
+  })()`);
+  check("the view takes the stage's rich look, and its parts cast soft shadows on one another with no floor under them", look.rich && look.cast && look.solid > 0 && look.shadows && look.others === 0, JSON.stringify(look));
+  check("every shape marked as an illustration is drawn in the illustration's finish", JSON.stringify(look.finishes) === JSON.stringify(["illustrated"]), JSON.stringify(look.finishes));
+  check("a mark is drawn the same size on the screen, the picture's own", Math.abs(look.pixels - look.wanted) < 0.05, `${look.pixels.toFixed(3)} pixels for ${look.wanted}`);
 
   // ---- a press on a part of the picture opens its panel: the instanced shapes are picked by their entity
   const body = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.placeOf("body-shape").clone().add(arm.scene.group.position), at = out.clone(); v.stage.project(out, at); return { x: at.x, y: at.y }; })()`);

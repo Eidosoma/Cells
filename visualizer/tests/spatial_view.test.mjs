@@ -16,7 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { ArmScene, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { ArmScene, MARKER_PIXELS, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
@@ -40,6 +41,20 @@ const open = async (name, run) => (await openPackage(folderResolver(path.join(pa
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
 
+/** Every instance of a scene's unit forms, by "<shape>:<part><end, point or axis>": where it stands, its size, and where its own +y points. */
+function instances(scene) {
+  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), out = {};
+  for (const form of scene.forms.values()) {
+    form.parts.forEach((item, k) => {
+      form.mesh.getMatrixAt(k, matrix);
+      matrix.decompose(position, turn, size);
+      out[`${item.shape.representation_id}:${item.part}${item.end ?? item.k ?? item.axis ?? ""}`] = { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray(), form: form.key };
+    });
+  }
+  return out;
+}
+const gone = (part) => part.size.every((value) => value === 0);
+
 test("the scene draws each shape where its frame puts it, and draws nothing that has no state", async () => {
   const run = await open("many-turns", "turns-a"), DT = 1 / 1024;
   await run.prepare(DT);
@@ -48,25 +63,26 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   // for each nanometre and about the world's origin:
   //   the body, a sphere of radius 8 at the origin, is at (0, 0, 0) with radius 4;
   //   the shaft, a capsule of length 6 and radius 0.5 along the frame's +z, has its straight part centred at
-  //   (5, 0.5, 0) along +z, 3 long and 0.25 across, with a cap at (5, 0.5, 1.5) and one at (5, 0.5, -1.5);
-  //   the mark, at (0.5, 0, 0) in the frame, is at (10, 1.5, 0), drawn at (5, 0.75, 0).
+  //   (5, 0.5, 0) along +z, 3 long and 0.25 across, with a half ball at (5, 0.5, 1.5) facing +z and one at
+  //   (5, 0.5, -1.5) facing -z, each of radius 0.25;
+  //   the mark, at (0.5, 0, 0) in the frame, is at (10, 1.5, 0), drawn at (5, 0.75, 0), 0.16 round with no screen given.
   const scene = new ArmScene(run, { scale: 0.5, colours: COLOURS });
   assert.equal(scene.place(DT), 0);
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const placed = (kind) => scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return { name: `${item.shape.representation_id}:${item.part}${item.end ?? ""}`, at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() };
-  });
-  const spheres = Object.fromEntries(placed("sphere").map((item) => [item.name, item])), [shaft] = placed("cylinder");
-  near(spheres["body-shape:ball"].at, [0, 0, 0]);
-  near(spheres["body-shape:ball"].size, [4, 4, 4]);
-  near(spheres["shaft-shape:cap1"].at, [5, 0.5, 1.5]);
-  near(spheres["shaft-shape:cap-1"].at, [5, 0.5, -1.5]);
-  near(spheres["shaft-mark:marker"].at, [5, 0.75, 0]);
-  near(shaft.at, [5, 0.5, 0]);
-  near(shaft.up, [0, 0, 1]);
-  near(shaft.size, [0.25, 3, 0.25]);
+  let parts = instances(scene);
+  near(parts["body-shape:ball"].at, [0, 0, 0]);
+  near(parts["body-shape:ball"].size, [4, 4, 4]);
+  near(parts["shaft-shape:shaft"].at, [5, 0.5, 0]);
+  near(parts["shaft-shape:shaft"].up, [0, 0, 1]);
+  near(parts["shaft-shape:shaft"].size, [0.25, 3, 0.25]);
+  near(parts["shaft-shape:cap1"].at, [5, 0.5, 1.5]);
+  near(parts["shaft-shape:cap1"].up, [0, 0, 1]);
+  near(parts["shaft-shape:cap-1"].at, [5, 0.5, -1.5]);
+  near(parts["shaft-shape:cap-1"].up, [0, 0, -1]);
+  near(parts["shaft-shape:cap-1"].size, [0.25, 0.25, 0.25]);
+  near(parts["shaft-mark:marker"].at, [5, 0.75, 0]);
+  near(parts["shaft-mark:marker"].size, [0.16, 0.16, 0.16]);
+  // The illustrated body and shaft are drawn in the finish of an illustration, the mark in a mark's.
+  assert.deepEqual([parts["body-shape:ball"].form, parts["shaft-shape:shaft"].form, parts["shaft-mark:marker"].form], ["sphere:illustrated", "cylinder:illustrated", "sphere:mark"]);
   // The picture's reach at that time: the far cap of the shaft, at (10, 1, 3) and half a nanometre round.
   near([extentOf(run, DT)], [Math.hypot(10, 1) + 3.5]);
   // The middle of the picture: the box that holds the body (8 round the origin) and the shaft (its marker at (10, 1.5, 0),
@@ -78,7 +94,8 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   near([bounds.radius], [Math.hypot(7.25, 1) + 3.5]);
   // About another origin every place moves by it, and no size changes: the body's own frame followed is the same picture.
   scene.place(DT, "at", [10, 1, 0]);
-  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").at, [0, 0.25, 0]);
+  near(instances(scene)["shaft-mark:marker"].at, [0, 0.25, 0]);
+  near(scene.placeOf("shaft-shape").toArray(), [0, 0, 0]);
   // The mark's swept form is a ring about the mount's axis through where the mark goes: 1.5 nm from the axis, in the
   // mount's own plane, which does not turn. It shows only as the mark fades.
   const { ring } = scene.rings[0];
@@ -90,44 +107,82 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   near(ring.position.toArray(), [5, 0, 0]);
   near(new T.Vector3(0, 0, 1).applyQuaternion(ring.quaternion).toArray(), [0, 0, 1]);
   near([ring.geometry.parameters.radius, ring.material.opacity], [0.75, 0.75 * 0.75]);
-  // A press on any part of a shape chooses its entity; outside the recorded time what the phase turns is not drawn.
-  assert.equal(scene.meshes.sphere.userData.pick({ instanceId: 3 }), "spatial:turns-a:shaft-0");
+  // As the mark fades it is drawn smaller, 0.6 + 0.4 of its size at a sharpness of 0.25: 0.16 * 0.7.
+  near(instances(scene)["shaft-mark:marker"].size, [0.112, 0.112, 0.112]);
+  // A press on any part of a shape chooses its entity; the shaft's straight part is the first of its form.
+  assert.equal(scene.forms.get("cylinder:illustrated").mesh.userData.pick({ instanceId: 0 }), "spatial:turns-a:shaft-0");
+  // Given a screen, a mark keeps MARKER_PIXELS on it: a camera 20 units straight in front of the mark, with a field of
+  // view of 90 degrees over 400 pixels, shows 400 / (2 * 20 * tan 45) = 10 pixels for each unit, so the mark is a tenth of MARKER_PIXELS round.
+  scene.setSharpness("shaft-frame", 1);
+  scene.place(DT);
+  const camera = new T.PerspectiveCamera(90, 1, 0.1, 100);
+  camera.position.set(5, 0.75, 20);
+  scene.setView({ camera, height: 400 });
+  near(instances(scene)["shaft-mark:marker"].size, [MARKER_PIXELS / 10, MARKER_PIXELS / 10, MARKER_PIXELS / 10]);
   // Outside the run's time nothing is alive, so nothing is drawn.
   assert.deepEqual([scene.place(run.end + 1), scene.absent], [0, 3]);
-  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").size, [0, 0, 0]);
+  assert.ok(Object.values(instances(scene)).every(gone), "nothing drawn outside the run's time");
   scene.dispose();
 });
 
+test("each form is one smooth surface the same all the way round its axis, and a capsule's pieces meet with no seam", () => {
+  // At every level: every unit form is unchanged by a turn of one of its segments about its own +y (it carries no mark
+  // that could show a turn about its axis), and the hemisphere's rim is the open cylinder's top rim moved down by a
+  // half: the same points with the same normals, so that the three pieces of a capsule are one smooth form.
+  const key = (x, y, z) => [x, y, z].map((value) => (Math.abs(value) < 5e-6 ? 0 : value).toFixed(5)).join(",");
+  for (let level = 0; level < LEVELS.length; level += 1) {
+    const turn = (2 * Math.PI) / LEVELS[level].round, cos = Math.cos(turn), sin = Math.sin(turn);
+    for (const kind of ["sphere", "hemisphere", "cylinder", "head"]) {
+      const geometry = unitForm(kind, level), p = geometry.attributes.position, all = new Set();
+      for (let k = 0; k < p.count; k += 1) all.add(key(p.getX(k), p.getY(k), p.getZ(k)));
+      for (let k = 0; k < p.count; k += 1) assert.ok(all.has(key(cos * p.getX(k) + sin * p.getZ(k), p.getY(k), -sin * p.getX(k) + cos * p.getZ(k))), `${kind} at level ${level}: vertex ${k} turned by a segment is a vertex`);
+      geometry.dispose();
+    }
+    const rim = (geometry, y) => {
+      const p = geometry.attributes.position, n = geometry.attributes.normal, found = new Set();
+      for (let k = 0; k < p.count; k += 1) if (Math.abs(p.getY(k) - y) < 1e-6) found.add(`${key(p.getX(k), 0, p.getZ(k))}|${key(n.getX(k), n.getY(k), n.getZ(k))}`);
+      return found;
+    };
+    const hemisphere = unitForm("hemisphere", level), cylinder = unitForm("cylinder", level);
+    assert.deepEqual([...rim(hemisphere, 0)].sort(), [...rim(cylinder, 0.5)].sort(), `level ${level}: the rims meet`);
+    assert.equal(rim(hemisphere, 0).size, LEVELS[level].round);
+    hemisphere.dispose();
+    cylinder.dispose();
+  }
+});
+
 test("a heading is drawn the same all the way round, a point follows its recorded place, and nothing is drawn outside a life", async () => {
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const read = (scene, kind) => scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return { name: `${item.shape.representation_id}:${item.part}`, at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() };
-  });
   // The heading fixture, by hand: at 1/64 s the entity is at (4, 0, 0) and heads along +y. Its glyph is 3 long and 0.5
-  // in radius, centred on the entity: the rod at (4, 0, 0) along +y, its nose at (4, 1.5, 0), wider than the rod, and
-  // its tail at (4, -1.5, 0). One picture unit for each nanometre here.
+  // in radius, centred on the entity, an arrow along +y: a half ball for its tail at (4, -1.5, 0) facing -y; a rod from
+  // there to its head's back, 1.2 radii short of the glyph's end at 1.5, so from -1.5 to 0.9: centred at (4, -0.3, 0)
+  // and 2.4 long; and its head, a cone 1.6 radii wide whose own origin is the glyph's end, (4, 1.5, 0), its tip 1.6
+  // radii beyond. One picture unit for each nanometre here.
   const heading = await open("heading", "heading-a"), DT = 1 / 64, H = Math.SQRT1_2;
   const glyph = new ArmScene(heading, { scale: 1, colours: COLOURS });
   await heading.prepare(DT);
   assert.equal(glyph.place(DT), 0);
-  const parts = Object.fromEntries([...read(glyph, "sphere"), ...read(glyph, "cylinder")].map((item) => [item.name, item]));
-  near(parts["entity-heading:rod"].at, [4, 0, 0]);
+  let parts = instances(glyph);
+  near(parts["entity-heading:rod"].at, [4, -0.3, 0]);
   near(parts["entity-heading:rod"].up, [0, 1, 0]);
-  near(parts["entity-heading:rod"].size, [0.5, 3, 0.5]);
-  near(parts["entity-heading:nose"].at, [4, 1.5, 0]);
-  near(parts["entity-heading:tail"].at, [4, -1.5, 0]);
-  assert.ok(parts["entity-heading:nose"].size[0] > parts["entity-heading:tail"].size[0], "the nose tells which way it points");
+  near(parts["entity-heading:rod"].size, [0.5, 2.4, 0.5]);
+  near(parts["entity-heading:head1"].at, [4, 1.5, 0]);
+  near(parts["entity-heading:head1"].up, [0, 1, 0]);
+  near(parts["entity-heading:head1"].size, [0.5, 0.5, 0.5]);
+  near(parts["entity-heading:tail-1"].at, [4, -1.5, 0]);
+  near(parts["entity-heading:tail-1"].up, [0, -1, 0]);
+  assert.ok(NOSE > 1, "the head is wider than the rod: it tells which way the glyph points");
+  near(glyph.placeOf("entity-heading").toArray(), [4, 0, 0]);
   // Half way to that sample it is at (2, 0, 0), heading half way along the great arc from +x to +y: (H, H, 0).
   await heading.prepare(DT / 2);
   glyph.place(DT / 2);
-  near(read(glyph, "sphere").find((item) => item.name === "entity-heading:nose").at, [2 + 1.5 * H, 1.5 * H, 0]);
+  parts = instances(glyph);
+  near(parts["entity-heading:head1"].at, [2 + 1.5 * H, 1.5 * H, 0]);
+  near(parts["entity-heading:head1"].up, [H, H, 0]);
   // At sample 3 it is at rest and has no heading: the glyph is not drawn, and is counted as having no state.
   await heading.prepare(3 * DT);
   assert.equal(glyph.place(3 * DT), 1);
-  near(read(glyph, "cylinder")[0].size, [0, 0, 0]);
-  // Its reach at the first sample: the entity at the origin, half the glyph's length and its nose beyond.
+  assert.ok(gone(instances(glyph)["entity-heading:rod"]));
+  // Its reach at the first sample: the entity at the origin, half the glyph's length and its head's tip beyond.
   await heading.prepare(0);
   near([extentOf(heading, 0)], [1.5 + 0.5 * 1.6]);
   glyph.dispose();
@@ -140,7 +195,7 @@ test("a heading is drawn the same all the way round, a point follows its recorde
   const drawn = async (time, side = "at") => {
     await lives.prepare(time, { side });
     const unplaced = points.place(time, side);
-    return { unplaced, absent: points.absent, at: Object.fromEntries(read(points, "sphere").filter((item) => item.size[0] > 0).map((item) => [item.name.replace("-mark:marker", ""), item.at])) };
+    return { unplaced, absent: points.absent, at: Object.fromEntries(Object.entries(instances(points)).filter(([, item]) => item.size[0] > 0).map(([name, item]) => [name.replace("-mark:marker", ""), item.at])) };
   };
   assert.deepEqual(await drawn(1 / 8), { unplaced: 0, absent: 3, at: { "entity-0": [1, 0, 0], "entity-2": [1, 20, 0], "entity-3": [1, 30, 0] } });
   // Just before the division the one that divides is still there; at it, the two new ones are, where it ended.
@@ -157,68 +212,154 @@ test("a heading is drawn the same all the way round, a point follows its recorde
   assert.deepEqual([posed.place(1 / 64), posed.absent], [0, 0]);
   // The mark off the body's long axis, at (0, 2, 0) in the body, which stands at (100, 0, 0) turned a quarter turn about
   // +z (y goes to -x): (98, 0, 0).
-  near(read(posed, "sphere").find((item) => item.name === "body-mark:marker").at, [98, 0, 0]);
+  near(instances(posed)["body-mark:marker"].at, [98, 0, 0]);
   posed.dispose();
 });
 
 test("a curve is drawn through its recorded points and no smoother, never across a change of epoch or a missing point", async () => {
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const read = (scene, kind) => Object.fromEntries(scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return [`${item.shape.representation_id}:${item.part}${item.k}`, { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() }];
-  }));
-  const gone = (part) => part.size.every((value) => value === 0);
   // The curve fixture, by hand: until 0.5 s five points, point i at (2i, 16 t i, 0); from 0.5 s nine new points on a
   // quarter circle of radius 8 about z, point j at (8 cos(j pi/16), 8 sin(j pi/16), 8 (t - 0.5)). Its tube is 0.5 in
   // radius; one picture unit for each nanometre here.
   const run = await open("curve", "curve-a"), R2 = Math.SQRT2;
   const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const sweepOf = (id) => scene.sweeps.find((sweep) => sweep.shape.representation_id === id).tube;
+  const tube = () => sweepOf("curve-0-tube"), line = () => sweepOf("curve-0-line");
+  const centre = (sweep, ring) => [0, 1, 2].map((n) => sweep.centres[ring * 3 + n]);
+  const onPoint = (sweep, k) => (sweep.pointRing[k] < 0 ? null : centre(sweep, sweep.pointRing[k]));
   const drawn = async (time, side = "at") => {
     await run.prepare(time, { side });
-    const unplaced = scene.place(time, side);
-    return { unplaced, links: read(scene, "cylinder"), joints: read(scene, "sphere") };
+    return scene.place(time, side);
   };
-  // At 1/8 s point i is at (2i, 2i, 0): four links, each from one point to the next, 2 sqrt 2 long along (1, 1, 0),
-  // centred half way; five joints on the points. The tube has room for nine points, and the other four are not drawn.
-  let now = await drawn(1 / 8);
-  assert.equal(now.unplaced, 0);
-  for (let k = 0; k < 4; k += 1) {
-    near(now.links[`curve-0-tube:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]);
-    near(now.links[`curve-0-tube:link${k}`].up, [1 / R2, 1 / R2, 0]);
-    near(now.links[`curve-0-tube:link${k}`].size, [0.5, 2 * R2, 0.5]);
-    near(now.links[`curve-0-line:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]); // the polyline through the same points, thinner
+  // Every ring of a tube stands on a recorded point or half way between it and a neighbour: no spline, no smoothing.
+  const throughPoints = (sweep, places) => {
+    for (let ring = 0; ring < sweep.rings; ring += 1) {
+      const c = centre(sweep, ring), k = sweep.ringPoint[ring];
+      const halves = [places[k - 1], places[k + 1]].filter(Boolean).map((other) => places[k].map((value, n) => (value + other[n]) / 2));
+      assert.ok([places[k], ...halves].some((spot) => spot.every((value, n) => Math.abs(value - c[n]) < 1e-6)), `ring ${ring} of point ${k} at ${c} is on no recorded point and on no middle beside it`);
+    }
+  };
+  // At 1/8 s point i is at (2i, 2i, 0): one piece through the five, on each point a ring, straight between them. The
+  // tube has room for nine points, and the other four are not drawn.
+  assert.equal(await drawn(1 / 8), 0);
+  const first = [0, 1, 2, 3, 4].map((i) => [2 * i, 2 * i, 0]);
+  for (let i = 0; i < 5; i += 1) near(onPoint(tube(), i), first[i]);
+  assert.ok([5, 6, 7, 8].every((k) => tube().pointRing[k] === -1) && tube().pieces === 1);
+  throughPoints(tube(), first);
+  // A ring of a link is the tube's own radius round its centre, across the link's direction (1, 1, 0) / sqrt 2.
+  const ring = tube().pointRing[1] + 1, base = ring * tube().round;
+  for (let j = 0; j < tube().round; j += 1) {
+    const v = [0, 1, 2].map((n) => tube().position[(base + j) * 3 + n] - centre(tube(), ring)[n]);
+    near([Math.hypot(...v), (v[0] + v[1]) / R2], [0.5, 0]);
   }
-  for (let k = 0; k < 5; k += 1) near(now.joints[`curve-0-tube:joint${k}`].at, [2 * k, 2 * k, 0]);
-  assert.ok([4, 5, 6, 7].every((k) => gone(now.links[`curve-0-tube:link${k}`])) && [5, 6, 7, 8].every((k) => gone(now.joints[`curve-0-tube:joint${k}`])));
-  assert.ok(now.links["curve-0-line:link0"].size[0] < now.links["curve-0-tube:link0"].size[0]);
+  // The polyline through the same points, thinner: a line has no width in the run.
+  for (let i = 0; i < 5; i += 1) near(onPoint(line(), i), first[i]);
+  const radiusOf = (sweep) => Math.hypot(...[0, 1, 2].map((n) => sweep.position[sweep.pointRing[1] * sweep.round * 3 + n] - centre(sweep, sweep.pointRing[1])[n]));
+  assert.ok(radiusOf(line()) < radiusOf(tube()));
   // Its material frames as ticks: at 1/4 s point 2 is at (4, 8, 0) and its frame is turned a quarter turn about +x, so
-  // its own +y points along +z. The tick is three radii long from the point: centred at (4, 8, 0.75).
-  now = await drawn(1 / 4);
-  near(now.links["curve-0-tube:tick2"].at, [4, 8, 0.75]);
-  near(now.links["curve-0-tube:tick2"].up, [0, 0, 1]);
-  near(now.links["curve-0-tube:tick2"].size, [0.15, 1.5, 0.15]);
-  near(now.links["curve-0-tube:tick0"].up, [0, 1, 0]); // point 0 is never turned
+  // its own +y points along +z. The tick is three radii long from the point: centred at (4, 8, 0.75), 0.15 across.
+  await drawn(1 / 4);
+  const ticks = instances(scene);
+  near(ticks["curve-0-tube:tick2"].at, [4, 8, 0.75]);
+  near(ticks["curve-0-tube:tick2"].up, [0, 0, 1]);
+  near(ticks["curve-0-tube:tick2"].size, [0.15, 1.5, 0.15]);
+  near(ticks["curve-0-tube:tick0"].up, [0, 1, 0]); // point 0 is never turned
   // Just before 0.5 s: still the five points, the last at (8, 32, 0). At 0.5 s: the nine new ones, from (8, 0, 0) to
   // (0, 8, 0), each link a chord of 16 sin(pi/32).
-  now = await drawn(0.5, "before");
-  near(now.joints["curve-0-tube:joint4"].at, [8, 32, 0]);
-  assert.ok(gone(now.joints["curve-0-tube:joint5"]));
-  now = await drawn(0.5);
-  near(now.joints["curve-0-tube:joint0"].at, [8, 0, 0]);
-  near(now.joints["curve-0-tube:joint8"].at, [0, 8, 0]);
-  near(now.joints["curve-0-tube:joint4"].at, [4 * R2, 4 * R2, 0]);
-  for (let k = 0; k < 8; k += 1) near([now.links[`curve-0-tube:link${k}`].size[1]], [16 * Math.sin(Math.PI / 32)]);
-  // At 0.75 s the middle point is missing: its joint, its tick and the two links to it are not drawn; its neighbours are, at z = 2.
-  now = await drawn(0.75);
-  assert.ok(gone(now.joints["curve-0-tube:joint4"]) && gone(now.links["curve-0-tube:link3"]) && gone(now.links["curve-0-tube:link4"]) && gone(now.links["curve-0-tube:tick4"]));
-  near(now.joints["curve-0-tube:joint3"].at, [8 * Math.cos((3 * Math.PI) / 16), 8 * Math.sin((3 * Math.PI) / 16), 2]);
-  assert.ok(!gone(now.links["curve-0-tube:link2"]) && !gone(now.links["curve-0-tube:link5"]));
+  await drawn(0.5, "before");
+  near(onPoint(tube(), 4), [8, 32, 0]);
+  assert.equal(tube().pointRing[5], -1);
+  await drawn(0.5);
+  const second = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((j) => [8 * Math.cos((j * Math.PI) / 16), 8 * Math.sin((j * Math.PI) / 16), 0]);
+  near(onPoint(tube(), 0), [8, 0, 0]);
+  near(onPoint(tube(), 8), [0, 8, 0]);
+  near(onPoint(tube(), 4), [4 * R2, 4 * R2, 0]);
+  for (let k = 0; k < 8; k += 1) near([Math.hypot(...onPoint(tube(), k + 1).map((value, n) => value - onPoint(tube(), k)[n]))], [16 * Math.sin(Math.PI / 32)]);
+  throughPoints(tube(), second);
+  // At 0.75 s the middle point is missing: it has no ring and no tick, and the tube is two pieces, q0 to q3 and q5 to
+  // q8, each capped round; its neighbours are drawn, at z = 2.
+  await drawn(0.75);
+  const lifted = second.map(([x, y]) => [x, y, 2]);
+  assert.deepEqual([tube().pointRing[4], tube().pieces], [-1, 2]);
+  assert.ok(gone(instances(scene)["curve-0-tube:tick4"]));
+  near(onPoint(tube(), 3), lifted[3]);
+  near(onPoint(tube(), 5), lifted[5]);
+  throughPoints(tube(), lifted.map((place, k) => (k === 4 ? null : place)));
   // The picture's middle at the start, when the five points lie from (0, 0, 0) to (8, 0, 0): (4, 0, 0), reaching 4.5 with the tube's radius.
   await run.prepare(0);
   const bounds = boundsOf(run, 0);
   near(bounds.centre, [4, 0, 0]);
   near([bounds.radius], [4.5]);
+  scene.dispose();
+});
+
+test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
+  // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
+  // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)
+  // - 63, sin(t + n)) and heads along (cos(t + n), sin(t + n), 0). The reader's answers are written into objects made
+  // once, so that what is timed is the scene's own work. About a second without a browser: no world is compiled or run.
+  const N = 4096, IDENTITY = [0, 0, 0, 1];
+  const frames = new Map(), shapes = new Map(), entities = new Map(), index = new Map();
+  const poses = [], headings = [];
+  for (let n = 0; n < N; n += 1) {
+    const id = `body-${n}`, frame = `frame-${n}`;
+    index.set(id, n);
+    index.set(frame, n);
+    entities.set(id, { id, frame_id: frame, lifetime: { birth_s: null, death_s: null } });
+    frames.set(frame, { sound: true, frame: { frame_id: frame, parent_frame_id: "world" } });
+    shapes.set(`${id}-shape`, { representation_id: `${id}-shape`, entity_id: id, frame_id: frame, kind: "sphere", radius: 0.4, origin: { kind: "illustrative" } });
+    shapes.set(`${id}-heading`, { representation_id: `${id}-heading`, entity_id: id, frame_id: frame, kind: "heading_glyph", length: 1.2, radius: 0.12, position: [0, 0, 0], direction_track_id: "headings", origin: { kind: "simulated" } });
+    poses.push({ available: true, position: [0, 0, 0], orientation: IDENTITY });
+    headings.push({ status: "interpolated", value: [1, 0, 0] });
+  }
+  const run = {
+    id: "many",
+    shapes,
+    frames,
+    entities,
+    tracks: new Map([["headings", { id: "headings", kind: "direction", entities: [...entities.keys()] }]]),
+    view: { domains: [] },
+    alive: () => true,
+    frame(id, time) {
+      const n = index.get(id), pose = poses[n];
+      pose.position[0] = 2 * (n % 64) - 63;
+      pose.position[1] = 2 * Math.floor(n / 64) - 63;
+      pose.position[2] = Math.sin(time + n);
+      return pose;
+    },
+    vector(trackId, time, side, { entity }) {
+      const n = index.get(entity), found = headings[n];
+      found.value[0] = Math.cos(time + n);
+      found.value[1] = Math.sin(time + n);
+      return found;
+    },
+  };
+  let began = performance.now();
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const made = performance.now() - began;
+  assert.equal([...scene.forms.values()].reduce((sum, form) => sum + form.parts.length, 0), 4 * N, "a sphere, a rod, a tail and a head for each entity");
+  assert.equal(scene.forms.size, 4, "one instanced mesh for each form and finish: four draw calls for every body and heading");
+  const buffers = [...scene.forms.values()].map((form) => [form.mesh.instanceMatrix.array, form.mesh.instanceColor.array, form.mesh.geometry]);
+  const scratch = [scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked];
+  scene.place(0);
+  // Entity 0 at t = 0: its body at (-63, -63, 0), heading +x, so its head stands at the glyph's end, 0.6 along x. The
+  // instances are held in 32-bit numbers, which keep 62.4 to about 4e-6.
+  const close = (found, wanted) => near(found, wanted, 1e-5);
+  const parts = instances(scene);
+  close(parts["body-0-shape:ball"].at, [-63, -63, 0]);
+  close(parts["body-0-heading:head1"].at, [-62.4, -63, 0]);
+  close(parts["body-0-heading:head1"].up, [1, 0, 0]);
+  // Entity 65 at t = 0: (2 - 63, 2 - 63, sin 65), heading (cos 65, sin 65, 0).
+  close(parts["body-65-shape:ball"].at, [-61, -61, Math.sin(65)]);
+  close(parts["body-65-heading:head1"].up, [Math.cos(65), Math.sin(65), 0]);
+  const FRAMES = 60;
+  began = performance.now();
+  for (let k = 1; k <= FRAMES; k += 1) assert.equal(scene.place(k / 60), 0);
+  const each = (performance.now() - began) / FRAMES;
+  close(instances(scene)["body-0-heading:head1"].up, [Math.cos(1), Math.sin(1), 0]); // at t = 1
+  // The scene's buffers and scratch are the ones it was made with: placing makes none anew.
+  assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2]));
+  assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
+  console.log(`# ${N} bodies with headings (${4 * N} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
   scene.dispose();
 });
 
