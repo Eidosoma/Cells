@@ -270,6 +270,9 @@ const BREACHES = [
   { ...TURNS, name: "a frame driven twice", code: "frame.transform", make: (b) => b.view((v) => (v.frames[1].static = { position: [0, 0, 0], orientation: [0, 0, 0, 1] })) },
   { ...TURNS, name: "a frame whose parents form a ring", code: "frame.parent", make: (b) => b.view((v) => (v.frames[0].parent_frame_id = "shaft-frame")) },
   { ...TURNS, name: "an entity type with no namespace", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "shaft")) },
+  // An id that is not text is said as its own breach by both, and neither validator falls over it.
+  { ...TURNS, name: "an entity whose id is a list", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ ...v.entities[1], id: ["another"] })) },
+  { ...TURNS, name: "a track whose id is an object", code: "track.id", make: (b) => b.view((v) => v.tracks.push({ ...v.tracks[0], track_id: { is: "another" } })) },
   { ...TURNS, name: "an origin that is not one of the six", code: "origin.kind", make: (b) => b.view((v) => (v.tracks[0].origin.kind = "measured")) },
   { ...TURNS, name: "a view of another run", code: "view.run", make: (b) => b.view((v) => (v.run_id = "another")) },
   // `domains` is required even where it is empty, as `relationships` is: here a run with no curve.

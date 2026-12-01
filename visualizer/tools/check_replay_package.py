@@ -1016,7 +1016,7 @@ def check_frames(report, view, tracks, file):
             rigid(report, frame["static"], file, f"{at}.static", f"the static transform of {name!r}")
         elif drives[0] == "phase_attachment":
             mount = frame["phase_attachment"] if isinstance(frame["phase_attachment"], dict) else {}
-            track = tracks.get(mount.get("track_id"))
+            track = tracks.get(mount.get("track_id")) if isinstance(mount.get("track_id"), str) else None
             if track is None or track.get("kind") != "phase" or len(track.get("entity_ids") or []) != 1:
                 report.add("frame.track", f"{file}: the frame {name!r} is turned by {mount.get('track_id')!r}, which is not a declared phase track of one entity.", file, f"{at}.phase_attachment.track_id")
             unit(report, mount.get("axis_in_mount"), 3, file, f"{at}.phase_attachment.axis_in_mount", f"the axis of {name!r}")
@@ -1036,7 +1036,7 @@ def check_frames(report, view, tracks, file):
                 report.add("frame.track", f"{file}: the frame {name!r} has the parent {frame.get('parent_frame_id')!r}, and the pose track {track['track_id']!r} that drives it gives its poses in {track.get('parent_frame_id')!r}: one parent.", file, f"{at}.parent_frame_id")
     for t, track in enumerate(view.get("tracks") or []):
         # Each frame a pose track lists is a declared frame that the track drives: the two name each other.
-        if not (isinstance(track, dict) and track.get("kind") == "rigid_pose" and tracks.get(track.get("track_id")) is track):
+        if not (isinstance(track, dict) and track.get("kind") == "rigid_pose" and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track):
             continue
         for frame_id in pose_frames(track) or []:
             if frames.get(frame_id, {}).get("pose_track_id") != track["track_id"]:
@@ -1428,7 +1428,7 @@ def check_run(package, manifest, k, run, ids):
     used, left_limits = {}, set()
     required = set(view.get("required_capabilities") or []) if isinstance(view.get("required_capabilities"), list) else set()
     streams = check_streams(report, view, index, file, used, left_limits)
-    entities_known = {entity.get("id") for entity in view.get("entities") or [] if isinstance(entity, dict)}
+    entities_known = {entity["id"] for entity in view.get("entities") or [] if isinstance(entity, dict) and isinstance(entity.get("id"), str)}
     tracks, sampled, points = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
