@@ -216,6 +216,7 @@ const BREACHES = [
   { ...LIVES, name: "an unmasked sample at an entity's retirement", code: "lifetime.sample", make: (b) => b.array("positions-valid-s1", (m) => (m[14] = 1)) },
   // The left-limit sample at 0.5 s is the state just before the division, when entity-4 is not yet born. Row 4, entity 4.
   { ...LIVES, name: "a left-limit sample of an entity at its own birth", code: "lifetime.sample", make: (b) => b.array("positions-valid-s0", (m) => (m[28] = 1)) },
+  { ...LIVES, name: "an id used again for an entity born after the one that had it was retired", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ id: "entity-3", label: "Another entity", type: "example.entity", instance_kind: "individual", lifetime: { birth_s: 0.75, death_s: null } })) },
   { ...LIVES, name: "a lifetime within the run, and no lifetimes@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "lifetimes@1"))) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
@@ -509,10 +510,10 @@ test("an entity is alive from its birth to its retirement, a division gives new 
   assert.deepEqual([run.vector("positions", 0.1875, "at", { entity: "entity-1" }).reason, run.vector("positions", 0.1875, "at", { entity: "entity-3" }).value], ["The entity is not alive at this time.", [1.5, 30, 0]]);
   await run.prepare(0.6875);
   assert.equal(run.vector("positions", 0.6875, "at", { entity: "entity-2" }).status, "unavailable");
-  // Ids are never used again: the new entities have ids of their own, descend from the one that divided, and the
-  // division is one exact event that names all three.
-  const ids = [...run.entities.keys()];
-  assert.equal(new Set(ids).size, ids.length);
+  // Ids are never used again (a package that declares one twice is refused: the table of breaches): the new entities
+  // have ids of their own, descend from the one that divided, and the division is one exact event that names all three.
+  const ids = run.view.entities.map((entity) => entity.id);
+  assert.deepEqual(ids, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]);
   assert.deepEqual(run.view.relationships.map((link) => [link.kind, link.from, link.to, link.intervals[0].start_s]), [["descends_from", "entity-4", "entity-3", 0.5], ["descends_from", "entity-5", "entity-3", 0.5]]);
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["entity-1-born", 0.25, ["entity-1"]], ["entity-3-divided", 0.5, ["entity-3", "entity-4", "entity-5"]], ["entity-2-retired", 0.75, ["entity-2"]]]);
 });
