@@ -7,16 +7,20 @@
 //   - the words are the package's own: its experiment, its runs, its quantities with their units, its events;
 //   - a package whose numbers are invented says so on the picture and in the legend (schema/QUANTITY_LAYERS.md,
 //     rule 6), and a shape drawn for context says it is an illustration (rule 11);
-//   - two runs are two arms, side by side, under one playhead at equal time from each run's own origin.
+//   - two runs are two arms, side by side, under one playhead at equal time from each run's own origin, or lined up at
+//     an exact event of a kind both have, each read at its own time, the offset said;
+//   - runs that record no shape are shown as traces on the card (the trace view), with nothing drawn.
 //
 // It names no species and no model.
 //
 // Where each thing lives:
 //   SpatialLens     (here)                  the view's life as the page sees it (src/ui/viewer.js: activate, update,
 //                                           chrome, has, describe, ...), the arms and their scenes, the stage's look
-//                                           and light, the opening view, the colour by value, and placing every arm
-//                                           at the playhead. `timeOf(arm)` is the one place that says at what time of
-//                                           its own run an arm is read.
+//                                           and light, the opening view, and placing every arm at the playhead; the
+//                                           choices the card offers and holds none of: colour by value, the lining
+//                                           up, the part measured from, the track charted, the part kept in the
+//                                           middle. `timeOf(arm)` is the one place that says at what time of its own
+//                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
