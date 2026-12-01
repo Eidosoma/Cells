@@ -471,6 +471,8 @@ try {
       const wrong = cards.cards.filter((card) => {
         const face = byId.get(card.id);
         if (!face || face.title !== card.title) return true;
+        // A card that keeps its standing for its detailed record alone shows none of it on its face (EXPERIMENT_CARDS.md).
+        if (card.show_standing_on_card === false) return face.standing.trim() !== "";
         if (card.standing?.first) return face.lead !== "landing-first" || face.leadText !== card.standing.first || (face.alt !== null && !face.alt.startsWith(card.standing.first));
         return !face.standing.replace(/\s+/g, " ").includes(firstWords(card).replace(/\s+/g, " ").replace(/…$/, "").slice(0, 24));
       });
