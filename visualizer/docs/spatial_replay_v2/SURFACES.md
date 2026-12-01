@@ -123,6 +123,9 @@ beyond the text above:
 - **Vertices are given exactly one way in each epoch:** a static array, or the entries of one track of kind
   `surface` that name the epoch.
 - **Face entities** are declared, each once, and each alive throughout the epoch.
+- **A face's id keeps its meaning from one epoch to the next.** Within one surface, a face id that stands in two
+  epochs names the same entity in both, held where both epochs list their face ids and their faces' entities.
+  The fixture's dividing sheet now gives the two daughters ids no earlier epoch used.
 - **The face and vertex axes of a track's arrays are not mapped to ids:** the epoch lists them.
 - **A shape of kind `surface`** names its domain, and is of the domain's entity in the domain's frame.
 - **Three codes are new:** `surface.faces`, `surface.vertices` and `surface.entities`, 90 in all.
@@ -131,7 +134,8 @@ beyond the text above:
 
 **Neither validator holds:** which way round a face's vertices go (a viewer draws both sides); that a face is
 flat, convex, or does not cross itself; that faces share edges consistently; that a sheet's faces do not overlap,
-or that a flat sheet has every vertex at one height; that equal ids in two epochs mean the same vertex or face;
+or that a flat sheet has every vertex at one height; that equal ids in two epochs mean the same vertex, or the same face where an epoch lists no face ids or no
+entities for its faces;
 that a change of epoch has an event; that a face's entity is related to the surface's owner.
 
 **How it reads.** The reader gives a surface at a time as typed arrays (`run.surface`), and a quantity's values on
