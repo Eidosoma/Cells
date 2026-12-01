@@ -20,6 +20,7 @@ export const NAMES = Object.freeze({
   ],
   "schema_version": "2.0.0",
   "manifest_file": "experiment_package.json",
+  "report_file": "packaging_report.json",
   "levels": [
     "source",
     "play"

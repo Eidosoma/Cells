@@ -62,7 +62,7 @@ CODES = {
     "path.form": ("problem", "A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore."),
     "size.cap": ("problem", "A file is larger than this reader's cap for its kind, and is not read."),
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
-    "machine.path": ("problem", "A play package holds a path of a machine."),
+    "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
     "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@2; a file of the first replay path is named as such."),
     "manifest.version": ("problem", "A document's schema_version is not 2.x.y."),
@@ -200,14 +200,27 @@ class Package:
         self.root = Path(folder).resolve()
         self.report = Report(self.root.name)
         self.raw = {}  # each file read: its bytes
+        self.failed = set()  # each file that could not be read: said once, when it was first asked for
+        self.parsed = {}  # each JSON document read: its data, or None where it is not JSON (said once)
         self.level = None
 
     # ---- files, capped and never followed through a link
 
     def file_bytes(self, path, limit, *, field=None, missing="path.missing"):
-        """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None."""
+        """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None,
+        with the problem said once. `missing=None`: a file that is not there is no problem."""
         if path in self.raw:
             return self.raw[path]
+        if path in self.failed:
+            return None
+        raw = self.read_file(path, limit, field, missing)
+        if raw is None:
+            self.failed.add(path)
+        else:
+            self.raw[path] = raw
+        return raw
+
+    def read_file(self, path, limit, field, missing):
         add = self.report.add
         if not C.safe_path(path):
             add("path.form", f"{path!r} is not a path inside the package.", path, field)
@@ -218,7 +231,8 @@ class Package:
             try:
                 st = here.lstat()
             except (FileNotFoundError, NotADirectoryError):
-                add(missing, f"{path} is not there.", path, field)
+                if missing:
+                    add(missing, f"{path} is not there.", path, field)
                 return None
             if stat.S_ISLNK(st.st_mode):
                 add("path.link", f"{here.relative_to(full).as_posix()} is a link: a package holds its files itself, and no link is followed.", path, field)
@@ -234,10 +248,13 @@ class Package:
         if len(raw) > limit:
             add("size.cap", f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
             return None
-        self.raw[path] = raw
         return raw
 
     def json_file(self, path, limit, *, field=None, missing="path.missing"):
+        """A JSON document's data, read once: None where it cannot be read or is not JSON (said once). Every document is
+        read for a path of a machine as it is parsed, at either level (section 5.2)."""
+        if path in self.parsed:
+            return self.parsed[path]
         raw = self.file_bytes(path, limit, field=field, missing=missing)
         if raw is None:
             return None
@@ -245,13 +262,19 @@ class Package:
         def refuse(constant):
             raise ValueError(f"{constant} is not a number of JSON")
 
+        self.parsed[path] = None
         try:
-            return json.loads(raw.decode("utf-8"), parse_constant=refuse)
+            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
         except UnicodeDecodeError:
             self.report.add("json.invalid", f"{path} is not UTF-8 text.", path, field)
+            return None
         except (ValueError, RecursionError) as error:
             self.report.add("json.invalid", f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
-        return None
+            return None
+        self.parsed[path] = data
+        for where in machine_paths(data):
+            self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
+        return data
 
 
 # ---------------------------------------------------------------- the manifest
@@ -332,9 +355,6 @@ def read_manifest(package):
     if not is_text(data.get("created_utc")) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(data.get("created_utc"))):
         report.add("manifest.field", f"{file}: created_utc is not a time written as 2026-11-30T00:00:00Z.", file, "created_utc")
     check_capabilities(report, data, file)
-    if level == "play":
-        for where in machine_paths(data):
-            report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
     runs = data.get("runs")
     if not (isinstance(runs, list) and runs and all(isinstance(run, dict) for run in runs)):
         report.add("manifest.field", f"{file}: runs is not a list of at least one run.", file, "runs")
@@ -382,9 +402,6 @@ class Index:
                 self.arrays[key] = descriptor
             else:
                 self.broken.add(key)
-        if level == "play":
-            for where in machine_paths(self.data):
-                report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
 
     def descriptor(self, key, d):
         report, file, field = self.package.report, self.file, f"arrays.{key}"
@@ -1352,9 +1369,14 @@ def check_run(package, manifest, k, run, ids):
             report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
     events, events_file = read_events(package, view, file, run_id)
     check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None, example)
-    if level == "play":
-        for where in machine_paths(view):
-            report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
+    # The document the view's provenance names is read too, as JSON, for a path of a machine (as every document is).
+    reference = view["provenance"].get("reference") if isinstance(view.get("provenance"), dict) else None
+    if isinstance(reference, str):
+        path = C.join(C.folder_of(file), reference) if C.safe_path(reference) else None
+        if path is not None:
+            package.json_file(path, C.JSON_LIMIT, field="provenance.reference")
+        elif level == "source":  # at the play level it is said with the run's documents
+            report.add("path.form", f"{file}: {reference!r} is not a path inside the package.", file, "provenance.reference")
     return {"run": run_id, "tracks": len(tracks), "arrays": len(index.arrays), "events": len(events)}
 
 
@@ -1400,6 +1422,9 @@ def check(folder):
             found = check_run(package, manifest, k, run, ids)
             if found:
                 runs.append(found)
+        if package.level == "play":
+            # What the packager says it did, where it is there: a JSON document of the package too.
+            package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)
     report = package.report
     return {"folder": report.folder, "readable": not report.problems, **report.said, "runs": runs, "problems": report.problems, "notes": report.notes}
 

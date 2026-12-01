@@ -39,7 +39,7 @@ from lib import replay_contract as C  # noqa: E402
 
 TOOL = "visualizer/tools/pack_replay.py"
 VERSION = "0.1.0"  # raised whenever the bytes it writes for a source change
-REPORT_FILE = "packaging_report.json"
+REPORT_FILE = C.REPORT_FILE
 
 
 def little(values):

@@ -21,7 +21,7 @@
 // DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkManifest, checkRunEntry, checkView, elementAxis } from "./check.js";
+import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRunEntry, checkView, elementAxis } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
@@ -31,13 +31,17 @@ const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is parsed. */
 function parse(buffer, file, add, field = null) {
+  let data;
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+    data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
   } catch (error) {
     add("json.invalid", `${file} is not UTF-8 JSON (${String(error?.message || error).split("\n")[0].slice(0, 120)}).`, file, field);
     return undefined;
   }
+  checkMachinePaths(add, data, file);
+  return data;
 }
 
 /** Read a document, saying a problem of reading it through `add`. Returns its bytes, or null. */
@@ -148,15 +152,25 @@ export class ReplayPackage {
       if (path) beside.set(name, { path, raw: await held(path) });
       else add("path.form", `${entry.view}: ${JSON.stringify(name)} is not a path inside the package.`, entry.view);
     }
+    // Each document the view names is parsed once, where the view can be read, and so read for a path of a machine.
+    const parsed = new Map();
+    const document = (name, field) => {
+      const found = beside.get(name);
+      if (!found?.raw) return undefined;
+      if (!parsed.has(found.path)) parsed.set(found.path, parse(found.raw, found.path, add, field));
+      return parsed.get(found.path);
+    };
     // The run's events: the view's own list, or the file it names.
     let events = [], eventsFile = entry.view;
     if (read && Array.isArray(view.events)) events = view.events;
     else if (read && typeof view.events === "string" && beside.get(view.events)?.raw) {
       eventsFile = beside.get(view.events).path;
-      const data = parse(beside.get(view.events).raw, eventsFile, add, "events");
+      const data = document(view.events, "events");
       if (isObject(data) && data.run_id === runId && Array.isArray(data.events)) events = data.events;
       else if (data !== undefined) add("events.file", `${eventsFile} is not an object with the run's id (${JSON.stringify(runId)}) and a list of events.`, eventsFile);
     }
+    // The document its provenance names (its evidence): read as JSON, as every document is, though nothing of it is drawn.
+    if (read && typeof view.provenance?.reference === "string") document(view.provenance.reference, "provenance.reference");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
     return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
@@ -770,11 +784,17 @@ export class RunView {
 export async function checkPackage(resolver) {
   const pkg = await openPackage(resolver);
   const problems = [...pkg.problems], notes = [...pkg.notes];
+  const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
     await run.verify();
     problems.push(...run.problems);
     notes.push(...run.notes);
+  }
+  if (pkg.level) {
+    // What the packager says it did, where it is there: a JSON document of the package too. A player never reads it.
+    const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));
+    if (raw) parse(raw, NAMES.report_file, add);
   }
   return { readable: problems.length === 0, problems, notes };
 }

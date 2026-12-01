@@ -119,6 +119,11 @@ const breaker = (folder, run) => ({
   view: (change) => edit(path.join(folder, "runs", run, "view.json"), change),
   index: (change) => edit(path.join(folder, "runs", run, "replay.json"), change),
   events: (change) => edit(path.join(folder, "runs", run, "events.json"), change),
+  /** The document the run's provenance names (its evidence). */
+  evidence: (change) => edit(path.join(folder, "runs", run, "evidence.json"), change),
+  evidenceFile: () => path.join(folder, "runs", run, "evidence.json"),
+  /** What the packager says it did. */
+  report: (change) => edit(path.join(folder, NAMES.report_file), change),
   data: (name = "segment-0000-0000.bin") => path.join(folder, "runs", run, "data", name),
   /** Change the values of one array, and give its resource its new digest in the index. */
   array(id, change) {
@@ -179,6 +184,12 @@ const BREACHES = [
   { ...TURNS, name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement.answer = "yes")) },
   { ...TURNS, name: "no licence", code: "manifest.licence", make: (b) => b.manifest((m) => delete m.licence) },
   { ...TURNS, name: "a path of a machine in a play package", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance.says = "written at /home/someone/run")) },
+  // Every JSON document of a package is read for a path of a machine, and a document the view names is read as JSON.
+  // A row that changes a run's document gives it its new length and digest in the manifest (restamp).
+  { ...SHAFT, name: "a path of a machine in a run's events file", code: "machine.path", make: (b) => b.events((e) => (e.events[0].label = "The torque is reversed, as /srv/runs/abc says")) },
+  { ...TURNS, name: "a path of a machine in the document the provenance names", code: "machine.path", make: (b) => b.evidence((d) => d.references.push("/mnt/somewhere/run")) },
+  { ...TURNS, name: "a path of a machine in the packaging report", code: "machine.path", make: (b) => b.report((r) => (r.source.from = "/srv/runs/abc")) },
+  { ...TURNS, name: "a document the provenance names that is not JSON", code: "json.invalid", make: (b) => writeFileSync(b.evidenceFile(), "{ not JSON\n") },
   { ...TURNS, name: "a view changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.view((v) => (v.tracks[0].label = "Another label")) },
   { ...TURNS, name: "a document the view names that the manifest does not list", code: "document.missing", stamp: false, make: (b) => b.manifest((m) => delete m.runs[0].documents["runs/turns-a/evidence.json"]) },
   { ...TURNS, name: "one byte of a data file changed", code: "resource.digest", make: (b) => writeFileSync(b.data(), Buffer.from(readFileSync(b.data()).map((byte, k) => (k === 12345 ? byte ^ 1 : byte)))) },
@@ -288,6 +299,11 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  // A source package is read for a path of a machine as a play package is: every JSON document of it.
+  { of: "many-turns", name: "a path of a machine in a source manifest", code: "machine.path", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.provenance.says = "written at /srv/runs/abc")) },
+  { of: "many-turns", name: "a path of a machine in a source view", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "view.json"), (v) => v.unavailable.push({ quantity: "heat", reason: "kept at /mnt/somewhere/run" })) },
+  { of: "many-turns", name: "a path of a machine in the document a source view's provenance names", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "evidence.json"), (d) => d.references.push("/srv/runs/abc")) },
+  { of: "many-turns", name: "a document a source view's provenance names that is not JSON", code: "json.invalid", make: (folder) => writeFileSync(path.join(folder, "runs", "turns-a", "evidence.json"), "{ not JSON\n") },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {

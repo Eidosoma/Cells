@@ -76,6 +76,11 @@ function machinePaths(data, at = "") {
   return typeof data === "string" && MACHINE.test(data) ? [at] : [];
 }
 
+/** A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. */
+export function checkMachinePaths(add, data, file) {
+  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+}
+
 /**
  * A name of the namespaced form in the engine's own namespace is one the engine has registered, and is never in a
  * package whose numbers are invented (one whose manifest carries `example`). Said as name.reserved.
@@ -137,7 +142,6 @@ export function checkManifest(add, data) {
   if (!isText(data.licence)) add("manifest.licence", `${file} states no licence.`, file, "licence");
   if (!(typeof data.created_utc === "string" && CREATED.test(data.created_utc))) add("manifest.field", `${file}: created_utc is not a time written as 2026-11-30T00:00:00Z.`, file, "created_utc");
   checkCapabilities(add, data, file);
-  if (data.level === "play") for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
   if (!(Array.isArray(data.runs) && data.runs.length && data.runs.every(isObject))) return add("manifest.field", `${file}: runs is not a list of at least one run.`, file, "runs"), null;
   return data.level;
 }
@@ -230,7 +234,6 @@ export function checkIndex(add, data, file, runId) {
     broken.delete(key);
     if (good) sound.add(key);
   }
-  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
   return { arrays, sound, broken };
 }
 
@@ -760,7 +763,6 @@ export function checkView(add, view, index, file, runId, { example = false } = {
     ok = ok && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && (span.end_s == null || (isNumber(span.end_s) && span.start_s < span.end_s)));
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
-  for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
   return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 

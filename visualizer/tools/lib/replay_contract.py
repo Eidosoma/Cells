@@ -26,6 +26,7 @@ SCHEMA_VERSION = "2.0.0"
 FIRST_PATH_FORMATS = ("cells.experiment_package@1", "cells.run_view@1", "cells.visualizer.replay@1")
 
 MANIFEST_FILE = "experiment_package.json"
+REPORT_FILE = "packaging_report.json"  # at the top of a play package: what the packager did
 LEVELS = ("source", "play")
 VISIBILITIES = ("public", "private")
 COMPLETIONS = ("complete", "partial", "failed")
@@ -169,6 +170,7 @@ def names():
         "first_path_formats": list(FIRST_PATH_FORMATS),
         "schema_version": SCHEMA_VERSION,
         "manifest_file": MANIFEST_FILE,
+        "report_file": REPORT_FILE,
         "levels": list(LEVELS),
         "visibilities": list(VISIBILITIES),
         "completions": list(COMPLETIONS),
