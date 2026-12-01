@@ -26,6 +26,8 @@ ARS = "cells.solver.imex_ars222_face_electromigration@1"
 EULER = "cells.solver.imex_euler_face_electromigration@1"
 EXACT = "cells.heat.exact_free_energy_heat@1"
 EXACT_PICKS = {"channels": EXACT, "membranes": EXACT, "pumps": EXACT}
+POSITIVE_PUMP = "cells.cycle.nak_atp_mass_action_positive@1"
+NONNEGATIVE_PUMP = "cells.cycle.nak_atp_mass_action_nonnegative@1"
 ALWAYS = ({"time": 0.0, "availability": 1.0},)
 
 
@@ -44,14 +46,28 @@ def _node(name, mM, charge, *, reservoir=None, boundary=0.0):
     return node
 
 
-def cell_pool(k_out_mM, *, dt=1e-3, steps=4, leak=None, bath=False, phi_b=0.0, bookings=None,
-              solver=ARS, capacity=None, observe_every=1):  # fmt: skip
+def cell_pool(
+    k_out_mM,
+    *,
+    dt=1e-3,
+    steps=4,
+    leak=None,
+    bath=False,
+    phi_b=0.0,
+    bookings=None,
+    solver=ARS,
+    capacity=None,
+    observe_every=1,
+    pump_law=None,
+    initially_empty=None,
+):
     """The world's raw definition (the module docstring); leak: the first patch's own
-    permeabilities {species: m/s} (none by default)."""
+    permeabilities {species: m/s} (none by default). pump_law defaults to the positive parity law;
+    initially_empty (FR-59 landing 2) is omitted unless passed."""
     q = CAPACITANCE_F * VOLTAGE_V
     pump = dict(
         id="pump",
-        law="cells.cycle.nak_atp_mass_action_positive@1",
+        law=POSITIVE_PUMP if pump_law is None else pump_law,
         roles=dict(sodium="Na", potassium="K"),
         stoichiometry=dict(Na=-3, K=2),
         capacity_fmol_per_s=PUMP["capacity_fmol_per_s"] if capacity is None else capacity,
@@ -130,6 +146,8 @@ def cell_pool(k_out_mM, *, dt=1e-3, steps=4, leak=None, bath=False, phi_b=0.0, b
         execution.update(extracellular_capacity=2, membrane_capacity=2, channel_capacity=2)
     if bookings:
         model["heat_bookings"] = dict(bookings)
+    if initially_empty is not None:
+        model["initially_empty"] = {k: list(v) for k, v in initially_empty.items()}
     return dict(schema_version=1, model=model, experiment=experiment, execution=execution)
 
 

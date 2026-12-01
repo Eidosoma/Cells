@@ -28,6 +28,10 @@ FACE_LAW_ID = "cells.route.logmean_electrodiffusion@1"
 # checks as a face; the calling family then holds it apart, in its own entity set. Empty outside
 # admitting_faces, so this model and every other family refuse every other face law.
 _ADMITTED_FACES = contextvars.ContextVar("admitted_face_laws", default=())
+# FR-59 landing 2: (node_id, species_id) pairs whose declared initial_amount_fmol must be exactly 0
+# during @3's parse. Empty outside admitting_empty_rows, so every other family keeps strict
+# positive initial amounts.
+_ADMITTED_EMPTY_ROWS = contextvars.ContextVar("admitted_empty_rows", default=frozenset())
 
 
 @contextmanager
@@ -38,6 +42,20 @@ def admitting_faces(classes):
         yield
     finally:
         _ADMITTED_FACES.reset(token)
+
+
+@contextmanager
+def admitting_empty_rows(rows):
+    """Within the block, this parse requires 0 at the listed (node_id, species_id) rows."""
+    token = _ADMITTED_EMPTY_ROWS.set(frozenset(rows))
+    try:
+        yield
+    finally:
+        _ADMITTED_EMPTY_ROWS.reset(token)
+
+
+def admitted_empty_rows():
+    return _ADMITTED_EMPTY_ROWS.get()
 
 
 @dataclass(frozen=True)
@@ -187,12 +205,32 @@ def parse(data, *, field_solver=SOLVER_ID):
         if type(m[key]) is not list:
             raise ConfigError(key + " must be an explicit list")
 
+    admitted_empty = _ADMITTED_EMPTY_ROWS.get()
+
     def compartment(p, cls):
         _fields(p, set(cls.__dataclass_fields__), "compartment")
+        node_id = identifier(p["id"])
+        if admitted_empty:
+            raw_amounts = _fields(p["initial_amount_fmol"], set(ids), "amount")
+            parsed_amounts = []
+            for s in ids:
+                if (node_id, s) in admitted_empty:
+                    val = _number(raw_amounts[s], "amount")
+                    if val != 0.0:
+                        raise ConfigError(
+                            f"initially_empty lists {s} at {node_id}, whose initial_amount_fmol "
+                            f"is {val:g} (must be 0)"
+                        )
+                    parsed_amounts.append(0.0)
+                else:
+                    parsed_amounts.append(positive(raw_amounts[s], "amount"))
+            initial_amounts = tuple(parsed_amounts)
+        else:
+            initial_amounts = aligned(p["initial_amount_fmol"], ids, "amount", positive)
         values = dict(
-            id=identifier(p["id"]),
+            id=node_id,
             volume_pL=positive(p["volume_pL"], "volume"),
-            initial_amount_fmol=aligned(p["initial_amount_fmol"], ids, "amount", positive),
+            initial_amount_fmol=initial_amounts,
             fixed_charge_equivalent_fmol=signed_number(
                 p["fixed_charge_equivalent_fmol"], "fixed charge"
             ),
@@ -214,6 +252,15 @@ def parse(data, *, field_solver=SOLVER_ID):
     if not cells or not outside or len(cells) + len(outside) > bound:
         raise ConfigError("Resolved tissue requires cells/outside within the dense node bound")
     cids, oids = {p.id for p in cells}, {p.id for p in outside}
+    if admitted_empty:
+        nodes = cids | oids
+        for node_id, species_id in sorted(admitted_empty):
+            if node_id not in nodes:
+                raise ConfigError(f"initially_empty names unknown node {node_id!r}")
+            if species_id not in ids:
+                raise ConfigError(
+                    f"initially_empty names unknown species {species_id!r} at {node_id!r}"
+                )
     routes, admitted = {}, dict(_ADMITTED_FACES.get())
     for key, cls in (
         ("membranes", Membrane),

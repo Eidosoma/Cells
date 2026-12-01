@@ -299,6 +299,19 @@ def exact_patch_errors(pairs, spec):
     ]
 
 
+def empty_row_errors(pairs, spec):
+    """FR-59's landing 2, the composite's admission (version 1): one message per operator where the
+    definition declares initially_empty rows. The composite with no operator is admitted; []
+    without initially_empty."""
+    if not getattr(spec.model, "initially_empty", ()):
+        return []
+    return [
+        f"{op.LAW_ID} is refused beside initially_empty rows (FR-59, version 1: no composite "
+        "operator runs beside initially_empty rows)"
+        for op, _ in pairs
+    ]
+
+
 def block_slot_errors(pairs, spec):
     """FR-51 and FR-64: for each slot-rewriting operator (SLOT_WRITERS), one message beside a
     blocked population (cells.channel_block.open_channel_block_weighted_modes@1), its shift
@@ -458,6 +471,22 @@ def refuse_kinds(model_id, declared):
             f"{', '.join(picks)}: it builds the inner model's states, layouts and controls with "
             "today's fixed fields, which drop the booking's recorded excess (FR-59, version 1; "
             "fails closed)"
+        )
+    if getattr(declared, "initially_empty", ()):
+        raise ConfigError(
+            f"{model_id} does not run initially_empty rows: it builds the inner model's states, "
+            "layouts and controls with today's fixed fields, which drop the closed-domain masks "
+            "(FR-59, version 1; fails closed)"
+        )
+    nonneg = pump3.ionic.NONNEGATIVE_NAK_LAW_ID
+    uses_nonneg = nonneg in getattr(declared, "pump_laws", ()) or any(
+        getattr(m, "pump", None) is not None and m.pump.law == nonneg
+        for m in getattr(declared, "membranes", ())
+    )
+    if uses_nonneg:
+        raise ConfigError(
+            f"{model_id} does not run {nonneg}: it builds the inner model's states, layouts and "
+            "controls without a per-structure dispatch (FR-59, version 1; fails closed)"
         )
 
 
@@ -2273,6 +2302,9 @@ class Composition:
         charged = exact_patch_errors(pairs, spec)  # FR-59's landing 1 (L3): no operator beside it.
         if charged:
             raise ConfigError("Invalid operator composition: " + "; ".join(charged))
+        empty_rows = empty_row_errors(pairs, spec)  # FR-59's landing 2: no operator beside it.
+        if empty_rows:
+            raise ConfigError("Invalid operator composition: " + "; ".join(empty_rows))
         # The operators' in-step writers beside declared kinds (held_row_errors,
         # exact_row_errors): only with kinds and an in-step process, so no world without them
         # makes either call.

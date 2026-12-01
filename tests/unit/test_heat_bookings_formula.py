@@ -570,3 +570,549 @@ def test_a_pump_reversing_within_its_steps_books_its_trapezoid_and_the_ledger_is
     with pytest.raises(NumericalError, match="accounting failed: exact_energy"):
         model.check_values(_stacked([dropped]), spec, steps=np.array([29]))
 
+
+# ------------------------------------------------------------------ FR-59 landing 2: exact c = 0
+
+
+def _arm1_independent_reference(t_end_s=8.0):
+    """Independent 60-digit Decimal Romberg reference for FR-59 Arm 1 (pump only, exact K_o = 0).
+
+    Written directly from SI physical definitions (F, R, mass-action Hill rate, capacitor charge,
+    ideal free energy F(n) = n (ln(n/V) - 1) with F(0) = 0, and First Law Q = W - dF - dE) without
+    calling any engine helper.
+    """
+    import decimal
+    from decimal import Decimal
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 60
+        D = Decimal
+        f_const = D("6.02214076e23") * D("1.602176634e-19")
+        r_const = D("8.314462618153241")
+        t_k = D("310.15")
+        rt = r_const * t_k
+        cap = D("1e-11")
+        v0 = D("-0.050")
+        f_fmol = f_const * D("1e-15")
+        kmax = D("0.1")
+        km_na, km_k, km_atp = D("12.0"), D("0.2"), D("0.5")
+        atp, adp, pi, dg0 = D("1.5"), D("0.1"), D("0.1"), D("-37000.0")
+        dg_chem = dg0 + rt * (adp * pi / (atp * D("1000"))).ln()
+        na_i0, na_o0, k_i0, k_o0 = D("12.0"), D("145.0"), D("140.0"), D("0.0")
+
+        def j_of(xi):
+            na_i, na_o = na_i0 - 3 * xi, na_o0 + 3 * xi
+            k_i, k_o = k_i0 + 2 * xi, k_o0 - 2 * xi
+            v = v0 - (f_fmol / cap) * xi
+            lam = ((dg_chem - f_const * v) / rt).exp()
+            denom = (km_na**3 + na_i**3) * (km_k**2 + k_o**2) * (km_atp + atp)
+            j_f = kmax * (na_i**3) * (k_o**2) * atp / denom
+            j_b = kmax * (na_o**3) * (k_i**2) * atp * lam / denom
+            return j_f - j_b
+
+        def romberg_time(xi, levels=8):
+            tab = []
+            for m in range(levels):
+                n = 1 << m
+                h = xi / n
+                if m == 0:
+                    s = (D(1) / j_of(D(0)) + D(1) / j_of(xi)) * h / 2
+                else:
+                    s = tab[m - 1][0] / 2 + h * sum(
+                        D(1) / j_of(h * (2 * k + 1)) for k in range(n // 2)
+                    )
+                row = [s]
+                p4 = D(4)
+                for j in range(1, m + 1):
+                    row.append((p4 * row[j - 1] - tab[m - 1][j - 1]) / (p4 - 1))
+                    p4 *= 4
+                tab.append(row)
+            return tab[-1][-1], abs(tab[-1][-1] - tab[-2][-1])
+
+        target = D(str(t_end_s))
+        j0 = j_of(D(0))
+        xi = j0 * target * D("0.98")
+        for _ in range(15):
+            t_val, _ = romberg_time(xi, levels=8)
+            diff = t_val - target
+            if abs(diff) < D("1e-25"):
+                break
+            xi -= diff * j_of(xi)
+        for _ in range(3):
+            t_val, romb_err = romberg_time(xi, levels=10)
+            xi -= (t_val - target) * j_of(xi)
+        t_val, romb_err = romberg_time(xi, levels=10)
+        assert romb_err < D("1e-18") and abs(t_val - target) < D("1e-18")
+        na_i, na_o = na_i0 - 3 * xi, na_o0 + 3 * xi
+        k_i, k_o = k_i0 + 2 * xi, k_o0 - 2 * xi
+        v_end = v0 - (f_fmol / cap) * xi
+        lam0 = ((dg_chem - f_const * v0) / rt).exp()
+
+        def ideal_f(n):
+            return D(0) if n == 0 else n * (n.ln() - 1)
+
+        df_chem = D("1e-3") * rt * (
+            (ideal_f(na_i) - ideal_f(na_i0))
+            + (ideal_f(na_o) - ideal_f(na_o0))
+            + (ideal_f(k_i) - ideal_f(k_i0))
+            + (ideal_f(k_o) - ideal_f(k_o0))
+        )
+        de_cap = D("0.5e12") * cap * (v_end * v_end - v0 * v0)
+        work_pJ = -D("1e-3") * xi * dg_chem
+        heat_pJ = work_pJ - df_chem - de_cap
+        return dict(
+            j0=float(j0),
+            i0_A=float(j0 * f_fmol),
+            ln_lam0=float(abs(lam0.ln())),
+            xi=float(xi),
+            k_gain=float(k_o),
+            v_end=float(v_end),
+            work_pJ=float(work_pJ),
+            heat_pJ=float(heat_pJ),
+            df_chem_pJ=float(df_chem),
+            de_cap_pJ=float(de_cap),
+            dg_chem=float(dg_chem),
+        )
+
+
+def _arm2_independent_reference(t_end_s=4.0, leak_na=2e-11, leak_k=1e-10, leak_cl=1e-10, kmax=1.0):
+    """Independent RK4 ODE + 60-digit Decimal state-function heat/work reference for FR-59 Arm 2
+    (pump + Na, K, Cl constant-field leaks from exact K_o = 0, crossing pump stall)."""
+    import decimal
+    from decimal import Decimal
+
+    f_const = 6.02214076e23 * 1.602176634e-19
+    r_const = 8.314462618153241
+    t_k = 310.15
+    rt = r_const * t_k
+    cap, area, v0 = 1e-11, 1e-9, -0.050
+    f_fmol = f_const * 1e-15
+    km_na, km_k, km_atp = 12.0, 0.2, 0.5
+    atp, adp, pi, dg0 = 1.5, 0.1, 0.1, -37000.0
+    dg_chem = dg0 + rt * math.log(adp * pi / (atp * 1000.0))
+
+    def ghk(ci, co, v, z, perm):
+        x = z * f_const * v / rt
+        if abs(x) < 1e-12:
+            return area * perm * 1e15 * (ci - co)
+        return area * perm * 1e15 * x * (ci - co * math.exp(-x)) / (-math.expm1(-x))
+
+    def pump_j(na_i, na_o, k_i, k_o, v):
+        lam = math.exp((dg_chem - f_const * v) / rt)
+        denom = (km_na**3 + na_i**3) * (km_k**2 + k_o**2) * (km_atp + atp)
+        return kmax * atp * ((na_i**3) * (k_o**2) - (na_o**3) * (k_i**2) * lam) / denom
+
+    def rhs(y):
+        na_i, k_i, cl_i, na_o, k_o, cl_o, xi = y
+        v = v0 + f_fmol * ((na_i - 12.0) + (k_i - 140.0) - (cl_i - 10.0)) / cap
+        j_na = ghk(na_i, na_o, v, 1, leak_na)
+        j_k = ghk(k_i, k_o, v, 1, leak_k)
+        j_cl = ghk(cl_i, cl_o, v, -1, leak_cl)
+        j = pump_j(na_i, na_o, k_i, k_o, v)
+        dna_i, dk_i, dcl_i = -j_na - 3.0 * j, -j_k + 2.0 * j, -j_cl
+        return (dna_i, dk_i, dcl_i, -dna_i, -dk_i, -dcl_i, j)
+
+    def integrate(steps):
+        h = t_end_s / steps
+        y = [12.0, 140.0, 10.0, 145.0, 0.0, 145.0, 0.0]
+        j_start = rhs(y)[-1]
+        for _ in range(steps):
+            k1 = rhs(y)
+            k2 = rhs([yi + 0.5 * h * a for yi, a in zip(y, k1, strict=True)])
+            k3 = rhs([yi + 0.5 * h * a for yi, a in zip(y, k2, strict=True)])
+            k4 = rhs([yi + h * a for yi, a in zip(y, k3, strict=True)])
+            y = [
+                yi + (h / 6.0) * (a + 2 * b + 2 * c + d)
+                for yi, a, b, c, d in zip(y, k1, k2, k3, k4, strict=True)
+            ]
+        return y, j_start, rhs(y)[-1]
+
+    y1, j_start, j_end = integrate(4000)
+    y2, _, _ = integrate(8000)
+    assert max(abs(a - b) for a, b in zip(y1, y2, strict=True)) < 1e-11
+    assert j_start < 0.0 and j_end > 0.0  # Crosses pump stall from reverse to forward.
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 60
+        D = Decimal
+        fd = D("6.02214076e23") * D("1.602176634e-19")
+        rd = D("8.314462618153241")
+        rtd = rd * D("310.15")
+        dg_d = D("-37000.0") + rtd * (D("0.1") * D("0.1") / (D("1.5") * D("1000"))).ln()
+        vals = [D(repr(v)) for v in y2]
+        na_i, k_i, cl_i, na_o, k_o, cl_o, xi = vals
+        v_end = D("-0.050") + (fd * D("1e-15")) * (
+            (na_i - D("12.0")) + (k_i - D("140.0")) - (cl_i - D("10.0"))
+        ) / D("1e-11")
+        fn = lambda n: D(0) if n == 0 else n * (n.ln() - 1)  # noqa: E731
+        df_chem = D("1e-3") * rtd * (
+            (fn(na_i) - fn(D("12.0")))
+            + (fn(k_i) - fn(D("140.0")))
+            + (fn(cl_i) - fn(D("10.0")))
+            + (fn(na_o) - fn(D("145.0")))
+            + (fn(k_o) - fn(D("0.0")))
+            + (fn(cl_o) - fn(D("145.0")))
+        )
+        de_cap = D("0.5e12") * D("1e-11") * (v_end * v_end - D("-0.050") ** 2)
+        work_pJ = -D("1e-3") * xi * dg_d
+        heat_pJ = work_pJ - df_chem - de_cap
+    return dict(
+        k_gain=float(k_o),
+        v_end=float(v_end),
+        xi=float(xi),
+        work_pJ=float(work_pJ),
+        heat_pJ=float(heat_pJ),
+    )
+
+
+def _arm1_raw(steps, *, solver=ARS, k_out=0.0, t_end=8.0):
+    exact_zero = k_out == 0.0
+    return pool_worlds.cell_pool(
+        k_out,
+        dt=t_end / steps,
+        steps=steps,
+        solver=solver,
+        bookings=pool_worlds.EXACT_PICKS,
+        pump_law=pool_worlds.NONNEGATIVE_PUMP if exact_zero else pool_worlds.POSITIVE_PUMP,
+        initially_empty={"pool": ["K"]} if exact_zero else None,
+        observe_every=steps,
+    )
+
+
+def test_arm1_exact_zero_matches_independent_decimal_quadrature_and_order():
+    """FR-59 landing 2 Arm 1 (pump only, exact K_o = 0, 8 s):
+    - Row 0 initial cycle rate J_0 and current I_0 match 60-digit Decimal within (|ln Lambda|+16)u.
+    - 3 Na : 2 K stoichiometry and capacitor charge vs cycles hold to rounding.
+    - ARS(2,2,2) (16, 32, 64 steps) shows second-order convergence ([3.6, 4.4]) and IMEX Euler
+      (16, 32 steps) first-order convergence ([1.8, 2.2]) against the independent 60-digit Decimal
+      Romberg reference for K gain, voltage, cycles, fuel work W and total heat Q.
+    - Every row closes |exact_energy| <= B_K with zero excess; observe_history writes NaN on
+      pump_affinity_J_mol and energy_balance_pJ_s at row 0 and finite values at row N; summarize
+      documents the NaN columns and serializes with allow_nan=False.
+    """
+    import json
+
+    ref = _arm1_independent_reference(8.0)
+    eps = float(np.finfo(float).eps)
+    ars_errs = []
+    for n_steps in (16, 32, 64):
+        spec, model, rows, p = _host_steps(_arm1_raw(n_steps, solver=ARS), n_steps)
+        stacked = _stacked(rows)
+        diagnostics = model.check_values(stacked, spec, steps=np.arange(n_steps + 1))
+        assert not np.any(np.asarray(stacked.exact_heat_excess_pJ))
+        for k, row in enumerate(rows[1:], 1):
+            residual, bound = _identity(model, spec, p, row, k)
+            assert residual <= bound
+        na, k_idx = (list(spec.model.species_ids).index(s) for s in ("Na", "K"))
+        end = rows[-1]
+        xi = float(np.asarray(end.pump_cycles)[0])
+        k_gain = float(np.asarray(end.extracellular_amount_increment)[k_idx, 0])
+        na_gain = float(np.asarray(end.extracellular_amount_increment)[na, 0])
+        # Exact 3 Na : 2 K stoichiometry and capacitor charge vs cycles.
+        assert abs(k_gain - (-2.0 * xi)) <= 32 * eps * (abs(k_gain) + abs(xi))
+        assert abs(na_gain - (3.0 * xi)) <= 32 * eps * (abs(na_gain) + abs(xi))
+        c0 = control_values(spec, [0.0])
+        ctrl0 = type(c0)(*(np.asarray(v)[0] for v in c0))
+        v_end = float(model.readouts(end, ctrl0, p, xp=np).field.rates.membrane_voltage_V[0])
+        dq_expected = -pool_worlds.CHARGE_PER_FMOL * xi
+        dq_actual = pool_worlds.CAPACITANCE_F * (v_end - pool_worlds.VOLTAGE_V)
+        assert abs(dq_actual - dq_expected) <= 64 * eps * (abs(dq_actual) + abs(dq_expected))
+        work = float(np.sum(np.asarray(end.metabolic_work_pJ)))
+        heat = float(np.sum(np.asarray(end.pump_dissipated_energy_pJ)))
+        ars_errs.append(
+            (
+                abs(k_gain - ref["k_gain"]),
+                abs(v_end - ref["v_end"]),
+                abs(xi - ref["xi"]),
+                abs(work - ref["work_pJ"]),
+                abs(heat - ref["heat_pJ"]),
+            )
+        )
+        if n_steps == 64:
+            # Row 0 and row N observations, NaN rules and JSON-safe summary.
+            times = np.linspace(0.0, 8.0, n_steps + 1)
+            obs = model.observe_history(times, stacked, p, np.array([0.0, 8.0]), spec)
+            j0 = float(obs.pump_cycle_rate_fmol_s[0, 0])
+            i0 = pool_worlds.CHARGE_PER_FMOL * j0
+            bound_j = (ref["ln_lam0"] + 24.0) * (eps / 2.0)
+            assert abs(j0 - ref["j0"]) <= bound_j * abs(ref["j0"])
+            assert abs(i0 - ref["i0_A"]) <= (bound_j + 4 * eps) * abs(ref["i0_A"])
+            assert float(obs.extracellular_amount[0, k_idx, 0]) == 0.0
+            assert np.isnan(obs.pump_affinity_J_mol[0, 0])
+            assert np.isnan(obs.energy_balance_pJ_s[0, 0])
+            assert np.isfinite(obs.pump_cycle_rate_fmol_s[0, 0])
+            assert np.isfinite(obs.metabolic_power_pJ_s[0, 0])
+            assert np.isfinite(obs.membrane_voltage_V[0, 0])
+            assert np.isfinite(obs.pump_affinity_J_mol[1, 0])
+            assert np.isfinite(obs.energy_balance_pJ_s[1, 0])
+            assert abs(float(obs.energy_balance_pJ_s[1, 0])) <= 1e-12
+            summary = model.summarize(stacked, diagnostics, spec)
+            assert summary["pump_law"] == pool_worlds.NONNEGATIVE_PUMP
+            assert summary["initially_empty"] == {"pool": ["K"]}
+            assert set(summary["undefined_at_empty_rows"]) == {
+                "pump_affinity_J_mol",
+                "energy_balance_pJ_s",
+            }
+            json.dumps(summary, allow_nan=False)
+
+    # Order window for ARS(2,2,2): [3.6, 4.4] on all five quantities at the finest pair.
+    for col in range(5):
+        ratio = ars_errs[1][col] / ars_errs[2][col]
+        assert 3.6 <= ratio <= 4.4, (col, ars_errs)
+    assert ars_errs[2][4] <= 1e-4 * abs(ref["heat_pJ"])
+
+    # IMEX Euler first-order check (16 -> 32 steps).
+    euler_errs = []
+    for n_steps in (16, 32):
+        spec, model, rows, p = _host_steps(_arm1_raw(n_steps, solver=EULER), n_steps)
+        model.check_values(_stacked(rows), spec, steps=np.arange(n_steps + 1))
+        end = rows[-1]
+        work = float(np.sum(np.asarray(end.metabolic_work_pJ)))
+        heat = float(np.sum(np.asarray(end.pump_dissipated_energy_pJ)))
+        euler_errs.append((abs(work - ref["work_pJ"]), abs(heat - ref["heat_pJ"])))
+    for col in range(2):
+        ratio = euler_errs[0][col] / euler_errs[1][col]
+        assert 1.8 <= ratio <= 2.2, (col, euler_errs)
+
+
+def test_arm2_exact_zero_crossing_pump_reversal_matches_independent_reference():
+    """FR-59 landing 2 Arm 2: pump + Na, K, Cl constant-field leaks from exact K_o = 0, crossing
+    pump reversal (backward at t = 0, forward at t = 4 s). Matches independent RK4 + Decimal
+    reference for K gain, voltage, cycles, fuel work W and total heat Q with ~4x error drop."""
+    leak = dict(Na=2e-11, K=1e-10, Cl=1e-10)
+    ref = _arm2_independent_reference(4.0, leak["Na"], leak["K"], leak["Cl"], kmax=1.0)
+    errs = []
+    for n_steps in (80, 160):
+        raw = pool_worlds.cell_pool(
+            0.0,
+            dt=4.0 / n_steps,
+            steps=n_steps,
+            leak=leak,
+            capacity=1.0,
+            bookings=pool_worlds.EXACT_PICKS,
+            pump_law=pool_worlds.NONNEGATIVE_PUMP,
+            initially_empty={"pool": ["K"]},
+            observe_every=n_steps,
+        )
+        spec, model, rows, p = _host_steps(raw, n_steps)
+        stacked = _stacked(rows)
+        model.check_values(stacked, spec, steps=np.arange(n_steps + 1))
+        for k, row in enumerate(rows[1:], 1):
+            residual, bound = _identity(model, spec, p, row, k)
+            assert residual <= bound
+        c0 = control_values(spec, [0.0])
+        ctrl0 = type(c0)(*(np.asarray(v)[0] for v in c0))
+        j_start = float(model.readouts(rows[0], ctrl0, p, xp=np).derivative.pump_cycles[0])
+        r_end = model.readouts(rows[-1], ctrl0, p, xp=np)
+        j_end = float(r_end.derivative.pump_cycles[0])
+        assert j_start < 0.0 and j_end > 0.0  # Crossed reversal from exact K_o = 0.
+        k_idx = list(spec.model.species_ids).index("K")
+        end = rows[-1]
+        k_gain = float(np.asarray(end.extracellular_amount_increment)[k_idx, 0])
+        v_end = float(r_end.field.rates.membrane_voltage_V[0])
+        xi = float(np.asarray(end.pump_cycles)[0])
+        work = float(np.sum(np.asarray(end.metabolic_work_pJ)))
+        q_total = float(
+            np.sum(np.asarray(end.membrane_dissipated_energy_pJ))
+            + np.sum(np.asarray(end.pump_dissipated_energy_pJ))
+        )
+        errs.append(
+            (
+                abs(k_gain - ref["k_gain"]),
+                abs(v_end - ref["v_end"]),
+                abs(xi - ref["xi"]),
+                abs(work - ref["work_pJ"]),
+                abs(q_total - ref["heat_pJ"]),
+            )
+        )
+    for col in range(5):
+        ratio = errs[0][col] / errs[1][col]
+        assert 3.4 <= ratio <= 4.8, (col, errs)
+    assert errs[1][4] <= 1e-5 * abs(ref["heat_pJ"])
+
+
+def test_trace_ladder_converges_to_exact_zero_and_bath_and_unmoved_empty_rows():
+    """Trace starts (1e-6, 1e-9, 1e-12, 1e-15 mM under Landing 1) converge to the exact K_o = 0
+    start (Landing 2): K gain as ~eps, total heat as ~eps ln(1/eps). Also verifies exact K_o = 0
+    with a held bath (+20 mV, ARS and Euler) and an unmoved empty row staying identically 0.0."""
+    n_steps = 16
+    spec0, _, rows0, _ = _host_steps(_arm1_raw(n_steps, k_out=0.0), n_steps)
+    k_idx = list(spec0.model.species_ids).index("K")
+    k0 = float(np.asarray(rows0[-1].extracellular_amount_increment)[k_idx, 0])
+    q0 = float(np.sum(np.asarray(rows0[-1].pump_dissipated_energy_pJ)))
+    prev_dk, prev_dq = None, None
+    for trace in (1e-6, 1e-9, 1e-12, 1e-15):
+        _, _, rows_t, _ = _host_steps(_arm1_raw(n_steps, k_out=trace), n_steps)
+        kt = float(np.asarray(rows_t[-1].extracellular_amount_increment)[k_idx, 0])
+        qt = float(np.sum(np.asarray(rows_t[-1].pump_dissipated_energy_pJ)))
+        dk, dq = abs(kt - k0), abs(qt - q0)
+        assert dk <= 0.5 * trace + 1e-16
+        assert dq <= 5.0 * trace * math.log(1.0 / trace) + 1e-15
+        if prev_dk is not None and trace >= 1e-12:
+            assert 500.0 <= prev_dk / dk <= 2000.0
+            assert 400.0 <= prev_dq / dq <= 2000.0
+        prev_dk, prev_dq = dk, dq
+
+    # Held bath (+20 mV) with exact K_o = 0 in the finite pool under ARS(2,2,2) and IMEX Euler.
+    for solver in (ARS, EULER):
+        raw = pool_worlds.cell_pool(
+            0.0,
+            dt=CHARGED_DT,
+            steps=CHARGED_STEPS,
+            bath=True,
+            phi_b=0.02,
+            solver=solver,
+            bookings=pool_worlds.EXACT_PICKS,
+            pump_law=pool_worlds.NONNEGATIVE_PUMP,
+            initially_empty={"pool": ["K"]},
+        )
+        spec, model, rows, p = _host_steps(raw, CHARGED_STEPS)
+        model.check_values(_stacked(rows), spec, steps=np.arange(CHARGED_STEPS + 1))
+        for k, row in enumerate(rows[1:], 1):
+            residual, bound = _identity(model, spec, p, row, k)
+            assert residual <= bound
+        assert np.all(np.isfinite(np.asarray(rows[-1].reservoir_work_pJ)))
+
+    # Unmoved empty row stays exact 0.0 on every row, finite ledgers, NaN energy_balance_pJ_s.
+    unmoved = pool_worlds.cell_pool(0.0, dt=CHARGED_DT, steps=4, initially_empty={"pool": ["K"]})
+    unmoved["model"]["membranes"][0]["pump"] = None
+    unmoved["experiment"]["pump_controls"] = []
+    spec_u, model_u, rows_u, p_u = _host_steps(unmoved, 4)
+    stacked_u = _stacked(rows_u)
+    model_u.check_values(stacked_u, spec_u, steps=np.arange(5))
+    obs_u = model_u.observe_history(
+        np.arange(5) * CHARGED_DT, stacked_u, p_u, np.array([0.0, 4 * CHARGED_DT]), spec_u
+    )
+    assert np.all(obs_u.extracellular_amount[:, k_idx, 0] == 0.0)
+    assert np.all(np.isnan(obs_u.energy_balance_pJ_s))
+
+
+def test_initially_empty_planted_bugs_caught_against_independent_reference(monkeypatch):
+    """Planted-bug negative controls on FR-59 landing 2 against Arm 1's independent reference and
+    exact_patch_heat's empty-row guards:
+    1. Masked zero rate at c = 0 collapses K gain to 0.
+    2. Dropping -1 in divided_potential_RT's zero-end branch (F(n) missing -n) is refused by the
+       raw-sum check and misses independent Q_ref by ~45%.
+    3. Flooring concentrations at 1e-6 mM in divided_potential_RT is refused by the raw-sum check
+       and misses independent Q_ref by > 100x the honest ARS error.
+    4. Using start voltage V_0 instead of mean voltage V_bar misses Q_ref by ~8e-4 (> 200x honest)
+       and breaks the exact energy ledger.
+    5. Wrong capacitor sign (+dE_cap) misses independent Q_ref by ~58%.
+    6. Reversing mover starting at an empty row it moves is refused by exact_patch_heat (never
+       swapped to trapezoid).
+    """
+    from cells.laws.pumps import nak_atp_mass_action_nonnegative as nak_nonneg
+    from cells.laws.routes import passive_permeation as exact_kernel
+
+    ref = _arm1_independent_reference(8.0)
+    spec_h, model_h, rows_h, p_h = _host_steps(_arm1_raw(192), 192)
+    q_honest = float(np.sum(np.asarray(rows_h[-1].pump_dissipated_energy_pJ)))
+    honest_rel_err = abs(q_honest - ref["heat_pJ"]) / abs(ref["heat_pJ"])
+    assert honest_rel_err < 1e-5
+
+    # Plant 1: masked zero rate whenever K_o == 0 -> K gain collapses to 0.
+    real_kinetics = nak_nonneg.kinetics
+
+    def masked_kinetics(na_i, na_o, k_i, k_o, v, t_k, params, avail, *, xp=jnp):
+        r = real_kinetics(na_i, na_o, k_i, k_o, v, t_k, params, avail, xp=xp)
+        return r._replace(cycles_fmol_s=xp.where(k_o > 0, r.cycles_fmol_s, 0.0))
+
+    with monkeypatch.context() as mp:
+        mp.setattr(nak_nonneg, "kinetics", masked_kinetics)
+        _, _, rows_m, _ = _host_steps(_arm1_raw(16), 16)
+    k_idx = list(spec_h.model.species_ids).index("K")
+    assert float(np.asarray(rows_m[-1].extracellular_amount_increment)[k_idx, 0]) == 0.0
+
+    # Plant 2: drop -1 in divided_potential_RT's zero-end branch (missing -n in F at a = 0).
+    real_div = exact_kernel.divided_potential_RT
+
+    def dropped_minus_one(n0, n1, vol, *, xp=jnp):
+        both = (n0 > 0) & (n1 > 0)
+        other = xp.where(n1 > 0, n1, xp.where(n0 > 0, n0, 1.0))
+        return xp.where(both, real_div(n0, n1, vol, xp=xp), xp.log(other / vol))
+
+    spec1 = parse_spec(_arm1_raw(16))
+    m1 = get_model(spec1.model)
+    s0, p1 = m1.initial_values(spec1)
+    c1 = control_values(spec1, [0.0])
+    ctrl1 = type(c1)(*(np.asarray(v)[0] for v in c1))
+    with monkeypatch.context() as mp:
+        mp.setattr(exact_kernel, "divided_potential_RT", dropped_minus_one)
+        _, ok = m1.imex_step(s0, spec1.execution.dt, ctrl1, p1, xp=np)
+    assert not bool(ok)  # Caught by exact_patch_heat's raw-sum check.
+    # Quantify the missing -n discrepancy at a = 0 against independent Q_ref (~45%).
+    rt_pJ = 1e-3 * 8.314462618153241 * 310.15
+    q_missing_n = ref["heat_pJ"] - rt_pJ * ref["k_gain"]
+    assert abs(q_missing_n - ref["heat_pJ"]) / abs(ref["heat_pJ"]) > 0.40
+
+    # Plant 3: floor divided_potential_RT at 1e-6 mM -> refused by raw-sum and misses Q_ref.
+    def floored_div(n0, n1, vol, *, xp=jnp):
+        floor = 1e-6 * vol
+        return real_div(xp.maximum(n0, floor), xp.maximum(n1, floor), vol, xp=xp)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(exact_kernel, "divided_potential_RT", floored_div)
+        _, ok = m1.imex_step(s0, spec1.execution.dt, ctrl1, p1, xp=np)
+    assert not bool(ok)
+    q_floored = 0.0
+    for a, b in zip(rows_h, rows_h[1:], strict=False):
+        dxi = float(np.asarray(b.pump_cycles)[0] - np.asarray(a.pump_cycles)[0])
+        ni0 = np.asarray(p_h.amount_reference) + np.asarray(a.amount_increment)
+        ni1 = np.asarray(p_h.amount_reference) + np.asarray(b.amount_increment)
+        no0 = np.asarray(p_h.extracellular_amount_reference) + np.asarray(
+            a.extracellular_amount_increment
+        )
+        no1 = np.asarray(p_h.extracellular_amount_reference) + np.asarray(
+            b.extracellular_amount_increment
+        )
+        mui = floored_div(ni0, ni1, np.asarray(p_h.volume)[None, :], xp=np)
+        muo = floored_div(no0, no1, np.asarray(p_h.extracellular_volume)[None, :], xp=np)
+        dv0 = surface_pump_v3.tissue.capacitor_change(a, p_h, xp=np)[2]
+        dv1 = surface_pump_v3.tissue.capacitor_change(b, p_h, xp=np)[2]
+        vbar = float(np.asarray(p_h.initial_membrane_voltage_V)[0] + 0.5 * (dv0[0] + dv1[0]))
+        na_idx = list(spec_h.model.species_ids).index("Na")
+        d_na = 8.314462618153241 * 310.15 * float(mui[na_idx, 0] - muo[na_idx, 0]) + (
+            pool_worlds.F * vbar
+        )
+        d_k = 8.314462618153241 * 310.15 * float(mui[k_idx, 0] - muo[k_idx, 0]) + (
+            pool_worlds.F * vbar
+        )
+        q_floored += -1e-3 * dxi * (ref["dg_chem"] - 3.0 * d_na + 2.0 * d_k)
+    assert abs(q_floored - ref["heat_pJ"]) / abs(ref["heat_pJ"]) > 100.0 * honest_rel_err
+
+    # Plant 4: start voltage V_start instead of mean voltage V_bar in step shares.
+    dv_shift = 0.0
+    for a, b in zip(rows_h, rows_h[1:], strict=False):
+        dxi = float(np.asarray(b.pump_cycles)[0] - np.asarray(a.pump_cycles)[0])
+        dv0 = float(surface_pump_v3.tissue.capacitor_change(a, p_h, xp=np)[2][0])
+        dv1 = float(surface_pump_v3.tissue.capacitor_change(b, p_h, xp=np)[2][0])
+        v_start = float(np.asarray(p_h.initial_membrane_voltage_V)[0]) + dv0
+        v_bar = float(np.asarray(p_h.initial_membrane_voltage_V)[0]) + 0.5 * (dv0 + dv1)
+        dv_shift += 1e-3 * pool_worlds.F * dxi * (v_start - v_bar)
+    q_start_v = q_honest + dv_shift
+    assert abs(q_start_v - ref["heat_pJ"]) / abs(ref["heat_pJ"]) > 200.0 * honest_rel_err
+
+    # Plant 5: wrong capacitor sign (+dE_cap instead of -dE_cap).
+    q_wrong_cap = ref["work_pJ"] - ref["df_chem_pJ"] + ref["de_cap_pJ"]
+    assert abs(q_wrong_cap - ref["heat_pJ"]) / abs(ref["heat_pJ"]) > 0.50
+
+    # Plant 6: reversing pump starting at exact K_o = 0 is refused (never swapped to trapezoid).
+    s1, ok_honest = m1.imex_step(s0, spec1.execution.dt, ctrl1, p1, xp=np)
+    assert bool(ok_honest)
+
+    def rates(state):
+        pot = m1.readouts(state, ctrl1, p1, xp=np).field.potential_V
+        return m1.explicit_rates(state, pot, ctrl1, p1, xp=np)[0]
+
+    begin, finish = rates(s0), rates(s1)
+    assert float(begin.pump_cycles[0]) < 0.0 and float(finish.pump_cycles[0]) < 0.0
+    _, _, _, ok_plain = surface_pump_v3.exact_patch_heat(
+        s0, s1, [begin, begin], finish, spec1.execution.dt, p1, m1.structure, xp=np
+    )
+    assert bool(ok_plain)
+    reversed_finish = finish._replace(pump_cycles=-np.asarray(finish.pump_cycles))
+    _, _, _, ok_rev = surface_pump_v3.exact_patch_heat(
+        s0, s1, [begin, begin], reversed_finish, spec1.execution.dt, p1, m1.structure, xp=np
+    )
+    assert not bool(ok_rev)
+

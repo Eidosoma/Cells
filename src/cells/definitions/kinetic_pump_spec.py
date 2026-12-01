@@ -5,6 +5,8 @@ The pump families (cells.model.resolved_pump_tissue@1-@3), through surface_kinet
 schemas, and inner_laws import the two functions from here.
 """
 
+import contextvars
+from contextlib import contextmanager
 from dataclasses import asdict
 
 from cells.definitions.spec_values import _tuple, identifier, positive, signed_number
@@ -18,6 +20,24 @@ from cells.definitions.specs import (
 from cells.laws.pumps.kinetic_pump import LAW_ID
 
 METABOLISM_ID = "cells.fuel_kind.maintained_chemical_reservoirs@1"
+# Extra Na/K pump law IDs admitted during @3's parse (FR-59 landing 2:
+# cells.cycle.nak_atp_mass_action_nonnegative@1); empty outside admitting_pump_laws, so @1 and @2
+# continue refusing every law other than LAW_ID.
+_ADMITTED_PUMP_LAWS = contextvars.ContextVar("admitted_pump_laws", default=())
+
+
+@contextmanager
+def admitting_pump_laws(law_ids):
+    """Within the block, parse_pump admits the given extra Na/K pump law IDs."""
+    token = _ADMITTED_PUMP_LAWS.set(tuple(law_ids))
+    try:
+        yield
+    finally:
+        _ADMITTED_PUMP_LAWS.reset(token)
+
+
+def admitted_pump_laws():
+    return _ADMITTED_PUMP_LAWS.get()
 
 
 def parse_pump(raw, ids, z):
@@ -26,8 +46,9 @@ def parse_pump(raw, ids, z):
     _fields(raw, set(KineticPumpSpec.__dataclass_fields__), "kinetic pump")
     _fields(raw["roles"], {"sodium", "potassium"}, "pump roles")
     roles = tuple(identifier(raw["roles"][r]) for r in ("sodium", "potassium"))
+    admitted = (LAW_ID, *_ADMITTED_PUMP_LAWS.get())
     if (
-        raw["law"] != LAW_ID
+        raw["law"] not in admitted
         or roles[0] == roles[1]
         or any(s not in ids or z[ids.index(s)] != 1 for s in roles)
     ):
@@ -42,7 +63,7 @@ def parse_pump(raw, ids, z):
         raise ConfigError("Require explicit maintained chemical reservoirs")
     return KineticPumpSpec(
         identifier(raw["id"]),
-        LAW_ID,
+        raw["law"],
         roles,
         tuple(nu.get(s, 0) for s in ids),
         _number(raw["capacity_fmol_per_s"], "pump capacity"),
