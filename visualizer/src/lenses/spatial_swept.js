@@ -87,28 +87,15 @@ export class SweptMark extends SweptForm {
   }
 }
 
-/** The round pieces a shape is made of, in its frame: each { a, b, radius }, a segment and its radius. Null for a shape with none. */
-function piecesOf(shape, arrow) {
-  const c = shape.position ?? [0, 0, 0], plus = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
-  if (shape.kind === "sphere") return [{ a: c, b: c, radius: shape.radius }];
-  if (shape.kind === "capsule") return [{ a: plus(c, shape.axis, -shape.length / 2), b: plus(c, shape.axis, shape.length / 2), radius: shape.radius }];
-  if (shape.kind === "axes") {
-    // Each arrow: its rod, as thick as it is drawn, and its head, as wide as its back, out to its tip.
-    const { thick, head, back } = arrow(shape.length);
-    return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap((e) => [{ a: c, b: plus(c, e, shape.length - back), radius: thick }, { a: plus(c, e, shape.length - back), b: plus(c, e, shape.length - head), radius: head }]);
-  }
-  return null; // a heading's form in its frame is recorded at each time; a mark's swept form is its ring
-}
-
 /**
  * A shape's swept form: the body of revolution its round pieces fill as the frame turns about the axis, at the
- * picture's scale. Its material is the shape's finish with its colour in its vertices: `solid`, the scene's own, drawn
+ * picture's scale. The pieces are its kind's (spatial_kinds.js, `pieces`): each { a, b, radius } in its frame, a segment
+ * and its radius. Its material is the shape's finish with its colour in its vertices: `solid`, the scene's own, drawn
  * and shadowed as the shape is; and `clear`, its own, see-through, for while the shape is still drawn inside it.
  */
 export class SweptBody extends SweptForm {
   /** The body of a shape, or null where it has no round pieces or each of them already lies on the axis. */
-  static of(shape, index, attachment, scale, { solid, clear, spacing, arrow }) {
-    const pieces = piecesOf(shape, arrow);
+  static of(shape, index, attachment, scale, { pieces, solid, clear, spacing }) {
     if (!pieces) return null;
     const axis = attachment.axis_in_mount;
     const outlines = pieces.map((piece) => sweptOutline(apply(attachment.rest, piece.a), apply(attachment.rest, piece.b), piece.radius, axis));

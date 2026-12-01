@@ -22,6 +22,11 @@
 //                                           middle. `timeOf(arm)` is the one place that says at what time of its own
 //                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
+//   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
+//                                           reach, thickness, parts, placing, swept form and what colours it; and
+//                                           CurveSweep, a curve's tube at each time
+//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh (EpochMesh), cut into
+//                                           triangles once, coloured by face, by vertex or by a sheet's cells
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
@@ -31,9 +36,11 @@
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
 //   SpatialChart    spatial_chart.js        a chart of a track over the playhead's time; Series, the samples it reads
-//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
-//                                           point by its own id), and the index's list of parts
-//   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
+//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, a curve's point
+//                                           by its own id, or a surface's face by its epoch and place), and the
+//                                           index's list of parts
+//   ids             spatial_ids.js          the page's ids of an entity, a curve's point and a surface's face, and
+//                                           their reader
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
@@ -41,8 +48,8 @@
 //                                           lined up at an exact event of a kind both runs have
 //
 // Where the next thing goes: a new behaviour of the picture as a whole, here, as a method of the lens with its state
-// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
-// its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
+// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, one class in spatial_kinds.js
+// and one line in its KINDS, with any new geometry in spatial_forms.js and its key in the legend;
 // a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
 // describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js.
 
@@ -56,6 +63,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
+import { undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -79,7 +87,7 @@ const TURN = 2 * Math.PI;
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1"]);
 
 export class SpatialLens {
   /**
@@ -142,6 +150,9 @@ export class SpatialLens {
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
+      // A shape of a kind the picture has no class for (spatial_kinds.js) is named, and the package is not played.
+      const undrawn = undrawnShape(this.runs);
+      if (undrawn) return this.fail(`${undrawn.run.label}: this viewer does not draw a shape of the kind ${JSON.stringify(undrawn.shape.kind)} yet (${undrawn.shape.representation_id}).`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       this.setArms(this.runs.slice(0, 2).map((run) => run.id));
@@ -561,6 +572,8 @@ export class SpatialLens {
     const ready = this.arms.map((arm) => {
       const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
+      // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
+      for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
       return { arm, at, waits: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
@@ -614,8 +627,9 @@ export class SpatialLens {
 
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
-    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set();
-    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, new Set());
+    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
+    for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 

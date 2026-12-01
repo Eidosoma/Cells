@@ -15,10 +15,18 @@
 //     once for a shape on a frame a recorded angle turns (section 13.4). Each round piece of a shape (a sphere, a
 //     capsule, an arrow) is swept on its own, so that what is filled is exactly what the piece passes through.
 //
-// Nothing here reads a run.
+// Nothing here reads a run: `toPicture` reads a frame's place as the reader gives it.
 
 import * as T from "../three.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+/** A point of a frame (x, y, z in the frame) in the picture, about `origin` and at `scale`, written into `out`. */
+export function toPicture(frame, x, y, z, origin, scale, out) {
+  const q = frame.orientation, p = frame.position;
+  const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
+  const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
+  return out.set((wx - origin[0]) * scale, (wy - origin[1]) * scale, (wz - origin[2]) * scale);
+}
 
 /** The tessellations of a unit form: segments round its axis, and rings from pole to pole (for a sphere). */
 export const LEVELS = [

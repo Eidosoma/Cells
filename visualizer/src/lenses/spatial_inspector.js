@@ -2,17 +2,18 @@
 // SPECIFICATION.md, section 13.5): the panel's words, at the playhead and in the run's own words, and the list of the
 // parts the page's index gives.
 //
-// What can be chosen is a Picked: an entity of a run (PickedEntity), or one point of a curve, by its own id
-// (PickedPoint), named as src/lenses/spatial_ids.js says. Both say the run and the run's time first, and the run's own
-// declarations of detail last; each says what it is in between. Each says where the run records it at a time
-// (`place`), from the reader's 64-bit numbers and never from the picture, and the inspector measures between two.
+// What can be chosen is a Picked: an entity of a run (PickedEntity), one point of a curve, by its own id (PickedPoint),
+// or one face of a surface that is no entity, by its epoch and its place (PickedFace), named as src/lenses/spatial_ids.js
+// says. Each says the run and the run's time first, and the run's own declarations of detail last; each says what it is
+// in between. Each says where the run records it at a time (`place`), from the reader's 64-bit numbers and never from
+// the picture, and the inspector measures between two; a face has no one recorded place, and is not measured.
 
 import { apply } from "../spatial/math.js";
 import { DETAIL, STATUS, holds, number, seconds, stopped, valueWords } from "./spatial_words.js";
-import { entityId, parseId, pointId } from "./spatial_ids.js";
+import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
-const POINTS_LISTED = 60; // the points of a curve its panel lists at most; the rest are counted
+const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
 const plainly = (text) => String(text ?? "").replace(/\.$/, "");
 
 /**
@@ -37,6 +38,39 @@ function inWorld(run, frameId, point, time, side) {
   const frame = run.frame(frameId, time, side);
   return frame.available ? { at: apply(frame, point) } : { none: `its frame has no place at this time (${plainly(frame.reason)})` };
 }
+
+/** The declaration of a surface's domain in a run (its epochs, as the view gives them), or null. */
+const surfaceOf = (run, domainId) => (run.view.domains ?? []).find((item) => item.domain_id === domainId && item.kind === "surface") ?? null;
+
+/** The entities each surface shape of a run has as its faces in some epoch (a sheet's cells), by shape: found once for each run. */
+const FACES = new WeakMap();
+function facesOfShapes(run) {
+  let found = FACES.get(run);
+  if (!found) {
+    found = new Map();
+    for (const shape of run.shapes.values()) if (shape.domain_id) found.set(shape, new Set((surfaceOf(run, shape.domain_id)?.epochs ?? []).flatMap((epoch) => epoch.face_entity_ids ?? [])));
+    FACES.set(run, found);
+  }
+  return found;
+}
+
+/** The surface shapes of a run whose faces are this entity in some epoch: a cell of a sheet is drawn as a face of it. */
+const sheetsOf = (run, entityId) => [...facesOfShapes(run)].filter(([, cells]) => cells.has(entityId)).map(([shape]) => shape);
+
+/** The tracks of a run on one surface's faces (`axis` "face") or vertices ("vertex"). */
+const onSurface = (run, domainId, axis) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && track.domain?.id === domainId && track.axis === axis);
+
+/** One element's value of a quantity on a surface, as the reader gives it (RunView.onSurface), in words; null where it has none. */
+function elementWords(found, k, track) {
+  if (!found.values || k < 0 || k >= found.count || found.valid[k] === 0) return null;
+  const unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
+  if (found.width > 1) return `(${Array.from(found.values.subarray(k * found.width, (k + 1) * found.width), number).join(", ")})${unit}`;
+  const value = found.values[k];
+  return found.categories ? (found.categories[String(value)] ?? `Category ${value}`) : `${number(value)}${unit}`;
+}
+
+/** How a reader's answer was got from what was saved, in words, or null where nothing was given. */
+const gotWords = (found) => (STATUS[found.status] ? `${STATUS[found.status]}${found.sampleTime !== undefined ? `, saved at ${seconds(found.sampleTime)}` : ""}` : null);
 
 /** A part chosen in the view: of one arm, named by the page's id. */
 class Picked {
@@ -136,9 +170,10 @@ class PickedEntity extends Picked {
   describe() {
     const { run, entity } = this, id = entity.id;
     const { time, side } = this.view.readAt(this.arm);
-    const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === id);
+    const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === id), sheets = sheetsOf(run, id);
     const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(id));
-    const drawn = shapes.length ? shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ") : "Not drawn";
+    const named = [...shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`), ...sheets.map((shape) => `a face of the surface of ${run.entities.get(shape.entity_id)?.label ?? shape.entity_id}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)];
+    const drawn = named.length ? named.join(", ") : "Not drawn";
     const facts = [
       ...this.head(time, side),
       ["Kind", entity.type],
@@ -160,9 +195,17 @@ class PickedEntity extends Picked {
       if (words) facts.push(["A positive angle turns", `${words.positive}, seen from ${words.seen_from}`]);
       if (frame.origin?.says) facts.push(["Where it is drawn", frame.origin.says]);
     }
-    facts.push(...this.detailFacts(id, tracks, shapes));
-    // A curve's points, each to be chosen by its own id: those of the epoch the time lies in.
+    facts.push(...this.detailFacts(id, tracks, [...shapes, ...sheets]));
+    // A curve's points, each to be chosen by its own id, and a surface's faces, each by its epoch and its place (a sheet's
+    // by its entity): those of the epoch the time lies in.
     const opens = [];
+    for (const shape of shapes.filter((item) => item.domain_id)) {
+      const surface = run.surface(shape.domain_id, time, side);
+      if (!surface.faceCount) continue;
+      const listed = Math.min(POINTS_LISTED, surface.faceCount), cells = surface.faceEntityIds;
+      const items = Array.from({ length: listed }, (_, f) => (cells ? { id: entityId(run.id, cells[f]), label: run.entities.get(cells[f])?.label ?? cells[f] } : { id: faceId(run.id, shape.domain_id, surface.epoch, f), label: `Face ${f + 1}${surface.faceIds ? ` (${surface.faceIds[f]})` : ""}` }));
+      opens.push({ title: `${listed < surface.faceCount ? `The first ${listed} of its faces` : "Its faces"} at this time (its epoch ${surface.epoch})`, items, count: surface.faceCount });
+    }
     for (const track of tracks.filter((item) => item.kind === "curve")) {
       const curve = run.curve(track.id, time, side);
       if (!curve.ids) continue;
@@ -236,17 +279,89 @@ class PickedPoint extends Picked {
   }
 }
 
+/**
+ * One face of a surface that is no entity, by the epoch it is a face of and its place among that epoch's faces: the
+ * values recorded on it and at its corners, where the time's epoch is its own.
+ */
+class PickedFace extends Picked {
+  constructor(view, arm, id, shape, domain, epoch, place) {
+    super(view, arm, id);
+    this.shape = shape; // the surface shape that draws it
+    this.domain = domain; // its domain's declaration
+    this.epoch = epoch; // its epoch's declaration
+    this.face = place;
+    this.entity = arm.run.entities.get(domain.entity_id);
+  }
+
+  get label() {
+    return `Face ${this.face + 1} of ${this.entity.label}`;
+  }
+
+  /** A face has no one recorded place to measure from: its corners have theirs. */
+  place() {
+    return { none: "a face has no one recorded place: its corners have theirs" };
+  }
+
+  describe() {
+    const { run, domain, epoch, face, entity, shape } = this;
+    const { time, side } = this.view.readAt(this.arm);
+    const domainId = domain.domain_id, facts = [...this.head(time, side), ["On the surface", `${entity.label} (${domainId})`]];
+    const onFaces = onSurface(run, domainId, "face"), onVertices = onSurface(run, domainId, "vertex");
+    const now = run.epoch(domainId, time, side), surface = run.surface(domainId, time, side);
+    if (now?.epoch_id !== epoch.epoch_id) facts.push(["Its place", now ? `Not a face of the surface at this time: its faces then are those of its epoch ${now.epoch_id}.` : "Not a face of the surface at this time: it has no epoch then."]);
+    else if (surface.status === "loading") facts.push(["Its place", "Being read"]);
+    else if (!surface.faceOffsets) facts.push(["Its place", `No value: ${stopped(surface.reason || "nothing was recorded at this time")}`]);
+    else {
+      const start = surface.faceOffsets[face], end = surface.faceOffsets[face + 1], corners = Array.from(surface.faceVertices.subarray(start, end));
+      facts.push(["Its epoch", `${epoch.epoch_id}, face ${face + 1} of ${surface.faceCount}`]);
+      if (surface.faceIds) facts.push(["Its id", String(surface.faceIds[face])]);
+      facts.push(["Its vertices", String(corners.length)]);
+      // A corner the run does not give at this time: the face is not drawn then.
+      if (surface.valid && corners.some((v) => !surface.valid[v])) facts.push(["Its corners", "Not all given at this time: the face is not drawn."]);
+      const got = [];
+      if (surface.status !== "static" && gotWords(surface)) got.push([run.tracks.get(surface.track)?.label ?? "Its corners", gotWords(surface)]);
+      for (const track of onFaces) {
+        const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
+        facts.push([track.label, `${elementWords(mine, face, track) ?? "No value"} · ${track.declared.origin.kind}`]);
+        if (gotWords(found)) got.push([track.label, gotWords(found)]);
+      }
+      for (const track of onVertices) {
+        const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
+        const words = corners.map((v) => `${surface.vertexIds ? surface.vertexIds[v] : `vertex ${v + 1}`}: ${elementWords(mine, v, track) ?? "no value"}`);
+        facts.push([`${track.label}, at its corners`, `${words.join(" · ")} · ${track.declared.origin.kind}`]);
+        if (gotWords(found)) got.push([track.label, gotWords(found)]);
+      }
+      // How its values were got from what was saved (section 13.5): once where all were got alike.
+      if (got.length) facts.push(["How its values were got", got.every(([, words]) => words === got[0][1]) ? got[0][1] : got.map(([label, words]) => `${label}: ${words}`).join("; ")]);
+    }
+    facts.push(...this.life(entity.id, time, side));
+    facts.push(...this.detailFacts(entity.id, [...onFaces, ...onVertices, ...(run.tracks.get(surface.track) ? [run.tracks.get(surface.track)] : [])], [shape]));
+    const opens = [{ title: "The surface it lies on", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null }];
+    const plain = shape.origin?.kind === "illustrative" ? "A face of a surface drawn for context: the run records the values on it, not its form." : "A face of a recorded surface, by its epoch and its place: its corners and its values are the run's.";
+    return this.panel(`Face ${face + 1}`, facts, plain, { opens });
+  }
+}
+
 export class SpatialInspector {
   /** `view` is the lens: its arms, its `readAt(arm)`, its package (`pkg`) and its name (`name`), read as they are. */
   constructor(view) {
     this.view = view;
   }
 
-  /** What an id names among the arms shown, as a Picked, or null. A point is named by its curve's track and its id, at any time. */
+  /**
+   * What an id names among the arms shown, as a Picked, or null. A point is named by its curve's track and its id, a face
+   * by its surface, its epoch and its place, at any time.
+   */
   find(id) {
     const named = parseId(id);
     const arm = named ? this.view.arms.find((item) => item.run.id === named.runId) : null;
     if (!arm) return null;
+    if (named.domainId !== undefined) {
+      // A face, at any time: a face of an epoch of a surface the run draws.
+      const domain = surfaceOf(arm.run, named.domainId), epoch = domain?.epochs.find((item) => item.epoch_id === named.epochId);
+      const shape = [...arm.run.shapes.values()].find((item) => item.domain_id === named.domainId);
+      return epoch && shape && named.place < epoch.face_count ? new PickedFace(this.view, arm, id, shape, domain, epoch, named.place) : null;
+    }
     if (named.pointId !== undefined) {
       const track = arm.run.tracks.get(named.trackId);
       const known = track?.kind === "curve" && [...track.entries.values()].some((entry) => entry?.ids?.includes(named.pointId));

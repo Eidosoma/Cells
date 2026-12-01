@@ -23,14 +23,16 @@ export const MARK = "#c2478f";
 /**
  * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
  * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", "curve",
- * "frames" (a curve's material frames), "along" (a quantity on a curve's points), or "other" (what the card gives no
- * one value for).
+ * "frames" (a curve's material frames), "along" (a quantity on a curve's points), "surface" (a surface's moving
+ * vertices), "faces" (a quantity on a surface's faces or vertices), or "other" (what the card gives no one value for).
  */
 export function holds(track) {
   const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
   if (track.kind === "rigid_pose") return "pose";
   if (track.kind === "curve") return "curve";
   if (track.kind === "material_frames") return "frames";
+  if (track.kind === "surface") return "surface";
+  if (track.axis === "face" || track.axis === "vertex") return "faces";
   if (track.onPoints || track.declared.association === "material_point") return "along";
   if (!("value" in layout) || roles.length !== 1) return "other";
   return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
@@ -43,7 +45,7 @@ export const eventName = (event) => event.label || event.kind;
 const signed = (value) => `${value > 0 ? "+" : ""}${seconds(value)}`;
 
 /**
- * What the card and the legend say of runs lined up at an event (src/spatial/lineup.js): the offset of each run in
+ * What the card says of runs lined up at an event (src/spatial/lineup.js): the offset of each run in
  * seconds, and its basis, in words; null where the runs are shown at equal time from each run's own start.
  */
 export function lineupWords(lining, arms) {
@@ -54,6 +56,16 @@ export function lineupWords(lining, arms) {
   const each = arms.map((arm, k) => (k === 0 ? `${arm.label} is read at the playhead's own time (offset 0 s)` : `${arm.label} ${offsets[k] === 0 ? "at the same time" : `${seconds(Math.abs(offsets[k]))} ${offsets[k] > 0 ? "later" : "earlier"}`} (offset ${signed(offsets[k])})`));
   const own = arms.map((arm, k) => `${arm.label}'s at ${seconds(choice.events[k].time)}`);
   return `Lined up at ${name}: ${each.join(", ")}, so that each run's ${same ? name : "event"} falls at one time of the playhead (${own.join(", ")} of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.`;
+}
+
+/** What the legend says of runs lined up at an event, short: each later run's offset; null at equal time. The card says the rest. */
+export function lineupNote(lining, arms) {
+  const choice = lining.choice;
+  if (!choice || arms.length < 2) return null;
+  const names = choice.events.map(eventName), offsets = lining.offsets;
+  const name = names.every((item) => item === names[0]) ? `“${names[0]}”` : names.map((item, k) => `“${item}” in ${arms[k].label}`).join(" and ");
+  const each = arms.slice(1).map((arm, n) => `${arm.label} is read ${offsets[n + 1] === 0 ? "at the same time" : `${seconds(Math.abs(offsets[n + 1]))} ${offsets[n + 1] > 0 ? "later" : "earlier"}`} (offset ${signed(offsets[n + 1])})`);
+  return `Lined up at ${name}: ${each.join(", ")}. Nothing is stretched.`;
 }
 
 /** Whether the card can chart a track: one number, of one entity. */
@@ -86,6 +98,15 @@ export function valueWords(run, track, time, side, entity = 0) {
     const given = (found.valid ?? []).filter(Boolean).length;
     return found.ids ? { text: `${given} of ${found.ids.length} points`, title: `The points of its epoch ${found.epoch}; a point that is missing at this time is not drawn.` } : { text: "No value", title: found.reason || "" };
   } else if (what === "frames") return { text: "A frame at each point", title: "How the curve's material is turned at each point, drawn as a tick on its tube." };
+  else if (what === "surface" || what === "faces") {
+    // A surface, and a value on its faces or at its vertices, have no one value: the card says how many faces or
+    // vertices the epoch the time lies in has, from the epoch's own counts, at once, at every drawn frame. Each value
+    // is in its face's panel; one missing at the time is drawn in the look of no value.
+    const epoch = run.epoch(track.domain?.id, time, side);
+    if (!epoch) return { text: "No value", title: "The surface has no epoch at this time." };
+    if (what === "surface") return { text: `${epoch.face_count} faces`, title: `The faces of its epoch ${epoch.epoch_id}, between ${epoch.vertex_count} vertices.` };
+    return track.axis === "face" ? { text: `On ${epoch.face_count} faces`, title: `On each face of its epoch ${epoch.epoch_id}: each face's value is in its panel; a face with none at this time is drawn in the look of no value.` } : { text: `At ${epoch.vertex_count} vertices`, title: `At each vertex of its epoch ${epoch.epoch_id}: each corner's value is in its face's panel; a face with a corner that has none at this time is drawn in the look of no value.` };
+  }
   else return { text: "A value at each point", title: "Its values at the curve's points are in the curve's own panel." };
   if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
   if (sample.status === "loading") return { text: "…", title: "Being read" };
