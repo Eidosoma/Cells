@@ -14,6 +14,7 @@
 //   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
+//   - a part moved by a recorded pose, a heading and points with lives are drawn where the fixtures' rules put them;
 //   - the words that the numbers are invented stand on the picture and in the legend;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
@@ -43,8 +44,9 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "many-turns").status !== 0) throw new Error("the fixtures could not be written");
-for (const name of ["driven-shaft", "many-turns"]) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
+const PACKED = ["body-with-part", "driven-shaft", "heading", "lives", "many-turns"];
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
+for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -136,7 +138,7 @@ try {
 
   // ---- the landing's list, and a press that opens a package in the tab's place
   await open(`${base}?lens=experiments&still=1`);
-  check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === 2`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
+  check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${PACKED.length}`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
   await press('.landing-local-open[data-package="driven-shaft"]');
   check("a press opens the package in the Experiments tab's place", (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments");
   await atRest();
@@ -157,7 +159,8 @@ try {
 
   // ---- the drawn angle: the mark is 1.5 nm from the mount's axis, on a mount at (10, 0, 0); at 80 rad it stands at
   // (10 + 1.5 cos 80, 1.5 sin 80, 0) in the run's nanometres, which the picture draws at its own scale.
-  const drawn = await evaluate(`(() => { const lens = ${LENS}, at = lens.arms[0].scene.placeOf("shaft-mark"); return { x: at.x / lens.scale, y: at.y / lens.scale, z: at.z / lens.scale }; })()`);
+  // The picture is drawn about the middle of the arm's shapes (`centre`, in the run's own nanometres), at its own scale.
+  const drawn = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], at = arm.scene.placeOf("shaft-mark"); return { x: at.x / lens.scale + arm.centre[0], y: at.y / lens.scale + arm.centre[1], z: at.z / lens.scale + arm.centre[2] }; })()`);
   const wanted = { x: 10 + 1.5 * Math.cos(80), y: 1.5 * Math.sin(80), z: 0 };
   check("the mark is drawn where the recorded angle puts it", ["x", "y", "z"].every((axis) => Math.abs(drawn[axis] - wanted[axis]) < 1e-4), `${JSON.stringify(drawn)} for ${JSON.stringify(wanted)}`);
   await picture("spatial-at-1.25");
@@ -215,6 +218,29 @@ try {
   shown = await values();
   check("a package opens by its address at a time: 256 quarter turns, and no value between the sparse samples", shown["Shaft angle"]?.[0] === "402.12 rad" && shown["Shaft angle, kept sparsely"]?.[0] === "402.12 rad", JSON.stringify(shown)); // 256 * pi / 2 = 402.12; sample 256 is one of the sparse ones
   await picture("spatial-single");
+
+  // ---- a pose, a heading, and lives: each drawn where its fixture's rule puts it, by hand
+  const placeOf = (name) => evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], at = arm.scene.placeOf(${JSON.stringify(name)}); return at ? [0, 1, 2].map((n) => at.getComponent(n) / lens.scale + arm.centre[n]) : null; })()`);
+  const close = (found, wanted) => Array.isArray(found) && found.every((value, k) => Math.abs(value - wanted[k]) < 1e-4);
+  const openAt = async (name, time) => {
+    await open(`${base}?lens=experiments&package=${name}&time=${time}&still=1`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await atRest();
+  };
+  // The body stands at (100, 0, 0) at 1/64 s, turned a quarter turn about +z (y goes to -x): its mark at (0, 2, 0) is at (98, 0, 0).
+  await openAt("body-with-part", 1 / 64);
+  let found = await placeOf("body-mark");
+  check("a mark on a body moved by a recorded pose is drawn where the pose puts it", close(found, [98, 0, 0]), JSON.stringify(found));
+  // The entity is at (4, 0, 0) at 1/64 s, heading along +y: its glyph's rod is centred there.
+  await openAt("heading", 1 / 64);
+  found = await placeOf("entity-heading");
+  check("a heading is drawn at its recorded place", close(found, [4, 0, 0]), JSON.stringify(found));
+  // At 0.5 s the entity that divides is retired and the two new ones are born where it ended, (4, 30, 0). The one retired at 0.75 s is still there.
+  await openAt("lives", 0.5);
+  const lives = await evaluate(`(() => { const scene = ${LENS}.arms[0].scene; return { drawn: [...scene.placed.keys()].sort(), absent: scene.absent, events: ${LENS}.player.run.events.length }; })()`);
+  found = await placeOf("entity-4-mark");
+  check("at a division the one that divided is not drawn and the two new ones are, where it ended", same(lives.drawn, ["entity-0-mark", "entity-1-mark", "entity-2-mark", "entity-4-mark", "entity-5-mark"]) && lives.absent === 1 && lives.events === 3 && close(found, [4, 30, 0]), `${JSON.stringify(lives)} ${JSON.stringify(found)}`);
+  await picture("spatial-lives");
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

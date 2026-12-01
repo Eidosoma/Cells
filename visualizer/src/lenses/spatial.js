@@ -17,7 +17,7 @@ import { mountStyles } from "../ui/entry_views.js";
 import { sharpness } from "../layers/machine_motion.js";
 import { openPackage } from "../spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
-import { ArmScene, extentOf } from "./spatial_scene.js";
+import { ArmScene, boundsOf } from "./spatial_scene.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -27,7 +27,9 @@ const TURN = 2 * Math.PI;
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1"]);
+/** The kinds of track that are one number for each entity: what the card can chart. */
+const SCALAR = ["phase", "quantity"];
 const MARK = "#c2478f"; // a mark that turns with a recorded angle: told from both arms' colours and from the grey of an illustration
 
 const number = (value) => {
@@ -110,7 +112,8 @@ export class SpatialLens {
     this.player.load(timelineRun(runs));
     this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
-    this.plot = this.plot && runs[0]?.tracks.has(this.plot) ? this.plot : ([...(runs[0]?.tracks.values() ?? [])].find((track) => track.kind === "quantity")?.id ?? [...(runs[0]?.tracks.keys() ?? [])][0] ?? null);
+    const chartable = [...(runs[0]?.tracks.values() ?? [])].filter((track) => SCALAR.includes(track.kind) && track.entities.length === 1);
+    this.plot = chartable.some((track) => track.id === this.plot) ? this.plot : (chartable.find((track) => track.kind === "quantity")?.id ?? chartable[0]?.id ?? null);
     this.built = false;
     // The shapes are sized once the first state is read: the picture's scale comes from where they are at the start.
     Promise.all(runs.map((run) => run.prepare(run.start))).then(() => {
@@ -123,9 +126,12 @@ export class SpatialLens {
 
   build() {
     const runs = this.arms.map((arm) => arm.run);
-    const extent = Math.max(...runs.map((run) => extentOf(run, run.start)), 0);
+    // Each arm is drawn about the middle of its own shapes at the start, and all at one scale: the widest arm's.
+    const bounds = runs.map((run) => boundsOf(run, run.start));
+    const extent = Math.max(...bounds.map((found) => found?.radius ?? 0), 0);
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
     this.scale = extent > 0 ? RADIUS / extent : 1;
+    this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
     const colours = this.colours();
     const gap = RADIUS * 2.5;
     this.arms.forEach((arm, k) => {
@@ -224,11 +230,11 @@ export class SpatialLens {
 
   // ------------------------------------------------------------ the state at the playhead
 
-  /** Where the picture is centred in an arm's world, in the run's length unit: the followed entity's frame, or the world's origin. */
-  originOf(run, time, side) {
-    const frameId = this.follow ? run.entities.get(this.follow)?.frame_id : null;
-    const frame = frameId ? run.frame(frameId, time, side) : null;
-    return frame?.available ? frame.position : [0, 0, 0];
+  /** Where the picture is centred in an arm's world, in the run's length unit: the followed entity's frame, or the middle of the arm's shapes at the start. */
+  originOf(arm, time, side) {
+    const frameId = this.follow ? arm.run.entities.get(this.follow)?.frame_id : null;
+    const frame = frameId ? arm.run.frame(frameId, time, side) : null;
+    return frame?.available ? frame.position : arm.centre;
   }
 
   /**
@@ -242,7 +248,7 @@ export class SpatialLens {
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {
       const needs = new Set(), keep = new Set();
-      for (const id of arm.run.tracks.keys()) arm.run.sample(id, time, side, { needs, keep });
+      for (const id of arm.run.tracks.keys()) arm.run.touch(id, time, side, needs, keep);
       return { arm, waits: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
@@ -259,7 +265,7 @@ export class SpatialLens {
     for (const { arm, keep } of ready) {
       arm.run.store.evict(keep); // playing through a long run holds no more than its budget
       this.sharpen(arm, moved);
-      arm.scene.place(time, side, this.originOf(arm.run, time, side));
+      arm.scene.place(time, side, this.originOf(arm, time, side));
       if (this.player.playing) this.prefetch(arm.run, time);
     }
     this.shown = { time, side };
@@ -294,7 +300,7 @@ export class SpatialLens {
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
     const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set();
-    for (const id of run.tracks.keys()) run.sample(id, ahead, "at", { needs });
+    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, new Set());
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 
@@ -312,7 +318,7 @@ export class SpatialLens {
   }
 
   scaleInfo() {
-    return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part followed" : "" } : null;
+    return this.built ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
   }
 
   // ------------------------------------------------------------ what can be chosen and read
@@ -347,12 +353,27 @@ export class SpatialLens {
     return this.arms.map((arm) => ({ label: this.arms.length > 1 ? arm.label : "Parts", entities: [...arm.run.entities.values()].map((entity) => this.describe(`spatial:${arm.run.id}:${entity.id}`)).filter(Boolean) }));
   }
 
-  /** What a track says at the playhead, in words: its value with its unit and how it was got, or why there is none. */
-  valueWords(run, track) {
-    const sample = run.sample(track.id, this.player.time, this.player.side);
+  /**
+   * What a track says at the playhead of one of its entities, in words: its value with its unit and how it was got, or
+   * why there is none. A position, a heading and a pose's place are given as (x, y, z).
+   */
+  valueWords(run, track, entity = 0) {
+    const time = this.player.time, side = this.player.side, unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
+    const triple = (values, suffix = "") => `(${values.map(number).join(", ")})${suffix}`;
+    let sample, text;
+    if (track.kind === "rigid_pose") {
+      sample = run.pose(track.id, time, side, { entity });
+      text = sample.position ? triple(sample.position, ` ${run.view.coordinates.length_unit}`) : null;
+    } else if (track.kind === "position" || track.kind === "direction") {
+      sample = run.vector(track.id, time, side, { entity });
+      text = sample.value ? triple(sample.value, track.kind === "position" ? ` ${run.view.coordinates.length_unit}` : "") : null;
+    } else {
+      sample = run.sample(track.id, time, side, { entity });
+      text = sample.value !== undefined ? `${number(sample.value)}${unit}` : null;
+    }
     if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
     if (sample.status === "loading") return { text: "…", title: "Being read" };
-    return { text: `${number(sample.value)}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
+    return { text, title: `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}` };
   }
 
   describe(id) {
@@ -368,8 +389,10 @@ export class SpatialLens {
       ["Kind", entity.type],
       ["Counted as", { individual: "One individual", aggregate: "An aggregate of many", context: "Context" }[entity.instance_kind]],
       ["Drawn as", drawn],
-      ...tracks.map((track) => [track.label, `${this.valueWords(run, track).text} · ${track.declared.origin.kind}`]),
+      ...tracks.map((track) => [track.label, `${this.valueWords(run, track, entityId).text} · ${track.declared.origin.kind}`]),
     ];
+    const life = entity.lifetime;
+    if (life.birth_s !== null || life.death_s !== null) facts.push(["Its life in the run", `${life.birth_s === null ? "From the start" : `From ${seconds(life.birth_s)}`} ${life.death_s === null ? "to the end" : `until ${seconds(life.death_s)}`} · ${run.alive(entityId, this.player.time, this.player.side) ? "alive at the time shown" : "not alive at the time shown"}`]);
     const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
     if (frame?.phase_attachment) {
       const words = run.tracks.get(frame.phase_attachment.track_id)?.declared.direction_words;
@@ -423,7 +446,7 @@ export class SpatialLens {
 
   chart() {
     const track = this.arms[0]?.run.tracks.get(this.plot);
-    if (!track) return null;
+    if (!track || !SCALAR.includes(track.kind) || track.entities.length !== 1) return null;
     const W = 220, H = 64, PAD = 4;
     const start = this.player.start, end = this.player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
@@ -476,7 +499,10 @@ export class SpatialLens {
       ...tracks.map((track) => {
         const cells = this.arms.map(() => h("strong", {}, ""));
         this.cells.push({ track, cells });
-        return h("div", { class: "sp-row", role: "row" }, h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === this.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => this.setPlot(track.id) }, track.label), ...cells);
+        // A track of one number for one entity can be charted: its name is the control that charts it.
+        const charted = SCALAR.includes(track.kind) && track.entities.length === 1;
+        const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === this.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => this.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
+        return h("div", { class: "sp-row", role: "row" }, name, ...cells);
       })
     );
   }
@@ -486,7 +512,8 @@ export class SpatialLens {
     for (const { track, cells } of this.cells ?? []) {
       this.arms.forEach((arm, k) => {
         const mine = arm.run.tracks.get(track.id);
-        const said = mine ? this.valueWords(arm.run, mine) : { text: "Not recorded", title: "" };
+        // A track of many entities has no one value: each part's own is in its panel.
+        const said = !mine ? { text: "Not recorded", title: "" } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : this.valueWords(arm.run, mine);
         if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
         cells[k].title = said.title;
       });
@@ -580,6 +607,7 @@ export class SpatialLens {
       ...(all.some((shape) => shape.kind !== "marker" && shape.origin?.kind !== "illustrative") ? [{ label: "A shape the run records", swatch: "sp-simulated" }] : []),
       ...(illustrated ? [{ label: "Illustration: not a run", swatch: "sp-context" }] : []),
       ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: "sp-mark" }] : []),
+      ...(all.some((shape) => shape.kind === "marker" && !this.arms.some((arm) => arm.scene?.rings.some((ring) => ring.shape === shape))) ? [{ label: "A point: it has no size in the run", swatch: "sp-mark" }] : []),
     ];
     // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `legend.example`
     // gives the same words to the card where a narrow window folds the legend away.
@@ -587,6 +615,8 @@ export class SpatialLens {
     if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
     if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+    if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");
+    if (this.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
     return {
       card,
       stamp: experiment.status || "",
@@ -617,6 +647,7 @@ const STYLES = `
 .sp-head span{font-size:11px;font-weight:650;text-align:right;color:var(--muted)}
 .sp-name{all:unset;cursor:pointer;color:var(--muted);text-align:left}
 .sp-name[aria-pressed="true"]{color:var(--fg);font-weight:650}
+.sp-name.sp-plain{cursor:default}
 .sp-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sp-chart{margin:2px 0}.sp-chart figcaption{font-size:11px;font-weight:650;color:var(--muted)}
 .sp-chart svg{width:100%;height:64px;display:block;cursor:pointer}

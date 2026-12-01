@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.2  
+**Document revision:** 1.3  
 **Date:** 2026-11-30  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revision 1.2 what building the first slice settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revisions 1.2 and 1.3 what building it settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -335,6 +335,8 @@ Use `[birth_s, death_s)`. A null birth means present at the run's start; a null 
 
 The run's final time is displayable when a supported sample exists. Do not manufacture state beyond it.
 
+A run in which any entity is born or retired requires `lifetimes@1`. No state is given outside a life: an unmasked sample of a track for an entity at a time outside that entity's lifetime is refused, so a population keeps one table of all its entities with a mask that leaves out what is not alive (section 11.2). A segment's left-limit sample is the state just before its time, and is judged so: an entity is still alive just before its own death, and not yet just before its own birth. Outside the run's own time nothing is alive.
+
 Division retires the parent and creates new daughter IDs when that is the model's identity convention. The producer MUST state the convention if its biology uses another explicitly supported lifecycle. Lineage records parent/daughter relationships independently of geometry.
 
 ### 6.3 Relationships are typed
@@ -391,6 +393,8 @@ World is the identity root. A frame cannot have multiple authoritative transform
 
 The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
 
+A pose track names its entities, the frame each one's pose drives (`frame_ids`, in the same order), and the one `parent_frame_id` the poses are expressed in. A frame driven by a pose names that track as its `pose_track_id`; the two name each other, under the same parent, or the package is refused. Its arrays are `position` over `[sample, entity, xyz]` and `orientation` over `[sample, entity, xyzw]`, each component axis mapped to exactly `x, y, z` or `x, y, z, w`, with one mask for both. They are float64: a float32 pose is not accepted until a packager's reduction, with its checked error, is specified. Each array has its own policy (`linear`, `hold` or `sample_only` for the position; `slerp`, `hold` or `sample_only` for the orientation), and a pose between two samples is given only where every one of its arrays' policies gives a value there. A stored quaternion is a unit quaternion even where it is masked.
+
 Quaternion norm, finite values, sign-equivalent comparison, and frame composition must be validated. A unit quaternion or a unit vector is held to a bound on how far its norm may lie from 1: 1e-9 where it is stored as float64 or written in JSON, and 1e-5 where it is stored as float32. The capability registry states the bound. Producers should maintain sign continuity where interpolation is allowed; `q` and `-q` denote the same orientation.
 
 ### 7.3 Heading-only models
@@ -398,6 +402,8 @@ Quaternion norm, finite values, sign-equivalent comparison, and frame compositio
 If the model determines only a direction, export a directional quantity with its physical frame. Do not advertise a full pose capability.
 
 The viewer may orient an axially symmetric capsule to a heading, with roll explicitly unavailable. It must not display asymmetric body markings or material features as if their roll had been computed. The representation is classified as a heading glyph.
+
+A position track and a direction track each name the frame they are expressed in (`frame_id`, a declared frame or `world`) and hold `value` over `[sample, entity, xyz]`, float64. A direction is a unit vector unless it is masked. Between two samples a position may be `linear`; a direction may follow the great arc between the two (`slerp`), and where the two are opposite no arc joins them and no value is given.
 
 A heading glyph declares a `position_track_id` where position is modeled and a `direction_track_id`, both expressed in a named parent physical frame. These tracks use kinds `position` and `direction`, respectively, with three components and stable entity mappings. A unit direction must be normalized or masked invalid. If position is prescribed/static rather than modeled, declare that origin. The glyph's chosen axial orientation is presentation only and does not create an authoritative physical body frame. A position-only track may drive a point or symmetric marker without claiming orientation. This route lets a future model of moving cells show actual translation without fabricating full orientation.
 
@@ -450,7 +456,9 @@ The dimensions of the initial shapes, in the run's length unit and in the frame 
 - A shape sits at its frame's origin unless it gives a `position` in that frame.
 - A sphere has a `radius`.
 - A capsule has a unit `axis`, a `radius`, and a `length`, which is the length of its straight part: it reaches `length / 2 + radius` each way along the axis from its centre.
-- A marker is a point. It has no size in the run, and a viewer draws it at a size of its own choosing, which it says is not a measurement.
+- A marker is a point. It has no size in the run, and a viewer draws it at a size of its own choosing, which it says is not a measurement. In place of a `position` it may name a `position_track_id`, and then follows that track's place for its entity.
+- A heading glyph has a `length` and a `radius`, a `direction_track_id`, and a `position` or a `position_track_id` (one of the two, never both). It is centred on its place, lies along its direction, and is the same all the way round that line.
+- A shape that follows a track names a track of the right kind, which records the shape's entity and is expressed in the shape's frame.
 - Frame axes have a `length`.
 
 Detailed existing meshes may be reused through a supported asset adapter. External mesh formats are optional capabilities; GLB support is not a prerequisite for the first physical replay.

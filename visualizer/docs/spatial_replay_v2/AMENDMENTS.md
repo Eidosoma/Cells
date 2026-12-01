@@ -197,3 +197,15 @@ the specification now, and each is the lead's to agree with the rest of the sour
 | A shape's dimensions: where it sits, a capsule's `length` as its straight part, a marker as a point with no size | §8.1 |
 | A run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` why there is no more | §9.6 |
 
+## Revision 1.3: settled while building poses, headings and lifetimes
+
+| Settled | Where |
+| --- | --- |
+| A pose track and the frames it drives name each other, under one parent; a heading named as a frame's pose is refused | §7.2 |
+| A pose's arrays, their component axes, one mask for both, and a policy for each; a value between samples only where every array's policy gives one | §7.2 |
+| A stored quaternion is of norm 1 even where it is masked; a masked direction is exempt | §7.2, §7.3 |
+| Poses, positions and directions are 64-bit until a packager's reduction with its checked error is specified | §7.2, §7.3 |
+| A position or a direction track names the frame it is expressed in; a direction between two samples follows the great arc, and between two opposite directions there is no value | §7.3 |
+| A heading glyph's and a marker's fields: one of a static place and a position track; the tracks a shape follows record its entity, in its frame | §8.1 |
+| A run with a birth or a retirement requires `lifetimes@1`; no unmasked sample outside a life; a left-limit sample is judged as the state just before its time; outside the run's time nothing is alive | §6.2 |
+

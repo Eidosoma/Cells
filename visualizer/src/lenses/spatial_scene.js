@@ -3,9 +3,13 @@
 //
 // It draws what the package declares and nothing else. Every shape is one or more instances of two shared meshes (a
 // sphere and a cylinder), so that a scene of many entities is still two draw calls: a capsule is a cylinder with a
-// sphere at each end, a marker a small sphere. A frame's place comes from the reader (src/spatial/package.js) in
-// 64-bit numbers; the scene is drawn about a local origin, so that a small part on a body far from the run's origin
-// keeps its precision on the graphics card. A shape whose frame has no state at the time is not drawn.
+// sphere at each end, a marker a small sphere, a heading a rod with a round nose. A frame's place comes from the reader
+// (src/spatial/package.js) in 64-bit numbers; the scene is drawn about a local origin, so that a small part on a body
+// far from the run's origin keeps its precision on the graphics card. A shape whose frame, place or heading has no
+// state at the time is not drawn, and neither is the shape of an entity outside its life.
+//
+// A heading is drawn as a shape that is the same all the way round its own axis: a run that records where a thing
+// points and not how it is turned about that line gets no mark that could seem to show a turn (section 7.3).
 //
 // It names no species and no model: a package's own words are all the words it shows.
 
@@ -14,14 +18,22 @@ import { apply, rotate } from "../spatial/math.js";
 
 const UP = new T.Vector3(0, 1, 0); // the cylinder's own axis
 const MARKER_SIZE = 0.16; // a marker's radius in the picture: a point has no size in the run
+const NOSE = 1.6; // a heading's nose, in the rod's radii: which end it points with
 
 /** The length a shape reaches from its frame's origin, in the run's length unit: for fitting the picture. */
 function reach(shape) {
   const offset = Math.hypot(...(shape.position ?? [0, 0, 0]));
   if (shape.kind === "sphere") return offset + shape.radius;
   if (shape.kind === "capsule") return offset + shape.length / 2 + shape.radius;
+  if (shape.kind === "heading_glyph") return offset + shape.length / 2 + shape.radius * NOSE;
   if (shape.kind === "axes") return offset + shape.length;
   return offset;
+}
+
+/** Where a shape sits in its frame at a time: its own static place, or its position track's; null where the track has none. */
+function anchorOf(run, shape, time, side) {
+  if (!shape.position_track_id) return shape.position ?? [0, 0, 0];
+  return run.vector(shape.position_track_id, time, side, { entity: shape.entity_id }).value ?? null;
 }
 
 /**
@@ -31,10 +43,33 @@ function reach(shape) {
 export function extentOf(run, time) {
   let extent = 0;
   for (const shape of run.shapes.values()) {
-    const frame = run.frame(shape.frame_id, time);
-    if (frame.available) extent = Math.max(extent, Math.hypot(...frame.position) + reach(shape));
+    const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
+    if (frame.available && anchor) extent = Math.max(extent, Math.hypot(...apply(frame, anchor)) + reach({ ...shape, position: [0, 0, 0] }));
   }
   return extent;
+}
+
+/**
+ * The middle of a run's shapes at one time and how far they reach from it, in the run's length unit: { centre, radius }.
+ * The middle is that of the box that holds every shape; shapes with no state there are left out. Null where nothing
+ * can be placed.
+ */
+export function boundsOf(run, time) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], placed = [];
+  for (const shape of run.shapes.values()) {
+    if (run.alive && !run.alive(shape.entity_id, time)) continue;
+    const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
+    if (!frame.available || !anchor) continue;
+    const at = apply(frame, anchor), far = reach({ ...shape, position: [0, 0, 0] });
+    placed.push({ at, far });
+    for (let n = 0; n < 3; n += 1) {
+      low[n] = Math.min(low[n], at[n] - far);
+      high[n] = Math.max(high[n], at[n] + far);
+    }
+  }
+  if (!placed.length) return null;
+  const centre = low.map((value, n) => (value + high[n]) / 2);
+  return { centre, radius: Math.max(...placed.map(({ at, far }) => Math.hypot(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]) + far)) };
 }
 
 export class ArmScene {
@@ -55,6 +90,9 @@ export class ArmScene {
       else if (shape.kind === "capsule") {
         this.parts.cylinder.push({ shape, part: "shaft" });
         this.parts.sphere.push({ shape, part: "cap", end: 1 }, { shape, part: "cap", end: -1 });
+      } else if (shape.kind === "heading_glyph") {
+        this.parts.cylinder.push({ shape, part: "rod" });
+        this.parts.sphere.push({ shape, part: "nose", end: 1 }, { shape, part: "tail", end: -1 });
       } else if (shape.kind === "axes") for (const axis of [0, 1, 2]) this.parts.cylinder.push({ shape, part: "axis", axis });
     }
     const material = () => new T.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, transparent: true });
@@ -121,24 +159,37 @@ export class ArmScene {
     const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), align = new T.Quaternion();
     const hidden = new T.Matrix4().makeScale(0, 0, 0);
     this.placed.clear();
-    const missing = new Set();
+    const missing = new Set(), gone = new Set();
+    // Where each shape sits and, for a heading, where it points, read once for all its parts.
+    const places = new Map();
+    const placeOfShape = (shape) => {
+      if (!places.has(shape)) places.set(shape, { anchor: anchorOf(run, shape, time, side), heading: shape.kind === "heading_glyph" ? (run.vector(shape.direction_track_id, time, side, { entity: shape.entity_id }).value ?? null) : undefined });
+      return places.get(shape);
+    };
     for (const [kind, mesh] of Object.entries(this.meshes)) {
       this.parts[kind].forEach((item, k) => {
         const shape = item.shape, frame = frameOf(shape.frame_id);
         const fade = item.part === "marker" ? (this.sharp.get(shape.frame_id) ?? 1) : 1;
-        if (!frame.available || fade <= 0.001) {
-          if (!frame.available) missing.add(shape.representation_id);
+        // An entity outside its life is not there to draw, whatever its arrays hold.
+        if (run.alive && !run.alive(shape.entity_id, time, side)) {
+          gone.add(shape.representation_id);
+          mesh.setMatrixAt(k, hidden);
+          return;
+        }
+        const { anchor, heading } = placeOfShape(shape);
+        if (!frame.available || !anchor || heading === null || fade <= 0.001) {
+          if (!frame.available || !anchor || heading === null) missing.add(shape.representation_id);
           mesh.setMatrixAt(k, hidden);
           return;
         }
         // The part's centre in the frame's coordinates, then in the world, then about the picture's origin.
-        const axis = shape.axis ?? [0, 1, 0], centre = [...(shape.position ?? [0, 0, 0])];
-        if (item.part === "cap") for (let n = 0; n < 3; n += 1) centre[n] += (item.end * axis[n] * shape.length) / 2;
+        const axis = heading ?? shape.axis ?? [0, 1, 0], centre = [...anchor];
+        if (item.part === "cap" || item.part === "nose" || item.part === "tail") for (let n = 0; n < 3; n += 1) centre[n] += (item.end * axis[n] * shape.length) / 2;
         if (item.part === "axis") centre[item.axis] += shape.length / 2;
         const world = apply(frame, centre);
         position.set((world[0] - origin[0]) * scale, (world[1] - origin[1]) * scale, (world[2] - origin[2]) * scale);
         turn.set(...frame.orientation);
-        if (item.part === "shaft" || item.part === "axis") {
+        if (item.part === "shaft" || item.part === "axis" || item.part === "rod") {
           // The cylinder's own axis is +y: it is turned onto the shape's axis in the frame, then with the frame.
           const along = item.part === "axis" ? [0, 1, 2].map((n) => (n === item.axis ? 1 : 0)) : axis;
           align.setFromUnitVectors(UP, new T.Vector3(...along));
@@ -146,9 +197,9 @@ export class ArmScene {
           const radius = item.part === "axis" ? MARKER_SIZE * 0.25 : shape.radius * scale;
           size.set(radius, shape.length * scale, radius);
         } else if (item.part === "marker") size.setScalar(MARKER_SIZE * (0.6 + 0.4 * fade));
-        else size.setScalar(shape.radius * scale);
+        else size.setScalar(shape.radius * scale * (item.part === "nose" ? NOSE : 1));
         mesh.setMatrixAt(k, matrix.compose(position, turn, size));
-        if (item.part !== "cap" || item.end === 1) this.placed.set(shape.representation_id, position.clone());
+        if (!["cap", "nose", "tail"].includes(item.part) || (item.part === "cap" && item.end === 1 && shape.kind !== "capsule")) this.placed.set(shape.representation_id, position.clone());
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
@@ -166,6 +217,7 @@ export class ArmScene {
       ring.material.opacity = 0.75 * (1 - sharp);
     }
     this.unplaced = missing.size;
+    this.absent = gone.size; // shapes of entities not alive at the time
     return this.unplaced;
   }
 
