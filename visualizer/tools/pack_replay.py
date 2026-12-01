@@ -49,8 +49,10 @@ def little(values):
     return values.tobytes()
 
 
-def segment_groups(view):
-    """The arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])]."""
+def segment_groups(view, index):
+    """The sampled arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])].
+    A static array a track names (a curve's material coordinates) has no sample axis and is not cut by rows: it goes with
+    the run's static arrays."""
     groups = []
     for stream in view.get("streams", []):
         for segment in stream["segments"]:
@@ -60,7 +62,7 @@ def segment_groups(view):
                     continue
                 for entry in track.get("segments", []):
                     if entry["segment_id"] == segment["segment_id"]:
-                        members += [key for key in entry.get("arrays", {}).values() if key not in members]
+                        members += [key for key in entry.get("arrays", {}).values() if key not in members and index.arrays[key]["axes"][0] == "sample"]
             groups.append((f"{stream['stream_id']}/{segment['segment_id']}", segment["time"], members))
     return groups
 
@@ -90,7 +92,7 @@ def pack_run(package, out, run, target, report):
         resources[name] = {"byte_length": len(raw), "sha256": C.sha256(bytes(raw))}
         return places
 
-    for number, (label, time_key, members) in enumerate(segment_groups(view)):
+    for number, (label, time_key, members) in enumerate(segment_groups(view, index)):
         values = {key: index.read(key) for key in members}
         times, rows = values[time_key], index.arrays[time_key]["shape"][0]
         row = {key: C.row_bytes(index.arrays[key]["dtype"], index.arrays[key]["shape"]) for key in members}
