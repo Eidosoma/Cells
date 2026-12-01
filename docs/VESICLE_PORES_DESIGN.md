@@ -1,5 +1,10 @@
 # Vesicle pores: rupture under a held tension, and pores that reseal (FR-31, FR-39)
 
+> **Historical pre-code desk note (22 November 2026; tag `vesicle-pores-design-2026-11-22`).**
+> Kept intact so section citations (`§2.1`, `§3.1`, `§3.2`, `§3.5`, `§4`) in frozen laws sheets and
+> code remain valid. For the consolidated as-built specification of FR-31 and FR-39, see
+> [VESICLE_PORES.md](VESICLE_PORES.md).
+
 A desk note for D286 (22 November 2026), shared by FR-31 and FR-39. No code. It proposes one
 mechanism for both requests (§1), a registered test of FR-31's rupture law (§2), the engine's shape
 (§3), and a price with the user's decisions (§4). §5 says how each source was checked.
