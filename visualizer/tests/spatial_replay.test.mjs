@@ -1831,9 +1831,9 @@ const engineSkip = ENGINE_PYTHON && existsSync(ENGINE_PYTHON) ? false : "set CEL
 // apart from 0 to 1 s, cut at 0.5 s. A rod (a curve) has two points p0, p1 at (i, t, 0) in e0, 1 nm apart, and three
 // q0 to q2 at (j, 0, t) in e1; both its rows at 0.5 s are kept (`same`). A cap (a surface) moves, each vertex at its
 // place times 1 + t: in e0 three vertices at (0, 0), (1, 0), (0, 1) and one face (v0, v1, v2); in e1 four at (0, 0),
-// (1, 0), (1, 1), (0, 1) and two faces (v0, v1, v2), (v0, v2, v3); both its rows at 0.5 s are kept. The value on face
-// f is f + 10 t, linear, its row saved at 0.5 s e1's (`after`); the value on vertex j, j + 10 t, held, is recorded in
-// e1 only.
+// (1, 0), (1, 1), (0, 1) and two faces (v0, v1, v2), (v0, v2, v3); both its rows at 0.5 s are kept (`same`). The value
+// on face f is f + 10 t, linear, its row saved at 0.5 s e1's (`after`), and e0's is not handed in at all: the recorder
+// writes it masked. The value on vertex j, j + 10 t, held, is recorded in e1 only, its row at 0.5 s e1's (`after`).
 const RECORD_TOY = `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -1875,10 +1875,10 @@ on_cap = {"entity_ids": ["cap"], "domain_id": "cap-surface", "stream_id": "shape
 def meaning(where):
     return {"meaning": "An invented value on each " + where, "unit": "1", "role": "state"}
 shape_tracks = (
-    rec.Track({"track_id": "rod-line", "kind": "curve", **on_rod, "material": {"coordinate": "reference_arc_length", "unit": "nm"}}, {"points": {"e0": line(early, 2, 1), "e1": line(late, 3, 2)}, "material": {"e0": np.arange(2.0), "e1": np.arange(3.0)}}, {"points": "linear", **linear}),
-    rec.Track({"track_id": "cap-mesh", "kind": "surface", **on_cap}, {"vertices": {"e0": (1 + early[:, None, None]) * corners[[0, 1, 3]], "e1": (1 + late[:, None, None]) * corners}}, {"vertices": "linear", **linear}),
-    rec.Track({"track_id": "cap-face", "kind": "quantity", "association": "face", "quantity": meaning("face"), **on_cap}, {"value": {"e0": 10 * early[:, None], "e1": np.arange(2.0) + 10 * late[:, None]}}, {"value": "linear", **linear}, "after"),
-    rec.Track({"track_id": "cap-vertex", "kind": "quantity", "association": "vertex", "quantity": meaning("vertex"), **on_cap}, {"value": {"e1": np.arange(4.0) + 10 * late[:, None]}}, {"value": "hold", "basis": "Invented: set at each sample"}),
+    rec.Track({"track_id": "rod-line", "kind": "curve", **on_rod, "material": {"coordinate": "reference_arc_length", "unit": "nm"}}, {"points": {"e0": line(early, 2, 1), "e1": line(late, 3, 2)}, "material": {"e0": np.arange(2.0), "e1": np.arange(3.0)}}, {"points": "linear", **linear}, "same"),
+    rec.Track({"track_id": "cap-mesh", "kind": "surface", **on_cap}, {"vertices": {"e0": (1 + early[:, None, None]) * corners[[0, 1, 3]], "e1": (1 + late[:, None, None]) * corners}}, {"vertices": "linear", **linear}, "same"),
+    rec.Track({"track_id": "cap-face", "kind": "quantity", "association": "face", "quantity": meaning("face"), **on_cap}, {"value": {"e0": 10 * early[:2, None], "e1": np.arange(2.0) + 10 * late[:, None]}}, {"value": "linear", **linear}, "after"),
+    rec.Track({"track_id": "cap-vertex", "kind": "quantity", "association": "vertex", "quantity": meaning("vertex"), **on_cap}, {"value": {"e1": np.arange(4.0) + 10 * late[:, None]}}, {"value": "hold", "basis": "Invented: set at each sample"}, "after"),
 )
 lasting = {"instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}}
 shape_view = {**view, "time": {"origin": "The first sample", "start_s": 0.0, "end_s": 1.0}, "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]}, "frames": [], "entities": [{"id": "rod", "label": "A rod", "type": "example.rod", **lasting}, {"id": "cap", "label": "A cap", "type": "example.cap", **lasting}]}
@@ -1944,9 +1944,9 @@ test("a package the engine's recorder writes packs, passes the reader's validato
   assert.deepEqual([two.status, two.epoch, two.vertexCount, two.faceCount, Array.from(two.faceOffsets), Array.from(two.faceVertices), Array.from(two.vertices)], ["saved", "e1", 4, 2, [0, 3, 6], [0, 1, 2, 0, 2, 3], [0, 0, 0, 1.5, 0, 0, 1.5, 1.5, 0, 0, 1.5, 0]]);
   const grown = await cap(0.875);
   assert.deepEqual([grown.status, grown.epoch, Array.from(grown.vertices)], ["interpolated", "e1", [0, 0, 0, 1.875, 0, 0, 1.875, 1.875, 0, 0, 1.875, 0]]);
-  // The values on it: on its face at 1/4 s, 2.5; at 1/2 s on the side `before` none (e0's row there is not the saved
-  // one); half way from 1/2 s to 3/4 s, f + 6.25 on each of e1's faces. On its vertices nothing in e0, and from 1/2 s
-  // j + 5, held to 5/8 s.
+  // The values on it: on its face at 1/4 s, 2.5; at 1/2 s on the side `before` none (e0's row there, never handed in,
+  // is the recorder's masked one); half way from 1/2 s to 3/4 s, f + 6.25 on each of e1's faces. On its vertices nothing
+  // in e0, and from 1/2 s j + 5, held to 5/8 s.
   await shapes.prepare(0.25);
   const face = shapes.onSurface("cap-face", 0.25);
   assert.deepEqual([face.status, face.association, face.epoch, face.count, Array.from(face.values), Array.from(face.valid)], ["saved", "face", "e0", 1, [2.5], [1]]);

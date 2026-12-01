@@ -11,8 +11,9 @@ claim is tested once, with a planted error it must catch (D187):
    its first time, a 32-bit array where the contract asks 64 bits (never converted), an array of
    the wrong shape, a destination that is there, another recording's folder beside it; on
    domains, a quantity on faces whose domain the run lacks, a curve's points and a surface's
-   static vertices fewer or more than their epoch's count, and a stream not cut where an epoch of
-   the domain of a track on it starts.
+   static vertices fewer or more than their epoch's count, a curve that does not state its
+   at_boundary at a change of epoch (each side gives its own row there, so there is no default),
+   and a stream not cut where an epoch of the domain of a track on it starts.
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
@@ -35,7 +36,9 @@ claim is tested once, with a planted error it must catch (D187):
    change of epoch each side's row is masked or kept as its `at_boundary` says (`after`, `same`,
    `before`), against rows written down by hand and read back from the package's own bytes; and
    cut again inside its second epoch, with the producer's own mask on the value, two segments
-   from one epoch's array, each with its own coordinates and its masks.
+   from one epoch's array, each with its own coordinates and its masks, each array handed in
+   without the row at the change that its `after` or `before` masks, which the recorder writes
+   as it writes every masked row (0, and the identity for a material frame).
 9. A sheet of cells whose faces are entities, one dividing, its vertices static: each epoch's
    static arrays one chunk of the validator's dtype and axes, as written down by hand; and a
    body that moves, its vertices a track over two epochs, with a value on its faces and one on
@@ -50,7 +53,9 @@ Its reason: the recorder's and the moved validator's claims, held without a run 
 questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
 of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s);
 with claims 8 to 10 and their four rows of claim 2, 1.5 to 2.2 s on a shared machine (pytest's 0.9
-to 1.5 s: each new test 0.02 to 0.04 s, each new row under 0.005 s).
+to 1.5 s: each new test 0.02 to 0.04 s, each new row under 0.005 s); with the row of an unstated
+at_boundary and claim 5's write at 0.1.0, 2.4 to 3.7 s at a load of about 50 on 32 CPUs (pytest's
+1.4 to 2.4 s; the row under 0.005 s, the write about 0.02 s).
 """
 
 import ast
@@ -184,8 +189,8 @@ def u32(*values):
     return np.array(values, dtype=np.uint32)
 
 
-def on(track_id, kind, values, policy, at="same", **fields):
-    """A track of invented numbers on the stream `shape`."""
+def on(track_id, kind, values, policy, at=None, **fields):
+    """A track of invented numbers on the stream `shape` (`at`: its at_boundary, None not given)."""
     fields = {
         "track_id": track_id,
         "kind": kind,
@@ -218,29 +223,55 @@ def on_domains(run_id, entities, domains, tracks, *, cuts=(0.5,), events=(), **s
     return rec.Run(run_id, run_id, run_id, view, streams, tracks, events, evidence, None, domains)
 
 
-def filament(*, cuts=(0.5,), points_in_e1=4, masked=False):
+def filament(
+    *,
+    cuts=(0.5,),
+    points_in_e1=4,
+    masked=False,
+    line_at="after",
+    frames_at="same",
+    value_at="before",
+    short=False,
+):
     """A filament of three points, a0 to a2, until 0.5 s (epoch e0), and of four, b0 to b3, from it
     (e1). Point i of e0 is at (i, t, 0), 1 nm from the next along it; point j of e1 at (j/2, 0, t),
-    0.5 nm from the next. Its material frames are the identity in e0 and a half turn about z in e1,
-    and its value at each point is i + 10t in e0 and j + 10t in e1. Each epoch gives a row at
-    0.5 s: the centerline's saved row is e1's (`after`), the material frames keep both (`same`),
-    and the value's saved row is e0's (`before`). `masked`: the producer's own mask on the value,
-    b2 missing at 1 s."""
+    0.5 nm from the next. Its material frames are a half turn about x in e0 and about z in e1, and
+    its value at each point is i + 10t in e0 and j + 10t in e1. Each epoch gives a row at 0.5 s:
+    by default the centerline's saved row is e1's (`after`), the material frames hold both
+    (`same`), and the value's saved row is e0's (`before`). `masked`: the producer's own mask on
+    the value, b2 missing at 1 s. `short`: each array handed in without the row at 0.5 s that its
+    `at_boundary` masks."""
     i, j = np.arange(3.0), np.arange(points_in_e1) / 2.0
     zero0, zero1 = np.zeros((3, 3)), np.zeros((3, points_in_e1))
+
+    def without(arrays, at):
+        """`arrays` by epoch, without the row at 0.5 s that `at` masks, where they are `short`."""
+        if not short or at == "same":
+            return arrays
+        return (
+            {**arrays, "e0": arrays["e0"][:-1]}
+            if at == "after"
+            else {**arrays, "e1": arrays["e1"][1:]}
+        )
+
     line = {
         "e0": np.stack([i + zero0, E0[:, None] + zero0, zero0], axis=-1),
         "e1": np.stack([j + zero1, zero1, E1[:, None] + zero1], axis=-1),
     }
     material = {"e0": np.arange(3.0), "e1": np.arange(4) / 2.0}
     frames = {
-        "e0": np.tile([0.0, 0.0, 0.0, 1.0], (3, 3, 1)),
+        "e0": np.tile([1.0, 0.0, 0.0, 0.0], (3, 3, 1)),
         "e1": np.tile([0.0, 0.0, 1.0, 0.0], (3, points_in_e1, 1)),
     }
     value = {
         "e0": np.arange(3.0) + 10.0 * E0[:, None],
         "e1": np.arange(points_in_e1) + 10.0 * E1[:, None],
     }
+    line, frames, value = (
+        without(line, line_at),
+        without(frames, frames_at),
+        without(value, value_at),
+    )
     domain = rec.Domain(
         {
             "domain_id": "f0-domain",
@@ -257,13 +288,14 @@ def filament(*, cuts=(0.5,), points_in_e1=4, masked=False):
     follows = {"entity_ids": ["f0"], "curve_track_id": "f0-line"}
     meaning = {"meaning": "An invented value at each point", "unit": "pN", "role": "state"}
     missing = np.array([[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1]], dtype=np.uint8)  # b2 at 1 s
+    missing = missing[1:] if short and value_at == "before" else missing  # As the value's e1.
     tracks = (
         on(
             "f0-line",
             "curve",
             {"points": line, "material": material},
             {"points": "linear", **LINEAR},
-            "after",
+            line_at,
             entity_ids=["f0"],
             domain_id="f0-domain",
             material={"coordinate": "reference_arc_length", "unit": "nm"},
@@ -273,6 +305,7 @@ def filament(*, cuts=(0.5,), points_in_e1=4, masked=False):
             "material_frames",
             {"orientation": frames},
             {"orientation": "hold"},
+            frames_at,
             **follows,
         ),
         on(
@@ -280,7 +313,7 @@ def filament(*, cuts=(0.5,), points_in_e1=4, masked=False):
             "quantity",
             {"value": value, "validity": {"e1": missing}} if masked else {"value": value},
             {"value": "linear", **LINEAR},
-            "before",
+            value_at,
             association="material_point",
             quantity=meaning,
             **follows,
@@ -359,7 +392,8 @@ def body():
     lie at (0, 0), (1, 0), (1, 1), (0, 1), and its faces are (v0, v1, v2) and (v0, v2, v3); in e1
     v4 at (0.5, 0.5) besides, and its faces (v4, v0, v1), (v4, v1, v2), (v4, v2, v3), (v4, v3, v0).
     The moving vertices give both rows at 0.5 s (`same`); the value on face f, f + 10t, saves the
-    later (`after`); the value on vertex j, j + 10t, is recorded from 0.5 s only (e1)."""
+    later (`after`); the value on vertex j, j + 10t, is recorded from 0.5 s only (e1), its saved
+    row there e1's (`after`)."""
     places = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 0.5, 0]])
     mesh = {"e0": (1 + E0[:, None, None]) * places[:4], "e1": (1 + E1[:, None, None]) * places}
     faces = {"e0": np.arange(2.0) + 10.0 * E0[:, None], "e1": np.arange(4.0) + 10.0 * E1[:, None]}
@@ -383,7 +417,14 @@ def body():
         return {"meaning": f"An invented value on each {where}", "unit": "1", "role": "state"}
 
     tracks = (
-        on("b0-mesh", "surface", {"vertices": mesh}, {"vertices": "linear", **LINEAR}, **lies),
+        on(
+            "b0-mesh",
+            "surface",
+            {"vertices": mesh},
+            {"vertices": "linear", **LINEAR},
+            "same",
+            **lies,
+        ),
         on(
             "b0-face",
             "quantity",
@@ -399,6 +440,7 @@ def body():
             "quantity",
             {"value": vertex},
             {"value": "hold"},
+            "after",  # Its saved row at 0.5 s is e1's first, which it gives.
             association="vertex",
             quantity=meaning("vertex"),
             **lies,
@@ -538,6 +580,8 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         # A declared count the arrays handed in do not have: a curve's points, a surface's vertices.
         (dict(run=filament(points_in_e1=5)), "epoch 'e1': float64 .* point_count of 4"),
         (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
+        # A change of epoch with no at_boundary stated: there each side gives its own row.
+        (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
     ],
@@ -787,7 +831,7 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
     ]
     assert "validity" not in line1
     # The material frames (`same`): each epoch's own row at 0.5 s, both kept.
-    assert stored(folder, frames0["orientation"], "filament")[-1].tolist() == [[0, 0, 0, 1]] * 3
+    assert stored(folder, frames0["orientation"], "filament")[-1].tolist() == [[1, 0, 0, 0]] * 3
     assert stored(folder, frames1["orientation"], "filament")[0].tolist() == [[0, 0, 1, 0]] * 4
     assert "validity" not in frames0 and "validity" not in frames1
     # The value at each point (`before`): e1's first row is masked and stores 0.
@@ -804,14 +848,32 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
     ]
     assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4, [1] * 4]
     # Cut at 0.75 s too, inside e1, with the producer's own mask on the value (b2 at 1 s): e1 now
-    # holds two segments, read from its one array, each with its own material coordinates.
+    # holds two segments, read from its one array, each with its own material coordinates. Each
+    # array is handed in without the row at 0.5 s its at_boundary masks, the frames now `after`.
     folder = tmp_path / "filament-cut"
-    assert write(folder, filament(cuts=(0.5, 0.75), masked=True))["problems"] == []
+    cut = filament(cuts=(0.5, 0.75), masked=True, short=True, frames_at="after")
+    assert write(folder, cut)["problems"] == []
     tracks = entries(folder, "filament")[0]
     lies = [(e["segment_id"], e["topology_epoch"]) for e in tracks["f0-line"]]
     assert lies == [("s0", "e0"), ("s1", "e1"), ("s2", "e1")]
-    _, line1, line2 = (entry["arrays"] for entry in tracks["f0-line"])
+    line0, line1, line2 = (entry["arrays"] for entry in tracks["f0-line"])
+    frames0, frames1, _ = (entry["arrays"] for entry in tracks["f0-frames"])
     _, value1, value2 = (entry["arrays"] for entry in tracks["f0-tension"])
+    # e0's centerline and frames came in two rows short of 0.5 s: the recorder wrote the masked
+    # row, storing 0 and the identity as it stores every masked row; e1's first rows are saved.
+    assert stored(folder, line0["points"], "filament").tolist() == [
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+        [[0, 0.25, 0], [1, 0.25, 0], [2, 0.25, 0]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, frames0["orientation"], "filament").tolist() == [
+        [[1, 0, 0, 0]] * 3,
+        [[1, 0, 0, 0]] * 3,
+        [[0, 0, 0, 1]] * 3,
+    ]
+    for found in (line0, frames0):
+        assert stored(folder, found["validity"], "filament").tolist() == [[1] * 3, [1] * 3, [0] * 3]
+    assert stored(folder, frames1["orientation"], "filament")[0].tolist() == [[0, 0, 1, 0]] * 4
     assert line1["material"] != line2["material"]
     for found in (line1, line2):
         assert stored(folder, found["material"], "filament").tolist() == [0.0, 0.5, 1.0, 1.5]

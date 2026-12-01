@@ -22,7 +22,8 @@ one segment and the first of the next, the same float64 number in both; a segmen
 cut excludes its end and ends in a left-limit sample. The ids are ``s0``, ``s1``, ... in order.
 
 **Rows at a cut.** A run saved one row at a cut time and the package has two. Each track says which
-of the two the saved row is (``at_boundary``):
+of the two the saved row is (``at_boundary``; ``same`` where it is not given, but at a change of
+epoch, below):
 - ``same``, a track continuous there: the saved value in both rows, unmasked;
 - ``after``: the saved row is the later segment's first; the earlier segment's last row, its limit
   from the left, is masked and never filled in (it stores 0);
@@ -45,9 +46,14 @@ only within an epoch, so each array comes as one for each epoch the track has va
 epoch's id: ``{"e0": [rows, element, ...], ...}``, and a curve's material coordinates so too
 (``material``, ``[point]``, written once for each entry, as an array belongs to one entry). An
 epoch's array has a row for each time of its stream's segments that lie in it. A cut inside the
-epoch is one row, as on entities; at a change of epoch each side has its own row at the cut's
-time, the earlier epoch's last and the later's first: ``same`` keeps both, ``after`` masks the
-earlier's and ``before`` the later's. Each entry names the epoch its segment lies in
+epoch is one row, as on entities. At a change of epoch each side has its own row at the cut's
+time, the earlier epoch's last and the later's first, and a run that saved one row there has
+nothing for the other: so a track with values beside a change of epoch states ``at_boundary``,
+which has no default there, and is refused where it does not. ``same``: it holds both rows, each
+epoch's own; ``after``: the saved row is the later epoch's first, and the earlier epoch's last is
+masked; ``before``, the mirror. The masked row may be left out of the array handed in (the
+earlier epoch's ends a row short, or the later's begins a row short), and the recorder writes it
+as it writes every masked row. Each entry names the epoch its segment lies in
 (``topology_epoch``), found by the validator's own rule. An entry lies inside one epoch, so the
 producer cuts the stream wherever an epoch of the domain starts or ends inside it, and a stream
 that is not cut there is refused with the time: a cut changes every track on its stream, and
@@ -185,12 +191,14 @@ class Track:
     entities each array runs over its stream's times (``{"value": [T, entity]}``, a mask
     [T, entity]); on a domain's elements it is one array for each epoch the track has values in,
     by the epoch's id (``{"points": {"e0": [rows, point, xyz], ...}}``, a mask [rows, point]),
-    with a curve's material coordinates beside them (``"material": {"e0": [point], ...}``)."""
+    with a curve's material coordinates beside them (``"material": {"e0": [point], ...}``).
+    ``at_boundary`` not given (None) is ``same`` at every cut but a change of epoch beside which
+    a track on a domain's elements has values: there it is stated, or refused."""
 
     fields: dict
     values: dict
     interpolation: dict
-    at_boundary: str = "same"
+    at_boundary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -504,6 +512,18 @@ def fitted(values, dtypes, want, what, why=""):
     return values
 
 
+def padded(values, rows, short):
+    """`values` with the row a change of epoch masks added where they are handed in without it:
+    one row short of `rows`, at the end of the earlier epoch's array (`short` "end", under
+    ``after``) or at the start of the later's ("start", under ``before``). It stores 0 until it
+    is masked, as every masked row is."""
+    values = np.asarray(values)
+    if short is None or values.ndim < 1 or len(values) != rows - 1:
+        return values
+    row = np.zeros((1, *values.shape[1:]), dtype=values.dtype)
+    return np.concatenate([values, row] if short == "end" else [row, values])
+
+
 # ------------------------------------------------------------------ domains and their epochs
 
 
@@ -743,6 +763,9 @@ def track_arrays(arrays, track, stream, epochs=None):
         raise RecordingRefused(
             f"the track {name!r} gives the arrays {sorted(roles)}, not {sorted(given)}"
         )
+    at = track.at_boundary
+    if at is not None and at not in AT_BOUNDARY:
+        raise RecordingRefused(f"at_boundary is one of {', '.join(AT_BOUNDARY)}, or not given")
     spans, times = stream["spans"], stream["times"]
     axis = V.element_axis(fields)
     if epochs is None:  # On its entities: one array over its stream's times, for every segment.
@@ -750,7 +773,25 @@ def track_arrays(arrays, track, stream, epochs=None):
         everything.update(validity=validity, statics=fixed, ids=ids, count=len(ids), why="")
         groups = [everything]
     else:
-        groups = epochs.groups(name, epochs.lying(stream, name), given, validity, fixed, axis)
+        lying = epochs.lying(stream, name)
+        groups = epochs.groups(name, lying, given, validity, fixed, axis)
+        mine = {group["epoch"] for group in groups}
+        changes = [
+            g
+            for g in range(len(spans) - 1)
+            if lying[g] != lying[g + 1] and {lying[g], lying[g + 1]} & mine
+        ]
+        if at is None and changes:
+            time = float(times[spans[changes[0]][1]])
+            raise RecordingRefused(
+                f"the {fields['kind']} track {name!r} has values beside a change of epoch of the "
+                f"domain {epochs.domain_id!r} at {time!r}, where each side gives its own row: it "
+                "states which of them its run saved (at_boundary): 'same', both, each epoch's "
+                "own; 'after', the later epoch's first, the earlier epoch's last masked (its "
+                "array may end a row short); 'before', the earlier epoch's last, the later "
+                "epoch's first masked (its array may begin a row short)"
+            )
+    at = at or "same"
     entries = []
     for group in groups:
         segments, listed, count = group["segments"], group["ids"], group["count"]
@@ -758,17 +799,25 @@ def track_arrays(arrays, track, stream, epochs=None):
         local = [(spans[g][0] - base, spans[g][1] - base) for g in segments]
         rows = local[-1][1] + 1
         where = "" if group["epoch"] is None else f" in the epoch {group['epoch']!r}"
-        why = group["why"] and f": a row for each of its stream's {rows} times in it{group['why']}"
         ends = {"cut_before": segments[0] > 0, "cut_after": segments[-1] < len(spans) - 1}
+        # At a change of epoch (an end of an epoch's segments that is a cut), the masked row may be
+        # left out; on entities neither end is a cut.
+        short = "end" if at == "after" and ends["cut_after"] else None
+        short = "start" if at == "before" and ends["cut_before"] else short
+        left = ""
+        if short:
+            masked = float(times[spans[segments[-1]][1] if short == "end" else base])
+            left = f" (or {rows - 1}, without the row at {masked!r} that {at!r} masks)"
+        why = group["why"] and f": a row for each of its stream's {rows} times in it{left}"
+        why += group["why"]
+        own = None if group["validity"] is None else padded(group["validity"], rows, short)
         cuts = {}
         for role, (axes, dtypes) in roles.items():
             want = [rows] + [count if a == axis else len(C.COMPONENT_AXES[a]) for a in axes]
             what = f"the {role} of the track {name!r}{where}"
-            values = fitted(group["values"][role], dtypes, want, what, why)
+            values = fitted(padded(group["values"][role], rows, short), dtypes, want, what, why)
             fill = np.array([0.0, 0.0, 0.0, 1.0]) if role == unit_role else 0.0
-            cuts[role] = segment_rows(
-                values, local, track.at_boundary, group["validity"], fill=fill, **ends
-            )
+            cuts[role] = segment_rows(values, local, at, own, fill=fill, **ends)
         static = {}
         for role, (dtype, axes) in statics.items():
             if role in group["statics"]:
