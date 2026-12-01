@@ -43,7 +43,7 @@ export const eventName = (event) => event.label || event.kind;
 const signed = (value) => `${value > 0 ? "+" : ""}${seconds(value)}`;
 
 /**
- * What the card and the legend say of runs lined up at an event (src/spatial/lineup.js): the offset of each run in
+ * What the card says of runs lined up at an event (src/spatial/lineup.js): the offset of each run in
  * seconds, and its basis, in words; null where the runs are shown at equal time from each run's own start.
  */
 export function lineupWords(lining, arms) {
@@ -54,6 +54,16 @@ export function lineupWords(lining, arms) {
   const each = arms.map((arm, k) => (k === 0 ? `${arm.label} is read at the playhead's own time (offset 0 s)` : `${arm.label} ${offsets[k] === 0 ? "at the same time" : `${seconds(Math.abs(offsets[k]))} ${offsets[k] > 0 ? "later" : "earlier"}`} (offset ${signed(offsets[k])})`));
   const own = arms.map((arm, k) => `${arm.label}'s at ${seconds(choice.events[k].time)}`);
   return `Lined up at ${name}: ${each.join(", ")}, so that each run's ${same ? name : "event"} falls at one time of the playhead (${own.join(", ")} of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.`;
+}
+
+/** What the legend says of runs lined up at an event, short: each later run's offset; null at equal time. The card says the rest. */
+export function lineupNote(lining, arms) {
+  const choice = lining.choice;
+  if (!choice || arms.length < 2) return null;
+  const names = choice.events.map(eventName), offsets = lining.offsets;
+  const name = names.every((item) => item === names[0]) ? `“${names[0]}”` : names.map((item, k) => `“${item}” in ${arms[k].label}`).join(" and ");
+  const each = arms.slice(1).map((arm, n) => `${arm.label} is read ${offsets[n + 1] === 0 ? "at the same time" : `${seconds(Math.abs(offsets[n + 1]))} ${offsets[n + 1] > 0 ? "later" : "earlier"}`} (offset ${signed(offsets[n + 1])})`);
+  return `Lined up at ${name}: ${each.join(", ")}. Nothing is stretched.`;
 }
 
 /** Whether the card can chart a track: one number, of one entity. */

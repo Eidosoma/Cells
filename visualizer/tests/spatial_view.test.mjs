@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { endSide } from "../src/lenses/spatial_card.js";
+import { lineupWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
@@ -700,7 +701,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   };
   // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
   assert.deepEqual(await at(0.625), [3, 1]);
-  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's own start\./);
+  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's start\./);
   // Offered: the one exact event of a kind both have.
   assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
   lens.setLineup("example.switched#1");
@@ -727,8 +728,9 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // The inspector gives each part its own run's time.
   await at(0.625);
   assert.deepEqual(lens.describe("spatial:late:body-0").facts.slice(0, 2), [["Run", "Switched at 0.5 s"], ["Run time", "0.875 s"]]);
-  // The card's words and the legend's: each run's offset in seconds and its basis.
-  const words = "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.";
+  // The card's words, each run's offset in seconds and its basis; and the legend's, short: the later run's offset.
+  assert.equal(lineupWords(lens.lining, lens.arms), "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.");
+  const words = "Lined up at “The switch”: Switched at 0.5 s is read 0.25 s later (offset +0.25 s). Nothing is stretched.";
   assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
   // Coloured by the value, the legend still says it.
   await lens.setColour("body-value");
@@ -897,6 +899,10 @@ test("a package marked private is played on its own server's page and refused on
   const chrome = open_.chrome();
   assert.deepEqual([chrome.card.heading, chrome.legend.example, chrome.timeline.slack], ["Many turns (conformance fixture)", "Invented numbers · no run of Cells' engine", 0]);
   assert.match(chrome.legend.note.text, /^Invented numbers · no run of Cells' engine\./);
+  // The notes are short sentences, each said only where what it speaks of is in the picture: of the many turns, a shaft
+  // drawn for context with a mark on a turning frame, one run, no lives, no curve, no heading. No threshold is said.
+  assert.deepEqual(chrome.legend.note.text.split(/(?<=\.) /), ["Invented numbers · no run of Cells' engine.", "An illustration is drawn for context: the run records its motion and quantities, not its form.", "A mark's size is the picture's own; it shows faintly through what stands in front.", "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", "Light and shadow are the picture's own."]);
+  assert.ok(!/sixteenth|eighth|pixel/.test(chrome.legend.note.text));
   for (const lens of [refused, local, open_]) lens.dispose();
   // A run that stopped or failed says so on the card, with its own reason and the stretch it has state for; a complete
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
@@ -905,7 +911,7 @@ test("a package marked private is played on its own server's page and refused on
   // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
   // trace view), and the legend says so.
   assert.equal(gaps.traced, true);
-  assert.match(gaps.chrome().legend.note.text, /No shape is recorded, so nothing is drawn: each value of one number is traced on the card/);
+  assert.match(gaps.chrome().legend.note.text, /No shape is recorded: the card traces each value, broken at a missing sample or a boundary\./);
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
