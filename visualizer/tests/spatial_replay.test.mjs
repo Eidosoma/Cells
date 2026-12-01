@@ -42,7 +42,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -139,12 +139,22 @@ const flipped = path.join(play, "body-with-part-flipped");
 cpSync(path.join(play, "body-with-part"), flipped, { recursive: true });
 breaker(flipped, "body-a").array("body-orientation", (q) => q.subarray(4, 8).forEach((value, k) => (q[4 + k] = -value)));
 restamp(flipped);
+// The curve once more, its points counted by their index: no material coordinates, a sound package all the same.
+const indexed = path.join(play, "curve-indexed");
+cpSync(path.join(play, "curve"), indexed, { recursive: true });
+edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
+  const centerline = v.tracks.find((track) => track.track_id === "curve-0-centerline");
+  centerline.material = { coordinate: "index" };
+  for (const entry of centerline.segments) delete entry.arrays.material;
+});
+restamp(indexed);
 
 // Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
 // own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
 // document changed under them.
 const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
+const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" };
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
@@ -218,6 +228,32 @@ const BREACHES = [
   { ...LIVES, name: "a left-limit sample of an entity at its own birth", code: "lifetime.sample", make: (b) => b.array("positions-valid-s0", (m) => (m[28] = 1)) },
   { ...LIVES, name: "an id used again for an entity born after the one that had it was retired", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ id: "entity-3", label: "Another entity", type: "example.entity", instance_kind: "individual", lifetime: { birth_s: 0.75, death_s: null } })) },
   { ...LIVES, name: "a lifetime within the run, and no lifetimes@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "lifetimes@1"))) },
+  // Curves: the domain and its epochs, the material coordinates, the frames and the quantity on the points.
+  { ...CURVE, name: "topology epochs that overlap", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].epochs[1].start_s = 0.25)) },
+  { ...CURVE, name: "a domain in a frame that is not declared", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].frame_id = "another")) },
+  { ...CURVE, name: "a curve's segment in no epoch of its domain", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").segments[0].topology_epoch = "e9")) },
+  // The first segment runs to its left-limit sample at 0.5 s, past an epoch that ends at 0.375 s.
+  { ...CURVE, name: "a curve's segment that runs past the end of its epoch", code: "track.epoch", make: (b) => b.view((v) => Object.assign(v.domains[0], { epochs: [{ ...v.domains[0].epochs[0], end_s: 0.375 }, { ...v.domains[0].epochs[1], start_s: 0.375 }] })) },
+  { ...CURVE, name: "a point count that is not its epoch's", code: "track.epoch", make: (b) => b.view((v) => (v.domains[0].epochs[0].point_count = 6)) },
+  { ...CURVE, name: "material frames that name another epoch than their curve there", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "curve-0-frames").segments[1].topology_epoch = "e0")) },
+  { ...CURVE, name: "material coordinates that do not increase", code: "curve.material", make: (b) => b.array("material-s0", (s) => (s[2] = s[1])) },
+  { ...CURVE, name: "a curve array whose point ids are not the material array's", code: "curve.material", make: (b) => b.index((i) => (i.arrays["centerline-s0"].index_maps.point = ["p0", "p1", "p2", "p4", "p3"])) },
+  { ...CURVE, name: "a quantity on points whose point ids are not its curve's", code: "curve.material", make: (b) => b.index((i) => (i.arrays["values-s1"].index_maps.point = ["q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q9"])) },
+  { ...CURVE, name: "a curve with no material coordinates where its coordinate needs them", code: "curve.material", make: (b) => b.view((v) => delete trackOf(v, "curve-0-centerline").segments[0].arrays.material) },
+  // The fixture's coordinates are reference arc lengths up to 12.57 nm: read as normalized they leave the range.
+  { ...CURVE, name: "normalized material coordinates outside 0 to 1", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "normalized" })) },
+  { ...CURVE, name: "an index coordinate that names material coordinates", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "index" })) },
+  { ...CURVE, name: "a static array with time bounds", code: "chunk.time", make: (b) => b.index((i) => Object.assign(i.arrays["material-s0"].chunks[0], { time_min_s: 0, time_max_s: 0.5 })) },
+  // Row 0, point p0: the identity, its w made 1.001.
+  { ...CURVE, name: "a material frame that is not a unit quaternion", code: "unit.norm", make: (b) => b.array("frames-s0", (q) => (q[3] *= 1.001)) },
+  { ...CURVE, name: "material frames of a curve that is not there", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "curve-0-frames").curve_track_id = "another")) },
+  { ...CURVE, name: "a reference arc length with no unit", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "curve-0-centerline").material.unit) },
+  { ...CURVE, name: "a quantity on points and no curve_quantity@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "curve_quantity@1"))) },
+  { ...CURVE, name: "a tube whose curve track is another entity's", code: "representation.field", make: (b) => b.view((v) => (v.entities.push({ id: "curve-1", label: "Another curve", type: "example.curve", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (v.representations.find((shape) => shape.kind === "tube").entity_id = "curve-1"))) },
+  // Vectors and categories.
+  { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },
+  { ...CLOCKS, name: "a vector quantity in a frame that is not declared", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.basis_frame_id = "another")) },
+  { ...CLOCKS, name: "a stored category with no name", code: "quantity.category", make: (b) => b.array("slow-state-values", (c) => (c[2] = 7)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -227,7 +263,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -516,6 +552,134 @@ test("an entity is alive from its birth to its retirement, a division gives new 
   assert.deepEqual(ids, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]);
   assert.deepEqual(run.view.relationships.map((link) => [link.kind, link.from, link.to, link.intervals[0].start_s]), [["descends_from", "entity-4", "entity-3", 0.5], ["descends_from", "entity-5", "entity-3", 0.5]]);
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["entity-1-born", 0.25, ["entity-1"]], ["entity-3-divided", 0.5, ["entity-3", "entity-4", "entity-5"]], ["entity-2-retired", 0.75, ["entity-2"]]]);
+});
+
+test("a curve's points keep their ids within an epoch, nothing is blended across a change of epoch, and a masked point is no point", async () => {
+  // By hand (make_replay_fixtures.py, curve): samples every 1/8 s, in the world. Until 0.5 s (epoch e0) the points p0 to
+  // p4 are at (2i, 16 t i, 0), at reference arc lengths 2i nm; from 0.5 s (epoch e1) the points q0 to q8 are at
+  // (8 cos(j pi/16), 8 sin(j pi/16), 8 (t - 0.5)), at reference arc lengths j pi/2 nm. The stream is cut at 0.5 s, its
+  // first segment ending in a left-limit sample. q4 is masked at 0.75 s. Each point moves linearly between samples.
+  const run = await open("curve", "curve-a");
+  assert.equal(run.blocked, null);
+  const P = ["p0", "p1", "p2", "p3", "p4"], Q = ["q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8"], C = (j) => 8 * Math.cos((j * Math.PI) / 16), S = (j) => 8 * Math.sin((j * Math.PI) / 16);
+  const at = async (time, side = "at") => (await run.prepare(time, { side }), run.curve("curve-0-centerline", time, side));
+  const points = (found, wanted) => wanted.forEach((point, k) => (point === null ? assert.equal(found.points[k], null) : near(found.points[k], point)));
+  // On a sample, 1/8 s: 16 t i = 2i, so point i is at (2i, 2i, 0).
+  const saved = await at(1 / 8);
+  assert.deepEqual([saved.status, saved.sampleTime, saved.ids, saved.epoch, saved.s, saved.valid], ["saved", 1 / 8, P, "e0", [0, 2, 4, 6, 8], [true, true, true, true, true]]);
+  assert.deepEqual(saved.points, [[0, 0, 0], [2, 2, 0], [4, 4, 0], [6, 6, 0], [8, 8, 0]]);
+  // Half way to 2/8 s, 3/16 s: 16 (3/16) i = 3i.
+  const between = await at(3 / 16);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.ids], ["interpolated", 1 / 8, 1 / 4, P]);
+  points(between, [[0, 0, 0], [2, 3, 0], [4, 6, 0], [6, 9, 0], [8, 12, 0]]);
+  // Just before the change, 31/64 s: still the five points of e0, between their samples at 3/8 s and at the left limit
+  // 1/2 s, 16 (31/64) i = 7.75 i. Nothing of e1 is reached for.
+  const late = await at(31 / 64);
+  assert.deepEqual([late.status, late.sampleTime, late.nextTime, late.ids, late.epoch], ["interpolated", 3 / 8, 1 / 2, P, "e0"]);
+  points(late, [[0, 0, 0], [2, 7.75, 0], [4, 15.5, 0], [6, 23.25, 0], [8, 31, 0]]);
+  // At 0.5 s on the side `before`: the left-limit sample of e0, 16 (1/2) i = 8i. At 0.5 s: the nine new points of e1, at z = 0.
+  const before = await at(0.5, "before");
+  assert.deepEqual([before.status, before.ids, before.epoch, before.s], ["saved", P, "e0", [0, 2, 4, 6, 8]]);
+  points(before, [[0, 0, 0], [2, 8, 0], [4, 16, 0], [6, 24, 0], [8, 32, 0]]);
+  const after = await at(0.5);
+  assert.deepEqual([after.status, after.ids, after.epoch, after.points.length], ["saved", Q, "e1", 9]);
+  points(after, [[8, 0, 0], [C(1), S(1), 0], [C(2), S(2), 0], [C(3), S(3), 0], [4 * Math.SQRT2, 4 * Math.SQRT2, 0], [C(5), S(5), 0], [C(6), S(6), 0], [C(7), S(7), 0], [0, 8, 0]]);
+  near(after.s, Q.map((_, j) => (j * Math.PI) / 2));
+  assert.equal(P.filter((id) => Q.includes(id)).length, 0, "the two epochs' points have ids of their own");
+  // At 0.75 s q4 is masked: no numbers for it, and its neighbours q3 and q5 are given, at z = 8 (0.75 - 0.5) = 2. The
+  // ends are q0 = (8, 0, 2) and q8 = (0, 8, 2).
+  const masked = await at(0.75);
+  assert.deepEqual([masked.status, masked.valid], ["saved", [true, true, true, true, false, true, true, true, true]]);
+  points(masked, Q.map((_, j) => (j === 4 ? null : [C(j), S(j), 2])));
+  near(masked.points[0], [8, 0, 2]);
+  near(masked.points[8], [0, 8, 2]);
+  // Half way from 5/8 s to 6/8 s, q4 is masked in the second sample: no value between the two; q0 is at z = 1.5.
+  const beside = await at(11 / 16);
+  assert.deepEqual([beside.status, beside.valid[4], beside.points[4]], ["interpolated", false, null]);
+  near(beside.points[0], [8, 0, 1.5]);
+  // A curve is read by curve(); a scalar reader gives none of it. Its points are in the frame of its domain.
+  assert.equal(run.sample("curve-0-centerline", 1 / 8).status, "unavailable");
+  assert.deepEqual([run.tracks.get("curve-0-centerline").frame, [...run.shapes.values()].map((shape) => shape.kind)], ["world", ["polyline", "tube"]]);
+  // Points counted by their index (a copy of the package with no material coordinates): the same points, and no s.
+  const counted = await open("curve-indexed", "curve-a");
+  await counted.prepare(1 / 8);
+  const byIndex = counted.curve("curve-0-centerline", 1 / 8);
+  assert.deepEqual([byIndex.status, byIndex.ids, byIndex.s, byIndex.points], ["saved", P, null, [[0, 0, 0], [2, 2, 0], [4, 4, 0], [6, 6, 0], [8, 8, 0]]]);
+});
+
+test("a material frame turns its point's own axes, and a quantity on a curve's points keeps the points' ids", async () => {
+  // By hand (make_replay_fixtures.py, curve): in e0 the frame of point i is turned by i pi t about +x; in e1 the frame of
+  // point j by j pi/16 about +z. A turn by a about +x takes (0, 1, 0) to (0, cos a, sin a); by b about +z, (1, 0, 0) to
+  // (cos b, sin b, 0). The value at point i is i + 8t in e0, and j + 8 (t - 0.5) in e1.
+  const run = await open("curve", "curve-a");
+  const turn = (orientation, vector) => apply({ position: [0, 0, 0], orientation }, vector);
+  // At 1/4 s point p2 is turned by pi/2 about +x: (0, 1, 0) goes to (0, 0, 1); p4 by pi: (0, 1, 0) goes to (0, -1, 0).
+  await run.prepare(1 / 4);
+  const frames = run.materialFrames("curve-0-frames", 1 / 4);
+  assert.deepEqual([frames.status, frames.ids, frames.epoch], ["saved", ["p0", "p1", "p2", "p3", "p4"], "e0"]);
+  near(turn(frames.orientations[2], [0, 1, 0]), [0, 0, 1]);
+  near(turn(frames.orientations[4], [0, 1, 0]), [0, -1, 0]);
+  // Half way from 1/8 s to 2/8 s, p2 has turned by 2 pi (3/16) = 3 pi/8, along the shorter arc.
+  await run.prepare(3 / 16);
+  near(turn(run.materialFrames("curve-0-frames", 3 / 16).orientations[2], [0, 1, 0]), [0, Math.cos((3 * Math.PI) / 8), Math.sin((3 * Math.PI) / 8)]);
+  // At 0.75 s q8 is turned by pi/2 about +z: (1, 0, 0) goes to (0, 1, 0), along the radius at q8. q4 is masked.
+  await run.prepare(0.75);
+  const later = run.materialFrames("curve-0-frames", 0.75);
+  near(turn(later.orientations[8], [1, 0, 0]), [0, 1, 0]);
+  assert.deepEqual([later.ids, later.valid[4], later.orientations[4]], [["q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8"], false, null]);
+  // The value along the curve: i + 1 at 1/8 s; half way to 2/8 s, i + 1.5; at the left limit 0.5 s, i + 4; from 0.5 s,
+  // j; at 0.75 s, j + 2 at every point (the value has no mask of its own).
+  const along = async (time, side = "at") => (await run.prepare(time, { side }), run.along("curve-0-value", time, side));
+  const first = await along(1 / 8);
+  assert.deepEqual([first.status, first.ids, first.values], ["saved", ["p0", "p1", "p2", "p3", "p4"], [1, 2, 3, 4, 5]]);
+  assert.deepEqual((await along(3 / 16)).values, [1.5, 2.5, 3.5, 4.5, 5.5]);
+  assert.deepEqual((await along(0.5, "before")).values, [4, 5, 6, 7, 8]);
+  const switched = await along(0.5);
+  assert.deepEqual([switched.epoch, switched.values], ["e1", [0, 1, 2, 3, 4, 5, 6, 7, 8]]);
+  assert.deepEqual((await along(0.75)).values, [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(run.sample("curve-0-value", 1 / 8).status, "unavailable", "a value on a curve's points is read along the curve");
+});
+
+test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
+  // By hand (make_replay_fixtures.py, two-clocks): the fast value is n at n/64 s until the exact event at 20/64 s =
+  // 0.3125 s, and n + 100 from it on; the fast stream is cut there. The slow stream, every 1/8 s, is not: it carries the
+  // vector (k, 2k, -k) at k/8 s, linear between samples, and a category held from each sample, 0 (free) until 0.625 s
+  // and 1 (held) from then on.
+  const run = await open("two-clocks", "clocks-a");
+  assert.equal(run.blocked, null);
+  assert.deepEqual([run.streams.get("fast").segments.length, run.streams.get("slow").segments.length], [2, 1], "the fast event does not cut the slow stream");
+  const told = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    const [fast, vector, state] = [run.sample("fast-value", time, side), run.vector("slow-vector", time, side), run.sample("slow-state", time, side)];
+    return { fast: [fast.status, fast.value, fast.sampleTime, fast.nextTime], vector: [vector.status, vector.value, vector.sampleTime, vector.nextTime], state: [state.status, state.value, state.label] };
+  };
+  // At 41/128 s: the fast value between its samples 20/64 and 21/64 (the second segment's first two), 120.5; the slow
+  // vector between 1/4 s and 3/8 s at u = (41/128 - 32/128) / (16/128) = 9/16, so k = 2 + 9/16 = 2.5625; the
+  // category held from 1/4 s.
+  assert.deepEqual(await told(41 / 128), { fast: ["interpolated", 120.5, 0.3125, 0.328125], vector: ["interpolated", [2.5625, 5.125, -2.5625], 0.25, 0.375], state: ["held", 0, "free"] });
+  // At the event, on the side `before` and at it: the fast value's left limit 20, then 120; the slow vector the same on
+  // both sides, half way between its samples 2 and 3: (2.5, 5, -2.5).
+  assert.deepEqual(await told(0.3125, "before"), { fast: ["saved", 20, 0.3125, undefined], vector: ["interpolated", [2.5, 5, -2.5], 0.25, 0.375], state: ["held", 0, "free"] });
+  assert.deepEqual(await told(0.3125), { fast: ["saved", 120, 0.3125, undefined], vector: ["interpolated", [2.5, 5, -2.5], 0.25, 0.375], state: ["held", 0, "free"] });
+  // The category's word, before its change and at it: 0 (free) on the side `before` of 0.625 s, 1 (held) at it and after.
+  assert.deepEqual((await told(0.625, "before")).state, ["held", 0, "free"]);
+  assert.deepEqual((await told(0.625)).state, ["saved", 1, "held"]);
+  assert.deepEqual((await told(0.6875)).state, ["held", 1, "held"]);
+  // A vector is three numbers in its basis frame, read by vector(); a scalar reader gives none of it.
+  assert.deepEqual([run.tracks.get("slow-vector").frame, run.sample("slow-vector", 0.25).status], ["world", "unavailable"]);
+});
+
+test("an event known only within an interval stays an interval, and breaks nothing", async () => {
+  // By hand (make_replay_fixtures.py, interval): a value read every 1/8 s, 0 at samples 0 to 2 and 1 from 0.375 s, only at
+  // its samples; the switch is known only to lie between 0.25 s and 0.375 s.
+  const run = await open("interval", "interval-a");
+  assert.equal(run.blocked, null);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.interval, event.continuity]), [["part-switched", null, { earliest_s: 0.25, latest_s: 0.375 }, undefined]]);
+  assert.equal(run.streams.get("steps").segments.length, 1, "no segment is cut at a time the event does not name");
+  const told = async (time, side = "at") => (await run.prepare(time, { side }), run.sample("part-value", time, side));
+  assert.deepEqual([(await told(0.25)).value, (await told(0.375)).value], [0, 1]);
+  // Between the two samples nothing says when it switched: no value, neither 0 nor 1, and no switch at a made-up time.
+  assert.deepEqual([(await told(0.3125)).status, (await told(0.3125)).reason], ["unavailable", "Values exist only at the saved samples."]);
 });
 
 test("a seek to any time gives what a seek through every resource gives, and an old seek never becomes the state shown", async () => {

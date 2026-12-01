@@ -137,9 +137,9 @@ DRAWN = {"kind": "illustrative", "says": "Drawn for context. No state of a model
 WORDS = {"positive": "counter-clockwise", "negative": "clockwise", "seen_from": "the positive end of the mount axis"}
 
 
-def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None):
-    """A run's view with every section the contract asks for."""
-    return {
+def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=None):
+    """A run's view with every section the contract asks for, and its domains where it has any (an optional section)."""
+    view = {
         "format": C.VIEW_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
         "run_id": run_id,
@@ -158,6 +158,9 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "required_capabilities": capabilities,
         "optional_capabilities": [],
     }
+    if domains is not None:
+        view["domains"] = list(domains)
+    return view
 
 
 def write_run(folder, run_id, view, arrays, *, kind="raw", events=None):
@@ -196,13 +199,31 @@ def phase_track(track_id, stream_id, entries):
     return {"track_id": track_id, "kind": "phase", "label": "Shaft angle", "entity_ids": ["shaft-0"], "unit": "rad", "unwrapped": True, "stream_id": stream_id, "direction_words": WORDS, "zero_definition": "The shaft's angle at the first sample", "segments": entries, "origin": INVENTED}
 
 
-def quantity_track(track_id, stream_id, label, meaning, unit, role, entries, *, sign=None, origin=INVENTED, categories=None):
+def quantity_track(track_id, stream_id, label, meaning, unit, role, entries, *, sign=None, origin=INVENTED, categories=None, entity="shaft-0", vector_in=None):
+    """A quantity on one entity: a number, a category (`categories`), or a vector of x, y and z in the frame `vector_in`."""
     quantity = {"meaning": meaning, "unit": unit, "role": role}
     if sign:
         quantity["sign"] = sign
     if categories:
         quantity["categories"] = categories
-    return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": ["shaft-0"], "stream_id": stream_id, "quantity": quantity, "segments": entries, "origin": origin}
+    if vector_in:
+        quantity["components"], quantity["basis_frame_id"] = list(C.COMPONENT_AXES["xyz"]), vector_in
+    return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": [entity], "stream_id": stream_id, "quantity": quantity, "segments": entries, "origin": origin}
+
+
+def cut_stream(arrays, name, steps, dt):
+    """The segments of a stream cut once: each a list of sample numbers n (times n dt), the first ending in a left-limit
+    sample, the state just before the cut. Returns the stream's segments and each one's times."""
+    segments, times_of = [], []
+    for g, numbers in enumerate(steps):
+        times = [n * dt for n in numbers]
+        final = g == len(steps) - 1
+        segment = {"segment_id": f"s{g}", "support": {"start_s": times[0], "end_s": times[-1], "end_inclusive": final}, "time": arrays.add(f"{name}-time-s{g}", "float64", ["sample"], [len(times)], times, times=times)}
+        if not final:
+            segment["terminal_sample_role"] = "left_limit"
+        segments.append(segment)
+        times_of.append(times)
+    return segments, times_of
 
 
 # ---------------------------------------------------------------- the fixtures
@@ -618,7 +639,196 @@ def lives(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives}
+def two_clocks(out):
+    """One run with two clocks: a fast stream every 1/64 s and a slow one every 1/8 s, each evaluated on its own.
+
+    The fast stream carries a value that is n at sample n (n/64 s) until an exact event at 0.3125 s (sample 20), and
+    n + 100 from it on: the fast stream is cut there, its first segment ending in a left-limit sample. The slow stream is
+    not cut: 0.3125 s lies half way between two of its samples. It carries a vector, (k, 2k, -k) at sample k (k/8 s), and
+    a category, held: 0 ("free") until 0.625 s and 1 ("held") from it on. Every answer can be written down by hand.
+    """
+    run_id, fast, slow, cut = "clocks-a", 1.0 / 64.0, 1.0 / 8.0, 20
+    arrays = Arrays(run_id)
+    segments, times_of = cut_stream(arrays, "fast", (range(0, cut + 1), range(cut, 65)), fast)
+    entries = []
+    for g, times in enumerate(times_of):
+        values = [t / fast + (0.0 if g == 0 else 100.0) for t in times]
+        key = arrays.add(f"fast-values-s{g}", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["body-0"]}, times=times)
+        entries.append({"segment_id": f"s{g}", "arrays": {"value": key}, "interpolation": {"value": "linear", "max_gap_s": fast, "basis": "Invented: a constant rate between samples, with the step on a sample"}})
+    times = [k * slow for k in range(9)]
+    arrays.add("slow-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("slow-vector-values", "float64", ["sample", "entity", "xyz"], [len(times), 1, 3], [v for k in range(9) for v in (float(k), 2.0 * k, -1.0 * k)], index_maps={"entity": ["body-0"], "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("slow-state-values", "uint8", ["sample", "entity"], [len(times), 1], [0 if k < 5 else 1 for k in range(9)], index_maps={"entity": ["body-0"]}, times=times)
+    capabilities = ["raw_binary@1", "entity_quantity@1", "events@1"]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 1.0, "origin": DRAWN}],
+        streams=[
+            {"stream_id": "fast", "label": "Fast, every 1/64 s", "segments": segments},
+            {"stream_id": "slow", "label": "Slow, every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "slow-time"}]},
+        ],
+        tracks=[
+            quantity_track("fast-value", "fast", "A fast value", "An invented value, n at sample n, stepping up by 100 at 0.3125 s", "1", "state", entries, entity="body-0"),
+            quantity_track("slow-vector", "slow", "A slow vector", "An invented vector, (k, 2k, -k) at sample k", "pN", "state", [{"segment_id": "s0", "arrays": {"value": "slow-vector-values"}, "interpolation": {"value": "linear", "max_gap_s": slow, "basis": "Invented: a constant rate between samples"}}], entity="body-0", vector_in="world"),
+            quantity_track("slow-state", "slow", "A slow state", "An invented state, set from outside: free until 0.625 s, held from then on", "1", "categorical", [{"segment_id": "s0", "arrays": {"value": "slow-state-values"}, "interpolation": {"value": "hold"}}], entity="body-0", origin=SET, categories={"0": "free", "1": "held"}),
+        ],
+        events=[{"event_id": "fast-step", "kind": "example.value_stepped", "label": "The fast value steps up by 100", "timing": {"kind": "exact", "time_s": cut * fast, "sequence": 0}, "entity_ids": ["body-0"], "origin": INVENTED, "continuity": [{"track_id": "fast-value", "continuous": False}], "source_resolution_s": fast}],
+    )
+    folder = out / "two-clocks"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-two-clocks", "title": "Two clocks (conformance fixture)", "question": "Is each track evaluated on its own stream's samples at one playhead time?", "description": "An invented body with a value saved every 1/64 s that steps at an exact event, and a vector and a state saved every 1/8 s. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body"}],
+            [run_entry(run_id, "a", "Two rates", {"fast_interval_s": fast, "slow_interval_s": slow})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+def interval(out):
+    """A switch known only within an interval, and a value read at each sample around it.
+
+    One stream, every 1/8 s from 0 to 1 s, cut nowhere. The value is 0 at samples 0 to 2 and 1 from sample 3 (0.375 s)
+    on, and exists at its samples only (sample_only). The switch is an event known only to lie between 0.25 s and
+    0.375 s: it names no exact time, so it breaks no track, and nothing is evaluated as if it happened at one.
+    """
+    run_id, dt = "interval-a", 1.0 / 8.0
+    times = [k * dt for k in range(9)]
+    arrays = Arrays(run_id)
+    arrays.add("steps-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("part-values", "float64", ["sample", "entity"], [len(times), 1], [0.0 if k < 3 else 1.0 for k in range(9)], index_maps={"entity": ["part-0"]}, times=times)
+    capabilities = ["raw_binary@1", "entity_quantity@1", "events@1"]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        entities=[{"id": "part-0", "label": "Part", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS}],
+        streams=[{"stream_id": "steps", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "steps-time"}]}],
+        tracks=[quantity_track("part-value", "steps", "A value read at each sample", "An invented value, 0 before the switch and 1 after it, read at each sample", "1", "state", [{"segment_id": "s0", "arrays": {"value": "part-values"}, "interpolation": {"value": "sample_only"}}], entity="part-0")],
+        events=[{"event_id": "part-switched", "kind": "example.part_switched", "label": "The part switches, at a time known only within an interval", "timing": {"kind": "interval", "earliest_s": 0.25, "latest_s": 0.375}, "entity_ids": ["part-0"], "origin": INVENTED, "source_resolution_s": dt}],
+    )
+    folder = out / "interval"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-interval", "title": "A switch within an interval (conformance fixture)", "question": "Does a switch known only within an interval stay an interval?", "description": "An invented part switches at a time known only to lie between two samples. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented part"}],
+            [run_entry(run_id, "a", "A switch within an interval", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+def curve(out):
+    """One curve whose centerline, material frames and a value at each point are recorded over two topology epochs.
+
+    Samples every 1/8 s from 0 to 1 s, in the world. In the first epoch, until 0.5 s, the curve has five points, p0 to p4,
+    at reference arc lengths 0, 2, 4, 6 and 8 nm: point i is at (2i, 16 t i, 0), a straight line that shears; its
+    material frame is turned by i pi t about +x; its value is i + 8t. From 0.5 s it has nine new points, q0 to q8, at
+    reference arc lengths j pi / 2 nm, on a quarter circle of radius 8 nm about the z axis: point j is at
+    (8 cos(j pi / 16), 8 sin(j pi / 16), 8 (t - 0.5)), its material frame is turned by j pi / 16 about +z, and its value
+    is j + 8 (t - 0.5). The stream is cut at 0.5 s, the first segment ending in a left-limit sample, and an exact event
+    there says the points were described anew: nothing is interpolated across it. At 0.75 s the point q4 is masked, in
+    the centerline and in the material frames (stored as zeros and as the identity: a masked quaternion is still a unit one).
+    """
+    run_id, dt = "curve-a", 1.0 / 8.0
+    arrays = Arrays(run_id)
+    segments, times_of = cut_stream(arrays, "shape", (range(0, 5), range(4, 9)), dt)
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "point_count": 5}, {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "point_count": 9}]
+    first = {
+        "ids": [f"p{i}" for i in range(5)],
+        "s": [2.0 * i for i in range(5)],
+        "point": lambda i, t: [2.0 * i, 16.0 * t * i, 0.0],
+        "frame": lambda i, t: [math.sin(i * math.pi * t / 2.0), 0.0, 0.0, math.cos(i * math.pi * t / 2.0)],
+        "value": lambda i, t: i + 8.0 * t,
+    }
+    second = {
+        "ids": [f"q{j}" for j in range(9)],
+        "s": [j * math.pi / 2.0 for j in range(9)],
+        "point": lambda j, t: [8.0 * math.cos(j * math.pi / 16.0), 8.0 * math.sin(j * math.pi / 16.0), 8.0 * (t - 0.5)],
+        "frame": lambda j, t: [0.0, 0.0, math.sin(j * math.pi / 32.0), math.cos(j * math.pi / 32.0)],
+        "value": lambda j, t: j + 8.0 * (t - 0.5),
+    }
+    masked = {(1, 0.75, 4)}  # (segment, time, point): q4 at 0.75 s
+    entries = {"curve": [], "frames": [], "value": []}
+    for g, (times, epoch, shape) in enumerate(zip(times_of, epochs, (first, second))):
+        ids, count = shape["ids"], len(shape["ids"])
+        known = [[0 if (g, t, i) in masked else 1 for i in range(count)] for t in times]
+        points = [v for t, row in zip(times, known) for i, flag in enumerate(row) for v in (shape["point"](i, t) if flag else [0.0, 0.0, 0.0])]
+        frames = [v for t, row in zip(times, known) for i, flag in enumerate(row) for v in (shape["frame"](i, t) if flag else [0.0, 0.0, 0.0, 1.0])]
+        values = [shape["value"](i, t) for t in times for i in range(count)]
+        on_points = {"point": ids}
+        curve_arrays = {
+            "points": arrays.add(f"centerline-s{g}", "float64", ["sample", "point", "xyz"], [len(times), count, 3], points, index_maps={**on_points, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times),
+            "material": arrays.add(f"material-s{g}", "float64", ["point"], [count], shape["s"], index_maps=on_points),
+        }
+        frame_arrays = {"orientation": arrays.add(f"frames-s{g}", "float64", ["sample", "point", "xyzw"], [len(times), count, 4], frames, index_maps={**on_points, "xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=times)}
+        if any(0 in row for row in known):
+            flags = [flag for row in known for flag in row]
+            curve_arrays["validity"] = arrays.add(f"centerline-valid-s{g}", "uint8", ["sample", "point"], [len(times), count], flags, index_maps=on_points, times=times)
+            frame_arrays["validity"] = arrays.add(f"frames-valid-s{g}", "uint8", ["sample", "point"], [len(times), count], flags, index_maps=on_points, times=times)
+        value = arrays.add(f"values-s{g}", "float64", ["sample", "point"], [len(times), count], values, index_maps=on_points, times=times)
+        common = {"segment_id": f"s{g}", "topology_epoch": epoch["epoch_id"]}
+        entries["curve"].append({**common, "arrays": curve_arrays, "interpolation": {"points": "linear", "max_gap_s": dt, "basis": "Invented: each point moves at a constant velocity between samples"}})
+        entries["frames"].append({**common, "arrays": frame_arrays, "interpolation": {"orientation": "slerp", "max_gap_s": dt, "basis": "Invented: each frame turns at a constant rate about one axis between samples, by less than a half turn"}})
+        entries["value"].append({**common, "arrays": {"value": value}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}})
+    capabilities = ["raw_binary@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "events@1"]
+    on_curve = {"entity_ids": ["curve-0"], "curve_track_id": "curve-0-centerline", "stream_id": "shape"}
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        entities=[{"id": "curve-0", "label": "A curve", "type": "example.curve", "instance_kind": "individual", "lifetime": ALWAYS}],
+        domains=[{"domain_id": "curve-0-domain", "kind": "material_curve", "entity_id": "curve-0", "frame_id": "world", "epochs": epochs}],
+        shapes=[
+            {"representation_id": "curve-0-line", "entity_id": "curve-0", "frame_id": "world", "kind": "polyline", "curve_track_id": "curve-0-centerline", "origin": {**INVENTED, "says": "The recorded centerline, drawn through its points."}},
+            {"representation_id": "curve-0-tube", "entity_id": "curve-0", "frame_id": "world", "kind": "tube", "curve_track_id": "curve-0-centerline", "radius": 0.5, "origin": {**DRAWN, "says": "The tube's radius is drawn; its centerline is the recorded one."}},
+        ],
+        streams=[{"stream_id": "shape", "label": "Shape, every 1/8 s", "segments": segments}],
+        tracks=[
+            {"track_id": "curve-0-centerline", "kind": "curve", "label": "Centerline", "entity_ids": ["curve-0"], "domain_id": "curve-0-domain", "stream_id": "shape", "material": {"coordinate": "reference_arc_length", "unit": "nm"}, "segments": entries["curve"], "origin": INVENTED},
+            {"track_id": "curve-0-frames", "kind": "material_frames", "label": "Material frames", **on_curve, "segments": entries["frames"], "origin": INVENTED},
+            {"track_id": "curve-0-value", "kind": "quantity", "label": "A value at each point", **on_curve, "association": "material_point", "quantity": {"meaning": "An invented value at each point of the curve", "unit": "1", "role": "state"}, "segments": entries["value"], "origin": INVENTED},
+        ],
+        events=[
+            {
+                "event_id": "curve-0-renumbered",
+                "kind": "example.points_renumbered",
+                "label": "The curve's points are described anew",
+                "timing": {"kind": "exact", "time_s": 0.5, "sequence": 0},
+                "entity_ids": ["curve-0"],
+                "origin": INVENTED,
+                "continuity": [{"track_id": track, "continuous": False} for track in ("curve-0-centerline", "curve-0-frames", "curve-0-value")],
+                "source_resolution_s": dt,
+            }
+        ],
+    )
+    folder = out / "curve"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-curve", "title": "A curve (conformance fixture)", "question": "Do a curve's points, material frames and values keep their identity, and is nothing blended across a change of its points?", "description": "An invented curve shears as a line of five points, then is described anew as a quarter circle of nine points. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented curve"}],
+            [run_entry(run_id, "a", "Two epochs", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve}
 
 
 def main(argv=None):

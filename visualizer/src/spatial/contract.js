@@ -102,6 +102,18 @@ export const NAMES = Object.freeze({
     "categorical",
     "diagnostic"
   ],
+  "quantity_associations": {
+    "entity": "entity_quantity@1",
+    "material_point": "curve_quantity@1"
+  },
+  "domain_kinds": [
+    "material_curve"
+  ],
+  "material_coordinates": [
+    "reference_arc_length",
+    "normalized",
+    "index"
+  ],
   "event_timings": [
     "exact",
     "interval"

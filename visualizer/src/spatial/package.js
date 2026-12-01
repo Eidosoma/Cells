@@ -4,25 +4,29 @@
 //   const pkg = await openPackage(resolver);          // the manifest: words, runs, what blocks playback
 //   const run = await pkg.openRun("run-id");          // the run's view and its array index; no array is read yet
 //   await run.prepare(time);                          // read what the state at `time` needs
-//   run.sample("track-id", time)                      // { status, value, ... } of a phase or a quantity
-//   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position or a direction
+//   run.sample("track-id", time)                      // { status, value, label?, ... } of a phase or a quantity of one number
+//   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position, a direction or a vector quantity
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
+//   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
+//   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
+//   run.along("track-id", time)                       // { status, values, valid, ids, epoch, ... } of a quantity on a curve's points
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
 //   run.alive("entity-id", time)                      // whether the entity is alive then
 //
 // There is no drawing here, and it runs in Node as it does in a browser. The reader plays what was recorded and
 // nothing else: a value between samples is given only by the track's own declared policy, a missing value stays
-// unavailable with its reason, and a time is compared as a 64-bit number with no slack.
+// unavailable with its reason, nothing is interpolated across a change of a curve's points, and a time is compared as
+// a 64-bit number with no slack.
 //
 // DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, checkEvents, checkIndex, checkManifest, checkRunEntry, checkView } from "./check.js";
+import { TRACKS, categoriesOf, checkEvents, checkIndex, checkManifest, checkRunEntry, checkView, elementAxis } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "lifetimes@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -177,10 +181,12 @@ export class RunView {
     this.declaredEvents = events;
     /**
      * The run's events in the order they happen: exact ones by time, then sequence; one known only within an interval
-     * by its earliest time. Each is the package's own record with `time` (an exact event's time, else null).
+     * by its earliest time. Each is the package's own record with `time` (an exact event's time, else null) and
+     * `interval` ({ earliest_s, latest_s } of an event known only within an interval, else null): such an event names
+     * no time, and nothing is evaluated as if it happened at one.
      */
     this.events = events.sound
-      .map((event) => ({ ...event, time: event.timing.kind === "exact" ? event.timing.time_s : null, earliest: event.timing.kind === "exact" ? event.timing.time_s : event.timing.earliest_s }))
+      .map((event) => ({ ...event, time: event.timing.kind === "exact" ? event.timing.time_s : null, earliest: event.timing.kind === "exact" ? event.timing.time_s : event.timing.earliest_s, interval: event.timing.kind === "interval" ? { earliest_s: event.timing.earliest_s, latest_s: event.timing.latest_s } : null }))
       .sort((a, b) => a.earliest - b.earliest || (a.timing.sequence ?? 0) - (b.timing.sequence ?? 0));
     this.entry = entry;
     this.id = entry.run_id;
@@ -197,6 +203,9 @@ export class RunView {
     this.frames = read?.frames ?? new Map();
     this.entities = read?.entities ?? new Map();
     this.shapes = read?.shapes ?? new Map();
+    /** The sound domains of the run, by id: where a curve's points lie, and its topology epochs. */
+    this.domains = read?.domains ?? new Map();
+    this.materials = new Map(); // a curve's static array of material coordinates -> its values, held when first read
     if (!read || !store) return;
     for (const [id, segments] of read.streams) {
       const stream = { id, segments: [] };
@@ -220,24 +229,31 @@ export class RunView {
     }
     for (const [id, found] of read.tracks) {
       if (!found.sound) continue;
-      const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared);
+      const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared), onPoints = elementAxis(declared) === "point";
       // `unitRole` is the array of unit rows that is held to its norm as each row is read: a direction's, whose masked
-      // rows are exempt. A pose's quaternions are every one of them held when a chunk of them is read (below).
+      // rows are exempt. A pose's and a material frame's quaternions are every one of them held when a chunk of them is
+      // read (below).
       const unitRole = holds.unit && holds.maskedExempt ? holds.unit : null;
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout: layoutOf(declared), unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame: declared.frame_id ?? null });
+      // The frame a track's numbers are in: a position's or a direction's own, a vector quantity's basis, and for a curve,
+      // its material frames and a quantity on its points, the frame of the curve's domain.
+      const curveId = declared.kind === "curve" ? id : onPoints ? declared.curve_track_id : null;
+      const domain = curveId ? read.domains.get(read.tracks.get(curveId)?.track.domain_id) : null;
+      const frame = declared.frame_id ?? declared.quantity?.basis_frame_id ?? domain?.frame_id ?? null;
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout: layoutOf(declared), unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, onPoints, curve: curveId, categories: declared.kind === "quantity" ? categoriesOf(declared) : null });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;
         if (mask) store.checks.set(mask, (k, values) => {
           if (values.some((value) => value > 1)) throw new ReplayProblem("mask.values", `${this.entry.view}: the mask ${JSON.stringify(mask)} of the track ${JSON.stringify(id)} holds a value other than 0 and 1.`, this.entry.view, `tracks.${id}`);
         });
-        // Every quaternion of a pose is a unit quaternion, masked or not, held when a chunk of it is first read.
-        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null;
+        // Every quaternion of a pose or a material frame is a unit quaternion, masked or not, held when a chunk of it is
+        // first read. A row holds one for each entity, or for each of the epoch's points.
+        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null, places = onPoints ? entry?.ids : entities;
         if (unitId) store.checks.set(unitId, (k, values) => {
-          const bound = NAMES.unit_norm_bound.float64, width = NAMES.component_axes.xyzw.length, row0 = store.descriptor(unitId).chunks[k].row_start, perRow = entities.length * width;
+          const bound = NAMES.unit_norm_bound.float64, width = NAMES.component_axes.xyzw.length, row0 = store.descriptor(unitId).chunks[k].row_start, perRow = places.length * width;
           for (let n = 0; n < values.length; n += width) {
             const length = norm(values.subarray(n, n + width));
-            if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(unitId)} of the track ${JSON.stringify(id)} holds at row ${row0 + Math.floor(n / perRow)} for ${JSON.stringify(entities[(n % perRow) / width])} a quaternion of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${holds.unit}`);
+            if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(unitId)} of the track ${JSON.stringify(id)} holds at row ${row0 + Math.floor(n / perRow)} for ${JSON.stringify(places[(n % perRow) / width])} a quaternion of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${holds.unit}`);
           }
         });
       }
@@ -315,64 +331,12 @@ export class RunView {
   evaluate(trackId, time, side = "at", { needs = null, keep = null, entity = 0 } = {}) {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
+    if (track.onPoints) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on the points of a curve: ${track.kind === "curve" ? "curve()" : track.kind === "material_frames" ? "materialFrames()" : "along()"} reads it.`);
     const place = typeof entity === "string" ? track.entities.indexOf(entity) : entity;
     if (!(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} records no entity ${JSON.stringify(entity)}.`);
-    const segment = this.segmentAt(track.stream, time, side);
-    if (!segment) return UNAVAILABLE("Nothing was recorded at this time.");
-    const entry = track.entries.get(segment.id);
-    if (!entry) return UNAVAILABLE("The track has nothing recorded in this stretch of the run.");
-    if (!this.lives(track.entities[place], time, side)) return UNAVAILABLE(NOT_ALIVE);
     try {
-      const where = this.locate(segment, time, needs, keep);
-      if (!where) return { status: "loading" };
-      if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
-      const store = this.store, roles = Object.entries(track.layout), policy = entry.policy;
-      // The numbers of the entity in one row of an array; undefined while its resource is not read.
-      const numbers = (id, row, width) => {
-        const name = store.resourceOf(id, store.chunkOf(id, row));
-        if (!store.isRead(name)) return needs?.add(name), undefined;
-        keep?.add(name);
-        const at = store.row(id, row);
-        return Array.from(at.values.subarray(at.offset + place * width, at.offset + (place + 1) * width));
-      };
-      // A row: { values }, { masked: true }, or undefined while it is not read.
-      const read = (row) => {
-        const flag = entry.arrays.validity ? numbers(entry.arrays.validity, row, 1)?.[0] : 1;
-        const values = Object.fromEntries(roles.map(([role, width]) => [role, numbers(entry.arrays[role], row, width)]));
-        if (flag === undefined || Object.values(values).includes(undefined)) return undefined;
-        if (!flag) return { masked: true };
-        if (track.unitRole) this.unitRow(track, entry, track.unitRole, row, place, values[track.unitRole]);
-        return { values };
-      };
-      // On a sample on the side `before`, a held array's limit from the left is the sample before.
-      const held = roles.filter(([role]) => policy[role] === "hold").map(([role]) => role), exact = where.next === undefined;
-      if (exact && side === "before" && held.length && where.row > 0) {
-        const prior = read(where.row - 1), here = held.length < roles.length ? read(where.row) : prior;
-        if (!prior || !here) return { status: "loading" };
-        if (prior.masked || here.masked) return UNAVAILABLE(MASKED);
-        const values = Object.fromEntries(roles.map(([role]) => [role, held.includes(role) ? prior.values[role] : here.values[role]]));
-        return { status: "held", values, row: where.row - 1, segment: segment.id };
-      }
-      const first = read(where.row);
-      if (!first) return { status: "loading" };
-      if (exact) return first.masked ? { ...UNAVAILABLE(MASKED), sampleTime: where.time0 } : { status: "saved", values: first.values, sampleTime: where.time0, row: where.row, segment: segment.id };
-      if (roles.some(([role]) => policy[role] === "sample_only")) return { ...UNAVAILABLE("Values exist only at the saved samples."), sampleTime: where.time0, nextTime: where.time1 };
-      if (held.length === roles.length) return first.masked ? { ...UNAVAILABLE("The sample before this time is missing from the run, and an older value is not held on past it."), sampleTime: where.time0 } : { status: "held", values: first.values, sampleTime: where.time0, row: where.row, segment: segment.id };
-      if (where.time1 - where.time0 > policy.max_gap_s) return { ...UNAVAILABLE("The saved samples here are further apart than the track allows a value between them."), sampleTime: where.time0, nextTime: where.time1 };
-      const second = read(where.next);
-      if (!second) return { status: "loading" };
-      if (first.masked || second.masked) return { ...UNAVAILABLE("A sample beside this time is missing from the run, so no value is given between the two."), sampleTime: where.time0, nextTime: where.time1 };
-      const values = {};
-      for (const [role] of roles) {
-        const a = first.values[role], b = second.values[role], how = policy[role];
-        if (how === "hold") values[role] = a;
-        else if (how === "slerp") {
-          // A quaternion by the shorter of the two arcs (q and -q are one orientation); a direction by its great arc.
-          values[role] = a.length === 4 ? slerp(a, b, where.u) : arc(a, b, where.u);
-          if (!values[role]) return { ...UNAVAILABLE("The two saved directions are opposite: no one arc joins them, so no value is given between them."), sampleTime: where.time0, nextTime: where.time1 };
-        } else values[role] = a.map((value, k) => value + where.u * (b[k] - value));
-      }
-      return { status: "interpolated", values, sampleTime: where.time0, nextTime: where.time1, row: where.row, segment: segment.id, policy: roles.length === 1 ? policy[roles[0][0]] : Object.fromEntries(roles.map(([role]) => [role, policy[role]])) };
+      const found = this.whereIs(track, time, side, track.entities[place], needs, keep);
+      return found.result ?? this.valuesAt(track, found, side, place, needs, keep);
     } catch (error) {
       if (!(error instanceof ReplayProblem)) throw error;
       this.note(error);
@@ -380,32 +344,214 @@ export class RunView {
     }
   }
 
+  /**
+   * Where a track's state at a time is to be read: { segment, entry, where } (where: what `locate` gives), or
+   * { result } to be given as it is, unavailable with its reason or loading. `entityId` is the entity whose lifetime
+   * holds: a track's entity, or a curve's.
+   */
+  whereIs(track, time, side, entityId, needs, keep) {
+    const segment = this.segmentAt(track.stream, time, side);
+    if (!segment) return { result: UNAVAILABLE("Nothing was recorded at this time.") };
+    const entry = track.entries.get(segment.id);
+    if (!entry) return { result: UNAVAILABLE("The track has nothing recorded in this stretch of the run.") };
+    if (!this.lives(entityId, time, side)) return { result: UNAVAILABLE(NOT_ALIVE) };
+    const where = this.locate(segment, time, needs, keep);
+    if (!where) return { result: { status: "loading" } };
+    if (where.outside) return { result: UNAVAILABLE("Nothing was recorded at this time.") };
+    return { segment, entry, where };
+  }
+
+  /**
+   * The values of one place of a track's rows (an entity, or a point of a curve) where `whereIs` says, by each array's
+   * own policy: what `evaluate` gives. It may throw a ReplayProblem, which its caller notes.
+   */
+  valuesAt(track, { segment, entry, where }, side, place, needs, keep) {
+    const store = this.store, roles = Object.entries(track.layout), policy = entry.policy;
+    // The numbers of the place in one row of an array; undefined while its resource is not read.
+    const numbers = (id, row, width) => {
+      const name = store.resourceOf(id, store.chunkOf(id, row));
+      if (!store.isRead(name)) return needs?.add(name), undefined;
+      keep?.add(name);
+      const at = store.row(id, row);
+      return Array.from(at.values.subarray(at.offset + place * width, at.offset + (place + 1) * width));
+    };
+    // A row: { values }, { masked: true }, or undefined while it is not read.
+    const read = (row) => {
+      const flag = entry.arrays.validity ? numbers(entry.arrays.validity, row, 1)?.[0] : 1;
+      const values = Object.fromEntries(roles.map(([role, width]) => [role, numbers(entry.arrays[role], row, width)]));
+      if (flag === undefined || Object.values(values).includes(undefined)) return undefined;
+      if (!flag) return { masked: true };
+      if (track.unitRole) this.unitRow(track, entry, track.unitRole, row, place, values[track.unitRole]);
+      if (track.categories) this.categoryRow(track, entry, values.value[0]);
+      return { values };
+    };
+    // On a sample on the side `before`, a held array's limit from the left is the sample before.
+    const held = roles.filter(([role]) => policy[role] === "hold").map(([role]) => role), exact = where.next === undefined;
+    if (exact && side === "before" && held.length && where.row > 0) {
+      const prior = read(where.row - 1), here = held.length < roles.length ? read(where.row) : prior;
+      if (!prior || !here) return { status: "loading" };
+      if (prior.masked || here.masked) return UNAVAILABLE(MASKED);
+      const values = Object.fromEntries(roles.map(([role]) => [role, held.includes(role) ? prior.values[role] : here.values[role]]));
+      return { status: "held", values, row: where.row - 1, segment: segment.id };
+    }
+    const first = read(where.row);
+    if (!first) return { status: "loading" };
+    if (exact) return first.masked ? { ...UNAVAILABLE(MASKED), sampleTime: where.time0 } : { status: "saved", values: first.values, sampleTime: where.time0, row: where.row, segment: segment.id };
+    if (roles.some(([role]) => policy[role] === "sample_only")) return { ...UNAVAILABLE("Values exist only at the saved samples."), sampleTime: where.time0, nextTime: where.time1 };
+    if (held.length === roles.length) return first.masked ? { ...UNAVAILABLE("The sample before this time is missing from the run, and an older value is not held on past it."), sampleTime: where.time0 } : { status: "held", values: first.values, sampleTime: where.time0, row: where.row, segment: segment.id };
+    if (where.time1 - where.time0 > policy.max_gap_s) return { ...UNAVAILABLE("The saved samples here are further apart than the track allows a value between them."), sampleTime: where.time0, nextTime: where.time1 };
+    const second = read(where.next);
+    if (!second) return { status: "loading" };
+    if (first.masked || second.masked) return { ...UNAVAILABLE("A sample beside this time is missing from the run, so no value is given between the two."), sampleTime: where.time0, nextTime: where.time1 };
+    const values = {};
+    for (const [role] of roles) {
+      const a = first.values[role], b = second.values[role], how = policy[role];
+      if (how === "hold") values[role] = a;
+      else if (how === "slerp") {
+        // A quaternion by the shorter of the two arcs (q and -q are one orientation); a direction by its great arc.
+        values[role] = a.length === 4 ? slerp(a, b, where.u) : arc(a, b, where.u);
+        if (!values[role]) return { ...UNAVAILABLE("The two saved directions are opposite: no one arc joins them, so no value is given between them."), sampleTime: where.time0, nextTime: where.time1 };
+      } else values[role] = a.map((value, k) => value + where.u * (b[k] - value));
+    }
+    return { status: "interpolated", values, sampleTime: where.time0, nextTime: where.time1, row: where.row, segment: segment.id, policy: roles.length === 1 ? policy[roles[0][0]] : Object.fromEntries(roles.map(([role]) => [role, policy[role]])) };
+  }
+
   /** A unit row (a direction) read at a time is held to the contract's bound on its norm, when it is read. */
   unitRow(track, entry, role, row, place, values) {
     const length = norm(values), bound = NAMES.unit_norm_bound.float64;
-    if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(entry.arrays[role])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(track.entities[place])} a ${values.length === 4 ? "quaternion" : "direction"} of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${role}`);
+    if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(entry.arrays[role])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify((track.onPoints ? entry.ids : track.entities)[place])} a ${values.length === 4 ? "quaternion" : "direction"} of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${role}`);
+  }
+
+  /** A category read at a time is a number its quantity names, when it is read (a masked one is exempt: it is not read). */
+  categoryRow(track, entry, value) {
+    if (!Object.hasOwn(track.categories, String(value))) throw new ReplayProblem("quantity.category", `${this.entry.view}: the categorical array ${JSON.stringify(entry.arrays.value)} of the track ${JSON.stringify(track.id)} stores ${value}, which its categories (${Object.keys(track.categories).join(", ")}) do not name.`, this.entry.view, `${entry.at}.arrays.value`);
   }
 
   /**
    * A scalar track's value at a time (a phase, or a quantity of one number): what `evaluate` gives, with `value` the
-   * number of the entity. A track of vectors or poses is read by `vector` or `pose`.
+   * number of the entity, and for a category `label`, the word its quantity gives that number. A track of vectors or
+   * poses is read by `vector` or `pose`, and a track on a curve's points by `curve`, `materialFrames` or `along`.
    */
   sample(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
+    if (track && !track.onPoints && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
-    return values ? { ...found, value: values.value[0] } : found;
+    if (!values) return found;
+    return track.categories ? { ...found, value: values.value[0], label: track.categories[String(values.value[0])] } : { ...found, value: values.value[0] };
   }
 
   /**
-   * A position or a direction at a time, [x, y, z] in the track's own frame (its `frame_id`), with the statuses of
-   * `sample`. A direction is a heading only: nothing here, and no frame of the run, gives it a turn about itself.
+   * A track of three numbers for each entity at a time: a position or a direction, [x, y, z] in the track's own frame
+   * (its `frame_id`), or a vector quantity in its basis frame (`basis_frame_id`); the track's `frame` names either. The
+   * statuses are those of `sample`. A direction is a heading only: nothing here, and no frame of the run, gives it a
+   * turn about itself.
    */
   vector(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && !["position", "direction"].includes(track.kind)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a position or a direction.`);
+    if (track && (track.onPoints || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     return values ? { ...found, value: values.value } : found;
+  }
+
+  /**
+   * A track on a curve's points at a time, every point at once: what `evaluate` gives for each point, with the ids of
+   * the points (`ids`, as the epoch of the segment lists them), the epoch (`epoch`), whether each point is given
+   * (`valid`) and `values`, each point's values or null. A masked point is null, and so is a point between two samples
+   * that is masked in either. The status is the one the given points share; where no point is given it is
+   * `unavailable`, with the reason of the first. Nothing is interpolated across a change of epoch: an epoch is a segment
+   * of its own, and a segment's last sample before a change is its left limit.
+   */
+  points(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+    const track = this.tracks.get(trackId);
+    if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
+    if (!track.onPoints) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not on the points of a curve.`);
+    try {
+      const found = this.whereIs(track, time, side, track.entities[0], needs, keep);
+      if (found.result) return found.result;
+      const each = found.entry.ids.map((_, place) => this.valuesAt(track, found, side, place, needs, keep));
+      if (each.some((item) => item.status === "loading")) return { status: "loading" };
+      const given = each.find((item) => item.values), shared = { ids: [...found.entry.ids], epoch: found.entry.epoch, segment: found.segment.id, valid: each.map((item) => Boolean(item.values)), values: each.map((item) => item.values ?? null) };
+      if (!given) return { ...UNAVAILABLE(each[0].reason), ...shared };
+      const { values, ...status } = given;
+      return { ...status, ...shared };
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /**
+   * A curve at a time: `points` ([x, y, z] of each point in the frame of the curve's domain, the track's `frame`, or
+   * null where it is not given), `valid`, `ids`, `epoch`, and `s`, each point's material coordinate (null where the
+   * coordinate is the point's index), with the statuses of `sample`.
+   */
+  curve(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+    const track = this.tracks.get(trackId);
+    if (track && track.kind !== "curve") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a curve.`);
+    const found = this.points(trackId, time, side, { needs, keep });
+    if (!found.ids) return found;
+    const { values, ...rest } = found;
+    try {
+      const s = this.material(track, track.entries.get(found.segment), needs, keep);
+      if (s === undefined) return { status: "loading" };
+      return { ...rest, points: values.map((value) => value?.points ?? null), s: s && Array.from(s) };
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /**
+   * A curve's material frames at a time: `orientations` ([x, y, z, w] of each point, a turn from the point's own frame
+   * into the frame of the curve's domain, or null where it is not given), `valid`, `ids` and `epoch`, with the
+   * statuses of `sample`.
+   */
+  materialFrames(trackId, time, side = "at", options = {}) {
+    const track = this.tracks.get(trackId);
+    if (track && track.kind !== "material_frames") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a curve's material frames.`);
+    const { values, ...found } = this.points(trackId, time, side, options);
+    return values ? { ...found, orientations: values.map((value) => value?.orientation ?? null) } : found;
+  }
+
+  /**
+   * A quantity on a curve's points at a time: `values` (each point's number, or [x, y, z] of a vector, or null where it
+   * is not given), and for a category `labels`, the word of each; `valid`, `ids` and `epoch`, with the statuses of
+   * `sample`.
+   */
+  along(trackId, time, side = "at", options = {}) {
+    const track = this.tracks.get(trackId);
+    if (track && !(track.kind === "quantity" && track.onPoints)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a quantity on a curve's points.`);
+    const { values, ...found } = this.points(trackId, time, side, options);
+    if (!values) return found;
+    const numbers = values.map((value) => (value ? (value.value.length === 1 ? value.value[0] : value.value) : null));
+    return track.categories ? { ...found, values: numbers, labels: numbers.map((value) => (value === null ? null : track.categories[String(value)])) } : { ...found, values: numbers };
+  }
+
+  /**
+   * The material coordinates of a curve's entry, read whole and held to the contract (strictly increasing; a normalized
+   * one from 0 to 1): a Float64Array, null where the coordinate is the point's index, or undefined while it is not read
+   * (what it needs is put in `needs`).
+   */
+  material(track, entry, needs = null, keep = null) {
+    const id = entry?.statics?.material;
+    if (!id) return null;
+    if (this.materials.has(id)) return this.materials.get(id);
+    const store = this.store, chunks = store.descriptor(id).chunks, parts = [];
+    for (const [k, chunk] of chunks.entries()) {
+      if (!store.isRead(chunk.resource)) needs?.add(chunk.resource);
+      else {
+        keep?.add(chunk.resource);
+        parts.push(store.chunk(id, k));
+      }
+    }
+    if (parts.length < chunks.length) return undefined;
+    const values = Float64Array.from(parts.flatMap((part) => [...part])), coordinate = track.declared.material.coordinate;
+    const increasing = values.every((value, n) => n === 0 || value > values[n - 1]);
+    if (!increasing || (coordinate === "normalized" && !values.every((value) => value >= 0 && value <= 1))) throw new ReplayProblem("curve.material", `${this.entry.view}: the material coordinates ${JSON.stringify(id)} of the curve track ${JSON.stringify(track.id)} ${increasing ? "are normalized and leave the range from 0 to 1" : "do not increase strictly"}.`, this.entry.view, `${entry.at}.arrays.material`);
+    this.materials.set(id, values);
+    return values;
   }
 
   /** A pose at a time, { position, orientation } in its track's parent frame, with the statuses of `sample`. */
@@ -484,6 +630,8 @@ export class RunView {
         (this.store.isRead(name) ? keep : needs).add(name);
       }
     }
+    // A static array of the entry (a curve's material coordinates) is read whole.
+    for (const id of Object.values(entry.statics ?? {})) for (const chunk of this.store.descriptor(id).chunks) (this.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
   }
 
   /**
@@ -509,12 +657,14 @@ export class RunView {
   }
 
   /**
-   * What the whole check holds of the rows of one track's entry, read whole: an unmasked direction is a unit vector,
-   * and no unmasked sample of an entity lies outside its lifetime (a segment's left-limit sample is the state just
-   * before its time, and is judged on the side `before`). Each is said once for each array or entity.
+   * What the whole check holds of the rows of one track's entry, read whole: an unmasked direction is a unit vector, an
+   * unmasked category is a number its quantity names, and no unmasked sample of an entity lies outside its lifetime (a
+   * segment's left-limit sample is the state just before its time, and is judged on the side `before`). A row of a track
+   * on a curve's points holds one place for each of the epoch's points, and is a sample of the curve's entity where any
+   * of them is unmasked. Each is said once for each array or entity.
    */
   checkRows(track, entry, segment, times, values) {
-    const count = track.entities.length, mask = values.validity ?? null, file = this.entry.view;
+    const places = track.onPoints ? entry.ids : track.entities, count = places.length, mask = values.validity ?? null, file = this.entry.view;
     const masked = (row, place) => mask !== null && mask[row * count + place] === 0;
     if (track.unitRole) {
       const width = track.layout[track.unitRole], rows = values[track.unitRole], bound = NAMES.unit_norm_bound.float64;
@@ -523,18 +673,24 @@ export class RunView {
           if (masked(row, place)) continue;
           const start = (row * count + place) * width, length = norm(rows.subarray(start, start + width));
           if (Math.abs(length - 1) > bound) {
-            this.note(new ReplayProblem("unit.norm", `${file}: the array ${JSON.stringify(entry.arrays[track.unitRole])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(track.entities[place])} a direction of norm ${length}, further from 1 than ${bound}.`, file, `${entry.at}.arrays.${track.unitRole}`));
+            this.note(new ReplayProblem("unit.norm", `${file}: the array ${JSON.stringify(entry.arrays[track.unitRole])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(places[place])} a direction of norm ${length}, further from 1 than ${bound}.`, file, `${entry.at}.arrays.${track.unitRole}`));
             break find;
           }
         }
       }
     }
+    if (track.categories) {
+      const stray = values.value.find((value, n) => (mask === null || mask[n] !== 0) && !Object.hasOwn(track.categories, String(value)));
+      if (stray !== undefined) this.note(new ReplayProblem("quantity.category", `${file}: the categorical array ${JSON.stringify(entry.arrays.value)} of the track ${JSON.stringify(track.id)} stores ${stray}, which its categories (${Object.keys(track.categories).join(", ")}) do not name.`, file, `${entry.at}.arrays.value`));
+    }
+    // The lifetime of a track on a curve's points is the curve's: its one entity, sampled in a row where any point is unmasked.
+    const unmasked = (row, place) => (track.onPoints ? !places.every((_, point) => masked(row, point)) : !masked(row, place));
     for (const [place, entityId] of track.entities.entries()) {
       const life = this.read.lives.get(entityId);
       if (!life) continue; // its lifetime cannot be read, which is said of the entity
       for (let row = 0; row < times.length; row += 1) {
         const side = segment.leftLimit && row === times.length - 1 ? "before" : "at";
-        if (masked(row, place) || this.lives(entityId, times[row], side)) continue;
+        if (!unmasked(row, place) || this.lives(entityId, times[row], side)) continue;
         this.note(new ReplayProblem("lifetime.sample", `${file}: the track ${JSON.stringify(track.id)} gives ${JSON.stringify(entityId)} an unmasked sample at ${times[row]}${side === "before" ? " (a left-limit sample, the state just before that time)" : ""}, outside its lifetime [${life.birth_s}, ${life.death_s}): there is no state outside a life.`, file, `${entry.at}.arrays.${entry.arrays.validity ? "validity" : Object.keys(track.layout)[0]}.${entityId}`));
         break;
       }
@@ -584,6 +740,15 @@ export class RunView {
             }
           }
           if (entry && times && Object.values(parts).every(Boolean)) this.checkRows(track, entry, segment, whole(times), Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)])));
+          // A curve's material coordinates, read whole: their values, and that they increase.
+          if (entry?.statics?.material && touch(entry.statics.material)) {
+            try {
+              this.material(track, entry);
+            } catch (error) {
+              if (!(error instanceof ReplayProblem)) throw error;
+              this.note(error);
+            }
+          }
         }
       }
     }

@@ -77,6 +77,14 @@ TRACK_CAPABILITY = {
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
+# Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
+# points of a curve is read with the curve, not as one value for each entity.
+QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1"}
+# The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved.
+DOMAIN_KINDS = ("material_curve",)
+# What a curve's material coordinate s is (section 8.2): a length along the curve as it was made, a number from 0 to 1,
+# or the point's place in its epoch's list (and then there is no array of s).
+MATERIAL_COORDINATES = ("reference_arc_length", "normalized", "index")
 EVENT_TIMINGS = ("exact", "interval")
 LENGTH_UNITS = ("m", "mm", "um", "nm")
 QUATERNION_ORDER = "xyzw"
@@ -163,6 +171,9 @@ def names():
         "interpolations": list(INTERPOLATIONS),
         "track_capability": TRACK_CAPABILITY,
         "quantity_roles": list(QUANTITY_ROLES),
+        "quantity_associations": QUANTITY_ASSOCIATIONS,
+        "domain_kinds": list(DOMAIN_KINDS),
+        "material_coordinates": list(MATERIAL_COORDINATES),
         "event_timings": list(EVENT_TIMINGS),
         "length_units": list(LENGTH_UNITS),
         "quaternion_order": QUATERNION_ORDER,
