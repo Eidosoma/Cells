@@ -11,14 +11,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { ArmScene, extentOf } from "../src/lenses/spatial_scene.js";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
-import { httpResolver } from "../src/spatial/resolver.js";
+import { MANIFEST_FILE } from "../src/spatial/contract.js";
+import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { createServer, listPackages } from "../tools/serve.mjs";
 
@@ -156,6 +157,25 @@ test("the local server gives a page its packages and their files, and nothing th
   } finally {
     server.close();
   }
+});
+
+test("a folder the visitor chose is read as the same package, from the folder that holds its manifest", async () => {
+  // What a folder input lists: every file under the chosen folder, each with its path from that folder's own name. Here
+  // the visitor chose the folder above the package, so other things lie beside it.
+  const listed = (folder, under = "") => readdirSync(path.join(folder, under), { withFileTypes: true }).flatMap((item) => (item.isDirectory() ? listed(folder, path.join(under, item.name)) : [path.join(under, item.name)]));
+  const chosen = (folder, prefix) => listed(folder).map((file) => Object.defineProperty(new File([readFileSync(path.join(folder, file))], path.basename(file)), "webkitRelativePath", { value: `${prefix}/${file.split(path.sep).join("/")}` }));
+  const files = filesOfFolder([...chosen(path.join(packages, "driven-shaft"), "chosen/driven-shaft"), new File(["not a package"], "notes.txt")], MANIFEST_FILE);
+  assert.ok(files.has(MANIFEST_FILE) && files.has("runs/drag-1/view.json") && !files.has("notes.txt"));
+  const picked = await (await openPackage(filesResolver(files))).openRun("drag-2"), local = await open("driven-shaft", "drag-2");
+  for (const [time, side] of [[1, "at"], [2, "before"], [2, "at"]]) {
+    await Promise.all([picked.prepare(time, { side }), local.prepare(time, { side })]);
+    for (const id of picked.tracks.keys()) assert.deepEqual(picked.sample(id, time, side), local.sample(id, time, side), `${id} at ${time} (${side})`);
+  }
+  assert.equal(picked.sample("shaft-speed", 2, "before").value, 32); // torque 64 over drag 2, still forward just before the reversal
+  // A folder with no manifest is no package, and a path that leaves the folder is not read.
+  assert.equal(filesOfFolder([new File(["x"], "notes.txt")], MANIFEST_FILE).size, 0);
+  await assert.rejects(filesResolver(files).read("../notes.txt"), { code: "path.form" });
+  await assert.rejects(filesResolver(files).read("runs/drag-1/nothing.json"), { code: "path.missing" });
 });
 
 test("a server made without packages tells its page of none, as a published page is told", async () => {

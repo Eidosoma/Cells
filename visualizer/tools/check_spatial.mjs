@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+// Checks the spatial replay's view (src/lenses/spatial.js) in a real browser, with real presses through the DevTools
+// protocol, on the page as the local server builds it. The packages are the conformance fixtures, whose numbers are
+// invented (tools/make_replay_fixtures.py), written and packed here in a scratch folder under out/; what the page must
+// show of them is written below by hand from the fixtures' own rule (speed = torque / drag), never read back from the
+// page's reader. The pictures it takes go into OUT_DIR (out/check-spatial unless given).
+//
+//   node tools/check_spatial.mjs [OUT_DIR]
+//
+// What it holds:
+//   - a page whose server keeps packages lists them on the Experiments landing, and a press opens one in the tab's place;
+//     a page whose server keeps none is told of none: no list, and `package=` in its address opens nothing;
+//   - the values at the playhead are the fixture's own, for both arms, at a time, at an event and just before it;
+//   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
+//   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
+//   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
+//   - the words that the numbers are invented stand on the picture and in the legend;
+//   - no script error, and nothing fetched from outside the page's own server.
+//
+// Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
+
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
+import { createServer } from "./serve.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-spatial"));
+const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
+const chromeBinary = process.env.CHROME || "google-chrome";
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push(Boolean(ok));
+  console.log(`${ok ? "pass" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+};
+
+// ---------------------------------------------------------------- the packages
+mkdirSync(out, { recursive: true });
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
+const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
+const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "many-turns").status !== 0) throw new Error("the fixtures could not be written");
+for (const name of ["driven-shaft", "many-turns"]) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
+
+// ---------------------------------------------------------------- the server, the browser
+const pageLog = [], asked = [];
+const release = await acquireBrowser();
+const withPackages = createServer({ offline: true, packages, log: (line) => pageLog.push(line) });
+const without = createServer({ offline: true, log: (line) => pageLog.push(line) });
+for (const server of [withPackages, without]) await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+withPackages.on("request", (request) => asked.push(request.url));
+const base = `http://127.0.0.1:${withPackages.address().port}/`, plain = `http://127.0.0.1:${without.address().port}/`;
+
+const chrome = spawn(chromeBinary, ["--headless=new", "--no-sandbox", "--mute-audio", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--window-size=${WIDTH},${HEIGHT}`, `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const endpoint = await new Promise((resolve, reject) => {
+  let text = "";
+  chrome.stderr.on("data", (chunk) => {
+    text += chunk;
+    const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
+    if (match) resolve(match[1]);
+  });
+  setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 20000);
+});
+const socket = new WebSocket(endpoint);
+await new Promise((resolve, reject) => {
+  socket.onopen = resolve;
+  socket.onerror = reject;
+});
+let nextId = 1;
+const waiting = new Map(), outside = [];
+socket.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  // What the page's own code fetches (not its fonts, which the page's policy names): never from outside its own server.
+  if (message.method === "Network.requestWillBeSent" && ["Fetch", "XHR"].includes(message.params.type) && !/^(http:\/\/127\.0\.0\.1:|data:|blob:|about:)/.test(message.params.request.url)) outside.push(message.params.request.url);
+  const entry = waiting.get(message.id);
+  if (!entry) return;
+  waiting.delete(message.id);
+  if (message.error) entry.reject(new Error(message.error.message));
+  else entry.resolve(message.result);
+};
+const send = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+const page = (method, params) => send(method, params, sessionId);
+await page("Network.enable");
+await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+const evaluate = async (expression) => {
+  const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
+  return reply.result.value;
+};
+const { settled, until } = pageWaits({ evaluate, asked });
+const open = async (url) => {
+  await page("Page.navigate", { url });
+  if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
+};
+const middle = (selector) =>
+  evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return null; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
+const press = async (selector) => {
+  const at = await middle(selector);
+  if (!at) throw new Error(`nothing matches ${selector}`);
+  for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+};
+const picture = async (name) => {
+  const { data } = await page("Page.captureScreenshot", { format: "png" });
+  writeFileSync(path.join(out, `${name}.png`), Buffer.from(data, "base64"));
+};
+const LENS = `${VIEWER}.current`;
+/** The card's table at the playhead: { "<track label>": ["<arm 1's words>", "<arm 2's words>"] }. */
+const values = () => evaluate(`Object.fromEntries([...${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)")].map((row) => [row.querySelector(".sp-name").textContent, [...row.querySelectorAll("strong")].map((cell) => cell.textContent)]))`);
+const playhead = () => evaluate(`({ time: ${LENS}.player.time, side: ${LENS}.player.side, playing: ${LENS}.player.playing })`);
+const atRest = async () => {
+  await until(`${LENS}.built && !${LENS}.waiting`, 30000);
+  await settled({ moving: "auto" });
+};
+
+try {
+  // A fresh browser's first page is loaded and never judged: its first graphics context is lost and made again.
+  await open(`${base}?lens=engine&still=1`);
+  await sleep(6000);
+
+  // ---- a page whose server keeps no packages is told of none
+  await open(`${plain}?lens=experiments&package=driven-shaft&still=1`);
+  await until(`Boolean(${VIEWER}.landingView)`, 30000);
+  check("a server that keeps no packages: the landing has no list of them", await evaluate(`!${VIEWER}.shadowRoot.querySelector(".landing-local") && ${VIEWER}.packagesBase() === null`));
+  check("a server that keeps no packages: `package=` in the address opens nothing", await evaluate(`${VIEWER}.state.landing === true && !${VIEWER}.state.package`));
+
+  // ---- the landing's list, and a press that opens a package in the tab's place
+  await open(`${base}?lens=experiments&still=1`);
+  check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === 2`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
+  await press('.landing-local-open[data-package="driven-shaft"]');
+  check("a press opens the package in the Experiments tab's place", (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments");
+  await atRest();
+  const words = await evaluate(`({ heading: ${VIEWER}.shadowRoot.querySelector(".card-title, .view-card h2, .view-card .card-heading")?.textContent || "", question: ${VIEWER}.shadowRoot.querySelector(".sp-question")?.textContent, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "", labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label, .label-example")].map((label) => label.textContent), timeline: !${VIEWER}.shadowRoot.querySelector("cells-timeline").hidden })`);
+  check("the card gives the package's own question", words.question === "How does twice the drag change the turning of a shaft under one set torque?", words.question);
+  check("that the numbers are invented stands on the picture and in the legend", words.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")) && words.legend.includes("Invented numbers · no run of Cells' engine"), `labels: ${words.labels.join(" | ")}; legend: ${words.legend.slice(0, 120)}`);
+  check("the timeline stands, with the run's two events", words.timeline && (await evaluate(`${LENS}.player.run.events.length`)) === 2);
+  await picture("spatial-opened");
+
+  // ---- the values at a time, at an event and just before it: the fixture's own rule, by hand.
+  // Torque 64 pN nm until 2 s, then -64 until 3 s, then 0; speed = torque / drag; work = heat = torque * speed * time.
+  const table = (angle, speed, work, torque) => ({ "Shaft angle": angle.map((v) => `${v} rad`), "Angular speed": speed.map((v) => `${v} rad/s`), "Work done on the shaft": work.map((v) => `${v} pN nm`), "Heat given to the surroundings": work.map((v) => `${v} pN nm`), "Torque set": torque.map((v) => `${v} pN nm`) });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await evaluate(`${LENS}.seek(1.25)`);
+  await atRest();
+  let shown = await values();
+  check("at 1.25 s both arms show the fixture's own numbers", same(shown, table([80, 40], [64, 32], ["5,120", "2,560"], [64, 64])), JSON.stringify(shown));
+
+  // ---- the drawn angle: the mark is 1.5 nm from the mount's axis, on a mount at (10, 0, 0); at 80 rad it stands at
+  // (10 + 1.5 cos 80, 1.5 sin 80, 0) in the run's nanometres, which the picture draws at its own scale.
+  const drawn = await evaluate(`(() => { const lens = ${LENS}, at = lens.arms[0].scene.placeOf("shaft-mark"); return { x: at.x / lens.scale, y: at.y / lens.scale, z: at.z / lens.scale }; })()`);
+  const wanted = { x: 10 + 1.5 * Math.cos(80), y: 1.5 * Math.sin(80), z: 0 };
+  check("the mark is drawn where the recorded angle puts it", ["x", "y", "z"].every((axis) => Math.abs(drawn[axis] - wanted[axis]) < 1e-4), `${JSON.stringify(drawn)} for ${JSON.stringify(wanted)}`);
+  await picture("spatial-at-1.25");
+
+  // ---- an event, and the state just before it
+  await press(".sp-event-before");
+  await until(`${LENS}.player.side === "before"`, 10000);
+  await atRest();
+  shown = await values();
+  let head = await playhead();
+  check("just before the reversal at 2 s the shaft still turns forward under the first torque", head.time === 2 && head.side === "before" && same(shown, table([128, 64], [64, 32], ["8,192", "4,096"], [64, 64])), JSON.stringify(shown));
+  check("the card says the state is the one just before the event", await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-side").hidden === false`));
+  await press(".sp-event-go");
+  await until(`${LENS}.player.side === "at"`, 10000);
+  await atRest();
+  shown = await values();
+  head = await playhead();
+  check("at the reversal the state is the one after it: the speed and the torque have changed, the angle and the energies have not", head.time === 2 && head.side === "at" && same(shown, table([128, 64], [-64, -32], ["8,192", "4,096"], [-64, -64])), JSON.stringify(shown));
+
+  // ---- a step along the saved samples
+  await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-steps button")][1].click()`);
+  check("a step goes to the next saved sample, 1/64 s on", await until(`${LENS}.player.time === 2 + 1 / 64`, 10000), JSON.stringify(await playhead()));
+
+  // ---- playing and pausing
+  await press("cells-timeline .tl-play");
+  check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
+  const began = await playhead();
+  check("the playhead moves while it plays", await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000), JSON.stringify(await playhead()));
+  await press("cells-timeline .tl-play");
+  await until(`!${LENS}.player.playing`, 10000);
+  await atRest();
+  const held = await playhead();
+  await sleep(600);
+  check("a press on pause holds the playhead and the picture's time", (await playhead()).time === held.time && (await evaluate(`${LENS}.shown.time`)) === held.time, JSON.stringify(held));
+
+  // ---- a part kept in the middle
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]'); select.value = "shaft-0"; select.dispatchEvent(new Event("change")); })()`);
+  await atRest();
+  // The shaft's straight part is centred on its frame's origin, which is now the middle of its arm. The body's centre is
+  // then where the fixture's rule puts it from there: the shaft's frame is at (10 + cos a, sin a, 0) from the body's, a
+  // the angle at the time shown (64 t until 2 s, 128 - 64 (t - 2) until 3 s, then 64), so sqrt(101 + 20 cos a) away.
+  const time = (await playhead()).time, angle = time < 2 ? 64 * time : time < 3 ? 128 - 64 * (time - 2) : 64;
+  const centred = await evaluate(`(() => { const scene = ${LENS}.arms[0].scene, at = scene.placeOf("shaft-shape"), body = scene.placeOf("body-shape"); return { shaft: Math.hypot(at.x, at.y, at.z), body: Math.hypot(body.x, body.y, body.z) / ${LENS}.scale }; })()`);
+  check("the part kept in the middle is drawn at the middle of its arm, and the rest of the picture about it", centred.shaft < 1e-4 && Math.abs(centred.body - Math.sqrt(101 + 20 * Math.cos(angle))) < 1e-4, `${JSON.stringify(centred)} at ${time} s`);
+  await picture("spatial-followed");
+
+  // ---- the way back
+  await press(".exp-back");
+  check("the way back returns to the landing and lets the package go", await until(`${VIEWER}.state.landing === true && !${VIEWER}.state.package && ![...${VIEWER}.lenses.keys()].some((key) => key.startsWith("package:"))`, 20000));
+
+  // ---- by its address, and a single run
+  await open(`${base}?lens=experiments&package=many-turns&time=0.25&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  shown = await values();
+  check("a package opens by its address at a time: 256 quarter turns, and no value between the sparse samples", shown["Shaft angle"]?.[0] === "402.12 rad" && shown["Shaft angle, kept sparsely"]?.[0] === "402.12 rad", JSON.stringify(shown)); // 256 * pi / 2 = 402.12; sample 256 is one of the sparse ones
+  await picture("spatial-single");
+
+  const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
+  check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
+  check("nothing was fetched from outside the page's own server", outside.length === 0, outside.slice(0, 3).join(" "));
+} catch (error) {
+  check("the check ran to its end", false, String(error?.stack || error).slice(0, 600));
+  await picture("spatial-failed").catch(() => {});
+} finally {
+  socket.close();
+  chrome.kill();
+  withPackages.close();
+  without.close();
+  rmSync(scratch, { recursive: true, force: true });
+  await release();
+}
+const failed = results.filter((ok) => !ok).length;
+console.log(`${results.length - failed} of ${results.length} checks passed`);
+process.exit(failed ? 1 : 0);

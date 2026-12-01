@@ -160,6 +160,15 @@ export class SpatialLens {
     return run?.tracks.get(this.plot)?.stream ?? [...(run?.streams.keys() ?? [])][0] ?? null;
   }
 
+  /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
+  get loading() {
+    return !this.built && !this.failed;
+  }
+
+  get pending() {
+    return Boolean(this.waiting);
+  }
+
   // ------------------------------------------------------------ the lens's life
 
   activate() {
@@ -222,29 +231,37 @@ export class SpatialLens {
     return frame?.available ? frame.position : [0, 0, 0];
   }
 
-  /** Place every arm at the playhead. What is not read yet is asked for, and placed when it comes, if the playhead is still there. */
+  /**
+   * Place every arm at the playhead. Where an arm has not read what the time needs, it is asked for, and no arm is
+   * placed until every arm has it: two arms are never shown at two times. What comes for a time the playhead has left
+   * is not shown.
+   */
   show(jumped = false) {
     if (!this.built) return;
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
-    let waiting = false;
-    for (const arm of this.arms) {
+    const ready = this.arms.map((arm) => {
       const needs = new Set(), keep = new Set();
       for (const id of arm.run.tracks.keys()) arm.run.sample(id, time, side, { needs, keep });
-      if (!needs.size) arm.run.store.evict(keep); // playing through a long run holds no more than its budget
-      if (needs.size) {
-        waiting = true;
-        const asked = { time, side };
+      return { arm, waits: needs.size > 0, keep };
+    });
+    this.waiting = ready.some((item) => item.waits);
+    if (this.waiting) {
+      for (const { arm, waits } of ready) {
+        if (!waits) continue;
         arm.run.prepare(time, { side }).then((found) => {
-          if (found.current && this.active && this.player.time === asked.time && this.player.side === asked.side) this.show(true);
+          if (found.current && this.active && this.player.time === time && this.player.side === side) this.show(true);
         });
-        continue;
       }
+      this.readout();
+      return;
+    }
+    for (const { arm, keep } of ready) {
+      arm.run.store.evict(keep); // playing through a long run holds no more than its budget
       this.sharpen(arm, moved);
       arm.scene.place(time, side, this.originOf(arm.run, time, side));
       if (this.player.playing) this.prefetch(arm.run, time);
     }
-    this.waiting = waiting;
     this.shown = { time, side };
     this.readout();
     this.stage?.invalidate?.();
@@ -564,7 +581,9 @@ export class SpatialLens {
       ...(illustrated ? [{ label: "Illustration: not a run", swatch: "sp-context" }] : []),
       ...(this.arms.some((arm) => arm.scene?.rings.length) ? [{ label: "A mark that turns with a recorded angle", swatch: "sp-mark" }] : []),
     ];
-    const notes = [];
+    // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `legend.example`
+    // gives the same words to the card where a narrow window folds the legend away.
+    const notes = pkg.example ? [`${pkg.example.says}.`] : [];
     if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
     if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
