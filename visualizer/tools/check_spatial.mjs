@@ -12,6 +12,8 @@
 //     a page whose server keeps none is told of none: no list, and `package=` in its address opens nothing;
 //   - the values at the playhead are the fixture's own, for both arms, at a time, at an event and just before it;
 //   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
+//   - the view takes the stage's rich look, its parts cast shadows on one another with nothing drawn under them, each
+//     shape is drawn in its finish, and a mark keeps its size on the screen;
 //   - playing moves the playhead and the picture, and pausing holds both; a step goes to the next saved sample;
 //   - many seeks make no new graphics objects;
 //   - "Keep in the middle" centres the picture on a part; the way back returns to the landing;
@@ -19,6 +21,9 @@
 //   - two clocks are each read on their own, a vector is three numbers, a category is its word, and an event known only
 //     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
+//   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
+//     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
+//     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -30,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
+import { MARKER_PIXELS } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-spatial"));
@@ -167,6 +173,26 @@ try {
   const wanted = { x: 10 + 1.5 * Math.cos(80), y: 1.5 * Math.sin(80), z: 0 };
   check("the mark is drawn where the recorded angle puts it", ["x", "y", "z"].every((axis) => Math.abs(drawn[axis] - wanted[axis]) < 1e-4), `${JSON.stringify(drawn)} for ${JSON.stringify(wanted)}`);
   await picture("spatial-at-1.25");
+
+  // ---- the look: the stage's own, with shadows the parts cast on one another and nothing drawn under them; each shape
+  // in its finish (every shape of this fixture is marked as an illustration); a mark the same size on the screen.
+  const look = await evaluate(`(() => {
+    const v = ${VIEWER}, stage = v.stage, lens = v.current, scene = lens.arms[0].scene;
+    const meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object));
+    const solid = meshes.filter((mesh) => mesh.material.userData.finish && mesh.material.userData.finish !== "mark");
+    const marks = scene.forms.get("sphere:mark"), k = marks.parts.findIndex((item) => item.shape.representation_id === "shaft-mark");
+    const matrix = new stage.camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
+    const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
+    const at = scene.placeOf("shaft-mark").clone().add(scene.group.position);
+    const pixels = (size * stage.height) / (2 * stage.camera.position.distanceTo(at) * Math.tan((stage.camera.fov * Math.PI) / 360));
+    // The light's picture of shadows: how far it reaches across, and how far the arms reach (each 3.2 of the picture's units from its middle).
+    const box = stage.sun.shadow.camera, reach = Math.max(...lens.arms.map((arm) => Math.abs(arm.offset))) + 3.2;
+    return { rich: stage.look.rich, cast: stage.sun.castShadow, solid: solid.length, shadows: solid.every((mesh) => mesh.castShadow && mesh.receiveShadow), finishes: [...new Set(solid.map((mesh) => mesh.material.userData.finish))], others: meshes.filter((mesh) => !lens.arms.some((arm) => arm.scene.group === mesh.parent)).length, pixels, wanted: ${MARKER_PIXELS}, across: stage.sun.position.x - stage.sun.target.position.x, box: [box.left, box.right], reach };
+  })()`);
+  check("the view takes the stage's rich look, and its parts cast soft shadows on one another with no floor under them", look.rich && look.cast && look.solid > 0 && look.shadows && look.others === 0, JSON.stringify(look));
+  check("with two arms the light has no part across their row, so no run shades the other, and its shadows cover both", look.across === 0 && look.box[0] <= -look.reach && look.box[1] >= look.reach, JSON.stringify(look));
+  check("every shape marked as an illustration is drawn in the illustration's finish", JSON.stringify(look.finishes) === JSON.stringify(["illustrated"]), JSON.stringify(look.finishes));
+  check("a mark is drawn the same size on the screen, the picture's own", Math.abs(look.pixels - look.wanted) < 0.05, `${look.pixels.toFixed(3)} pixels for ${look.wanted}`);
 
   // ---- a press on a part of the picture opens its panel: the instanced shapes are picked by their entity
   const body = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.placeOf("body-shape").clone().add(arm.scene.group.position), at = out.clone(); v.stage.project(out, at); return { x: at.x, y: at.y }; })()`);
@@ -318,6 +344,57 @@ try {
   const declared = await evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll(".facts dt")]; return { terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
   check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", same(declared.terms, ["How it is modelled", "How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
   await picture("spatial-detail");
+
+  // ---- colour by value, chosen on the card. Its colours are written down by hand from the tones they are made of: the
+  // viewer's diverging tones (src/ui/tissue_styles.js, light: strong blue #174a8f at the top, grey #cdd2d8 at zero), the
+  // page's own ramp of a magnitude (--seq-*), and the categories' first two tones (#0072b2, #e69f00).
+  await evaluate(`${VIEWER}.select(null)`);
+  const colourBy = async (id) => {
+    await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Colour by"]'); select.value = ${JSON.stringify(id)}; select.dispatchEvent(new Event("change")); })()`);
+    await until(`!${LENS}.reading && ${id ? `${LENS}.colouring?.trackId === ${JSON.stringify(id)}` : `!${LENS}.colouring`}`, 20000);
+    await atRest();
+  };
+  // A shape's colour as the scene holds it (linear), each of its parts, with whether it is drawn in the look of no value.
+  const colourOf = (arm, representation) => evaluate(`(() => { const scene = ${LENS}.arms[${arm}].scene, out = []; for (const form of scene.forms.values()) form.parts.forEach((item, k) => { if (item.shape.representation_id === ${JSON.stringify(representation)}) out.push({ form: form.key, colour: [0, 1, 2].map((n) => form.mesh.instanceColor.array[k * 3 + n]), blank: form.look.getZ(k) }); }); return out; })()`);
+  const linear = (hex) => evaluate(`(() => { const c = new (${VIEWER}.stage.sun.color.constructor)(${JSON.stringify(hex)}); return [c.r, c.g, c.b]; })()`);
+  const sRGB = (r, g, b) => evaluate(`(() => { const c = new (${VIEWER}.stage.sun.color.constructor)(); c.setRGB(${r}, ${g}, ${b}, "srgb"); return [c.r, c.g, c.b]; })()`);
+  const alike = (parts, wanted) => parts.length > 0 && parts.every((part) => part.blank === 0 && part.colour.every((value, n) => Math.abs(value - wanted[n]) < 1e-4));
+  const scaleWords = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"); return { title: legend.querySelector(".legend-scale-title")?.textContent || "", ticks: [...legend.querySelectorAll(".ramp-ticks span")].map((tick) => tick.textContent), steps: [...legend.querySelectorAll(".ramp-step")].map((step) => step.textContent), said: legend.querySelector(".legend-scale-said")?.textContent || "", text: legend.textContent }; })()`);
+  const options = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Colour by"] option')].map((option) => option.textContent)`);
+  check("the card offers to colour by nothing, or by each quantity the shaft records", same(options, ["Nothing", "Angular speed (rad/s)", "Work done on the shaft (pN nm)", "Heat given to the surroundings (pN nm)", "Torque set (pN nm)"]), JSON.stringify(options));
+  await colourBy("shaft-speed");
+  // At 1.25 s drag 1 turns at 64 rad/s, the top of the scale both arms share (they run from -64 to 64): strong blue. Drag 2
+  // turns at 32, three quarters up: half way between #8cb8ef and #4a8ee0, (140 + 74) / 2, (184 + 142) / 2, (239 + 224) / 2.
+  const [top, three] = [await linear("#174a8f"), await sRGB(107 / 255, 163 / 255, 231.5 / 255)];
+  let legendWords = await scaleWords();
+  check("coloured by the speed, each arm's shaft takes the colour of its value at the time, on one scale centred on zero", alike(await colourOf(0, "shaft-shape"), top) && alike(await colourOf(1, "shaft-shape"), three) && legendWords.title === "Angular speedrad/s" && same(legendWords.ticks, ["-64", "0", "64"]) && legendWords.said.startsWith("Centred on zero. Saved samples of both runs: -64 rad/s to 64 rad/s."), `${JSON.stringify(await colourOf(0, "shaft-shape"))} ${JSON.stringify(legendWords)}`);
+  check("the body, which records no speed, is drawn as faint glass, and the legend says why", (await colourOf(0, "body-shape")).every((part) => part.form === "sphere:faded") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration"), legendWords.text.slice(0, 300));
+  // The scale takes the legend's room, and the card above it still shows the control that chose the colour and the head of its values.
+  const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-values").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
+  check("while the picture is coloured, the card keeps its Colour by and the head of its values in sight above the legend", room.select[0] >= room.card[0] && room.select[1] <= room.card[1] && room.table[0] + 40 <= room.card[1], JSON.stringify(room));
+  await picture("spatial-colour-speed");
+  await press(".sp-event-before");
+  await until(`${LENS}.player.side === "before"`, 10000);
+  await atRest();
+  check("just before the reversal the speed has no saved value: the shaft is drawn in the look of no value", (await colourOf(0, "shaft-shape")).every((part) => part.blank === 1), JSON.stringify(await colourOf(0, "shaft-shape")));
+  await colourBy("");
+  legendWords = await scaleWords();
+  check("coloured by nothing again, the picture and the legend are as they were", (await colourOf(0, "body-shape")).every((part) => part.form === "sphere:illustrated") && !legendWords.title, JSON.stringify(legendWords));
+  // Along a curve: at 1/4 s point i holds i + 2, on a scale from 0 to 12 (the least and the most over the run): point 1's
+  // 3 is a quarter of the way, on the page's second step of its ramp.
+  await openAt("curve", 0.25);
+  await colourBy("curve-0-value");
+  const second = await linear(await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-1").trim()`));
+  const point = await evaluate(`(() => { const sweep = ${LENS}.arms[0].scene.sweeps.find((item) => item.shape.representation_id === "curve-0-tube"); return [0, 1, 2].map((n) => sweep.colours[3 + n]); })()`);
+  legendWords = await scaleWords();
+  check("a tube takes its colour along its length from the values on its points, on the page's ramp", point.every((value, n) => Math.abs(value - second[n]) < 1e-4) && same(legendWords.ticks, ["0", "12"]), `${JSON.stringify(point)} ${JSON.stringify(legendWords.ticks)}`);
+  await picture("spatial-colour-curve");
+  // A category: at 0.3125 s the slow state is "free", its first tone, with its word in the legend.
+  await openAt("two-clocks", 0.3125);
+  await colourBy("slow-state");
+  legendWords = await scaleWords();
+  check("a category colours by a tone for each of its words", alike(await colourOf(0, "body-shape"), await linear("#0072b2")) && same(legendWords.steps, ["free", "held"]), JSON.stringify(legendWords.steps));
+  await picture("spatial-colour-category");
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
