@@ -2,8 +2,11 @@
 
 From the visualizer lane, 1 December 2026. **A proposal, not part of the contract that is being frozen.** The first
 release draws bodies, shafts, headings and curves. This is the capability that comes after it (specification
-§4.2, first row; `DECISIONS.md`, decision 1). It is put to the engine's lead before anything is built, and it
-changes nothing until the lead has agreed.
+§4.2, first row; `DECISIONS.md`, decision 1).
+
+**Where it stands.** The owner read this draft and approved it on 1 December 2026 (`DECISIONS.md`, decision 10).
+It is put to the engine's lead, whose answers to the questions at its end are awaited. The visualizer lane builds
+its own side on a branch meanwhile. Nothing of it enters the contract's text or main before the lead has agreed.
 
 ## Why one capability
 

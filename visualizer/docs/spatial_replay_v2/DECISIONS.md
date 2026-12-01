@@ -2,7 +2,7 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Three more followed the same day (6, 7 and 8), and a ninth on 1 December. Revision 1.1 of the specification has the decisions written in. Should
+Three more followed the same day (6, 7 and 8), and a ninth and a tenth on 1 December. Revision 1.1 of the specification has the decisions written in. Should
 a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
@@ -154,6 +154,18 @@ side of v2 to the visualizer lane.
 - **The order.** The lane drafts the engine's files once revision 1.5 is built on its own side.
 - **The freeze.** The contract is frozen when the lead has read its text under `visualizer/schema/`. The engine's
   files land after the freeze.
+
+## 10. Surfaces are next, and the lane builds its side ahead of the lead's answers
+
+**Decided** (1 December 2026). The owner read the proposal for surfaces (`SURFACES.md`) and approved it: one
+capability for a sheet of cells and for values on one body's surface, as the capability after the first release.
+
+- **Built now, on a branch of its own:** the visualizer lane's side, as for the first release (decision 8): the
+  names, fixtures with invented numbers, both validators, the packager, the reader and the view.
+- **Still the lead's:** the proposal's five questions, and with them the names. What is built is revised to the
+  answers. Nothing of it enters the specification's text, the contract under `visualizer/schema/` or main before
+  the lead has agreed.
+- **The first release is not held up by it.** Its contract is frozen as it stands, at the lead's reading.
 
 ## Earlier decisions these change
 
