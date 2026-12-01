@@ -1,0 +1,76 @@
+// The legend of the spatial replay's view (src/lenses/spatial.js): what each finish, each mark and each tone stands
+// for, and the notes that say how the picture is to be read (docs/spatial_replay_v2/SPECIFICATION.md, sections 10.2
+// and 13; schema/QUANTITY_LAYERS.md, rules 4, 6 and 11). The words that the numbers are invented come first, as on the
+// picture, for as long as the package is shown.
+//
+// A function, not a class: the legend holds nothing of its own, and is read from the view at each build of the page's
+// chrome. A new key is one item in `items`; a new note one line in the notes, in both the plain and the coloured lists
+// where it must be said in both.
+
+/** The legend for the view as it now stands: { title, items, note, example, scale? } (src/ui/legend.js). */
+export function legendOf(view) {
+  const pkg = view.pkg, arms = view.arms;
+  const illustrated = arms.some((arm) => [...arm.run.shapes.values()].some((shape) => shape.origin?.kind === "illustrative"));
+  const unplaced = arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0);
+  const all = arms.flatMap((arm) => [...arm.run.shapes.values()]);
+  const recorded = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind !== "illustrative");
+  const drawnAs = all.some((shape) => shape.kind !== "marker" && shape.origin?.kind === "illustrative");
+  const points = all.some((shape) => shape.kind === "marker" && !arms.some((arm) => arm.scene?.rings.some((ring) => ring.shape === shape)));
+  // While colour carries a quantity, the swatches of the finishes are drawn without a tone of their own: the colour is the quantity's.
+  const colouring = view.colouring, form = colouring ? "-form" : "";
+  // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
+  const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => shape.kind === "marker" && !arm.scene.covered[i]));
+  const markForm = colouring && !kept ? "-form" : "";
+  // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
+  const items = [
+    ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
+    ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+    // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
+    ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
+    ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
+  ];
+  const colourNotes = [];
+  if (colouring) {
+    const scenes = arms.map((arm) => arm.scene).filter(Boolean);
+    const coloured = scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i]));
+    const faded = scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && shape.kind !== "marker"));
+    items.push({ label: "No value at this time", swatch: "sp-blank", passive: true });
+    if (faded) items.push({ label: "Glass: not recorded here", swatch: "sp-faded", passive: true });
+    if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("A coloured illustration: its colour is the recorded quantity, its form an illustration.");
+    if (coloured.some((shape) => shape.kind === "tube" || shape.kind === "polyline") && colouring.track.onPoints) colourNotes.push("Along a tube, each point's value colours the half of each link beside it.");
+  } else if (view.reading) colourNotes.push("Reading the range of the quantity chosen.");
+  // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `example` gives
+  // the same words to the card where a narrow window folds the legend away.
+  const notes = pkg.example ? [`${pkg.example.says}.`] : [];
+  notes.push(...colourNotes);
+  const look = view.stage?.look?.says?.();
+  const example = pkg.example ? pkg.example.says : null;
+  // While colour carries a quantity, the scale takes the room: the notes keep to what the colour needs, so that the
+  // card above the legend keeps its values and its controls in sight.
+  if (colouring) {
+    if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+    if (look) notes.push(look);
+    return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example, scale: colouring.scale.legend };
+  }
+  if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
+  if (arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
+  if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+  if (all.some((shape) => shape.kind === "tube" || shape.kind === "polyline")) notes.push("A curve is drawn through its recorded points and no smoother: straight from one point to the next and round at each; nothing is drawn to a point that is missing.");
+  if (all.some((shape) => shape.kind === "heading_glyph")) notes.push("A heading is drawn the same all the way round: the run records where the part points, not how it is turned about that line.");
+  if (all.some((shape) => shape.kind === "marker")) notes.push("A mark keeps one size on the screen, the picture's own, and shows faintly through a part in front of it.");
+  if (arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
+  notes.push("Light and shadow are the picture's own.");
+  if (look) notes.push(look);
+  return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example };
+}
+
+export const LEGEND_STYLES = `
+.swatch-sp-simulated{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--accent) 35%,#fff) 0 16%,var(--accent) 58%,color-mix(in srgb,var(--accent) 78%,#000))}
+.swatch-sp-context{background:repeating-linear-gradient(0deg,var(--ghost) 0 2px,color-mix(in srgb,var(--ghost) 60%,#000) 2px 3px)}
+.swatch-sp-mark{background:radial-gradient(circle at 35% 32%,#f0a6cf 0 14%,#c2478f 52%);border-radius:50%}
+.swatch-sp-simulated-form{background:radial-gradient(circle at 34% 30%,#fff 0 16%,var(--plate-edge) 58%,var(--muted))}
+.swatch-sp-context-form{background:repeating-linear-gradient(0deg,var(--plate-edge) 0 2px,var(--muted) 2px 3px)}
+.swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
+.swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
+.swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
+`;

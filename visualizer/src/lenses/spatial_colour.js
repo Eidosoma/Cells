@@ -19,6 +19,7 @@
 import { Ramp, parse } from "../replay/ramp.js";
 import { TISSUE_COLOURS } from "../ui/tissue_styles.js";
 import { BLANK } from "./spatial_finish.js";
+import { number } from "./spatial_words.js";
 
 /** The page's ramp of a magnitude (--seq-0 to --seq-4), where the page gives none (a check without a page). */
 const SEQUENCE = { light: ["#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"], dark: ["#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"] };
@@ -34,12 +35,6 @@ export function sequenceStops(palette, dark) {
   return tokens.every((hex) => /^#[0-9a-f]{6}$/i.test(hex ?? "")) ? tokens : SEQUENCE[dark ? "dark" : "light"];
 }
 
-const number = (value) => {
-  if (!Number.isFinite(value)) return "";
-  if (value === 0) return "0";
-  const size = Math.abs(value);
-  return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : value.toLocaleString("en-US", { maximumSignificantDigits: 5 });
-};
 const unitOf = (track) => (track.unit && track.unit !== "1" ? track.unit : "");
 
 /**
