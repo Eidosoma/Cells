@@ -137,8 +137,8 @@ DRAWN = {"kind": "illustrative", "says": "Drawn for context. No state of a model
 WORDS = {"positive": "counter-clockwise", "negative": "clockwise", "seen_from": "the positive end of the mount axis"}
 
 
-def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=None):
-    """A run's view with every section the contract asks for, and its domains where it has any (an optional section)."""
+def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=()):
+    """A run's view with every section the contract asks for, each written even where it is empty."""
     view = {
         "format": C.VIEW_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
@@ -150,6 +150,7 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "entities": list(entities),
         "relationships": list(relationships),
         "representations": list(shapes),
+        "domains": list(domains),
         "streams": list(streams),
         "tracks": list(tracks),
         "events": events if isinstance(events, str) else list(events),
@@ -158,8 +159,6 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "required_capabilities": capabilities,
         "optional_capabilities": [],
     }
-    if domains is not None:
-        view["domains"] = list(domains)
     return view
 
 

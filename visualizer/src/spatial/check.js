@@ -256,7 +256,7 @@ export function checkView(add, view, index, file, runId) {
   }
   checkVersion(add, view, file);
   if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
-  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray };
+  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray };
   for (const [key, is] of Object.entries(kinds)) if (!is(view[key])) add("view.field", `${file}: the section ${key} is missing or of the wrong type.`, file, key);
   checkCapabilities(add, view, file);
   const time = isObject(view.time) ? view.time : {};
@@ -545,8 +545,7 @@ export function checkView(add, view, index, file, runId) {
   // ---- domains: where a curve's points lie, and the topology epochs over which their number and meaning stay fixed
   // (sections 8.3 and 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before ends, inside
   // the run; a null end is the run's end, and only the last has one.
-  const domains = new Map(), seenDomains = new Set();
-  if ("domains" in view && !Array.isArray(view.domains)) add("view.field", `${file}: the section domains is missing or of the wrong type.`, file, "domains");
+  const domains = new Map(), seenDomains = new Set(); // `domains` is a required section, said with the others above
   for (const [d, domain] of (Array.isArray(view.domains) ? view.domains : []).entries()) {
     const at = `domains[${d}]`;
     if (!(isObject(domain) && isId(domain.domain_id) && !seenDomains.has(domain.domain_id))) {

@@ -1036,10 +1036,9 @@ def check_domains(report, view, entities, frames, file, start, end):
     and meaning stay fixed (section 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before
     ends, inside the run; a null end is the run's end, and only the last has one. Returns {id: domain} of the sound ones."""
     domains, seen = {}, set()
-    if "domains" in view and not isinstance(view["domains"], list):
-        report.add("view.field", f"{file}: the section domains is missing or of the wrong type.", file, "domains")
-        return domains
-    for d, domain in enumerate(view.get("domains") or []):
+    if not isinstance(view.get("domains"), list):
+        return domains  # a required section, said with the others (check_run)
+    for d, domain in enumerate(view["domains"]):
         at = f"domains[{d}]"
         if not (isinstance(domain, dict) and is_id(domain.get("domain_id")) and domain["domain_id"] not in seen):
             report.add("domain.field", f"{file}: the domain at {at} has no id of its own.", file, at)
@@ -1290,7 +1289,7 @@ def check_run(package, manifest, k, run, ids):
     check_version(report, view, file)
     if view.get("run_id") != run_id:
         report.add("view.run", f"{file} gives the run {view.get('run_id')!r}; the manifest names it for {run_id!r}.", file, "run_id")
-    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list)):
+    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list)):
         if not isinstance(view.get(key), kind):
             report.add("view.field", f"{file}: the section {key} is missing or of the wrong type.", file, key)
     check_capabilities(report, view, file)
