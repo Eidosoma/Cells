@@ -505,8 +505,8 @@ class SurfaceReader extends DomainReader {
   /** The track of kind surface whose entries name an epoch (its reader's track), or null: found once, by declaration. */
   movingOf(epoch) {
     if (!this.moving.has(epoch.epoch_id)) {
-      const field = this.checked.constructor.EPOCH_FIELD, kind = this.checked.constructor.MOVING;
-      const found = [...this.run.tracks.values()].find((track) => track.kind === kind && track.domain === this && Array.isArray(track.declared.segments) && track.declared.segments.some((entry) => isObject(entry) && entry[field] === epoch.epoch_id));
+      const kind = this.checked.constructor.MOVING;
+      const found = [...this.run.tracks.values()].find((track) => track.kind === kind && track.domain === this && Array.isArray(track.declared.segments) && track.declared.segments.some((entry) => isObject(entry) && entry.topology_epoch === epoch.epoch_id));
       this.moving.set(epoch.epoch_id, found ?? null);
     }
     return this.moving.get(epoch.epoch_id);

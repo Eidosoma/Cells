@@ -442,7 +442,6 @@ export class Domain {
   // An epoch's static arrays, by their role in its `arrays`: dtype, axes, the number of rows (a function of the epoch, or
   // null), whether the epoch must give it, the code of one that is not so, its words, and its own check of its values.
   static STATICS = {};
-  static EPOCH_FIELD = "topology_epoch"; // the field of a track's entry that names the epoch it lies in
   static IDS_CODE = null; // the code of an array whose ids are not its elements', where the arrays list the ids
 
   constructor(data, at, scope) {
@@ -529,7 +528,7 @@ export class Domain {
    * its arrays the epoch's. Returns { epoch, ids, statics } where the entry is sound; null, with the problem said.
    */
   checkEntry(track, item, support) {
-    const { add, index, file } = this.scope, Kind = this.constructor, field = Kind.EPOCH_FIELD, named = ownValue(item.entry, field);
+    const { add, index, file } = this.scope, Kind = this.constructor, field = "topology_epoch", named = ownValue(item.entry, field);
     const epoch = typeof named === "string" ? this.epochs.get(named) : undefined;
     if (!epoch) return add("track.epoch", `${file}: the ${track.kind} track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(named)} for ${JSON.stringify(item.segment)}, which its domain ${JSON.stringify(this.id)} does not have (${JSON.stringify([...this.epochs.keys()])}).`, file, `${item.at}.${field}`), null;
     if (support && !insideEpoch(support, epoch)) return add("track.epoch", `${file}: the segment ${JSON.stringify(item.segment)} of the ${track.kind} track ${JSON.stringify(item.track)} runs from ${support.start_s} to ${support.end_s}${support.end_inclusive ? "" : " (its end excluded)"}, outside its epoch ${JSON.stringify(epoch.epoch_id)}, [${epoch.start_s}, ${epoch.end_s}).`, file, `${item.at}.${field}`), null;
@@ -643,7 +642,6 @@ export class SurfaceDomain extends Domain {
     face_vertices: { dtype: "uint32", axes: ["face_vertex"], rows: null, required: true, code: "surface.faces", words: "face vertices" },
     vertices: { dtype: "float64", axes: ["vertex", "xyz"], rows: (epoch) => epoch.vertex_count, required: false, code: "surface.vertices", words: "vertices" },
   };
-  static EPOCH_FIELD = "epoch_id";
   static MOVING = "surface"; // the kind of track that gives its vertices where it moves
 
   /** An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids of its
@@ -668,7 +666,7 @@ export class SurfaceDomain extends Domain {
   checkTracks(tracks) {
     const { add, file } = this.scope, Kind = this.constructor;
     for (const [k, epoch] of this.data.epochs.entries()) {
-      const moving = [...tracks].filter(([, { track }]) => track.kind === Kind.MOVING && track.domain_id === this.id && Array.isArray(track.segments) && track.segments.some((entry) => isObject(entry) && entry[Kind.EPOCH_FIELD] === epoch.epoch_id)).map(([name]) => name).sort();
+      const moving = [...tracks].filter(([, { track }]) => track.kind === Kind.MOVING && track.domain_id === this.id && Array.isArray(track.segments) && track.segments.some((entry) => isObject(entry) && entry.topology_epoch === epoch.epoch_id)).map(([name]) => name).sort();
       const fixed = own(epoch.arrays, "vertices");
       if (Number(fixed) + moving.length === 1) continue;
       const ways = [...(fixed ? ["a static array"] : []), ...moving.map((name) => `the track ${JSON.stringify(name)}`)];
@@ -1099,7 +1097,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   for (const item of points) {
     const other = following.get(item.track);
     if (other === undefined || !item.complete) continue;
-    const domain = lies.get(other), key = `${other}\n${item.segment}`, field = domain?.constructor.EPOCH_FIELD;
+    const domain = lies.get(other), key = `${other}\n${item.segment}`, field = "topology_epoch";
     if (!domain) continue; // the other track's domain is said of it
     if (!held.has(key)) {
       add("track.epoch", `${file}: the track ${JSON.stringify(item.track)} gives values on the elements of ${JSON.stringify(other)} in ${JSON.stringify(item.segment)}, where that track has none.`, file, item.at);

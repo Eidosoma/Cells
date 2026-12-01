@@ -454,7 +454,7 @@ const BREACHES = [
   { ...SHEET, name: "a surface's shape whose domain is not declared", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].domain_id = "another")) },
   // Values on a surface (the body's fan: one epoch e0 of 7 vertices and 6 faces; face-value on its faces, vertex-value on its vertices).
   { ...BODY_SURFACE, name: "a quantity on a surface's faces and no surface_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "surface_quantity@1")))) },
-  { ...BODY_SURFACE, name: "a quantity on a surface's faces in no epoch of its domain", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[0].epoch_id = "e9")) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces in no epoch of its domain", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[0].topology_epoch = "e9")) },
   // The vertices' values read as a value on the faces: seven of them, where the epoch has six faces.
   { ...BODY_SURFACE, name: "a quantity on a surface's faces with another number of faces than its epoch", code: "track.epoch", make: (b) => (b.view((v) => (trackOf(v, "vertex-value").association = "face")), b.index((i) => (i.arrays["vertex-values"].axes = ["sample", "face"]))) },
   { ...BODY_SURFACE, name: "a quantity on a surface's faces whose face axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["face-values"].index_maps = { face: ["a", "b", "c", "d", "e", "f"] })) },
@@ -475,7 +475,7 @@ const BREACHES = [
   { ...SHEET, name: "a face whose entity is not alive throughout its epoch", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v, 1).face_entity_ids[6] = "cell-3")) },
   // The growing body's first epoch made to end at 0.25 s: its first segment, 0 to 0.5 s, runs past it.
   { ...GROWING, name: "a surface's segment that crosses the end of its epoch", code: "track.epoch", make: (b) => b.view((v) => (Object.assign(epochOf(v, 0), { end_s: 0.25 }), Object.assign(epochOf(v, 1), { start_s: 0.25 }))) },
-  { ...GROWING, name: "a quantity on a surface's faces whose later segment names the earlier epoch", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[1].epoch_id = "e0")) },
+  { ...GROWING, name: "a quantity on a surface's faces whose later segment names the earlier epoch", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[1].topology_epoch = "e0")) },
   { ...GROWING, name: "a surface's moving vertices of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "body-0-vertices").entity_ids = ["body-1"]))) },
   // Vectors and categories.
   { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },

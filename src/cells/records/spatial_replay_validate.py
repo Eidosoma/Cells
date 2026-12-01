@@ -1310,7 +1310,6 @@ class Domain:
     # An epoch's static arrays, by their role in its `arrays`: dtype, axes, the number of rows (a function of the epoch,
     # or None), whether the epoch must give it, the code of one that is not so, and its words.
     STATICS = {}
-    EPOCH_FIELD = "topology_epoch"  # the field of a track's entry that names the epoch it lies in
     IDS_CODE = None  # the code of an array whose ids are not its elements', where the arrays list the ids
 
     def __init__(self, data, at, report, index, file, used):
@@ -1389,13 +1388,13 @@ class Domain:
         of its arrays the epoch's. Returns {"epoch", "ids"} where the entry is sound; None, with the problem said."""
         report, file = self.report, self.file
         name, segment, entry, at = item["track"], item["segment"], item["entry"], item["at"]
-        named = entry.get(self.EPOCH_FIELD)
+        named = entry.get("topology_epoch")
         epoch = self.epochs.get(named) if isinstance(named, str) else None
         if epoch is None:
-            report.add("track.epoch", f"{file}: the {track['kind']} track {name!r} names the epoch {named!r} for {segment!r}, which its domain {self.id!r} does not have ({sorted(self.epochs)}).", file, f"{at}.{self.EPOCH_FIELD}")
+            report.add("track.epoch", f"{file}: the {track['kind']} track {name!r} names the epoch {named!r} for {segment!r}, which its domain {self.id!r} does not have ({sorted(self.epochs)}).", file, f"{at}.topology_epoch")
             return None
         if support is not None and not inside_epoch(support, epoch):
-            report.add("track.epoch", f"{file}: the segment {segment!r} of the {track['kind']} track {name!r} runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}{'' if support['end_inclusive'] else ' (its end excluded)'}, outside its epoch {epoch['epoch_id']!r}, [{float(epoch['start_s'])!r}, {epoch['end_s']!r}).", file, f"{at}.{self.EPOCH_FIELD}")
+            report.add("track.epoch", f"{file}: the segment {segment!r} of the {track['kind']} track {name!r} runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}{'' if support['end_inclusive'] else ' (its end excluded)'}, outside its epoch {epoch['epoch_id']!r}, [{float(epoch['start_s'])!r}, {epoch['end_s']!r}).", file, f"{at}.topology_epoch")
             return None
         ids = self.entry_ids(track, item, epoch)
         if ids is None:
@@ -1528,7 +1527,6 @@ class SurfaceDomain(Domain):
         "face_vertices": {"dtype": "uint32", "axes": ("face_vertex",), "rows": None, "required": True, "code": "surface.faces", "words": "face vertices"},
         "vertices": {"dtype": "float64", "axes": ("vertex", "xyz"), "rows": lambda epoch: epoch["vertex_count"], "required": False, "code": "surface.vertices", "words": "vertices"},
     }
-    EPOCH_FIELD = "epoch_id"
     MOVING = "surface"  # the kind of track that gives its vertices where it moves
 
     @classmethod
@@ -1575,7 +1573,7 @@ class SurfaceDomain(Domain):
         """Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name
         it. Decided by the declarations alone (an array or a track that cannot be read is said by its own check)."""
         for k, epoch in enumerate(self.epoch_list):
-            moving = sorted(name for name, track in tracks.items() if track.get("kind") == self.MOVING and track.get("domain_id") == self.id and any(isinstance(entry, dict) and entry.get(self.EPOCH_FIELD) == epoch["epoch_id"] for entry in (track["segments"] if isinstance(track.get("segments"), list) else [])))
+            moving = sorted(name for name, track in tracks.items() if track.get("kind") == self.MOVING and track.get("domain_id") == self.id and any(isinstance(entry, dict) and entry.get("topology_epoch") == epoch["epoch_id"] for entry in (track["segments"] if isinstance(track.get("segments"), list) else [])))
             static = "vertices" in epoch["arrays"]
             if static + len(moving) != 1:
                 ways = (["a static array"] if static else []) + [f"the track {name!r}" for name in moving]
@@ -1693,8 +1691,8 @@ def check_on_domains(report, view, index, tracks, placed, domains, file, used):
         reference = held[(other, segment)]
         if reference is None:
             continue  # the other track's entry is not sound, which is said of it
-        if entry.get(domain.EPOCH_FIELD) != reference["epoch"]:
-            report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get(domain.EPOCH_FIELD)!r} for {segment!r}, and the track {other!r} it lies on names {reference['epoch']!r} there.", file, f"{at}.{domain.EPOCH_FIELD}")
+        if entry.get("topology_epoch") != reference["epoch"]:
+            report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, and the track {other!r} it lies on names {reference['epoch']!r} there.", file, f"{at}.topology_epoch")
             continue
         domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}")
     for domain in domains.values():

@@ -1083,14 +1083,14 @@ def surface(out):
             face_arrays = {"value": arrays.add(f"face-values{suffix}", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)}
             if masked:
                 face_arrays["validity"] = arrays.add("face-valid", "uint8", ["sample", "face"], [len(times), len(faces)], [0 if (t, f) in masked else 1 for t in times for f in range(len(faces))], times=times)
-            entries["faces"].append({"segment_id": f"s{g}", "epoch_id": name, "arrays": face_arrays, "interpolation": {"value": "linear", **linear}})
+            entries["faces"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": face_arrays, "interpolation": {"value": "linear", **linear}})
             if grows:
                 moving = arrays.add(f"body-vertices{suffix}", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], [(1.0 + t) * value for t in times for x, y in vertices for value in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
-                entries["vertices"].append({"segment_id": f"s{g}", "epoch_id": name, "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}})
+                entries["vertices"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}})
             else:
                 joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
                 vertex_value = arrays.add("vertex-values", "float64", ["sample", "vertex"], [len(times), len(vertices)], [j + 8.0 * t for t in times for j in range(len(vertices))], times=times)
-                tracks.append({"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "epoch_id": name, "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]})
+                tracks.append({"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]})
             epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins})
         tracks.insert(0, {"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": entries["faces"]})
         events = []

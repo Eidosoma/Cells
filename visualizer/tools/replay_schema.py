@@ -212,24 +212,19 @@ def interpolation_of(roles, policies):
     return out
 
 
-def entries_of(roles, policies, epoch=None):
+def entries_of(roles, policies, epoch=False):
     """The entries of a track of one kind: the arrays it names (and an optional mask, `validity`) and their policies, and
-    `epoch`, where given, the field that names the epoch each entry lies in."""
+    where `epoch` is true, the topology epoch each entry lies in."""
     arrays = obj(list(roles), {**{role: {"type": "string"} for role in roles}, "validity": {"type": "string"}})
-    entry = obj(["arrays", "interpolation"] + ([epoch] if epoch else []), {"arrays": arrays, "interpolation": interpolation_of(roles, policies)})
+    entry = obj(["arrays", "interpolation"] + (["topology_epoch"] if epoch else []), {"arrays": arrays, "interpolation": interpolation_of(roles, policies)})
     if epoch:
-        entry["properties"][epoch] = {"type": "string"}
+        entry["properties"]["topology_epoch"] = {"type": "string"}
     return {"properties": {"segments": {"items": entry}}}
 
 
-def epoch_field(place):
-    """The field of a track's entry that names its epoch, for a track that lies where `place` says (a domain's elements)."""
-    return checker.ELEMENT_AXES[place["axis"]][0].EPOCH_FIELD
-
-
 def lies_on_domain(place):
-    """What a track on a domain's elements gives: its one entity, where it lies (`by`), and its epoch in each entry."""
-    return {"required": [place["by"]], "properties": {"entity_ids": {"maxItems": 1}, place["by"]: ref("id"), "segments": {"items": {"required": [epoch_field(place)], "properties": {epoch_field(place): {"type": "string"}}}}}}
+    """What a track on a domain's elements gives: its one entity, where it lies (`by`), and its topology epoch in each entry."""
+    return {"required": [place["by"]], "properties": {"entity_ids": {"maxItems": 1}, place["by"]: ref("id"), "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
 
 
 def track_schema():
@@ -312,16 +307,16 @@ def track_schema():
             "domain_id": ref("id"),
             "material": obj(["coordinate"], {"coordinate": {"enum": list(C.MATERIAL_COORDINATES)}}, **when(has("coordinate", {"const": arc}), {"required": ["unit"], "properties": {"unit": {"enum": list(C.LENGTH_UNITS)}}})),
         },
-        "allOf": [entries_of(*roles({"kind": "curve"}), epoch=epoch_field(checker.TRACKS["curve"]["place"]))],
+        "allOf": [entries_of(*roles({"kind": "curve"}), epoch=True)],
     })
     # Material frames: the curve track they lie on; each entry names its topology epoch.
     kind("material_frames", {
         "required": ["curve_track_id"],
         "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id")},
-        "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=epoch_field(checker.TRACKS["material_frames"]["place"]))],
+        "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=True)],
     })
     # A surface's vertices where it moves: its one entity, its domain; each entry names its epoch.
-    kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=epoch_field(checker.TRACKS["surface"]["place"]))]})
+    kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=True)]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     base["allOf"] = kinds
     return base

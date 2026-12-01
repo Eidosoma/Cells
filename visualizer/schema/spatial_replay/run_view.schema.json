@@ -1529,10 +1529,10 @@
           "segments": {
            "items": {
             "required": [
-             "epoch_id"
+             "topology_epoch"
             ],
             "properties": {
-             "epoch_id": {
+             "topology_epoch": {
               "type": "string"
              }
             }
@@ -1566,10 +1566,10 @@
           "segments": {
            "items": {
             "required": [
-             "epoch_id"
+             "topology_epoch"
             ],
             "properties": {
-             "epoch_id": {
+             "topology_epoch": {
               "type": "string"
              }
             }
@@ -2189,10 +2189,10 @@
        "segments": {
         "items": {
          "required": [
-          "epoch_id"
+          "topology_epoch"
          ],
          "properties": {
-          "epoch_id": {
+          "topology_epoch": {
            "type": "string"
           }
          }
@@ -2208,7 +2208,7 @@
            "required": [
             "arrays",
             "interpolation",
-            "epoch_id"
+            "topology_epoch"
            ],
            "properties": {
             "arrays": {
@@ -2271,7 +2271,7 @@
               }
              }
             },
-            "epoch_id": {
+            "topology_epoch": {
              "type": "string"
             }
            }
