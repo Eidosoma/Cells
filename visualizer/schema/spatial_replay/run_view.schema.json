@@ -87,7 +87,7 @@
      }
     },
     "reason": {
-     "description": "Why a partial or failed run has no more state, in words. Not held by a validator."
+     "description": "Why a partial or failed run has no more state, in words: required of both."
     }
    },
    "allOf": [
@@ -129,6 +129,31 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "partial",
+         "failed"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "$ref": "#/$defs/words"
+       }
+      }
+     }
     }
    ]
   },
@@ -162,7 +187,8 @@
     "type": "object",
     "required": [
      "frame_id",
-     "parent_frame_id"
+     "parent_frame_id",
+     "origin"
     ],
     "properties": {
      "frame_id": {
@@ -390,8 +416,14 @@
          "$ref": "#/$defs/number_or_null"
         },
         "point_count": {
-         "type": "integer",
-         "minimum": 2
+         "allOf": [
+          {
+           "$ref": "#/$defs/count"
+          },
+          {
+           "minimum": 2
+          }
+         ]
         }
        }
       },
@@ -751,9 +783,9 @@
  },
  "$defs": {
   "words": {
-   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
    "type": "string",
-   "minLength": 1
+   "pattern": "[^ \\t\\n\\r]"
   },
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
@@ -771,7 +803,7 @@
    "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
   },
   "number": {
-   "description": "A number. JSON holds no NaN or Infinity, and the validators refuse a document that writes one.",
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
    "type": "number"
   },
   "number_or_null": {
@@ -781,14 +813,15 @@
    ]
   },
   "count": {
-   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
+   "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
    "type": "integer",
-   "minimum": 0
+   "minimum": 0,
+   "maximum": 9007199254740991
   },
   "version": {
-   "description": "The schema version: 2.x.y. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).",
+   "description": "The schema version: 2.x.y, in ASCII digits.",
    "type": "string",
-   "pattern": "^2\\.\\d+\\.\\d+$"
+   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
   },
   "required_capabilities": {
    "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",
@@ -875,6 +908,7 @@
     "kind",
     "entity_ids",
     "stream_id",
+    "segments",
     "origin"
    ],
    "properties": {
@@ -904,7 +938,8 @@
      "$ref": "#/$defs/id"
     },
     "segments": {
-     "description": "One entry for each segment of the track's stream in which it has data. The validators read a value that is not a list as no entries.",
+     "description": "One entry for each segment of the track's stream in which it has data; a list, which may be empty.",
+     "type": "array",
      "items": {
       "type": "object",
       "required": [
@@ -2284,14 +2319,14 @@
      ]
     },
     "entity_ids": {
-     "description": "A list (the JavaScript reader also takes null as none).",
+     "description": "Absent, or a list (null is not one).",
      "type": "array",
      "items": {
       "$ref": "#/$defs/words"
      }
     },
     "continuity": {
-     "description": "A list (the JavaScript reader also takes null as none).",
+     "description": "Absent, or a list (null is not one).",
      "type": "array",
      "items": {
       "type": "object",

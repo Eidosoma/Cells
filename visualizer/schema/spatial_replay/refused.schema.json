@@ -22,9 +22,9 @@
  },
  "$defs": {
   "words": {
-   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
    "type": "string",
-   "minLength": 1
+   "pattern": "[^ \\t\\n\\r]"
   },
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",

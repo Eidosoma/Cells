@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
@@ -207,12 +207,28 @@ edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
   for (const entry of centerline.segments) delete entry.arrays.material;
 });
 restamp(indexed);
+// The body with a part once more, its pose held (both of its arrays) and broken by an exact event at its sample 1: a
+// sample at an event's time breaks a track whose every array is held there, a sound package.
+const held = path.join(play, "body-with-part-held");
+cpSync(path.join(play, "body-with-part"), held, { recursive: true });
+const HELD_EVENT = { event_id: "body-set", kind: "example.body_set", label: "The body is set anew", timing: { kind: "exact", time_s: 1 / 64, sequence: 0 }, entity_ids: ["body-0"], origin: { kind: "prescribed", says: "Invented." }, continuity: [{ track_id: "body-pose", continuous: false }] };
+edit(path.join(held, NAMES.manifest_file), (m) => m.required_capabilities.push("events@1"));
+edit(path.join(held, "runs", "body-a", "view.json"), (v) => {
+  v.required_capabilities.push("events@1");
+  v.tracks.find((track) => track.track_id === "body-pose").segments[0].interpolation = { position: "hold", orientation: "hold" };
+  v.events = [HELD_EVENT];
+});
+restamp(held);
 // The driven shaft once more as a package that is no example: no `example` in its manifest, its shaft of the engine's
 // registered type cells.rotor and its changes of torque of the engine's registered kind cells.control_set. Its source
 // is changed and packed here; the test below holds both levels, and breaches of the engine's names are made of it.
 const engineSource = path.join(scratch, "engine-source", "driven-shaft");
 cpSync(path.join(fixtures, "driven-shaft"), engineSource, { recursive: true });
-edit(path.join(engineSource, NAMES.manifest_file), (m) => delete m.example);
+// It is also a judged one: a judgement gives its answer, its summary and its source (the accepting path of that rule).
+edit(path.join(engineSource, NAMES.manifest_file), (m) => {
+  delete m.example;
+  m.experiment.judgement = { judged: true, answer: "Invented: twice the drag halves the speed", summary: { count: 2, day: "2026-11-30", tag: "fixture" }, source: "Invented: no judgement was made of a run" };
+});
 for (const run of ["drag-1", "drag-2"]) {
   edit(path.join(engineSource, "runs", run, "view.json"), (v) => (v.entities.find((entity) => entity.id === "shaft-0").type = "cells.rotor"));
   edit(path.join(engineSource, "runs", run, "events.json"), (e) => e.events.forEach((event) => (event.kind = "cells.control_set")));
@@ -230,11 +246,11 @@ const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id)
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
-  { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("made_up@1")) },
-  { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")) },
+  { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("made_up@1")), b.view((v) => v.required_capabilities.push("made_up@1"))) },
+  { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")), b.view((v) => v.required_capabilities.push("sheet_geometry@1"))) },
   // A capability is written <name>@<major>: its form is held before whether it is known, and is the one thing said.
-  { ...TURNS, name: "a required capability with no major version", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary")) },
-  { ...TURNS, name: "a required capability whose major version is 0", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary@0")) },
+  { ...TURNS, name: "a required capability with no major version", code: "capability.form", make: (b) => (b.manifest((m) => m.required_capabilities.push("raw_binary")), b.view((v) => v.required_capabilities.push("raw_binary"))) },
+  { ...TURNS, name: "a required capability whose major version is 0", code: "capability.form", make: (b) => (b.manifest((m) => m.required_capabilities.push("raw_binary@0")), b.view((v) => v.required_capabilities.push("raw_binary@0"))) },
   { ...TURNS, name: "an optional capability of a view in capital letters", code: "capability.form", make: (b) => b.view((v) => v.optional_capabilities.push("Entity_Quantity@1")) },
   { ...TURNS, name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement.answer = "yes")) },
   { ...TURNS, name: "no licence", code: "manifest.licence", make: (b) => b.manifest((m) => delete m.licence) },
@@ -264,7 +280,7 @@ const BREACHES = [
   { ...TURNS, name: "a phase that asks for a spline", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[0].segments[0].interpolation.value = "cubic")) },
   { ...TURNS, name: "an interpolated track with no largest gap", code: "track.interpolation", make: (b) => b.view((v) => delete v.tracks[0].segments[0].interpolation.max_gap_s) },
   { ...TURNS, name: "a track on a stream that is not there", code: "track.stream", make: (b) => b.view((v) => (v.tracks[0].stream_id = "another")) },
-  { ...TURNS, name: "a track whose capability the run does not require", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = ["raw_binary@1"])) },
+  { ...TURNS, name: "a track whose capability the run does not require", code: "capability.undeclared", make: (b) => (b.manifest((m) => (m.required_capabilities = ["raw_binary@1"])), b.view((v) => (v.required_capabilities = ["raw_binary@1"]))) },
   { ...TURNS, name: "one array named by two tracks", code: "array.shared", make: (b) => b.view((v) => (v.tracks[1].segments[0].arrays.value = "shaft-phase-values")) },
   { ...TURNS, name: "an axis that is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (v.frames[1].phase_attachment.axis_in_mount = [0, 0, 1.001])) },
   { ...TURNS, name: "a frame driven twice", code: "frame.transform", make: (b) => b.view((v) => (v.frames[1].static = { position: [0, 0, 0], orientation: [0, 0, 0, 1] })) },
@@ -352,7 +368,7 @@ const BREACHES = [
   { ...BODY, name: "an orientation array whose component axis is not xyzw", code: "track.array", make: (b) => b.index((i) => Object.assign(i.arrays["body-orientation"], { axes: ["sample", "entity", "wxyz"], index_maps: { entity: ["body-0"], wxyz: ["w", "x", "y", "z"] } })) },
   { ...BODY, name: "a pose whose orientation is interpolated linearly", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-pose").segments[0].interpolation.orientation = "linear")) },
   { ...HEADING, name: "a stored direction that is not of norm 1", code: "unit.norm", make: (b) => b.array("direction-values", (d) => (d[4] = 1.001)) },
-  { ...HEADING, name: "a heading given as a full pose", code: "frame.track", make: (b) => b.view((v) => v.frames.push({ frame_id: "entity-frame", parent_frame_id: "world", pose_track_id: "entity-direction" })) },
+  { ...HEADING, name: "a heading given as a full pose", code: "frame.track", make: (b) => b.view((v) => v.frames.push({ frame_id: "entity-frame", parent_frame_id: "world", pose_track_id: "entity-direction", origin: { kind: "simulated" } })) },
   { ...HEADING, name: "a direction interpolated linearly", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "entity-direction").segments[0].interpolation.value = "linear")) },
   { ...HEADING, name: "a position expressed in a frame that is not declared", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "entity-position").frame_id = "another")) },
   { ...HEADING, name: "a heading glyph whose direction track is not there", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].direction_track_id = "another")) },
@@ -365,7 +381,7 @@ const BREACHES = [
   // The left-limit sample at 0.5 s is the state just before the division, when entity-4 is not yet born. Row 4, entity 4.
   { ...LIVES, name: "a left-limit sample of an entity at its own birth", code: "lifetime.sample", make: (b) => b.array("positions-valid-s0", (m) => (m[28] = 1)) },
   { ...LIVES, name: "an id used again for an entity born after the one that had it was retired", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ id: "entity-3", label: "Another entity", type: "example.entity", instance_kind: "individual", lifetime: { birth_s: 0.75, death_s: null } })) },
-  { ...LIVES, name: "a lifetime within the run, and no lifetimes@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "lifetimes@1"))) },
+  { ...LIVES, name: "a lifetime within the run, and no lifetimes@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "lifetimes@1")))) },
   // Curves: the domain and its epochs, the material coordinates, the frames and the quantity on the points.
   { ...CURVE, name: "topology epochs that overlap", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].epochs[1].start_s = 0.25)) },
   { ...CURVE, name: "a domain in a frame that is not declared", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].frame_id = "another")) },
@@ -386,12 +402,31 @@ const BREACHES = [
   { ...CURVE, name: "a material frame that is not a unit quaternion", code: "unit.norm", make: (b) => b.array("frames-s0", (q) => (q[3] *= 1.001)) },
   { ...CURVE, name: "material frames of a curve that is not there", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "curve-0-frames").curve_track_id = "another")) },
   { ...CURVE, name: "a reference arc length with no unit", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "curve-0-centerline").material.unit) },
-  { ...CURVE, name: "a quantity on points and no curve_quantity@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.required_capabilities = v.required_capabilities.filter((name) => name !== "curve_quantity@1"))) },
+  { ...CURVE, name: "a quantity on points and no curve_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "curve_quantity@1")))) },
   { ...CURVE, name: "a tube whose curve track is another entity's", code: "representation.field", make: (b) => b.view((v) => (v.entities.push({ id: "curve-1", label: "Another curve", type: "example.curve", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (v.representations.find((shape) => shape.kind === "tube").entity_id = "curve-1"))) },
   // Vectors and categories.
   { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },
   { ...CLOCKS, name: "a vector quantity in a frame that is not declared", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.basis_frame_id = "another")) },
   { ...CLOCKS, name: "a stored category with no name", code: "quantity.category", make: (b) => b.array("slow-state-values", (c) => (c[2] = 7)) },
+  // Rules the agreed text states, held since 2 December 2026, and the decisions on where the two validators differed.
+  { ...TURNS, name: "a track whose segments are not a list", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "sparse-angle").segments = "s0")) },
+  { ...TURNS, name: "a frame that states no origin", code: "origin.kind", make: (b) => b.view((v) => delete v.frames[0].origin) },
+  { of: "gaps", run: "stopped", name: "a segment outside the run's valid intervals", code: "segment.outside", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.25)) },
+  { ...TURNS, name: "a segment outside the run's time", code: "segment.outside", make: (b) => b.view((v) => Object.assign(v.time, { end_s: 1 }) && (v.completion.valid_intervals[0].end_s = 1)) },
+  { ...TURNS, name: "a play index whose view is not its run's view", code: "index.field", make: (b) => b.index((i) => (i.view = "evidence.json")) },
+  { ...CLOCKS, name: "a run with events that does not require events@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "events@1")))) },
+  { ...TURNS, name: "a run with arrays that does not require raw_binary@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "raw_binary@1")))) },
+  { ...TURNS, name: "a capability the manifest requires and a run does not", code: "capability.scope", make: (b) => b.manifest((m) => m.required_capabilities.push("events@1")) },
+  { ...TURNS, name: "a judged experiment with no summary", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement = { judged: true, answer: "yes", source: "Invented." })) },
+  { of: "gaps", run: "failed", name: "a failed run that gives no reason", code: "view.completion", make: (b) => b.view((v) => delete v.completion.reason) },
+  // The pose of the body held in its position and not in its orientation: a sample at the event's time does not break it.
+  { ...BODY, name: "an event at a sample of a pose not every array of which is held", code: "event.boundary", make: (b) => (b.manifest((m) => m.required_capabilities.push("events@1")), b.view((v) => (v.required_capabilities.push("events@1"), (trackOf(v, "body-pose").segments[0].interpolation.position = "hold"), (v.events = [HELD_EVENT])))) },
+  { ...TURNS, name: "a data file that no chunk names and is not there", code: "path.missing", make: (b) => b.index((i) => (i.resources["data/extra.bin"] = { byte_length: 5, sha256: "0".repeat(64) })) },
+  { ...TURNS, name: "a data file whose stated length is over the cap", code: "size.cap", make: (b) => b.index((i) => (i.resources["data/segment-0000-0000.bin"].byte_length = 2 ** 31)) },
+  { ...SHAFT, name: "an event whose continuity is null", code: "event.field", make: (b) => b.events((e) => (e.events[0].continuity = null)) },
+  { ...TURNS, name: "a path of a machine in a key", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance["/srv/runs/abc"] = "written there")) },
+  { ...TURNS, name: "a document that begins with a byte order mark", code: "json.invalid", make: (b) => writeFileSync(b.evidenceFile(), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), readFileSync(b.evidenceFile())])) },
+  { ...TURNS, name: "a shape whose kind is a key of every JavaScript object", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].kind = "constructor")) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -409,7 +444,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -434,13 +469,19 @@ test("the two validators pass the sound packages and give the same code for each
   for (const report of reports.slice(0, clean)) assert.deepEqual(report.problems, [], report.folder);
   for (const folder of sound) assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] }, folder);
   const known = new Set(Object.keys(JSON.parse(tool("check_replay_package.py", "--codes", "--json").stdout)));
+  // Every row is held before the test says what is wrong, so that one run names every row that fails.
+  const wrong = [];
   for (const [k, breach] of BREACHES.entries()) {
     const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
-    assert.deepEqual(theirs, [breach.code], `the tools' validator on ${breach.name}: ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
-    assert.deepEqual(ours, [breach.code], `the reader's validator on ${breach.name}`);
+    if (JSON.stringify(theirs) !== JSON.stringify([breach.code])) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
+    if (JSON.stringify(ours) !== JSON.stringify([breach.code])) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
     assert.ok(known.has(breach.code));
   }
-  for (const [k, breach] of SOURCE_BREACHES.entries()) assert.deepEqual(codesOf(reports[clean + BREACHES.length + k]), [breach.code], `the tools' validator on ${breach.name}`);
+  for (const [k, breach] of SOURCE_BREACHES.entries()) {
+    const theirs = codesOf(reports[clean + BREACHES.length + k]);
+    if (JSON.stringify(theirs) !== JSON.stringify([breach.code])) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}`);
+  }
+  assert.deepEqual(wrong, []);
   // A problem names its file and its field, and both places of two times that differ.
   const find = (code) => reports[clean + BREACHES.findIndex((breach) => breach.code === code)].problems[0];
   assert.deepEqual([find("segment.support").file, find("segment.support").field], ["runs/turns-a/view.json", "streams[0].segments[0].support.start_s"]);
@@ -908,7 +949,7 @@ test("a seek to any time gives what a seek through every resource gives, and an 
 const SCHEMAS = path.join(ROOT, "schema", "spatial_replay");
 const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused"];
 const schemaOf = (name) => readJson(path.join(SCHEMAS, `${name}.schema.json`));
-const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "minimum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
+const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
 const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const canonical = (value) => (Array.isArray(value) ? value.map(canonical) : isPlain(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value);
 const sameJson = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
@@ -953,6 +994,7 @@ function schemaErrors(schema, value, root = schema, at = "$") {
   }
   if (typeof value === "number") {
     if ("minimum" in schema && !(value >= schema.minimum)) fail(`minimum ${schema.minimum}`);
+    if ("maximum" in schema && !(value <= schema.maximum)) fail(`maximum ${schema.maximum}`);
     if ("exclusiveMinimum" in schema && !(value > schema.exclusiveMinimum)) fail(`exclusiveMinimum ${schema.exclusiveMinimum}`);
   }
   if (Array.isArray(value)) {
@@ -1074,7 +1116,7 @@ const SOURCE_SCHEMA_BREACHES = {
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "driven-shaft-engine"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
@@ -1138,4 +1180,111 @@ test("the readable contract's table of codes is the validator's, and its table o
   assert.equal(examples.length, text.split("\n").filter((line) => line === "```json").length);
   assert.ok(examples.length > 0);
   for (const example of examples) assert.doesNotThrow(() => JSON.parse(example), example.slice(0, 120));
+});
+
+// ---------------------------------------------------------------- the two validators on every value made wrong
+//
+// Every node of the JSON documents below (every leaf, every container, and the document itself) is replaced in turn by
+// each value of WRONG (and, where the node is a string, by a name every JavaScript object has). A play document's
+// length and digest in its manifest are given again, so that one thing is wrong. Then, in this order: neither
+// validator throws or stops without a report; both give the same verdict; both give the same codes (problems and
+// notes). The tools' validator reads every mutated package, both levels, in one process; the reader's validator reads
+// the play packages.
+//
+// The documents are those of four sound packages, at both levels, but for the ones that repeat another's form: the
+// second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
+// stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
+// evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
+// document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
+// That is 1,114 play and 559 source packages (of 32,300 and 16,214 pairs), and about 24 seconds on four cores (2 December
+// 2026); every pair of the play and source documents but the reports and evidence was run once, outside the suite,
+// with no difference.
+const STRIDE = 29;
+const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
+const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
+const WRONG = [["x"], { x: 1 }, 7, "x", null, true, 1.5, BIG_MARK];
+const PROTO = ["constructor", "toString"]; // for a node that is a string: a key of every JavaScript object
+const MUTATED = {
+  play: {
+    "driven-shaft": [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "events", "evidence"].map((name) => `runs/drag-1/${name}.json`)],
+    curve: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/curve-a/${name}.json`)],
+    gaps: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].flatMap((name) => [`runs/masked/${name}.json`, `runs/no-state/${name}.json`]), "runs/refused/REFUSED.json"],
+    lives: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/lives-a/${name}.json`)],
+  },
+  source: {
+    "driven-shaft": [NAMES.manifest_file, "runs/drag-1/source_arrays.json", "runs/drag-2/source_arrays.json"],
+    curve: [NAMES.manifest_file, "runs/curve-a/source_arrays.json"],
+    gaps: [NAMES.manifest_file, "runs/masked/source_arrays.json", "runs/no-state/source_arrays.json", "runs/refused/REFUSED.json"],
+    lives: [NAMES.manifest_file, "runs/lives-a/source_arrays.json"],
+  },
+};
+// Where the two validators cannot give the same codes after honest work: each with its reason. None today.
+const MUTATION_EXCEPTIONS = [];
+
+/** Every node of a JSON value as its path (a list of keys), the value itself first, in document order. */
+const nodesOf = (value, at = []) => [at, ...(Array.isArray(value) ? value.flatMap((item, k) => nodesOf(item, [...at, k])) : isPlain(value) ? Object.entries(value).flatMap(([key, item]) => nodesOf(item, [...at, key])) : [])];
+const valueAt = (value, at) => at.reduce((here, key) => here[key], value);
+function replaced(value, at, wrong) {
+  if (!at.length) return wrong;
+  const copy = structuredClone(value);
+  valueAt(copy, at.slice(0, -1))[at.at(-1)] = wrong;
+  return copy;
+}
+
+test("every value of every document of four packages, made wrong in turn, gives one verdict and one set of codes from both validators", async () => {
+  const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
+  let pair = 0;
+  for (const [level, root] of [["play", play], ["source", fixtures]]) {
+    for (const [name, documents] of Object.entries(MUTATED[level])) {
+      const base = path.join(root, name), every = files(base);
+      for (const document of documents) {
+        const data = readJson(path.join(base, document));
+        for (const at of nodesOf(data)) {
+          const here = valueAt(data, at);
+          for (const wrong of typeof here === "string" ? [...WRONG, ...PROTO] : WRONG) {
+            if (sameJson(here, wrong) || pair++ % STRIDE !== 0) continue;
+            const relative = path.join(level, String(made[level].length).padStart(5, "0")), folder = path.join(out, relative);
+            for (const file of every) {
+              mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+              linkSync(path.join(base, file), path.join(folder, file));
+            }
+            // A hard link shares its bytes with the sound package: the link is removed before its new bytes are written.
+            const raw = `${JSON.stringify(replaced(data, at, wrong), null, 1).replaceAll(JSON.stringify(BIG_MARK), BIG)}\n`;
+            unlinkSync(path.join(folder, document));
+            writeFileSync(path.join(folder, document), raw);
+            if (level === "play" && document !== NAMES.manifest_file) {
+              const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
+              for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
+              unlinkSync(file);
+              writeJson(file, manifest);
+            }
+            made[level].push({ relative, folder, what: `${name} (${level}) ${document} ${JSON.stringify(at)} made ${wrong === BIG_MARK ? "a 400-digit integer" : JSON.stringify(wrong)}` });
+          }
+        }
+      }
+    }
+  }
+  assert.ok(made.play.length > 1000 && made.source.length > 500, `${made.play.length} play and ${made.source.length} source packages`);
+  // (1) Neither stops: the tools' validator reads them all in one process, and gives a report of each.
+  const all = [...made.play, ...made.source];
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", ...all.map((item) => item.relative)], { cwd: out });
+  assert.ok(said.status === 0 || said.status === 1, `the tools' validator stopped: ${said.stderr.split("\n").slice(-4).join(" ")}`);
+  const reports = JSON.parse(said.stdout);
+  assert.equal(reports.length, all.length);
+  const codes = (report, kind) => [...new Set(report[kind].map((item) => item.code))].sort();
+  const wrong = [];
+  for (const [k, item] of made.play.entries()) {
+    let ours;
+    try {
+      ours = await checkPackage(folderResolver(item.folder));
+    } catch (error) {
+      wrong.push(`${item.what}: the reader's validator throws ${error?.name}: ${error?.message}`);
+      continue;
+    }
+    const theirs = reports[k], exception = MUTATION_EXCEPTIONS.find((rule) => rule.matches(item.what));
+    // (2) One verdict, and (3) one set of codes.
+    if (theirs.readable !== ours.readable) wrong.push(`${item.what}: the tools' validator says ${theirs.readable ? "readable" : "unreadable"}, the reader's ${ours.readable ? "readable" : "unreadable"} (${JSON.stringify(codes(theirs, "problems"))} and ${JSON.stringify(codes(ours, "problems"))})`);
+    else if (!exception && JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
+  }
+  assert.deepEqual(wrong, []);
 });

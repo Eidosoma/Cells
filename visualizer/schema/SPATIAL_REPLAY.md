@@ -273,15 +273,17 @@ Invented numbers (the fixture `many-turns`):
 | `kind` | a shape kind | required | One of the shape kinds below, with that kind's fields. | `representation.field` |
 | `origin` | object | required | An origin. | `origin.kind` |
 
+<!-- shape kinds: written by tools/replay_schema.py; do not edit by hand -->
 | Kind | Its fields, each required | What follows |
 | --- | --- | --- |
-| `sphere` | `radius` | |
-| `capsule` | `axis` (three numbers, a unit vector, rule 7), `length`, `radius` | |
+| `sphere` | `radius` |  |
+| `capsule` | `axis` (three numbers, a unit vector, rule 7), `length`, `radius` |  |
 | `marker` | none | exactly one of `position` (three numbers) and `position_track_id` |
-| `axes` | `length` | |
+| `axes` | `length` |  |
 | `heading_glyph` | `length`, `radius`, `direction_track_id` | exactly one of `position` (three numbers) and `position_track_id` |
-| `polyline` | `curve_track_id` | |
-| `tube` | `radius`, `curve_track_id` | |
+| `polyline` | `curve_track_id` |  |
+| `tube` | `radius`, `curve_track_id` |  |
+<!-- end of shape kinds -->
 
 Each `radius` and `length` is a number above 0. A `position_track_id` names a declared `position` track, and a
 `direction_track_id` a declared `direction` track, that records the shape's entity and is expressed in the shape's
@@ -380,17 +382,19 @@ it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps
 `["x", "y", "z", "w"]`. A point axis is mapped to the ids of the curve's points. The table is the validators' own
 (`TRACKS` in `tools/check_replay_package.py` and in `src/spatial/check.js`), and is not in the name table.
 
+<!-- track kinds: written by tools/replay_schema.py; do not edit by hand -->
 | Kind | Capability | Arrays: role, axes after `sample`, dtypes | Interpolations allowed |
 | --- | --- | --- | --- |
 | `phase` | `phase_attachment@1` | `value`: `[entity]`, `float64` | `phase_linear`, `hold`, `sample_only` |
 | `quantity`, a number | `entity_quantity@1`; on a curve's points, `curve_quantity@1` | `value`: `[entity]` (on a curve's points `[point]`), `float64` or `float32` | `linear`, `hold`, `sample_only` |
-| `quantity`, a vector | as a number | `value`: `[entity, xyz]` (on a curve's points `[point, xyz]`), `float64` | `linear`, `hold`, `sample_only` |
-| `quantity`, a category | as a number | `value`: `[entity]` (on a curve's points `[point]`), `uint8`, `int32` or `uint32` | `hold`, `sample_only` |
+| `quantity`, a vector | `entity_quantity@1`; on a curve's points, `curve_quantity@1` | `value`: `[entity, xyz]` (on a curve's points `[point, xyz]`), `float64` | `linear`, `hold`, `sample_only` |
+| `quantity`, a category | `entity_quantity@1`; on a curve's points, `curve_quantity@1` | `value`: `[entity]` (on a curve's points `[point]`), `uint8` or `int32` or `uint32` | `hold`, `sample_only` |
 | `rigid_pose` | `rigid_pose@1` | `position`: `[entity, xyz]`, `float64`; `orientation`: `[entity, xyzw]`, `float64` | `position`: `linear`, `hold`, `sample_only`; `orientation`: `slerp`, `hold`, `sample_only` |
 | `position` | `position@1` | `value`: `[entity, xyz]`, `float64` | `linear`, `hold`, `sample_only` |
 | `direction` | `direction@1` | `value`: `[entity, xyz]`, `float64` | `slerp`, `hold`, `sample_only` |
 | `curve` | `curve_geometry@1` | `points`: `[point, xyz]`, `float64`; and `material`, a static array (below) | `points`: `linear`, `hold`, `sample_only` |
-| `material_frames` | `material_frames@1` | `orientation`: `[point, xyzw]`, `float64` | `slerp`, `hold`, `sample_only` |
+| `material_frames` | `material_frames@1` | `orientation`: `[point, xyzw]`, `float64` | `orientation`: `slerp`, `hold`, `sample_only` |
+<!-- end of track kinds -->
 
 Every kind may name a mask, `validity`: `uint8` over `[sample, entity]`, or `[sample, point]` for a curve, its
 material frames and a quantity on its points. No kind allows `static`. A `float32` array is refused where the table
@@ -900,21 +904,22 @@ makes a package unreadable; a note does not.
 | `path.link` | problem | A file is a link: a package holds its files itself, and no link is followed. |
 | `path.kind` | problem | What a path names is not a plain file. |
 | `path.form` | problem | A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore. |
-| `size.cap` | problem | A file is larger than this reader's cap for its kind, and is not read. |
+| `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read. |
 | `json.invalid` | problem | A document is not UTF-8 JSON, or holds NaN or Infinity. |
 | `machine.path` | problem | A package holds a path of a machine. |
 | `manifest.format` | problem | The manifest's format is not cells.experiment_package@2; a file of the first replay path is named as such. |
 | `manifest.version` | problem | A document's schema_version is not 2.x.y. |
 | `manifest.level` | problem | The manifest's level is neither source nor play. |
 | `manifest.field` | problem | A required field of the manifest is missing or of the wrong type. |
-| `manifest.judgement` | problem | experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without one. |
+| `manifest.judgement` | problem | experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source. |
 | `manifest.visibility` | problem | The manifest's visibility is neither public nor private. |
 | `manifest.licence` | problem | The manifest states no licence. |
 | `manifest.example` | problem | The manifest's `example` does not say in words that its numbers are invented. |
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1. |
+| `capability.undeclared` | problem | A run holds a track whose capability it does not require, an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
 | `refused.field` | problem | A refused pick's entry is not a run id, a case id and a path inside the package; or its file lies in the folder of a run's view (a refused pick has no view); or two entries name one file. |
@@ -925,7 +930,7 @@ makes a package unreadable; a note does not.
 | `view.run` | problem | A document's run_id is not the id of the run that names it. |
 | `view.field` | problem | A required section or field of a view is missing or of the wrong type. |
 | `view.time` | problem | The run's time range is not two finite numbers in order. |
-| `view.completion` | problem | The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval. |
+| `view.completion` | problem | The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval, or a partial or failed run gives no reason in words. |
 | `view.coordinates` | problem | The coordinates are not right-handed with a known length unit and quaternions as x, y, z, w. |
 | `frame.id` | problem | A frame's id is empty, used twice, or is `world`, which is the root and is never declared. |
 | `frame.parent` | problem | A frame's parent is not a declared frame or `world`, or the frames form a cycle. |
@@ -938,7 +943,7 @@ makes a package unreadable; a note does not.
 | `lifetime.sample` | problem | A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life. |
 | `relationship.field` | problem | A relationship names an entity that is not declared, or its intervals are not valid. |
 | `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame. |
-| `origin.kind` | problem | An origin is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative. |
+| `origin.kind` | problem | An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative. |
 | `detail.field` | problem | A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging. |
 | `detail.applies` | problem | A declaration of detail applies to a track, an entity or a shape the view does not declare. |
 | `detail.physical` | problem | A view with a simulated or reconstructed track declares no physical approximation. |
@@ -947,6 +952,7 @@ makes a package unreadable; a note does not.
 | `segment.support` | problem | A segment's support does not start at its first time and end at its last, as the same 64-bit numbers. |
 | `segment.order` | problem | A stream's segments are not in time order, or two of them overlap. |
 | `segment.role` | problem | A segment that ends in a left-limit sample includes its right end, or its role is not known. |
+| `segment.outside` | problem | A segment's support does not lie inside the run's time and inside one of its valid intervals. |
 | `time.increasing` | problem | A segment's times are not finite and strictly increasing. |
 | `track.id` | problem | A track's id is empty or used twice. |
 | `track.kind` | problem | A track's kind is not one of the contract's, or is one this reader does not read yet. |
@@ -970,14 +976,14 @@ makes a package unreadable; a note does not.
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
 | `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN. |
 | `index.format` | problem | A run's array index is not cells.source_arrays@2 at the source level or cells.visualizer.replay@2 at the play level. |
-| `index.field` | problem | A required field of an array index is missing or of the wrong type. |
+| `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes. |
 | `chunk.rows` | problem | An array's chunks do not cover its rows once each, in order. |
 | `chunk.length` | problem | A chunk's bytes are not its rows times the bytes of one row. |
 | `chunk.bounds` | problem | A chunk reaches past the end of its resource. |
 | `chunk.source` | problem | A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length. |
 | `chunk.time` | problem | A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds. |
-| `resource.entry` | problem | A data file a chunk names is not in the index's resources with its length and SHA-256. |
+| `resource.entry` | problem | An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them. |
 | `resource.length` | problem | A data file is not the length its index gives. |
 | `resource.digest` | problem | A data file's bytes do not have the SHA-256 its index gives. |
 | `npz.member` | problem | A member of an .npz file is missing, or its dtype or shape is not the descriptor's. |

@@ -65,7 +65,8 @@ RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
 # ---------------------------------------------------------------- tracks and time (sections 7 and 9)
 
 TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames")
-INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear", "static")
+# The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
+INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
 # The capability a track of each kind needs of its reader.
 TRACK_CAPABILITY = {
     "phase": "phase_attachment@1",
@@ -93,6 +94,9 @@ QUATERNION_ORDER = "xyzw"
 COMPONENT_AXES = {"xyz": ("x", "y", "z"), "xyzw": ("x", "y", "z", "w")}
 # The capability a run requires where any of its entities is born or retired within it (section 6.2).
 LIFETIME_CAPABILITY = "lifetimes@1"
+# The capabilities a run requires where it has at least one event, and where its index holds at least one array (5.6).
+EVENTS_CAPABILITY = "events@1"
+ARRAYS_CAPABILITY = "raw_binary@1"
 # How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
 UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
 
@@ -124,6 +128,19 @@ NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>
 CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
+# Words: a string with at least one character other than space, tab, line feed and carriage return.
+WORDS_PATTERN = r"[^ \t\n\r]"
+# A schema version within the major, and the time a source package was made; digits are ASCII digits.
+VERSION_PATTERN = r"^2\.[0-9]+\.[0-9]+$"
+CREATED_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+# A category's number, written as a JSON object's key: whole, with no leading zero.
+CATEGORY_PATTERN = r"^(0|[1-9][0-9]*)$"
+# A path of a machine: a home, a mount or another root folder of one, or a drive letter. ASCII classes only, so that
+# both validators match the same strings; read in every key and every string value of every document.
+MACHINE_PATTERN = r"(?<![A-Za-z0-9_.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]"
+# The largest whole number: a JSON number is whole where its value is an integer no further from 0 than this
+# (2**53 - 1, the last integer a 64-bit number holds with all the integers below it).
+WHOLE_LIMIT = (1 << 53) - 1
 # The words an example keeps on the picture and in the legend (schema/QUANTITY_LAYERS.md, rule 6).
 EXAMPLE_SAYS = "Invented numbers · no run of Cells' engine"
 
@@ -157,8 +174,38 @@ def folder_of(path):
 
 
 def number(value):
-    """Whether a JSON value is a finite number (never a boolean)."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    """Whether a JSON value is a finite 64-bit number (never a boolean; an integer too large for one is not)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def whole(value):
+    """Whether a JSON value is a whole number, judged by its value: a number that is an integer within WHOLE_LIMIT
+    of 0 (1.0 is one; true is none)."""
+    return number(value) and float(value).is_integer() and abs(value) <= WHOLE_LIMIT
+
+
+def count(value):
+    """Whether a JSON value is a whole number from 0."""
+    return whole(value) and value >= 0
+
+
+def words(value):
+    """Whether a JSON value is words: a string with a character other than space, tab, line feed and carriage return."""
+    return isinstance(value, str) and re.search(WORDS_PATTERN, value) is not None
+
+
+def json_int(text):
+    """An integer of a JSON document as the readers hold it: exact within WHOLE_LIMIT, else the 64-bit number nearest
+    it (infinite where it is too large for one), as JavaScript reads it."""
+    if len(text.lstrip("-")) > 16:  # past 2**53 whatever its digits; and int() of thousands of digits is refused
+        return float(text)
+    value = int(text)
+    return value if abs(value) <= WHOLE_LIMIT else float(text)
 
 
 def same_time(a, b):
@@ -214,8 +261,13 @@ def names():
         "detail_stages": list(DETAIL_STAGES),
         "detail_applies": list(DETAIL_APPLIES),
         "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
-        "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
-        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
+        "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT, "whole": WHOLE_LIMIT},
+        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
+        "source_kinds": list(SOURCE_KINDS),
+        "byte_order": BYTE_ORDER,
+        "array_order": ARRAY_ORDER,
+        "events_capability": EVENTS_CAPABILITY,
+        "arrays_capability": ARRAYS_CAPABILITY,
         "example_says": EXAMPLE_SAYS,
         "engine_namespace": ENGINE_NAMESPACE,
         "cells_entity_types": list(CELLS_ENTITY_TYPES),

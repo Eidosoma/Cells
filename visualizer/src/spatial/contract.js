@@ -84,8 +84,7 @@ export const NAMES = Object.freeze({
     "hold",
     "linear",
     "slerp",
-    "phase_linear",
-    "static"
+    "phase_linear"
   ],
   "track_capability": {
     "phase": "phase_attachment@1",
@@ -178,15 +177,29 @@ export const NAMES = Object.freeze({
   "limits": {
     "manifest": 1048576,
     "json": 8388608,
-    "resource": 1073741824
+    "resource": 1073741824,
+    "whole": 9007199254740991
   },
   "patterns": {
     "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
     "namespaced": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
     "capability": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
     "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-    "sha256": "^[0-9a-f]{64}$"
+    "sha256": "^[0-9a-f]{64}$",
+    "words": "[^ \\t\\n\\r]",
+    "version": "^2\\.[0-9]+\\.[0-9]+$",
+    "created": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+    "category": "^(0|[1-9][0-9]*)$",
+    "machine": "(?<![A-Za-z0-9_.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\\\/]"
   },
+  "source_kinds": [
+    "raw",
+    "npz_member"
+  ],
+  "byte_order": "little",
+  "array_order": "C",
+  "events_capability": "events@1",
+  "arrays_capability": "raw_binary@1",
   "example_says": "Invented numbers · no run of Cells' engine",
   "engine_namespace": "cells",
   "cells_entity_types": [
@@ -219,10 +232,19 @@ export const isNamespaced = (value) => typeof value === "string" && NAMESPACED.t
 /** Whether a capability is written <name>@<major>. */
 export const isCapability = (value) => typeof value === "string" && CAPABILITY.test(value);
 export const isDigest = (value) => typeof value === "string" && SHA256.test(value);
-export const isText = (value) => typeof value === "string" && value.trim() !== "";
-/** Whether a JSON value is a finite number. */
+const WORDS = new RegExp(NAMES.patterns.words);
+/** Words: a string with a character other than space, tab, line feed and carriage return. */
+export const isText = (value) => typeof value === "string" && WORDS.test(value);
+/** Whether a JSON value is a finite 64-bit number (never true or false). */
 export const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
-export const isCount = (value) => Number.isInteger(value) && value >= 0;
+/** A whole number, judged by its value: an integer no further from 0 than 2**53 - 1 (1.0 is one). */
+export const isWhole = (value) => Number.isSafeInteger(value) && Math.abs(value) <= LIMITS.whole;
+/** A whole number from 0. */
+export const isCount = (value) => isWhole(value) && value >= 0;
+/** Whether a parsed JSON object (or a table of names) has a key of its own: never one it inherits, such as `constructor`. */
+export const own = (object, key) => object !== null && typeof object === "object" && !Array.isArray(object) && typeof key === "string" && Object.hasOwn(object, key);
+/** The value an object has under a key of its own, else undefined. */
+export const ownValue = (object, key) => (own(object, key) ? object[key] : undefined);
 
 /** Two times are the same only as the same 64-bit number: no tolerance (section 9.1). +0 and -0 are one time. */
 export const sameTime = (a, b) => isNumber(a) && isNumber(b) && a === b;

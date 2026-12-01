@@ -47,8 +47,9 @@ from lib import replay_contract as C  # noqa: E402
 from lib.npy_reader import read_npy  # noqa: E402
 
 SENTENCE_LIMIT = 2_000
-# A path of a machine: a home, a mount or another root folder of one, or a drive letter.
-MACHINE = re.compile(r"(?<![\w.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
+# A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
+# validator matches the same strings).
+MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
 # The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
 # track, and a heading glyph follows a direction track: it is drawn along the heading, its roll unknown (section 7.3). A
 # polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2).
@@ -60,7 +61,7 @@ CODES = {
     "path.link": ("problem", "A file is a link: a package holds its files itself, and no link is followed."),
     "path.kind": ("problem", "What a path names is not a plain file."),
     "path.form": ("problem", "A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore."),
-    "size.cap": ("problem", "A file is larger than this reader's cap for its kind, and is not read."),
+    "size.cap": ("problem", "A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read."),
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
     "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
@@ -68,14 +69,15 @@ CODES = {
     "manifest.version": ("problem", "A document's schema_version is not 2.x.y."),
     "manifest.level": ("problem", "The manifest's level is neither source nor play."),
     "manifest.field": ("problem", "A required field of the manifest is missing or of the wrong type."),
-    "manifest.judgement": ("problem", "experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without one."),
+    "manifest.judgement": ("problem", "experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source."),
     "manifest.visibility": ("problem", "The manifest's visibility is neither public nor private."),
     "manifest.licence": ("problem", "The manifest states no licence."),
     "manifest.example": ("problem", "The manifest's `example` does not say in words that its numbers are invented."),
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1."),
+    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
     "refused.field": ("problem", "A refused pick's entry is not a run id, a case id and a path inside the package; or its file lies in the folder of a run's view (a refused pick has no view); or two entries name one file."),
@@ -87,7 +89,7 @@ CODES = {
     "view.run": ("problem", "A document's run_id is not the id of the run that names it."),
     "view.field": ("problem", "A required section or field of a view is missing or of the wrong type."),
     "view.time": ("problem", "The run's time range is not two finite numbers in order."),
-    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval."),
+    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval, or a partial or failed run gives no reason in words."),
     "view.coordinates": ("problem", "The coordinates are not right-handed with a known length unit and quaternions as x, y, z, w."),
     "frame.id": ("problem", "A frame's id is empty, used twice, or is `world`, which is the root and is never declared."),
     "frame.parent": ("problem", "A frame's parent is not a declared frame or `world`, or the frames form a cycle."),
@@ -100,7 +102,7 @@ CODES = {
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
-    "origin.kind": ("problem", "An origin is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
+    "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
     "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
     "detail.applies": ("problem", "A declaration of detail applies to a track, an entity or a shape the view does not declare."),
@@ -111,6 +113,7 @@ CODES = {
     "segment.support": ("problem", "A segment's support does not start at its first time and end at its last, as the same 64-bit numbers."),
     "segment.order": ("problem", "A stream's segments are not in time order, or two of them overlap."),
     "segment.role": ("problem", "A segment that ends in a left-limit sample includes its right end, or its role is not known."),
+    "segment.outside": ("problem", "A segment's support does not lie inside the run's time and inside one of its valid intervals."),
     "time.increasing": ("problem", "A segment's times are not finite and strictly increasing."),
     # tracks
     "track.id": ("problem", "A track's id is empty or used twice."),
@@ -138,14 +141,14 @@ CODES = {
     "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN."),
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@2 at the source level or cells.visualizer.replay@2 at the play level."),
-    "index.field": ("problem", "A required field of an array index is missing or of the wrong type."),
+    "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
     "array.descriptor": ("problem", "An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes."),
     "chunk.rows": ("problem", "An array's chunks do not cover its rows once each, in order."),
     "chunk.length": ("problem", "A chunk's bytes are not its rows times the bytes of one row."),
     "chunk.bounds": ("problem", "A chunk reaches past the end of its resource."),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
     "chunk.time": ("problem", "A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds."),
-    "resource.entry": ("problem", "A data file a chunk names is not in the index's resources with its length and SHA-256."),
+    "resource.entry": ("problem", "An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them."),
     "resource.length": ("problem", "A data file is not the length its index gives."),
     "resource.digest": ("problem", "A data file's bytes do not have the SHA-256 its index gives."),
     "npz.member": ("problem", "A member of an .npz file is missing, or its dtype or shape is not the descriptor's."),
@@ -168,11 +171,19 @@ class Report:
 
 
 def is_text(value):
-    return isinstance(value, str) and value.strip() != ""
+    """Words: a string with a character other than space, tab, line feed and carriage return."""
+    return C.words(value)
 
 
 def is_id(value):
     return isinstance(value, str) and re.fullmatch(C.ID_PATTERN, value) is not None
+
+
+def section(data, key):
+    """A list a document gives under `key`, where it is a list; else none (what is not a list is said where it is
+    required, and never read as one)."""
+    value = data.get(key) if isinstance(data, dict) else None
+    return value if isinstance(value, list) else []
 
 
 def reserved(report, name, registered, example, what, file, field):
@@ -187,10 +198,14 @@ def reserved(report, name, registered, example, what, file, field):
 
 
 def machine_paths(data, at=""):
+    """Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key)."""
     found = []
     if isinstance(data, dict):
         for key, value in data.items():
-            found += machine_paths(value, f"{at}.{key}" if at else str(key))
+            here = f"{at}.{key}" if at else str(key)
+            if MACHINE.search(key):
+                found.append(here)
+            found += machine_paths(value, here)
     elif isinstance(data, list):
         for k, value in enumerate(data):
             found += machine_paths(value, f"{at}[{k}]")
@@ -208,26 +223,34 @@ class Package:
         self.raw = {}  # each file read: its bytes
         self.failed = set()  # each file that could not be read: said once, when it was first asked for
         self.parsed = {}  # each JSON document read: its data, or None where it is not JSON (said once)
+        self.unparsed = set()  # each JSON document that is not JSON (said once)
         self.level = None
+
+    def unread(self, path):
+        """Whether a document could not be had as JSON (its problem is said): it is not there, not a file, over its cap,
+        or not JSON. A document that is JSON `null` is read: its data is None, and its own check says what is wrong."""
+        return path in self.failed or path in self.unparsed
 
     # ---- files, capped and never followed through a link
 
-    def file_bytes(self, path, limit, *, field=None, missing="path.missing", cap="size.cap"):
+    def file_bytes(self, path, limit, *, field=None, missing="path.missing", cap="size.cap", cap_words=None):
         """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None,
         with the problem said once. `missing=None`: a file that is not there is no problem. `cap`: the code of a file
-        over the cap, where a kind of document has its own."""
+        over the cap, where a kind of document has its own; `cap_words`, what the limit is, where it is not this
+        reader's cap (a data file is read no further than the length its index gives)."""
         if path in self.raw:
             return self.raw[path]
         if path in self.failed:
             return None
-        raw = self.read_file(path, limit, field, missing, cap)
+        raw = self.read_file(path, limit, field, missing, cap, cap_words)
         if raw is None:
             self.failed.add(path)
         else:
             self.raw[path] = raw
         return raw
 
-    def read_file(self, path, limit, field, missing, cap):
+    def read_file(self, path, limit, field, missing, cap, cap_words=None):
+        over = cap_words or f"this reader's cap of {limit:,}"
         add = self.report.add
         if not C.safe_path(path):
             add("path.form", f"{path!r} is not a path inside the package.", path, field)
@@ -248,12 +271,12 @@ class Package:
             add("path.kind", f"{path} is not a file.", path, field)
             return None
         if st.st_size > limit:
-            add(cap, f"{path} is {st.st_size:,} bytes, over this reader's cap of {limit:,}: it is not read.", path, field)
+            add(cap, f"{path} is {st.st_size:,} bytes, over {over}: it is not read.", path, field)
             return None
         with open(here, "rb") as stream:
             raw = stream.read(limit + 1)
         if len(raw) > limit:
-            add(cap, f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
+            add(cap, f"{path} grew past {over} while it was read.", path, field)
             return None
         return raw
 
@@ -271,8 +294,11 @@ class Package:
             raise ValueError(f"{constant} is not a number of JSON")
 
         self.parsed[path] = None
+        self.unparsed.add(path)  # until it is parsed: a document that is JSON `null` is read, and is not this
         try:
-            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
+            # An integer past 2**53 is read as the 64-bit number nearest it, as the reader reads it (C.json_int). A
+            # document that begins with a byte order mark is not JSON (json.loads refuses it).
+            data = json.loads(raw.decode("utf-8"), parse_constant=refuse, parse_int=C.json_int)
         except UnicodeDecodeError:
             self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
             return None
@@ -280,6 +306,7 @@ class Package:
             self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
             return None
         self.parsed[path] = data
+        self.unparsed.discard(path)
         for where in machine_paths(data):
             self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
         return data
@@ -290,7 +317,7 @@ class Package:
 
 def check_version(report, data, file):
     version = data.get("schema_version")
-    if not (isinstance(version, str) and re.fullmatch(r"2\.\d+\.\d+", version)):
+    if not (isinstance(version, str) and re.fullmatch(C.VERSION_PATTERN, version)):
         report.add("manifest.version", f"{file} gives the schema version {version!r}: this reader reads 2.x.y.", file, "schema_version")
 
 
@@ -318,7 +345,7 @@ def check_capabilities(report, data, file):
 def read_manifest(package):
     report, file = package.report, C.MANIFEST_FILE
     data = package.json_file(file, C.MANIFEST_LIMIT)
-    if data is None:
+    if data is None and package.unread(file):
         return None
     if not isinstance(data, dict):
         report.add("manifest.field", f"{file} is not a JSON object.", file)
@@ -346,9 +373,17 @@ def read_manifest(package):
     judgement = experiment.get("judgement")
     if not (isinstance(judgement, dict) and isinstance(judgement.get("judged"), bool)):
         report.add("manifest.judgement", f"{file}: experiment.judgement.judged must be true or false.", file, "experiment.judgement")
-    elif judgement["judged"] and not is_text(judgement.get("answer")):
-        report.add("manifest.judgement", f"{file}: the experiment is judged and gives no answer.", file, "experiment.judgement.answer")
-    elif not judgement["judged"] and judgement.get("answer") is not None:
+    elif judgement["judged"]:
+        # A judged experiment gives its answer, its summary (how many were judged, on what day, under what tag) and
+        # the source of the judgement, each in words (the count a whole number).
+        summary = judgement.get("summary")
+        if not is_text(judgement.get("answer")):
+            report.add("manifest.judgement", f"{file}: the experiment is judged and gives no answer.", file, "experiment.judgement.answer")
+        if not (isinstance(summary, dict) and C.count(summary.get("count")) and is_text(summary.get("day")) and is_text(summary.get("tag"))):
+            report.add("manifest.judgement", f"{file}: the experiment is judged and gives no summary of a count (a whole number from 0), a day and a tag.", file, "experiment.judgement.summary")
+        if not is_text(judgement.get("source")):
+            report.add("manifest.judgement", f"{file}: the experiment is judged and gives no source of the judgement in words.", file, "experiment.judgement.source")
+    elif judgement.get("answer") is not None:
         report.add("manifest.judgement", f"{file}: the experiment is not judged, yet gives an answer.", file, "experiment.judgement.answer")
     if "example" in data and not (isinstance(data["example"], dict) and is_text(data["example"].get("says"))):
         report.add("manifest.example", f"{file}: example must say in words that the numbers are invented.", file, "example")
@@ -360,7 +395,7 @@ def read_manifest(package):
         report.add("manifest.visibility", f"{file} gives the visibility {data.get('visibility')!r}: it is public or private.", file, "visibility")
     if not is_text(data.get("licence")):
         report.add("manifest.licence", f"{file} states no licence.", file, "licence")
-    if not is_text(data.get("created_utc")) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(data.get("created_utc"))):
+    if not (isinstance(data.get("created_utc"), str) and re.fullmatch(C.CREATED_PATTERN, data["created_utc"])):
         report.add("manifest.field", f"{file}: created_utc is not a time written as 2026-11-30T00:00:00Z.", file, "created_utc")
     check_capabilities(report, data, file)
     if "refused" in data and not isinstance(data["refused"], list):
@@ -369,7 +404,9 @@ def read_manifest(package):
     if not (isinstance(runs, list) and runs and all(isinstance(run, dict) for run in runs)):
         report.add("manifest.field", f"{file}: runs is not a list of at least one run.", file, "runs")
         return None
-    report.said.update(level=level, experiment=experiment.get("id"), visibility=data.get("visibility"), licence=data.get("licence"), example=bool(data.get("example")))
+    # What the package says of itself, where it says it in words (a report is JSON: no number of the package is copied).
+    words = lambda value: value if isinstance(value, str) else None  # noqa: E731
+    report.said.update(level=level, experiment=words(experiment.get("id")), visibility=words(data.get("visibility")), licence=words(data.get("licence")), example="example" in data)
     return data
 
 
@@ -379,15 +416,17 @@ def read_manifest(package):
 class Index:
     """A run's array index, read and checked: its descriptors, and the values of an array on request."""
 
-    def __init__(self, package, file, level, run_id):
+    def __init__(self, package, file, level, run_id, view=None):
+        """`view`: the path of the run's view in the package, which a play index's own `view` names (where given)."""
         self.package, self.file, self.level = package, file, level
         self.base = C.folder_of(file)
         self.arrays, self.values, self.sound = {}, {}, set()
         self.broken = set()  # arrays the index declares and that cannot be read on: said once, where they are declared
+        self.resources = {}  # each sound entry of `resources`: {byte_length, sha256}, the length a whole number
         self.data = package.json_file(file, C.JSON_LIMIT)
         report = package.report
         if not isinstance(self.data, dict):
-            if self.data is not None:
+            if not package.unread(file):
                 report.add("index.field", f"{file} is not a JSON object.", file)
             self.data = None
             return
@@ -401,74 +440,98 @@ class Index:
             report.add("view.run", f"{file} gives the run {self.data.get('run_id')!r}; the manifest names it for {run_id!r}.", file, "run_id")
         if level == "play" and not C.safe_path(self.data.get("view")):
             report.add("index.field", f"{file}: view is not a path to the run's view.", file, "view")
+        elif level == "play" and view is not None and C.join(self.base, self.data["view"]) != view:
+            report.add("index.field", f"{file}: view names {C.join(self.base, self.data['view'])}, and the run's view is {view}.", file, "view")
         arrays, resources = self.data.get("arrays"), self.data.get("resources")
         if not isinstance(arrays, dict) or not isinstance(resources, dict):
             report.add("index.field", f"{file}: arrays and resources are objects, keyed by array id and by path.", file)
             self.data = None
             return
-        self.resources = resources
+        # Every entry of `resources`, named by a chunk or not: a path inside the package, a whole length, a digest.
+        for name, entry in resources.items():
+            if not C.safe_path(name):
+                report.add("path.form", f"{file}: the resource {name!r} is not a path inside the package.", file, f"resources.{name}")
+            elif not (isinstance(entry, dict) and C.count(entry.get("byte_length")) and isinstance(entry.get("sha256"), str) and re.fullmatch(C.SHA256_PATTERN, entry["sha256"])):
+                report.add("resource.entry", f"{file}: the resource {name} does not give a whole length (byte_length) and a SHA-256.", file, f"resources.{name}")
+            else:
+                self.resources[name] = {"byte_length": int(entry["byte_length"]), "sha256": entry["sha256"]}
         for key, descriptor in arrays.items():
-            if self.descriptor(key, descriptor):
-                self.arrays[key] = descriptor
+            held = self.descriptor(key, descriptor)
+            if held is not None:
+                self.arrays[key] = held
             else:
                 self.broken.add(key)
 
     def descriptor(self, key, d):
+        """An array's descriptor held to the contract: the descriptor with its whole numbers as integers, or None where it
+        cannot be read on (the problem is said)."""
         report, file, field = self.package.report, self.file, f"arrays.{key}"
-        ok = isinstance(d, dict) and d.get("array_id") == key and d.get("dtype") in C.DTYPES and d.get("byte_order") == C.BYTE_ORDER and d.get("order") == C.ARRAY_ORDER
+        ok = isinstance(d, dict) and d.get("array_id") == key and isinstance(d.get("dtype"), str) and d["dtype"] in C.DTYPES and d.get("byte_order") == C.BYTE_ORDER and d.get("order") == C.ARRAY_ORDER
         shape, axes = (d.get("shape"), d.get("axes")) if isinstance(d, dict) else (None, None)
-        ok = ok and isinstance(shape, list) and shape and all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in shape)
+        ok = ok and isinstance(shape, list) and shape and all(C.count(n) for n in shape)
         ok = ok and isinstance(axes, list) and len(axes) == len(shape) and all(is_text(axis) for axis in axes) and len(set(axes)) == len(axes)
         ok = ok and isinstance(d.get("index_maps", {}), dict) and isinstance(d.get("chunks"), list) and all(isinstance(chunk, dict) for chunk in d["chunks"])
         if not ok:
             report.add("array.descriptor", f"{file}: the array {key!r} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.", file, field)
-            return False
-        sound = True
+            return None
+        shape = [int(n) for n in shape]
+        sound, chunks = True, []
         for axis, ids in d.get("index_maps", {}).items():
-            if axis not in axes or not isinstance(ids, list) or len(ids) != shape[axes.index(axis)] or len(set(map(str, ids))) != len(ids):
+            # One id for each place along the axis, each in words, no two the same.
+            if axis not in axes or not isinstance(ids, list) or len(ids) != shape[axes.index(axis)] or not all(is_text(item) for item in ids) or len(set(ids)) != len(ids):
                 report.add("array.descriptor", f"{file}: the array {key!r} maps its axis {axis!r} to a list that is not one id for each place.", file, f"{field}.index_maps.{axis}")
                 sound = False
         rows, row = 0, C.row_bytes(d["dtype"], shape)
         for k, chunk in enumerate(d["chunks"]):
             at = f"{field}.chunks[{k}]"
             start, count = chunk.get("row_start"), chunk.get("row_count")
-            if not (isinstance(start, int) and isinstance(count, int) and start == rows and count > 0):
+            if not (C.whole(start) and C.whole(count) and start == rows and count > 0):
                 report.add("chunk.rows", f"{file}: chunk {k} of {key!r} starts at row {start!r} with {count!r} rows, where row {rows} comes next.", file, at)
-                return False
-            rows += count
+                return None
+            chunk = {**chunk, "row_start": int(start), "row_count": int(count)}
+            rows += chunk["row_count"]
             locator = self.locator(key, chunk, at)
             if locator is None:
                 sound = False
-            elif locator["kind"] == "raw" and locator["byte_length"] != count * row:
-                report.add("chunk.length", f"{file}: chunk {k} of {key!r} is {locator['byte_length']:,} bytes for {count:,} rows of {row} bytes.", file, at)
-                sound = False
+            else:
+                if locator["kind"] == "raw" and locator["byte_length"] != chunk["row_count"] * row:
+                    report.add("chunk.length", f"{file}: chunk {k} of {key!r} is {locator['byte_length']:,} bytes for {chunk['row_count']:,} rows of {row} bytes.", file, at)
+                    sound = False
+                if self.level == "play":
+                    chunk.update(byte_offset=locator["byte_offset"], byte_length=locator["byte_length"])
+                else:
+                    chunk["source"] = locator
+            chunks.append(chunk)
         if rows != shape[0]:
             report.add("chunk.rows", f"{file}: the chunks of {key!r} hold {rows:,} rows and its shape says {shape[0]:,}.", file, field)
-            return False
+            return None
         if sound:
             self.sound.add(key)
-        return True
+        return {**d, "shape": shape, "chunks": chunks}
 
     def locator(self, key, chunk, at):
-        """A chunk's place in a data file, as one form for both levels; None with the problem said."""
+        """A chunk's place in a data file, as one form for both levels, its whole numbers as integers; None with the
+        problem said."""
         report, file = self.package.report, self.file
         if self.level == "play":
             where = {"kind": "raw", "resource": chunk.get("resource"), "byte_offset": chunk.get("byte_offset"), "byte_length": chunk.get("byte_length")} if "source" not in chunk else None
         else:
             where = chunk.get("source") if isinstance(chunk.get("source"), dict) and "resource" not in chunk else None
-        good = isinstance(where, dict) and where.get("kind") in C.SOURCE_KINDS and isinstance(where.get("resource"), str)
+        good = isinstance(where, dict) and isinstance(where.get("kind"), str) and where["kind"] in C.SOURCE_KINDS and isinstance(where.get("resource"), str)
         if good and where["kind"] == "raw":
-            good = all(isinstance(where.get(name), int) and not isinstance(where.get(name), bool) and where[name] >= 0 for name in ("byte_offset", "byte_length"))
+            good = all(C.count(where.get(name)) for name in ("byte_offset", "byte_length"))
         if good and where["kind"] == "npz_member":
             good = self.level == "source" and is_text(where.get("member"))
         if not good:
             report.add("chunk.source", f"{file}: a chunk of {key!r} does not locate its bytes as a {self.level} package does.", file, at)
             return None
+        if where["kind"] == "raw":
+            where = {**where, "byte_offset": int(where["byte_offset"]), "byte_length": int(where["byte_length"])}
         if not C.safe_path(where["resource"]):
             report.add("path.form", f"{file}: {where['resource']!r} is not a path inside the package.", file, at)
             return None
         entry = self.resources.get(where["resource"])
-        if not (isinstance(entry, dict) and isinstance(entry.get("byte_length"), int) and isinstance(entry.get("sha256"), str) and re.fullmatch(C.SHA256_PATTERN, entry["sha256"])):
+        if entry is None:
             report.add("resource.entry", f"{file}: {where['resource']} is not in resources with its length and SHA-256.", file, f"resources.{where['resource']}")
             return None
         if where["kind"] == "raw" and where["byte_offset"] + where["byte_length"] > entry["byte_length"]:
@@ -476,14 +539,24 @@ class Index:
             return None
         return where
 
+    def read_resources(self):
+        """Every data file `resources` lists, named by a chunk or not, held to its length and digest."""
+        for name in self.resources:
+            self.resource(name)
+
     def resource(self, name):
-        """A data file's bytes, held to the length and the digest its index gives; None with the problem said (once)."""
+        """A data file's bytes, held to the length and the digest its index gives; None with the problem said (once). A
+        stated length over the cap of a data file is not read; a file is read no further than its stated length."""
         path = C.join(self.base, name)
         key = ("resource", path)
         if key in self.values:
             return self.values[key]
         report, entry = self.package.report, self.resources[name]
-        raw = self.package.file_bytes(path, C.RESOURCE_LIMIT, field=f"resources.{name}")
+        if entry["byte_length"] > C.RESOURCE_LIMIT:
+            report.add("size.cap", f"{self.file} gives {path} the length {entry['byte_length']:,}, over this reader's cap of {C.RESOURCE_LIMIT:,} bytes for a data file: it is not read.", path, f"resources.{name}")
+            self.values[key] = None
+            return None
+        raw = self.package.file_bytes(path, entry["byte_length"], field=f"resources.{name}", cap="resource.length", cap_words=f"the {entry['byte_length']:,} bytes {self.file} gives")
         if raw is not None and len(raw) != entry["byte_length"]:
             report.add("resource.length", f"{path} is {len(raw):,} bytes; {self.file} gives {entry['byte_length']:,}.", path, f"resources.{name}")
             raw = None
@@ -565,11 +638,22 @@ def origin(report, value, file, field):
         report.add("origin.kind", f"{file}: the origin at {field} is not one of {', '.join(C.ORIGINS)}.", file, field)
 
 
-def check_streams(report, view, index, file, used, left_limits):
+def outside(support, span, valid):
+    """Whether a segment's support leaves the run's time `span` (start, end) or every one of its valid intervals; None
+    where the run's time or its completion cannot be read, and nothing is said."""
+    if span is None or valid is None:
+        return False
+    start, end = float(support["start_s"]), float(support["end_s"])
+    inside_run = float(span[0]) <= start and end <= float(span[1])
+    return not (inside_run and any(float(item["start_s"]) <= start and end <= float(item["end_s"]) for item in valid))
+
+
+def check_streams(report, view, index, file, used, left_limits, span=None, valid=None):
     """The streams of a view: {stream id: {segment id: its times}}, with every problem of time said. `left_limits` is
-    filled with the (stream, segment) whose last sample is a left limit, the state just before its time."""
+    filled with the (stream, segment) whose last sample is a left limit, the state just before its time. `span` is the
+    run's time (start, end) and `valid` its valid intervals, where they can be read: each segment lies inside both."""
     streams = {}
-    for s, stream in enumerate(view.get("streams") or []):
+    for s, stream in enumerate(section(view, "streams")):
         at = f"streams[{s}]"
         if not (isinstance(stream, dict) and is_id(stream.get("stream_id")) and stream["stream_id"] not in streams and isinstance(stream.get("segments"), list) and stream["segments"]):
             report.add("stream.id", f"{file}: the stream at {at} has no id of its own, or no segments.", file, at)
@@ -589,6 +673,8 @@ def check_streams(report, view, index, file, used, left_limits):
             role = segment.get("terminal_sample_role")
             if role is not None and (role != "left_limit" or support["end_inclusive"]):
                 report.add("segment.role", f"{file}: the segment {name!r} gives the terminal role {role!r} with end_inclusive {support['end_inclusive']}: a left-limit sample ends a segment that excludes its right end.", file, here)
+            if outside(support, span, valid):
+                report.add("segment.outside", f"{file}: the segment {name!r} runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}, which is not inside the run's time and inside one of its valid intervals.", file, f"{here}.support")
             key = segment.get("time")
             d = index.arrays.get(key) if isinstance(key, str) else None
             if isinstance(key, str) and key in index.broken:
@@ -600,32 +686,57 @@ def check_streams(report, view, index, file, used, left_limits):
                 report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {here}.", file, f"{here}.time")
                 continue
             used[key] = here
-            times = index.read(key)
-            if times is None:
-                continue
-            if any(not b > a for a, b in zip(times, times[1:])):
-                report.add("time.increasing", f"{file}: the times of the segment {name!r} ({key}) are not strictly increasing.", file, f"{here}.time")
-                continue
-            for edge, mine, theirs in (("start_s", support["start_s"], times[0]), ("end_s", support["end_s"], times[-1])):
-                if not C.same_time(mine, theirs):
-                    report.add("segment.support", f"{file}: the segment {name!r} gives support.{edge} as {float(mine)!r}, and its time array {key!r} has {theirs!r} there: one boundary is one number.", file, f"{here}.support.{edge}")
+            if key not in index.sound:
+                continue  # a chunk that cannot be located is said with the index
+            # In time order with no overlap, as the supports state it, whether or not the times can be read.
             if last is not None and (support["start_s"] < last[0] or (support["start_s"] == last[0] and last[1])):
                 report.add("segment.order", f"{file}: the segment {name!r} starts at {float(support['start_s'])!r}, before the segment ahead of it ends.", file, here)
             last = (support["end_s"], support["end_inclusive"])
-            segments[name] = times
-            if role == "left_limit":
-                left_limits.add((stream["stream_id"], name))
-            chunk_times(report, index, key, times, file)
+            times = index.read(key)
+            if times is None:
+                continue
+            # Chunk by chunk, in order, and no further than the first that breaks the contract (as the reader reads them):
+            # its times increase, and from the last time the chunk before it states; its bounds are its first and last
+            # times; the first chunk starts at the support's start and the last ends at its end. Times that break any of
+            # it are not read on.
+            if read_times(report, index, key, times, support, name, file, here):
+                segments[name] = times
+                if role == "left_limit":
+                    left_limits.add((stream["stream_id"], name))
     return streams
 
 
+def read_times(report, index, key, times, support, name, file, here):
+    """A segment's times held to the contract chunk by chunk, saying the first thing wrong; whether nothing is."""
+    chunks = index.arrays[key]["chunks"]
+    for k, chunk in enumerate(chunks):
+        part = times[chunk["row_start"] : chunk["row_start"] + chunk["row_count"]]
+        before = chunks[k - 1].get("time_max_s") if k else None
+        if any(not b > a for a, b in zip(part, part[1:])) or (k and not (C.number(before) and part[0] > before)):
+            report.add("time.increasing", f"{file}: the times of the segment {name!r} ({key}) are not strictly increasing.", file, f"{here}.time")
+            return False
+        for bound, theirs in (("time_min_s", part[0]), ("time_max_s", part[-1])):
+            if not C.same_time(chunk.get(bound), theirs):
+                report.add("chunk.time", f"{index.file}: chunk {k} of {key!r} gives {bound} as {chunk.get(bound)!r}, and its row's time is {theirs!r}.", index.file, f"arrays.{key}.chunks[{k}].{bound}")
+                return False
+        for edge, mine, theirs, at in (("start_s", support["start_s"], part[0], k == 0), ("end_s", support["end_s"], part[-1], k == len(chunks) - 1)):
+            if at and not C.same_time(mine, theirs):
+                report.add("segment.support", f"{file}: the segment {name!r} gives support.{edge} as {float(mine)!r}, and its time array {key!r} has {theirs!r} there: one boundary is one number.", file, f"{here}.support.{edge}")
+                return False
+    return True
+
+
 def chunk_times(report, index, key, times, file):
-    """A time-indexed array's chunks give the times of their first and last rows, as the same numbers."""
+    """A time-indexed array's chunks give the times of their first and last rows, as the same numbers. Returns whether
+    every chunk does."""
+    sound = True
     for k, chunk in enumerate(index.arrays[key]["chunks"]):
         first, last = times[chunk["row_start"]], times[chunk["row_start"] + chunk["row_count"] - 1]
         for name, theirs in (("time_min_s", first), ("time_max_s", last)):
             if not C.same_time(chunk.get(name), theirs):
                 report.add("chunk.time", f"{index.file}: chunk {k} of {key!r} gives {name} as {chunk.get(name)!r}, and its row's time is {theirs!r}.", index.file, f"arrays.{key}.chunks[{k}].{name}")
+                sound = False
+    return sound
 
 
 CATEGORY = r"0|[1-9][0-9]*"  # a category's number, written as a JSON object's key: whole, with no leading zero
@@ -780,7 +891,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
     curve's points, for the check of its epoch and its points once the domains are read (check_points)."""
     tracks, sampled, points = {}, [], []
-    for t, track in enumerate(view.get("tracks") or []):
+    for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
         if not (isinstance(track, dict) and is_id(track.get("track_id")) and track["track_id"] not in tracks):
             report.add("track.id", f"{file}: the track at {at} has no id of its own.", file, at)
@@ -796,11 +907,13 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
         base = element_axis(track)
         origin(report, track.get("origin"), file, f"{at}.origin")
         ids = track.get("entity_ids")
-        if not (isinstance(ids, list) and ids and all(item in entities for item in ids) and len(set(ids)) == len(ids)):
+        if not (isinstance(ids, list) and ids and all(isinstance(item, str) and item in entities for item in ids) and len(set(ids)) == len(ids)):
             report.add("track.entity", f"{file}: the track {name!r} does not name declared entities, each once.", file, f"{at}.entity_ids")
             ids = None
         TRACKS[kind]["check"](report, track, at, file)
-        segments = streams.get(track.get("stream_id"))
+        if not isinstance(track.get("segments"), list):
+            report.add("track.field", f"{file}: the track {name!r} gives no list of entries (segments), one for each segment of its stream it has data in.", file, f"{at}.segments")
+        segments = streams.get(track["stream_id"]) if isinstance(track.get("stream_id"), str) else None
         if segments is None:
             report.add("track.stream", f"{file}: the track {name!r} is on the stream {track.get('stream_id')!r}, which is not declared.", file, f"{at}.stream_id")
             continue
@@ -808,7 +921,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
         for g, entry in enumerate(track.get("segments") if isinstance(track.get("segments"), list) else []):
             here = f"{at}.segments[{g}]"
             segment = entry.get("segment_id") if isinstance(entry, dict) else None
-            if segment not in segments or segment in seen:
+            if not isinstance(segment, str) or segment not in segments or segment in seen:
                 report.add("track.segment", f"{file}: the track {name!r} gives an entry for the segment {segment!r}, which its stream does not have, or has already.", file, here)
                 continue
             seen.add(segment)
@@ -853,7 +966,7 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 values = index.read(key)
                 if role == "validity" and values is not None and any(value > 1 for value in values):
                     report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
-                if times is not None:
+                if times is not None and values is not None:
                     chunk_times(report, index, key, times, file)
             # One policy for each array of the track, under the array's name: `value`, or a pose's `position` and `orientation`.
             wrong = next(((role, allowed) for role, allowed in policies.items() if policy.get(role) not in allowed), None)
@@ -926,7 +1039,7 @@ def read_events(package, view, file, run_id):
         report.add("path.form", f"{file}: {events!r} is not a path inside the package.", file, "events")
         return [], file
     data = package.json_file(path, C.JSON_LIMIT, field="events")
-    if data is None:
+    if data is None and package.unread(path):
         return [], path
     if not (isinstance(data, dict) and data.get("run_id") == run_id and isinstance(data.get("events"), list)):
         report.add("events.file", f"{path} is not an object with the run's id ({run_id!r}) and a list of events.", path)
@@ -934,18 +1047,42 @@ def read_events(package, view, file, run_id):
     return data["events"], path
 
 
+HELD = ("hold", "sample_only")  # the policies under which a sample at a time breaks a track there
+
+
+def held_at(track, time, segments):
+    """Whether a track has a sample at `time`, as the same 64-bit number, in an entry whose every array is held or read
+    at its samples only (each policy of the track's kind is hold or sample_only): such a sample breaks it there.
+    `segments` is the track's stream: {segment id: its times}. A track of a kind the contract does not have has none."""
+    kind = track.get("kind")
+    if not (isinstance(kind, str) and kind in TRACKS):
+        return False
+    _, policies = TRACKS[kind]["arrays"](track)
+    for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
+        if not (isinstance(entry, dict) and isinstance(entry.get("segment_id"), str) and isinstance(entry.get("interpolation"), dict)):
+            continue
+        times = segments.get(entry["segment_id"])
+        if times is not None and all(entry["interpolation"].get(role) in HELD for role in policies) and any(C.same_time(time, value) for value in times):
+            return True
+    return False
+
+
 def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
     """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
     track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
-    supports = {stream.get("stream_id"): [segment.get("support") for segment in stream.get("segments", []) if isinstance(segment, dict) and isinstance(segment.get("support"), dict)] for stream in view.get("streams") or [] if isinstance(stream, dict)}
+    supports = {}  # stream id -> the supports of its segments
+    for stream in view.get("streams") if isinstance(view.get("streams"), list) else []:
+        if isinstance(stream, dict) and is_id(stream.get("stream_id")) and isinstance(stream.get("segments"), list):
+            supports.setdefault(stream["stream_id"], [segment["support"] for segment in stream["segments"] if isinstance(segment, dict) and isinstance(segment.get("support"), dict)])
     for e, event in enumerate(events):
         at = f"events[{e}]"
         breaks = event.get("continuity", []) if isinstance(event, dict) else None
+        named = event.get("entity_ids", []) if isinstance(event, dict) else None
         good = isinstance(event, dict) and is_id(event.get("event_id")) and event["event_id"] not in ids
         good = good and isinstance(event.get("kind"), str) and re.fullmatch(C.NAMESPACED_PATTERN, event["kind"]) and ("label" not in event or is_text(event["label"]))
-        good = good and isinstance(event.get("entity_ids", []), list) and all(item in entities for item in event.get("entity_ids", []))
-        good = good and isinstance(breaks, list) and all(isinstance(item, dict) and item.get("track_id") in tracks and isinstance(item.get("continuous"), bool) for item in breaks)
+        good = good and isinstance(named, list) and all(isinstance(item, str) and item in entities for item in named)
+        good = good and isinstance(breaks, list) and all(isinstance(item, dict) and isinstance(item.get("track_id"), str) and item["track_id"] in tracks and isinstance(item.get("continuous"), bool) for item in breaks)
         if not good:
             report.add("event.field", f"{file}: the event at {at} needs an id of its own, a kind written <namespace>.<word>, and declared entities and tracks where it names them.", file, at)
             continue
@@ -956,9 +1093,9 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
         inside = lambda value: C.number(value) and (start is None or start <= value <= end)  # noqa: E731
         if timing.get("kind") == "exact":
             sequence = timing.get("sequence")
-            timed = inside(timing.get("time_s")) and isinstance(sequence, int) and not isinstance(sequence, bool) and sequence >= 0 and (float(timing["time_s"]), sequence) not in taken
+            timed = inside(timing.get("time_s")) and C.count(sequence) and (float(timing["time_s"]), float(sequence)) not in taken
             if timed:
-                taken.add((float(timing["time_s"]), sequence))
+                taken.add((float(timing["time_s"]), float(sequence)))
         else:
             timed = timing.get("kind") == "interval" and inside(timing.get("earliest_s")) and inside(timing.get("latest_s")) and timing["earliest_s"] <= timing["latest_s"]
         if not timed:
@@ -972,28 +1109,24 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
                 report.add("event.interval", f"{file}: the event {event['event_id']!r} is known only within an interval, and is said to break the track {item['track_id']!r}: it cannot drive a switch.", file, here)
                 continue
             track, time = tracks[item["track_id"]], timing["time_s"]
-            starts = [support.get("start_s") for support in supports.get(track.get("stream_id"), [])]
-            held = False
-            for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
-                times = (streams.get(track.get("stream_id")) or {}).get(entry.get("segment_id")) if isinstance(entry, dict) else None
-                policy = entry.get("interpolation", {}).get("value") if isinstance(entry, dict) and isinstance(entry.get("interpolation"), dict) else None
-                held = held or (policy in ("hold", "sample_only") and times is not None and any(C.same_time(time, value) for value in times))
-            if not held and not any(C.same_time(time, value) for value in starts):
+            stream = track.get("stream_id") if isinstance(track.get("stream_id"), str) else None
+            starts = [support.get("start_s") for support in supports.get(stream, [])]
+            if not held_at(track, time, streams.get(stream) or {}) and not any(C.same_time(time, value) for value in starts):
                 nearest = min((value for value in starts if C.number(value)), key=lambda value: abs(value - time), default=None)
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
 
 def check_frames(report, view, tracks, file):
     frames = {}
-    for f, frame in enumerate(view.get("frames") or []):
+    for f, frame in enumerate(section(view, "frames")):
         at = f"frames[{f}]"
         if not (isinstance(frame, dict) and is_id(frame.get("frame_id")) and frame["frame_id"] != "world" and frame["frame_id"] not in frames):
             report.add("frame.id", f"{file}: the frame at {at} has no id of its own (`world` is the root and is never declared).", file, at)
             continue
         frames[frame["frame_id"]] = frame
-    for f, frame in enumerate(view.get("frames") or []):
+    for f, frame in enumerate(section(view, "frames")):
         at = f"frames[{f}]"
-        if not isinstance(frame, dict) or frames.get(frame.get("frame_id")) is not frame:
+        if not (isinstance(frame, dict) and isinstance(frame.get("frame_id"), str) and frames.get(frame["frame_id"]) is frame):
             continue
         name = frame["frame_id"]
         seen, here = {name}, frame
@@ -1001,23 +1134,23 @@ def check_frames(report, view, tracks, file):
             parent = here.get("parent_frame_id")
             if parent == "world":
                 break
-            if parent not in frames or parent in seen:
+            if not isinstance(parent, str) or parent not in frames or parent in seen:
                 report.add("frame.parent", f"{file}: the frame {name!r} does not reach `world` through declared parents (at {parent!r}).", file, f"{at}.parent_frame_id")
                 break
             seen.add(parent)
             here = frames[parent]
+        # Every frame states where it comes from (section 5.4).
+        origin(report, frame.get("origin"), file, f"{at}.origin")
         drives = [key for key in ("static", "pose_track_id", "phase_attachment") if key in frame]
         if len(drives) != 1:
             report.add("frame.transform", f"{file}: the frame {name!r} has {len(drives)} of a static transform, a pose track and a phase attachment: it has exactly one.", file, at)
             continue
-        if "origin" in frame:
-            origin(report, frame["origin"], file, f"{at}.origin")
         if drives[0] == "static":
             rigid(report, frame["static"], file, f"{at}.static", f"the static transform of {name!r}")
         elif drives[0] == "phase_attachment":
             mount = frame["phase_attachment"] if isinstance(frame["phase_attachment"], dict) else {}
             track = tracks.get(mount.get("track_id")) if isinstance(mount.get("track_id"), str) else None
-            if track is None or track.get("kind") != "phase" or len(track.get("entity_ids") or []) != 1:
+            if track is None or track.get("kind") != "phase" or not isinstance(track.get("entity_ids"), list) or len(track["entity_ids"]) != 1:
                 report.add("frame.track", f"{file}: the frame {name!r} is turned by {mount.get('track_id')!r}, which is not a declared phase track of one entity.", file, f"{at}.phase_attachment.track_id")
             unit(report, mount.get("axis_in_mount"), 3, file, f"{at}.phase_attachment.axis_in_mount", f"the axis of {name!r}")
             rigid(report, mount.get("mount"), file, f"{at}.phase_attachment.mount", f"the mount of {name!r}")
@@ -1034,19 +1167,20 @@ def check_frames(report, view, tracks, file):
                 report.add("frame.track", f"{file}: the frame {name!r} is driven by the pose track {track['track_id']!r}, whose frame_ids {listed!r} do not list it.", file, f"{at}.pose_track_id")
             elif frame.get("parent_frame_id") != track.get("parent_frame_id"):
                 report.add("frame.track", f"{file}: the frame {name!r} has the parent {frame.get('parent_frame_id')!r}, and the pose track {track['track_id']!r} that drives it gives its poses in {track.get('parent_frame_id')!r}: one parent.", file, f"{at}.parent_frame_id")
-    for t, track in enumerate(view.get("tracks") or []):
+    for t, track in enumerate(section(view, "tracks")):
         # Each frame a pose track lists is a declared frame that the track drives: the two name each other.
         if not (isinstance(track, dict) and track.get("kind") == "rigid_pose" and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track):
             continue
         for frame_id in pose_frames(track) or []:
             if frames.get(frame_id, {}).get("pose_track_id") != track["track_id"]:
                 report.add("frame.track", f"{file}: the pose track {track['track_id']!r} lists the frame {frame_id!r}, which is {'not driven by it' if frame_id in frames else 'not declared'}.", file, f"tracks[{t}].frame_ids")
-    for t, track in enumerate(view.get("tracks") or []):
+    for t, track in enumerate(section(view, "tracks")):
         # A position or a direction is expressed in a declared frame, or in the world.
-        if isinstance(track, dict) and track.get("kind") in ("position", "direction") and tracks.get(track.get("track_id")) is track and is_id(track.get("frame_id")) and track["frame_id"] != "world" and track["frame_id"] not in frames:
+        mine = isinstance(track, dict) and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track
+        if mine and track.get("kind") in ("position", "direction") and is_id(track.get("frame_id")) and track["frame_id"] != "world" and track["frame_id"] not in frames:
             report.add("track.field", f"{file}: the {track['kind']} track {track['track_id']!r} is expressed in the frame {track['frame_id']!r}, which is not declared.", file, f"tracks[{t}].frame_id")
         # A vector quantity's components are in a declared frame, or in the world.
-        quantity = track.get("quantity") if isinstance(track, dict) and track.get("kind") == "quantity" and tracks.get(track.get("track_id")) is track else None
+        quantity = track.get("quantity") if mine and track.get("kind") == "quantity" else None
         if isinstance(quantity, dict) and "components" in quantity and is_id(quantity.get("basis_frame_id")) and quantity["basis_frame_id"] != "world" and quantity["basis_frame_id"] not in frames:
             report.add("quantity.field", f"{file}: the vector quantity of the track {track['track_id']!r} is in the frame {quantity['basis_frame_id']!r}, which is not declared.", file, f"tracks[{t}].quantity.basis_frame_id")
     return frames
@@ -1056,7 +1190,7 @@ def check_entities(report, view, frames, file, required, example):
     """The entities of a view. Returns (entities, lives): every entity with an id of its own, and the lifetime
     (birth_s, death_s) of each one that is sound. The type of a sound one is held to the engine's own names."""
     entities, lives = {}, {}
-    for e, entity in enumerate(view.get("entities") or []):
+    for e, entity in enumerate(section(view, "entities")):
         at = f"entities[{e}]"
         if not (isinstance(entity, dict) and is_text(entity.get("id")) and entity["id"] not in entities):
             report.add("entity.id", f"{file}: the entity at {at} has no id of its own.", file, at)
@@ -1066,7 +1200,7 @@ def check_entities(report, view, frames, file, required, example):
         good = is_text(entity.get("label")) and isinstance(entity.get("type"), str) and re.fullmatch(C.NAMESPACED_PATTERN, entity["type"]) and entity.get("instance_kind") in C.INSTANCE_KINDS
         good = good and isinstance(life, dict) and all(life.get(key) is None or C.number(life.get(key)) for key in ("birth_s", "death_s")) and "birth_s" in life and "death_s" in life
         good = good and (life["birth_s"] is None or life["death_s"] is None or life["birth_s"] < life["death_s"])
-        good = good and ("frame_id" not in entity or entity["frame_id"] in frames or entity["frame_id"] == "world")
+        good = good and ("frame_id" not in entity or (isinstance(entity["frame_id"], str) and (entity["frame_id"] in frames or entity["frame_id"] == "world")))
         if not good:
             report.add("entity.field", f"{file}: the entity {name!r} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.", file, at)
             continue
@@ -1097,7 +1231,7 @@ def check_domains(report, view, entities, frames, file, start, end):
         for k, epoch in enumerate(epochs if good else []):
             count = epoch.get("point_count") if isinstance(epoch, dict) else None
             good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id")) and epoch["epoch_id"] not in names and C.number(epoch.get("start_s")) and "end_s" in epoch
-            good = good and (epoch["end_s"] is None or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"])) and isinstance(count, int) and not isinstance(count, bool) and count >= 2
+            good = good and (epoch["end_s"] is None or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"])) and C.whole(count) and count >= 2
             # In order with no gap and no overlap: each starts where the one before ends, as the same number.
             good = good and (k == 0 or C.same_time(epoch["start_s"], epochs[k - 1]["end_s"])) and (epoch["end_s"] is not None or k == len(epochs) - 1)
             good = good and (start is None or (start <= epoch["start_s"] and (epoch["end_s"] is None or epoch["end_s"] <= end)))
@@ -1129,14 +1263,14 @@ def check_points(report, view, index, tracks, points, domains, file, used):
     and in each segment the curve's epoch and the curve's point ids in the same order. A domain that is not sound is
     said once, of the domain; an entry of a curve that is not sound is said once, of the curve."""
     supports = {}
-    for stream in view.get("streams") or []:
+    for stream in section(view, "streams"):
         for segment in stream.get("segments", []) if isinstance(stream, dict) and isinstance(stream.get("segments"), list) else []:
             support = segment.get("support") if isinstance(segment, dict) else None
-            if is_id(stream.get("stream_id")) and is_id(segment.get("segment_id")) and isinstance(support, dict) and C.number(support.get("start_s")) and C.number(support.get("end_s")) and isinstance(support.get("end_inclusive"), bool):
+            if is_id(stream.get("stream_id")) and isinstance(segment, dict) and is_id(segment.get("segment_id")) and isinstance(support, dict) and C.number(support.get("start_s")) and C.number(support.get("end_s")) and isinstance(support.get("end_inclusive"), bool):
                 supports[(stream.get("stream_id"), segment.get("segment_id"))] = support
     point_ids = lambda key: index.arrays[key].get("index_maps", {}).get("point")  # noqa: E731
     place = {}  # each track's place in the view's list, for the field a problem names
-    for t, track in enumerate(view.get("tracks") or []):
+    for t, track in enumerate(section(view, "tracks")):
         if isinstance(track, dict) and is_id(track.get("track_id")):
             place.setdefault(track["track_id"], f"tracks[{t}]")
     # The curves: each one's domain, and the point ids and the epoch of each of its sound entries.
@@ -1146,7 +1280,7 @@ def check_points(report, view, index, tracks, points, domains, file, used):
             continue  # said by the curve's own check
         domain = domains.get(track["domain_id"])
         if domain is None:
-            if not any(isinstance(item, dict) and item.get("domain_id") == track["domain_id"] for item in view.get("domains") or [] if isinstance(view.get("domains"), list)):
+            if not any(isinstance(item, dict) and item.get("domain_id") == track["domain_id"] for item in section(view, "domains")):
                 report.add("track.field", f"{file}: the curve track {name!r} lies in the domain {track['domain_id']!r}, which is not declared.", file, f"{place[name]}.domain_id")
             continue
         if domain["entity_id"] != track["entity_ids"][0]:
@@ -1260,7 +1394,8 @@ def drawn_by(shape, key, kind, tracks, frames):
     track = tracks.get(shape.get(key)) if isinstance(shape.get(key), str) else None
     if not (isinstance(track, dict) and track.get("kind") == kind and isinstance(track.get("entity_ids"), list) and shape["entity_id"] in track["entity_ids"]):
         return False
-    return track.get("frame_id") == shape["frame_id"] or not (track.get("frame_id") == "world" or track.get("frame_id") in frames)
+    said = track.get("frame_id")
+    return said == shape["frame_id"] or not (isinstance(said, str) and (said == "world" or said in frames))
 
 
 def follows_curve(shape, tracks, domains):
@@ -1275,10 +1410,11 @@ def follows_curve(shape, tracks, domains):
 
 def check_shapes(report, view, entities, frames, tracks, domains, file):
     seen = set()
-    for r, shape in enumerate(view.get("representations") or []):
+    for r, shape in enumerate(section(view, "representations")):
         at = f"representations[{r}]"
         good = isinstance(shape, dict) and is_id(shape.get("representation_id")) and shape["representation_id"] not in seen
-        good = good and shape.get("entity_id") in entities and (shape.get("frame_id") in frames or shape.get("frame_id") == "world") and shape.get("kind") in SHAPES
+        good = good and all(isinstance(shape.get(key), str) for key in ("entity_id", "frame_id", "kind"))
+        good = good and shape["entity_id"] in entities and (shape["frame_id"] in frames or shape["frame_id"] == "world") and shape["kind"] in SHAPES
         if good:
             seen.add(shape["representation_id"])
             for key in SHAPES[shape["kind"]]:
@@ -1387,11 +1523,13 @@ def check_run(package, manifest, k, run, ids):
     ids.add(run_id)
     file = run["view"]
     view = package.json_file(file, C.JSON_LIMIT, field=f"{at}.view")
-    index = Index(package, run[mine], level, run_id)
+    index = Index(package, run[mine], level, run_id, view=run["view"])
+    if index.data is not None:
+        index.read_resources()
     if level == "play":
         check_documents(package, run, at, view)
     if not isinstance(view, dict):
-        if view is not None:
+        if not package.unread(file):
             report.add("view.field", f"{file} is not a JSON object.", file)
         return {"run": run_id, "tracks": 0}
     if view.get("format") != C.VIEW_FORMAT:
@@ -1405,6 +1543,12 @@ def check_run(package, manifest, k, run, ids):
         if not isinstance(view.get(key), kind):
             report.add("view.field", f"{file}: the section {key} is missing or of the wrong type.", file, key)
     check_capabilities(report, view, file)
+    # A capability the manifest requires, every run requires (section 5.6).
+    asked, own = manifest.get("required_capabilities"), view.get("required_capabilities")
+    if isinstance(asked, list) and isinstance(own, list):
+        for name in asked:
+            if isinstance(name, str) and name not in own:
+                report.add("capability.scope", f"{C.MANIFEST_FILE} requires {name!r}, and the run {run_id!r} does not ({file}): a package requires only what every run requires.", C.MANIFEST_FILE, "required_capabilities")
     time = view.get("time") if isinstance(view.get("time"), dict) else {}
     start, end = time.get("start_s"), time.get("end_s")
     timed = C.number(start) and C.number(end) and start <= end and is_text(time.get("origin"))
@@ -1415,10 +1559,12 @@ def check_run(package, manifest, k, run, ids):
     good = completion.get("status") in C.COMPLETIONS and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and C.number(span.get("end_s")) and span["start_s"] <= span["end_s"] for span in spans)
     good = good and (not timed or all(start <= span["start_s"] and span["end_s"] <= end for span in spans))
     good = good and (completion.get("status") != "complete" or (timed and len(spans) == 1 and C.same_time(spans[0]["start_s"], start) and C.same_time(spans[0]["end_s"], end)))
-    # A partial run has state somewhere; a failed one may have none.
+    # A partial run has state somewhere; a failed one may have none. Either says in words why it has no more.
     good = good and (completion.get("status") != "partial" or len(spans) >= 1)
+    good = good and (completion.get("status") == "complete" or is_text(completion.get("reason")))
     if not good:
-        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.", file, "completion")
+        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, a partial run at least one, and a partial or failed run its reason in words.", file, "completion")
+    span, valid = ((start, end) if timed else None), (spans if good else None)
     coordinates = view.get("coordinates") if isinstance(view.get("coordinates"), dict) else {}
     if coordinates.get("handedness") != "right" or coordinates.get("length_unit") not in C.LENGTH_UNITS or coordinates.get("quaternion_order") != C.QUATERNION_ORDER:
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")
@@ -1426,9 +1572,12 @@ def check_run(package, manifest, k, run, ids):
     if index.data is None:
         return {"run": run_id, "tracks": 0}
     used, left_limits = {}, set()
-    required = set(view.get("required_capabilities") or []) if isinstance(view.get("required_capabilities"), list) else set()
-    streams = check_streams(report, view, index, file, used, left_limits)
-    entities_known = {entity["id"] for entity in view.get("entities") or [] if isinstance(entity, dict) and isinstance(entity.get("id"), str)}
+    required = {name for name in section(view, "required_capabilities") if isinstance(name, str)}
+    # A run whose index holds an array reads it as a binary resource (section 5.6).
+    if index.data["arrays"] and C.ARRAYS_CAPABILITY not in required:
+        report.add("capability.undeclared", f"{file}: the run's index holds {len(index.data['arrays'])} arrays, which need {C.ARRAYS_CAPABILITY}, and the run does not require it.", file, "required_capabilities")
+    streams = check_streams(report, view, index, file, used, left_limits, span, valid)
+    entities_known = {entity["id"] for entity in section(view, "entities") if isinstance(entity, dict) and isinstance(entity.get("id"), str)}
     tracks, sampled, points = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
@@ -1437,13 +1586,16 @@ def check_run(package, manifest, k, run, ids):
     check_points(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file)
-    for r, relation in enumerate(view.get("relationships") or []):
+    for r, relation in enumerate(section(view, "relationships")):
         spans = relation.get("intervals") if isinstance(relation, dict) else None
-        good = isinstance(relation, dict) and is_text(relation.get("kind")) and relation.get("from") in entities and relation.get("to") in entities
+        good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
         good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
         if not good:
             report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
     events, events_file = read_events(package, view, file, run_id)
+    # A run with an event needs the reader of events (section 5.6).
+    if events and C.EVENTS_CAPABILITY not in required:
+        report.add("capability.undeclared", f"{file}: the run has {len(events)} events, which need {C.EVENTS_CAPABILITY}, and the run does not require it.", file, "required_capabilities")
     check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None, example)
     # The document the view's provenance names is read too, as JSON, for a path of a machine (as every document is).
     reference = view["provenance"].get("reference") if isinstance(view.get("provenance"), dict) else None
@@ -1479,7 +1631,7 @@ def check_documents(package, run, at, view):
             wanted.append(path)
     for path in wanted:
         entry = listed.get(path)
-        if not (isinstance(entry, dict) and isinstance(entry.get("byte_length"), int) and isinstance(entry.get("sha256"), str)):
+        if not (isinstance(entry, dict) and C.count(entry.get("byte_length")) and isinstance(entry.get("sha256"), str)):
             report.add("document.missing", f"{C.MANIFEST_FILE}: the run {run['run_id']!r} does not give the length and SHA-256 of {path}.", C.MANIFEST_FILE, f"{at}.documents")
             continue
         raw = package.file_bytes(path, C.JSON_LIMIT, field=f"{at}.documents")
@@ -1524,14 +1676,14 @@ def check_refused(package, manifest, ids):
         if level == "play":
             listed = entry.get("documents") if isinstance(entry.get("documents"), dict) else {}
             stated = listed.get(path)
-            if not (isinstance(stated, dict) and isinstance(stated.get("byte_length"), int) and isinstance(stated.get("sha256"), str)):
+            if not (isinstance(stated, dict) and C.count(stated.get("byte_length")) and isinstance(stated.get("sha256"), str)):
                 report.add("document.missing", f"{file}: the refused pick {run_id!r} does not give the length and SHA-256 of {path}.", file, f"{at}.documents")
             else:
                 raw = package.file_bytes(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file")
                 if raw is not None and (len(raw) != stated["byte_length"] or C.sha256(raw) != stated["sha256"]):
                     report.add("document.digest", f"{path} is not the {stated['byte_length']:,} bytes with the SHA-256 that {file} gives.", path, f"{at}.documents")
         data = package.json_file(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file", invalid="refused.file")
-        if data is not None and not (isinstance(data, dict) and data.get("run_id") == run_id and data.get("status") == "refused" and is_text(data.get("reason"))):
+        if not package.unread(path) and not (isinstance(data, dict) and data.get("run_id") == run_id and data.get("status") == "refused" and is_text(data.get("reason"))):
             report.add("refused.file", f"{path} is not an object with the refused pick's run id ({run_id!r}), the status refused and its reason in words.", path)
 
 

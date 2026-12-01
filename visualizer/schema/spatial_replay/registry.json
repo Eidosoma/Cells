@@ -76,8 +76,7 @@
   "hold",
   "linear",
   "slerp",
-  "phase_linear",
-  "static"
+  "phase_linear"
  ],
  "track_capability": {
   "phase": "phase_attachment@1",
@@ -193,15 +192,29 @@
  "limits": {
   "manifest": 1048576,
   "json": 8388608,
-  "resource": 1073741824
+  "resource": 1073741824,
+  "whole": 9007199254740991
  },
  "patterns": {
   "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
   "namespaced": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
   "capability": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
   "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-  "sha256": "^[0-9a-f]{64}$"
+  "sha256": "^[0-9a-f]{64}$",
+  "words": "[^ \\t\\n\\r]",
+  "version": "^2\\.[0-9]+\\.[0-9]+$",
+  "created": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+  "category": "^(0|[1-9][0-9]*)$",
+  "machine": "(?<![A-Za-z0-9_.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\\\/]"
  },
+ "source_kinds": [
+  "raw",
+  "npz_member"
+ ],
+ "byte_order": "little",
+ "array_order": "C",
+ "events_capability": "events@1",
+ "arrays_capability": "raw_binary@1",
  "example_says": "Invented numbers · no run of Cells' engine",
  "engine_namespace": "cells",
  "cells_entity_types": [

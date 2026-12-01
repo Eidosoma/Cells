@@ -21,9 +21,9 @@
  },
  "$defs": {
   "words": {
-   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
    "type": "string",
-   "minLength": 1
+   "pattern": "[^ \\t\\n\\r]"
   },
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
@@ -36,13 +36,14 @@
    "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
   },
   "number": {
-   "description": "A number. JSON holds no NaN or Infinity, and the validators refuse a document that writes one.",
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
    "type": "number"
   },
   "count": {
-   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
+   "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
    "type": "integer",
-   "minimum": 0
+   "minimum": 0,
+   "maximum": 9007199254740991
   },
   "origin": {
    "description": "Where a track, a frame, a shape or an event comes from.",
@@ -165,14 +166,14 @@
      ]
     },
     "entity_ids": {
-     "description": "A list (the JavaScript reader also takes null as none).",
+     "description": "Absent, or a list (null is not one).",
      "type": "array",
      "items": {
       "$ref": "#/$defs/words"
      }
     },
     "continuity": {
-     "description": "A list (the JavaScript reader also takes null as none).",
+     "description": "Absent, or a list (null is not one).",
      "type": "array",
      "items": {
       "type": "object",

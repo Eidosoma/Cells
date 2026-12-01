@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 """Write the name registry and the JSON Schemas of the spatial replay contract, v2, from its name table.
 
-    python3 -I tools/replay_schema.py --write      write the files under schema/spatial_replay/
-    python3 -I tools/replay_schema.py --check      exit 1, naming each committed file that is not what --write writes
+    python3 -I tools/replay_schema.py --write      write the files under schema/spatial_replay/, and the tables of
+                                                   track kinds and of shapes in schema/SPATIAL_REPLAY.md
+    python3 -I tools/replay_schema.py --check      exit 1, naming each committed file (or table) that is not what
+                                                   --write writes
 
 The files (schema/SPATIAL_REPLAY.md is the readable contract; tests/spatial_replay.test.mjs holds them):
   * registry.json: the whole name table, `names()` of tools/lib/replay_contract.py, as the contract's own JSON bytes.
   * One JSON Schema (draft 2020-12) for each document of a package: experiment_package, run_view, source_arrays,
     replay, events and refused (.schema.json each).
+  * In schema/SPATIAL_REPLAY.md, between its marks, the table of the kinds of track (their arrays, axes, dtypes and
+    interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES.
 
 Every name, pattern and limit comes from the name table (tools/lib/replay_contract.py) or from the tables the tools'
 validator keeps beside it (tools/check_replay_package.py: the kinds of track with their arrays and policies, the kinds
-of shape with their dimensions, a category's number): nothing is copied here. A schema states the structure of one
-document: types, required fields, names and forms. What needs an array's values or another document (a declared id,
-a time on a boundary, a digest) only the validators hold, and each schema says so. A schema refuses a document only
-where a validator that reads its level refuses it, or stops on it; where the two validators differ, it follows the
-stricter one, except where JSON Schema cannot tell what they tell apart (1.0 from 1; which characters are white
-space), and there it is looser than both.
+of shape with their dimensions): nothing is copied here. A schema states the structure of one document: types,
+required fields, names and forms. What needs an array's values or another document (a declared id, a time on a
+boundary, a digest) only the validators hold, and each schema says so. A schema refuses a document only where the
+validators that read its level refuse it.
 
 The same name table gives the same bytes. Standard library only.
 """
@@ -36,14 +38,10 @@ import check_replay_package as checker  # noqa: E402
 from lib import replay_contract as C  # noqa: E402
 
 OUT = HERE.parent / "schema" / "spatial_replay"
+CONTRACT = HERE.parent / "schema" / "SPATIAL_REPLAY.md"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 WRITTEN = "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract."
 REST = "The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest."
-
-# The forms the validators hold with regular expressions of their own (check_replay_package.py, check_version and
-# read_manifest), anchored here as JSON Schema's ECMA patterns.
-VERSION = r"^2\.\d+\.\d+$"
-CREATED = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
 
 
 def ref(name):
@@ -79,15 +77,15 @@ def has(field, schema):
 def common_defs():
     """The small forms every document uses."""
     return {
-        "words": {"description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.", "type": "string", "minLength": 1},
+        "words": {"description": "Words: a string with at least one character other than space, tab, line feed and carriage return.", "type": "string", "pattern": C.WORDS_PATTERN},
         "id": {"description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.", "type": "string", "pattern": C.ID_PATTERN},
         "path": {"description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.", "type": "string", "pattern": C.PATH_PATTERN},
         "namespaced": {"description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.", "type": "string", "pattern": C.NAMESPACED_PATTERN},
-        "number": {"description": "A number. JSON holds no NaN or Infinity, and the validators refuse a document that writes one.", "type": "number"},
+        "number": {"description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.", "type": "number"},
         "number_or_null": {"type": ["number", "null"]},
-        "count": {"description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.", "type": "integer", "minimum": 0},
+        "count": {"description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.", "type": "integer", "minimum": 0, "maximum": C.WHOLE_LIMIT},
         "digest": {"description": "A SHA-256 as 64 lower-case hexadecimal digits.", "type": "string", "pattern": C.SHA256_PATTERN},
-        "version": {"description": "The schema version: 2.x.y. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).", "type": "string", "pattern": VERSION},
+        "version": {"description": "The schema version: 2.x.y, in ASCII digits.", "type": "string", "pattern": C.VERSION_PATTERN},
         "required_capabilities": {"description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).", **array_of({"enum": list(C.CAPABILITIES)})},
         "optional_capabilities": {"description": "Capabilities a reader may lack: each written <name>@<major>; one the contract does not define is a note, and what needs it is left out.", **array_of({"type": "string", "pattern": C.CAPABILITY_PATTERN})},
         "origin": {"description": "Where a track, a frame, a shape or an event comes from.", **obj(["kind"], {"kind": {"enum": list(C.ORIGINS)}})},
@@ -132,7 +130,14 @@ def manifest_schema():
     judgement = obj(
         ["judged"],
         {"judged": {"type": "boolean"}},
-        **when(has("judged", {"const": True}), {"required": ["answer"], "properties": {"answer": ref("words")}}, {"properties": {"answer": {"description": "An experiment that is not judged has no answer: absent or null.", "type": "null"}}}),
+        **when(
+            has("judged", {"const": True}),
+            {
+                "required": ["answer", "summary", "source"],
+                "properties": {"answer": ref("words"), "summary": obj(["count", "day", "tag"], {"count": ref("count"), "day": ref("words"), "tag": ref("words")}), "source": ref("words")},
+            },
+            {"properties": {"answer": {"description": "An experiment that is not judged has no answer: absent or null.", "type": "null"}}},
+        ),
     )
     experiment = obj(
         ["id", "title", "question", "description", "status", "judgement"],
@@ -184,7 +189,7 @@ def manifest_schema():
             "licence": ref("words"),
             "required_capabilities": ref("required_capabilities"),
             "optional_capabilities": ref("optional_capabilities"),
-            "created_utc": {"description": "The time the producer finalized the source package, as 2026-11-30T00:00:00Z. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).", "type": "string", "pattern": CREATED},
+            "created_utc": {"description": "The time the producer finalized the source package, as 2026-11-30T00:00:00Z, in ASCII digits.", "type": "string", "pattern": C.CREATED_PATTERN},
         },
         allOf=[
             when(has("level", {"const": source}), {"properties": {"runs": {"items": {"required": ["source_arrays"], "properties": {"replay": False}}}}}),
@@ -219,15 +224,15 @@ def entries_of(roles, policies, epoch=False):
 def track_schema():
     """A track: what every kind gives, then each kind's own fields and arrays, from the validator's table (TRACKS)."""
     base = obj(
-        ["track_id", "kind", "entity_ids", "stream_id", "origin"],
+        ["track_id", "kind", "entity_ids", "stream_id", "segments", "origin"],
         {
             "track_id": ref("id"),
             "kind": {"enum": list(C.TRACK_KINDS)},
             "entity_ids": {"type": "array", "items": ref("words"), "minItems": 1, "uniqueItems": True},
             "stream_id": ref("id"),
             "segments": {
-                "description": "One entry for each segment of the track's stream in which it has data. The validators read a value that is not a list as no entries.",
-                "items": obj(["segment_id"], {"segment_id": ref("id"), "support": False, "arrays": {"type": "object", "properties": {"time": False}}, "interpolation": {"type": "object"}, "topology_epoch": {}}),
+                "description": "One entry for each segment of the track's stream in which it has data; a list, which may be empty.",
+                **array_of(obj(["segment_id"], {"segment_id": ref("id"), "support": False, "arrays": {"type": "object", "properties": {"time": False}}, "interpolation": {"type": "object"}, "topology_epoch": {}})),
             },
             "origin": ref("origin"),
         },
@@ -264,7 +269,7 @@ def track_schema():
         ["meaning", "unit", "role"],
         {"meaning": ref("words"), "unit": ref("words"), "role": {"enum": list(C.QUANTITY_ROLES)}, "components": {"const": list(C.COMPONENT_AXES["xyz"])}},
         allOf=[
-            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": f"^({checker.CATEGORY})$"}, "additionalProperties": ref("words")}, "components": False}}),
+            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False}}),
             when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id")}}),
         ],
     )
@@ -349,8 +354,8 @@ def event_schema():
             "kind": {"allOf": [ref("namespaced"), engine_name(C.CELLS_EVENT_KINDS)]},
             "label": ref("words"),
             "timing": timing,
-            "entity_ids": {"description": "A list (the JavaScript reader also takes null as none).", **array_of(ref("words"))},
-            "continuity": {"description": "A list (the JavaScript reader also takes null as none).", **array_of(obj(["track_id", "continuous"], {"track_id": ref("id"), "continuous": {"type": "boolean"}}))},
+            "entity_ids": {"description": "Absent, or a list (null is not one).", **array_of(ref("words"))},
+            "continuity": {"description": "Absent, or a list (null is not one).", **array_of(obj(["track_id", "continuous"], {"track_id": ref("id"), "continuous": {"type": "boolean"}}))},
             "origin": ref("origin"),
         },
     )
@@ -377,7 +382,7 @@ def view_schema():
     defs = common_defs()
     defs.update(track=track_schema(), shape=shape_schema(), event=event_schema())
     frame = obj(
-        ["frame_id", "parent_frame_id"],
+        ["frame_id", "parent_frame_id", "origin"],
         {
             "frame_id": {"allOf": [ref("id"), {"not": {"const": "world"}}]},
             "parent_frame_id": ref("id"),
@@ -410,7 +415,7 @@ def view_schema():
             "kind": {"enum": list(C.DOMAIN_KINDS)},
             "entity_id": ref("words"),
             "frame_id": ref("id"),
-            "epochs": array_of(obj(["epoch_id", "start_s", "end_s", "point_count"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), "point_count": {"type": "integer", "minimum": 2}}), minItems=1),
+            "epochs": array_of(obj(["epoch_id", "start_s", "end_s", "point_count"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), "point_count": {"allOf": [ref("count"), {"minimum": 2}]}}), minItems=1),
         },
     )
     segment = obj(
@@ -428,11 +433,12 @@ def view_schema():
         {
             "status": {"enum": list(C.COMPLETIONS)},
             "valid_intervals": array_of(obj(["start_s", "end_s"], {"start_s": ref("number"), "end_s": ref("number")})),
-            "reason": {"description": "Why a partial or failed run has no more state, in words. Not held by a validator."},
+            "reason": {"description": "Why a partial or failed run has no more state, in words: required of both."},
         },
         allOf=[
             when(has("status", {"const": "complete"}), {"properties": {"valid_intervals": {"minItems": 1, "maxItems": 1}}}),
             when(has("status", {"const": "partial"}), {"properties": {"valid_intervals": {"minItems": 1}}}),
+            when(has("status", {"enum": ["partial", "failed"]}), {"required": ["reason"], "properties": {"reason": ref("words")}}),
         ],
     )
     sections = ["format", "schema_version", "run_id", "time", "completion", "coordinates", "frames", "entities", "relationships", "representations", "domains", "streams", "tracks", "events", "provenance", "unavailable", "detail", "required_capabilities", "optional_capabilities"]
@@ -471,7 +477,9 @@ def view_schema():
 
 def index_schema(level):
     defs = common_defs()
-    rows = {"row_start": ref("count"), "row_count": {"type": "integer", "minimum": 1}, "time_min_s": {"description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."}, "time_max_s": {"description": "As time_min_s, its last row's time."}}
+    rows = {"row_start": ref("count"), "row_count": {"allOf": [ref("count"), {"minimum": 1}]}, "time_min_s": {"description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."}, "time_max_s": {"description": "As time_min_s, its last row's time."}}
+    # Both validators hold every entry of `resources`, named by a chunk or not: a path, a whole length and a digest.
+    resources = {"description": "Each data file by its path, relative to the index, with its length and digest; every entry is held, and every file it names is read.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))}
     if level == "source":
         raw, npz = C.SOURCE_KINDS
         locator = obj(
@@ -485,14 +493,10 @@ def index_schema(level):
         chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, **rows})
         top = {"format": {"const": C.SOURCE_ARRAYS_FORMAT}}
         required = ["format", "schema_version", "run_id", "arrays", "resources"]
-        # Only the tools' validator reads a source package, and it holds an entry of `resources` only where a chunk names it.
-        resources = {"description": "Each data file by its path, relative to the index, with its length and digest: held only where a chunk names it (resource.entry).", "type": "object"}
     else:
         chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, **rows})
         top = {"format": {"const": C.REPLAY_FORMAT}, "view": ref("path")}
         required = ["format", "schema_version", "run_id", "view", "arrays", "resources"]
-        # The reader's validator reads every entry of `resources` at the play level, named by a chunk or not.
-        resources = {"description": "Each data file by its path, relative to the index, with its length and digest. The JavaScript reader reads every entry; the Python validator holds an entry where a chunk names it.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))}
     descriptor = obj(
         ["array_id", "dtype", "byte_order", "order", "shape", "axes", "chunks"],
         {
@@ -502,7 +506,7 @@ def index_schema(level):
             "order": {"const": C.ARRAY_ORDER},
             "shape": array_of(ref("count"), minItems=1),
             "axes": {"type": "array", "items": ref("words"), "uniqueItems": True},
-            "index_maps": obj(additionalProperties={"type": "array"}),
+            "index_maps": {"description": "For an axis of `axes`: one id for each place along it, each in words, no two the same.", **obj(additionalProperties={"type": "array", "items": ref("words"), "uniqueItems": True})},
             "chunks": array_of(chunk),
         },
     )
@@ -551,18 +555,94 @@ def files():
     return {name: C.json_bytes(data) for name, data in documents.items()}
 
 
+# ---------------------------------------------------------------- the tables of the readable contract
+
+# What a track of each kind holds, as the validator reads it: a label, and a track of that kind to ask TRACKS with.
+VARIANTS = [
+    ("`phase`", {"kind": "phase"}),
+    ("`quantity`, a number", {"kind": "quantity", "quantity": {"role": "state"}}),
+    ("`quantity`, a vector", {"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}}),
+    ("`quantity`, a category", {"kind": "quantity", "quantity": {"role": "categorical"}}),
+    ("`rigid_pose`", {"kind": "rigid_pose"}),
+    ("`position`", {"kind": "position"}),
+    ("`direction`", {"kind": "direction"}),
+    ("`curve`", {"kind": "curve"}),
+    ("`material_frames`", {"kind": "material_frames"}),
+]
+
+
+def code(items, joiner=", "):
+    return joiner.join(f"`{item}`" for item in items)
+
+
+def track_table():
+    """The table of the kinds of track: each one's capability, its arrays (the axes after `sample`, the dtypes) and the
+    interpolations each array allows, from the validator's TRACKS."""
+    lines = ["| Kind | Capability | Arrays: role, axes after `sample`, dtypes | Interpolations allowed |", "| --- | --- | --- | --- |"]
+    kinds = set()
+    for label, track in VARIANTS:
+        kinds.add(track["kind"])
+        arrays, policies = checker.TRACKS[track["kind"]]["arrays"](track)
+        capability = f"`{checker.capability_of(track)}`"
+        on_points = None
+        if track["kind"] == "quantity":
+            on_points, _ = checker.TRACKS["quantity"]["arrays"]({**track, "association": "material_point"})
+            capability += f"; on a curve's points, `{checker.capability_of({**track, 'association': 'material_point'})}`"
+        parts = []
+        for role, (axes, dtypes) in arrays.items():
+            shape = f"`[{', '.join(axes)}]`" + (f" (on a curve's points `[{', '.join(on_points[role][0])}]`)" if on_points else "")
+            parts.append(f"`{role}`: {shape}, {code(dtypes, ' or ')}")
+        if track["kind"] == "curve":
+            parts.append("and `material`, a static array (below)")
+        allowed = [code(policy) if list(policies) == ["value"] else f"`{role}`: {code(policy)}" for role, policy in policies.items()]
+        lines.append(f"| {label} | {capability} | {'; '.join(parts)} | {'; '.join(allowed)} |")
+    assert kinds == set(checker.TRACKS) == set(C.TRACK_KINDS), "every kind of track is in the table"
+    return "\n".join(lines)
+
+
+def shape_table():
+    """The table of the kinds of shape: each one's dimensions (the validator's SHAPES) and what it stands at or follows."""
+    lines = ["| Kind | Its fields, each required | What follows |", "| --- | --- | --- |"]
+    for kind, dimensions in checker.SHAPES.items():
+        fields = ["`axis` (three numbers, a unit vector, rule 7)" if name == "axis" else f"`{name}`" for name in dimensions]
+        fields += {"heading_glyph": ["`direction_track_id`"], "polyline": ["`curve_track_id`"], "tube": ["`curve_track_id`"]}.get(kind, [])
+        follows = "exactly one of `position` (three numbers) and `position_track_id`" if kind in ("marker", "heading_glyph") else ""
+        lines.append(f"| `{kind}` | {', '.join(fields) or 'none'} | {follows} |")
+    return "\n".join(lines)
+
+
+TABLES = {"track kinds": track_table, "shape kinds": shape_table}
+
+
+def contract(text):
+    """The readable contract with each of its marked tables written anew; None where a mark is missing."""
+    for name, make in TABLES.items():
+        begin, end = f"<!-- {name}: written by tools/replay_schema.py; do not edit by hand -->\n", f"\n<!-- end of {name} -->"
+        start, stop = text.find(begin), text.find(end)
+        if start < 0 or stop < start:
+            return None
+        text = text[: start + len(begin)] + make() + text[stop:]
+    return text
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--write", action="store_true", help="write the files under schema/spatial_replay/")
-    action.add_argument("--check", action="store_true", help="exit 1 where a committed file is not what --write writes")
+    action.add_argument("--write", action="store_true", help="write the files under schema/spatial_replay/ and the tables of schema/SPATIAL_REPLAY.md")
+    action.add_argument("--check", action="store_true", help="exit 1 where a committed file or table is not what --write writes")
     args = parser.parse_args(argv)
     wanted = files()
+    text = CONTRACT.read_text(encoding="utf-8")
+    written = contract(text)
+    if written is None:
+        print("schema/SPATIAL_REPLAY.md does not mark the tables this tool writes", file=sys.stderr)
+        return 1
     if args.write:
         OUT.mkdir(parents=True, exist_ok=True)
         for name, raw in wanted.items():
             (OUT / name).write_bytes(raw)
-        print(f"wrote {len(wanted)} files under schema/spatial_replay/")
+        CONTRACT.write_text(written, encoding="utf-8")
+        print(f"wrote {len(wanted)} files under schema/spatial_replay/ and {len(TABLES)} tables of schema/SPATIAL_REPLAY.md")
         return 0
     differ = [name for name, raw in wanted.items() if not (OUT / name).is_file() or (OUT / name).read_bytes() != raw]
     stray = sorted(path.name for path in OUT.glob("*") if path.name not in wanted) if OUT.is_dir() else []
@@ -571,7 +651,9 @@ def main(argv=None):
         print(f"schema/spatial_replay/{name} {state}", file=sys.stderr)
     for name in stray:
         print(f"schema/spatial_replay/{name} is not a file this tool writes", file=sys.stderr)
-    return 1 if differ or stray else 0
+    if written != text:
+        print("schema/SPATIAL_REPLAY.md: its tables of track kinds and shape kinds are not what `python3 -I tools/replay_schema.py --write` writes", file=sys.stderr)
+    return 1 if differ or stray or written != text else 0
 
 
 if __name__ == "__main__":
