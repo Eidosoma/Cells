@@ -40,16 +40,28 @@
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
+import { DEFAULT_RUNS, readReplays } from "./lib/build_page.mjs";
 import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The page's run files (out/runs: build output, never committed) are what the server builds its landing from: without
+// their index, or a file it names, the page draws no list and every step below fails at its first wait with no reason.
+// Said here, before anything is begun, and the check stops.
+{
+  const index = await readReplays(DEFAULT_RUNS);
+  const lacking = index ? index.runs.map((run) => path.join(DEFAULT_RUNS, path.basename(run.file))).filter((file) => !existsSync(file)) : [path.join(DEFAULT_RUNS, "index.json")];
+  if (lacking.length) {
+    console.error(`The page's run files are missing: ${lacking.slice(0, 3).map((file) => path.relative(ROOT, file)).join(", ")}${lacking.length > 3 ? ` and ${lacking.length - 3} more` : ""}. The landing draws no list without them, so this check cannot begin: build or copy them into ${path.relative(ROOT, DEFAULT_RUNS)} first.`);
+    process.exit(1);
+  }
+}
 const out = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-spatial"));
 const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
 const chromeBinary = process.env.CHROME || "google-chrome";
