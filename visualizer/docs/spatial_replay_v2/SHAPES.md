@@ -4,7 +4,8 @@ From the visualizer lane, 1 December 2026. **A proposal, not part of the contrac
 
 **Where it stands.** The owner agreed on 1 December 2026 that the visualizer lane builds it on a branch, after
 surfaces, ahead of the lead's answers (`DECISIONS.md`, decision 11). The lead's answers to the questions at its end
-are awaited. Nothing of it enters the contract's text or main before the lead has agreed.
+are awaited, and its contract side is built ("As built on the lane's branch", below). Nothing of it enters the
+contract's text or main before the lead has agreed.
 
 ## Why
 
@@ -47,6 +48,7 @@ illustration, is drawn in the illustration's finish, and is named as one in the 
 ## Names proposed
 
 - `shape_forms@1`: the six forms and `see_through`. A package that uses any of them requires it.
+- `camera_presets@1`: the presets of question 4. A view that lists any requires it.
 
 ## Questions
 
@@ -57,3 +59,45 @@ illustration, is drawn in the illustration's finish, and is named as one in the 
 4. Specification §13 lets a package declare a camera preset, and the contract has no field for one. Proposed: a
    view may list `camera_presets`, each with a label, the frame it is given in, a place, what it looks at, and
    which way is up.
+5. Two things the build added: a helix states where it starts round its axis (`start`), so that every viewer
+   draws it the same way round; and `see_through` is refused on a shape that has no inside. Agreed?
+
+## As built on the lane's branch
+
+1 December 2026. The contract's side is built on the local branch that holds surfaces: the names, both
+validators, the schema files, one fixture and its tests. The view does not draw the forms or use the presets
+yet, and the contract's prose is not changed. What the build settled beyond the text above:
+
+- **Each form's fields,** in its shape's frame, the form centred on the shape's position as a capsule is:
+
+  | Form | Fields | Held across them |
+  | --- | --- | --- |
+  | `ellipsoid` | `radii`, three numbers along the frame's x, y and z | |
+  | `cylinder` | `axis`, `length`, `radius` | |
+  | `ring` | `axis`, `radius` (to the middle of its tube), `tube_radius` | `tube_radius` less than `radius` |
+  | `cone` | `axis` (from its base to its tip), `length`, `radius` (of its base) | |
+  | `box` | `size`, three numbers along the frame's x, y and z | |
+  | `helix` | `axis`, `radius`, `pitch`, `length`, `tube_radius`, `hand`, `start` | `tube_radius` less than `radius`; `start` at a right angle to `axis` |
+
+  Every length is a number above 0. `axis` and `start` are unit vectors, held as a capsule's axis is. A cone's
+  base is half its length behind the position and its tip half ahead; a helix runs from half its length behind
+  to half ahead. `hand` is `right` or `left`: a right-handed helix turns as a right-handed screw going along its
+  axis. `start` is the way from the axis to the helix at its low end.
+- **`see_through`** is `true` or `false`, on a shape that has an inside: a sphere, a capsule, a tube, a surface
+  and the six forms. On a marker, axes, a heading or a polyline it is refused.
+- **`shape_forms@1` is required** by a view that uses any of the six kinds or gives `see_through` at all.
+- **A camera preset** is `{preset_id, label, frame_id, position, target, up}`. Its id stands once in the view.
+  Its frame is `world` or a declared frame, and a camera given in a frame that moves goes with it. `position`
+  and `target` are three numbers each, in that frame, and are not one place. `up` is a unit vector that does not
+  lie along the line from the one to the other. A view that lists any requires `camera_presets@1`; an empty list
+  requires nothing.
+- **One code is new,** `camera.preset`, 91 in all. A form's wrong or missing field is said as a capsule's is.
+
+**Neither validator holds:** a helix's pitch against its tube (its coils may overlap); that a shape marked
+`see_through` has anything inside it; that a shape no run records is declared an illustration (the origin is
+held to its list of kinds only); that a preset's target is in view, or that labels differ.
+
+**How it is held.** A form is one line in a table in each validator, with its fields and at most one rule across
+them, and a test holds the two tables equal. The fixture has one of each form, a ring and a helix on a frame that
+a recorded angle turns, a see-through form with another inside it, and two presets. The recorder passes a
+declared form through as it is.
