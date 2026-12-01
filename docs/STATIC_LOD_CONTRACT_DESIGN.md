@@ -128,6 +128,9 @@ envelope):
 - **Explicitly unsupported in coarse form:** site-internal pools $(R, B)$, occupancy $\theta$,
   binding flux $J$, site free energy $G_{\text{site}}$, binding heat $H$ (coarse books $H \equiv 0$,
   signed work $W_{\text{ex}} = \Delta G_{\text{nodes}}$), and R3 `site_population` coupling readers.
+  Matching uptake within E1–E4 qualifies only the declared material/uptake readouts; it does not
+  establish matching hidden occupancy or binding thermodynamics (any thermodynamic equivalence claim
+  requires its own derivation).
 
 ---
 
