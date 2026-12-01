@@ -451,6 +451,33 @@ try {
   check("a category colours by a tone for each of its words", alike(await colourOf(0, "body-shape"), await linear("#0072b2")) && same(legendWords.steps, ["free", "held"]), JSON.stringify(legendWords.steps));
   await picture("spatial-colour-category");
 
+  // ---- measuring on recorded geometry (section 13.5), with real presses: at 1 s in the lives fixture entity-0 is at
+  // (8, 0, 0) and entity-4 at (4, 34, 0), recorded positions: sqrt(4^2 + 34^2) = sqrt(1172) = 34.234 nm. At 0.75 s
+  // entity-0 is at (6, 0, 0) and entity-4 half way from (4, 30, 0) to (4, 34, 0), at (4, 32, 0): sqrt(1028) = 32.062 nm.
+  await openAt("lives", 1);
+  const pressAt = async (representation) => {
+    const at = await evaluate(`(() => { const v = ${VIEWER}, scene = v.current.arms[0].scene, out = scene.placeOf(${JSON.stringify(representation)}).clone().add(scene.group.position); v.stage.project(out, out); return { x: out.x, y: out.y }; })()`);
+    for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  };
+  await pressAt("entity-0-mark");
+  await until(`${VIEWER}.state.selected === "spatial:lives-a:entity-0" && Boolean(${VIEWER}.shadowRoot.querySelector(".sp-measure-from"))`, 10000);
+  await press(".sp-measure-from");
+  await until(`${LENS}.measureFrom === "spatial:lives-a:entity-0"`, 10000);
+  await pressAt("entity-4-mark");
+  await until(`${VIEWER}.state.selected === "spatial:lives-a:entity-4"`, 10000);
+  await atRest();
+  const measured = () => evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-measured")?.textContent || ""`);
+  let distanceWords = await measured();
+  check("two parts pressed, the card gives the distance between their recorded places, in the run's own unit, and says what it is between", distanceWords.startsWith("34.234 nm between An entity present throughout and The first entity it divides into at 1 s: the distance between their recorded places"), distanceWords);
+  await picture("spatial-measured");
+  await evaluate(`${LENS}.seek(0.75)`);
+  await atRest();
+  distanceWords = await measured();
+  check("the distance follows the playhead: at 0.75 s it is the places then", distanceWords.startsWith("32.062 nm between"), distanceWords);
+  await press(".sp-measure-stop");
+  check("measuring stops on a press", await until(`${LENS}.measureFrom === null && !${VIEWER}.shadowRoot.querySelector(".sp-measured")`, 10000));
+  await evaluate(`${VIEWER}.select(null)`);
+
   // ---- two runs lined up at an event (section 13.3), on the check's own package: the switch at 0.25 s in one run and
   // at 0.5 s in the other, the value 8 max(0, t - switch). At equal time, the default, at 0.625 s: 8 x 0.375 = 3 and 8 x 0.125 = 1.
   await openAt("lined-up", 0.625);

@@ -4,13 +4,39 @@
 //
 // What can be chosen is a Picked: an entity of a run (PickedEntity), or one point of a curve, by its own id
 // (PickedPoint), named as src/lenses/spatial_ids.js says. Both say the run and the run's time first, and the run's own
-// declarations of detail last; each says what it is in between.
+// declarations of detail last; each says what it is in between. Each says where the run records it at a time
+// (`place`), from the reader's 64-bit numbers and never from the picture, and the inspector measures between two.
 
+import { apply } from "../spatial/math.js";
 import { DETAIL, STATUS, holds, number, seconds, stopped, valueWords } from "./spatial_words.js";
 import { entityId, parseId, pointId } from "./spatial_ids.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve its panel lists at most; the rest are counted
+const plainly = (text) => String(text ?? "").replace(/\.$/, "");
+
+/**
+ * Why a frame's place at a time is no recorded place, or null where it is one: every frame from it to the world is the
+ * run's own, not drawn for context, and so is each track that moves one of them.
+ */
+function illustratedFrame(run, frameId) {
+  for (let id = frameId, steps = 0; id && id !== "world" && steps < 64; steps += 1) {
+    const frame = run.frames.get(id)?.frame;
+    if (!frame) return `its frame “${id}” cannot be read`;
+    if (frame.origin?.kind === "illustrative") return `its frame “${id}” is drawn for context${frame.origin.says ? ` (${plainly(frame.origin.says)})` : ""}`;
+    const driver = run.tracks.get(frame.pose_track_id ?? frame.phase_attachment?.track_id);
+    if (driver?.declared.origin.kind === "illustrative") return `its frame “${id}” is moved by “${driver.label}”, which is an illustration`;
+    id = frame.parent_frame_id;
+  }
+  return null;
+}
+
+/** A point of a frame in the world at a time: { at } or { none } with the reason, from the reader's own frames. */
+function inWorld(run, frameId, point, time, side) {
+  if (!frameId || frameId === "world") return { at: [...point] };
+  const frame = run.frame(frameId, time, side);
+  return frame.available ? { at: apply(frame, point) } : { none: `its frame has no place at this time (${plainly(frame.reason)})` };
+}
 
 /** A part chosen in the view: of one arm, named by the page's id. */
 class Picked {
@@ -19,6 +45,14 @@ class Picked {
     this.arm = arm;
     this.run = arm.run;
     this.id = id;
+  }
+
+  /**
+   * Where the run records this part at a time, in the world's coordinates and the run's length unit: { at, what }, or
+   * { none } with why there is no recorded place to measure from. Each part says its own.
+   */
+  place() {
+    return { none: "the run records no place for it" };
   }
 
   /** What every panel says first: the run, and the time it is read at. */
@@ -66,6 +100,34 @@ class PickedEntity extends Picked {
   constructor(view, arm, id, entity) {
     super(view, arm, id);
     this.entity = entity;
+  }
+
+  get label() {
+    return this.entity.label;
+  }
+
+  /**
+   * An entity's recorded place: its recorded position where a position track records it, else the origin of its own
+   * frame, where every frame from it to the world is the run's own. A curve's entity has no one place: its points have.
+   */
+  place(time, side) {
+    const { run, entity } = this, id = entity.id;
+    if (!run.alive(id, time, side)) return { none: `${entity.label} is not alive at this time` };
+    const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(id));
+    if (position) {
+      if (position.declared.origin.kind === "illustrative") return { none: `its position, “${position.label}”, is an illustration` };
+      const why = illustratedFrame(run, position.frame);
+      if (why) return { none: `its position is given in a frame that is no recorded place: ${why}` };
+      const found = run.vector(position.id, time, side, { entity: id });
+      if (!found.value) return { none: found.status === "loading" ? "it is being read" : `it has no recorded position at this time (${plainly(found.reason)})` };
+      return { ...inWorld(run, position.frame, found.value, time, side), what: `its recorded position, “${position.label}”` };
+    }
+    if ([...run.tracks.values()].some((track) => track.kind === "curve" && track.entities.includes(id))) return { none: `the run records the points of ${entity.label}, not one place for it: choose one of its points` };
+    if (!entity.frame_id || entity.frame_id === "world") return { none: `the run records no place for ${entity.label}: it has no position and no frame of its own` };
+    const why = illustratedFrame(run, entity.frame_id);
+    if (why) return { none: `the place of ${entity.label} is an illustration: ${why}` };
+    const found = inWorld(run, entity.frame_id, [0, 0, 0], time, side);
+    return { ...found, what: `the origin of its recorded frame, “${entity.frame_id}”` };
   }
 
   describe() {
@@ -116,6 +178,23 @@ class PickedPoint extends Picked {
     this.track = track; // the curve's track
     this.point = point;
     this.entity = arm.run.entities.get(track.entities[0]);
+  }
+
+  get label() {
+    return `Point ${this.point} of ${this.entity.label}`;
+  }
+
+  /** A point's recorded place: where the curve's track records it at the time, where the time's epoch has it. */
+  place(time, side) {
+    const { run, track, point } = this;
+    if (track.declared.origin.kind === "illustrative") return { none: `its curve, “${track.label}”, is an illustration` };
+    const why = illustratedFrame(run, track.frame);
+    if (why) return { none: `its curve's points are given in a frame that is no recorded place: ${why}` };
+    const curve = run.curve(track.id, time, side), k = curve.ids ? curve.ids.indexOf(point) : -1;
+    if (curve.status === "loading") return { none: "it is being read" };
+    if (k < 0) return { none: curve.ids ? `${point} is not a point of the curve at this time` : `the curve has no recorded place at this time (${plainly(curve.reason)})` };
+    if (!curve.points[k]) return { none: `${point} is missing from the run at this time` };
+    return { ...inWorld(run, track.frame, curve.points[k], time, side), what: `its recorded place on the curve “${track.label}”` };
   }
 
   describe() {
@@ -186,5 +265,24 @@ export class SpatialInspector {
 
   describe(id) {
     return this.find(id)?.describe() ?? null;
+  }
+
+  /**
+   * The distance at the playhead between the recorded places of two parts of one run, in the run's length unit:
+   * { distance, unit, text }; or { text } alone, which says why nothing can be measured and gives no number, where the
+   * two are in two runs or either has no recorded place (an illustration, or nothing recorded at the time).
+   */
+  measure(fromId, toId) {
+    const a = this.find(fromId), b = this.find(toId);
+    if (!a || !b) return null;
+    const names = `${a.label} and ${b.label}`;
+    if (a.arm !== b.arm) return { text: `Nothing can be measured between ${names}: they are in two runs, each in a world of its own.` };
+    const { time, side } = this.view.readAt(a.arm);
+    const places = [a.place(time, side), b.place(time, side)];
+    const why = places.map((place, k) => (place.none ? `${[a, b][k].label}: ${place.none}` : null)).filter(Boolean);
+    if (why.length) return { text: `Nothing can be measured between ${names}, which needs a recorded place of each: ${why.join("; ")}.` };
+    const [p, q] = places.map((place) => place.at), unit = a.run.view.coordinates.length_unit;
+    const distance = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    return { distance, unit, text: `${number(distance)} ${unit} between ${names} at ${seconds(time)}${side === "before" ? ", just before the event" : ""}: the distance between their recorded places (${a.label}: ${places[0].what}; ${b.label}: ${places[1].what}).` };
   }
 }

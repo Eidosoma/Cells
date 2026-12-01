@@ -106,6 +106,7 @@ export class SpatialLens {
     this.status = "Reading the experiment";
     this.failed = null;
     this.selected = null;
+    this.measureFrom = null; // the part measured from, or null
     this.colourChoice = null; // the quantity chosen to colour by (its track's id), or null
     this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
     this.colourToken = 0;
@@ -168,6 +169,7 @@ export class SpatialLens {
     this.series.clear();
     const keep = this.player.playing, time = this.player.run ? this.player.time : null;
     this.lining = new Lineup(null, runs.length); // new arms are shown at equal time, until lined up again
+    this.measureFrom = null; // a part of the arms shown before is no part of these
     this.player.load(timelineRun(runs));
     this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
@@ -632,8 +634,23 @@ export class SpatialLens {
     return this.inspector.has(id);
   }
 
+  /** The part the page chose. The card follows: it offers to measure from it, or measures to it. */
   setSelection(id) {
+    const before = this.selected;
     this.selected = this.has(id) ? id : null;
+    if (before !== this.selected && this.built) this.onChrome?.();
+  }
+
+  /** Measure from a part (its id) to whichever part is chosen next, at the playhead; null stops measuring. */
+  setMeasure(id) {
+    this.measureFrom = id && this.has(id) ? id : null;
+    this.onChrome?.();
+  }
+
+  /** The measurement from the part measured from to the part chosen, at the playhead (spatial_inspector.js), or null. */
+  measurement() {
+    if (!this.measureFrom || !this.selected || this.selected === this.measureFrom) return null;
+    return this.inspector.measure(this.measureFrom, this.selected);
   }
 
   // What the page asks of every view and this one has no use for.

@@ -51,6 +51,7 @@ export class SpatialCard {
       this.colourControl(),
       this.table(),
       this.sideNote,
+      this.measureSection(),
       this.chartOf(),
       this.steps(),
       this.events(),
@@ -134,6 +135,25 @@ export class SpatialCard {
     );
   }
 
+  /**
+   * Measuring on recorded geometry (section 13.5): with a part chosen, a control measures from it; then whichever part
+   * is chosen next, in the picture or in the list, is measured to, at the playhead, until measuring stops. The words
+   * are the inspector's (spatial_inspector.js: measure), filled by `readout` as the playhead moves.
+   */
+  measureSection() {
+    const view = this.view, from = view.measureFrom;
+    this.measureLine = null;
+    if (!from) return view.selected ? h("div", { class: "sp-measure" }, h("button", { type: "button", class: "sp-measure-from", onclick: () => view.setMeasure(view.selected) }, "Measure from this part")) : null;
+    this.measureLine = h("p", { class: "sp-measured", role: "status" });
+    return h(
+      "div",
+      { class: "sp-measure", role: "group", "aria-label": "Measure" },
+      h("p", { class: "sp-measure-head" }, `Measuring from ${view.describe(from)?.label ?? from}. Choose another part, in the picture or in the list, to measure to it.`),
+      this.measureLine,
+      h("button", { type: "button", class: "sp-measure-stop", onclick: () => view.setMeasure(null) }, "Stop measuring")
+    );
+  }
+
   /** The chart of the track chosen in the table, over the runs shown, or null where it is not one number of one entity. */
   chartOf() {
     const view = this.view, track = view.arms[0]?.run.tracks.get(view.plot);
@@ -194,6 +214,12 @@ export class SpatialCard {
     }
     this.chart?.move(view.player.time);
     if (this.sideNote) this.sideNote.hidden = side !== "before";
+    // The distance measured, at the playhead, or why there is none.
+    if (this.measureLine) {
+      const said = view.measurement()?.text ?? "";
+      if (this.measureLine.textContent !== said) this.measureLine.textContent = said;
+      this.measureLine.hidden = !said;
+    }
     // Lined up, where each run is read now, on its own clock.
     if (this.nowLine) {
       const now = `Now ${view.arms.map((arm) => `${arm.label} at ${seconds(view.timeOf(arm))}`).join(", ")}.`;
@@ -261,4 +287,8 @@ export const CARD_STYLES = `
 .sp-colour select[aria-busy="true"]{opacity:.7}
 .sp-lineup-words,.sp-lineup-now{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
 .sp-lineup-now{color:var(--fg);font-variant-numeric:tabular-nums}
+.sp-measure{display:grid;gap:5px}
+.sp-measure-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
+.sp-measured{margin:0;font-size:12px;line-height:1.4;border-left:2px solid var(--accent);padding-left:7px;font-variant-numeric:tabular-nums}
+.sp-measure button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer;justify-self:start}
 `;

@@ -773,6 +773,64 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   assert.deepEqual([line.start, line.end, line.events.map((event) => [event.time, event.label])], [-1, 3.5, [[1, "The torque is reversed"], [2, "The torque is reversed"], [2, "The torque is taken away"], [3, "The torque is taken away"]]]);
 });
 
+test("measuring on recorded geometry: the distance between two recorded places at the playhead, or why there is none", async () => {
+  const opened = async (folder) => {
+    const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), document: null });
+    await lens.ready;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return lens;
+  };
+  const at = async (lens, time) => {
+    lens.player.seek(time);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm))));
+  };
+  const measure = (lens, from, to) => {
+    lens.setSelection(from);
+    lens.setMeasure(lens.selected);
+    lens.setSelection(to);
+    return lens.measurement();
+  };
+  // The lives fixture, by hand: at 1 s entity-0 is at (8, 0, 0) and entity-4 at (4, 30 + 4, 0), each a recorded position
+  // (simulated) in the world: sqrt(4^2 + 34^2) = sqrt(1172) = 34.234 nm. At 0.5 s entity-1 is at (4, 10, 0) and entity-0
+  // at (4, 0, 0): 10 nm. Their marks are illustrations; their places are not.
+  const lives = await opened(path.join(packages, "lives"));
+  await at(lives, 1);
+  let found = measure(lives, "spatial:lives-a:entity-0", "spatial:lives-a:entity-4");
+  near([found.distance], [Math.sqrt(1172)], 1e-9);
+  assert.equal(found.text, "34.234 nm between An entity present throughout and The first entity it divides into at 1 s: the distance between their recorded places (An entity present throughout: its recorded position, “Positions”; The first entity it divides into: its recorded position, “Positions”).");
+  await at(lives, 0.5);
+  lives.setSelection("spatial:lives-a:entity-1");
+  assert.equal(lives.measurement().distance, 10);
+  // At 0.75 s the one retired then is not alive: nothing is measured, and no number is given.
+  await at(lives, 0.75);
+  lives.setSelection("spatial:lives-a:entity-2");
+  assert.deepEqual(lives.measurement(), { text: "Nothing can be measured between An entity present throughout and An entity retired early, which needs a recorded place of each: An entity retired early: An entity retired early is not alive at this time." });
+  // Stopped, and from a part to itself, there is nothing to say.
+  lives.setSelection("spatial:lives-a:entity-0");
+  assert.equal(lives.measurement(), null);
+  lives.setMeasure(null);
+  assert.equal(lives.measurement(), null);
+  lives.dispose();
+  // The curve at 1/4 s: p0 at (0, 0, 0) and p4 at (8, 16 x 0.25 x 4, 0) = (8, 16, 0): sqrt(64 + 256) = 17.889 nm. The
+  // curve as a whole has its points' places, not one of its own.
+  const curve = await opened(path.join(packages, "curve"));
+  await at(curve, 0.25);
+  near([measure(curve, "spatial-point:curve-a:curve-0-centerline:p0", "spatial-point:curve-a:curve-0-centerline:p4").distance], [Math.sqrt(320)], 1e-9);
+  assert.match(measure(curve, "spatial:curve-a:curve-0", "spatial-point:curve-a:curve-0-centerline:p4").text, /^Nothing can be measured between A curve and Point p4 of A curve, which needs a recorded place of each: A curve: the run records the points of A curve, not one place for it: choose one of its points\.$/);
+  curve.dispose();
+  // A body placed by a recorded pose has the origin of its frame as its place: at 1/64 s, (100, 0, 0). A part fixed on it
+  // in a frame drawn for context has no recorded place: nothing is measured, and the run's own words say why.
+  const body = await opened(path.join(packages, "body-with-part"));
+  await at(body, 1 / 64);
+  assert.deepEqual(body.inspector.find("spatial:body-a:body-0").place(1 / 64, "at"), { at: [100, 0, 0], what: "the origin of its recorded frame, “body-frame”" });
+  assert.equal(measure(body, "spatial:body-a:body-0", "spatial:body-a:part-0").text, "Nothing can be measured between Body and A part fixed on the body, which needs a recorded place of each: A part fixed on the body: the place of A part fixed on the body is an illustration: its frame “part-0-frame” is drawn for context (The parts' places on the body and their shapes are drawn for context; the turn of the second part is recorded).");
+  body.dispose();
+  // Two runs are two worlds: nothing is measured from one to the other.
+  const shaft = await opened(path.join(packages, "driven-shaft"));
+  assert.equal(measure(shaft, "spatial:drag-1:shaft-0", "spatial:drag-2:shaft-0").text, "Nothing can be measured between Shaft and Shaft: they are in two runs, each in a world of its own.");
+  shaft.dispose();
+});
+
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
   symlinkSync(path.join(packages, "gaps", "experiment_package.json"), path.join(packages, "many-turns", "linked.json"));
   assert.deepEqual((await listPackages(packages)).map((item) => [item.id, item.level, item.example]), PACKED.map((id) => [id, "play", "Invented numbers · no run of Cells' engine"]));
