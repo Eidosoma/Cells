@@ -66,8 +66,8 @@ illustration, is drawn in the illustration's finish, and is named as one in the 
 ## As built on the lane's branch
 
 1 December 2026. The contract's side is built on the local branch that holds surfaces: the names, both
-validators, the schema files, one fixture and its tests. The view does not draw the forms or use the presets
-yet, and the contract's prose is not changed. What the build settled beyond the text above:
+validators, the schema files, one fixture and its tests. Since then the view draws the forms and uses the
+presets ("The view", below). The contract's prose is not changed. What the build settled beyond the text above:
 
 - **Each form's fields,** in its shape's frame, the form centred on the shape's position as a capsule is:
 
@@ -103,6 +103,26 @@ them, and a test holds the two tables equal. The fixture has one of each form, a
 a recorded angle turns, a see-through form with another inside it, and two presets. The recorder passes a
 declared form through as it is.
 
+**The view** (1 December 2026, later).
+
+- **The six forms** are drawn from their declared dimensions, each a class of its own beside the older kinds,
+  with what every kind has: detail fitted to its size on the screen, the recorded and the illustration finishes,
+  colour by its entity's value, a press that picks it, and the form its turn sweeps out when its frame turns too
+  fast to follow. A helix is a tube round its declared centreline. It is never finished as a recorded curve, and
+  a quantity on a curve's points never colours it.
+- **`see_through`** is drawn as glass in the shape's own finish, more opaque at its rim, so that what is inside
+  shows. It casts no shadow. A press takes what can be chosen inside the shape, and the shape itself where
+  nothing is; it never reaches through to what lies behind. The legend says that the picture tells nothing of
+  what contains what: the run's relationships do.
+- **Camera presets** are offered on the card by their labels, beside the opening view, which stays the default.
+  A preset in a frame that moves rides with it. Any move of the camera by the visitor leaves the preset, and the
+  card says so. With two runs shown, each run's presets are offered under its name.
+- **An illustrated shape's panel** says that it is an illustration and what of it the run records. For the
+  fixture's helix: that it is never a recorded curve, that the run records nothing of its form, and that only the
+  angle of its frame is recorded, naming the track. This is the first of the lead's two points on the helix.
+- **Not exact:** two see-through shapes side by side that overlap on the screen are not ordered exactly where
+  they overlap, and a helix's engraved rings run at constant heights, not along its tube.
+
 ## The lead's answers
 
 1 December 2026, on this file as pushed at `3a61b8a75`.
@@ -112,7 +132,7 @@ declared form through as it is.
    stay the viewer's.
 3. **A helix as an illustration of a filament:** enough, with two things kept explicit.
    - The inspector's readout of the entity says that the helix's geometry is an illustration, and that only its
-     frame's angle or pose is recorded. To be built with the drawing of the forms.
+     frame's angle or pose is recorded. Built with the drawing of the forms ("The view", above).
    - A helix carries no quantity on a curve's points. This holds by the contract's structure today: such a quantity
      names a track of kind `curve` (anything else is `track.field`), and a helix is a shape with no track. The view
      colours by such a quantity only a tube or a polyline of that curve track.

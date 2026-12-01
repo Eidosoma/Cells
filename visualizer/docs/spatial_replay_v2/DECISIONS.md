@@ -184,7 +184,7 @@ capability for a sheet of cells and for values on one body's surface, as the cap
 
 **Decided** (1 December 2026). The lane had said that a flat sheet of cells would read better as a thin slab once
 the camera is tilted, and asked. The owner, on passing on the lead's answers about surfaces, said to go on as
-suggested. The lane reads that as two things:
+suggested. The lane reads that as two things, and the owner let the reading stand when it was put back:
 
 - **The slab:** a flat sheet is drawn with a thickness that is the picture's own, and the legend says so. A sheet
   that is not flat stays a skin.
