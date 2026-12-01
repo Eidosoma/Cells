@@ -63,7 +63,8 @@ export const NAMES = Object.freeze({
     "lifetimes@1": "Entities that are born or retired within the run",
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
-    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together"
+    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
+    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge"
   },
   "reserved_capabilities": [],
   "dtypes": {
@@ -225,12 +226,27 @@ export const NAMES = Object.freeze({
     "ring": "shape_forms@1",
     "cone": "shape_forms@1",
     "box": "shape_forms@1",
-    "helix": "shape_forms@1"
+    "helix": "shape_forms@1",
+    "segment": "junctions@1"
   },
   "see_through_capability": "shape_forms@1",
   "camera_capability": "camera_presets@1",
   "quantity_field_capability": {
-    "members": "quantity_members@1"
+    "members": "quantity_members@1",
+    "directed": "junctions@1"
+  },
+  "junction_kinds": [
+    "junction_from",
+    "junction_to"
+  ],
+  "directions": [
+    "from_to",
+    "to_minus_from",
+    "from_minus_to"
+  ],
+  "relationship_capability": {
+    "junction_from": "junctions@1",
+    "junction_to": "junctions@1"
   }
 });
 

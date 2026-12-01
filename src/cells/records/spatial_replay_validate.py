@@ -20,14 +20,15 @@ What it keeps to:
 
 Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
 1 December 2026); canonical validator under ``src/cells/records/``. This reader holds the documents and the tracks
-built so far: the manifest, a run's view (time, frames, entities and their lifetimes, shapes of fourteen kinds, camera
-presets, streams, phase tracks, quantities on entities with their masks (numbers, numbers over named members, vectors
-and categories), poses, positions, directions, curves in their domains and topology epochs with their material frames
-and the quantities on their points, surfaces of polygons in their epochs, and events), its array index and its data. A
-track of a kind it does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and
-one class for each kind, named in DOMAINS); each kind of shape is an entry of a table (SHAPES, its dimensions by their
-rules). Standard library only. Surfaces, the six forms of shape_forms@1, the camera presets and a quantity's members
-are later than revision 1.6: proposals of the viewer's lane, built on a branch and not yet in the contract's text.
+built so far: the manifest, a run's view (time, frames, entities and their lifetimes, relationships and the junctions
+they make, shapes of fifteen kinds, camera presets, streams, phase tracks, quantities on entities with their masks
+(numbers, numbers over named members, vectors and categories, and how a quantity of junctions is signed), poses,
+positions, directions, curves in their domains and topology epochs with their material frames and the quantities on
+their points, surfaces of polygons in their epochs, and events), its array index and its data. A track of a kind it
+does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and one class for each
+kind, named in DOMAINS); each kind of shape is an entry of a table (SHAPES, its dimensions by their rules). Standard
+library only. Surfaces, the six forms of shape_forms@1, the camera presets, a quantity's members and junctions are
+later than revision 1.6: proposals of the viewer's lane, built on a branch and not yet in the contract's text.
 """
 
 from __future__ import annotations
@@ -57,27 +58,30 @@ MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
 # The dimensions of shapes, in three tables that the reader's validator holds the same, so that a later form is one
 # entry of SHAPES here and there, and one of the name table's shape_capability.
 #   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
-#     vector (their norm is held after, by rule 7, as unit.norm), or one of two words.
+#     vector (their norm is held after, by rule 7, as unit.norm), one of two words, or two places of three numbers.
 #   DIMENSIONS: the one rule of each dimension, by its name.
 #   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
-#     `see_through`), and its one rule across its dimensions (ACROSS), or None. A rule across dimensions is held once its
-#     unit vectors are units.
+#     `see_through`), its one rule across its dimensions (ACROSS), or None, and whether it may say where it stands
+#     (`position`). A rule across dimensions is held once its unit vectors are units.
 # A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
 # direction track: it is drawn along the heading, its roll unknown (section 7.3). A polyline and a tube follow a curve
 # track: the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind
-# surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS). Every other kind is centred on its shape's
-# position (the frame's origin where it gives none), as a capsule is: a cone's base half its length behind it and its
-# tip half ahead along its axis, a helix from half its length behind to half ahead.
+# surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS). A segment is a straight line between its two
+# ends, which say where it is: it has no position of its own (junctions@1: the seam of a junction whose two ends share
+# no edge). Every other kind is centred on its shape's position (the frame's origin where it gives none), as a capsule
+# is: a cone's base half its length behind it and its tip half ahead along its axis, a helix from half its length
+# behind to half ahead.
 HANDS = ("right", "left")  # a helix's hand: as a right-handed or a left-handed screw going along its axis
 RULES = {
     "positive": lambda value: C.number(value) and value > 0,
     "positives": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) and item > 0 for item in value),
     "unit": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) for item in value),
     "hand": lambda value: isinstance(value, str) and value in HANDS,
+    "places": lambda value: isinstance(value, list) and len(value) == 2 and all(isinstance(end, list) and len(end) == 3 and all(C.number(item) for item in end) for end in value),
 }
 # What each rule says of a dimension, in words (for the sentences and the readable contract's table).
-RULE_WORDS = {"positive": "a number above 0", "positives": "three numbers, each above 0", "unit": "three numbers, a unit vector, rule 7", "hand": "right or left"}
-DIMENSIONS = {"radius": "positive", "length": "positive", "pitch": "positive", "tube_radius": "positive", "radii": "positives", "size": "positives", "axis": "unit", "start": "unit", "hand": "hand"}
+RULE_WORDS = {"positive": "a number above 0", "positives": "three numbers, each above 0", "unit": "three numbers, a unit vector, rule 7", "hand": "right or left", "places": "two places, each three numbers"}
+DIMENSIONS = {"radius": "positive", "length": "positive", "pitch": "positive", "tube_radius": "positive", "radii": "positives", "size": "positives", "axis": "unit", "start": "unit", "hand": "hand", "ends": "places"}
 
 
 def thinner(shape):
@@ -92,15 +96,22 @@ def coiled(shape):
     return thinner(shape) and abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= C.UNIT_NORM_BOUND["json"]
 
 
+def apart(shape):
+    """A segment's two ends are not one place: they differ in some part, as 64-bit numbers (+0 and -0 are one number)."""
+    first, second = shape["ends"]
+    return any(float(first[k]) != float(second[k]) for k in range(3))
+
+
 # Each rule across a form's dimensions: what holds, and its words.
 ACROSS = {
     "thinner": (thinner, "its tube_radius less than its radius"),
     "coiled": (coiled, "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound"),
+    "apart": (apart, "its two ends not one place"),
 }
 
 
-def form(fields, inside, across=None):
-    return {"fields": fields, "inside": inside, "across": across}
+def form(fields, inside, across=None, placed=True):
+    return {"fields": fields, "inside": inside, "across": across, "placed": placed}
 
 
 SHAPES = {
@@ -118,6 +129,7 @@ SHAPES = {
     "cone": form(("axis", "length", "radius"), True),  # its axis from its base to its tip; radius of its base
     "box": form(("size",), True),  # its three sizes along its frame's x, y and z
     "helix": form(("axis", "radius", "pitch", "length", "tube_radius", "hand", "start"), True, "coiled"),  # start: from its axis to it at its low end
+    "segment": form(("ends",), False, "apart", placed=False),  # a straight line from its first end to its second, in its frame
 }
 assert all(set(spec["fields"]) <= set(DIMENSIONS) and spec["across"] in (None, *ACROSS) for spec in SHAPES.values()), "every dimension has its rule"
 assert set(DIMENSIONS.values()) == set(RULES) == set(RULE_WORDS) and set(C.SHAPE_CAPABILITY) <= set(SHAPES), "every rule is held, and every kind the name table names has its dimensions"
@@ -145,7 +157,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -170,7 +182,8 @@ CODES = {
     "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
-    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis), or it says see_through other than as true or false or where it has no inside, or a track it follows is not one of the right kind that records its entity in its frame."),
+    "junction.ends": ("problem", "An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself."),
+    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame."),
     "camera.preset": ("problem", "A view's camera_presets is not a list, or a preset is not an object of an id of its own, a label in words, a frame (world or a declared one), a position and a target of three numbers that are not one place, and an up of three numbers that is not along the line from the position to the target."),
     "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
@@ -196,7 +209,7 @@ CODES = {
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
-    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category."),
+    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a track with an entity that is no junction."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
     "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
@@ -915,10 +928,12 @@ def check_quantity(report, track, at, file):
     good = good and ("components" not in quantity or (quantity["components"] == list(C.COMPONENT_AXES["xyz"]) and is_id(quantity.get("basis_frame_id")) and quantity["role"] != "categorical"))
     # A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
     good = good and not members_wrong(track)
+    # How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships).
+    good = good and ("directed" not in quantity or quantity["directed"] in C.DIRECTIONS)
     said = track.get("association", "entity")
     good = good and isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
     if not good:
-        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; and a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words.", file, f"{at}.quantity")
+        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}.", file, f"{at}.quantity")
     check_lies(report, track, at, file)
 
 
@@ -1924,8 +1939,9 @@ def check_shapes(report, view, entities, frames, tracks, domains, file, required
             elif good:
                 good = drawn_by(shape, "position_track_id", "position", tracks, frames)
         if good and shape["kind"] not in ("marker", "heading_glyph") and "position" in shape:
-            # Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
-            good = isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
+            # Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers. A segment
+            # says where it is by its two ends, and has no position.
+            good = SHAPES[shape["kind"]]["placed"] and isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
         if good and shape["kind"] == "heading_glyph":
             good = drawn_by(shape, "direction_track_id", "direction", tracks, frames)
         if good and shape["kind"] in ("polyline", "tube"):
@@ -1936,7 +1952,7 @@ def check_shapes(report, view, entities, frames, tracks, domains, file, required
             # Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
             good = SHAPES[shape["kind"]]["inside"] and isinstance(shape["see_through"], bool)
         if not good:
-            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions ({'; '.join(f'{key}: {RULE_WORDS[rule]}' for key, rule in DIMENSIONS.items())}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside ({', '.join(kind for kind, spec in SHAPES.items() if spec['inside'])}); and each track it follows must record its entity in its frame.", file, at)
+            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions ({'; '.join(f'{key}: {RULE_WORDS[rule]}' for key, rule in DIMENSIONS.items())}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside ({', '.join(kind for kind, spec in SHAPES.items() if spec['inside'])}); a position, where it is given, three numbers on a shape that may have one (not {', '.join(kind for kind, spec in SHAPES.items() if not spec['placed'])}); and each track it follows must record its entity in its frame.", file, at)
             continue
         spec, name = SHAPES[shape["kind"]], shape["representation_id"]
         # Every unit vector of the shape is held (each said), and its rule across its dimensions only where all are units.
@@ -1997,6 +2013,82 @@ def check_presets(report, view, frames, file, required):
             continue
         if unit(report, preset["up"], 3, file, f"{at}.up", f"the up of the camera preset {name!r}") and along(preset["up"], preset["position"], preset["target"]):
             report.add("camera.preset", f"{file}: the up {preset['up']!r} of the camera preset {name!r} lies along its line of sight, from {preset['position']!r} to {preset['target']!r}: it says no way up.", file, f"{at}.up")
+
+
+def relationship_needs(view):
+    """The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given
+    (the name table's relationship_capability: a reader of revision 1.6 holds a relationship's kind to no list)."""
+    kinds = {relation.get("kind") for relation in section(view, "relationships") if isinstance(relation, dict) and isinstance(relation.get("kind"), str)}
+    return {C.RELATIONSHIP_CAPABILITY[kind] for kind in kinds if kind in C.RELATIONSHIP_CAPABILITY}
+
+
+def same_intervals(first, second):
+    """Whether two relationships hold over the same intervals: as many, in the same order, each with the same start_s and
+    the same end_s as 64-bit numbers, a null or absent end (the run's end) the same as another."""
+    if len(first) != len(second):
+        return False
+    for a, b in zip(first, second, strict=False):  # as long as each other, held above
+        x, y = a.get("end_s"), b.get("end_s")
+        if not (C.same_time(a["start_s"], b["start_s"]) and (x is None) == (y is None) and (x is None or C.same_time(x, y))):
+            return False
+    return True
+
+
+def check_relationships(report, view, entities, file, required):
+    """A view's relationships (section 6): each one's kind in words, its two declared entities and its intervals
+    (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two
+    relationships (junction.ends). Returns (junctions, named): each junction whose ends are as the contract states them,
+    {id: {"from", "to", "intervals"}}, its first end, its second and when it holds; and the id of every entity that is the
+    `from` of a relationship of a junction's kinds, a junction by its declaration, sound or not."""
+    relations = section(view, "relationships")
+    sound = []
+    for r, relation in enumerate(relations):
+        spans = relation.get("intervals") if isinstance(relation, dict) else None
+        good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
+        good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
+        sound.append(bool(good))
+        if not good:
+            report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
+    for need in sorted(relationship_needs(view) - required):
+        report.add("capability.undeclared", f"{file}: the view has a relationship of a kind that needs {need} ({' or '.join(kind for kind, said in C.RELATIONSHIP_CAPABILITY.items() if said == need)}), which the run does not require.", file, "relationships")
+    # A junction's relationships, by its id: each (its place, the relationship, whether it is sound).
+    ends = {}
+    for r, relation in enumerate(relations):
+        if isinstance(relation, dict) and isinstance(relation.get("kind"), str) and relation["kind"] in C.JUNCTION_KINDS and isinstance(relation.get("from"), str):
+            ends.setdefault(relation["from"], []).append((r, relation, sound[r]))
+    junctions = {}
+    first_kind, second_kind = C.JUNCTION_KINDS
+    for junction, held in ends.items():
+        if not all(good for _, _, good in held):
+            continue  # a relationship of it that is not sound is said as relationship.field, and the junction not on
+        first = [relation for _, relation, _ in held if relation["kind"] == first_kind]
+        second = [relation for _, relation, _ in held if relation["kind"] == second_kind]
+        if len(first) != 1 or len(second) != 1:
+            wrong = f"has {len(first)} relationships of the kind {first_kind} and {len(second)} of the kind {second_kind}: exactly one of each"
+        elif first[0]["to"] == second[0]["to"]:
+            wrong = f"has both its ends at {first[0]['to']!r}: a junction joins two different entities"
+        elif junction in (first[0]["to"], second[0]["to"]):
+            wrong = "has itself as one of its ends: a junction joins two other entities"
+        elif not same_intervals(first[0]["intervals"], second[0]["intervals"]):
+            wrong = f"holds its first end over {first[0]['intervals']!r} and its second over {second[0]['intervals']!r}: its two relationships hold over the same intervals"
+        else:
+            junctions[junction] = {"from": first[0]["to"], "to": second[0]["to"], "intervals": first[0]["intervals"]}
+            continue
+        report.add("junction.ends", f"{file}: the junction {junction!r} {wrong}.", file, f"relationships[{held[0][0]}]")
+    return junctions, set(ends)
+
+
+def check_directed(report, view, tracks, entities, named, file):
+    """A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
+    declaration (`named`: the `from` of a relationship of a junction's kinds). A word other than the contract's is said
+    by the quantity's own check, and an entity that is not declared by the track's."""
+    for t, track in enumerate(section(view, "tracks")):
+        mine = isinstance(track, dict) and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track
+        if not (mine and "directed" in quantity_of(track) and isinstance(track.get("entity_ids"), list)):
+            continue
+        stray = next((item for item in track["entity_ids"] if isinstance(item, str) and item in entities and item not in named), None)
+        if stray is not None:
+            report.add("quantity.field", f"{file}: the quantity of the track {track['track_id']!r} says how it is signed (directed), and its entity {stray!r} is no junction (an entity with a relationship of the kind {C.JUNCTION_KINDS[0]} and one of the kind {C.JUNCTION_KINDS[1]}).", file, f"tracks[{t}].quantity.directed")
 
 
 def detail_entry(entry, name, seen, level):
@@ -2144,12 +2236,8 @@ def check_run(package, manifest, k, run, ids):
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file, required)
     check_presets(report, view, frames, file, required)
-    for r, relation in enumerate(section(view, "relationships")):
-        spans = relation.get("intervals") if isinstance(relation, dict) else None
-        good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
-        good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
-        if not good:
-            report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
+    _, named = check_relationships(report, view, entities, file, required)
+    check_directed(report, view, tracks, entities, named, file)
     events, events_file = read_events(package, view, file, run_id)
     # A run with an event needs the reader of events (section 5.6).
     if events and C.EVENTS_CAPABILITY not in required:

@@ -285,6 +285,7 @@ def track_schema():
             "role": {"enum": list(C.QUANTITY_ROLES)},
             "components": {"const": list(C.COMPONENT_AXES["xyz"])},
             "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
+            "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
         },
         allOf=[
             when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False}}),
@@ -340,6 +341,7 @@ RULE_SCHEMA = {
     "positives": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3},
     "unit": ref("triple"),
     "hand": {"enum": list(checker.HANDS)},
+    "places": {"type": "array", "items": ref("triple"), "minItems": 2, "maxItems": 2},
 }
 
 
@@ -352,6 +354,8 @@ def shape_schema():
         dimensions = spec["fields"]
         then = {"required": list(dimensions), "properties": {name: RULE_SCHEMA[checker.DIMENSIONS[name]] for name in dimensions}}
         then["properties"]["see_through"] = {"type": "boolean"} if spec["inside"] else False
+        if not spec["placed"]:
+            then["properties"]["position"] = False  # its dimensions say where it is
         if kind in ("marker", "heading_glyph"):
             then["oneOf"] = [{"required": ["position"]}, {"required": ["position_track_id"]}]
             then["properties"].update(position=ref("triple"), position_track_id=ref("id"))
@@ -688,6 +692,7 @@ def shape_table():
         fields += ["`domain_id`"] if kind in checker.SHAPE_DOMAINS else []
         follows = ["exactly one of `position` (three numbers) and `position_track_id`"] if kind in ("marker", "heading_glyph") else []
         follows += [checker.ACROSS[spec["across"]][1]] if spec["across"] else []
+        follows += ["no `position`"] if not spec["placed"] else []
         capability = f"`{C.SHAPE_CAPABILITY[kind]}`" if kind in C.SHAPE_CAPABILITY else "none"
         see = f"`true` or `false`, optional (`{C.SEE_THROUGH_CAPABILITY}`)" if spec["inside"] else "never"
         lines.append(f"| `{kind}` | {capability} | {', '.join(fields) or 'none'} | {'; '.join(follows)} | {see} |")

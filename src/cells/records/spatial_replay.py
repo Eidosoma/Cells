@@ -79,9 +79,10 @@ written for one run or several. Documents are canonical JSON (the contract's ``j
 
 **Capabilities**, where a view gives none, are worked out from what the run holds, by the
 validator's and the name table's own entries: each track's (its kind, where a quantity's values
-lie, and its quantity's members), each domain's kind's, each shape's (its form, and
-``see_through``), camera presets, an entity born or retired within the run, events, and arrays.
-Camera presets pass as declared.
+lie, its quantity's members and how it is signed, ``directed``), a relationship of a junction's
+kinds, each domain's kind's, each shape's (its form, a segment's too, and ``see_through``), camera
+presets, an entity born or retired within the run, events, and arrays. Relationships, shapes and
+camera presets pass as declared.
 
 **Provenance** (section 14). A run of the engine names its frozen snapshot by identity
 (``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``, ``snapshot_manifest_sha256``,
@@ -875,6 +876,7 @@ def capabilities_of(view, domains, tracks, events, arrays):
     """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
     the validator's and the name table's own entries."""
     needed = {need for track in tracks for need in V.track_needs(track)}
+    needed |= V.relationship_needs(view)
     needed |= {V.DOMAINS[domain["kind"]].CAPABILITY for domain in domains} - {None}
     shapes = V.section(view, "representations")
     needed |= {need for shape in shapes for need in V.shape_needs(shape)}

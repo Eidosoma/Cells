@@ -17,6 +17,7 @@
 //   run.epoch("domain-id", time)                      // the epoch of a domain in force then
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
 //   run.alive("entity-id", time)                      // whether the entity is alive then
+//   run.junction("entity-id")                         // { id, from, to, intervals } of the junction the entity is, or null (run.junctions: all)
 //
 // There is no drawing here, and it runs in Node as it does in a browser. The reader plays what was recorded and
 // nothing else: a value between samples is given only by the track's own declared policy, a missing value stays
@@ -32,7 +33,7 @@ import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, is
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "camera_presets@1", "quantity_members@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "camera_presets@1", "quantity_members@1", "junctions@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -639,6 +640,10 @@ export class RunView {
     this.frames = read?.frames ?? new Map();
     this.entities = read?.entities ?? new Map();
     this.shapes = read?.shapes ?? new Map();
+    /** The run's junctions (junctions@1), by the junction's entity id: { id, from, to, intervals }, its first end, its
+     *  second, and when it holds ({ start_s, end_s }, a null end the run's end), frozen; only those whose two
+     *  relationships are as the contract states them. */
+    this.junctions = read?.junctions ?? new Map();
     /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
      *  values lie on are, and its topology epochs. */
     this.domains = new Map();
@@ -682,7 +687,11 @@ export class RunView {
       // A quantity's members, where it lists them: each entity's (or element's) values are one number for each, in the
       // list's order, given or missing together (quantity_members@1).
       const members = declared.kind === "quantity" ? membersList(declared) : null;
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members });
+      // How a quantity of junctions is signed, where it says (junctions@1): from_to, a flow counted positive from each
+      // junction's first end to its second; to_minus_from or from_minus_to, a difference between its two ends. Null: no
+      // direction.
+      const directed = declared.kind === "quantity" && NAMES.directions.includes(declared.quantity?.directed) ? declared.quantity.directed : null;
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;
@@ -1173,6 +1182,16 @@ export class RunView {
   alive(entityId, time, side = "at") {
     const inRun = side === "before" ? this.start < time && time <= this.end : this.start <= time && time <= this.end;
     return inRun && this.lives(entityId, time, side);
+  }
+
+  /**
+   * The junction an entity is (junctions@1): { id, from, to, intervals }, the entity its first relationship
+   * (junction_from) names, the one its second (junction_to) names, and the intervals both hold over; or null where the
+   * entity is no junction, or one whose relationships are not as the contract states them (said by the validators). A
+   * quantity of junctions that is `directed` from_to counts positive from `from` to `to`.
+   */
+  junction(entityId) {
+    return this.junctions.get(entityId) ?? null;
   }
 
   /** Whether a time lies in an entity's lifetime, on a side; false for an entity whose lifetime cannot be read. */

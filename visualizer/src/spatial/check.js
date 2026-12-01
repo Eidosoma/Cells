@@ -146,17 +146,18 @@ export function categoriesOf(track) {
  * The dimensions of shapes, in three tables that the tools' validator holds the same (a test compares them), so that a
  * later form is one entry of SHAPES here and there, and one of the name table's shape_capability.
  *   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
- *     vector (their norm is held after, by rule 7, as unit.norm), or one of two words.
+ *     vector (their norm is held after, by rule 7, as unit.norm), one of two words, or two places of three numbers.
  *   DIMENSIONS: the one rule of each dimension, by its name.
  *   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
- *     `see_through`), and its one rule across its dimensions (ACROSS), or null. A rule across dimensions is held once its
- *     unit vectors are units.
+ *     `see_through`), its one rule across its dimensions (ACROSS), or null, and whether it may say where it stands
+ *     (`position`). A rule across dimensions is held once its unit vectors are units.
  * A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
  * direction track: it is drawn along the heading with its roll unknown (7.3). A polyline and a tube follow a curve track:
  * the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind surface: its
- * faces, as its epoch in force gives them (SHAPE_DOMAINS). Every other kind is centred on its shape's position (the
- * frame's origin where it gives none), as a capsule is: a cone's base half its length behind it and its tip half ahead
- * along its axis, a helix from half its length behind to half ahead.
+ * faces, as its epoch in force gives them (SHAPE_DOMAINS). A segment is a straight line between its two ends, which say
+ * where it is: it has no position of its own (junctions@1: the seam of a junction whose two ends share no edge). Every
+ * other kind is centred on its shape's position (the frame's origin where it gives none), as a capsule is: a cone's base
+ * half its length behind it and its tip half ahead along its axis, a helix from half its length behind to half ahead.
  */
 export const HANDS = Object.freeze(["right", "left"]); // a helix's hand: as a right-handed or a left-handed screw going along its axis
 const RULES = Object.freeze({
@@ -164,10 +165,11 @@ const RULES = Object.freeze({
   positives: (value) => Array.isArray(value) && value.length === 3 && value.every((item) => isNumber(item) && item > 0),
   unit: (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber),
   hand: (value) => typeof value === "string" && HANDS.includes(value),
+  places: (value) => Array.isArray(value) && value.length === 2 && value.every((end) => Array.isArray(end) && end.length === 3 && end.every(isNumber)),
 });
 /** What each rule says of a dimension, in words (for the sentences). */
-const RULE_WORDS = Object.freeze({ positive: "a number above 0", positives: "three numbers, each above 0", unit: "three numbers, a unit vector, rule 7", hand: "right or left" });
-export const DIMENSIONS = Object.freeze({ radius: "positive", length: "positive", pitch: "positive", tube_radius: "positive", radii: "positives", size: "positives", axis: "unit", start: "unit", hand: "hand" });
+const RULE_WORDS = Object.freeze({ positive: "a number above 0", positives: "three numbers, each above 0", unit: "three numbers, a unit vector, rule 7", hand: "right or left", places: "two places, each three numbers" });
+export const DIMENSIONS = Object.freeze({ radius: "positive", length: "positive", pitch: "positive", tube_radius: "positive", radii: "positives", size: "positives", axis: "unit", start: "unit", hand: "hand", ends: "places" });
 /** A ring's or a helix's tube is thinner than its radius: tube_radius less than radius. */
 const thinner = (shape) => shape.tube_radius < shape.radius;
 /** A helix's tube is thinner than its radius, and its start lies at a right angle to its axis: the two unit vectors' dot
@@ -176,12 +178,15 @@ const coiled = (shape) => {
   const a = shape.axis, s = shape.start;
   return thinner(shape) && Math.abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= NAMES.unit_norm_bound.json;
 };
+/** A segment's two ends are not one place: they differ in some part, as 64-bit numbers (+0 and -0 are one number). */
+const apart = (shape) => [0, 1, 2].some((k) => shape.ends[0][k] !== shape.ends[1][k]);
 /** Each rule across a form's dimensions: what holds, and its words. */
 const ACROSS = Object.freeze({
   thinner: { holds: thinner, words: "its tube_radius less than its radius" },
   coiled: { holds: coiled, words: "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound" },
+  apart: { holds: apart, words: "its two ends not one place" },
 });
-const form = (fields, inside, across = null) => Object.freeze({ fields: Object.freeze(fields), inside, across });
+const form = (fields, inside, across = null, placed = true) => Object.freeze({ fields: Object.freeze(fields), inside, across, placed });
 export const SHAPES = Object.freeze({
   sphere: form(["radius"], true),
   capsule: form(["axis", "length", "radius"], true),
@@ -197,6 +202,7 @@ export const SHAPES = Object.freeze({
   cone: form(["axis", "length", "radius"], true), // its axis from its base to its tip; radius of its base
   box: form(["size"], true), // its three sizes along its frame's x, y and z
   helix: form(["axis", "radius", "pitch", "length", "tube_radius", "hand", "start"], true, "coiled"), // start: from its axis to it at its low end
+  segment: form(["ends"], false, "apart", false), // a straight line from its first end to its second, in its frame
 });
 /** The capabilities a shape needs of its reader, decided by its declaration alone, sound or not: its kind's (the name
  *  table's shape_capability), and see_through's wherever it is given, whatever it gives. */
@@ -973,9 +979,11 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
       // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
       ok = ok && listed;
+      // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships).
+      ok = ok && (!own(quantity, "directed") || NAMES.directions.includes(quantity.directed));
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; and a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words.`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}.`, file, `${at}.quantity`);
     }
     // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
     // elements it shares).
@@ -1301,8 +1309,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       ok = own(shape, "position") !== own(shape, "position_track_id");
       ok = ok && (own(shape, "position") ? Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber) : drawnBy(shape, "position_track_id", "position"));
     }
-    // Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
-    if (ok && shape.kind !== "marker" && shape.kind !== "heading_glyph" && own(shape, "position")) ok = Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber);
+    // Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers. A segment says
+    // where it is by its two ends, and has no position.
+    if (ok && shape.kind !== "marker" && shape.kind !== "heading_glyph" && own(shape, "position")) ok = SHAPES[shape.kind].placed && Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber);
     if (ok && shape.kind === "heading_glyph") ok = drawnBy(shape, "direction_track_id", "direction");
     // A polyline or a tube follows the curve track of its entity, whose domain is in the shape's frame. A domain that is
     // not sound or not declared is said once, of the domain or the curve.
@@ -1323,8 +1332,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     // Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
     if (ok && own(shape, "see_through")) ok = SHAPES[shape.kind].inside && typeof shape.see_through === "boolean";
     if (!ok) {
-      const dimensions = Object.entries(DIMENSIONS).map(([key, rule]) => `${key}: ${RULE_WORDS[rule]}`).join("; "), inside = Object.keys(SHAPES).filter((kind) => SHAPES[kind].inside).join(", ");
-      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions (${dimensions}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside (${inside}); and each track it follows must record its entity in its frame.`, file, at);
+      const dimensions = Object.entries(DIMENSIONS).map(([key, rule]) => `${key}: ${RULE_WORDS[rule]}`).join("; "), inside = Object.keys(SHAPES).filter((kind) => SHAPES[kind].inside).join(", "), unplaced = Object.keys(SHAPES).filter((kind) => !SHAPES[kind].placed).join(", ");
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions (${dimensions}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside (${inside}); a position, where it is given, three numbers on a shape that may have one (not ${unplaced}); and each track it follows must record its entity in its frame.`, file, at);
       continue;
     }
     shapes.set(shape.representation_id, shape);
@@ -1364,13 +1373,78 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (unit(add, preset.up, 3, file, `${at}.up`, `the up of the camera preset ${JSON.stringify(name)}`) && along(preset.up, preset.position, preset.target)) add("camera.preset", `${file}: the up ${JSON.stringify(preset.up)} of the camera preset ${JSON.stringify(name)} lies along its line of sight, from ${JSON.stringify(preset.position)} to ${JSON.stringify(preset.target)}: it says no way up.`, file, `${at}.up`);
     }
   }
-  for (const [r, relation] of (Array.isArray(view.relationships) ? view.relationships : []).entries()) {
+  // ---- relationships (section 6): each one's kind in words, its two declared entities and its intervals
+  // (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two
+  // relationships (junction.ends).
+  const relations = Array.isArray(view.relationships) ? view.relationships : [], sound = [];
+  for (const [r, relation] of relations.entries()) {
     const spans = isObject(relation) ? relation.intervals : null;
     let ok = isObject(relation) && isText(relation.kind) && entities.has(relation.from) && entities.has(relation.to);
     ok = ok && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && (span.end_s == null || (isNumber(span.end_s) && span.start_s < span.end_s)));
+    sound.push(ok);
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
-  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  for (const need of relationshipNeeds(relations)) if (!required.has(need)) add("capability.undeclared", `${file}: the view has a relationship of a kind that needs ${need} (${Object.keys(NAMES.relationship_capability).filter((kind) => NAMES.relationship_capability[kind] === need).join(" or ")}), which the run does not require.`, file, "relationships");
+  const junctions = checkJunctions(add, relations, sound, file), named = new Set(relations.filter((relation) => isObject(relation) && NAMES.junction_kinds.includes(relation.kind) && typeof relation.from === "string").map((relation) => relation.from));
+  // A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
+  // declaration (`named`). A word other than the contract's is said with the quantity, an undeclared entity with the track.
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    if (!(isObject(track) && tracks.get(track.track_id)?.track === track && own(quantityOf(track), "directed") && Array.isArray(track.entity_ids))) continue;
+    const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id));
+    if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
+  }
+  return { streams, tracks, frames, entities, lives, shapes, domains, junctions, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+}
+
+/** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the
+ *  name table's relationship_capability: a reader of revision 1.6 holds a relationship's kind to no list). Sorted. */
+function relationshipNeeds(relations) {
+  const needs = new Set();
+  for (const relation of relations) if (isObject(relation) && typeof relation.kind === "string" && own(NAMES.relationship_capability, relation.kind)) needs.add(NAMES.relationship_capability[relation.kind]);
+  return [...needs].sort();
+}
+
+/** Whether two relationships hold over the same intervals: as many, in the same order, each with the same start_s and the
+ *  same end_s as 64-bit numbers, a null or absent end (the run's end) the same as another. */
+function sameIntervals(first, second) {
+  if (first.length !== second.length) return false;
+  return first.every((a, k) => {
+    const b = second[k], x = ownValue(a, "end_s") ?? null, y = ownValue(b, "end_s") ?? null;
+    return sameTime(a.start_s, b.start_s) && (x === null) === (y === null) && (x === null || sameTime(x, y));
+  });
+}
+
+/**
+ * Each junction's two relationships (junctions@1): an entity that is the `from` of a relationship of a junction's kinds
+ * has exactly one of each, over the same intervals, to two different entities, neither of them itself (junction.ends,
+ * once for each junction). A junction one of whose relationships is not sound (`sound`, by its place) is said as
+ * relationship.field, and not held on. Returns the junctions whose ends are as stated: Map(id -> { id, from, to,
+ * intervals }), its first end, its second, and when it holds, frozen; the tools' validator holds the same
+ * (check_relationships).
+ */
+function checkJunctions(add, relations, sound, file) {
+  const ends = new Map(), junctions = new Map(), [firstKind, secondKind] = NAMES.junction_kinds;
+  for (const [r, relation] of relations.entries()) {
+    if (!(isObject(relation) && NAMES.junction_kinds.includes(relation.kind) && typeof relation.from === "string")) continue;
+    if (!ends.has(relation.from)) ends.set(relation.from, []);
+    ends.get(relation.from).push({ r, relation, sound: sound[r] });
+  }
+  for (const [junction, held] of ends) {
+    if (!held.every((item) => item.sound)) continue; // a relationship of it that is not sound is said as relationship.field
+    const first = held.filter((item) => item.relation.kind === firstKind).map((item) => item.relation), second = held.filter((item) => item.relation.kind === secondKind).map((item) => item.relation);
+    let wrong;
+    if (first.length !== 1 || second.length !== 1) wrong = `has ${first.length} relationships of the kind ${firstKind} and ${second.length} of the kind ${secondKind}: exactly one of each`;
+    else if (first[0].to === second[0].to) wrong = `has both its ends at ${JSON.stringify(first[0].to)}: a junction joins two different entities`;
+    else if (first[0].to === junction || second[0].to === junction) wrong = "has itself as one of its ends: a junction joins two other entities";
+    else if (!sameIntervals(first[0].intervals, second[0].intervals)) wrong = `holds its first end over ${JSON.stringify(first[0].intervals)} and its second over ${JSON.stringify(second[0].intervals)}: its two relationships hold over the same intervals`;
+    else {
+      const intervals = Object.freeze(first[0].intervals.map((span) => Object.freeze({ start_s: span.start_s, end_s: ownValue(span, "end_s") ?? null })));
+      junctions.set(junction, Object.freeze({ id: junction, from: first[0].to, to: second[0].to, intervals }));
+      continue;
+    }
+    add("junction.ends", `${file}: the junction ${JSON.stringify(junction)} ${wrong}.`, file, `relationships[${held[0].r}]`);
+  }
+  return junctions;
 }
 
 /**

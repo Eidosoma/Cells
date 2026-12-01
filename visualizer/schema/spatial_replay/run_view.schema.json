@@ -997,7 +997,8 @@
      "lifetimes@1",
      "shape_forms@1",
      "camera_presets@1",
-     "quantity_members@1"
+     "quantity_members@1",
+     "junctions@1"
     ]
    }
   },
@@ -1326,6 +1327,14 @@
            }
           },
           "minItems": 1
+         },
+         "directed": {
+          "description": "How a quantity of junctions is signed (needs junctions@1); that every entity of its track is a junction is the validators'.",
+          "enum": [
+           "from_to",
+           "to_minus_from",
+           "from_minus_to"
+          ]
          }
         },
         "allOf": [
@@ -2378,7 +2387,8 @@
       "ring",
       "cone",
       "box",
-      "helix"
+      "helix",
+      "segment"
      ]
     },
     "origin": {
@@ -2856,6 +2866,35 @@
        "see_through": {
         "type": "boolean"
        }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "segment"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "ends"
+      ],
+      "properties": {
+       "ends": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/triple"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "see_through": false,
+       "position": false
       }
      }
     }
