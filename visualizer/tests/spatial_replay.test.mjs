@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
@@ -111,6 +111,42 @@ test("a fixture and its play package are the same bytes each time they are writt
   const twice = tool("pack_replay.py", path.join(play, "many-turns"), path.join(again, "twice"), "--json");
   assert.equal(twice.status, 1);
   assert.deepEqual(codesOf(JSON.parse(twice.stdout)), ["manifest.level"]);
+});
+
+test("the packager builds beside its folder, puts the package there once it is checked, and leaves nothing behind", () => {
+  const here = path.join(scratch, "packing"), sources = path.join(scratch, "packing-sources");
+  mkdirSync(here, { recursive: true });
+  const beside = () => readdirSync(here).filter((item) => item.endsWith(".packing"));
+  // A folder beside OUT from another pack is left as it is, and nothing is packed.
+  mkdirSync(path.join(here, ".taken.packing"));
+  writeFileSync(path.join(here, ".taken.packing", "theirs.txt"), "another pack's\n");
+  assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(here, "taken")).status, 2);
+  assert.deepEqual([existsSync(path.join(here, "taken")), readFileSync(path.join(here, ".taken.packing", "theirs.txt"), "utf8")], [false, "another pack's\n"]);
+  rmSync(path.join(here, ".taken.packing"), { recursive: true });
+  // OUT may be an empty folder: the package takes its place, the same bytes as any pack of the source, and the folder
+  // it was built in is gone.
+  mkdirSync(path.join(here, "empty"));
+  assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(here, "empty")).status, 0);
+  sameFolders(path.join(here, "empty"), path.join(play, "many-turns"));
+  assert.deepEqual(beside(), []);
+  // A source its check refuses (a path of a machine in its manifest) is refused before anything is written: no OUT, no
+  // folder beside it, and not the folder above it that was not there.
+  const machine = path.join(sources, "machine");
+  cpSync(path.join(fixtures, "many-turns"), machine, { recursive: true });
+  edit(path.join(machine, NAMES.manifest_file), (m) => (m.provenance.says = "written at /srv/runs/abc"));
+  const refused = tool("pack_replay.py", machine, path.join(here, "above", "refused"), "--json");
+  assert.deepEqual([refused.status, codesOf(JSON.parse(refused.stdout)), existsSync(path.join(here, "above"))], [1, ["machine.path"], false]);
+  // A failure after writing: a source manifest 64 bytes within the manifest's cap, whose play manifest is over it (it
+  // adds the run's documents and the packager's provenance, several hundred bytes). The play package is refused by its
+  // own check where it was built; that folder, and the folder above OUT made for it, are removed.
+  const full = path.join(sources, "full"), file = path.join(full, NAMES.manifest_file);
+  cpSync(path.join(fixtures, "many-turns"), full, { recursive: true });
+  edit(file, () => {});
+  edit(file, (m) => (m.experiment.description += "x".repeat(NAMES.limits.manifest - 64 - statSync(file).size)));
+  assert.equal(statSync(file).size, NAMES.limits.manifest - 64);
+  assert.equal(tool("check_replay_package.py", full).status, 0, "the source is within its cap");
+  const failed = tool("pack_replay.py", full, path.join(here, "made", "full"), "--json");
+  assert.deepEqual([failed.status, codesOf(JSON.parse(failed.stdout)), JSON.parse(failed.stdout).folder, existsSync(path.join(here, "made")), beside()], [1, ["size.cap"], "full", false, []]);
 });
 
 // ---------------------------------------------------------------- the two validators, on one table of breaches
