@@ -73,10 +73,11 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
   const low = Math.min(...counted.map((range) => range.low)), high = Math.max(...counted.map((range) => range.high));
   const unit = unitOf(track), label = track.label;
   const origin = track.declared?.origin ?? {};
-  const behind = [origin.kind ? `Its origin: ${origin.kind}` : "", origin.provider_ref ? ` (${origin.provider_ref})` : "", origin.says ? `. ${String(origin.says).replace(/\.$/, "")}.` : origin.kind ? "." : ""].join("");
+  // What stands behind it (rule 4): its origin and who provides it, in the run's own words; the panel says the rest.
+  const behind = origin.kind ? `Origin: ${origin.kind}${origin.provider_ref ? ` (${origin.provider_ref})` : ""}.` : "";
   // An arm that did not save the quantity, or whose range could not be read, says so (rule 5).
   const lacking = arms.map((arm, k) => (!arm.run.tracks.has(track.id) ? `${arm.label}: this run did not save it.` : ranges[k]?.note ? `${arm.label}: ${ranges[k].note}` : null)).filter(Boolean);
-  const many = arms.length > 1 ? `both runs shown` : "the run shown";
+  const many = arms.length > 1 ? "both runs" : "the run";
   if (!counted.length) return { kind: "none", label, unit, at: () => null, legend: { label, unit, gradient: "transparent", ticks: [], marks: [], said: [`No saved sample of ${many} has a value: every part it covers is drawn in the look of no value.`, ...lacking].join(" ") } };
   const rgb = (stops) => new Ramp(stops);
   if (track.categories) {
@@ -90,7 +91,7 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
       return out;
     };
     const steps = keys.map((key, k) => ({ colour: tones[k], text: track.categories[key] }));
-    return { kind: "category", label, unit: "", at, legend: { label, unit: "", steps, said: [`A category: each tone stands for its word, as ${many} store it.`, behind, ...lacking].filter(Boolean).join(" ") } };
+    return { kind: "category", label, unit: "", at, legend: { label, unit: "", steps, said: ["Each tone stands for its word.", behind, ...lacking].filter(Boolean).join(" ") } };
   }
   const span = `${number(low)}${unit ? ` ${unit}` : ""} to ${number(high)}${unit ? ` ${unit}` : ""}`;
   if (low < 0 && high > 0) {
@@ -104,7 +105,7 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
       label,
       unit,
       at,
-      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero: the saved samples of ${many} run from ${span}, of both signs; each end of the scale is the larger of the two.`, behind, ...lacking].filter(Boolean).join(" ") },
+      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero: the saved samples of ${many} run from ${span}; each end is the larger of the two.`, behind, ...lacking].filter(Boolean).join(" ") },
     };
   }
   const ramp = rgb(sequenceStops(palette, dark)), flat = high === low;
@@ -116,7 +117,7 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
     label,
     unit,
     at,
-    legend: { label, unit, gradient: ramp.css(), ticks: flat ? [{ at: 0.5, text: number(low) }] : [{ at: 0, text: number(low) }, { at: 1, text: number(high) }], marks: [], said: [flat ? `Every saved sample of ${many} is ${number(low)}${unit ? ` ${unit}` : ""}.` : `From the least to the most of every saved sample of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
+    legend: { label, unit, gradient: ramp.css(), ticks: flat ? [{ at: 0.5, text: number(low) }] : [{ at: 0, text: number(low) }, { at: 1, text: number(high) }], marks: [], said: [flat ? `Every saved sample of ${many} is ${number(low)}${unit ? ` ${unit}` : ""}.` : `From the least to the most saved sample of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
   };
 }
 

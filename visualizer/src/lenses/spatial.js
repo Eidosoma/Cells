@@ -100,6 +100,7 @@ export class SpatialLens {
     this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
     this.colourToken = 0;
     this.reading = false;
+    this.colourRefusal = null; // why the quantity last chosen cannot colour the picture, where it cannot
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
@@ -207,6 +208,7 @@ export class SpatialLens {
     }
     if (this.active) {
       this.fit();
+      this.light(); // for these arms: with two, the key light has no part across their row
       this.names();
       this.show(true);
     }
@@ -250,6 +252,7 @@ export class SpatialLens {
     this.colourChoice = id || null;
     if (!this.colourChoice) {
       this.reading = false;
+      this.colourRefusal = null;
       if (this.colouring) {
         this.colouring = null;
         this.recolour();
@@ -260,12 +263,24 @@ export class SpatialLens {
     this.reading = true;
     this.onChrome?.();
     const arms = this.arms;
+    this.colourRefusal = null;
     return Promise.all(arms.map((arm) => (arm.run.tracks.has(id) ? rangeOf(arm.run, id) : { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }))).then((ranges) => {
       if (token !== this.colourToken || arms !== this.arms) return; // another choice, or other arms, came meanwhile
       this.reading = false;
       const track = arms.map((arm) => arm.run.tracks.get(id)).find(Boolean);
-      this.colouring = { trackId: id, track, ranges, scale: this.scaleFor(track, ranges) };
-      this.recolour();
+      // A range that could not be read is no range: the picture is not coloured on a scale its values may lie outside.
+      const unread = ranges.map((range, k) => (range.note ? `${arms[k].label}: ${range.note.replace(/\.$/, "")}` : null)).filter(Boolean);
+      if (unread.length) {
+        this.colourChoice = null;
+        this.colourRefusal = `${track.label} cannot colour the picture here: its range was not read (${unread.join("; ")}).`;
+        if (this.colouring) {
+          this.colouring = null;
+          this.recolour();
+        }
+      } else {
+        this.colouring = { trackId: id, track, ranges, scale: this.scaleFor(track, ranges) };
+        this.recolour();
+      }
       this.onChrome?.();
     });
   }
@@ -828,7 +843,8 @@ export class SpatialLens {
     const choices = this.colourChoices();
     if (!choices.length) return null;
     const words = (choice) => `${choice.label}${choice.unit ? ` (${choice.unit})` : ""}${choice.offered ? "" : `: ${choice.why}`}`;
-    return h(
+    const refused = this.colourRefusal ? h("p", { class: "sp-refused", role: "status" }, this.colourRefusal) : null;
+    return [h(
       "label",
       { class: "sp-choice sp-colour" },
       h("span", {}, "Colour by"),
@@ -838,7 +854,7 @@ export class SpatialLens {
         h("option", { value: "", selected: !this.colourChoice }, "Nothing"),
         ...choices.map((choice) => h("option", { value: choice.id, selected: this.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
       )
-    );
+    ), refused];
   }
 
   setFollow(id) {
@@ -942,7 +958,6 @@ export class SpatialLens {
       const faded = scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && shape.kind !== "marker"));
       items.push({ label: "No value at the time shown: bands of grey", swatch: "sp-blank", passive: true });
       if (faded) items.push({ label: `Faint glass: ${colouring.track.label.toLowerCase()} is not recorded for this part`, swatch: "sp-faded", passive: true });
-      colourNotes.push(`Colour: ${colouring.track.label.toLowerCase()} at the time shown, as the card reads it.`);
       if (coloured.some((shape) => shape.origin?.kind === "illustrative" && shape.kind !== "marker")) colourNotes.push("An illustrated shape that is coloured: its colour is the recorded quantity, its form an illustration.");
       if (scenes.some((scene) => scene.shapes.some((shape, i) => shape.kind === "marker" && !scene.covered[i] && scene.colouring?.track?.entities.includes(shape.entity_id)))) colourNotes.push("A mark keeps its own tone on a coloured part, so that it can be followed.");
       if (coloured.some((shape) => shape.kind === "tube" || shape.kind === "polyline") && colouring.track.onPoints) colourNotes.push("Along a tube, each point's value colours the half of each link beside it.");
@@ -951,6 +966,15 @@ export class SpatialLens {
     // gives the same words to the card where a narrow window folds the legend away.
     const notes = pkg.example ? [`${pkg.example.says}.`] : [];
     notes.push(...colourNotes);
+    // While colour carries a quantity, the scale takes the room: the notes keep to what the colour needs, so that the
+    // card above the legend keeps its values and its controls in sight.
+    if (colouring) {
+      if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
+      if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
+      const look = this.stage?.look?.says?.();
+      if (look) notes.push(look);
+      return this.chromeWith(card, experiment, { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null, scale: colouring.scale.legend });
+    }
     if (illustrated) notes.push("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.");
     if (this.arms.length > 1) notes.push("The runs are side by side at equal time from each run's own start.");
     if (unplaced) notes.push("A part with no recorded state at this time is not drawn.");
@@ -961,12 +985,16 @@ export class SpatialLens {
     notes.push("Light and shadow are the picture's own.");
     const look = this.stage?.look?.says?.();
     if (look) notes.push(look);
+    return this.chromeWith(card, experiment, { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null });
+  }
+
+  /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */
+  chromeWith(card, experiment, legend) {
     return {
       card,
       stamp: experiment.status || "",
       quiet: true, // the timeline stands where the page's hint would
-      // A quantity that colours the picture has its scale in the legend, as the other views give theirs (src/ui/legend.js).
-      legend: { title: "Reading the picture", items, note: { text: notes.join(" ") }, example: pkg.example ? pkg.example.says : null, ...(colouring ? { scale: colouring.scale.legend } : {}) },
+      legend,
       timeline: {
         player: this.player,
         stops: true,

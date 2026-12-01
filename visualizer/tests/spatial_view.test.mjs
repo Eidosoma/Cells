@@ -385,6 +385,8 @@ test("colour by value: the quantities offered, the range of each over both runs,
   // rises from 0 to 64 x 64 x 2 = 8192 at 2 s, then by 64 x 64 x 1 to 12288 at 3 s, and stands there; drag 2's to 6144.
   const speed1 = await rangeOf(drag1, "shaft-speed"), speed2 = await rangeOf(drag2, "shaft-speed");
   assert.deepEqual([speed1.low, speed1.high, speed1.count, speed2.low, speed2.high, speed2.count], [-64, 64, 225, -32, 32, 225]);
+  // A range that would need more bytes than it may read is not read, and says so: the view then does not colour by it.
+  assert.deepEqual(await rangeOf(drag1, "shaft-speed", { limit: 0 }).then((range) => [range.count, range.note]), [0, "Too many samples to read its range here yet."]);
   const work = [await rangeOf(drag1, "shaft-work"), await rangeOf(drag2, "shaft-work")];
   assert.deepEqual(work.map((range) => [range.low, range.high]), [[0, 12288], [0, 6144]]);
   // The curve's value is i + 8 t on the five first points (t from 0 to 0.5) and j + 8 (t - 0.5) on the nine later ones
@@ -398,7 +400,7 @@ test("colour by value: the quantities offered, the range of each over both runs,
   const arms = [{ run: drag1, label: "Drag 1" }, { run: drag2, label: "Drag 2" }];
   const speed = scaleOf(drag1.tracks.get("shaft-speed"), [speed1, speed2], { arms });
   assert.deepEqual([speed.kind, speed.low, speed.high, speed.legend.ticks.map((tick) => tick.text), speed.legend.label, speed.legend.unit], ["diverging", -64, 64, ["-64", "0", "64"], "Angular speed", "rad/s"]);
-  assert.match(speed.legend.said, /^Centred on zero: the saved samples of both runs shown run from -64 rad\/s to 64 rad\/s, of both signs; each end of the scale is the larger of the two\. Its origin: simulated \(fixture\)\./);
+  assert.equal(speed.legend.said, "Centred on zero: the saved samples of both runs run from -64 rad/s to 64 rad/s; each end is the larger of the two. Origin: simulated (fixture).");
   const stops = divergingStops(false), hex = (rgb) => `#${rgb.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}`;
   assert.deepEqual([64, 0, -64].map((value) => hex(speed.at(value, [0, 0, 0]))), [stops[6], stops[3], stops[0]]);
   const level = scaleOf(drag1.tracks.get("shaft-work"), work, { arms });
