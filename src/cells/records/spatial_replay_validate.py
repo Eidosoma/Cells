@@ -125,7 +125,7 @@ CODES = {
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
     "track.entity": ("problem", "A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order."),
-    "track.array": ("problem", "A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment."),
+    "track.array": ("problem", "A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
@@ -136,8 +136,8 @@ CODES = {
     "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what)."),
     "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
-    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
-    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
+    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
+    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch."),
     "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
@@ -1263,9 +1263,9 @@ def inside_epoch(support, epoch):
 def static_array(report, index, key, used, where, file, *, dtype, axes, rows=None, mapped=(), code="track.array", what="a static array"):
     """A static array a domain names (an epoch's own, or a curve entry's material coordinates), held to its form: declared,
     named once, `dtype` over `axes` with `rows` rows (None: any), each axis of `mapped` mapped to a list of ids, a
-    component axis to its components and no other axis mapped, and no time bounds on its chunks (no time indexes it). Its
-    descriptor, or None where it cannot be read on, said as `code` (a descriptor that cannot be read is said with the
-    index, and an array named twice as array.shared)."""
+    component axis to its components and no other axis mapped, in one chunk (large static tiling is reserved, section
+    11.2), and no time bounds on it (no time indexes it). Its descriptor, or None where it cannot be read on, said as
+    `code` (a descriptor that cannot be read is said with the index, and an array named twice as array.shared)."""
     if isinstance(key, str) and key in index.broken:
         return None
     d = index.arrays.get(key) if isinstance(key, str) else None
@@ -1277,11 +1277,11 @@ def static_array(report, index, key, used, where, file, *, dtype, axes, rows=Non
         return None
     used[key] = where
     maps = d.get("index_maps", {})
-    fits = d["dtype"] == dtype and d["axes"] == list(axes) and (rows is None or d["shape"][0] == rows)
+    fits = d["dtype"] == dtype and d["axes"] == list(axes) and (rows is None or d["shape"][0] == rows) and len(d["chunks"]) == 1
     fits = fits and all(isinstance(maps.get(axis), list) if axis in mapped else maps.get(axis) == list(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else axis not in maps for axis in axes)
     if not fits:
         named = "".join(f", its {axis} axis mapped to the ids of its places" if axis in mapped else f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" if axis in C.COMPONENT_AXES else f", its {axis} axis not mapped" for axis in axes)
-        report.add(code, f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; {what} is a static {dtype} array over {list(axes)}{'' if rows is None else f' of {rows} rows'}{named}.", file, where)
+        report.add(code, f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']} in {len(d['chunks'])} chunks; {what} is a static {dtype} array over {list(axes)}{'' if rows is None else f' of {rows} rows'}{named}, in one chunk.", file, where)
         return None
     for k, chunk in enumerate(d["chunks"]):
         if "time_min_s" in chunk or "time_max_s" in chunk:

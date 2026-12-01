@@ -26,7 +26,7 @@
 
 import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn } from "./check.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, TYPED, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
@@ -270,26 +270,16 @@ class DomainReader {
   }
 
   /**
-   * A static array read whole: one typed array of its rows (the store's own view where it has one chunk; else its chunks
-   * copied once into one), or undefined while a resource of it is not read (put in `needs`). Once read it is held, and
-   * a later call costs no copy.
+   * A static array read whole: the store's own typed view of its one chunk (a static array is one chunk: check.js), or
+   * undefined while its resource is not read (put in `needs`). Once read it is held, and a later call costs nothing.
    */
   whole(id, needs = null, keep = null) {
     const held = this.wholes.get(id);
     if (held) return held;
-    const store = this.run.store, chunks = store.descriptor(id).chunks;
-    let missing = false;
-    for (const chunk of chunks) {
-      if (store.isRead(chunk.resource)) keep?.add(chunk.resource);
-      else {
-        needs?.add(chunk.resource);
-        missing = true;
-      }
-    }
-    if (missing) return undefined;
-    const parts = chunks.map((_, k) => store.chunk(id, k));
-    const values = parts.length === 1 ? parts[0] : new TYPED[store.descriptor(id).dtype](parts.reduce((sum, part) => sum + part.length, 0));
-    if (parts.length > 1) parts.reduce((at, part) => (values.set(part, at), at + part.length), 0);
+    const store = this.run.store, resource = store.resourceOf(id, 0);
+    if (!store.isRead(resource)) return needs?.add(resource), undefined;
+    keep?.add(resource);
+    const values = store.chunk(id, 0);
     this.wholes.set(id, values);
     return values;
   }

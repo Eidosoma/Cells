@@ -417,6 +417,8 @@ const BREACHES = [
   // The fixture's coordinates are reference arc lengths up to 12.57 nm: read as normalized they leave the range.
   { ...CURVE, name: "normalized material coordinates outside 0 to 1", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "normalized" })) },
   { ...CURVE, name: "an index coordinate that names material coordinates", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "index" })) },
+  // The curve's first material coordinates, 5 rows of 8 bytes, cut into chunks of 2 and 3 rows over the same bytes.
+  { ...CURVE, name: "material coordinates in two chunks", code: "track.array", make: (b) => b.index((i) => { const [chunk] = i.arrays["material-s0"].chunks; i.arrays["material-s0"].chunks = [{ ...chunk, row_count: 2, byte_length: 16 }, { ...chunk, row_start: 2, row_count: 3, byte_offset: chunk.byte_offset + 16, byte_length: 24 }]; }) },
   { ...CURVE, name: "a static array with time bounds", code: "chunk.time", make: (b) => b.index((i) => Object.assign(i.arrays["material-s0"].chunks[0], { time_min_s: 0, time_max_s: 0.5 })) },
   // Row 0, point p0: the identity, its w made 1.001.
   { ...CURVE, name: "a material frame that is not a unit quaternion", code: "unit.norm", make: (b) => b.array("frames-s0", (q) => (q[3] *= 1.001)) },
@@ -437,6 +439,9 @@ const BREACHES = [
   // 10**12 vertices for 42 places of face_vertices: refused by a comparison, before anything is made of the number. Its
   // static vertices then have another number of rows than it, which the one fault cannot help breaking.
   { ...SHEET, name: "an epoch of a surface that declares 10**12 vertices and lists no ids", code: "surface.faces", also: ["surface.vertices"], make: (b) => b.view((v) => (Object.assign(epochOf(v), { vertex_count: 1e12 }), delete epochOf(v).vertex_ids)) },
+  // The packager never cuts a static array (it writes each in one chunk, at any --target): a static array in two chunks
+  // is refused. The face offsets' 8 rows of 4 bytes cut into two chunks of 4 rows each, over the same bytes.
+  { ...SHEET, name: "a static array of a surface in two chunks", code: "surface.faces", make: (b) => b.index((i) => { const [chunk] = i.arrays["e0-face-offsets"].chunks; i.arrays["e0-face-offsets"].chunks = [{ ...chunk, row_count: 4, byte_length: 16 }, { ...chunk, row_start: 4, row_count: 4, byte_offset: chunk.byte_offset + 16, byte_length: 16 }]; }) },
   { ...SHEET, name: "face offsets that are not uint32", code: "surface.faces", make: (b) => b.index((i) => (i.arrays["e0-face-offsets"].dtype = "int32")) },
   { ...SHEET, name: "face vertices that are not declared", code: "surface.faces", make: (b) => b.view((v) => (epochOf(v).arrays.face_vertices = "another")) },
   { ...SHEET, name: "an epoch of a surface that gives no vertices", code: "surface.vertices", make: (b) => b.view((v) => delete epochOf(v).arrays.vertices) },

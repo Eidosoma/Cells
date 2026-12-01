@@ -395,7 +395,8 @@ function checkDetail(add, view, file) {
 /**
  * A static array a domain names (an epoch's own, or a curve entry's material coordinates), held to its form: declared,
  * named once, `dtype` over `axes` with `rows` rows (null: any), each axis of `mapped` mapped to a list of ids, a component
- * axis to its components and no other axis mapped, and no time bounds on its chunks (no time indexes it). Its id, or null
+ * axis to its components and no other axis mapped, in one chunk (large static tiling is reserved, section 11.2), and no
+ * time bounds on it (no time indexes it). Its id, or null
  * where it cannot be read on, said as `code` (a descriptor that cannot be read is said with the index, and an array named
  * twice as array.shared). Its values are held when they are read (package.js).
  */
@@ -406,11 +407,11 @@ function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows
   if (used.has(key)) return add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where), null;
   used.set(key, where);
   const components = NAMES.component_axes;
-  let fits = d.dtype === dtype && JSON.stringify(d.axes) === JSON.stringify(axes) && (rows === null || d.shape[0] === rows);
+  let fits = d.dtype === dtype && JSON.stringify(d.axes) === JSON.stringify(axes) && (rows === null || d.shape[0] === rows) && d.chunks.length === 1;
   fits = fits && axes.every((axis) => (mapped.includes(axis) ? Array.isArray(ownValue(d.index_maps, axis)) : own(components, axis) ? JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]) : !own(d.index_maps, axis)));
   if (!fits) {
     const named = axes.map((axis) => (mapped.includes(axis) ? `, its ${axis} axis mapped to the ids of its places` : own(components, axis) ? `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}` : `, its ${axis} axis not mapped`)).join("");
-    return add(code, `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; ${what} is a static ${dtype} array over ${JSON.stringify(axes)}${rows === null ? "" : ` of ${rows} rows`}${named}.`, file, where), null;
+    return add(code, `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)} in ${d.chunks.length} chunks; ${what} is a static ${dtype} array over ${JSON.stringify(axes)}${rows === null ? "" : ` of ${rows} rows`}${named}, in one chunk.`, file, where), null;
   }
   const bounded = d.chunks.findIndex((chunk) => own(chunk, "time_min_s") || own(chunk, "time_max_s"));
   if (bounded >= 0) return add("chunk.time", `${index.file}: chunk ${bounded} of the static array ${JSON.stringify(key)} gives time bounds; no time indexes it.`, index.file, `arrays.${key}.chunks[${bounded}]`), null;
