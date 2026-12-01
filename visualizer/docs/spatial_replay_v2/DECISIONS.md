@@ -2,7 +2,7 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Three more followed the same day (6, 7 and 8). Revision 1.1 of the specification has the decisions written in. Should
+Three more followed the same day (6, 7 and 8), and a ninth on 1 December. Revision 1.1 of the specification has the decisions written in. Should
 a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
@@ -138,6 +138,22 @@ owner passes the note to the engine's lead the next morning.
 - **What may still change.** The names and sections 5 to 11 can change with the lead's answers. So every name is
   kept in one table for each language, the JSON Schema files and the full table of breaches wait for the answers,
   and what is built before them is revised to them. Nothing is kept for compatibility.
+
+## 9. The lead's answers are the contract's, and the visualizer lane decides its own side
+
+**Decided** (1 December 2026). The engine's lead answered the ten questions and, the same day, the seven points
+that stayed open after them (`FOR_THE_LEAD.md`). The owner passed both on and left the decisions on the viewer's
+side of v2 to the visualizer lane.
+
+- **Taken into the contract:** every answer, as revision 1.5 of the specification (`AMENDMENTS.md` lists them).
+- **The engine's files.** The lead's way is that the lane drafts the recorder
+  (`src/cells/records/spatial_replay.py`), the validator's move beside it and Milestone 0's driver
+  (`validation/spatial_replay/m0_rotor.py`) in a worktree from main, and that the lead reviews and lands them.
+  The owner agreed to that the same day. The lane drafts there in a worktree of its own, and what lands on main
+  is the lead's to land (decision 2 stands in that).
+- **The order.** The lane drafts the engine's files once revision 1.5 is built on its own side.
+- **The freeze.** The contract is frozen when the lead has read its text under `visualizer/schema/`. The engine's
+  files land after the freeze.
 
 ## Earlier decisions these change
 

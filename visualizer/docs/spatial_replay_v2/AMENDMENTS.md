@@ -6,24 +6,24 @@ This file is the record of what changed: for each fix, the gap, what the text no
 
 **The specification is the text that holds.** Where this record and it differ, the specification is right.
 
-**Ten of the thirteen still await the engine lead's agreement**, since they touch the source contract
-(`FOR_THE_LEAD.md`, question 1). Until the lead agrees, they are the visualizer lane's proposal, written where they
-would stand. The other three are the viewer's own and await nobody.
+**The engine lead agreed the ten that touch the source contract** on 1 December 2026 (`FOR_THE_LEAD.md`,
+question 1), with the changes of revision 1.5, listed at the end of this file. The other three are the viewer's
+own and awaited nobody.
 
 | | Fix | Now in the specification | Awaits |
 | --- | --- | --- | --- |
-| A1 | A stream owns its segments | §9.1, §9.2, §9.3, §5.5, §11.2, §12.2 to §12.4 | The lead |
-| A2 | A mask is bound in one place | §9.5, §11.2 | The lead |
+| A1 | A stream owns its segments | §9.1, §9.2, §9.3, §5.5, §11.2, §12.2 to §12.4 | The lead agreed, 1 December 2026 |
+| A2 | A mask is bound in one place | §9.5, §11.2 | The lead agreed, 1 December 2026 |
 | A3 | A playhead that can rest just before an event | §9.3, §13.2 | Nobody |
-| A4 | Times are equal as numbers, with no slack | §9.1, §12.5 | The lead |
-| A5 | One convention for a positive turn | §7.2, §7.4, §12.3 | The lead |
+| A4 | Times are equal as numbers, with no slack | §9.1, §12.5 | The lead agreed, 1 December 2026 |
+| A5 | One convention for a positive turn | §7.2, §7.4, §12.3 | The lead agreed, 1 December 2026 |
 | A6 | The swept form is chosen from the angle swept | §13.4 | Nobody |
-| A7 | A package is made at one stated time | §5.3 | The lead |
-| A8 | A package is read as untrusted input | §5.7, §5.3, §11.3, §13.1, §12.1 | The lead |
-| A9 | A run with no physical clock is outside v2 | The scope line, §1 | The lead |
-| A10 | One table of fixtures holds both validators | §16.1, §17.5 | The lead |
-| A11 | What the manifest and the view keep of the first contract | §5.3, §5.4, §12.1 | The lead |
-| A12 | Sheets of cells: the first capability after Milestone 1 | §1.1, §4.2, §12.6 | The lead |
+| A7 | A package is made at one stated time | §5.3 | The lead agreed, 1 December 2026 |
+| A8 | A package is read as untrusted input | §5.7, §5.3, §11.3, §13.1, §12.1 | The lead agreed, 1 December 2026 |
+| A9 | A run with no physical clock is outside v2 | The scope line, §1 | The lead agreed, 1 December 2026 |
+| A10 | One table of fixtures holds both validators | §16.1, §17.5 | The lead agreed, 1 December 2026 |
+| A11 | What the manifest and the view keep of the first contract | §5.3, §5.4, §12.1 | The lead agreed, 1 December 2026 |
+| A12 | Sheets of cells: the first capability after Milestone 1 | §1.1, §4.2, §12.6 | The lead agreed, 1 December 2026 |
 | A13 | Where a package may be opened | §13.1, §14 | Nobody |
 
 The diff of this commit against the one before it shows every changed line of the specification.
@@ -220,3 +220,25 @@ the specification now, and each is the lead's to agree with the rest of the sour
 | A material curve's domain: its epochs in time order, each starting exactly where the one before ends, at least two points, inside the run's time; a change of epoch needs no event | §8.3 |
 | A quantity of three components names them and its basis frame; a category's numbers are written without leading zeros, and a stored number with no name is refused unless masked | §10.1 |
 
+## Revision 1.5: the engine lead's answers, 1 December 2026
+
+The lead agreed sections 5 to 11 and the names, answered the ten questions and then the seven points that stayed
+open after them (`FOR_THE_LEAD.md` has every answer). What that changed in the text:
+
+| Settled | Where |
+| --- | --- |
+| `domains` is always required, empty where a run has none | §5.4 |
+| A view's `detail`: three lists of entries, each with an `id`, what it applies to and its words, and named fields beside them; a physical approximation wherever a track is simulated or reconstructed; the packager's reductions marked `stage: "packaging"`; a reduction stated nowhere else, so the play view's `export` is gone | §5.4, §10.3, §3.3, §12.7 |
+| No path of a machine in any JSON document of a package, at either level; the recorder refuses one at finalization; the packager builds beside its destination and leaves nothing behind | §5.2, §5.7, §3.3 |
+| A run names its frozen snapshot by identity: `git_revision`, `clean` with `patch_sha256`, `snapshot_manifest_sha256`, and a plain `snapshot_name` where wanted | §14 |
+| The form of a capability's name and of a namespaced name; a `cells.` name only from the registry (`cells.rotor`, `cells.control_set`), and none in a package that carries `example` | §6.1, §9.3, §12.6 |
+| `refused`: `{run_id, case_id, file}`; a run id once across `runs` and `refused`; the file a JSON object with the pick's id, `status: "refused"` and a reason, in a folder with no view; held by length and digest at play level | §5.3, §5.7 |
+| A partial run has a valid interval; a failed run may have none, and may then hold no stream and no track | §9.6 |
+| A quantity that jumps at a boundary: the row a run did not save is masked and never filled in. The engine saves the value of the step that starts there | §9.1, §17.4 |
+| A run computed in a lower precision than it is stored in says so in a recording reduction | §7.2, §10.3 |
+| The one Python validator, on the standard library, moves to `src/cells/records/spatial_replay_validate.py` at the freeze; the viewer's tool is then a command line over it | §3.2 |
+| `cells.run_view@1` and `@2` stand side by side until v2 draws sheets | §5.1 |
+| Who writes the engine's side: the visualizer lane drafts one passive module, the lead reviews and lands it; the owner agreed on 1 December 2026 | §1.1, item 10 |
+
+Two holes were found on the way and are closed by the same revision: a path of a machine in a run's events file or
+in a document its view names passed both validators, and `refused` was in the text and in neither validator.

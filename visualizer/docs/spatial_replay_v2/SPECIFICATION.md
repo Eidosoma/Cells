@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.4  
-**Date:** 2026-11-30  
+**Document revision:** 1.5  
+**Date:** 2026-12-01  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, and revisions 1.2 to 1.4 what building it settled; `AMENDMENTS.md` lists each one and where it now stands. Sections 5 to 11, the source contract, still await the Cells engine lead's agreement, and so do the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The build has started on the visualizer lane's own files (`MILESTONE_0.md` says where it stands); nothing is frozen. The version identifiers and field names below are the proposed v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, and revision 1.5 the Cells engine lead's answers of 1 December 2026; `AMENDMENTS.md` lists each one and where it now stands. The lead has agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields (`FOR_THE_LEAD.md`). The contract is frozen once the lead has read its text under `visualizer/schema/`; until then nothing is frozen. `MILESTONE_0.md` says where the build stands. The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -35,7 +35,7 @@ v2 is for runs with a physical clock: every time in it is in seconds. A run that
 7. Make the source contract jointly agreed with the Cells engine lead; the visualization agent owns its implementation in the viewer and packager.
 8. Keep the first implementation small enough to exercise with fresh physical runs. Reserve later capabilities explicitly.
 9. The first replay path (`cells.run_view@1`, `cells.visualizer.replay@1`) stays in the viewer, unchanged, and goes on playing sheets of cells. The v2 reader, packager, and view are new modules beside it. v2 gains sheet geometry as its first capability after Milestone 1; the first path is retired when v2 draws sheets.
-10. Nothing under `src/cells` is written for v2 before the engine lead has said who writes it and where it lives.
+10. Nothing under `src/cells` is written for v2 before the engine lead has said who writes it and where it lives. The lead has said (1 December 2026): the visualizer lane drafts one passive module, `src/cells/records/spatial_replay.py`, and the lead reviews and lands it. The owner agreed to that the same day.
 11. Milestone 0's real run is the engine's overdamped rotor, as a development run with no claim. Poses, headings, positions, curves, and material frames are implemented in the first release and proven by synthetic fixtures until a producer supplies real runs of them.
 12. A package marked private is played through the local server only. Staging refuses a package that is private or states no licence.
 
@@ -105,9 +105,11 @@ Provide a small Python-facing API for:
 3. Recording source-specific reconstructions and their dependencies.
 4. Finalizing the source package, including completion and validity status.
 
+The first recorder is handed a run's arrays whole, on the host, after the run. Recording while a run executes is reserved for runs too long to hold whole.
+
 The producer interface MUST support a producer's own providers without importing that producer's code into the browser. A provider can map its own state into the shared contract. It need not belong to the current tissue model family.
 
-The interface is handed arrays and declarations and depends on no model registry. A driver that writes its own outputs can call it, and so can a producer whose models are not pieces of Cells. It checks what it writes and refuses to finalize a package that breaks the contract.
+The interface is handed arrays and declarations and depends on no model registry. A driver that writes its own outputs can call it, and so can a producer whose models are not pieces of Cells. It checks what it writes and refuses to finalize a package that breaks the contract. The check is the contract's one Python validator, a module on the standard library alone. From the freeze on it is `src/cells/records/spatial_replay_validate.py`, where the recorder and the engine's tests import it, and the viewer's tool is a command line over it; until then it is `visualizer/tools/check_replay_package.py`.
 
 The recorder MUST be passive: it must not consume the simulation's random stream, modify state, alter event ordering, change tolerances, or select a different physics path. Any extra diagnostic that affects solver state belongs in the model, not the recorder.
 
@@ -118,10 +120,11 @@ The packager MUST:
 - Validate the source's semantics and references before packaging.
 - Preserve run/entity/quantity/event IDs and meanings.
 - Resolve declared unit conversions and coordinate normalization once.
-- Record any sampling reduction, numeric conversion, filtering, or geometric simplification.
+- Record any sampling reduction, numeric conversion, filtering, or geometric simplification, as an entry of the play view's `detail.recording_reduction` with `stage: "packaging"` (section 10.3). It changes no entry of the source.
 - Produce independently seekable resources.
 - Preserve scientific validity and experiment status.
 - Emit a machine-readable packaging report with omissions and errors.
+- Leave nothing behind when it fails. It builds beside its destination and puts the package in place only when its own check of it passes.
 
 It MUST NOT fit a new motion law, invent coordinates, fill unrecorded chemistry, or choose a more convincing trajectory.
 
@@ -182,6 +185,8 @@ Use:
 - `cells.visualizer.replay@2` for one run's browser resource/array index.
 - `cells.source_arrays@2` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
 
+`cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that.
+
 Each document also carries `schema_version: "2.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
 
 The new loading path accepts v2 only. Do not infer schemas from filenames, array names, or familiar-looking v1 fields.
@@ -207,7 +212,7 @@ The metadata may be split into referenced JSON documents when large. References 
 
 A future `.cellsplay` ZIP is a transport wrapper around this directory, with `experiment_package.json` at its root. ZIP import/export is a convenience milestone after the directory/HTTP path works; it is not a separate scientific format. Do not require a remote reader to download one complete archive to seek a run.
 
-No absolute machine paths may appear in the portable play package. Every needed play resource must be inside the package or an explicitly declared external dependency. The first release SHOULD create self-contained packages.
+No path of a machine may appear in a package, at either level, in any of its JSON documents (section 5.7). Every needed play resource must be inside the package or an explicitly declared external dependency. The first release SHOULD create self-contained packages.
 
 ### 5.3 Experiment container
 
@@ -231,7 +236,7 @@ The manifest also keeps what the first contract carries and the viewer shows:
 | `experiment.status` | Required. The owner's own words for the experiment's standing |
 | `experiment.judgement` | Required. `judged` (true or false) and, where it is true, `answer`, `summary` (`count`, `day`, `tag`), and `source`, a reference to the evidence. Whether an experiment was judged and what the answer was are two facts: a viewer shows both, never merges them into one word, and computes no verdict of its own. `judged: false` has no answer |
 | `experiment.group` | Optional. Gathers the packages of one experiment's sweeps under one ID |
-| `refused` | Optional. Picks an engine check refused, each `{case_id, file}`. A refused pick is no run and has no view |
+| `refused` | Optional. Picks an engine check refused, each `{run_id, case_id, file}`. A refused pick is no run and has no view. A `run_id` stands once across `runs` and `refused` together, so that a refused replicate of a case is told from its siblings. `file` is a path inside the package, outside every run's own folder (the folder of its view, at any depth), and no two picks name one file. It is a JSON object with the pick's `run_id`, `status: "refused"`, and its `reason` in words. At play level the entry has `documents` for it, as a run's entry has (section 5.7) |
 | `example` | Optional. `{says, made_by}`: the package's numbers are invented and no engine ran. The viewer keeps its words on the picture and in the legend (`visualizer/schema/QUANTITY_LAYERS.md`, rule 6). Every synthetic fixture carries it |
 
 A `subjects` entry can describe an organism, a cell preparation, or a synthetic model. It MUST NOT force every experiment to name a complete organism.
@@ -260,7 +265,7 @@ Required top-level sections are:
 
 Empty collections are allowed where meaningful. Missing required metadata is a validation error.
 
-As built so far, a view's sections are `time`, `completion`, `coordinates`, `frames`, `entities`, `relationships`, `representations`, `streams`, `tracks`, `events` (its own list, or the name of its events file), `provenance`, `unavailable`, and the two lists of capabilities, each required even where it is empty; and `domains`, given where the run has a curve. Origin is stated on each track, frame, shape, and event. The three detail declarations of section 10.3 have no place in the view yet: where they are written is to be settled with the engine lead.
+A view's sections are `time`, `completion`, `coordinates`, `frames`, `entities`, `relationships`, `domains`, `representations`, `streams`, `tracks`, `events` (its own list, or the name of its events file), `detail` (section 10.3), `provenance`, `unavailable`, and the two lists of capabilities. Each is required even where it is empty. Origin is stated on each track, frame, shape, and event.
 
 A run view MAY also carry `laws`, `constants`, and `unstated`, each optional, with the meaning `visualizer/schema/RUN_VIEW.md` gives them. A v2 reader shows them in the inspector and draws nothing from them.
 
@@ -310,7 +315,8 @@ A reader, a validator, and the packager treat every package as input they do not
 - **Links are not followed.** A symbolic link in a package, on the way to a file a document names, or in an archive, is refused.
 - **Sizes.** The manifest is at most 1 MiB, as in the first contract. Every other JSON document is at most 8 MiB until real packages give a better number. A document's size is checked before it is parsed.
 - **Text** from a package is shown as text and never read as markup. A link is offered only where it is an `https:` or `http:` address, or a DOI.
-- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped.
+- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped. A refused pick's entry gives `documents` for its file in the same form.
+- **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
 
 ## 6. Identity, relationships, and lifetimes
 
@@ -322,7 +328,7 @@ Array positions, GPU instance numbers, and mesh vertex numbers are storage/numer
 
 Entity metadata includes:
 
-- `id`, `label`, and a namespaced `type`, written `<namespace>.<word>`. The namespace `cells.` is the engine's own, so that a producer's types cannot collide with it.
+- `id`, `label`, and a namespaced `type`, written `<namespace>.<word>`: two parts of lower-case letters, digits, and underscores, each beginning with a letter, with one dot between them (`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`). The namespace `cells` is the engine's own, so that a producer's types cannot collide with it: a type that begins with `cells.` is one the registry lists (section 12.6), and a package that carries `example` uses none.
 - Optional semantic scale, such as molecule, complex, organelle, cell, tissue, organ, organism, or environment.
 - `instance_kind`: `individual`, `aggregate`, or `context`.
 - `lifetime`.
@@ -393,7 +399,7 @@ Each spatial frame declares exactly one of:
 
 World is the identity root. A frame cannot have multiple authoritative transforms.
 
-The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
+The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision, in a recording reduction (section 10.3), and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
 
 A pose track names its entities, the frame each one's pose drives (`frame_ids`, in the same order), and the one `parent_frame_id` the poses are expressed in. A frame driven by a pose names that track as its `pose_track_id`; the two name each other, under the same parent, or the package is refused. Its arrays are `position` over `[sample, entity, xyz]` and `orientation` over `[sample, entity, xyzw]`, each component axis mapped to exactly `x, y, z` or `x, y, z, w`, with one mask for both. They are float64: a float32 pose is not accepted until a packager's reduction, with its checked error, is specified. Each array has its own policy (`linear`, `hold` or `sample_only` for the position; `slerp`, `hold` or `sample_only` for the orientation), and a pose between two samples is given only where every one of its arrays' policies gives a value there. A stored quaternion is a unit quaternion even where it is masked.
 
@@ -559,6 +565,7 @@ The run view has a `streams` list. A stream is one shared sampling schedule, and
 - A track names its `stream_id` and gives one entry for each segment of that stream in which it has data: the `segment_id`, the track's value arrays, its optional validity mask (section 9.5), and its interpolation. A track's entry has no support and no timestamp array of its own, so two tracks of one stream cannot state two supports for one segment.
 - Where a track has no entry for a segment of its stream, it is unavailable there.
 - Every track on a stream is split where the stream is split. A track that is continuous across the boundary holds the same value in the earlier segment's last sample and the later segment's first. A track that should not be split there belongs on a stream of its own.
+- A track that jumps at the boundary holds its value just before it in the earlier segment's last sample and its value from then on in the later segment's first. Where a producer saved one of the two, the other is masked (section 9.5) and never filled in (section 17.4).
 
 Different streams may have different sampling rates. The first release uses explicit timestamps; compact regular-time encodings can be added later. Section 12.2 shows a stream and a track of it.
 
@@ -597,7 +604,7 @@ A temporal segment is a maximal interval in which that track's declared interpol
 Each exact event has:
 
 - Stable `event_id`.
-- `kind`, written `<namespace>.<word>`. The namespace `cells.` is the engine's own.
+- `kind`, written `<namespace>.<word>` as an entity's type is (section 6.1). The namespace `cells` is the engine's own, under the same rule.
 - `timing: {kind: "exact", time_s: ..., sequence: ...}`.
 - Affected entity/track IDs.
 - Origin and source resolution.
@@ -616,6 +623,7 @@ The playhead is one float64 physical time with a side, `at` or `before`:
 - Stepping to a saved sample, or choosing a sample or an event in the inspector, may give `before` where the time is a segment boundary. Every track is then evaluated as its limit from the left: a track that is continuous there shows the same value, and a track that jumps there shows its left-limit sample.
 - While the side is `before`, the picture says so in words, with the event's label.
 - A held value on one of its own samples has the sample before it as its limit from the left: on the side `before`, a control that changes there shows what it was.
+- A segment's left-limit sample is itself the limit from the left at its time, and is read as it is, whether its track is held or not. Where it is masked, the track has no value on the side `before`: a run that did not save the state just before a change is not given one (section 17.4).
 - States between two events at one time are still not shown; the event list gives each record.
 
 A track that an exact event says it breaks (`continuous: false`) MUST be broken at the event's time, as the same float64 number: by a segment of its stream that starts there, or, for a `hold` or `sample_only` track, by a sample there. A validator names the event, the track, and the nearest boundary where there is none.
@@ -653,7 +661,7 @@ An unknown/missing field must not be inferred from a related aggregate. No body 
 
 ### 9.6 Completion and numerical failure
 
-Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation. The run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` says in words why a partial or failed run has no more. A complete run has the one interval of its whole time.
+Run completion is one of `complete`, `partial`, or `failed`. It is separate from biological validation. The run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` says in words why a partial or failed run has no more. A complete run has the one interval of its whole time. A partial run has at least one. A failed run that saved no valid state has `valid_intervals: []` and may hold no stream, no track, and an empty array index with no data file; it requires no capability. A reader opens it and shows that it failed, with its reason.
 
 A source interrupted during recording may finalize a partial package with explicit valid time intervals. The packager must never mark it complete by inspecting only the last available chunk. Invalid numerical state must not be concealed by smoothing or holding the last good frame indefinitely.
 
@@ -704,6 +712,15 @@ Reconstruction metadata names its input track IDs, implementation revision, equa
 | Rendering representation | Primitive/mesh/curve, tessellation, aggregation, visual magnification, and any context-only anatomy |
 
 Zooming may change rendering detail. It cannot silently change physical resolution or claim individually simulated filaments/cells absent from the recording.
+
+A view states the three in its `detail` section: an object with the lists `physical_approximation`, `recording_reduction`, and `rendering_representation`, and nothing else. Each list is required and may be empty.
+
+- An entry has an `id`, unique among the three lists of its view; `applies_to`, which is `"run"` or an object with one or more of `tracks`, `entities`, and `representations`, each a list of ids the view declares; and `says`, the declaration in words.
+- The rest of the table is given in named fields where a producer has it. A physical approximation: `model`, `equations`, `validity`, and `evidence` in words, and `resolved`, `eliminated`, and `assumptions` as lists of words. A recording reduction: `stage` (`source`, which is meant where none is given, or `packaging`), `sampling`, `selection`, `precision`, `filtering`, `interpolation`, and `checked_error`, in words. No other list's entry has a `stage`. A rendering representation: `primitive`, `tessellation`, `aggregation`, `magnification`, and `context_only`, true or false.
+- A view with a track of origin `simulated` or `reconstructed` has at least one physical approximation. A synthetic fixture says there that its numbers are invented and that no model was solved.
+- The producer writes the physical approximations, its own recording reductions (how often it sampled, in what precision), and what it knows of the rendering. The packager adds its reductions to `recording_reduction`, each with `stage: "packaging"`, and changes no entry of the source. A source package holds no entry of that stage. A reduction is stated here and nowhere else in a view.
+
+Section 12.7 shows the three.
 
 ### 10.4 Validation and observations
 
@@ -1012,7 +1029,7 @@ An event reference requires the referenced track to exist in the complete fixtur
 
 ### 12.6 Capability naming
 
-Capabilities use `name@major` identifiers. The first schema release must publish one registry containing exact names and meanings. The first release implements these eleven:
+Capabilities use `name@major` identifiers, a name of lower-case letters, digits, and underscores that begins with a letter and a whole number from 1 (`^[a-z][a-z0-9_]*@[1-9][0-9]*$`). The first schema release must publish one registry containing exact names and meanings. The first release implements these eleven:
 
 | Capability | A package that requires it holds |
 | --- | --- |
@@ -1030,7 +1047,51 @@ Capabilities use `name@major` identifiers. The first schema release must publish
 
 Reserved, with no reader: sheets of cells, then the other families of section 4.2. A package that requires one is refused with its name.
 
+The same registry lists the engine's own entity types and event kinds, the names that begin with `cells.` (sections 6.1 and 9.3). A validator refuses one it does not list. The first two:
+
+| Name | Meaning |
+| --- | --- |
+| `cells.rotor` | An entity type: a rotor of the engine's transporter kind |
+| `cells.control_set` | An event kind: a scheduled control takes a new value, such as a torque or a lock, with the control and its values in the event's `state_change` |
+
 Optional external asset or field capabilities require their own names and versions. A reader must not accept an unknown required interpolation or topology rule under a familiar capability.
+
+### 12.7 Detail declarations example
+
+```json
+{
+  "detail": {
+    "physical_approximation": [
+      {
+        "id": "overdamped-shaft",
+        "applies_to": {"tracks": ["shaft-angle", "shaft-angular-velocity"]},
+        "says": "The shaft turns with no inertia: its speed is the torque on it over its drag.",
+        "model": "example.overdamped_shaft",
+        "eliminated": ["angular momentum"],
+        "validity": "Speeds at which drag dominates inertia."
+      }
+    ],
+    "recording_reduction": [
+      {
+        "id": "every-step",
+        "applies_to": "run",
+        "says": "Every accepted step is saved, as 64-bit numbers.",
+        "sampling": "every accepted step",
+        "precision": "computed and stored as float64"
+      }
+    ],
+    "rendering_representation": [
+      {
+        "id": "shaft-shape",
+        "applies_to": {"representations": ["shaft-capsule"]},
+        "says": "The shaft is drawn as a plain capsule. Its size is chosen for the picture.",
+        "primitive": "capsule",
+        "context_only": false
+      }
+    ]
+  }
+}
+```
 
 ## 13. Viewer behavior
 
@@ -1109,13 +1170,13 @@ Each source run must identify:
 - Experiment repository revision.
 - Cells engine revision.
 - Model/provider IDs and revisions, including private providers.
-- Existing immutable specification/input identity and source snapshot/dirty-diff references.
+- Existing immutable specification/input identity and source snapshot/dirty-diff references. A run of the Cells engine names its frozen source snapshot by identity and never by its path: `git_revision`, the commit; `clean`, with `patch_sha256`, the SHA-256 of the checkout's patch (of an empty file where it was clean); and `snapshot_manifest_sha256`, the SHA-256 of the snapshot's own manifest, which holds the digest of every frozen file. A plain `snapshot_name` may be added.
 - Parameters and initialization.
 - Solver/update policy, precision, and backend.
 - Reconstruction and recorder versions.
 - Numerical and biological evidence/status.
 
-A play package adds packager version, source-package identity, and explicit transformations. Camera presets and color choices do not become model parameters.
+A play package adds packager version, source-package identity, and its own reductions, stated in the play view's `detail` (section 10.3). Camera presets and color choices do not become model parameters.
 
 Private provider code need not be distributed for a recorded replay to play. Its identity and the scope of evidence must still be available to the intended audience. Missing source access must not be represented as independently verified code. A producer whose models are not pieces of Cells states their identities in the package's provenance in its own words; a validator holds only that the fields are present.
 
@@ -1302,6 +1363,8 @@ Mark absent capabilities as unavailable. Keep prescribed geometry, empirical com
 Record the simulator's actual event timing or its actual temporal interval/resolution. Distinguish integration steps, slower component updates, observation samples, and display frames.
 
 A prescribed control that changes on a schedule, such as an applied torque, a lock, or a held value, is recorded from the experiment's own schedule. Each change is an exact event of origin `prescribed` at its step boundary. The control's value is a `hold` track with a sample at each change and one at the end of its support.
+
+A quantity that jumps where a control changes, such as a speed that follows a torque, has two rows at that time in the package (section 9.1) and one in what a run saved. The producer says which of the two the saved row is, and masks the other. The Cells engine saves the value of the step that starts there: that row is the later segment's first sample, and the earlier segment's last sample, its limit from the left, is masked and never filled in. A quantity that is constant between changes is a `hold` track, and only its segments that end in such a limit need a mask. A total that does not jump holds the saved value in both rows. The last change of a run lies strictly inside it, so that the run's last sample lies in its last segment.
 
 Capture enough samples or a declared reconstruction to preserve rapid motion and reversals. Include appropriate pre/post state at discontinuities. Matching sampled states of a switch do not establish that no switch occurred between them.
 

@@ -4,18 +4,17 @@ A saved experiment, played back in three dimensions: bodies that move and turn, 
 bend, with the quantities the run recorded beside them. Everything that moves comes from what the run saved. This
 folder holds the specification and what has been decided about it.
 
-## Status, 30 November 2026
+## Status, 1 December 2026
 
-- **The build has started, on the visualizer lane's own files** (decision 8). A first slice works from end to end
-  on invented numbers: a source package is checked, packed, read back to a state at a time, and played in the
-  viewer's Experiments tab from the local server. `MILESTONE_0.md` says where each part stands.
-- **Nothing is written under `src/cells`, and no engine run is recorded.** Both wait for the engine's lead.
-- **The specification is at revision 1.4.** It was reviewed against main `f7e841628`; the review's thirteen fixes,
-  and what the first slice settled, are written into its text (`AMENDMENTS.md` records them).
-- **The owner's decisions** are in `DECISIONS.md`: the five points the review raised, and three that followed.
-- **Ten of the fixes, and the names, await the engine lead's agreement.** The source contract is agreed jointly.
-  The note for the lead is written, with ten questions and five gaps found in the engine (`FOR_THE_LEAD.md`). The
-  owner passes it on on 1 December. There is no answer yet, and nothing is frozen.
+- **The engine's lead has answered.** The ten questions, the five gaps and the seven points that stayed open are
+  all answered (`FOR_THE_LEAD.md`). The lead agreed the source contract and the names.
+- **The specification is at revision 1.5,** which has those answers written in (`AMENDMENTS.md` records them).
+- **The visualizer lane's side is built on invented numbers** for every kind of the first release: fixtures, two
+  validators, the packager, the reader and the view. `MILESTONE_0.md` says where each part stands.
+- **Nothing is frozen yet.** The contract is frozen when the lead has read its text under `visualizer/schema/`.
+- **Nothing is written under `src/cells` or `validation/`, and no engine run is recorded.** The lead's way is
+  that the lane drafts the recorder and Milestone 0's driver and the lead lands them, and the owner agreed to it
+  (`DECISIONS.md`, decision 9). They land after the freeze.
 
 ## The documents
 
@@ -23,10 +22,10 @@ Read them in this order.
 
 | Document | What it is |
 | --- | --- |
-| `SPECIFICATION.md` | The implementation specification, revision 1.4: the contract, the viewer's behaviour, the milestones and the acceptance tests |
-| `DECISIONS.md` | The owner's decisions of 30 November 2026, and the earlier decisions they change |
-| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.4 changed: thirteen fixes, each with its gap and where it now stands, and what the first slice settled |
-| `FOR_THE_LEAD.md` | What the engine's lead is asked: ten questions, and five gaps in the engine with a proposed fix each, with room for the answers |
+| `SPECIFICATION.md` | The implementation specification, revision 1.5: the contract, the viewer's behaviour, the milestones and the acceptance tests |
+| `DECISIONS.md` | The owner's decisions of 30 November and 1 December 2026, and the earlier decisions they change |
+| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.5 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
+| `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, and the seven points that stayed open after the first answers |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
 
@@ -36,9 +35,8 @@ Read them in this order.
 2. `SPECIFICATION.md`. It is the one text of the contract, and it has the decisions and the review's fixes written
    in.
 
-- **What is not yet agreed.** Sections 5 to 11 of the specification, and its names, stand as the visualizer lane's
-  proposal until the engine's lead agrees. When the lead's answers change the text, the specification is revised
-  and its revision number raised.
+- **What is agreed.** The engine's lead agreed sections 5 to 11 of the specification, and its names, on 1 December
+  2026. A later change to them is agreed with the lead again, and the specification's revision number is raised.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
 - **`FOR_THE_LEAD.md`, `MILESTONE_0.md` and `VIEWER_AND_PACKAGER.md`** are questions and plans. They decide nothing

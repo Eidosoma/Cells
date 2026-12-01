@@ -7,24 +7,24 @@ contract wait for the lead's answers to questions 1 to 4 of `FOR_THE_LEAD.md`.
 
 ## Where it stands
 
-30 November 2026. The build goes as one thin slice from end to end first, then one capability at a time, each with
+1 December 2026, at revision 1.5 of the specification. The build went as one thin slice from end to end first, then one capability at a time, each with
 its fixture, its breaches and its rows of sampling.
 
 | Part | Stands |
 | --- | --- |
 | The names, in one table for each language | Built (`tools/lib/replay_contract.py`, `src/spatial/contract.js`); a test holds the two equal |
-| Fixtures with invented numbers | Nine (`tools/make_replay_fixtures.py`): many turns of one recorded angle; a driven shaft in two arms, shaped as the rotor's run will be (a torque set, reversed and taken away); gaps (masked samples, a run that stopped, a run that failed); a body with a part (a pose with roll, a fixed part and a part turned by a phase); a heading (a position and a direction, no turn about it); lives (born, retired, and one that divides into two with new ids); a curve (its centerline, material frames and a value at each point, over two topology epochs, with a missing point); two clocks (two streams at different rates, an exact event on the fast one, a vector and a category on the slow one); an interval (an event known only within one) |
-| The tools' validator | Built for the manifest, a view's time, frames, entities and their lives, shapes, domains, streams, events, and every kind of track of the first release, with their masks; the array index and the data, raw or in an `.npz` (`tools/check_replay_package.py`, 78 codes) |
-| The packager | Built: the same bytes each time, a 64-bit array as its own bytes, each segment cut into resources, static arrays apart (`tools/pack_replay.py`) |
+| Fixtures with invented numbers | Nine (`tools/make_replay_fixtures.py`): many turns of one recorded angle; a driven shaft in two arms, shaped as the rotor's run will be (a torque set, reversed and taken away, with the speed saved as the engine saves it: one row at a change, and the row just before it masked); gaps (masked samples, a run that stopped, a run that failed, a run that failed before it had any state, and a pick that a check refused); a body with a part (a pose with roll, a fixed part and a part turned by a phase); a heading (a position and a direction, no turn about it); lives (born, retired, and one that divides into two with new ids); a curve (its centerline, material frames and a value at each point, over two topology epochs, with a missing point); two clocks (two streams at different rates, an exact event on the fast one, a vector and a category on the slow one); an interval (an event known only within one) |
+| The tools' validator | Built for the manifest and its refused picks, a view's time, its three declarations of detail, frames, entities and their lives, shapes, domains, streams, events, and every kind of track of the first release, with their masks; the array index and the data, raw or in an `.npz` (`tools/check_replay_package.py`, 85 codes) |
+| The packager | Built: it builds beside its destination and leaves nothing behind when it fails; the same bytes each time, a 64-bit array as its own bytes, each segment cut into resources, static arrays apart (`tools/pack_replay.py`) |
 | The reader | Built for all of the above: open, check, seek, sample; a frame composed along its parents from a pose or a phase; a curve's points, frames and values by their ids within an epoch; the state just before an event; whether an entity is alive (`src/spatial/`) |
-| The two validators on one table of breaches | 86 breaches of a play package, each one code from both, and 3 of a source package (`tests/spatial_replay.test.mjs`, 14 tests) |
+| The two validators on one table of breaches | 137 breaches of a play package, each one code from both, and 9 of a source package, which only the tools' validator reads (`tests/spatial_replay.test.mjs`, 16 tests) |
 | Not yet in any sound fixture | Two opposite directions; a pose whose arrays have different policies; the state just before a sample of a held pose; lifetimes of a curve's entity; a vector or a category on a curve's points; a curve's arrays cut across several resources; the normalized coordinate (a breach has it) |
-| Not built on the lane's side | The three detail declarations of §10.3 and their place in the inspector; a curve coloured by its values (they are read in its panel, point by point); a 32-bit reduction with its checked error; the contract under `visualizer/schema/` |
+| Not built on the lane's side | The view does not yet show a run's three declarations of detail or a package's refused picks (both are read and checked); a curve coloured by its values (they are read in its panel, point by point); a 32-bit reduction with its checked error; the contract's text under `visualizer/schema/` |
 | The view | A first version, in the Experiments tab's place (`src/lenses/spatial.js`, `src/lenses/spatial_scene.js`, `src/spatial/playhead.js`): shapes placed by recorded frames (static, turned by a phase, or moved by a pose), a heading drawn the same all the way round, points that follow recorded places, nothing drawn outside a life, a curve drawn through its recorded points with a tick for each material frame and nothing drawn to a missing point, an event known only within an interval said as its stretch, a mark's swept form when a frame turns fast, two arms side by side under one playhead, the values at the playhead, a chart, the events with the state just before each, steps along saved samples, the inspector, a part kept in the middle. Run in a browser with real presses (`tools/check_spatial.mjs`, 32 checks: opened from the landing's list and by its address, the values at a time, at an event and just before it, the drawn angle, a press on a part that opens its panel, a step, play and pause, a part kept in the middle, the way back, and a pose, a heading, lives and a curve each drawn where its fixture puts it, two clocks at one time, a vector, a category's word, an interval event, and a run that stopped and one that failed, each said so on the card with its own reason). The picture is fitted to where the shapes are over the whole of a small run. A package marked private is refused on any page but its own server's. Not run in a browser: the folder opener (a test without one reads a chosen folder), a narrow window, the dark theme, and a long run. Without a browser, `tests/spatial_view.test.mjs` holds where each shape is drawn, the playhead, the server's route and the store's budget |
 | The local server's route and the opener | Built: `tools/serve.mjs --packages DIR` serves play packages to its own page, which lists them on the Experiments landing and opens a folder of this machine. A published page is told of none |
 | The staging refusal | Built (`src/spatial/staging.js`, `tools/stage_site.mjs`): a package marked private, and one that states no licence, is refused by name and by reason. A public one is not staged yet either, until the size a public package may have is set |
-| The contract under `visualizer/schema/` | Waits for the lead's answers |
-| The recorder under `src/cells`, and the rotor's real run | Wait for the lead |
+| The contract under `visualizer/schema/` | To be written to the lead's answers; the lead reads it before it is frozen |
+| The recorder under `src/cells`, and the rotor's real run | The visualizer lane drafts the recorder, the validator's move and the driver for the lead to land (the owner agreed on 1 December). Not started |
 | The browser check | Built on the fixtures (`tools/check_spatial.mjs`, listed in `tools/check_all.mjs`); the real run's package is checked by it when there is one |
 | The measurements | Not made: they are of the real run's package. One trial without a browser, on a million samples of invented numbers (24 MB in six resources): the run opens in about 60 ms, a seek that fetches a resource takes about 35 ms and one that does not under 0.1 ms, playing costs about 0.1 ms a frame to sample, and the reader holds no more than its budget and what one state needs. A long run has not been played in a browser, and the card does not chart more than 200,000 samples of one quantity |
 
@@ -36,7 +36,7 @@ No row of the tests below is met by the real run yet: what is built is proven on
 - **Kind:** `cells.kind.transporter@1`, with a rotor on its axis `cycle_rotor`.
 - **Law:** the overdamped rotor of FR-61 and FR-62 (`src/cells/laws/mechanics/overdamped_rotor.py`).
 
-The lead confirms the model, or names another (`FOR_THE_LEAD.md`, question 4).
+The lead confirmed the model on 1 December 2026 (`FOR_THE_LEAD.md`, question 4).
 
 ## The run
 
@@ -46,13 +46,20 @@ One small development world, in two arms.
   whole turns, reverses it for several more, and then stops it.
 - **The second arm:** the same world at twice the drag. FR-61's own variation: the speed halves.
 - **Saved** at every accepted step, as 64-bit numbers.
+- **The driver** is new and small: `validation/spatial_replay/m0_rotor.py`. It runs from a frozen snapshot and
+  saves through the ordinary run writer and the recorder. `validation/rotary_load/` is not touched. Its package
+  says `judged: false`, and its status says that it is for development only.
+- **The names.** The rotor is an entity of type `cells.rotor`, and each scheduled change of the torque is an
+  event of kind `cells.control_set`.
+- **The last change,** the stop, lies strictly inside the run, so that the run's last row lies in the stopped
+  stretch.
 
 What the run saves, and what the package states of it:
 
 | From the run | In the package | Origin |
 | --- | --- | --- |
 | `rotor_angle_rad`, unwrapped | A phase track, and a frame turned by it (`phase_attachment@1`) | Simulated |
-| `rotor_speed_rad_s` | A quantity on the rotor: a rate | Simulated |
+| `rotor_speed_rad_s` | A quantity on the rotor: a rate, held between changes of the torque. At a change the run saves the speed of the step that starts there, and the row just before it is masked, never filled in (specification §17.4) | Simulated |
 | `rotor_external_work_pJ`, `rotor_dissipated_energy_pJ` | Quantities on the rotor: totals since the start | Simulated |
 | Each scheduled change of the torque (`experiment.rotor_controls`) | An exact event at its step boundary (`events@1`) | Prescribed |
 | The torque between its changes | A held quantity on the rotor, with a sample at each change and one at the run's end | Prescribed |
@@ -60,8 +67,8 @@ What the run saves, and what the package states of it:
 | Where the shaft sits, which way it is drawn to turn, and what it and its cell look like | A static mount frame and plain shapes | Illustration: the model has no geometry |
 
 The torque and its changes are read from the experiment's schedule, since a run does not save what a control
-applied (`FOR_THE_LEAD.md`, gap 1). The direction drawn is a convention of the picture unless the lead says the
-model fixes one (gap 2; specification §7.4).
+applied (`FOR_THE_LEAD.md`, gap 1). The direction drawn is a convention of the picture: the model fixes no axis
+in space and no handedness (gap 2; specification §7.4).
 
 **What the run does not give.** No pose of a body, no heading, no position, no curve. Those capabilities are built
 in release 1 and are proven here by synthetic fixtures only (`DECISIONS.md`, decision 3).
@@ -97,8 +104,9 @@ Beside them, the breaches: one small package for each rule a validator holds, wi
    `visualizer/schema/`, written to the lead's answers. The lead reads them before they are frozen.
 2. **The fixtures and the two validators.** The Python one for the packager (`tools/check_replay_package.py`), the
    JavaScript one in the reader. Both are held to the same fixtures (specification §16.1).
-3. **The recorder,** under `src/cells`, by whoever the lead names (`FOR_THE_LEAD.md`, question 2), and the run's
-   source package.
+3. **The recorder,** `src/cells/records/spatial_replay.py`, drafted by the visualizer lane and landed by the lead
+   (`FOR_THE_LEAD.md`, question 2; the owner agreed on 1 December), with the Python validator moved beside it; then
+   the driver and the run's source package. A run names its frozen snapshot by identity, never by its path.
 4. **The packager** (`tools/pack_replay.py`), with its report.
 5. **The reader** (`src/spatial/`), with its tests of sampling.
 6. **The view:** an entry view in the Experiments tab, drawing plain shapes, a phase attachment with its swept
