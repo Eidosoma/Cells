@@ -24,7 +24,11 @@
 //     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
 //   - two runs lined up at an event are each read at their own time, with their offsets stated, and nothing stretched;
-//   - on a phone's narrow window a mark is drawn no wider than the shaft it marks;
+//   - two parts pressed in turn are measured between at the playhead, from their recorded places, in the run's unit;
+//   - a run that stopped is gone to at the start and the end of the stretch it has state for;
+//   - runs that record no shape are shown as traces on the card, and nothing is drawn;
+//   - on a phone's narrow window a mark is drawn no wider than the shaft it marks; the trace view, the lining up and the
+//     measuring are looked at there in the dark theme;
 //   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
 //     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
 //     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
@@ -255,11 +259,13 @@ try {
   await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-steps button")][1].click()`);
   check("a step goes to the next saved sample, 1/64 s on", await until(`${LENS}.player.time === 2 + 1 / 64`, 10000), JSON.stringify(await playhead()));
 
-  // ---- playing and pausing
+  // ---- playing and pausing, from 0.5 s: the shaft turns fast until 3 s, two and a half seconds of the run to look in
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
   await press("cells-timeline .tl-play");
   check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
   const began = await playhead();
-  // Playing at true speed from just after 2 s, the shaft turns at 64 rad/s, about a sixth of a turn in a drawn frame of
+  // Playing at true speed from 0.5 s, the shaft turns at 64 rad/s, about a sixth of a turn in a drawn frame of
   // 1/60 s: past an eighth, so the shaft is drawn as the form its turn sweeps out, solid in its place and in its own
   // finish (an illustration's), and the shaft itself is not drawn (section 13.4). Paused, it is sharp again.
   const sweptNow = () => evaluate(`(() => { const scene = ${LENS}.arms[0].scene, body = scene.bodies[0], form = scene.forms.get("cylinder:illustrated"), k = form.parts.findIndex((item) => item.shape.representation_id === "shaft-shape"), m = new (${VIEWER}.stage.camera.matrix.constructor)(); form.mesh.getMatrixAt(k, m); return { body: body.mesh.visible, solid: body.mesh.material === body.solid, finish: body.mesh.material.userData.finish, shaft: Math.abs(m.determinant()) > 0, time: ${LENS}.player.time }; })()`);
@@ -267,6 +273,11 @@ try {
   let sweep = await sweptNow();
   check("playing fast, the shaft is drawn as the form its turn sweeps out, solid, in the illustration's finish, in its place", solid && sweep.finish === "illustrated" && !sweep.shaft, JSON.stringify(sweep));
   await picture("spatial-swept-shaft");
+  // Close, for its finish: the illustration's matte with its fine rings across the turn's axis. Then the opening view again.
+  await evaluate(`(() => { const lens = ${LENS}, body = lens.arms[0].scene.bodies[0].mesh; lens.stage.rig.setView({ target: body.getWorldPosition(body.position.clone()), distance: 2.2, azimuth: 0.5, polar: 0.95 }); lens.stage.invalidate(); })()`);
+  await settled({ moving: true });
+  await picture("spatial-swept-close");
+  await evaluate(`${LENS}.fit()`);
   check("the playhead moves while it plays", await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000), JSON.stringify(await playhead()));
   await press("cells-timeline .tl-play");
   await until(`!${LENS}.player.playing`, 10000);
@@ -542,6 +553,33 @@ try {
   })()`);
   check("on a narrow window a mark is drawn no wider than the shaft it marks, and the legend says so", narrow.width === 390 && narrow.shaft < MARKER_PIXELS && Math.abs(narrow.mark - markPixels(narrow.shaft)) < 0.05 && narrow.mark <= Math.max(narrow.shaft, MARK_FLOOR) + 0.01 && narrow.legend.includes("never wider than the part it marks nor smaller than two pixels"), JSON.stringify({ ...narrow, legend: narrow.legend.slice(0, 80) }));
   await picture("spatial-narrow-marks");
+  // ---- the trace view, the lining up and the measuring on the phone's window, in the dark theme. There the card folds
+  // to one line; opened, it shows them.
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  const opened = async () => {
+    await press(".view-toggle");
+    await until(`${VIEWER}.shadowRoot.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+    await atRest();
+  };
+  const inSight = (selector) => evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight; })()`);
+  await openAt("gaps", 0.625);
+  await opened();
+  const narrowTraces = await inSight(".sp-traces");
+  await picture("spatial-traces-narrow-dark");
+  await openAt("lined-up", 0.875);
+  await evaluate(`${LENS}.setLineup("example.switched#1")`);
+  await atRest();
+  await opened();
+  const narrowLineup = await inSight(".sp-lineup-words");
+  await picture("spatial-lined-up-narrow-dark");
+  await openAt("lives", 1);
+  await evaluate(`(() => { ${VIEWER}.select("spatial:lives-a:entity-0"); ${LENS}.setMeasure("spatial:lives-a:entity-0"); ${VIEWER}.select("spatial:lives-a:entity-4"); })()`);
+  await atRest();
+  await opened();
+  const narrowMeasure = (await inSight(".sp-measured")) && (await measured()).startsWith("34.234 nm between");
+  await picture("spatial-measured-narrow-dark");
+  check("on a phone's window in the dark theme, the card opens on the traces, the lining up's words and the distance measured", narrowTraces && narrowLineup && narrowMeasure, JSON.stringify({ narrowTraces, narrowLineup, narrowMeasure }));
+  await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));

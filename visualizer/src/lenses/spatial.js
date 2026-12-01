@@ -667,10 +667,15 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
-  /** The measurement from the part measured from to the part chosen, at the playhead (spatial_inspector.js), or null. */
+  /**
+   * The measurement from the part measured from to the part chosen, at the playhead (spatial_inspector.js), or null.
+   * The two parts are found once for each choice; at each time only their places are read.
+   */
   measurement() {
     if (!this.measureFrom || !this.selected || this.selected === this.measureFrom) return null;
-    return this.inspector.measure(this.measureFrom, this.selected);
+    const key = `${this.measureFrom}\n${this.selected}`;
+    if (this.measured?.key !== key || this.measured.arms !== this.arms) this.measured = { key, arms: this.arms, a: this.inspector.find(this.measureFrom), b: this.inspector.find(this.selected) };
+    return this.inspector.measure(this.measured.a, this.measured.b);
   }
 
   // What the page asks of every view and this one has no use for.

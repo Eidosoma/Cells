@@ -113,7 +113,10 @@ class PickedEntity extends Picked {
   place(time, side) {
     const { run, entity } = this, id = entity.id;
     if (!run.alive(id, time, side)) return { none: `${entity.label} is not alive at this time` };
-    const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(id));
+    // What places it, looked for once: a position track that records it, or a curve of its own.
+    this.positionTrack ??= [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(id)) ?? null;
+    this.curved ??= [...run.tracks.values()].some((track) => track.kind === "curve" && track.entities.includes(id));
+    const position = this.positionTrack;
     if (position) {
       if (position.declared.origin.kind === "illustrative") return { none: `its position, “${position.label}”, is an illustration` };
       const why = illustratedFrame(run, position.frame);
@@ -122,7 +125,7 @@ class PickedEntity extends Picked {
       if (!found.value) return { none: found.status === "loading" ? "it is being read" : `it has no recorded position at this time (${plainly(found.reason)})` };
       return { ...inWorld(run, position.frame, found.value, time, side), what: `its recorded position, “${position.label}”` };
     }
-    if ([...run.tracks.values()].some((track) => track.kind === "curve" && track.entities.includes(id))) return { none: `the run records the points of ${entity.label}, not one place for it: choose one of its points` };
+    if (this.curved) return { none: `the run records the points of ${entity.label}, not one place for it: choose one of its points` };
     if (!entity.frame_id || entity.frame_id === "world") return { none: `the run records no place for ${entity.label}: it has no position and no frame of its own` };
     const why = illustratedFrame(run, entity.frame_id);
     if (why) return { none: `the place of ${entity.label} is an illustration: ${why}` };
@@ -268,12 +271,11 @@ export class SpatialInspector {
   }
 
   /**
-   * The distance at the playhead between the recorded places of two parts of one run, in the run's length unit:
-   * { distance, unit, text }; or { text } alone, which says why nothing can be measured and gives no number, where the
-   * two are in two runs or either has no recorded place (an illustration, or nothing recorded at the time).
+   * The distance at the playhead between the recorded places of two parts of one run (two Picked, from `find`), in the
+   * run's length unit: { distance, unit, text }; or { text } alone, which says why nothing can be measured and gives no
+   * number, where the two are in two runs or either has no recorded place (an illustration, or nothing recorded then).
    */
-  measure(fromId, toId) {
-    const a = this.find(fromId), b = this.find(toId);
+  measure(a, b) {
     if (!a || !b) return null;
     const names = `${a.label} and ${b.label}`;
     if (a.arm !== b.arm) return { text: `Nothing can be measured between ${names}: they are in two runs, each in a world of its own.` };

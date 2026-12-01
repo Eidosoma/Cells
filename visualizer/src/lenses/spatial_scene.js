@@ -705,18 +705,19 @@ export class ArmScene {
    * in the mount's own coordinates, which do not turn, about the axis. A part that is not drawn has none.
    */
   placeSwept(time, side, origin) {
-    const run = this.run, scale = this.scale, position = this.position;
-    for (const forms of [this.rings, this.bodies]) {
-      for (let k = 0; k < forms.length; k += 1) {
-        const form = forms[k], sharp = this.sharp.get(form.frame) ?? 1;
-        const parent = this.frameOf(run.frames.get(form.frame).frame.parent_frame_id, time, side);
-        form.show(sharp, parent.available && this.shown[form.index] === 1);
-        if (!form.mesh.visible) continue;
-        const m = form.attachment.mount.position;
-        toPicture(parent, m[0], m[1], m[2], origin, scale, position);
-        form.place(position, parent.orientation, scale, this);
-      }
-    }
+    for (let k = 0; k < this.rings.length; k += 1) this.placeForm(this.rings[k], time, side, origin);
+    for (let k = 0; k < this.bodies.length; k += 1) this.placeForm(this.bodies[k], time, side, origin);
+  }
+
+  /** One swept form at the time: shown by its frame's sharpness where its part is drawn, about the mount in its parent frame. */
+  placeForm(form, time, side, origin) {
+    const sharp = this.sharp.get(form.frame) ?? 1;
+    const parent = this.frameOf(this.run.frames.get(form.frame).frame.parent_frame_id, time, side);
+    form.show(sharp, parent.available && this.shown[form.index] === 1);
+    if (!form.mesh.visible) return;
+    const m = form.attachment.mount.position;
+    toPicture(parent, m[0], m[1], m[2], origin, this.scale, this.position);
+    form.place(this.position, parent.orientation, this.scale, this);
   }
 
   /** A shape's place in the picture at the time last placed, or null where it is not drawn. */

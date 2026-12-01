@@ -573,6 +573,12 @@ test("colour by value: the quantities offered, the range of each over both runs,
   const top = new T.Color(stops[6]).toArray(), three = linear(107 / 255, 163 / 255, 231.5 / 255);
   for (const [part, found] of Object.entries(colourOf(one, "shaft-shape"))) assert.ok(found.blank === 0 && found.colour.every((value, n) => Math.abs(value - top[n]) < 1e-6), `drag 1's ${part}: ${JSON.stringify(found)}`);
   for (const found of Object.values(colourOf(two, "shaft-shape"))) assert.ok(found.colour.every((value, n) => Math.abs(value - three[n]) < 1e-6), JSON.stringify(found));
+  // Turned too fast to follow, the shaft's swept form takes the shaft's colour, the scale's top, in each of its vertices;
+  // with no value (just before 2 s, below) it takes the look of no value.
+  one.setSharpness("shaft-frame", 0);
+  one.place(1.25);
+  const sweptBody = one.bodies[0], sweptLook = () => sweptBody.mesh.geometry.attributes.aSpLook.array, sweptTone = () => sweptBody.mesh.geometry.attributes.color.array;
+  assert.ok(sweptBody.mesh.visible && sweptBody.mesh.material === sweptBody.solid && [0, 1, 2].every((n) => Math.abs(sweptTone()[n] - top[n]) < 1e-6 && Math.abs(sweptTone()[sweptTone().length - 3 + n] - top[n]) < 1e-6) && sweptLook()[2] === 0, "the swept form in the shaft's colour");
   // The mark on the coloured shaft keeps its own tone, so that it can still be followed on it.
   const mark = COLOURS.mark.toArray();
   assert.ok(Object.values(colourOf(one, "shaft-mark")).every((found) => found.colour.every((value, n) => Math.abs(value - mark[n]) < 1e-6)), "the shaft's mark keeps its own tone");
@@ -580,6 +586,8 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await drag1.prepare(2, { side: "before" });
   one.place(2, "before");
   assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 1), "no value just before the reversal");
+  assert.ok(sweptLook()[2] === 1 && sweptLook()[sweptLook().length - 2] === 1, "the swept form in the look of no value");
+  one.setSharpness("shaft-frame", 1);
   await drag1.prepare(3.25);
   one.place(3.25);
   const middle = new T.Color(stops[3]).toArray();
