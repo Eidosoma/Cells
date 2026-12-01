@@ -686,12 +686,22 @@ class Index:
 # ---------------------------------------------------------------- a run's view
 
 
+def norm_of(values):
+    """The norm of some numbers, their squares added one by one in order, as the viewer's reader adds them. The built-in
+    sum is not used: it compensates for rounding from Python 3.12 on, so it could differ from a plain sum in the last
+    place, and with it the two validators at the very edge of a bound."""
+    total = 0.0
+    for value in values:
+        total += float(value) * float(value)
+    return math.sqrt(total)
+
+
 def unit(report, values, n, file, field, what):
     """Whether `values` is n finite numbers of norm 1, within the bound for JSON."""
     if not (isinstance(values, list) and len(values) == n and all(C.number(v) for v in values)):
         report.add("view.field", f"{file}: {what} is not {n} numbers.", file, field)
         return False
-    norm = math.sqrt(sum(float(v) * float(v) for v in values))
+    norm = norm_of(values)
     if abs(norm - 1.0) > C.UNIT_NORM_BOUND["json"]:
         report.add("unit.norm", f"{file}: {what} has the norm {norm!r}, further from 1 than {C.UNIT_NORM_BOUND['json']}.", file, field)
         return False
@@ -977,7 +987,7 @@ def check_unit_rows(report, values, mask, count, width, key, name, ids, file, wh
             if mask is not None and mask[row * count + place] == 0:
                 continue
             start = (row * count + place) * width
-            norm = math.sqrt(sum(value * value for value in values[start : start + width]))
+            norm = norm_of(values[start : start + width])
             if abs(norm - 1.0) > bound:
                 report.add("unit.norm", f"{file}: the array {key!r} of the track {name!r} holds at row {row} for {ids[place]!r} a {'quaternion' if width == 4 else 'direction'} of norm {norm!r}, further from 1 than {bound}.", file, where)
                 return False
