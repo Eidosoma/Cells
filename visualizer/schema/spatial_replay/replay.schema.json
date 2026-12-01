@@ -1,0 +1,181 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.visualizer.replay@2: a play run's array index",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "A play run's array index (the manifest's runs[].replay). The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version",
+  "run_id",
+  "view",
+  "arrays",
+  "resources"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.visualizer.replay@2"
+  },
+  "view": {
+   "$ref": "#/$defs/path"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "run_id": {
+   "$ref": "#/$defs/id"
+  },
+  "arrays": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "array_id",
+     "dtype",
+     "byte_order",
+     "order",
+     "shape",
+     "axes",
+     "chunks"
+    ],
+    "properties": {
+     "array_id": {
+      "description": "The array's id, the same as its key.",
+      "type": "string"
+     },
+     "dtype": {
+      "enum": [
+       "float64",
+       "float32",
+       "uint8",
+       "uint32",
+       "int32"
+      ]
+     },
+     "byte_order": {
+      "const": "little"
+     },
+     "order": {
+      "const": "C"
+     },
+     "shape": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/count"
+      },
+      "minItems": 1
+     },
+     "axes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/words"
+      },
+      "uniqueItems": true
+     },
+     "index_maps": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array"
+      }
+     },
+     "chunks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "resource",
+        "byte_offset",
+        "byte_length",
+        "row_start",
+        "row_count"
+       ],
+       "properties": {
+        "resource": {
+         "$ref": "#/$defs/path"
+        },
+        "byte_offset": {
+         "$ref": "#/$defs/count"
+        },
+        "byte_length": {
+         "$ref": "#/$defs/count"
+        },
+        "source": false,
+        "row_start": {
+         "$ref": "#/$defs/count"
+        },
+        "row_count": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "time_min_s": {
+         "description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."
+        },
+        "time_max_s": {
+         "description": "As time_min_s, its last row's time."
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "resources": {
+   "description": "Each data file by its path, relative to the index, with its length and digest. The Python validator holds an entry where a chunk names it; the JavaScript reader reads every entry.",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/document"
+   },
+   "propertyNames": {
+    "$ref": "#/$defs/path"
+   }
+  }
+ },
+ "$defs": {
+  "words": {
+   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "type": "string",
+   "minLength": 1
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "path": {
+   "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
+   "type": "string",
+   "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "count": {
+   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
+   "type": "integer",
+   "minimum": 0
+  },
+  "digest": {
+   "description": "A SHA-256 as 64 lower-case hexadecimal digits.",
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "version": {
+   "description": "The schema version: 2.x.y. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).",
+   "type": "string",
+   "pattern": "^2\\.\\d+\\.\\d+$"
+  },
+  "document": {
+   "description": "The length and the SHA-256 of one document's exact bytes.",
+   "type": "object",
+   "required": [
+    "byte_length",
+    "sha256"
+   ],
+   "properties": {
+    "byte_length": {
+     "$ref": "#/$defs/count"
+    },
+    "sha256": {
+     "$ref": "#/$defs/digest"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,364 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.experiment_package@2: the manifest of a spatial replay package, at either level",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "experiment_package.json at the package's top. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version",
+  "level",
+  "experiment",
+  "subjects",
+  "runs",
+  "provenance",
+  "visibility",
+  "licence",
+  "required_capabilities",
+  "optional_capabilities",
+  "created_utc"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.experiment_package@2"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "level": {
+   "enum": [
+    "source",
+    "play"
+   ]
+  },
+  "experiment": {
+   "type": "object",
+   "required": [
+    "id",
+    "title",
+    "question",
+    "description",
+    "status",
+    "judgement"
+   ],
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/id"
+    },
+    "title": {
+     "$ref": "#/$defs/words"
+    },
+    "question": {
+     "$ref": "#/$defs/words"
+    },
+    "description": {
+     "$ref": "#/$defs/words"
+    },
+    "status": {
+     "$ref": "#/$defs/words"
+    },
+    "group": {
+     "$ref": "#/$defs/id"
+    },
+    "judgement": {
+     "type": "object",
+     "required": [
+      "judged"
+     ],
+     "properties": {
+      "judged": {
+       "type": "boolean"
+      }
+     },
+     "if": {
+      "required": [
+       "judged"
+      ],
+      "properties": {
+       "judged": {
+        "const": true
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "answer"
+      ],
+      "properties": {
+       "answer": {
+        "$ref": "#/$defs/words"
+       }
+      }
+     },
+     "else": {
+      "properties": {
+       "answer": {
+        "description": "An experiment that is not judged has no answer: absent or null.",
+        "type": "null"
+       }
+      }
+     }
+    }
+   }
+  },
+  "example": {
+   "description": "The package's numbers are invented: `says` gives that in words.",
+   "type": "object",
+   "required": [
+    "says"
+   ],
+   "properties": {
+    "says": {
+     "$ref": "#/$defs/words"
+    }
+   }
+  },
+  "subjects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "label"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     }
+    }
+   }
+  },
+  "runs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "run_id",
+     "case_id",
+     "label",
+     "view"
+    ],
+    "properties": {
+     "run_id": {
+      "$ref": "#/$defs/id"
+     },
+     "case_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "view": {
+      "$ref": "#/$defs/path"
+     },
+     "source_arrays": {
+      "$ref": "#/$defs/path"
+     },
+     "replay": {
+      "$ref": "#/$defs/path"
+     },
+     "documents": {
+      "description": "At the play level: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest.",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/document"
+      }
+     }
+    }
+   },
+   "minItems": 1
+  },
+  "refused": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "run_id",
+     "case_id",
+     "file"
+    ],
+    "properties": {
+     "run_id": {
+      "$ref": "#/$defs/id"
+     },
+     "case_id": {
+      "$ref": "#/$defs/id"
+     },
+     "file": {
+      "$ref": "#/$defs/path"
+     },
+     "documents": {
+      "description": "At the play level: the refused pick's file by its path, with its length and digest.",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/document"
+      }
+     }
+    }
+   }
+  },
+  "provenance": {
+   "type": "object"
+  },
+  "visibility": {
+   "enum": [
+    "public",
+    "private"
+   ]
+  },
+  "licence": {
+   "$ref": "#/$defs/words"
+  },
+  "required_capabilities": {
+   "$ref": "#/$defs/required_capabilities"
+  },
+  "optional_capabilities": {
+   "$ref": "#/$defs/optional_capabilities"
+  },
+  "created_utc": {
+   "description": "The time the producer finalized the source package, as 2026-11-30T00:00:00Z. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).",
+   "type": "string",
+   "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "required": [
+     "level"
+    ],
+    "properties": {
+     "level": {
+      "const": "source"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "runs": {
+      "items": {
+       "required": [
+        "source_arrays"
+       ],
+       "properties": {
+        "replay": false
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "level"
+    ],
+    "properties": {
+     "level": {
+      "const": "play"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "runs": {
+      "items": {
+       "required": [
+        "replay",
+        "documents"
+       ],
+       "properties": {
+        "source_arrays": false
+       }
+      }
+     },
+     "refused": {
+      "items": {
+       "required": [
+        "documents"
+       ]
+      }
+     }
+    }
+   }
+  }
+ ],
+ "$defs": {
+  "words": {
+   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "type": "string",
+   "minLength": 1
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "path": {
+   "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
+   "type": "string",
+   "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "count": {
+   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
+   "type": "integer",
+   "minimum": 0
+  },
+  "digest": {
+   "description": "A SHA-256 as 64 lower-case hexadecimal digits.",
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "version": {
+   "description": "The schema version: 2.x.y. A digit here is 0 to 9 (the Python validator's \\d also takes the digits of other scripts).",
+   "type": "string",
+   "pattern": "^2\\.\\d+\\.\\d+$"
+  },
+  "required_capabilities": {
+   "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",
+   "type": "array",
+   "items": {
+    "enum": [
+     "raw_binary@1",
+     "entity_quantity@1",
+     "events@1",
+     "phase_attachment@1",
+     "rigid_pose@1",
+     "position@1",
+     "direction@1",
+     "curve_geometry@1",
+     "material_frames@1",
+     "curve_quantity@1",
+     "lifetimes@1"
+    ]
+   }
+  },
+  "optional_capabilities": {
+   "description": "Capabilities a reader may lack: each written <name>@<major>; one the contract does not define is a note, and what needs it is left out.",
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+   }
+  },
+  "document": {
+   "description": "The length and the SHA-256 of one document's exact bytes.",
+   "type": "object",
+   "required": [
+    "byte_length",
+    "sha256"
+   ],
+   "properties": {
+    "byte_length": {
+     "$ref": "#/$defs/count"
+    },
+    "sha256": {
+     "$ref": "#/$defs/digest"
+    }
+   }
+  }
+ }
+}

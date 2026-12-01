@@ -1,0 +1,199 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "A run's events file",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "The events file a view names (its `events` as a path), at either level. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "run_id",
+  "events"
+ ],
+ "properties": {
+  "run_id": {
+   "$ref": "#/$defs/id"
+  },
+  "events": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/event"
+   }
+  }
+ },
+ "$defs": {
+  "words": {
+   "description": "Words: a string that is not blank. The validators refuse white space alone, each by its own test of white space (Python's str.strip, JavaScript's String.prototype.trim); this schema refuses the empty string only.",
+   "type": "string",
+   "minLength": 1
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "namespaced": {
+   "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+  },
+  "number": {
+   "description": "A number. JSON holds no NaN or Infinity, and the validators refuse a document that writes one.",
+   "type": "number"
+  },
+  "count": {
+   "description": "A whole number from 0. The Python validator also refuses a number written with a decimal point or an exponent (1.0, 1e0); JSON Schema, as the JavaScript reader, cannot tell 1.0 from 1.",
+   "type": "integer",
+   "minimum": 0
+  },
+  "origin": {
+   "description": "Where a track, a frame, a shape or an event comes from.",
+   "type": "object",
+   "required": [
+    "kind"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "simulated",
+      "reconstructed",
+      "prescribed",
+      "empirical",
+      "observed",
+      "illustrative"
+     ]
+    }
+   }
+  },
+  "event": {
+   "type": "object",
+   "required": [
+    "event_id",
+    "kind",
+    "timing",
+    "origin"
+   ],
+   "properties": {
+    "event_id": {
+     "$ref": "#/$defs/id"
+    },
+    "kind": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/namespaced"
+      },
+      {
+       "if": {
+        "type": "string",
+        "pattern": "^cells\\."
+       },
+       "then": {
+        "enum": [
+         "cells.control_set"
+        ]
+       }
+      }
+     ]
+    },
+    "label": {
+     "$ref": "#/$defs/words"
+    },
+    "timing": {
+     "type": "object",
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "exact",
+        "interval"
+       ]
+      }
+     },
+     "allOf": [
+      {
+       "if": {
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "const": "exact"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "time_s",
+         "sequence"
+        ],
+        "properties": {
+         "time_s": {
+          "$ref": "#/$defs/number"
+         },
+         "sequence": {
+          "$ref": "#/$defs/count"
+         }
+        }
+       }
+      },
+      {
+       "if": {
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "const": "interval"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "earliest_s",
+         "latest_s"
+        ],
+        "properties": {
+         "earliest_s": {
+          "$ref": "#/$defs/number"
+         },
+         "latest_s": {
+          "$ref": "#/$defs/number"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "entity_ids": {
+     "description": "A list (the JavaScript reader also takes null as none).",
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/words"
+     }
+    },
+    "continuity": {
+     "description": "A list (the JavaScript reader also takes null as none).",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "track_id",
+       "continuous"
+      ],
+      "properties": {
+       "track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "continuous": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "origin": {
+     "$ref": "#/$defs/origin"
+    }
+   }
+  }
+ }
+}

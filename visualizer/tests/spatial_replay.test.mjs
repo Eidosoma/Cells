@@ -898,3 +898,216 @@ test("a seek to any time gives what a seek through every resource gives, and an 
   // Only what a time needs was fetched: no seek read the whole run.
   assert.ok(log.filter((file) => file.endsWith(".bin")).length <= 9, log.join(" "));
 });
+
+// ---------------------------------------------------------------- the schema files and the registry (tools/replay_schema.py)
+//
+// schema/spatial_replay/ holds the name table as registry.json and one JSON Schema of each document. No JSON Schema
+// library is installed, and none is added: the evaluator below implements exactly the keywords the schema files use,
+// and refuses a schema that uses another. The schemas state structure only; the validators hold the rest.
+
+const SCHEMAS = path.join(ROOT, "schema", "spatial_replay");
+const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused"];
+const schemaOf = (name) => readJson(path.join(SCHEMAS, `${name}.schema.json`));
+const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "minimum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
+const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const canonical = (value) => (Array.isArray(value) ? value.map(canonical) : isPlain(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value);
+const sameJson = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+function isType(value, type) {
+  switch (type) {
+    case "null": return value === null;
+    case "boolean": return typeof value === "boolean";
+    case "string": return typeof value === "string";
+    case "number": return typeof value === "number";
+    case "integer": return Number.isInteger(value);
+    case "array": return Array.isArray(value);
+    case "object": return isPlain(value);
+    default: throw new Error(`the evaluator knows no type ${type}`);
+  }
+}
+/** Every keyword a schema uses, through its subschemas and its definitions (a `const` or an `enum` is data, not walked). */
+function keywordsOf(schema, found = new Set()) {
+  if (!isPlain(schema)) return found; // true or false
+  for (const key of Object.keys(schema)) found.add(key);
+  for (const key of ["items", "additionalProperties", "propertyNames", "not", "if", "then", "else"]) if (key in schema) keywordsOf(schema[key], found);
+  for (const key of ["allOf", "anyOf", "oneOf"]) for (const part of schema[key] ?? []) keywordsOf(part, found);
+  for (const key of ["properties", "$defs"]) for (const part of Object.values(schema[key] ?? {})) keywordsOf(part, found);
+  return found;
+}
+/** What a value breaks of a schema (draft 2020-12, the keywords above and no other), each as `place: keyword`; [] where it fits. */
+function schemaErrors(schema, value, root = schema, at = "$") {
+  if (schema === true) return [];
+  if (schema === false) return [`${at}: nothing may stand here`];
+  for (const key of Object.keys(schema)) if (!KEYWORDS.has(key)) throw new Error(`${at}: the schema uses ${key}, which this evaluator does not implement`);
+  const out = [], fail = (what) => out.push(`${at}: ${what}`), sub = (child, item, where = at) => schemaErrors(child, item, root, where);
+  if ("$ref" in schema) {
+    const name = /^#\/\$defs\/([^/]+)$/.exec(schema.$ref)?.[1];
+    if (!name || !Object.hasOwn(root.$defs ?? {}, name)) throw new Error(`${at}: a $ref this evaluator cannot resolve: ${schema.$ref}`);
+    out.push(...sub(root.$defs[name], value));
+  }
+  if ("type" in schema && ![schema.type].flat().some((type) => isType(value, type))) fail(`type ${schema.type}`);
+  if ("const" in schema && !sameJson(schema.const, value)) fail(`const ${JSON.stringify(schema.const)}`);
+  if ("enum" in schema && !schema.enum.some((item) => sameJson(item, value))) fail(`enum ${JSON.stringify(schema.enum)}`);
+  if (typeof value === "string") {
+    if ("pattern" in schema && !new RegExp(schema.pattern, "u").test(value)) fail(`pattern ${schema.pattern}`);
+    if ("minLength" in schema && [...value].length < schema.minLength) fail(`minLength ${schema.minLength}`);
+  }
+  if (typeof value === "number") {
+    if ("minimum" in schema && !(value >= schema.minimum)) fail(`minimum ${schema.minimum}`);
+    if ("exclusiveMinimum" in schema && !(value > schema.exclusiveMinimum)) fail(`exclusiveMinimum ${schema.exclusiveMinimum}`);
+  }
+  if (Array.isArray(value)) {
+    if ("items" in schema) value.forEach((item, k) => out.push(...sub(schema.items, item, `${at}[${k}]`)));
+    if ("minItems" in schema && value.length < schema.minItems) fail(`minItems ${schema.minItems}`);
+    if ("maxItems" in schema && value.length > schema.maxItems) fail(`maxItems ${schema.maxItems}`);
+    if (schema.uniqueItems && new Set(value.map((item) => JSON.stringify(canonical(item)))).size !== value.length) fail("uniqueItems");
+  }
+  if (isPlain(value)) {
+    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) fail(`required ${key}`);
+    for (const [key, item] of Object.entries(value)) {
+      if (schema.properties && Object.hasOwn(schema.properties, key)) out.push(...sub(schema.properties[key], item, `${at}.${key}`));
+      else if ("additionalProperties" in schema) out.push(...sub(schema.additionalProperties, item, `${at}.${key}`));
+      if ("propertyNames" in schema) out.push(...sub(schema.propertyNames, key, `${at}{${key}}`));
+    }
+    if ("minProperties" in schema && Object.keys(value).length < schema.minProperties) fail(`minProperties ${schema.minProperties}`);
+  }
+  for (const part of schema.allOf ?? []) out.push(...sub(part, value));
+  if ("anyOf" in schema && !schema.anyOf.some((part) => sub(part, value).length === 0)) fail("anyOf");
+  if ("oneOf" in schema && schema.oneOf.filter((part) => sub(part, value).length === 0).length !== 1) fail("oneOf");
+  if ("not" in schema && sub(schema.not, value).length === 0) fail("not");
+  if ("if" in schema) {
+    const branch = sub(schema.if, value).length === 0 ? schema.then : schema.else;
+    if (branch !== undefined) out.push(...sub(branch, value));
+  }
+  return out;
+}
+
+/** Every JSON document of a package that has a schema, as [schema name, path in the package], found from its manifest. */
+function schemaDocuments(folder) {
+  const manifest = readJson(path.join(folder, NAMES.manifest_file)), found = [["experiment_package", NAMES.manifest_file]];
+  for (const run of manifest.runs) {
+    const view = readJson(path.join(folder, run.view)), base = path.posix.dirname(run.view);
+    found.push(["run_view", run.view], manifest.level === "source" ? ["source_arrays", run.source_arrays] : ["replay", run.replay]);
+    if (typeof view.events === "string") found.push(["events", path.posix.join(base, view.events)]);
+  }
+  for (const entry of manifest.refused ?? []) found.push(["refused", entry.file]);
+  return { level: manifest.level, runs: manifest.runs.length, found };
+}
+
+test("the schema files are what tools/replay_schema.py writes, and the registry is the reader's table of names", () => {
+  const checked = tool("replay_schema.py", "--check");
+  assert.equal(checked.status, 0, checked.stderr);
+  // The three copies of the name table are one: the tools' (replay_contract.names(), held equal to NAMES above), the
+  // reader's (NAMES) and the published registry.
+  assert.deepEqual(readJson(path.join(SCHEMAS, "registry.json")), JSON.parse(JSON.stringify(NAMES)));
+  for (const name of SCHEMA_NAMES) {
+    const schema = schemaOf(name);
+    assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema", name);
+    assert.deepEqual([...keywordsOf(schema)].filter((key) => !KEYWORDS.has(key)), [], `${name} uses a keyword the evaluator does not implement`);
+  }
+});
+
+// Breaches of the table above whose broken document no schema of its kind can let pass: a field missing, of the wrong
+// type, a name outside its list, a name that breaks its form. Each names the document it breaks.
+const SCHEMA_BREACHES = {
+  "a manifest of the first replay path": "manifest",
+  "a schema version of another major": "manifest",
+  "a required capability the contract does not define": "manifest",
+  "a required capability that is reserved": "manifest",
+  "a required capability with no major version": "manifest",
+  "a required capability whose major version is 0": "manifest",
+  "an optional capability of a view in capital letters": "view",
+  "a judgement with an answer and no judging": "manifest",
+  "no licence": "manifest",
+  "a resource that leaves the package": "index",
+  "a chunk with a source locator in a play package": "index",
+  "a phase in turns": "view",
+  "a track with a support of its own": "view",
+  "a phase that asks for a spline": "view",
+  "an interpolated track with no largest gap": "view",
+  "a frame driven twice": "view",
+  "an entity type with no namespace": "view",
+  "an entity whose id is a list": "view",
+  "a track whose id is an object": "view",
+  "an origin that is not one of the six": "view",
+  "a view with no domains": "view",
+  "domains that are not a list": "view",
+  "a view with no detail": "view",
+  "detail that is a list": "view",
+  "detail with no rendering representation": "view",
+  "a recording reduction that is not a list": "view",
+  "detail with a fourth list": "view",
+  "an entry that applies to no track": "view",
+  "an entry that applies to frames": "view",
+  "an entry with no id": "view",
+  "a shape whose id is an object": "view",
+  "a quantity with no unit": "view",
+  "a context-only flag that is not true or false": "view",
+  "assumptions that are not a list of words": "view",
+  "a model that is not words": "view",
+  "a stage given to a physical approximation": "view",
+  "a recording reduction of a stage that is not known": "view",
+  "a rate interpolated as a phase": "view",
+  "a terminal sample of a role that is not known": "view",
+  "an event kind with no namespace": "events",
+  "an entity type in the engine's namespace that the engine has not registered": "view",
+  "an event kind in the engine's namespace that the engine has not registered": "events",
+  "an entity type with two dots": "view",
+  "an event kind whose word does not start with a letter": "events",
+  "a refused pick with no file": "manifest",
+  "a refused pick with no case": "manifest",
+  "refused that is not a list": "manifest",
+  "a refused pick's document of another status": "refused",
+  "a refused pick with no documents": "manifest",
+  "a pose track that does not list a frame for each of its entities": "view",
+  "a pose whose orientation is interpolated linearly": "view",
+  "a direction interpolated linearly": "view",
+  "a marker with both a static position and a position track": "view",
+  "a reference arc length with no unit": "view",
+  "a vector quantity with two components": "view",
+};
+const SOURCE_SCHEMA_BREACHES = {
+  "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
+  "a run with both a source index and a play index": ["experiment_package", NAMES.manifest_file],
+  "a refused pick whose source document gives no reason": ["refused", "runs/refused/REFUSED.json"],
+};
+
+test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
+  // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
+  const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "driven-shaft-engine"].map((name) => path.join(play, name));
+  const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
+  let runs = 0, views = 0;
+  for (const folder of [...sources, ...plays]) {
+    const { level, runs: count, found } = schemaDocuments(folder);
+    runs += count;
+    for (const [name, file] of found) {
+      assert.deepEqual(schemaErrors(schemas[name], readJson(path.join(folder, file))), [], `${path.basename(folder)} (${level}): ${file} against ${name}.schema.json`);
+      used.set(`${name} ${level}`, (used.get(`${name} ${level}`) ?? 0) + 1);
+      views += name === "run_view" ? 1 : 0;
+    }
+  }
+  // Nothing was passed over: every run's view was held, and each schema at each level where its document is.
+  assert.equal(views, runs);
+  assert.deepEqual([...used.keys()].sort(), ["events play", "events source", "experiment_package play", "experiment_package source", "refused play", "refused source", "replay play", "run_view play", "run_view source", "source_arrays source"]);
+
+  // Each breach above, made again on a copy: its document no longer fits its schema.
+  const targets = { manifest: () => NAMES.manifest_file, view: (run) => `runs/${run}/view.json`, index: (run) => `runs/${run}/replay.json`, events: (run) => `runs/${run}/events.json`, refused: (run) => `runs/${run}/REFUSED.json` };
+  const kinds = { manifest: "experiment_package", view: "run_view", index: "replay", events: "events", refused: "refused" };
+  for (const [k, [name, document]] of Object.entries(SCHEMA_BREACHES).entries()) {
+    const breach = BREACHES.find((item) => item.name === name);
+    assert.ok(breach, `no breach is named ${JSON.stringify(name)}`);
+    const folder = path.join(scratch, "schema-breach", String(k).padStart(2, "0"));
+    cpSync(path.join(play, breach.of), folder, { recursive: true });
+    breach.make(breaker(folder, breach.run));
+    if (breach.stamp !== false) restamp(folder);
+    assert.notDeepEqual(schemaErrors(schemas[kinds[document]], readJson(path.join(folder, targets[document](breach.run)))), [], `${kinds[document]}.schema.json lets ${name} pass`);
+  }
+  for (const [k, [name, [schema, file]]] of Object.entries(SOURCE_SCHEMA_BREACHES).entries()) {
+    const breach = SOURCE_BREACHES.find((item) => item.name === name);
+    assert.ok(breach, `no source breach is named ${JSON.stringify(name)}`);
+    const folder = path.join(scratch, "schema-source-breach", String(k).padStart(2, "0"));
+    cpSync(path.join(fixtures, breach.of), folder, { recursive: true });
+    breach.make(folder);
+    assert.notDeepEqual(schemaErrors(schemas[schema], readJson(path.join(folder, file))), [], `${schema}.schema.json lets ${name} pass`);
+  }
+});
