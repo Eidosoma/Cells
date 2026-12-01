@@ -16,9 +16,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { ArmScene, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { endSide } from "../src/lenses/spatial_card.js";
+import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
+import { BLANK } from "../src/lenses/spatial_finish.js";
+import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
+import { rangeOf } from "../src/spatial/range.js";
+import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { openPackage } from "../src/spatial/package.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
+import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -36,9 +43,51 @@ for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_re
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
+// A package of this test's own (tools/check_spatial.mjs writes the same), written with the fixture tool's own functions,
+// outside the folder the server lists: the tool's two-run packages have their runs' events at one time, and lining
+// two runs up at an event needs two times. Two runs of one body whose value is nought until a switch and then rises
+// by 8 a second, sampled every 1/8 s from 0 to 1 s: the switch, an exact event, at 0.25 s in one and at 0.5 s in the other.
+const LINED_UP = `
+import sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import make_replay_fixtures as F
+folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
+for run_id, at in (("early", 0.25), ("late", 0.5)):
+    times = [n * dt for n in range(9)]
+    arrays = F.Arrays(run_id)
+    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
+    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
+        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
+        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
+    F.write_run(folder, run_id, view, arrays)
+    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
+F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
+`;
+const own = path.join(scratch, "own");
+assert.equal(python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status, 0);
+assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(own, "lined-up")).status, 0);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
+
+/** Every instance of a scene's unit forms, by "<shape>:<part><end, point or axis>": where it stands, its size, and where its own +y points. */
+function instances(scene) {
+  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), out = {};
+  for (const form of scene.forms.values()) {
+    form.parts.forEach((item, k) => {
+      form.mesh.getMatrixAt(k, matrix);
+      matrix.decompose(position, turn, size);
+      out[`${item.shape.representation_id}:${item.part}${item.end ?? item.k ?? item.axis ?? ""}`] = { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray(), form: form.key };
+    });
+  }
+  return out;
+}
+const gone = (part) => part.size.every((value) => value === 0);
 
 test("the scene draws each shape where its frame puts it, and draws nothing that has no state", async () => {
   const run = await open("many-turns", "turns-a"), DT = 1 / 1024;
@@ -48,25 +97,26 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   // for each nanometre and about the world's origin:
   //   the body, a sphere of radius 8 at the origin, is at (0, 0, 0) with radius 4;
   //   the shaft, a capsule of length 6 and radius 0.5 along the frame's +z, has its straight part centred at
-  //   (5, 0.5, 0) along +z, 3 long and 0.25 across, with a cap at (5, 0.5, 1.5) and one at (5, 0.5, -1.5);
-  //   the mark, at (0.5, 0, 0) in the frame, is at (10, 1.5, 0), drawn at (5, 0.75, 0).
+  //   (5, 0.5, 0) along +z, 3 long and 0.25 across, with a half ball at (5, 0.5, 1.5) facing +z and one at
+  //   (5, 0.5, -1.5) facing -z, each of radius 0.25;
+  //   the mark, at (0.5, 0, 0) in the frame, is at (10, 1.5, 0), drawn at (5, 0.75, 0), 0.16 round with no screen given.
   const scene = new ArmScene(run, { scale: 0.5, colours: COLOURS });
   assert.equal(scene.place(DT), 0);
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const placed = (kind) => scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return { name: `${item.shape.representation_id}:${item.part}${item.end ?? ""}`, at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() };
-  });
-  const spheres = Object.fromEntries(placed("sphere").map((item) => [item.name, item])), [shaft] = placed("cylinder");
-  near(spheres["body-shape:ball"].at, [0, 0, 0]);
-  near(spheres["body-shape:ball"].size, [4, 4, 4]);
-  near(spheres["shaft-shape:cap1"].at, [5, 0.5, 1.5]);
-  near(spheres["shaft-shape:cap-1"].at, [5, 0.5, -1.5]);
-  near(spheres["shaft-mark:marker"].at, [5, 0.75, 0]);
-  near(shaft.at, [5, 0.5, 0]);
-  near(shaft.up, [0, 0, 1]);
-  near(shaft.size, [0.25, 3, 0.25]);
+  let parts = instances(scene);
+  near(parts["body-shape:ball"].at, [0, 0, 0]);
+  near(parts["body-shape:ball"].size, [4, 4, 4]);
+  near(parts["shaft-shape:shaft"].at, [5, 0.5, 0]);
+  near(parts["shaft-shape:shaft"].up, [0, 0, 1]);
+  near(parts["shaft-shape:shaft"].size, [0.25, 3, 0.25]);
+  near(parts["shaft-shape:cap1"].at, [5, 0.5, 1.5]);
+  near(parts["shaft-shape:cap1"].up, [0, 0, 1]);
+  near(parts["shaft-shape:cap-1"].at, [5, 0.5, -1.5]);
+  near(parts["shaft-shape:cap-1"].up, [0, 0, -1]);
+  near(parts["shaft-shape:cap-1"].size, [0.25, 0.25, 0.25]);
+  near(parts["shaft-mark:marker"].at, [5, 0.75, 0]);
+  near(parts["shaft-mark:marker"].size, [0.16, 0.16, 0.16]);
+  // The illustrated body and shaft are drawn in the finish of an illustration, the mark in a mark's.
+  assert.deepEqual([parts["body-shape:ball"].form, parts["shaft-shape:shaft"].form, parts["shaft-mark:marker"].form], ["sphere:illustrated", "cylinder:illustrated", "sphere:mark"]);
   // The picture's reach at that time: the far cap of the shaft, at (10, 1, 3) and half a nanometre round.
   near([extentOf(run, DT)], [Math.hypot(10, 1) + 3.5]);
   // The middle of the picture: the box that holds the body (8 round the origin) and the shaft (its marker at (10, 1.5, 0),
@@ -78,56 +128,155 @@ test("the scene draws each shape where its frame puts it, and draws nothing that
   near([bounds.radius], [Math.hypot(7.25, 1) + 3.5]);
   // About another origin every place moves by it, and no size changes: the body's own frame followed is the same picture.
   scene.place(DT, "at", [10, 1, 0]);
-  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").at, [0, 0.25, 0]);
+  near(instances(scene)["shaft-mark:marker"].at, [0, 0.25, 0]);
+  near(scene.placeOf("shaft-shape").toArray(), [0, 0, 0]);
   // The mark's swept form is a ring about the mount's axis through where the mark goes: 1.5 nm from the axis, in the
   // mount's own plane, which does not turn. It shows only as the mark fades.
   const { ring } = scene.rings[0];
   scene.place(DT);
   assert.equal(ring.visible, false);
+  assert.equal(scene.bodies[0].made, false, "a swept form's geometry is made the first time it is shown, not before");
   scene.setSharpness("shaft-frame", 0.25);
   scene.place(DT);
   assert.equal(ring.visible, true);
   near(ring.position.toArray(), [5, 0, 0]);
   near(new T.Vector3(0, 0, 1).applyQuaternion(ring.quaternion).toArray(), [0, 0, 1]);
   near([ring.geometry.parameters.radius, ring.material.opacity], [0.75, 0.75 * 0.75]);
-  // A press on any part of a shape chooses its entity; outside the recorded time what the phase turns is not drawn.
-  assert.equal(scene.meshes.sphere.userData.pick({ instanceId: 3 }), "spatial:turns-a:shaft-0");
-  // Outside the run's time nothing is alive, so nothing is drawn.
+  // As the mark fades it is drawn smaller, 0.6 + 0.4 of its size at a sharpness of 0.25: 0.16 * 0.7.
+  near(instances(scene)["shaft-mark:marker"].size, [0.112, 0.112, 0.112]);
+  // The shaft's own swept form (section 13.4), by the same rule: its capsule, 6 long and 0.5 round along the mount's axis
+  // and 1 nm from it, fills as it turns the ring from 1 - 0.5 = 0.5 to 1 + 0.5 = 1.5 nm across the axis, 3 nm each way
+  // along it and its caps' 0.5 beyond. At half a unit a nanometre: 0.25 to 0.75 across and 1.75 each way along, about
+  // the mount at (5, 0, 0), along +z. The body, on a frame that does not turn, has none.
+  assert.deepEqual(scene.bodies.map((body) => body.shape.representation_id), ["shaft-shape"]);
+  const body = scene.bodies[0], swept = () => {
+    body.mesh.updateMatrixWorld(true);
+    const p = body.mesh.geometry.attributes.position, v = new T.Vector3(), across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      v.fromBufferAttribute(p, k).applyMatrix4(body.mesh.matrixWorld);
+      across.push(Math.hypot(v.x - 5, v.y));
+      along.push(v.z);
+    }
+    // The least distance across the axis on the straight part, where the outline's near side stands at its full width.
+    return { most: Math.max(...across), least: Math.min(...across.filter((value, k) => Math.abs(along[k]) < 1.4)), low: Math.min(...along), high: Math.max(...along) };
+  };
+  assert.ok(body.mesh.visible && body.mesh.material === body.clear, "as the shaft fades, its swept form is see-through over it");
+  near([body.clear.opacity], [0.75]);
+  near(Object.values(swept()), [0.75, 0.25, -1.75, 1.75], 1e-6);
+  assert.ok(!gone(instances(scene)["shaft-shape:shaft"]), "the shaft is still drawn inside its swept form");
+  assert.equal(body.mesh.userData.pick({}), "spatial:turns-a:shaft-0");
+  // Turned too far to be followed at all, the shaft is not drawn, and its swept form stands solid in its place, in the
+  // shaft's own finish (an illustration's), casting its shadow as the shaft would.
+  scene.setSharpness("shaft-frame", 0);
+  scene.place(DT);
+  parts = instances(scene);
+  assert.ok(gone(parts["shaft-shape:shaft"]) && gone(parts["shaft-shape:cap1"]) && gone(parts["shaft-shape:cap-1"]), "the shaft gives way to its swept form");
+  assert.ok(body.mesh.visible && body.mesh.material === body.solid && body.mesh.castShadow);
+  assert.equal(body.solid.userData.finish, "illustrated");
+  scene.setSharpness("shaft-frame", 0.25);
+  scene.place(DT);
+  // A press on any part of a shape chooses its entity; the shaft's straight part is the first of its form.
+  assert.equal(scene.forms.get("cylinder:illustrated").mesh.userData.pick({ instanceId: 0 }), "spatial:turns-a:shaft-0");
+  // Given a screen, a mark keeps MARKER_PIXELS on it, but never wider than the part it marks, nor under MARK_FLOOR: a
+  // camera 20 units straight in front of the mark, with a field of view of 90 degrees over 400 pixels, shows
+  // 400 / (2 * 20 * tan 45) = 10 pixels for each unit. The shaft is 0.5 nm round, 0.25 units: 2.5 pixels, narrower than
+  // MARKER_PIXELS, so the mark is 2.5 pixels round, 0.25 units. From 4 units off (50 pixels a unit) the shaft is 12.5
+  // pixels round and the mark keeps its 6, 0.12 units; from 200 units off (1 pixel a unit) the shaft is a quarter of a
+  // pixel round and the mark is drawn at the floor, 2 pixels: 2 units.
+  scene.setSharpness("shaft-frame", 1);
+  scene.place(DT);
+  const camera = new T.PerspectiveCamera(90, 1, 0.1, 100);
+  for (const [distance, size] of [[20, 0.25], [4, MARKER_PIXELS / 50], [200, MARK_FLOOR]]) {
+    camera.position.set(5, 0.75, distance);
+    scene.setView({ camera, height: 400 });
+    near(instances(scene)["shaft-mark:marker"].size, [size, size, size]);
+  }
+  assert.deepEqual([MARKER_PIXELS, MARK_FLOOR], [6, 2]);
+  // Outside the run's time nothing is alive, so nothing is drawn, and neither is a swept form.
   assert.deepEqual([scene.place(run.end + 1), scene.absent], [0, 3]);
-  near(placed("sphere").find((item) => item.name === "shaft-mark:marker").size, [0, 0, 0]);
+  assert.ok(Object.values(instances(scene)).every(gone), "nothing drawn outside the run's time");
+  assert.ok(!body.mesh.visible && !ring.visible, "no swept form of a part that is not there");
   scene.dispose();
+
+  // A shape already the same all the way round the turn's axis gets no swept form, nothing of it could seem to turn: a
+  // capsule along the axis and a sphere on it. Off the axis, a sphere 1 nm round 2 nm from it sweeps the ring from 1 to
+  // 3 nm across and 1 nm each way along; a capsule across the axis, 2 nm long and 0.5 round, a disc 1 + 0.5 = 1.5 nm
+  // round and 0.5 each way along, filled to the axis. Each is made in its own coordinates, the axis along +y.
+  const spun = { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } };
+  const shape = (id, kind, extra) => [id, { representation_id: id, entity_id: "e", frame_id: "spun", kind, origin: { kind: "illustrative" }, ...extra }];
+  const made = new ArmScene({ id: "made", shapes: new Map([shape("along", "capsule", { axis: [0, 0, 1], length: 4, radius: 0.5 }), shape("on", "sphere", { radius: 1 }), shape("off", "sphere", { radius: 1, position: [2, 0, 0] }), shape("across", "capsule", { axis: [1, 0, 0], length: 2, radius: 0.5 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["off", "across"]);
+  const extent = (item) => {
+    const p = item.ensure().attributes.position, across = [], along = [];
+    for (let k = 0; k < p.count; k += 1) {
+      across.push(Math.hypot(p.getX(k), p.getZ(k)));
+      along.push(p.getY(k));
+    }
+    return [Math.min(...across), Math.max(...across), Math.min(...along), Math.max(...along)];
+  };
+  near(extent(made.bodies[0]), [1, 3, -1, 1], 1e-6);
+  near(extent(made.bodies[1]), [0, 1.5, -0.5, 0.5], 1e-6);
+  made.dispose();
+});
+
+test("each form is one smooth surface the same all the way round its axis, and a capsule's pieces meet with no seam", () => {
+  // At every level: every unit form is unchanged by a turn of one of its segments about its own +y (it carries no mark
+  // that could show a turn about its axis), and the hemisphere's rim is the open cylinder's top rim moved down by a
+  // half: the same points with the same normals, so that the three pieces of a capsule are one smooth form.
+  const key = (x, y, z) => [x, y, z].map((value) => (Math.abs(value) < 5e-6 ? 0 : value).toFixed(5)).join(",");
+  for (let level = 0; level < LEVELS.length; level += 1) {
+    const turn = (2 * Math.PI) / LEVELS[level].round, cos = Math.cos(turn), sin = Math.sin(turn);
+    for (const kind of ["sphere", "hemisphere", "cylinder", "head"]) {
+      const geometry = unitForm(kind, level), p = geometry.attributes.position, all = new Set();
+      for (let k = 0; k < p.count; k += 1) all.add(key(p.getX(k), p.getY(k), p.getZ(k)));
+      for (let k = 0; k < p.count; k += 1) assert.ok(all.has(key(cos * p.getX(k) + sin * p.getZ(k), p.getY(k), -sin * p.getX(k) + cos * p.getZ(k))), `${kind} at level ${level}: vertex ${k} turned by a segment is a vertex`);
+      geometry.dispose();
+    }
+    const rim = (geometry, y) => {
+      const p = geometry.attributes.position, n = geometry.attributes.normal, found = new Set();
+      for (let k = 0; k < p.count; k += 1) if (Math.abs(p.getY(k) - y) < 1e-6) found.add(`${key(p.getX(k), 0, p.getZ(k))}|${key(n.getX(k), n.getY(k), n.getZ(k))}`);
+      return found;
+    };
+    const hemisphere = unitForm("hemisphere", level), cylinder = unitForm("cylinder", level);
+    assert.deepEqual([...rim(hemisphere, 0)].sort(), [...rim(cylinder, 0.5)].sort(), `level ${level}: the rims meet`);
+    assert.equal(rim(hemisphere, 0).size, LEVELS[level].round);
+    hemisphere.dispose();
+    cylinder.dispose();
+  }
 });
 
 test("a heading is drawn the same all the way round, a point follows its recorded place, and nothing is drawn outside a life", async () => {
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const read = (scene, kind) => scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return { name: `${item.shape.representation_id}:${item.part}`, at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() };
-  });
   // The heading fixture, by hand: at 1/64 s the entity is at (4, 0, 0) and heads along +y. Its glyph is 3 long and 0.5
-  // in radius, centred on the entity: the rod at (4, 0, 0) along +y, its nose at (4, 1.5, 0), wider than the rod, and
-  // its tail at (4, -1.5, 0). One picture unit for each nanometre here.
+  // in radius, centred on the entity, an arrow along +y: a half ball for its tail at (4, -1.5, 0) facing -y; a rod from
+  // there to its head's back, 1.2 radii short of the glyph's end at 1.5, so from -1.5 to 0.9: centred at (4, -0.3, 0)
+  // and 2.4 long; and its head, a cone 1.6 radii wide whose own origin is the glyph's end, (4, 1.5, 0), its tip 1.6
+  // radii beyond. One picture unit for each nanometre here.
   const heading = await open("heading", "heading-a"), DT = 1 / 64, H = Math.SQRT1_2;
   const glyph = new ArmScene(heading, { scale: 1, colours: COLOURS });
   await heading.prepare(DT);
   assert.equal(glyph.place(DT), 0);
-  const parts = Object.fromEntries([...read(glyph, "sphere"), ...read(glyph, "cylinder")].map((item) => [item.name, item]));
-  near(parts["entity-heading:rod"].at, [4, 0, 0]);
+  let parts = instances(glyph);
+  near(parts["entity-heading:rod"].at, [4, -0.3, 0]);
   near(parts["entity-heading:rod"].up, [0, 1, 0]);
-  near(parts["entity-heading:rod"].size, [0.5, 3, 0.5]);
-  near(parts["entity-heading:nose"].at, [4, 1.5, 0]);
-  near(parts["entity-heading:tail"].at, [4, -1.5, 0]);
-  assert.ok(parts["entity-heading:nose"].size[0] > parts["entity-heading:tail"].size[0], "the nose tells which way it points");
+  near(parts["entity-heading:rod"].size, [0.5, 2.4, 0.5]);
+  near(parts["entity-heading:head1"].at, [4, 1.5, 0]);
+  near(parts["entity-heading:head1"].up, [0, 1, 0]);
+  near(parts["entity-heading:head1"].size, [0.5, 0.5, 0.5]);
+  near(parts["entity-heading:tail-1"].at, [4, -1.5, 0]);
+  near(parts["entity-heading:tail-1"].up, [0, -1, 0]);
+  assert.ok(NOSE > 1, "the head is wider than the rod: it tells which way the glyph points");
+  near(glyph.placeOf("entity-heading").toArray(), [4, 0, 0]);
   // Half way to that sample it is at (2, 0, 0), heading half way along the great arc from +x to +y: (H, H, 0).
   await heading.prepare(DT / 2);
   glyph.place(DT / 2);
-  near(read(glyph, "sphere").find((item) => item.name === "entity-heading:nose").at, [2 + 1.5 * H, 1.5 * H, 0]);
+  parts = instances(glyph);
+  near(parts["entity-heading:head1"].at, [2 + 1.5 * H, 1.5 * H, 0]);
+  near(parts["entity-heading:head1"].up, [H, H, 0]);
   // At sample 3 it is at rest and has no heading: the glyph is not drawn, and is counted as having no state.
   await heading.prepare(3 * DT);
   assert.equal(glyph.place(3 * DT), 1);
-  near(read(glyph, "cylinder")[0].size, [0, 0, 0]);
-  // Its reach at the first sample: the entity at the origin, half the glyph's length and its nose beyond.
+  assert.ok(gone(instances(glyph)["entity-heading:rod"]));
+  // Its reach at the first sample: the entity at the origin, half the glyph's length and its head's tip beyond.
   await heading.prepare(0);
   near([extentOf(heading, 0)], [1.5 + 0.5 * 1.6]);
   glyph.dispose();
@@ -140,7 +289,7 @@ test("a heading is drawn the same all the way round, a point follows its recorde
   const drawn = async (time, side = "at") => {
     await lives.prepare(time, { side });
     const unplaced = points.place(time, side);
-    return { unplaced, absent: points.absent, at: Object.fromEntries(read(points, "sphere").filter((item) => item.size[0] > 0).map((item) => [item.name.replace("-mark:marker", ""), item.at])) };
+    return { unplaced, absent: points.absent, at: Object.fromEntries(Object.entries(instances(points)).filter(([, item]) => item.size[0] > 0).map(([name, item]) => [name.replace("-mark:marker", ""), item.at])) };
   };
   assert.deepEqual(await drawn(1 / 8), { unplaced: 0, absent: 3, at: { "entity-0": [1, 0, 0], "entity-2": [1, 20, 0], "entity-3": [1, 30, 0] } });
   // Just before the division the one that divides is still there; at it, the two new ones are, where it ended.
@@ -157,69 +306,352 @@ test("a heading is drawn the same all the way round, a point follows its recorde
   assert.deepEqual([posed.place(1 / 64), posed.absent], [0, 0]);
   // The mark off the body's long axis, at (0, 2, 0) in the body, which stands at (100, 0, 0) turned a quarter turn about
   // +z (y goes to -x): (98, 0, 0).
-  near(read(posed, "sphere").find((item) => item.name === "body-mark:marker").at, [98, 0, 0]);
+  near(instances(posed)["body-mark:marker"].at, [98, 0, 0]);
   posed.dispose();
 });
 
 test("a curve is drawn through its recorded points and no smoother, never across a change of epoch or a missing point", async () => {
-  const matrix = new T.Matrix4(), position = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3();
-  const read = (scene, kind) => Object.fromEntries(scene.parts[kind].map((item, k) => {
-    scene.meshes[kind].getMatrixAt(k, matrix);
-    matrix.decompose(position, turn, size);
-    return [`${item.shape.representation_id}:${item.part}${item.k}`, { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray() }];
-  }));
-  const gone = (part) => part.size.every((value) => value === 0);
   // The curve fixture, by hand: until 0.5 s five points, point i at (2i, 16 t i, 0); from 0.5 s nine new points on a
   // quarter circle of radius 8 about z, point j at (8 cos(j pi/16), 8 sin(j pi/16), 8 (t - 0.5)). Its tube is 0.5 in
   // radius; one picture unit for each nanometre here.
   const run = await open("curve", "curve-a"), R2 = Math.SQRT2;
   const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const sweepOf = (id) => scene.sweeps.find((sweep) => sweep.shape.representation_id === id).tube;
+  const tube = () => sweepOf("curve-0-tube"), line = () => sweepOf("curve-0-line");
+  const centre = (sweep, ring) => [0, 1, 2].map((n) => sweep.centres[ring * 3 + n]);
+  const onPoint = (sweep, k) => (sweep.pointRing[k] < 0 ? null : centre(sweep, sweep.pointRing[k]));
   const drawn = async (time, side = "at") => {
     await run.prepare(time, { side });
-    const unplaced = scene.place(time, side);
-    return { unplaced, links: read(scene, "cylinder"), joints: read(scene, "sphere") };
+    return scene.place(time, side);
   };
-  // At 1/8 s point i is at (2i, 2i, 0): four links, each from one point to the next, 2 sqrt 2 long along (1, 1, 0),
-  // centred half way; five joints on the points. The tube has room for nine points, and the other four are not drawn.
-  let now = await drawn(1 / 8);
-  assert.equal(now.unplaced, 0);
-  for (let k = 0; k < 4; k += 1) {
-    near(now.links[`curve-0-tube:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]);
-    near(now.links[`curve-0-tube:link${k}`].up, [1 / R2, 1 / R2, 0]);
-    near(now.links[`curve-0-tube:link${k}`].size, [0.5, 2 * R2, 0.5]);
-    near(now.links[`curve-0-line:link${k}`].at, [2 * k + 1, 2 * k + 1, 0]); // the polyline through the same points, thinner
+  // Every ring of a tube stands on a recorded point or half way between it and a neighbour: no spline, no smoothing.
+  const throughPoints = (sweep, places) => {
+    for (let ring = 0; ring < sweep.rings; ring += 1) {
+      const c = centre(sweep, ring), k = sweep.ringPoint[ring];
+      const halves = [places[k - 1], places[k + 1]].filter(Boolean).map((other) => places[k].map((value, n) => (value + other[n]) / 2));
+      assert.ok([places[k], ...halves].some((spot) => spot.every((value, n) => Math.abs(value - c[n]) < 1e-6)), `ring ${ring} of point ${k} at ${c} is on no recorded point and on no middle beside it`);
+    }
+  };
+  // At 1/8 s point i is at (2i, 2i, 0): one piece through the five, on each point a ring, straight between them. The
+  // tube has room for nine points, and the other four are not drawn.
+  assert.equal(await drawn(1 / 8), 0);
+  const first = [0, 1, 2, 3, 4].map((i) => [2 * i, 2 * i, 0]);
+  for (let i = 0; i < 5; i += 1) near(onPoint(tube(), i), first[i]);
+  assert.ok([5, 6, 7, 8].every((k) => tube().pointRing[k] === -1) && tube().pieces === 1);
+  throughPoints(tube(), first);
+  // A ring of a link is the tube's own radius round its centre, across the link's direction (1, 1, 0) / sqrt 2.
+  const ring = tube().pointRing[1] + 1, base = ring * tube().round;
+  for (let j = 0; j < tube().round; j += 1) {
+    const v = [0, 1, 2].map((n) => tube().position[(base + j) * 3 + n] - centre(tube(), ring)[n]);
+    near([Math.hypot(...v), (v[0] + v[1]) / R2], [0.5, 0]);
   }
-  for (let k = 0; k < 5; k += 1) near(now.joints[`curve-0-tube:joint${k}`].at, [2 * k, 2 * k, 0]);
-  assert.ok([4, 5, 6, 7].every((k) => gone(now.links[`curve-0-tube:link${k}`])) && [5, 6, 7, 8].every((k) => gone(now.joints[`curve-0-tube:joint${k}`])));
-  assert.ok(now.links["curve-0-line:link0"].size[0] < now.links["curve-0-tube:link0"].size[0]);
+  // The polyline through the same points, thinner: a line has no width in the run.
+  for (let i = 0; i < 5; i += 1) near(onPoint(line(), i), first[i]);
+  const radiusOf = (sweep) => Math.hypot(...[0, 1, 2].map((n) => sweep.position[sweep.pointRing[1] * sweep.round * 3 + n] - centre(sweep, sweep.pointRing[1])[n]));
+  assert.ok(radiusOf(line()) < radiusOf(tube()));
   // Its material frames as ticks: at 1/4 s point 2 is at (4, 8, 0) and its frame is turned a quarter turn about +x, so
-  // its own +y points along +z. The tick is three radii long from the point: centred at (4, 8, 0.75).
-  now = await drawn(1 / 4);
-  near(now.links["curve-0-tube:tick2"].at, [4, 8, 0.75]);
-  near(now.links["curve-0-tube:tick2"].up, [0, 0, 1]);
-  near(now.links["curve-0-tube:tick2"].size, [0.15, 1.5, 0.15]);
-  near(now.links["curve-0-tube:tick0"].up, [0, 1, 0]); // point 0 is never turned
+  // its own +y points along +z. The tick is three radii long from the point: centred at (4, 8, 0.75), 0.15 across.
+  await drawn(1 / 4);
+  const ticks = instances(scene);
+  near(ticks["curve-0-tube:tick2"].at, [4, 8, 0.75]);
+  near(ticks["curve-0-tube:tick2"].up, [0, 0, 1]);
+  near(ticks["curve-0-tube:tick2"].size, [0.15, 1.5, 0.15]);
+  near(ticks["curve-0-tube:tick0"].up, [0, 1, 0]); // point 0 is never turned
   // Just before 0.5 s: still the five points, the last at (8, 32, 0). At 0.5 s: the nine new ones, from (8, 0, 0) to
   // (0, 8, 0), each link a chord of 16 sin(pi/32).
-  now = await drawn(0.5, "before");
-  near(now.joints["curve-0-tube:joint4"].at, [8, 32, 0]);
-  assert.ok(gone(now.joints["curve-0-tube:joint5"]));
-  now = await drawn(0.5);
-  near(now.joints["curve-0-tube:joint0"].at, [8, 0, 0]);
-  near(now.joints["curve-0-tube:joint8"].at, [0, 8, 0]);
-  near(now.joints["curve-0-tube:joint4"].at, [4 * R2, 4 * R2, 0]);
-  for (let k = 0; k < 8; k += 1) near([now.links[`curve-0-tube:link${k}`].size[1]], [16 * Math.sin(Math.PI / 32)]);
-  // At 0.75 s the middle point is missing: its joint, its tick and the two links to it are not drawn; its neighbours are, at z = 2.
-  now = await drawn(0.75);
-  assert.ok(gone(now.joints["curve-0-tube:joint4"]) && gone(now.links["curve-0-tube:link3"]) && gone(now.links["curve-0-tube:link4"]) && gone(now.links["curve-0-tube:tick4"]));
-  near(now.joints["curve-0-tube:joint3"].at, [8 * Math.cos((3 * Math.PI) / 16), 8 * Math.sin((3 * Math.PI) / 16), 2]);
-  assert.ok(!gone(now.links["curve-0-tube:link2"]) && !gone(now.links["curve-0-tube:link5"]));
+  await drawn(0.5, "before");
+  near(onPoint(tube(), 4), [8, 32, 0]);
+  assert.equal(tube().pointRing[5], -1);
+  await drawn(0.5);
+  const second = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((j) => [8 * Math.cos((j * Math.PI) / 16), 8 * Math.sin((j * Math.PI) / 16), 0]);
+  near(onPoint(tube(), 0), [8, 0, 0]);
+  near(onPoint(tube(), 8), [0, 8, 0]);
+  near(onPoint(tube(), 4), [4 * R2, 4 * R2, 0]);
+  for (let k = 0; k < 8; k += 1) near([Math.hypot(...onPoint(tube(), k + 1).map((value, n) => value - onPoint(tube(), k)[n]))], [16 * Math.sin(Math.PI / 32)]);
+  throughPoints(tube(), second);
+  // At 0.75 s the middle point is missing: it has no ring and no tick, and the tube is two pieces, q0 to q3 and q5 to
+  // q8, each capped round; its neighbours are drawn, at z = 2.
+  await drawn(0.75);
+  const lifted = second.map(([x, y]) => [x, y, 2]);
+  assert.deepEqual([tube().pointRing[4], tube().pieces], [-1, 2]);
+  assert.ok(gone(instances(scene)["curve-0-tube:tick4"]));
+  near(onPoint(tube(), 3), lifted[3]);
+  near(onPoint(tube(), 5), lifted[5]);
+  throughPoints(tube(), lifted.map((place, k) => (k === 4 ? null : place)));
   // The picture's middle at the start, when the five points lie from (0, 0, 0) to (8, 0, 0): (4, 0, 0), reaching 4.5 with the tube's radius.
   await run.prepare(0);
   const bounds = boundsOf(run, 0);
   near(bounds.centre, [4, 0, 0]);
   near([bounds.radius], [4.5]);
   scene.dispose();
+});
+
+test("a press on a curve picks one of its points, and the inspector shows that point by its own id at the playhead", async () => {
+  // The curve fixture, by hand (section 13.5): at 1/4 s point p3 is at (2 * 3, 16 * 0.25 * 3, 0) = (6, 12, 0), 6 nm
+  // along the curve's material; its frame is turned by 3 pi 0.25 about +x, the quaternion (sin 3pi/8, 0, 0, cos 3pi/8)
+  // = (0.92388, 0, 0, 0.38268); its value is 3 + 8 * 0.25 = 5. 1/4 s is a saved sample (every 1/8 s).
+  const run = await open("curve", "curve-a"), P3 = "spatial-point:curve-a:curve-0-centerline:p3";
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.25);
+  scene.place(0.25);
+  const tube = scene.sweeps.find((sweep) => sweep.shape.representation_id === "curve-0-tube");
+  // A real ray straight down onto p3 meets the tube's top there, in the rings that stand on p3: the press picks p3.
+  const [hit] = new T.Raycaster(new T.Vector3(6, 12, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.ok(hit && Math.abs(hit.point.z - 0.5) < 1e-3, "the ray meets the tube's top, half a nanometre above p3");
+  assert.equal(tube.mesh.userData.pick(hit), P3);
+  // Half way between p3 and p4 the second half of the link is p4's.
+  const [beyond] = new T.Raycaster(new T.Vector3(7.2, 14.4, 10), new T.Vector3(0, 0, -1)).intersectObject(tube.mesh);
+  assert.equal(tube.mesh.userData.pick(beyond), "spatial-point:curve-a:curve-0-centerline:p4");
+  // A press on the tick of a material frame picks the point it stands on.
+  const ticks = scene.forms.get("cylinder:mark");
+  assert.equal(ticks.mesh.userData.pick({ instanceId: ticks.parts.findIndex((item) => item.part === "tick" && item.k === 2) }), "spatial-point:curve-a:curve-0-centerline:p2");
+  scene.dispose();
+
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "curve")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at = async (time) => {
+    await lens.arms[0].run.prepare(time);
+    lens.player.seek(time);
+  };
+  await at(0.25);
+  // A point is known by its curve and its id at any time; an id the curve never had, or a track that is no curve, is not.
+  assert.deepEqual([P3, "spatial-point:curve-a:curve-0-centerline:p9", "spatial-point:curve-a:curve-0-value:p3"].map((id) => lens.has(id)), [true, false, false]);
+  const panel = lens.describe(P3);
+  assert.equal(panel.label, "Point p3");
+  assert.deepEqual(panel.facts.slice(0, 9), [
+    ["Run", "Two epochs"],
+    ["Run time", "0.25 s"],
+    ["Of the curve", "A curve (Centerline)"],
+    ["Its epoch", "e0, point 4 of 5"],
+    ["Along its material", "6 nm"],
+    ["Centerline", "(6, 12, 0) nm · simulated"],
+    ["Material frames", "(0.92388, 0, 0, 0.38268) as x, y, z, w · simulated"],
+    ["A value at each point", "5 · simulated"],
+    ["How its values were got", "a saved sample, saved at 0.25 s"],
+  ]);
+  assert.deepEqual(panel.opens[0].items, [{ id: "spatial:curve-a:curve-0", label: "A curve" }]);
+  // The curve's own panel lists its points at the time, each to be chosen.
+  assert.deepEqual(lens.describe("spatial:curve-a:curve-0").opens[0].items.map((item) => item.label), ["Point p0", "Point p1", "Point p2", "Point p3", "Point p4"]);
+  // At 0.75 s the curve's points are its second epoch's, q0 to q8: p3 is none of them, and q4 is missing from the
+  // centerline and its frames (its value, saved on its own, is 4 + 8 (0.75 - 0.5) = 6).
+  await at(0.75);
+  assert.deepEqual(lens.describe(P3).facts.find(([label]) => label === "Its place"), ["Its place", "Not a point of the curve at this time: its points then are those of its epoch e1."]);
+  const q4 = Object.fromEntries(lens.describe("spatial-point:curve-a:curve-0-centerline:q4").facts);
+  assert.deepEqual([q4.Centerline, q4["Material frames"], q4["A value at each point"], q4["Along its material"]], ["No value: this point is missing from the run at this time · simulated", "No value · simulated", "6 · simulated", "6.2832 nm"]); // q4 is 4 pi / 2 = 2 pi nm along its material
+  lens.dispose();
+});
+
+test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
+  // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
+  // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)
+  // - 63, sin(t + n)) and heads along (cos(t + n), sin(t + n), 0). The reader's answers are written into objects made
+  // once, so that what is timed is the scene's own work. About a second without a browser: no world is compiled or run.
+  const N = 4096, IDENTITY = [0, 0, 0, 1];
+  const frames = new Map(), shapes = new Map(), entities = new Map(), index = new Map();
+  const poses = [], headings = [];
+  for (let n = 0; n < N; n += 1) {
+    const id = `body-${n}`, frame = `frame-${n}`;
+    index.set(id, n);
+    index.set(frame, n);
+    entities.set(id, { id, frame_id: frame, lifetime: { birth_s: null, death_s: null } });
+    frames.set(frame, { sound: true, frame: { frame_id: frame, parent_frame_id: "world" } });
+    shapes.set(`${id}-shape`, { representation_id: `${id}-shape`, entity_id: id, frame_id: frame, kind: "sphere", radius: 0.4, origin: { kind: "illustrative" } });
+    shapes.set(`${id}-heading`, { representation_id: `${id}-heading`, entity_id: id, frame_id: frame, kind: "heading_glyph", length: 1.2, radius: 0.12, position: [0, 0, 0], direction_track_id: "headings", origin: { kind: "simulated" } });
+    poses.push({ available: true, position: [0, 0, 0], orientation: IDENTITY });
+    headings.push({ status: "interpolated", value: [1, 0, 0] });
+  }
+  const run = {
+    id: "many",
+    shapes,
+    frames,
+    entities,
+    tracks: new Map([["headings", { id: "headings", kind: "direction", entities: [...entities.keys()] }]]),
+    view: { domains: [] },
+    alive: () => true,
+    frame(id, time) {
+      const n = index.get(id), pose = poses[n];
+      pose.position[0] = 2 * (n % 64) - 63;
+      pose.position[1] = 2 * Math.floor(n / 64) - 63;
+      pose.position[2] = Math.sin(time + n);
+      return pose;
+    },
+    vector(trackId, time, side, { entity }) {
+      const n = index.get(entity), found = headings[n];
+      found.value[0] = Math.cos(time + n);
+      found.value[1] = Math.sin(time + n);
+      return found;
+    },
+  };
+  let began = performance.now();
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const made = performance.now() - began;
+  assert.equal([...scene.forms.values()].reduce((sum, form) => sum + form.parts.length, 0), 4 * N, "a sphere, a rod, a tail and a head for each entity");
+  assert.equal(scene.forms.size, 4, "one instanced mesh for each form and finish: four draw calls for every body and heading");
+  const buffers = [...scene.forms.values()].map((form) => [form.mesh.instanceMatrix.array, form.mesh.instanceColor.array, form.mesh.geometry]);
+  const scratch = [scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked];
+  scene.place(0);
+  // Entity 0 at t = 0: its body at (-63, -63, 0), heading +x, so its head stands at the glyph's end, 0.6 along x. The
+  // instances are held in 32-bit numbers, which keep 62.4 to about 4e-6.
+  const close = (found, wanted) => near(found, wanted, 1e-5);
+  const parts = instances(scene);
+  close(parts["body-0-shape:ball"].at, [-63, -63, 0]);
+  close(parts["body-0-heading:head1"].at, [-62.4, -63, 0]);
+  close(parts["body-0-heading:head1"].up, [1, 0, 0]);
+  // Entity 65 at t = 0: (2 - 63, 2 - 63, sin 65), heading (cos 65, sin 65, 0).
+  close(parts["body-65-shape:ball"].at, [-61, -61, Math.sin(65)]);
+  close(parts["body-65-heading:head1"].up, [Math.cos(65), Math.sin(65), 0]);
+  const FRAMES = 60;
+  began = performance.now();
+  for (let k = 1; k <= FRAMES; k += 1) assert.equal(scene.place(k / 60), 0);
+  const each = (performance.now() - began) / FRAMES;
+  close(instances(scene)["body-0-heading:head1"].up, [Math.cos(1), Math.sin(1), 0]); // at t = 1
+  // The scene's buffers and scratch are the ones it was made with: placing makes none anew.
+  assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2]));
+  assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
+  console.log(`# ${N} bodies with headings (${4 * N} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
+  scene.dispose();
+});
+
+test("colour by value: the quantities offered, the range of each over both runs, its scale, and each shape's colour at a time", async () => {
+  // What can colour the picture. The driven shaft records four quantities of its shaft, which is drawn; the two clocks
+  // a value and a category of their body, and a vector, which is three numbers and is not offered; the curve a value
+  // at each of its points.
+  const pkgOf = async (name) => openPackage(folderResolver(path.join(packages, name)));
+  const shaft = await pkgOf("driven-shaft"), drag1 = await shaft.openRun("drag-1"), drag2 = await shaft.openRun("drag-2");
+  const clocks = await (await pkgOf("two-clocks")).openRun("clocks-a"), curve = await open("curve", "curve-a");
+  const offered = (runs) => colourChoices(runs).map((choice) => [choice.id, choice.kind, choice.along, choice.offered, choice.why]);
+  assert.deepEqual(offered([drag1, drag2]), ["shaft-speed", "shaft-work", "shaft-heat", "shaft-torque"].map((id) => [id, "scalar", false, true, null]));
+  assert.deepEqual(offered([clocks]), [["fast-value", "scalar", false, true, null], ["slow-vector", "scalar", false, false, "three numbers, not one: not offered"], ["slow-state", "category", false, true, null]]);
+  assert.deepEqual(offered([curve]), [["curve-0-value", "scalar", true, true, null]]);
+
+  // The range of each, from every saved sample, by hand from the fixtures' rule (speed = torque / drag). The speed of
+  // drag 1 is 64 for samples 0 to 128, -64 for 128 to 192 and 0 for 192 to 224 (1/64 s apart); the last sample of each of
+  // the first two segments is masked: 128 + 64 + 33 = 225 values, from -64 to 64. Drag 2's is half of it. The work done
+  // rises from 0 to 64 x 64 x 2 = 8192 at 2 s, then by 64 x 64 x 1 to 12288 at 3 s, and stands there; drag 2's to 6144.
+  const speed1 = await rangeOf(drag1, "shaft-speed"), speed2 = await rangeOf(drag2, "shaft-speed");
+  assert.deepEqual([speed1.low, speed1.high, speed1.count, speed2.low, speed2.high, speed2.count], [-64, 64, 225, -32, 32, 225]);
+  // A range that would need more bytes than it may read is not read, and says so: the view then does not colour by it.
+  assert.deepEqual(await rangeOf(drag1, "shaft-speed", { limit: 0 }).then((range) => [range.count, range.note]), [0, "Too many samples to read its range here yet."]);
+  const work = [await rangeOf(drag1, "shaft-work"), await rangeOf(drag2, "shaft-work")];
+  assert.deepEqual(work.map((range) => [range.low, range.high]), [[0, 12288], [0, 6144]]);
+  // The curve's value is i + 8 t on the five first points (t from 0 to 0.5) and j + 8 (t - 0.5) on the nine later ones
+  // (t from 0.5 to 1): from 0 to 8 + 4 = 12, over 5 x 5 + 5 x 9 = 70 values. The slow state stores 0 and 1.
+  const along = await rangeOf(curve, "curve-0-value"), state = await rangeOf(clocks, "slow-state");
+  assert.deepEqual([along.low, along.high, along.count, [...state.codes].sort()], [0, 12, 70, [0, 1]]);
+
+  // The scales. Two arms share one: the speed is of both signs, so it is centred on zero and reaches 64 each way, the
+  // larger end; its colours are the viewer's diverging tones, strong at the ends. The work is a level from 0 to 12288,
+  // on the page's ramp of a magnitude. A category has a tone for each of its words.
+  const arms = [{ run: drag1, label: "Drag 1" }, { run: drag2, label: "Drag 2" }];
+  const speed = scaleOf(drag1.tracks.get("shaft-speed"), [speed1, speed2], { arms });
+  assert.deepEqual([speed.kind, speed.low, speed.high, speed.legend.ticks.map((tick) => tick.text), speed.legend.label, speed.legend.unit], ["diverging", -64, 64, ["-64", "0", "64"], "Angular speed", "rad/s"]);
+  assert.equal(speed.legend.said, "Centred on zero. Saved samples of both runs: -64 rad/s to 64 rad/s. Origin: simulated (fixture).");
+  const stops = divergingStops(false), hex = (rgb) => `#${rgb.map((value) => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}`;
+  assert.deepEqual([64, 0, -64].map((value) => hex(speed.at(value, [0, 0, 0]))), [stops[6], stops[3], stops[0]]);
+  const level = scaleOf(drag1.tracks.get("shaft-work"), work, { arms });
+  assert.deepEqual([level.kind, level.low, level.high, level.legend.ticks.map((tick) => tick.text)], ["sequential", 0, 12288, ["0", "12,288"]]);
+  const words = scaleOf(clocks.tracks.get("slow-state"), [state], { arms: [{ run: clocks, label: "a" }] });
+  assert.deepEqual([words.kind, words.legend.steps], ["category", [{ colour: CATEGORY.light[0], text: "free" }, { colour: CATEGORY.light[1], text: "held" }]]);
+
+  // Each shape's colour at a time, as the card reads it. At 1.25 s drag 1's speed is 64, the scale's top: the shaft's
+  // every part is drawn in the strong blue end; drag 2's is 32, three quarters up the scale, half way between its fifth
+  // and sixth stops (#8cb8ef and #4a8ee0): (140 + 74) / 2, (184 + 142) / 2, (239 + 224) / 2 in sRGB. The body records no
+  // speed: it is drawn as faint glass. Just before 2 s the speed's sample is masked: the shaft has no value, and is drawn
+  // in the look of no value. At 3.25 s the speed is 0: the neutral middle.
+  const colouring = { trackId: "shaft-speed", scale: speed };
+  const linear = (r, g, b) => new T.Color().setRGB(r, g, b, T.SRGBColorSpace).toArray();
+  const colourOf = (scene, representation) => {
+    const out = {};
+    for (const form of scene.forms.values()) form.parts.forEach((item, k) => item.shape.representation_id === representation && (out[`${item.part}${item.end ?? ""}`] = { form: form.key, colour: [0, 1, 2].map((n) => form.mesh.instanceColor.array[k * 3 + n]), blank: form.look.getZ(k) }));
+    return out;
+  };
+  const one = new ArmScene(drag1, { scale: 1, colours: COLOURS, colouring }), two = new ArmScene(drag2, { scale: 1, colours: COLOURS, colouring });
+  await Promise.all([drag1.prepare(1.25), drag2.prepare(1.25)]);
+  one.place(1.25);
+  two.place(1.25);
+  const top = new T.Color(stops[6]).toArray(), three = linear(107 / 255, 163 / 255, 231.5 / 255);
+  for (const [part, found] of Object.entries(colourOf(one, "shaft-shape"))) assert.ok(found.blank === 0 && found.colour.every((value, n) => Math.abs(value - top[n]) < 1e-6), `drag 1's ${part}: ${JSON.stringify(found)}`);
+  for (const found of Object.values(colourOf(two, "shaft-shape"))) assert.ok(found.colour.every((value, n) => Math.abs(value - three[n]) < 1e-6), JSON.stringify(found));
+  // Turned too fast to follow, the shaft's swept form takes the shaft's colour, the scale's top, in each of its vertices;
+  // with no value (just before 2 s, below) it takes the look of no value.
+  one.setSharpness("shaft-frame", 0);
+  one.place(1.25);
+  const sweptBody = one.bodies[0], sweptLook = () => sweptBody.mesh.geometry.attributes.aSpLook.array, sweptTone = () => sweptBody.mesh.geometry.attributes.color.array;
+  assert.ok(sweptBody.mesh.visible && sweptBody.mesh.material === sweptBody.solid && [0, 1, 2].every((n) => Math.abs(sweptTone()[n] - top[n]) < 1e-6 && Math.abs(sweptTone()[sweptTone().length - 3 + n] - top[n]) < 1e-6) && sweptLook()[2] === 0, "the swept form in the shaft's colour");
+  // The mark on the coloured shaft keeps its own tone, so that it can still be followed on it.
+  const mark = COLOURS.mark.toArray();
+  assert.ok(Object.values(colourOf(one, "shaft-mark")).every((found) => found.colour.every((value, n) => Math.abs(value - mark[n]) < 1e-6)), "the shaft's mark keeps its own tone");
+  assert.deepEqual(Object.values(colourOf(one, "body-shape")).map((found) => found.form), ["sphere:faded"]);
+  await drag1.prepare(2, { side: "before" });
+  one.place(2, "before");
+  assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 1), "no value just before the reversal");
+  assert.ok(sweptLook()[2] === 1 && sweptLook()[sweptLook().length - 2] === 1, "the swept form in the look of no value");
+  one.setSharpness("shaft-frame", 1);
+  await drag1.prepare(3.25);
+  one.place(3.25);
+  const middle = new T.Color(stops[3]).toArray();
+  assert.ok(Object.values(colourOf(one, "shaft-shape")).every((found) => found.blank === 0 && found.colour.every((value, n) => Math.abs(value - middle[n]) < 1e-6)));
+  one.dispose();
+  two.dispose();
+
+  // A category: at 0.3125 s the slow state is still "free", its first tone; at 0.625 s it is "held", its second.
+  const states = new ArmScene(clocks, { scale: 1, colours: COLOURS, colouring: { trackId: "slow-state", scale: words } });
+  for (const [time, tone] of [[0.3125, CATEGORY.light[0]], [0.625, CATEGORY.light[1]]]) {
+    await clocks.prepare(time);
+    states.place(time);
+    const wanted = new T.Color(tone).toArray();
+    assert.ok(colourOf(states, "body-shape").ball.colour.every((value, n) => Math.abs(value - wanted[n]) < 1e-6), `${time} s`);
+  }
+  states.dispose();
+
+  // Along a curve: at 1/4 s point i holds i + 2, on the scale from 0 to 12: point 1's 3 is a quarter of the way, on
+  // the ramp's second stop; point 4's 6 is half way, on its third. Each point's colour stands on the rings of its own point.
+  const ramp = scaleOf(curve.tracks.get("curve-0-value"), [along], { arms: [{ run: curve, label: "a" }] });
+  const tube = new ArmScene(curve, { scale: 1, colours: COLOURS, colouring: { trackId: "curve-0-value", scale: ramp } });
+  await curve.prepare(0.25);
+  tube.place(0.25);
+  const sweep = tube.sweeps.find((item) => item.shape.representation_id === "curve-0-tube");
+  for (const [point, stop] of [[1, 1], [4, 2]]) {
+    const wanted = new T.Color(sequenceStops(null, false)[stop]).toArray(), ring = sweep.tube.pointRing[point], vertex = ring * sweep.tube.round * 3;
+    assert.ok(wanted.every((value, n) => Math.abs(sweep.colours[point * 3 + n] - value) < 1e-6 && Math.abs(sweep.tube.colour[vertex + n] - value) < 1e-6), `point ${point}`);
+  }
+  assert.ok(sweep.blank.every((flag) => flag === 0));
+  tube.dispose();
+
+  // On the card's lens: the choice, the scale both arms share in the legend, and nothing chosen again.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await lens.setColour("shaft-speed");
+  const legend = lens.chrome().legend;
+  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
+  assert.match(legend.note.text, /A coloured illustration: its colour is the recorded quantity, its form an illustration\./);
+  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
+  await lens.setColour(null);
+  assert.equal(lens.chrome().legend.scale, undefined);
+  lens.dispose();
+});
+
+test("the colours of colour by value are told apart for every kind of sight, in both themes", () => {
+  // As tests/palette.test.mjs holds the page's own: the tones of a category from one another, from both page surfaces;
+  // and the two greys of no value from every colour of every scale (the page's ramp, the diverging tones, the categories)
+  // and from the page, for normal sight and under each kind of colour-vision deficiency.
+  const css = readFileSync(path.join(ROOT, "src", "page.css"), "utf8");
+  const tokens = (theme) => Object.fromEntries([...(theme === "light" ? /:root\s*\{([^}]*)\}/.exec(css)[1] : /:root\[data-theme="dark"\]\s*\{([^}]*)\}/.exec(css)[1]).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, name, value]) => [name, value.toLowerCase()]));
+  for (const theme of ["light", "dark"]) {
+    const t = tokens(theme), dark = theme === "dark", tones = CATEGORY[theme], surfaces = [t.bg, t["bg-raised"]];
+    const ramp = [0, 1, 2, 3, 4].map((k) => t[`seq-${k}`]);
+    assert.deepEqual(sequenceStops({ seq0: ramp[0], seq1: ramp[1], seq2: ramp[2], seq3: ramp[3], seq4: ramp[4] }, dark), ramp);
+    for (let a = 0; a < tones.length; a += 1) {
+      for (let b = a + 1; b < tones.length; b += 1) assert.ok(distance(tones[a], tones[b]) >= TH.pairNormal && leastDeficient(tones[a], tones[b]) >= TH.pairDeficient, `${theme}: ${tones[a]} / ${tones[b]}`);
+      for (const under of surfaces) assert.ok(distance(tones[a], under) >= TH.surfaceNormal && leastDeficient(tones[a], under) >= TH.surfaceDeficient, `${theme}: ${tones[a]} on ${under}`);
+    }
+    for (const grey of BLANK[theme]) {
+      for (const stop of [...ramp, ...divergingStops(dark), ...tones]) assert.ok(distance(grey, stop) >= TH.unknownNormal && leastDeficient(grey, stop) >= TH.unknownDeficient, `${theme}: no value's ${grey} from ${stop}: ${KINDS.map((kind) => distance(grey, stop, kind).toFixed(1)).join(", ")}`);
+      for (const under of surfaces) assert.ok(distance(grey, under) >= TH.surfaceNormal && leastDeficient(grey, under) >= TH.surfaceDeficient, `${theme}: no value's ${grey} on ${under}`);
+    }
+  }
 });
 
 test("the playhead has a side, steps along saved samples through an event's left limit, and compares times exactly", async () => {
@@ -274,6 +706,143 @@ test("the playhead has a side, steps along saved samples through an event's left
   player.neighbour = (time, direction, side) => neighbourSample(run, "mechanics", time, direction, side);
   await player.step(-1);
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
+});
+
+test("two runs lined up at an event: each read at its own time, the offset said, nothing stretched, no state where a run has none", async () => {
+  // The test's own package, by hand: the value is 8 max(0, t - s), s the switch, 0.25 s in "early", 0.5 s in "late".
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "lined-up")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const [early, late] = lens.arms;
+  const at = async (time, side = "at") => {
+    lens.player.seek(time, side);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side })));
+    return lens.arms.map((arm) => arm.run.sample("body-value", lens.timeOf(arm), side).value ?? null);
+  };
+  // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
+  assert.deepEqual(await at(0.625), [3, 1]);
+  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's own start\./);
+  // Offered: the one exact event of a kind both have.
+  assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
+  lens.setLineup("example.switched#1");
+  // Lined up at the switch: "early" keeps the playhead's clock, "late" is read 0.5 - 0.25 = 0.25 s later. At the playhead's
+  // 0.625 s, early at 0.625 s and late at 0.875 s: each 0.375 s after its switch, both 3. The playhead's stretch is from
+  // the earlier start, late's 0 at 0 - 0.25 = -0.25 s, to the later end, early's 1 s; the switch is one stop, at 0.25 s.
+  assert.deepEqual([lens.player.start, lens.player.end, lens.player.time, lens.player.run.events.map((event) => event.time)], [-0.25, 1, 0.625, [0.25]]);
+  assert.deepEqual([await at(0.625), lens.arms.map((arm) => lens.timeOf(arm))], [[3, 3], [0.625, 0.875]]);
+  // At the stop each run is read at its own switch exactly, and just before it, both are nought.
+  assert.deepEqual([await at(0.25), lens.arms.map((arm) => lens.timeOf(arm))], [[0, 0], [0.25, 0.5]]);
+  assert.deepEqual(await at(0.25, "before"), [0, 0]);
+  // Nothing stretched: an eighth of a second of the playhead is an eighth of each run (0.375 - 0.25 = 0.625 - 0.5).
+  await at(0.375);
+  assert.deepEqual(lens.arms.map((arm) => lens.timeOf(arm)), [0.375, 0.625]);
+  // Going to a time of one run's own (the card's way to the end of its stretch) sends the playhead where that run is read
+  // at it exactly: late's end, 1 s, is the playhead's (1 - 0.5) + 0.25 = 0.75 s.
+  lens.seekRun(late, 1);
+  assert.deepEqual([lens.player.time, lens.timeOf(late), lens.timeOf(early)], [0.75, 1, 0.75]);
+  // A run with no state at its own time shows none: at 0.875 s late would be at 1.125 s, past its end; at -0.125 s,
+  // early would be before its start. The other run is read as ever: 8 x 0.625 = 5, and late's sample at 0.125 s, 0.
+  assert.deepEqual(await at(0.875), [5, null]);
+  assert.equal(late.run.sample("body-value", 1.125).reason, "Nothing was recorded at this time.");
+  assert.deepEqual(await at(-0.125), [null, 0]);
+  // The inspector gives each part its own run's time.
+  await at(0.625);
+  assert.deepEqual(lens.describe("spatial:late:body-0").facts.slice(0, 2), [["Run", "Switched at 0.5 s"], ["Run time", "0.875 s"]]);
+  // The card's words and the legend's: each run's offset in seconds and its basis.
+  const words = "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.";
+  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
+  // Coloured by the value, the legend still says it.
+  await lens.setColour("body-value");
+  assert.ok(lens.chrome().legend.note.text.includes(words));
+  await lens.setColour(null);
+  // Back to equal time: the playhead's stretch is the runs' own again.
+  lens.setLineup(null);
+  assert.deepEqual([lens.player.start, lens.player.end, lens.lining.choice], [0, 1, null]);
+  assert.deepEqual(await at(0.625), [3, 1]);
+  lens.dispose();
+  // The fixture tool's two runs of the driven shaft have their two torque events at one time each, 2 s and 3 s: both
+  // are offered, each by its order among the events of its kind, and each lines the runs up at offset 0.
+  const shaft = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
+  await shaft.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(shaft.lineups().map((item) => [item.id, item.n, item.of, item.events.map((event) => event.time)]), [["example.torque_set#1", 0, 2, [2, 2]], ["example.torque_set#2", 1, 2, [3, 3]]]);
+  shaft.setLineup("example.torque_set#2");
+  assert.deepEqual(shaft.lining.offsets, [0, 0]);
+  shaft.dispose();
+  // One run alone has nothing to be lined up with; the pairs of runs offer only kinds both have (timelineRun with a shift is held below).
+  const single = await openPackage(folderResolver(path.join(packages, "lives")));
+  assert.deepEqual(lineupsOf([await single.openRun("lives-a")]), []);
+  // Times are compared exactly: lined up at events at 0.1 s and 0.7 s, the second run's 0.3 s is the playhead's
+  // (0.3 - 0.7) + 0.1 = -0.29999999999999993, from which (-0.29999999999999993 - 0.1) + 0.7 is 0.30000000000000004, not
+  // 0.3. A time the playhead stops at for a run (its events, any of its own times sent to) is kept: there the run is read
+  // at its own 0.3 exactly. Where a time comes back whole by itself (0.9 s), nothing need be kept.
+  const odd = new Lineup({ id: "y", events: [{ time: 0.1 }, { time: 0.7 }] }, 2);
+  assert.equal(odd.timeOf(1, (0.3 - 0.7) + 0.1), 0.30000000000000004);
+  for (const time of [0.3, 0.2, 0.15, 0.9, 0.7]) assert.equal(odd.timeOf(1, odd.stop(1, time)), time, `${time} s`);
+  assert.deepEqual([odd.pins[1].size, odd.timeOf(0, 0.3), odd.stop(0, 0.3)], [3, 0.3, 0.3]);
+  // The timeline of two runs shifted: each run's events at its own time less its offset, its stretch likewise.
+  const lining = new Lineup({ id: "x", events: [{ time: 2 }, { time: 3 }] }, 2);
+  const drags = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const line = timelineRun([await drags.openRun("drag-1"), await drags.openRun("drag-2")], { at: lining.at });
+  assert.deepEqual([line.start, line.end, line.events.map((event) => [event.time, event.label])], [-1, 3.5, [[1, "The torque is reversed"], [2, "The torque is reversed"], [2, "The torque is taken away"], [3, "The torque is taken away"]]]);
+});
+
+test("measuring on recorded geometry: the distance between two recorded places at the playhead, or why there is none", async () => {
+  const opened = async (folder) => {
+    const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), document: null });
+    await lens.ready;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return lens;
+  };
+  const at = async (lens, time) => {
+    lens.player.seek(time);
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm))));
+  };
+  const measure = (lens, from, to) => {
+    lens.setSelection(from);
+    lens.setMeasure(lens.selected);
+    lens.setSelection(to);
+    return lens.measurement();
+  };
+  // The lives fixture, by hand: at 1 s entity-0 is at (8, 0, 0) and entity-4 at (4, 30 + 4, 0), each a recorded position
+  // (simulated) in the world: sqrt(4^2 + 34^2) = sqrt(1172) = 34.234 nm. At 0.5 s entity-1 is at (4, 10, 0) and entity-0
+  // at (4, 0, 0): 10 nm. Their marks are illustrations; their places are not.
+  const lives = await opened(path.join(packages, "lives"));
+  await at(lives, 1);
+  let found = measure(lives, "spatial:lives-a:entity-0", "spatial:lives-a:entity-4");
+  near([found.distance], [Math.sqrt(1172)], 1e-9);
+  assert.equal(found.text, "34.234 nm between An entity present throughout and The first entity it divides into at 1 s: the distance between their recorded places (An entity present throughout: its recorded position, “Positions”; The first entity it divides into: its recorded position, “Positions”).");
+  await at(lives, 0.5);
+  lives.setSelection("spatial:lives-a:entity-1");
+  assert.equal(lives.measurement().distance, 10);
+  // At 0.75 s the one retired then is not alive: nothing is measured, and no number is given.
+  await at(lives, 0.75);
+  lives.setSelection("spatial:lives-a:entity-2");
+  assert.deepEqual(lives.measurement(), { text: "Nothing can be measured between An entity present throughout and An entity retired early, which needs a recorded place of each: An entity retired early: An entity retired early is not alive at this time." });
+  // Stopped, and from a part to itself, there is nothing to say.
+  lives.setSelection("spatial:lives-a:entity-0");
+  assert.equal(lives.measurement(), null);
+  lives.setMeasure(null);
+  assert.equal(lives.measurement(), null);
+  lives.dispose();
+  // The curve at 1/4 s: p0 at (0, 0, 0) and p4 at (8, 16 x 0.25 x 4, 0) = (8, 16, 0): sqrt(64 + 256) = 17.889 nm. The
+  // curve as a whole has its points' places, not one of its own.
+  const curve = await opened(path.join(packages, "curve"));
+  await at(curve, 0.25);
+  near([measure(curve, "spatial-point:curve-a:curve-0-centerline:p0", "spatial-point:curve-a:curve-0-centerline:p4").distance], [Math.sqrt(320)], 1e-9);
+  assert.match(measure(curve, "spatial:curve-a:curve-0", "spatial-point:curve-a:curve-0-centerline:p4").text, /^Nothing can be measured between A curve and Point p4 of A curve, which needs a recorded place of each: A curve: the run records the points of A curve, not one place for it: choose one of its points\.$/);
+  curve.dispose();
+  // A body placed by a recorded pose has the origin of its frame as its place: at 1/64 s, (100, 0, 0). A part fixed on it
+  // in a frame drawn for context has no recorded place: nothing is measured, and the run's own words say why.
+  const body = await opened(path.join(packages, "body-with-part"));
+  await at(body, 1 / 64);
+  assert.deepEqual(body.inspector.find("spatial:body-a:body-0").place(1 / 64, "at"), { at: [100, 0, 0], what: "the origin of its recorded frame, “body-frame”" });
+  assert.equal(measure(body, "spatial:body-a:body-0", "spatial:body-a:part-0").text, "Nothing can be measured between Body and A part fixed on the body, which needs a recorded place of each: A part fixed on the body: the place of A part fixed on the body is an illustration: its frame “part-0-frame” is drawn for context (The parts' places on the body and their shapes are drawn for context; the turn of the second part is recorded).");
+  body.dispose();
+  // Two runs are two worlds: nothing is measured from one to the other.
+  const shaft = await opened(path.join(packages, "driven-shaft"));
+  assert.equal(measure(shaft, "spatial:drag-1:shaft-0", "spatial:drag-2:shaft-0").text, "Nothing can be measured between Shaft and Shaft: they are in two runs, each in a world of its own.");
+  shaft.dispose();
 });
 
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
@@ -354,10 +923,20 @@ test("a package marked private is played on its own server's page and refused on
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
   const gaps = await opened(path.join(packages, "gaps"), false);
   assert.deepEqual(gaps.arms.map((arm) => arm.run.id), ["masked", "stopped"]);
+  // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
+  // trace view), and the legend says so.
+  assert.equal(gaps.traced, true);
+  assert.match(gaps.chrome().legend.note.text, /No shape is recorded, so nothing is drawn: each value of one number is traced on the card/);
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(gaps.completionWords(), ["Failed at a quarter of its time: the run failed (An invented numerical failure: the state after 0.25 s is not valid). It has state from 0 s to 0.25 s, of 1 s."]);
+  // The card's way to the start and the end of the stretch a run that stopped or failed has state for (section 13.2):
+  // the failed run's stretch, 0 s to 0.25 s, its last segment ending there with that state, on the side "at"; a run
+  // whose segment ends before its time with a left limit is gone to on the side "before".
+  assert.deepEqual([endSide(gaps.arms[0].run, 0.25), endSide({ streams: new Map([["s", { segments: [{ start: 0, end: 1, endInclusive: false }] }]]) }, 1)], ["at", "before"]);
+  gaps.seekRun(gaps.arms[0], 0.25);
+  assert.deepEqual([gaps.player.time, gaps.player.side], [0.25, "at"]);
   // A run that failed before it saved any state is still opened and says so: it has state from no time at all.
   gaps.setArms(["no-state"]);
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -380,6 +959,7 @@ test("a package marked private is played on its own server's page and refused on
   assert.ok(said("shaft-0")[1][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
   assert.ok(said("shaft-0")[1][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
   assert.deepEqual(shaft.refusedWords(), []);
+  assert.equal(shaft.traced, false, "runs with shapes are drawn");
   shaft.dispose();
 });
 

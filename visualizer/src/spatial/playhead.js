@@ -19,32 +19,36 @@ import { Player } from "../replay/player.js";
  * `events` holds the exact events only: each is a time the playhead can stop on. An event known only within an
  * interval is no point of time (section 9.4): it is given in `intervals`, each { earliest, latest, label }, to be
  * shown as the stretch it lies in, and the timeline makes no stop of it.
+ *
+ * `at(k, time)` gives the playhead's time for a time of the k-th run (src/spatial/lineup.js); by default the same.
  */
-export function timelineRun(runs) {
+export function timelineRun(runs, { at = (k, time) => time } = {}) {
   const first = runs[0];
-  const start = Math.min(...runs.map((run) => run.start)), end = Math.max(...runs.map((run) => run.end));
+  const start = Math.min(...runs.map((run, k) => at(k, run.start))), end = Math.max(...runs.map((run, k) => at(k, run.end)));
   const seen = new Set();
   const once = (key) => !seen.has(key) && seen.add(key);
-  const all = runs.flatMap((run) => run.events);
+  const all = runs.flatMap((run, k) => run.events.map((event) => ({ event, k })));
   const events = all
-    .filter((event) => event.timing.kind === "exact" && once(`${event.time}\n${event.label || event.kind}`))
-    .map((event) => ({ time: event.time, label: event.label || event.kind, says: event.label || event.kind, id: event.event_id, exact: true }))
+    .map(({ event, k }) => ({ event, time: event.timing.kind === "exact" ? at(k, event.time) : null }))
+    .filter(({ event, time }) => event.timing.kind === "exact" && once(`${time}\n${event.label || event.kind}`))
+    .map(({ event, time }) => ({ time, label: event.label || event.kind, says: event.label || event.kind, id: event.event_id, exact: true }))
     .sort((a, b) => a.time - b.time);
   const intervals = all
-    .filter((event) => event.timing.kind === "interval" && once(`${event.timing.earliest_s}\n${event.timing.latest_s}\n${event.label || event.kind}`))
-    .map((event) => ({ earliest: event.timing.earliest_s, latest: event.timing.latest_s, label: event.label || event.kind, id: event.event_id }))
+    .map(({ event, k }) => ({ event, earliest: event.timing.kind === "interval" ? at(k, event.timing.earliest_s) : null, latest: event.timing.kind === "interval" ? at(k, event.timing.latest_s) : null }))
+    .filter(({ event, earliest, latest }) => event.timing.kind === "interval" && once(`${earliest}\n${latest}\n${event.label || event.kind}`))
+    .map(({ event, earliest, latest }) => ({ earliest, latest, label: event.label || event.kind, id: event.event_id }))
     .sort((a, b) => a.earliest - b.earliest);
   // The hatch: four times and their flags for each stretch with no state, laid end to end.
-  const spans = first.view?.completion?.valid_intervals ?? [{ start_s: start, end_s: end }];
+  const spans = (first.view?.completion?.valid_intervals ?? [{ start_s: start, end_s: end }]).map((span) => ({ start_s: at(0, span.start_s), end_s: at(0, span.end_s) }));
   const t = [], valid = [];
-  let at = start;
+  let edge = start;
   for (const span of [...spans].sort((a, b) => a.start_s - b.start_s)) {
-    if (span.start_s > at) (t.push(at, span.start_s), valid.push(false, false));
+    if (span.start_s > edge) (t.push(edge, span.start_s), valid.push(false, false));
     t.push(span.start_s, span.end_s);
     valid.push(true, true);
-    at = span.end_s;
+    edge = span.end_s;
   }
-  if (end > at) (t.push(at, end), valid.push(false, false));
+  if (end > edge) (t.push(edge, end), valid.push(false, false));
   return {
     start,
     end,
