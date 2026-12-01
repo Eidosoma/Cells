@@ -4,18 +4,23 @@
     python3 -I tools/pack_replay.py SOURCE OUT [--target BYTES] [--json]
 
 SOURCE is a source package (cells.experiment_package@2, level "source"). OUT is a folder that does not exist yet, or
-is empty: the play package is written there. The source is checked first (tools/check_replay_package.py) and a
-package that cannot be read is refused with its problems; the play package is checked after it is written.
+is empty: the play package is put there. The source is checked first (tools/check_replay_package.py) and a package
+that cannot be read is refused with its problems, before anything is written. The play package is built beside OUT,
+in .<name of OUT>.packing (which must not be there yet), checked there, and only then moved to OUT. A pack that fails
+at any point removes what it made (that folder, and any folder above OUT it made) and leaves OUT as it was; it never
+deletes anything it did not make.
 
 What it keeps to (specification, section 3.3):
   * It computes no physics. It fits nothing, invents no coordinate and fills in nothing that was not recorded.
-  * Every id and meaning of the source is kept: the view is carried over with what the packaging did added to it.
+  * Every id and meaning of the source is kept: the view is carried over as it is, with its declarations of detail
+    (it reduces nothing, so it adds no recording reduction of its own); its own identity is in the play manifest.
   * A 64-bit array passes through as its own bytes.
   * The same source gives the same bytes: no clock is read, and nothing of the machine is written.
   * Each segment's arrays are cut at the same rows into resources of about --target bytes, so that a seek fetches
     one resource for the tracks of a segment.
 
-Exit status 0: packed; 1: the source or the result cannot be read; 2: a wrong call.
+Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
+call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.
 
 DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
 agreement. Standard library only.
@@ -26,6 +31,8 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
+import shutil
 import sys
 from array import array
 from pathlib import Path
@@ -38,8 +45,8 @@ import check_replay_package as checker  # noqa: E402
 from lib import replay_contract as C  # noqa: E402
 
 TOOL = "visualizer/tools/pack_replay.py"
-VERSION = "0.1.0"  # raised whenever the bytes it writes for a source change
-REPORT_FILE = "packaging_report.json"
+VERSION = "0.2.0"  # raised whenever the bytes it writes for a source change
+REPORT_FILE = C.REPORT_FILE
 
 
 def little(values):
@@ -115,9 +122,10 @@ def pack_run(package, out, run, target, report):
             arrays[key] = descriptor(key)
             arrays[key]["chunks"].append({"resource": "data/static-0000.bin", "row_start": 0, "row_count": index.arrays[key]["shape"][0], "byte_offset": offset, "byte_length": length})
 
+    # The view is carried over as it is, its declarations of detail with it: this packager reduces nothing, so it adds
+    # no entry of its own. What made the play package is in the play manifest's provenance.
     play_view = copy.deepcopy(view)
-    play_view["export"] = {"packager": {"tool": TOOL, "version": VERSION}, "transformations": []}
-    replay = {"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
+    replay ={"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
     documents = {}
 
     def document(path, raw):
@@ -142,27 +150,82 @@ def pack_run(package, out, run, target, report):
     return entry
 
 
+def sibling_of(out):
+    """The folder a play package is built in, beside OUT: .<name of OUT>.packing."""
+    return out.parent / f".{out.name}.packing"
+
+
 def pack(source, out, target=C.RESOURCE_TARGET):
-    """Pack `source` into `out`. Returns (status, result): 0 with the packaging report, or 1 with a check's report."""
+    """Pack `source` into `out`. Returns (status, result): 0 with the packaging report, or 1 with a check's report.
+
+    The source is checked before anything is written. The play package is built in the folder beside `out`
+    (sibling_of, made here and not there before), checked there, and moved to `out` (absent, or an empty folder) in one
+    rename. On any failure the folder beside it, and every folder above `out` made for it, are removed: `out` is left
+    as it was, and nothing that was there before is deleted."""
     found = checker.check(source)
     if not found["readable"] or found.get("level") != "source":
         if found["readable"]:
             found["problems"].append({"code": "manifest.level", "file": C.MANIFEST_FILE, "field": "level", "says": f"{found['folder']} is a {found.get('level')} package: the packager reads a source package."})
             found["readable"] = False
         return 1, found
+    made_above, above = [], out.parent  # the folders above OUT that are not there yet, the deepest first
+    while not os.path.lexists(above):
+        made_above.append(above)
+        above = above.parent
+    for folder in reversed(made_above):
+        folder.mkdir()
+    building = sibling_of(out)
+    try:
+        building.mkdir()  # never one that is there already
+    except BaseException:
+        remove_made(None, made_above)
+        raise
+    try:
+        report = build(source, building, target)
+        made = checker.check(building)
+        if not made["readable"]:
+            made["folder"] = out.name  # the package's own name, not the folder it was built in
+            remove_made(building, made_above)
+            return 1, made
+        os.replace(building, out)
+    except BaseException:
+        remove_made(building, made_above)
+        raise
+    return 0, report
+
+
+def remove_made(building, made_above):
+    """Remove the folder a pack was built in and the folders above OUT made for it (each only while it is empty)."""
+    if building is not None:
+        shutil.rmtree(building, ignore_errors=True)
+    for folder in made_above:
+        try:
+            folder.rmdir()
+        except OSError:
+            break  # not empty: something else is there now, and it is left alone
+
+
+def build(source, out, target):
+    """Write the play package of the checked source package `source` into the folder `out`. Returns the packaging report."""
     package = checker.Package(source)
     manifest = package.json_file(C.MANIFEST_FILE, C.MANIFEST_LIMIT)
     raw_manifest = package.file_bytes(C.MANIFEST_FILE, C.MANIFEST_LIMIT)
     report = {"packager": {"tool": TOOL, "version": VERSION}, "source": {"experiment": manifest["experiment"]["id"], "manifest_sha256": C.sha256(raw_manifest)}, "target_bytes": target, "runs": [], "omitted": [], "converted": []}
-    out.mkdir(parents=True, exist_ok=True)
     play = {key: value for key, value in manifest.items() if key != "runs"}
     play["level"] = "play"
     play["runs"] = [pack_run(package, out, run, target, report) for run in manifest["runs"]]
+    if "refused" in manifest:
+        # A refused pick's file goes with it as its own bytes, and its entry gives their length and digest.
+        play["refused"] = []
+        for entry in manifest["refused"]:
+            raw = package.file_bytes(entry["file"], C.JSON_LIMIT)
+            (out / entry["file"]).parent.mkdir(parents=True, exist_ok=True)
+            (out / entry["file"]).write_bytes(raw)
+            play["refused"].append({**entry, "documents": {entry["file"]: {"byte_length": len(raw), "sha256": C.sha256(raw)}}})
     play["provenance"] = {**manifest["provenance"], "packager": {"tool": TOOL, "version": VERSION}, "source_package": {"manifest_sha256": C.sha256(raw_manifest)}}
     (out / C.MANIFEST_FILE).write_bytes(C.json_bytes(play))
     (out / REPORT_FILE).write_bytes(C.json_bytes(report))
-    made = checker.check(out)
-    return (0, report) if made["readable"] else (1, made)
+    return report
 
 
 def main(argv=None):
@@ -172,14 +235,21 @@ def main(argv=None):
     parser.add_argument("--target", type=int, default=C.RESOURCE_TARGET, help="bytes a resource aims at")
     parser.add_argument("--json", action="store_true", help="the result as JSON")
     args = parser.parse_args(argv)
-    source, out = Path(args.source), Path(args.out)
-    if not source.is_dir() or args.target < 1:
-        print("a source package folder and a target of at least one byte are needed", file=sys.stderr)
+    source, out = Path(args.source), Path(os.path.abspath(args.out))
+    if not source.is_dir() or args.target < 1 or not out.name:
+        print("a source package folder, a folder to pack into and a target of at least one byte are needed", file=sys.stderr)
         return 2
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+    if os.path.lexists(out) and (out.is_symlink() or not out.is_dir() or any(out.iterdir())):
         print(f"{out.name} is there already and is not an empty folder: nothing is written over", file=sys.stderr)
         return 2
-    status, result = pack(source, out, args.target)
+    if os.path.lexists(sibling_of(out)):
+        print(f"{sibling_of(out).name} is there already beside {out.name}: another pack may be making it, and it is left alone", file=sys.stderr)
+        return 2
+    try:
+        status, result = pack(source, out, args.target)
+    except OSError as error:
+        print(f"{out.name}: the pack failed ({error.strerror or type(error).__name__}); nothing of it is left, and {out.name} is as it was", file=sys.stderr)
+        return 1
     if args.json:
         print(json.dumps(result, indent=1))
     elif status:

@@ -9,7 +9,7 @@
 // DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
 // not read yet as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCount, isDigest, isId, isNamespaced, isNumber, isText, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -76,6 +76,21 @@ function machinePaths(data, at = "") {
   return typeof data === "string" && MACHINE.test(data) ? [at] : [];
 }
 
+/** A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. */
+export function checkMachinePaths(add, data, file) {
+  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+}
+
+/**
+ * A name of the namespaced form in the engine's own namespace is one the engine has registered, and is never in a
+ * package whose numbers are invented (one whose manifest carries `example`). Said as name.reserved.
+ */
+function reserved(add, name, registered, example, what, file, field) {
+  if (name.split(".")[0] !== NAMES.engine_namespace) return;
+  if (example) add("name.reserved", `${file}: the ${what} ${JSON.stringify(name)} is in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.`, file, field);
+  else if (!registered.includes(name)) add("name.reserved", `${file}: the ${what} ${JSON.stringify(name)} is in the engine's own namespace, and the engine has registered no such name (${registered.join(", ")}).`, file, field);
+}
+
 function checkVersion(add, data, file) {
   if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 2.x.y.`, file, "schema_version");
 }
@@ -88,6 +103,11 @@ function checkCapabilities(add, data, file) {
       continue;
     }
     for (const name of names) {
+      // The form first: a name that is not <name>@<major> is said so, and only so.
+      if (!isCapability(name)) {
+        add("capability.form", `${file} names the capability ${JSON.stringify(name)} in ${key}, which is not written <name>@<major>.`, file, key);
+        continue;
+      }
       if (name in CAPABILITIES) continue;
       if (key === "optional_capabilities") add("capability.optional", `${file} names the optional capability ${JSON.stringify(name)}, which this contract does not define: what needs it is left out.`, file, key);
       else if (NAMES.reserved_capabilities.includes(name)) add("capability.unknown", `${file} requires ${JSON.stringify(name)}, which is reserved and has no reader yet.`, file, key);
@@ -122,7 +142,7 @@ export function checkManifest(add, data) {
   if (!isText(data.licence)) add("manifest.licence", `${file} states no licence.`, file, "licence");
   if (!(typeof data.created_utc === "string" && CREATED.test(data.created_utc))) add("manifest.field", `${file}: created_utc is not a time written as 2026-11-30T00:00:00Z.`, file, "created_utc");
   checkCapabilities(add, data, file);
-  if (data.level === "play") for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
+  if ("refused" in data && !Array.isArray(data.refused)) add("manifest.field", `${file}: refused is not a list of refused picks.`, file, "refused");
   if (!(Array.isArray(data.runs) && data.runs.length && data.runs.every(isObject))) return add("manifest.field", `${file}: runs is not a list of at least one run.`, file, "runs"), null;
   return data.level;
 }
@@ -136,6 +156,35 @@ export function checkRunEntry(add, run, k, level, ids) {
   if (ids.has(run.run_id)) return add("run.twice", `${MANIFEST_FILE}: the run id ${JSON.stringify(run.run_id)} is used twice.`, MANIFEST_FILE, at), false;
   ids.add(run.run_id);
   return true;
+}
+
+/**
+ * Whether a file lies in the folder of a run's view, or under it. A view at the package's top has the top as its
+ * folder: a file at the top lies in it, and a file in a folder of its own does not.
+ */
+const inViewFolder = (file, folder) => (folder === "" ? !file.includes("/") : file.startsWith(`${folder}/`));
+
+/**
+ * One entry of the manifest's `refused`, a pick an engine check refused: its run id, case id and file, the run id once
+ * across runs and refused (`ids`, after the runs), the file outside the folder of every run's view (`folders`) and
+ * named by no other entry (`files`). Returns whether its file can be read on.
+ */
+export function checkRefusedEntry(add, entry, k, ids, folders, files) {
+  const at = `refused[${k}]`;
+  if (!(isObject(entry) && isId(entry.run_id) && isId(entry.case_id) && safePath(entry.file))) return add("refused.field", `${MANIFEST_FILE}: the refused pick at ${at} needs a run_id, a case_id and a file inside the package.`, MANIFEST_FILE, at), false;
+  if (ids.has(entry.run_id)) return add("run.twice", `${MANIFEST_FILE}: the run id ${JSON.stringify(entry.run_id)} of the refused pick at ${at} is used twice: a run id stands once across runs and refused.`, MANIFEST_FILE, at), false;
+  ids.add(entry.run_id);
+  if (folders.some((folder) => inViewFolder(entry.file, folder))) return add("refused.field", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} names ${entry.file}, in the folder of a run's view: a refused pick has no view.`, MANIFEST_FILE, `${at}.file`), false;
+  if (files.has(entry.file)) return add("refused.field", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} names ${entry.file}, which another refused pick names.`, MANIFEST_FILE, `${at}.file`), false;
+  files.add(entry.file);
+  return true;
+}
+
+/** What a refused pick's file holds, once it is parsed: an object with the entry's run id, the status refused and its reason. */
+export function checkRefusedFile(add, data, entry) {
+  if (isObject(data) && data.run_id === entry.run_id && data.status === "refused" && isText(data.reason)) return true;
+  add("refused.file", `${entry.file} is not an object with the refused pick's run id (${JSON.stringify(entry.run_id)}), the status refused and its reason in words.`, entry.file);
+  return false;
 }
 
 /**
@@ -215,7 +264,6 @@ export function checkIndex(add, data, file, runId) {
     broken.delete(key);
     if (good) sound.add(key);
   }
-  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
   return { arrays, sound, broken };
 }
 
@@ -241,14 +289,64 @@ function origin(add, value, file, field) {
   if (!(isObject(value) && NAMES.origins.includes(value.kind))) add("origin.kind", `${file}: the origin at ${field} is not one of ${NAMES.origins.join(", ")}.`, file, field);
 }
 
+/** What is wrong with one entry of a view's detail, in words; null where nothing is. A play package may state a
+ *  reduction of the packaging (stage "packaging"); the tools' validator refuses one in a source package. */
+function detailEntry(entry, name, seen) {
+  const named = NAMES.detail[name], applies = isObject(entry) ? entry.applies_to : null;
+  if (!isObject(entry)) return "is not an object";
+  if (!isId(entry.id)) return "has no id of the contract's form";
+  if (seen.has(entry.id)) return `gives the id ${JSON.stringify(entry.id)}, which another entry of the view's detail has`;
+  const listed = isObject(applies) && Object.keys(applies).length > 0 && Object.keys(applies).every((key) => NAMES.detail_applies.includes(key)) && Object.values(applies).every((names) => Array.isArray(names) && names.length > 0 && names.every((item) => typeof item === "string"));
+  if (applies !== "run" && !listed) return `applies to neither "run" nor an object of ${NAMES.detail_applies.join(", ")} (one or more, and no other), each a list of ids`;
+  if (!isText(entry.says)) return "does not say in words what it declares";
+  for (const key of named.words) if (key in entry && !isText(entry[key])) return `gives ${key} that is not words`;
+  for (const key of named.lists) if (key in entry && !(Array.isArray(entry[key]) && entry[key].every(isText))) return `gives ${key} that is not a list of words`;
+  for (const key of named.flags) if (key in entry && typeof entry[key] !== "boolean") return `gives ${key} that is not true or false`;
+  if ("stage" in entry) {
+    if (name !== "recording_reduction") return "gives a stage, which only a recording reduction has";
+    if (!NAMES.detail_stages.includes(entry.stage)) return `gives the stage ${JSON.stringify(entry.stage)}, which is not one of ${NAMES.detail_stages.join(", ")}`;
+  }
+  return null;
+}
+
+/**
+ * A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
+ * tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed.
+ */
+function checkDetail(add, view, file) {
+  const detail = view.detail, names = Object.keys(NAMES.detail);
+  if (!isObject(detail)) return; // a required section, said with the others
+  if (Object.keys(detail).length !== names.length || !names.every((name) => Array.isArray(detail[name]))) return add("detail.field", `${file}: detail holds exactly the three lists ${names.join(", ")}, each a list (it may be empty).`, file, "detail");
+  const listed = (section, key) => new Set(Array.isArray(view[section]) ? view[section].filter(isObject).map((item) => item[key]) : []);
+  const declared = { tracks: listed("tracks", "track_id"), entities: listed("entities", "id"), representations: listed("representations", "representation_id") };
+  const words = { tracks: "track", entities: "entity", representations: "shape" };
+  const seen = new Set();
+  for (const name of names) {
+    for (const [k, entry] of detail[name].entries()) {
+      const at = `detail.${name}[${k}]`, wrong = detailEntry(entry, name, seen);
+      if (wrong) {
+        add("detail.field", `${file}: the entry at ${at} ${wrong}.`, file, at);
+        continue;
+      }
+      seen.add(entry.id);
+      if (entry.applies_to === "run") continue;
+      const stray = Object.entries(entry.applies_to).flatMap(([key, items]) => items.filter((item) => !declared[key].has(item)).map((item) => [key, item]))[0];
+      if (stray) add("detail.applies", `${file}: the entry ${JSON.stringify(entry.id)} of ${name} applies to the ${words[stray[0]]} ${JSON.stringify(stray[1])}, which the view does not declare.`, file, `${at}.applies_to.${stray[0]}`);
+    }
+  }
+  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind));
+  if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
+}
+
 /**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
- * shapes }, each a Map, or null where the view cannot be read at all.
+ * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
+ * carries `example`: its numbers are invented, and it uses none of the engine's own names.
  *   streams: id -> Map(segment id -> { segment, timeId } or null where its times cannot be read)
  *   tracks: id -> { track, entries: Map(segment id -> { arrays, policy, at } or null where it cannot be read), sound }
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  */
-export function checkView(add, view, index, file, runId) {
+export function checkView(add, view, index, file, runId, { example = false } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) {
     const first = NAMES.first_path_formats.includes(view.format) ? " That is a format of the first replay path, which this reader does not read." : "";
@@ -256,7 +354,7 @@ export function checkView(add, view, index, file, runId) {
   }
   checkVersion(add, view, file);
   if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
-  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray };
+  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray, detail: isObject };
   for (const [key, is] of Object.entries(kinds)) if (!is(view[key])) add("view.field", `${file}: the section ${key} is missing or of the wrong type.`, file, key);
   checkCapabilities(add, view, file);
   const time = isObject(view.time) ? view.time : {};
@@ -266,9 +364,12 @@ export function checkView(add, view, index, file, runId) {
   let good = NAMES.completions.includes(completion.status) && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && isNumber(span.end_s) && span.start_s <= span.end_s);
   good = good && (!timed || spans.every((span) => time.start_s <= span.start_s && span.end_s <= time.end_s));
   good = good && (completion.status !== "complete" || (timed && spans.length === 1 && sameTime(spans[0].start_s, time.start_s) && sameTime(spans[0].end_s, time.end_s)));
-  if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run.`, file, "completion");
+  // A partial run has state somewhere; a failed one may have none.
+  good = good && (completion.status !== "partial" || spans.length >= 1);
+  if (!good) add("view.completion", `${file}: completion gives a status of ${NAMES.completions.join(", ")} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.`, file, "completion");
   const coordinates = isObject(view.coordinates) ? view.coordinates : {};
   if (coordinates.handedness !== "right" || !NAMES.length_units.includes(coordinates.length_unit) || coordinates.quaternion_order !== NAMES.quaternion_order) add("view.coordinates", `${file}: coordinates are right-handed, in one of ${NAMES.length_units.join(", ")}, with quaternions as ${NAMES.quaternion_order}.`, file, "coordinates");
+  checkDetail(add, view, file);
   if (!index) return null;
 
   const used = new Map();
@@ -537,6 +638,7 @@ export function checkView(add, view, index, file, runId) {
       add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.`, file, at);
       continue;
     }
+    reserved(add, entity.type, NAMES.cells_entity_types, example, "entity type", file, `${at}.type`);
     lives.set(entity.id, life);
     // An entity born or retired within the run needs the reader of lifetimes (section 6.2).
     if ((life.birth_s !== null || life.death_s !== null) && !required.has(NAMES.lifetime_capability)) add("capability.undeclared", `${file}: the entity ${JSON.stringify(entity.id)} has the lifetime [${life.birth_s}, ${life.death_s}), which needs ${NAMES.lifetime_capability}, and the run does not require it.`, file, `${at}.lifetime`);
@@ -545,8 +647,7 @@ export function checkView(add, view, index, file, runId) {
   // ---- domains: where a curve's points lie, and the topology epochs over which their number and meaning stay fixed
   // (sections 8.3 and 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before ends, inside
   // the run; a null end is the run's end, and only the last has one.
-  const domains = new Map(), seenDomains = new Set();
-  if ("domains" in view && !Array.isArray(view.domains)) add("view.field", `${file}: the section domains is missing or of the wrong type.`, file, "domains");
+  const domains = new Map(), seenDomains = new Set(); // `domains` is a required section, said with the others above
   for (const [d, domain] of (Array.isArray(view.domains) ? view.domains : []).entries()) {
     const at = `domains[${d}]`;
     if (!(isObject(domain) && isId(domain.domain_id) && !seenDomains.has(domain.domain_id))) {
@@ -742,8 +843,7 @@ export function checkView(add, view, index, file, runId) {
     ok = ok && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && (span.end_s == null || (isNumber(span.end_s) && span.start_s < span.end_s)));
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
-  for (const where of machinePaths(view)) add("machine.path", `${file} holds a path of a machine at ${where}.`, file, where);
-  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null };
+  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /**
@@ -767,6 +867,7 @@ export function checkEvents(add, events, file, view, read, heldAt = null) {
       continue;
     }
     ids.add(event.event_id);
+    if (heldAt === null) reserved(add, event.kind, NAMES.cells_event_kinds, read.example, "event kind", file, `${at}.kind`);
     if (heldAt === null) origin(add, event.origin, file, `${at}.origin`);
     const timing = isObject(event.timing) ? event.timing : {};
     let timed;

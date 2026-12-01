@@ -21,8 +21,8 @@
 // DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkManifest, checkRunEntry, checkView, elementAxis } from "./check.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, sameTime } from "./contract.js";
+import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis } from "./check.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
@@ -31,13 +31,17 @@ const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is parsed. */
 function parse(buffer, file, add, field = null) {
+  let data;
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+    data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
   } catch (error) {
     add("json.invalid", `${file} is not UTF-8 JSON (${String(error?.message || error).split("\n")[0].slice(0, 120)}).`, file, field);
     return undefined;
   }
+  checkMachinePaths(add, data, file);
+  return data;
 }
 
 /** Read a document, saying a problem of reading it through `add`. Returns its bytes, or null. */
@@ -88,12 +92,45 @@ export class ReplayPackage {
     this.visibility = manifest?.visibility ?? null;
     this.licence = manifest?.licence ?? null;
     this.runs = [];
+    /** The picks an engine check refused, each the manifest's sound entry { run_id, case_id, file, documents }: no run, and no view. */
+    this.refused = [];
     if (level) {
       const ids = new Set();
       const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
       for (const [k, run] of manifest.runs.entries()) if (checkRunEntry(add, run, k, level, ids)) this.runs.push(run);
+      // A run id stands once across runs and refused, and a refused pick's file lies in no run's folder.
+      const folders = manifest.runs.filter((run) => safePath(run.view)).map((run) => folderOf(run.view)), files = new Set();
+      for (const [k, entry] of (Array.isArray(manifest.refused) ? manifest.refused : []).entries()) if (checkRefusedEntry(add, entry, k, ids, folders, files)) this.refused.push(entry);
     }
     this.opened = new Map();
+  }
+
+  /**
+   * One refused pick, by its run id: its document read, held to the length and the digest its entry gives, and checked.
+   * Resolves to { run_id, case_id, reason }; throws the first ReplayProblem where the document cannot be had so.
+   */
+  async refusal(runId) {
+    const entry = this.refused.find((item) => item.run_id === runId);
+    if (!entry) throw new ReplayProblem("refused.field", `${MANIFEST_FILE} has no readable refused pick ${JSON.stringify(runId)}.`, MANIFEST_FILE, "refused");
+    const problems = [];
+    const found = await this.readRefusal(entry, (code, says, file = null, field = null) => problems.push({ code, says, file, field }));
+    if (problems.length) throw new ReplayProblem(problems[0].code, problems[0].says, problems[0].file, problems[0].field);
+    return found;
+  }
+
+  /** A refused pick's document, each problem said through `add`: { run_id, case_id, reason }, or null. */
+  async readRefusal(entry, add) {
+    const at = `refused[${this.manifest.refused.indexOf(entry)}]`, file = entry.file;
+    // A document over the cap or not JSON is a refused pick's file that is not one: refused.file, as anything else wrong in it.
+    const own = (code, ...rest) => add(code === "size.cap" || code === "json.invalid" ? "refused.file" : code, ...rest);
+    const raw = await readDocument(this.resolver, file, LIMITS.json, own, `${at}.file`);
+    const stated = isObject(entry.documents) ? entry.documents[file] : null;
+    if (!(isObject(stated) && Number.isInteger(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} does not give the length and SHA-256 of ${file}.`, MANIFEST_FILE, `${at}.documents`);
+    else if (raw && (raw.byteLength !== stated.byte_length || (await sha256(raw)) !== stated.sha256)) add("document.digest", `${file} is not the ${stated.byte_length} bytes with the SHA-256 that ${MANIFEST_FILE} gives.`, file, `${at}.documents`);
+    if (!raw) return null;
+    const data = parse(raw, file, own, `${at}.file`);
+    if (data === undefined || !checkRefusedFile(add, data, entry)) return null;
+    return { run_id: entry.run_id, case_id: entry.case_id, reason: data.reason };
   }
 
   /** Whether nothing is wrong with what was read so far. */
@@ -140,7 +177,7 @@ export class ReplayPackage {
     const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`) : undefined;
     const indexData = indexRaw ? parse(indexRaw, entry.replay, add) : undefined;
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId);
-    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId);
+    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: "example" in this.manifest });
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
     const beside = new Map();
     for (const name of namedDocuments(view)) {
@@ -148,15 +185,25 @@ export class ReplayPackage {
       if (path) beside.set(name, { path, raw: await held(path) });
       else add("path.form", `${entry.view}: ${JSON.stringify(name)} is not a path inside the package.`, entry.view);
     }
+    // Each document the view names is parsed once, where the view can be read, and so read for a path of a machine.
+    const parsed = new Map();
+    const document = (name, field) => {
+      const found = beside.get(name);
+      if (!found?.raw) return undefined;
+      if (!parsed.has(found.path)) parsed.set(found.path, parse(found.raw, found.path, add, field));
+      return parsed.get(found.path);
+    };
     // The run's events: the view's own list, or the file it names.
     let events = [], eventsFile = entry.view;
     if (read && Array.isArray(view.events)) events = view.events;
     else if (read && typeof view.events === "string" && beside.get(view.events)?.raw) {
       eventsFile = beside.get(view.events).path;
-      const data = parse(beside.get(view.events).raw, eventsFile, add, "events");
+      const data = document(view.events, "events");
       if (isObject(data) && data.run_id === runId && Array.isArray(data.events)) events = data.events;
       else if (data !== undefined) add("events.file", `${eventsFile} is not an object with the run's id (${JSON.stringify(runId)}) and a list of events.`, eventsFile);
     }
+    // The document its provenance names (its evidence): read as JSON, as every document is, though nothing of it is drawn.
+    if (read && typeof view.provenance?.reference === "string") document(view.provenance.reference, "provenance.reference");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
     return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
@@ -325,7 +372,8 @@ export class RunView {
    * it is no value, it ends an interpolation, and it is not held on from before. A pose's two arrays share one mask,
    * and a pose between two samples is given only where each of its arrays' policies gives a value there. On the side
    * `before`, the values are the limit from the left: the same inside a segment, the earlier segment's last sample at
-   * a boundary, and the sample before for a held array on one of its own samples. No value is given of an entity
+   * a boundary (its left-limit sample, held or not, and no value where it is masked), and the sample before for a held
+   * array on another of its own samples. No value is given of an entity
    * outside its lifetime (section 6.2), whatever the arrays hold.
    */
   evaluate(trackId, time, side = "at", { needs = null, keep = null, entity = 0 } = {}) {
@@ -385,9 +433,12 @@ export class RunView {
       if (track.categories) this.categoryRow(track, entry, values.value[0]);
       return { values };
     };
-    // On a sample on the side `before`, a held array's limit from the left is the sample before.
+    // On a sample on the side `before`, a held array's limit from the left is the sample before; but a segment's
+    // left-limit sample is itself the limit from the left at its time, and is read as it is (section 9.3: a track that
+    // jumps there shows its left-limit sample, which may be masked).
     const held = roles.filter(([role]) => policy[role] === "hold").map(([role]) => role), exact = where.next === undefined;
-    if (exact && side === "before" && held.length && where.row > 0) {
+    const terminal = segment.leftLimit && where.row === segment.rows - 1;
+    if (exact && side === "before" && held.length && where.row > 0 && !terminal) {
       const prior = read(where.row - 1), here = held.length < roles.length ? read(where.row) : prior;
       if (!prior || !here) return { status: "loading" };
       if (prior.masked || here.masked) return UNAVAILABLE(MASKED);
@@ -621,8 +672,9 @@ export class RunView {
     }
     if (!where || where.outside) return;
     const policies = Object.keys(track.layout).map((role) => entry.policy[role]);
+    const terminal = segment.leftLimit && where.row === segment.rows - 1; // a left-limit sample is read as it is
     let rows = [where.row];
-    if (where.next === undefined && side === "before" && where.row > 0 && policies.includes("hold")) rows = policies.every((policy) => policy === "hold") ? [where.row - 1] : [where.row, where.row - 1];
+    if (where.next === undefined && side === "before" && where.row > 0 && policies.includes("hold") && !terminal) rows = policies.every((policy) => policy === "hold") ? [where.row - 1] : [where.row, where.row - 1];
     if (where.next !== undefined && policies.some((policy) => INTERPOLATED.includes(policy)) && !policies.includes("sample_only") && where.time1 - where.time0 <= entry.policy.max_gap_s) rows.push(where.next);
     for (const id of Object.values(entry.arrays)) {
       for (const row of rows) {
@@ -770,11 +822,18 @@ export class RunView {
 export async function checkPackage(resolver) {
   const pkg = await openPackage(resolver);
   const problems = [...pkg.problems], notes = [...pkg.notes];
+  const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
     await run.verify();
     problems.push(...run.problems);
     notes.push(...run.notes);
+  }
+  for (const entry of pkg.refused) await pkg.readRefusal(entry, add);
+  if (pkg.level) {
+    // What the packager says it did, where it is there: a JSON document of the package too. A player never reads it.
+    const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));
+    if (raw) parse(raw, NAMES.report_file, add);
   }
   return { readable: problems.length === 0, problems, notes };
 }

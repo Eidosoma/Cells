@@ -62,7 +62,9 @@ class Arrays:
         return array_id
 
     def write(self, folder, kind="raw"):
-        """Write the data file under `folder` and return the index document."""
+        """Write the data file under `folder` and return the index document. A run with no array has no data file."""
+        if not self.items:
+            return {"format": C.SOURCE_ARRAYS_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": self.run_id, "arrays": {}, "resources": {}}
         resource = "data/native-0000.bin" if kind == "raw" else "data/native-0000.npz"
         raw, arrays, members = bytearray(), {}, []
         for item in self.items:
@@ -102,9 +104,10 @@ def write_json(path, data):
     path.write_bytes(C.json_bytes(data))
 
 
-def manifest(experiment, subjects, runs, capabilities):
-    """A source manifest of a fixture: its words, its runs, and that its numbers are invented."""
-    return {
+def manifest(experiment, subjects, runs, capabilities, refused=None):
+    """A source manifest of a fixture: its words, its runs (and the picks a check refused, where there are any), and that
+    its numbers are invented."""
+    data = {
         "format": C.PACKAGE_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
         "level": "source",
@@ -119,6 +122,9 @@ def manifest(experiment, subjects, runs, capabilities):
         "optional_capabilities": [],
         "created_utc": MADE,
     }
+    if refused is not None:
+        data["refused"] = refused
+    return data
 
 
 def run_entry(run_id, case_id, label, parameters):
@@ -137,8 +143,15 @@ DRAWN = {"kind": "illustrative", "says": "Drawn for context. No state of a model
 WORDS = {"positive": "counter-clockwise", "negative": "clockwise", "seen_from": "the positive end of the mount axis"}
 
 
-def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=None):
-    """A run's view with every section the contract asks for, and its domains where it has any (an optional section)."""
+def invented(follows, recording=(), rendering=(), physical=()):
+    """A view's three declarations of detail (section 10.3) for invented numbers: no model was solved, and its numbers
+    follow the rule given in words. A fixture may declare more of each."""
+    entry = {"id": "invented", "applies_to": "run", "says": f"Invented numbers: no model was solved. {follows}"}
+    return {"physical_approximation": [entry, *physical], "recording_reduction": list(recording), "rendering_representation": list(rendering)}
+
+
+def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=()):
+    """A run's view with every section the contract asks for, each written even where it is empty."""
     view = {
         "format": C.VIEW_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
@@ -150,6 +163,7 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "entities": list(entities),
         "relationships": list(relationships),
         "representations": list(shapes),
+        "domains": list(domains),
         "streams": list(streams),
         "tracks": list(tracks),
         "events": events if isinstance(events, str) else list(events),
@@ -157,9 +171,8 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, frames=(), ent
         "unavailable": [],
         "required_capabilities": capabilities,
         "optional_capabilities": [],
+        "detail": detail,
     }
-    if domains is not None:
-        view["domains"] = list(domains)
     return view
 
 
@@ -258,6 +271,7 @@ def many_turns(out):
         0.0,
         end,
         capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1"],
+        detail=invented("The angle is a quarter turn more at each sample for 200 turns, then a quarter turn less for 100."),
         frames=frames,
         entities=entities,
         shapes=shapes,
@@ -285,14 +299,58 @@ def many_turns(out):
     return folder
 
 
+def driven_detail(dt):
+    """The driven shaft's three declarations of detail, each list filled: what its invented numbers follow, how they
+    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes."""
+    rule = {
+        "id": "speed-rule",
+        "applies_to": {"tracks": ["shaft-speed", "shaft-work", "shaft-heat"]},
+        "says": "The rule the invented numbers follow: a shaft with no inertia, whose speed follows the torque at once.",
+        "model": "A stated rule, not a solved model: a shaft with no inertia under a set torque against a linear drag",
+        "equations": "speed = torque / drag; the rate of work = torque times speed; the rate of heat = drag times speed squared",
+        "resolved": ["The shaft's angle", "The shaft's angular speed"],
+        "eliminated": ["The shaft's inertia"],
+        "assumptions": ["The drag is the same throughout a run", "The torque changes only where an event says so"],
+        "validity": "These invented numbers only",
+    }
+    kept = [
+        {
+            "id": "every-step",
+            "applies_to": {"tracks": ["shaft-phase", "shaft-speed", "shaft-work", "shaft-heat"]},
+            "says": f"The mechanics are kept at every step of {dt:g} s in 64-bit numbers, and cut at each change of the torque.",
+            "stage": "source",
+            "sampling": f"Every {dt:g} s, with a left-limit sample at each change of the torque",
+            "precision": "64-bit numbers",
+            "interpolation": "The angle and the energies change at a constant rate between two steps; the speed is held from one step to the next",
+        },
+        {
+            "id": "speed-at-changes",
+            "applies_to": {"tracks": ["shaft-speed"]},
+            "says": "As the engine saves a rotor's speed: one row at a change of the torque, which holds the speed of the step that starts there. The speed just before a change has no saved value: its left-limit sample there is masked.",
+            "stage": "source",
+            "sampling": "One row at each change of the torque, given to the step that starts there",
+        },
+        {"id": "one-shaft", "applies_to": {"entities": ["shaft-0"]}, "says": "Only the shaft is recorded: the body it is on is drawn for context.", "selection": "The one shaft"},
+    ]
+    drawn = [
+        {"id": "body-drawn", "applies_to": {"representations": ["body-shape"]}, "says": "The body is a sphere drawn for context: no state of a model is behind it.", "primitive": "A sphere", "magnification": "None: drawn in the run's nanometres", "context_only": True},
+        {"id": "shaft-drawn", "applies_to": {"representations": ["shaft-shape", "shaft-mark"]}, "says": "The shaft is drawn as a capsule with a mark on it, turned by its recorded angle; their sizes are the picture's choice.", "primitive": "A capsule and a marker", "tessellation": "The picture's own", "context_only": False},
+    ]
+    return invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
+
+
 def driven_shaft(out):
     """A shaft driven by a torque that is set, reversed and stopped, in two arms that differ in the drag alone.
 
     The numbers are invented and follow one rule, speed = torque / drag, so that every answer can be written down by
     hand. The torque is 64 pN nm until 2 s, -64 until 3 s, then 0. The speed jumps at each change, so the mechanics
     stream is cut there into three segments, each of the first two ending in a left-limit sample; the angle and the
-    energies go on unbroken. The torque itself is a held value with a sample at each change and one at the end, and
-    each change is an exact event. The second arm is saved as an .npz, as a run that saves with NumPy writes.
+    energies go on unbroken, the same value in both rows at a change. The speed is shaped as the engine saves a rotor's
+    speed: one row at a change, holding the speed of the step that starts there. So it is held from each sample to the
+    next, its left-limit sample at a change is masked (it holds no saved value, stored as 0), and the later segment's
+    first sample holds the speed after the change. The torque itself is a held value with a sample at each change and
+    one at the end, and each change is an exact event. The second arm is saved as an .npz, as a run that saves with
+    NumPy writes.
     """
     torque, dt = 64.0, 1.0 / 64.0
     schedule = [(0, 128, torque), (128, 192, -torque), (192, 224, 0.0)]  # first step, last step, the torque set
@@ -311,10 +369,21 @@ def driven_shaft(out):
             if not final:
                 segment["terminal_sample_role"] = "left_limit"
             segments.append(segment)
+            # As the engine saves a rotor's speed: one row at a change of torque, holding the speed of the step that
+            # starts there. The segment that ends at a change has no saved speed in its left-limit row: it is masked,
+            # and stores 0 (a masked value is never read). The angle and the energies do not jump: both rows hold them.
+            if not final:
+                rows["speed"][-1] = 0.0
             for name, values in rows.items():
                 key = arrays.add(f"{name}-s{g}", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["shaft-0"]}, times=times)
-                policy = {"value": "phase_linear" if name == "phase" else "linear", "max_gap_s": dt, "basis": "Invented: each value changes at a constant rate between two changes of the torque"}
-                entries[name].append({"segment_id": f"s{g}", "arrays": {"value": key}, "interpolation": policy})
+                if name == "speed":
+                    policy = {"value": "hold", "basis": "Invented: the speed is the torque over the drag, the same from one change of the torque to the next"}
+                else:
+                    policy = {"value": "phase_linear" if name == "phase" else "linear", "max_gap_s": dt, "basis": "Invented: each value changes at a constant rate between two changes of the torque"}
+                named = {"value": key}
+                if name == "speed" and not final:
+                    named["validity"] = arrays.add(f"speed-valid-s{g}", "uint8", ["sample", "entity"], [len(times), 1], [1] * (len(times) - 1) + [0], index_maps={"entity": ["shaft-0"]}, times=times)
+                entries[name].append({"segment_id": f"s{g}", "arrays": named, "interpolation": policy})
         end = schedule[-1][1] * dt
         changes = [first * dt for first, _, _ in schedule] + [end]
         set_values = [value for _, _, value in schedule] + [schedule[-1][2]]
@@ -332,6 +401,7 @@ def driven_shaft(out):
             0.0,
             end,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"],
+            detail=driven_detail(dt),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -364,11 +434,14 @@ def driven_shaft(out):
 
 
 def gaps(out):
-    """Three runs of one quantity with something missing: masked samples, a run that stopped early, a run that failed.
+    """Four runs of one quantity with something missing: masked samples, a run that stopped early, a run that failed,
+    and a run that failed before it had any state.
 
     The quantity is n at sample n (times n/8 s), kept twice: on a track that interpolates and on a track that holds.
     Samples 3 and 4 are masked in the first run. The second run was to last 1 s and stopped at 0.5 s; the third
-    failed at 0.25 s. Neither says more than it recorded.
+    failed at 0.25 s. None says more than it recorded. The fourth was to last 1 s too and failed at its start: it has no
+    valid interval, no stream, no track and no shape. One more pick was refused by a check and is no run: the manifest
+    names it under `refused`, with its file and the check's reason.
     """
     dt, planned = 1.0 / 8.0, 1.0
     folder, runs = out / "gaps", []
@@ -391,6 +464,7 @@ def gaps(out):
             0.0,
             planned,
             capabilities=["raw_binary@1", "entity_quantity@1"],
+            detail=invented("The value is n at sample n, 1/8 s apart."),
             completion=completion,
             entities=[{"id": "shaft-0", "label": "Shaft", "type": "example.shaft", "instance_kind": "individual", "lifetime": ALWAYS}],
             streams=[{"stream_id": "steps", "label": "Every step", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": times[-1], "end_inclusive": True}, "time": "time"}]}],
@@ -401,13 +475,25 @@ def gaps(out):
         )
         write_run(folder, run_id, view, arrays)
         runs.append(run_entry(run_id, case_id, label, {"planned_end_s": planned, "sample_interval_s": dt}))
+    # A run that failed before it had any state: no valid interval, and nothing recorded.
+    run_id = "no-state"
+    completion = {"status": "failed", "valid_intervals": [], "reason": "An invented failure at the start: the run stopped before its first state was saved."}
+    detail = invented("The run was to follow the same rule, and failed before it saved anything.")
+    write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], detail=detail, completion=completion, streams=[], tracks=[]), Arrays(run_id))
+    runs.append(run_entry(run_id, "failed-at-start", "Failed before any state", {"planned_end_s": planned}))
+    # A pick an engine check refused: no run and no view, only the check's reason, in a folder of its own.
+    refused = {"run_id": "refused", "case_id": "refused-by-check", "file": "runs/refused/REFUSED.json"}
+    write_json(folder / refused["file"], {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."})
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in three runs: with two samples masked, stopped early, and failed. Nothing here is a result."},
+            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in four runs: with two samples masked, stopped early, failed, and failed before any state; and one pick a check refused. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented value on an invented shaft"}],
             runs,
-            ["raw_binary@1", "entity_quantity@1"],
+            # What every run requires, and nothing more (specification, section 5.6): the run that failed at its start
+            # requires nothing, so the package does not either; each other run's view requires its own.
+            [],
+            refused=[refused],
         ),
     )
     return folder
@@ -479,6 +565,7 @@ def body_with_part(out):
         0.0,
         times[-1],
         capabilities=capabilities,
+        detail=invented("The body moves 8 nm along y each sample and is turned and rolled by quarter turns; the second part turns a quarter turn each sample."),
         frames=frames,
         entities=entities,
         shapes=shapes,
@@ -526,6 +613,7 @@ def heading(out):
         0.0,
         times[-1],
         capabilities=capabilities,
+        detail=invented("The entity moves 4 nm at a time along the axes and heads along them, and rests once with no heading."),
         entities=[{"id": "entity-0", "label": "An entity with a heading", "type": "example.entity", "instance_kind": "individual", "lifetime": ALWAYS}],
         shapes=[
             {
@@ -618,6 +706,7 @@ def lives(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("Each entity moves 1 nm along x each sample; one is born, one retired, and one divides into two that move apart along y."),
         entities=entities,
         relationships=[{"kind": "descends_from", "from": entity, "to": "entity-3", "intervals": [{"start_s": 0.5, "end_s": None}]} for entity in ("entity-4", "entity-5")],
         shapes=[{"representation_id": f"{entity}-mark", "entity_id": entity, "frame_id": "world", "kind": "marker", "position_track_id": "positions", "origin": DRAWN} for entity in ids],
@@ -665,6 +754,7 @@ def two_clocks(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The fast value is n at sample n and steps up by 100 at 0.3125 s; the slow vector is (k, 2k, -k) at sample k; the state is set from outside."),
         entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
         shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 1.0, "origin": DRAWN}],
         streams=[
@@ -710,6 +800,7 @@ def interval(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The value is 0 before the switch and 1 after it, read at each sample."),
         entities=[{"id": "part-0", "label": "Part", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS}],
         streams=[{"stream_id": "steps", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "steps-time"}]}],
         tracks=[quantity_track("part-value", "steps", "A value read at each sample", "An invented value, 0 before the switch and 1 after it, read at each sample", "1", "state", [{"segment_id": "s0", "arrays": {"value": "part-values"}, "interpolation": {"value": "sample_only"}}], entity="part-0")],
@@ -789,6 +880,7 @@ def curve(out):
         0.0,
         1.0,
         capabilities=capabilities,
+        detail=invented("The curve shears as a straight line of five points, then is described anew as a quarter circle of nine that rises along z."),
         entities=[{"id": "curve-0", "label": "A curve", "type": "example.curve", "instance_kind": "individual", "lifetime": ALWAYS}],
         domains=[{"domain_id": "curve-0-domain", "kind": "material_curve", "entity_id": "curve-0", "frame_id": "world", "epochs": epochs}],
         shapes=[

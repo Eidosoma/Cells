@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
@@ -87,11 +87,24 @@ test("a fixture and its play package are the same bytes each time they are writt
   const times = Array.from({ length: 65 }, (_, n) => (128 + n) / 64);
   assert.deepEqual(column("mechanics-time-s1"), times);
   assert.deepEqual(column("phase-s1"), times.map((t) => 64 - 32 * (t - 2)));
-  assert.deepEqual(column("speed-s1"), times.map(() => -32));
+  // The speed's last row, the left-limit sample at 3 s, holds no saved value (it stores 0) and is masked.
+  assert.deepEqual(column("speed-s1"), times.map((_, n) => (n === 64 ? 0 : -32)));
+  const valid = index.arrays["speed-valid-s1"].chunks[0], flags = readFileSync(path.join(play, "driven-shaft", "runs", "drag-2", valid.resource)).subarray(valid.byte_offset, valid.byte_offset + valid.byte_length);
+  assert.deepEqual([...flags], times.map((_, n) => (n === 64 ? 0 : 1)));
   assert.deepEqual(column("work-s1"), times.map((t) => 2048 * t));
   // The packager says what it did, names every document the view names, and writes nothing of the machine.
   const report = readJson(path.join(play, "driven-shaft", "packaging_report.json"));
-  assert.deepEqual([report.packager.tool, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", [], [], ["drag-1", "drag-2"]]);
+  assert.deepEqual([report.packager.tool, report.packager.version, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", "0.2.0", [], [], ["drag-1", "drag-2"]]);
+  // It carries each view over as it is, with its three declarations of detail: it reduces nothing, so it adds no entry
+  // of its own, and it writes no `export` (its identity is in the play manifest's provenance). The driven shaft's
+  // entries, as its fixture writes them: physical `invented` and `speed-rule`, recording `every-step`,
+  // `speed-at-changes` and `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
+  for (const run of ["drag-1", "drag-2"]) {
+    const [sourceView, playView] = [fixtures, play].map((root) => readJson(path.join(root, "driven-shaft", "runs", run, "view.json")));
+    assert.deepEqual(playView, sourceView);
+    assert.deepEqual(Object.values(playView.detail).map((entries) => entries.map((entry) => entry.id)), [["invented", "speed-rule"], ["every-step", "speed-at-changes", "one-shaft"], ["body-drawn", "shaft-drawn"]]);
+  }
+  assert.deepEqual(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).provenance.packager, { tool: "visualizer/tools/pack_replay.py", version: "0.2.0" });
   assert.deepEqual(Object.keys(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).runs[0].documents).sort(), ["events.json", "evidence.json", "replay.json", "view.json"].map((name) => `runs/drag-1/${name}`));
   // Nothing is written over, and a play package is not packed again.
   assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(play, "many-turns")).status, 2);
@@ -100,12 +113,50 @@ test("a fixture and its play package are the same bytes each time they are writt
   assert.deepEqual(codesOf(JSON.parse(twice.stdout)), ["manifest.level"]);
 });
 
+test("the packager builds beside its folder, puts the package there once it is checked, and leaves nothing behind", () => {
+  const here = path.join(scratch, "packing"), sources = path.join(scratch, "packing-sources");
+  mkdirSync(here, { recursive: true });
+  const beside = () => readdirSync(here).filter((item) => item.endsWith(".packing"));
+  // A folder beside OUT from another pack is left as it is, and nothing is packed.
+  mkdirSync(path.join(here, ".taken.packing"));
+  writeFileSync(path.join(here, ".taken.packing", "theirs.txt"), "another pack's\n");
+  assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(here, "taken")).status, 2);
+  assert.deepEqual([existsSync(path.join(here, "taken")), readFileSync(path.join(here, ".taken.packing", "theirs.txt"), "utf8")], [false, "another pack's\n"]);
+  rmSync(path.join(here, ".taken.packing"), { recursive: true });
+  // OUT may be an empty folder: the package takes its place, the same bytes as any pack of the source, and the folder
+  // it was built in is gone.
+  mkdirSync(path.join(here, "empty"));
+  assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(here, "empty")).status, 0);
+  sameFolders(path.join(here, "empty"), path.join(play, "many-turns"));
+  assert.deepEqual(beside(), []);
+  // A source its check refuses (a path of a machine in its manifest) is refused before anything is written: no OUT, no
+  // folder beside it, and not the folder above it that was not there.
+  const machine = path.join(sources, "machine");
+  cpSync(path.join(fixtures, "many-turns"), machine, { recursive: true });
+  edit(path.join(machine, NAMES.manifest_file), (m) => (m.provenance.says = "written at /srv/runs/abc"));
+  const refused = tool("pack_replay.py", machine, path.join(here, "above", "refused"), "--json");
+  assert.deepEqual([refused.status, codesOf(JSON.parse(refused.stdout)), existsSync(path.join(here, "above"))], [1, ["machine.path"], false]);
+  // A failure after writing: a source manifest 64 bytes within the manifest's cap, whose play manifest is over it (it
+  // adds the run's documents and the packager's provenance, several hundred bytes). The play package is refused by its
+  // own check where it was built; that folder, and the folder above OUT made for it, are removed.
+  const full = path.join(sources, "full"), file = path.join(full, NAMES.manifest_file);
+  cpSync(path.join(fixtures, "many-turns"), full, { recursive: true });
+  edit(file, () => {});
+  edit(file, (m) => (m.experiment.description += "x".repeat(NAMES.limits.manifest - 64 - statSync(file).size)));
+  assert.equal(statSync(file).size, NAMES.limits.manifest - 64);
+  assert.equal(tool("check_replay_package.py", full).status, 0, "the source is within its cap");
+  const failed = tool("pack_replay.py", full, path.join(here, "made", "full"), "--json");
+  assert.deepEqual([failed.status, codesOf(JSON.parse(failed.stdout)), JSON.parse(failed.stdout).folder, existsSync(path.join(here, "made")), beside()], [1, ["size.cap"], "full", false, []]);
+});
+
 // ---------------------------------------------------------------- the two validators, on one table of breaches
 
-/** Give each run's documents their own lengths and digests again, after a breach edited one of them. */
+/** Give each run's documents, and each refused pick's, their own lengths and digests again, after a breach edited one. */
 function restamp(folder) {
   const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
-  for (const run of manifest.runs) for (const name of Object.keys(run.documents)) run.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) };
+  for (const entry of [...manifest.runs, ...(Array.isArray(manifest.refused) ? manifest.refused : [])]) {
+    for (const name of Object.keys(entry?.documents ?? {})) entry.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) };
+  }
   writeJson(file, manifest);
 }
 const edit = (file, change) => {
@@ -119,6 +170,14 @@ const breaker = (folder, run) => ({
   view: (change) => edit(path.join(folder, "runs", run, "view.json"), change),
   index: (change) => edit(path.join(folder, "runs", run, "replay.json"), change),
   events: (change) => edit(path.join(folder, "runs", run, "events.json"), change),
+  /** The document the run's provenance names (its evidence). */
+  evidence: (change) => edit(path.join(folder, "runs", run, "evidence.json"), change),
+  evidenceFile: () => path.join(folder, "runs", run, "evidence.json"),
+  /** What the packager says it did. */
+  report: (change) => edit(path.join(folder, NAMES.report_file), change),
+  /** The file of the refused pick `run` (in the fixture gaps, the pick `refused`). */
+  refusal: (change) => edit(path.join(folder, "runs", run, "REFUSED.json"), change),
+  refusalFile: () => path.join(folder, "runs", run, "REFUSED.json"),
   data: (name = "segment-0000-0000.bin") => path.join(folder, "runs", run, "data", name),
   /** Change the values of one array, and give its resource its new digest in the index. */
   array(id, change) {
@@ -148,22 +207,44 @@ edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
   for (const entry of centerline.segments) delete entry.arrays.material;
 });
 restamp(indexed);
+// The driven shaft once more as a package that is no example: no `example` in its manifest, its shaft of the engine's
+// registered type cells.rotor and its changes of torque of the engine's registered kind cells.control_set. Its source
+// is changed and packed here; the test below holds both levels, and breaches of the engine's names are made of it.
+const engineSource = path.join(scratch, "engine-source", "driven-shaft");
+cpSync(path.join(fixtures, "driven-shaft"), engineSource, { recursive: true });
+edit(path.join(engineSource, NAMES.manifest_file), (m) => delete m.example);
+for (const run of ["drag-1", "drag-2"]) {
+  edit(path.join(engineSource, "runs", run, "view.json"), (v) => (v.entities.find((entity) => entity.id === "shaft-0").type = "cells.rotor"));
+  edit(path.join(engineSource, "runs", run, "events.json"), (e) => e.events.forEach((event) => (event.kind = "cells.control_set")));
+}
+const enginePacked = tool("pack_replay.py", engineSource, path.join(play, "driven-shaft-engine"));
 
 // Each breach breaks one thing of a copy of a sound play package (`of`, and the run `run` of it), and must give its
 // own code from both validators. `stamp: false` leaves the manifest's digests as they were: the breach is that a
 // document changed under them.
 const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
-const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" };
+const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" }, ENGINE = { of: "driven-shaft-engine", run: "drag-1" };
+const REFUSED = { of: "gaps", run: "refused" }; // the refused pick of gaps: its file is runs/refused/REFUSED.json
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
   { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("made_up@1")) },
   { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")) },
+  // A capability is written <name>@<major>: its form is held before whether it is known, and is the one thing said.
+  { ...TURNS, name: "a required capability with no major version", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary")) },
+  { ...TURNS, name: "a required capability whose major version is 0", code: "capability.form", make: (b) => b.manifest((m) => m.required_capabilities.push("raw_binary@0")) },
+  { ...TURNS, name: "an optional capability of a view in capital letters", code: "capability.form", make: (b) => b.view((v) => v.optional_capabilities.push("Entity_Quantity@1")) },
   { ...TURNS, name: "a judgement with an answer and no judging", code: "manifest.judgement", make: (b) => b.manifest((m) => (m.experiment.judgement.answer = "yes")) },
   { ...TURNS, name: "no licence", code: "manifest.licence", make: (b) => b.manifest((m) => delete m.licence) },
   { ...TURNS, name: "a path of a machine in a play package", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance.says = "written at /home/someone/run")) },
+  // Every JSON document of a package is read for a path of a machine, and a document the view names is read as JSON.
+  // A row that changes a run's document gives it its new length and digest in the manifest (restamp).
+  { ...SHAFT, name: "a path of a machine in a run's events file", code: "machine.path", make: (b) => b.events((e) => (e.events[0].label = "The torque is reversed, as /srv/runs/abc says")) },
+  { ...TURNS, name: "a path of a machine in the document the provenance names", code: "machine.path", make: (b) => b.evidence((d) => d.references.push("/mnt/somewhere/run")) },
+  { ...TURNS, name: "a path of a machine in the packaging report", code: "machine.path", make: (b) => b.report((r) => (r.source.from = "/srv/runs/abc")) },
+  { ...TURNS, name: "a document the provenance names that is not JSON", code: "json.invalid", make: (b) => writeFileSync(b.evidenceFile(), "{ not JSON\n") },
   { ...TURNS, name: "a view changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.view((v) => (v.tracks[0].label = "Another label")) },
   { ...TURNS, name: "a document the view names that the manifest does not list", code: "document.missing", stamp: false, make: (b) => b.manifest((m) => delete m.runs[0].documents["runs/turns-a/evidence.json"]) },
   { ...TURNS, name: "one byte of a data file changed", code: "resource.digest", make: (b) => writeFileSync(b.data(), Buffer.from(readFileSync(b.data()).map((byte, k) => (k === 12345 ? byte ^ 1 : byte)))) },
@@ -191,7 +272,35 @@ const BREACHES = [
   { ...TURNS, name: "an entity type with no namespace", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "shaft")) },
   { ...TURNS, name: "an origin that is not one of the six", code: "origin.kind", make: (b) => b.view((v) => (v.tracks[0].origin.kind = "measured")) },
   { ...TURNS, name: "a view of another run", code: "view.run", make: (b) => b.view((v) => (v.run_id = "another")) },
+  // `domains` is required even where it is empty, as `relationships` is: here a run with no curve.
+  { ...TURNS, name: "a view with no domains", code: "view.field", make: (b) => b.view((v) => delete v.domains) },
+  { ...TURNS, name: "domains that are not a list", code: "view.field", make: (b) => b.view((v) => (v.domains = {})) },
+  // A view's three declarations of detail (section 10.3). Many turns declares one physical entry, `invented`, of the run.
+  { ...TURNS, name: "a view with no detail", code: "view.field", make: (b) => b.view((v) => delete v.detail) },
+  { ...TURNS, name: "detail that is a list", code: "view.field", make: (b) => b.view((v) => (v.detail = [])) },
+  { ...TURNS, name: "detail with no rendering representation", code: "detail.field", make: (b) => b.view((v) => delete v.detail.rendering_representation) },
+  { ...TURNS, name: "a recording reduction that is not a list", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction = {})) },
+  { ...TURNS, name: "detail with a fourth list", code: "detail.field", make: (b) => b.view((v) => (v.detail.other = [])) },
+  { ...TURNS, name: "an entry that applies to no track", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].applies_to = { tracks: [] })) },
+  { ...TURNS, name: "an entry that applies to frames", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].applies_to = { frames: ["body-frame"] })) },
+  { ...TURNS, name: "an entry that says nothing", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[0].says = " ")) },
+  { ...TURNS, name: "an entry with no id", code: "detail.field", make: (b) => b.view((v) => delete v.detail.physical_approximation[0].id) },
+  // An id that is not a string declares nothing that detail could apply to, and is said by its own check only.
+  { ...TURNS, name: "a shape whose id is an object", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].representation_id = {})) },
+  // Its tracks are simulated (INVENTED): with no physical approximation, the view says nothing of what they approximate.
+  { ...TURNS, name: "simulated tracks and no physical approximation", code: "detail.physical", make: (b) => b.view((v) => (v.detail.physical_approximation = [])) },
   { ...SHAFT, name: "a quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.tracks[1].quantity.unit) },
+  // The driven shaft fills all three lists of detail: physical `invented` and `speed-rule`, recording `every-step`,
+  // `speed-at-changes` and `one-shaft`, rendering `body-drawn` and `shaft-drawn`.
+  { ...SHAFT, name: "one id for two entries of detail, in two lists", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[1].id = "speed-rule")) },
+  { ...SHAFT, name: "a context-only flag that is not true or false", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[0].context_only = "yes")) },
+  { ...SHAFT, name: "assumptions that are not a list of words", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].assumptions = "The drag is the same")) },
+  { ...SHAFT, name: "a model that is not words", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].model = 7)) },
+  { ...SHAFT, name: "a stage given to a physical approximation", code: "detail.field", make: (b) => b.view((v) => (v.detail.physical_approximation[1].stage = "source")) },
+  { ...SHAFT, name: "a recording reduction of a stage that is not known", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].stage = "export")) },
+  { ...SHAFT, name: "an entry of detail that applies to a track that is not there", code: "detail.applies", make: (b) => b.view((v) => v.detail.recording_reduction[0].applies_to.tracks.push("another")) },
+  { ...SHAFT, name: "an entry of detail that applies to an entity that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.recording_reduction[2].applies_to.entities = ["another"])) },
+  { ...SHAFT, name: "an entry of detail that applies to a shape that is not there", code: "detail.applies", make: (b) => b.view((v) => (v.detail.rendering_representation[0].applies_to.representations = ["another"])) },
   { ...SHAFT, name: "a rate interpolated as a phase", code: "track.interpolation", make: (b) => b.view((v) => (v.tracks[1].segments[0].interpolation.value = "phase_linear")) },
   { ...SHAFT, name: "a stream's segments out of order", code: "segment.order", make: (b) => b.view((v) => v.streams[0].segments.unshift(v.streams[0].segments.splice(1, 1)[0])) },
   { ...SHAFT, name: "a terminal sample of a role that is not known", code: "segment.role", make: (b) => b.view((v) => (v.streams[0].segments[0].terminal_sample_role = "right_limit")) },
@@ -203,9 +312,35 @@ const BREACHES = [
   { ...SHAFT, name: "an event kind with no namespace", code: "event.field", make: (b) => b.events((e) => (e.events[0].kind = "torque_set")) },
   { ...SHAFT, name: "an event that breaks a track that is not there", code: "event.field", make: (b) => b.events((e) => (e.events[0].continuity[0].track_id = "another")) },
   { ...SHAFT, name: "an events file of another run", code: "events.file", make: (b) => b.events((e) => (e.run_id = "another")) },
+  // The engine's own names. An example never uses one, even one the engine has registered; a package that is no
+  // example (the driven shaft with the engine's names) uses only the registered ones; and a name that is not
+  // <namespace>.<word> keeps its own code, and is not said to be reserved as well.
+  { ...SHAFT, name: "a registered name of the engine in a package whose numbers are invented", code: "name.reserved", make: (b) => b.view((v) => (v.entities[1].type = "cells.rotor")) },
+  { ...ENGINE, name: "an entity type in the engine's namespace that the engine has not registered", code: "name.reserved", make: (b) => b.view((v) => (v.entities[1].type = "cells.shaft")) },
+  { ...ENGINE, name: "an event kind in the engine's namespace that the engine has not registered", code: "name.reserved", make: (b) => b.events((e) => (e.events[0].kind = "cells.torque_set")) },
+  { ...ENGINE, name: "an entity type with two dots", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "cells.rotor.part")) },
+  { ...ENGINE, name: "an event kind whose word does not start with a letter", code: "event.field", make: (b) => b.events((e) => (e.events[0].kind = "cells.2nd_control_set")) },
   { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
   { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
   { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
+  // A pick an engine check refused: the manifest's `refused`, here one entry, `refused` of the case refused-by-check, its
+  // file runs/refused/REFUSED.json. A run id stands once across runs and refused; an entry that is not sound is not read on.
+  { ...REFUSED, name: "a run id shared by a run and a refused pick", code: "run.twice", make: (b) => b.manifest((m) => (m.refused[0].run_id = "masked")) },
+  { ...REFUSED, name: "a refused pick with no file", code: "refused.field", make: (b) => b.manifest((m) => delete m.refused[0].file) },
+  { ...REFUSED, name: "a refused pick with no case", code: "refused.field", make: (b) => b.manifest((m) => delete m.refused[0].case_id) },
+  { ...REFUSED, name: "a refused pick whose file is in a run's folder", code: "refused.field", make: (b) => b.manifest((m) => (m.refused[0].file = "runs/masked/REFUSED.json")) },
+  { ...REFUSED, name: "two refused picks that name one file", code: "refused.field", make: (b) => b.manifest((m) => m.refused.push({ ...m.refused[0], run_id: "refused-again" })) },
+  { ...REFUSED, name: "refused that is not a list", code: "manifest.field", make: (b) => b.manifest((m) => (m.refused = {})) },
+  { ...REFUSED, name: "a refused pick's document that names another run", code: "refused.file", make: (b) => b.refusal((d) => (d.run_id = "masked")) },
+  { ...REFUSED, name: "a refused pick's document of another status", code: "refused.file", make: (b) => b.refusal((d) => (d.status = "failed")) },
+  { ...REFUSED, name: "a refused pick's document that is not JSON", code: "refused.file", make: (b) => writeFileSync(b.refusalFile(), "{ not JSON\n") },
+  { ...REFUSED, name: "a refused pick's document over the cap of a JSON document", code: "refused.file", make: (b) => writeFileSync(b.refusalFile(), Buffer.alloc(NAMES.limits.json + 1, 32)) },
+  { ...REFUSED, name: "a refused pick's document changed under its digest", code: "document.digest", stamp: false, make: (b) => b.refusal((d) => (d.reason = "Another reason.")) },
+  { ...REFUSED, name: "a refused pick with no documents", code: "document.missing", stamp: false, make: (b) => b.manifest((m) => delete m.refused[0].documents) },
+  { ...REFUSED, name: "a refused pick whose file is not there", code: "path.missing", stamp: false, make: (b) => rmSync(b.refusalFile()) },
+  { ...REFUSED, name: "a path of a machine in a refused pick's document", code: "machine.path", make: (b) => b.refusal((d) => (d.reason = "Refused at /srv/runs/abc.")) },
+  // A partial run has state somewhere; only a failed run may have none (the run `no-state` of the same package).
+  { of: "gaps", run: "stopped", name: "a partial run with no valid interval", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals = [])) },
   // Poses, headings and lives.
   { ...BODY, name: "a stored quaternion that is not of norm 1", code: "unit.norm", make: (b) => b.array("body-orientation", (q) => (q[7] *= 1.001)) },
   { ...BODY, name: "a pose track whose frame has another parent", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").parent_frame_id = "part-0-frame")) },
@@ -260,6 +395,14 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  { of: "gaps", name: "a refused pick whose source document gives no reason", code: "refused.file", make: (folder) => edit(path.join(folder, "runs", "refused", "REFUSED.json"), (d) => (d.reason = "")) },
+  // A source package states no reduction of the packaging: no packager has made one yet.
+  { of: "driven-shaft", name: "a recording reduction of the packaging in a source package", code: "detail.field", make: (folder) => edit(path.join(folder, "runs", "drag-1", "view.json"), (v) => (v.detail.recording_reduction[0].stage = "packaging")) },
+  // A source package is read for a path of a machine as a play package is: every JSON document of it.
+  { of: "many-turns", name: "a path of a machine in a source manifest", code: "machine.path", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.provenance.says = "written at /srv/runs/abc")) },
+  { of: "many-turns", name: "a path of a machine in a source view", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "view.json"), (v) => v.unavailable.push({ quantity: "heat", reason: "kept at /mnt/somewhere/run" })) },
+  { of: "many-turns", name: "a path of a machine in the document a source view's provenance names", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "evidence.json"), (d) => d.references.push("/srv/runs/abc")) },
+  { of: "many-turns", name: "a document a source view's provenance names that is not JSON", code: "json.invalid", make: (folder) => writeFileSync(path.join(folder, "runs", "turns-a", "evidence.json"), "{ not JSON\n") },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
@@ -302,6 +445,21 @@ test("the two validators pass the sound packages and give the same code for each
   assert.match(find("event.boundary").says, /breaks the track 'shaft-speed' at 2\.0000000000000004, and its stream has no segment that starts there \(the nearest starts at 2\.0\)/);
   // A source package is not played: the reader names the packager.
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
+});
+
+test("a package that is no example may use the engine's registered names, at the source level and at the play level", async () => {
+  // The driven shaft with no `example`, its shaft of the type cells.rotor and its changes of torque of the kind
+  // cells.control_set (made above): the tools' validator passes its source, the packager packs it, and both validators
+  // pass its play package.
+  const source = tool("check_replay_package.py", "--json", engineSource);
+  assert.equal(source.status, 0, source.stdout);
+  assert.deepEqual([JSON.parse(source.stdout).problems, JSON.parse(source.stdout).example], [[], false]);
+  assert.equal(enginePacked.status, 0, enginePacked.stdout + enginePacked.stderr);
+  const packed = path.join(play, "driven-shaft-engine"), said = tool("check_replay_package.py", "--json", packed);
+  assert.deepEqual([said.status, JSON.parse(said.stdout).problems], [0, []], said.stdout);
+  assert.deepEqual(await checkPackage(folderResolver(packed)), { readable: true, problems: [], notes: [] });
+  const run = await open("driven-shaft-engine", "drag-1");
+  assert.deepEqual([run.package.example, run.entities.get("shaft-0").type, run.events.map((event) => event.kind)], [null, "cells.rotor", ["cells.control_set", "cells.control_set"]]);
 });
 
 // ---------------------------------------------------------------- the reader, against numbers written down by hand
@@ -364,29 +522,49 @@ test("a recorded phase turns its frame right-handed about the mount's axis, keep
 test("at an exact event the state is the one after it, the one before it can still be read, and two arms keep their own numbers", async () => {
   // The fixture's rule, by hand: the torque is 64 pN nm until 2 s, -64 until 3 s, then 0; the speed is the torque over
   // the drag; the work and the heat are both torque times speed times time. Every number below is exact in 64 bits.
+  //
+  // The speed is shaped as the engine saves a rotor's speed: one row at a change of torque, holding the speed of the step
+  // that starts there. It is held between samples (it is the torque over the drag, constant between two changes); the
+  // last row of a segment that ends at a change (its left-limit sample) is masked; the next segment's first row holds the
+  // speed after the change. So, with speed = 64 / drag:
+  //   - inside the last step before a change, at 2 - 1/128 s, the speed is the old one, 64 / drag, held from 2 - 1/64 s;
+  //   - exactly at a change on the side `at`, the speed is the new one: -64 / drag at 2 s, 0 / drag = 0 at 3 s;
+  //   - exactly at a change on the side `before`, the speed has no value (its left-limit sample is masked), while the
+  //     angle has its value there (2 x 64 / drag at 2 s; 2 x 64 / drag - 64 / drag at 3 s), and the torque, held on
+  //     its own unbroken stream, shows what it was (64 at 2 s, -64 at 3 s).
   const TORQUE = 64;
   const told = (run, time, side) => Object.fromEntries(["shaft-phase", "shaft-speed", "shaft-torque", "shaft-work", "shaft-heat"].map((id) => [id.slice(6), run.sample(id, time, side).value]));
+  const speedAt = (run, time, side) => {
+    const found = run.sample("shaft-speed", time, side);
+    return [found.status, found.value ?? null, found.reason ?? null];
+  };
   for (const [id, drag] of [["drag-1", 1], ["drag-2", 2]]) {
     const run = await open("driven-shaft", id), speed = TORQUE / drag, power = TORQUE * speed;
     assert.equal(run.blocked, null);
     assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.label, event.origin.kind]), [["torque-reversed", 2, "The torque is reversed", "prescribed"], ["torque-stopped", 3, "The torque is taken away", "prescribed"]]);
+    const MASKED_SAMPLE = [`unavailable`, null, "This sample is missing from the run."];
     const rows = [
-      [1, "at", { phase: speed, speed, torque: TORQUE, work: power, heat: power }],
-      [2, "before", { phase: 2 * speed, speed, torque: TORQUE, work: 2 * power, heat: 2 * power }], // the left limit: still turning forward
-      [2, "at", { phase: 2 * speed, speed: -speed, torque: -TORQUE, work: 2 * power, heat: 2 * power }], // after the event: the angle and the energies go on unbroken
-      [2.5, "at", { phase: 1.5 * speed, speed: -speed, torque: -TORQUE, work: 2.5 * power, heat: 2.5 * power }],
-      [3, "before", { phase: speed, speed: -speed, torque: -TORQUE, work: 3 * power, heat: 3 * power }],
-      [3, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
-      [3.5, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }],
+      [1, "at", { phase: speed, speed, torque: TORQUE, work: power, heat: power }, ["saved", speed, null]],
+      // Inside the last step before the reversal: the angle half way between 2 - 1/64 s and 2 s, the old speed held.
+      [2 - 1 / 128, "at", { phase: (2 - 1 / 128) * speed, speed, torque: TORQUE, work: (2 - 1 / 128) * power, heat: (2 - 1 / 128) * power }, ["held", speed, null]],
+      [2, "before", { phase: 2 * speed, speed: undefined, torque: TORQUE, work: 2 * power, heat: 2 * power }, MASKED_SAMPLE], // the left limit: the angle, and no saved speed
+      [2, "at", { phase: 2 * speed, speed: -speed, torque: -TORQUE, work: 2 * power, heat: 2 * power }, ["saved", -speed, null]], // after the event: the angle and the energies go on unbroken
+      [2.5, "at", { phase: 1.5 * speed, speed: -speed, torque: -TORQUE, work: 2.5 * power, heat: 2.5 * power }, ["saved", -speed, null]],
+      // Inside the last step before the torque is taken away: the angle is 2 speed - (3 - 1/128 - 2) speed.
+      [3 - 1 / 128, "at", { phase: (1 + 1 / 128) * speed, speed: -speed, torque: -TORQUE, work: (3 - 1 / 128) * power, heat: (3 - 1 / 128) * power }, ["held", -speed, null]],
+      [3, "before", { phase: speed, speed: undefined, torque: -TORQUE, work: 3 * power, heat: 3 * power }, MASKED_SAMPLE],
+      [3, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }, ["saved", 0, null]],
+      [3.5, "at", { phase: speed, speed: 0, torque: 0, work: 3 * power, heat: 3 * power }, ["saved", 0, null]],
     ];
-    for (const [time, side, wanted] of rows) {
+    for (const [time, side, wanted, speedWanted] of rows) {
       await run.prepare(time, { side });
       assert.deepEqual(told(run, time, side), wanted, `${id} at ${time} (${side})`);
+      assert.deepEqual(speedAt(run, time, side), speedWanted, `the speed of ${id} at ${time} (${side})`);
     }
-    // Between two samples the torque is held and says so; the speed is its own saved or interpolated value.
+    // Between two samples the torque is held and says so, and so is the speed.
     await run.prepare(1.25 + 1 / 128);
     assert.equal(run.sample("shaft-torque", 1.25 + 1 / 128).status, "held");
-    assert.deepEqual([run.sample("shaft-speed", 1.25 + 1 / 128).status, run.sample("shaft-speed", 1.25 + 1 / 128).value], ["interpolated", speed]);
+    assert.deepEqual(speedAt(run, 1.25 + 1 / 128), ["held", speed, null]);
     // The frame the phase turns: at 1 s the shaft has turned `speed` radians about +z from (1, 0, 0), on a mount at (10, 0, 0).
     await run.prepare(1);
     near(apply(run.frame("shaft-frame", 1), [0, 0, 0]), [10 + Math.cos(speed), Math.sin(speed), 0]);
@@ -414,6 +592,16 @@ test("what is missing stays missing: a masked sample, a run that stopped, a run 
   assert.deepEqual([failed.view.completion.status, failed.view.completion.reason], ["failed", "An invented numerical failure: the state after 0.25 s is not valid."]);
   assert.deepEqual(await told(failed, 0.25), [2, 2]);
   assert.deepEqual(await told(failed, 0.375), [null, null]);
+  // The pick a check refused is no run: the package names it with its case and its file, and its document gives the
+  // check's reason, as the fixture writes it. It cannot be opened as a run.
+  const pkg = await openPackage(folderResolver(path.join(play, "gaps")));
+  assert.deepEqual([pkg.runs.map((run) => run.run_id), pkg.refused.map((entry) => [entry.run_id, entry.case_id, entry.file])], [["masked", "stopped", "failed", "no-state"], [["refused", "refused-by-check", "runs/refused/REFUSED.json"]]]);
+  assert.deepEqual(await pkg.refusal("refused"), { run_id: "refused", case_id: "refused-by-check", reason: "An invented check refused this pick: its invented time step is longer than the check allows." });
+  await assert.rejects(pkg.openRun("refused"), { code: "run.entry" });
+  await assert.rejects(pkg.refusal("masked"), { code: "refused.field" });
+  // A run that failed at its start opens, plays, and has nothing: no valid interval, no stream, no track, no shape.
+  const none = await open("gaps", "no-state");
+  assert.deepEqual([none.readable, none.blocked, none.view.completion, none.streams.size, none.tracks.size, none.shapes.size, [none.start, none.end]], [true, null, { status: "failed", valid_intervals: [], reason: "An invented failure at the start: the run stopped before its first state was saved." }, 0, 0, 0, [0, 1]]);
 });
 
 test("a recorded pose moves its frame and the parts on it in the right order and hand, keeps its roll, and takes the shorter arc", async () => {

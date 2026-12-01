@@ -20,6 +20,7 @@ export const NAMES = Object.freeze({
   ],
   "schema_version": "2.0.0",
   "manifest_file": "experiment_package.json",
+  "report_file": "packaging_report.json",
   "levels": [
     "source",
     "play"
@@ -144,6 +145,36 @@ export const NAMES = Object.freeze({
     "json": 1e-09,
     "float32": 1e-05
   },
+  "detail": {
+    "physical_approximation": {
+      "words": ["model", "equations", "validity", "evidence"],
+      "lists": ["resolved", "eliminated", "assumptions"],
+      "flags": []
+    },
+    "recording_reduction": {
+      "words": ["sampling", "selection", "precision", "filtering", "interpolation", "checked_error"],
+      "lists": [],
+      "flags": []
+    },
+    "rendering_representation": {
+      "words": ["primitive", "tessellation", "aggregation", "magnification"],
+      "lists": [],
+      "flags": ["context_only"]
+    }
+  },
+  "detail_stages": [
+    "source",
+    "packaging"
+  ],
+  "detail_applies": [
+    "tracks",
+    "entities",
+    "representations"
+  ],
+  "detail_physical_origins": [
+    "simulated",
+    "reconstructed"
+  ],
   "limits": {
     "manifest": 1048576,
     "json": 8388608,
@@ -151,11 +182,19 @@ export const NAMES = Object.freeze({
   },
   "patterns": {
     "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
-    "namespaced": "^[a-z0-9]+(_[a-z0-9]+)*(\\.[a-z0-9]+(_[a-z0-9]+)*)+$",
+    "namespaced": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+    "capability": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
     "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
     "sha256": "^[0-9a-f]{64}$"
   },
-  "example_says": "Invented numbers · no run of Cells' engine"
+  "example_says": "Invented numbers · no run of Cells' engine",
+  "engine_namespace": "cells",
+  "cells_entity_types": [
+    "cells.rotor"
+  ],
+  "cells_event_kinds": [
+    "cells.control_set"
+  ]
 });
 
 export const FORMATS = NAMES.formats;
@@ -170,12 +209,15 @@ export const TYPED = Object.freeze({ float64: Float64Array, float32: Float32Arra
 const PATH = new RegExp(NAMES.patterns.path);
 const ID = new RegExp(NAMES.patterns.id);
 const NAMESPACED = new RegExp(NAMES.patterns.namespaced);
+const CAPABILITY = new RegExp(NAMES.patterns.capability);
 const SHA256 = new RegExp(NAMES.patterns.sha256);
 
 /** Whether a path of a package is relative, with forward slashes, no `..` part, no empty part and no drive letter. */
 export const safePath = (text) => typeof text === "string" && PATH.test(text);
 export const isId = (value) => typeof value === "string" && ID.test(value);
 export const isNamespaced = (value) => typeof value === "string" && NAMESPACED.test(value);
+/** Whether a capability is written <name>@<major>. */
+export const isCapability = (value) => typeof value === "string" && CAPABILITY.test(value);
 export const isDigest = (value) => typeof value === "string" && SHA256.test(value);
 export const isText = (value) => typeof value === "string" && value.trim() !== "";
 /** Whether a JSON value is a finite number. */

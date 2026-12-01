@@ -26,6 +26,7 @@ SCHEMA_VERSION = "2.0.0"
 FIRST_PATH_FORMATS = ("cells.experiment_package@1", "cells.run_view@1", "cells.visualizer.replay@1")
 
 MANIFEST_FILE = "experiment_package.json"
+REPORT_FILE = "packaging_report.json"  # at the top of a play package: what the packager did
 LEVELS = ("source", "play")
 VISIBILITIES = ("public", "private")
 COMPLETIONS = ("complete", "partial", "failed")
@@ -95,17 +96,45 @@ LIFETIME_CAPABILITY = "lifetimes@1"
 # How far the norm of a unit vector or a unit quaternion may lie from 1 (section 7.2).
 UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
 
+# ---------------------------------------------------------------- the three declarations of detail (section 10.3)
+
+# A view's `detail` holds exactly these three lists. Each entry has an id, what it applies to (the run, or named tracks,
+# entities and shapes) and what it says; the named fields of each list are checked for their type where they are
+# given: words, lists of words, or true or false. Any other field is left alone.
+DETAIL = {
+    "physical_approximation": {"words": ("model", "equations", "validity", "evidence"), "lists": ("resolved", "eliminated", "assumptions"), "flags": ()},
+    "recording_reduction": {"words": ("sampling", "selection", "precision", "filtering", "interpolation", "checked_error"), "lists": (), "flags": ()},
+    "rendering_representation": {"words": ("primitive", "tessellation", "aggregation", "magnification"), "lists": (), "flags": ("context_only",)},
+}
+# Where a recording reduction was made (its `stage`, of recording_reduction only; absent: the source). A source
+# package states none of the packager's.
+DETAIL_STAGES = ("source", "packaging")
+# What an entry applies to where it is not the string "run": one or more of these, each a list of the view's own ids.
+DETAIL_APPLIES = ("tracks", "entities", "representations")
+# A view with a track of one of these origins declares at least one physical approximation.
+DETAIL_PHYSICAL_ORIGINS = ("simulated", "reconstructed")
+
 # ---------------------------------------------------------------- untrusted input (section 5.7)
 
 MANIFEST_LIMIT = 1 << 20  # experiment_package.json
 JSON_LIMIT = 8 << 20  # every other JSON document
 RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
 ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
-NAMESPACED_PATTERN = r"^[a-z0-9]+(_[a-z0-9]+)*(\.[a-z0-9]+(_[a-z0-9]+)*)+$"  # <namespace>.<word>
+NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
+CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
 # The words an example keeps on the picture and in the legend (schema/QUANTITY_LAYERS.md, rule 6).
 EXAMPLE_SAYS = "Invented numbers · no run of Cells' engine"
+
+# ---------------------------------------------------------------- the engine's own names (section 9.3)
+
+# The namespace of entity types and event kinds that is the engine's own, and the names in it the engine has registered.
+# Another name in it is refused, and so is any name in it in a package whose numbers are invented (one that carries
+# `example`): an example never speaks for the engine.
+ENGINE_NAMESPACE = "cells"
+CELLS_ENTITY_TYPES = ("cells.rotor",)
+CELLS_EVENT_KINDS = ("cells.control_set",)
 
 
 def safe_path(text):
@@ -159,6 +188,7 @@ def names():
         "first_path_formats": list(FIRST_PATH_FORMATS),
         "schema_version": SCHEMA_VERSION,
         "manifest_file": MANIFEST_FILE,
+        "report_file": REPORT_FILE,
         "levels": list(LEVELS),
         "visibilities": list(VISIBILITIES),
         "completions": list(COMPLETIONS),
@@ -180,7 +210,14 @@ def names():
         "component_axes": {axis: list(names) for axis, names in COMPONENT_AXES.items()},
         "lifetime_capability": LIFETIME_CAPABILITY,
         "unit_norm_bound": UNIT_NORM_BOUND,
+        "detail": {name: {kind: list(fields) for kind, fields in named.items()} for name, named in DETAIL.items()},
+        "detail_stages": list(DETAIL_STAGES),
+        "detail_applies": list(DETAIL_APPLIES),
+        "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
         "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT},
-        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
+        "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN},
         "example_says": EXAMPLE_SAYS,
+        "engine_namespace": ENGINE_NAMESPACE,
+        "cells_entity_types": list(CELLS_ENTITY_TYPES),
+        "cells_event_kinds": list(CELLS_EVENT_KINDS),
     }

@@ -249,6 +249,9 @@ test("the playhead has a side, steps along saved samples through an event's left
   const stopped = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("stopped")]);
   assert.deepEqual([stopped.start, stopped.end], [0, 1]);
   assert.deepEqual([0.25, 0.5, 0.75].map((time) => stopped.isValid(stopped.indexAt(time))), [true, true, false]);
+  // A run that failed at its start, with no valid interval: its whole time, 0 s to 1 s, is without state.
+  const none = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("no-state")]);
+  assert.deepEqual([none.start, none.end, none.validity, [0, 0.5, 1].map((time) => none.isValid(none.indexAt(time)))], [0, 1, [false, false], [false, false, false]]);
 
   // An event known only within an interval is no stop and no point of time: it is given as the stretch it lies in.
   const unsure = timelineRun([await (await openPackage(folderResolver(path.join(packages, "interval")))).openRun("interval-a")]);
@@ -310,7 +313,12 @@ test("a folder the visitor chose is read as the same package, from the folder th
     await Promise.all([picked.prepare(time, { side }), local.prepare(time, { side })]);
     for (const id of picked.tracks.keys()) assert.deepEqual(picked.sample(id, time, side), local.sample(id, time, side), `${id} at ${time} (${side})`);
   }
-  assert.equal(picked.sample("shaft-speed", 2, "before").value, 32); // torque 64 over drag 2, still forward just before the reversal
+  // Just before the reversal the speed's left-limit sample is masked (the run saves the speed of the step that starts at
+  // 2 s, not of the one that ends there), and the torque, held, is still 64; inside the last step the speed is 64 over
+  // drag 2, held.
+  assert.deepEqual([picked.sample("shaft-speed", 2, "before").status, picked.sample("shaft-torque", 2, "before").value], ["unavailable", 64]);
+  await picked.prepare(2 - 1 / 128);
+  assert.deepEqual([picked.sample("shaft-speed", 2 - 1 / 128).status, picked.sample("shaft-speed", 2 - 1 / 128).value], ["held", 32]);
   // A folder with no manifest is no package, and a path that leaves the folder is not read.
   assert.equal(filesOfFolder([new File(["x"], "notes.txt")], MANIFEST_FILE).size, 0);
   await assert.rejects(filesResolver(files).read("../notes.txt"), { code: "path.form" });

@@ -62,7 +62,7 @@ CODES = {
     "path.form": ("problem", "A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore."),
     "size.cap": ("problem", "A file is larger than this reader's cap for its kind, and is not read."),
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
-    "machine.path": ("problem", "A play package holds a path of a machine."),
+    "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
     "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@2; a file of the first replay path is named as such."),
     "manifest.version": ("problem", "A document's schema_version is not 2.x.y."),
@@ -72,11 +72,14 @@ CODES = {
     "manifest.visibility": ("problem", "The manifest's visibility is neither public nor private."),
     "manifest.licence": ("problem", "The manifest states no licence."),
     "manifest.example": ("problem", "The manifest's `example` does not say in words that its numbers are invented."),
+    "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
     "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
-    "run.twice": ("problem", "Two runs of the manifest have one id."),
+    "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
+    "refused.field": ("problem", "A refused pick's entry is not a run id, a case id and a path inside the package; or its file lies in the folder of a run's view (a refused pick has no view); or two entries name one file."),
+    "refused.file": ("problem", "A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words."),
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
     # a run's view
@@ -84,7 +87,7 @@ CODES = {
     "view.run": ("problem", "A document's run_id is not the id of the run that names it."),
     "view.field": ("problem", "A required section or field of a view is missing or of the wrong type."),
     "view.time": ("problem", "The run's time range is not two finite numbers in order."),
-    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time."),
+    "view.completion": ("problem", "The run's completion is not complete, partial or failed with its valid intervals inside the run's time, or a partial run has no valid interval."),
     "view.coordinates": ("problem", "The coordinates are not right-handed with a known length unit and quaternions as x, y, z, w."),
     "frame.id": ("problem", "A frame's id is empty, used twice, or is `world`, which is the root and is never declared."),
     "frame.parent": ("problem", "A frame's parent is not a declared frame or `world`, or the frames form a cycle."),
@@ -93,10 +96,15 @@ CODES = {
     "unit.norm": ("problem", "A unit vector or a unit quaternion, in a document or stored in an array, is further from norm 1 than the contract's bound (a masked direction is exempt)."),
     "entity.id": ("problem", "An entity's id is empty or used twice."),
     "entity.field": ("problem", "An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid."),
+    "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
     "origin.kind": ("problem", "An origin is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
+    # a view's three declarations of detail (section 10.3)
+    "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
+    "detail.applies": ("problem", "A declaration of detail applies to a track, an entity or a shape the view does not declare."),
+    "detail.physical": ("problem", "A view with a simulated or reconstructed track declares no physical approximation."),
     # streams and time
     "stream.id": ("problem", "A stream's id is empty or used twice, or a segment's id is used twice in its stream."),
     "segment.time": ("problem", "A segment's time array is not declared, or is not one axis of 64-bit numbers."),
@@ -167,6 +175,17 @@ def is_id(value):
     return isinstance(value, str) and re.fullmatch(C.ID_PATTERN, value) is not None
 
 
+def reserved(report, name, registered, example, what, file, field):
+    """A name of the namespaced form in the engine's own namespace is one the engine has registered, and is never in a
+    package whose numbers are invented (one whose manifest carries `example`). Said as name.reserved."""
+    if name.split(".", 1)[0] != C.ENGINE_NAMESPACE:
+        return
+    if example:
+        report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.", file, field)
+    elif name not in registered:
+        report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the engine has registered no such name ({', '.join(registered)}).", file, field)
+
+
 def machine_paths(data, at=""):
     found = []
     if isinstance(data, dict):
@@ -187,14 +206,28 @@ class Package:
         self.root = Path(folder).resolve()
         self.report = Report(self.root.name)
         self.raw = {}  # each file read: its bytes
+        self.failed = set()  # each file that could not be read: said once, when it was first asked for
+        self.parsed = {}  # each JSON document read: its data, or None where it is not JSON (said once)
         self.level = None
 
     # ---- files, capped and never followed through a link
 
-    def file_bytes(self, path, limit, *, field=None, missing="path.missing"):
-        """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None."""
+    def file_bytes(self, path, limit, *, field=None, missing="path.missing", cap="size.cap"):
+        """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None,
+        with the problem said once. `missing=None`: a file that is not there is no problem. `cap`: the code of a file
+        over the cap, where a kind of document has its own."""
         if path in self.raw:
             return self.raw[path]
+        if path in self.failed:
+            return None
+        raw = self.read_file(path, limit, field, missing, cap)
+        if raw is None:
+            self.failed.add(path)
+        else:
+            self.raw[path] = raw
+        return raw
+
+    def read_file(self, path, limit, field, missing, cap):
         add = self.report.add
         if not C.safe_path(path):
             add("path.form", f"{path!r} is not a path inside the package.", path, field)
@@ -205,7 +238,8 @@ class Package:
             try:
                 st = here.lstat()
             except (FileNotFoundError, NotADirectoryError):
-                add(missing, f"{path} is not there.", path, field)
+                if missing:
+                    add(missing, f"{path} is not there.", path, field)
                 return None
             if stat.S_ISLNK(st.st_mode):
                 add("path.link", f"{here.relative_to(full).as_posix()} is a link: a package holds its files itself, and no link is followed.", path, field)
@@ -214,31 +248,41 @@ class Package:
             add("path.kind", f"{path} is not a file.", path, field)
             return None
         if st.st_size > limit:
-            add("size.cap", f"{path} is {st.st_size:,} bytes, over this reader's cap of {limit:,}: it is not read.", path, field)
+            add(cap, f"{path} is {st.st_size:,} bytes, over this reader's cap of {limit:,}: it is not read.", path, field)
             return None
         with open(here, "rb") as stream:
             raw = stream.read(limit + 1)
         if len(raw) > limit:
-            add("size.cap", f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
+            add(cap, f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
             return None
-        self.raw[path] = raw
         return raw
 
-    def json_file(self, path, limit, *, field=None, missing="path.missing"):
-        raw = self.file_bytes(path, limit, field=field, missing=missing)
+    def json_file(self, path, limit, *, field=None, missing="path.missing", cap="size.cap", invalid="json.invalid"):
+        """A JSON document's data, read once: None where it cannot be read or is not JSON (said once). Every document is
+        read for a path of a machine as it is parsed, at either level (section 5.2). `cap` and `invalid`: the codes of
+        a document over the cap and of one that is not JSON, where a kind of document has its own."""
+        if path in self.parsed:
+            return self.parsed[path]
+        raw = self.file_bytes(path, limit, field=field, missing=missing, cap=cap)
         if raw is None:
             return None
 
         def refuse(constant):
             raise ValueError(f"{constant} is not a number of JSON")
 
+        self.parsed[path] = None
         try:
-            return json.loads(raw.decode("utf-8"), parse_constant=refuse)
+            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
         except UnicodeDecodeError:
-            self.report.add("json.invalid", f"{path} is not UTF-8 text.", path, field)
+            self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
+            return None
         except (ValueError, RecursionError) as error:
-            self.report.add("json.invalid", f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
-        return None
+            self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
+            return None
+        self.parsed[path] = data
+        for where in machine_paths(data):
+            self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
+        return data
 
 
 # ---------------------------------------------------------------- the manifest
@@ -257,6 +301,10 @@ def check_capabilities(report, data, file):
             report.add("manifest.field" if file == C.MANIFEST_FILE else "view.field", f"{file}: {key} is not a list of capability names.", file, key)
             continue
         for name in names:
+            # The form first: a name that is not <name>@<major> is said so, and only so.
+            if not re.fullmatch(C.CAPABILITY_PATTERN, name):
+                report.add("capability.form", f"{file} names the capability {name!r} in {key}, which is not written <name>@<major>.", file, key)
+                continue
             if name in C.CAPABILITIES:
                 continue
             if key == "optional_capabilities":
@@ -315,9 +363,8 @@ def read_manifest(package):
     if not is_text(data.get("created_utc")) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(data.get("created_utc"))):
         report.add("manifest.field", f"{file}: created_utc is not a time written as 2026-11-30T00:00:00Z.", file, "created_utc")
     check_capabilities(report, data, file)
-    if level == "play":
-        for where in machine_paths(data):
-            report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
+    if "refused" in data and not isinstance(data["refused"], list):
+        report.add("manifest.field", f"{file}: refused is not a list of refused picks.", file, "refused")
     runs = data.get("runs")
     if not (isinstance(runs, list) and runs and all(isinstance(run, dict) for run in runs)):
         report.add("manifest.field", f"{file}: runs is not a list of at least one run.", file, "runs")
@@ -365,9 +412,6 @@ class Index:
                 self.arrays[key] = descriptor
             else:
                 self.broken.add(key)
-        if level == "play":
-            for where in machine_paths(self.data):
-                report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
 
     def descriptor(self, key, d):
         report, file, field = self.package.report, self.file, f"arrays.{key}"
@@ -890,8 +934,9 @@ def read_events(package, view, file, run_id):
     return data["events"], path
 
 
-def check_events(report, events, file, view, tracks, entities, streams, start, end):
-    """Each event: its identity, its timing, and that a track it breaks is broken at its time, as the same number."""
+def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
+    """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
+    track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
     supports = {stream.get("stream_id"): [segment.get("support") for segment in stream.get("segments", []) if isinstance(segment, dict) and isinstance(segment.get("support"), dict)] for stream in view.get("streams") or [] if isinstance(stream, dict)}
     for e, event in enumerate(events):
@@ -905,6 +950,7 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
             report.add("event.field", f"{file}: the event at {at} needs an id of its own, a kind written <namespace>.<word>, and declared entities and tracks where it names them.", file, at)
             continue
         ids.add(event["event_id"])
+        reserved(report, event["kind"], C.CELLS_EVENT_KINDS, example, "event kind", file, f"{at}.kind")
         origin(report, event.get("origin"), file, f"{at}.origin")
         timing = event.get("timing") if isinstance(event.get("timing"), dict) else {}
         inside = lambda value: C.number(value) and (start is None or start <= value <= end)  # noqa: E731
@@ -1006,9 +1052,9 @@ def check_frames(report, view, tracks, file):
     return frames
 
 
-def check_entities(report, view, frames, file, required):
+def check_entities(report, view, frames, file, required, example):
     """The entities of a view. Returns (entities, lives): every entity with an id of its own, and the lifetime
-    (birth_s, death_s) of each one that is sound."""
+    (birth_s, death_s) of each one that is sound. The type of a sound one is held to the engine's own names."""
     entities, lives = {}, {}
     for e, entity in enumerate(view.get("entities") or []):
         at = f"entities[{e}]"
@@ -1024,6 +1070,7 @@ def check_entities(report, view, frames, file, required):
         if not good:
             report.add("entity.field", f"{file}: the entity {name!r} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.", file, at)
             continue
+        reserved(report, entity["type"], C.CELLS_ENTITY_TYPES, example, "entity type", file, f"{at}.type")
         lives[name] = (life["birth_s"], life["death_s"])
         # An entity born or retired within the run needs the reader of lifetimes (section 6.2).
         if (life["birth_s"] is not None or life["death_s"] is not None) and C.LIFETIME_CAPABILITY not in required:
@@ -1036,10 +1083,9 @@ def check_domains(report, view, entities, frames, file, start, end):
     and meaning stay fixed (section 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before
     ends, inside the run; a null end is the run's end, and only the last has one. Returns {id: domain} of the sound ones."""
     domains, seen = {}, set()
-    if "domains" in view and not isinstance(view["domains"], list):
-        report.add("view.field", f"{file}: the section domains is missing or of the wrong type.", file, "domains")
-        return domains
-    for d, domain in enumerate(view.get("domains") or []):
+    if not isinstance(view.get("domains"), list):
+        return domains  # a required section, said with the others (check_run)
+    for d, domain in enumerate(view["domains"]):
         at = f"domains[{d}]"
         if not (isinstance(domain, dict) and is_id(domain.get("domain_id")) and domain["domain_id"] not in seen):
             report.add("domain.field", f"{file}: the domain at {at} has no id of its own.", file, at)
@@ -1260,6 +1306,71 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
         origin(report, shape.get("origin"), file, f"{at}.origin")
 
 
+def detail_entry(entry, name, seen, level):
+    """What is wrong with one entry of a view's detail, in words; None where nothing is."""
+    named = C.DETAIL[name]
+    if not isinstance(entry, dict):
+        return "is not an object"
+    if not is_id(entry.get("id")):
+        return "has no id of the contract's form"
+    if entry["id"] in seen:
+        return f"gives the id {entry['id']!r}, which another entry of the view's detail has"
+    applies = entry.get("applies_to")
+    if applies != "run" and not (isinstance(applies, dict) and applies and set(applies) <= set(C.DETAIL_APPLIES) and all(isinstance(names, list) and names and all(isinstance(item, str) for item in names) for names in applies.values())):
+        return f"applies to neither \"run\" nor an object of {', '.join(C.DETAIL_APPLIES)} (one or more, and no other), each a list of ids"
+    if not is_text(entry.get("says")):
+        return "does not say in words what it declares"
+    for key in named["words"]:
+        if key in entry and not is_text(entry[key]):
+            return f"gives {key} that is not words"
+    for key in named["lists"]:
+        if key in entry and not (isinstance(entry[key], list) and all(is_text(item) for item in entry[key])):
+            return f"gives {key} that is not a list of words"
+    for key in named["flags"]:
+        if key in entry and not isinstance(entry[key], bool):
+            return f"gives {key} that is not true or false"
+    if "stage" in entry:
+        if name != "recording_reduction":
+            return "gives a stage, which only a recording reduction has"
+        if entry["stage"] not in C.DETAIL_STAGES:
+            return f"gives the stage {entry['stage']!r}, which is not one of {', '.join(C.DETAIL_STAGES)}"
+        if entry["stage"] == "packaging" and level == "source":
+            return "states a reduction of the packaging in a source package, which no packager has made"
+    return None
+
+
+def check_detail(report, view, file, level):
+    """A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
+    tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed."""
+    detail = view.get("detail")
+    if not isinstance(detail, dict):
+        return  # a required section, said with the others (check_run)
+    if set(detail) != set(C.DETAIL) or not all(isinstance(detail[name], list) for name in C.DETAIL):
+        report.add("detail.field", f"{file}: detail holds exactly the three lists {', '.join(C.DETAIL)}, each a list (it may be empty).", file, "detail")
+        return
+    # The ids as the view declares them; an id that is not a string declares nothing (it is said by its own check).
+    listed = lambda section, key: {item[key] for item in view.get(section) or [] if isinstance(item, dict) and isinstance(item.get(key), str)} if isinstance(view.get(section), list) else set()  # noqa: E731
+    declared = {"tracks": listed("tracks", "track_id"), "entities": listed("entities", "id"), "representations": listed("representations", "representation_id")}
+    seen = set()
+    for name in C.DETAIL:
+        for k, entry in enumerate(detail[name]):
+            at = f"detail.{name}[{k}]"
+            wrong = detail_entry(entry, name, seen, level)
+            if wrong:
+                report.add("detail.field", f"{file}: the entry at {at} {wrong}.", file, at)
+                continue
+            seen.add(entry["id"])
+            if entry["applies_to"] == "run":
+                continue
+            stray = next(((key, item) for key, names in entry["applies_to"].items() for item in names if item not in declared[key]), None)
+            if stray:
+                what = {"tracks": "track", "entities": "entity", "representations": "shape"}.get(stray[0], stray[0])
+                report.add("detail.applies", f"{file}: the entry {entry['id']!r} of {name} applies to the {what} {stray[1]!r}, which the view does not declare.", file, f"{at}.applies_to.{stray[0]}")
+    physical = [track.get("track_id") for track in view.get("tracks") or [] if isinstance(track, dict) and isinstance(track.get("origin"), dict) and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS] if isinstance(view.get("tracks"), list) else []
+    if physical and not detail["physical_approximation"]:
+        report.add("detail.physical", f"{file}: the track {physical[0]!r} is {' or '.join(C.DETAIL_PHYSICAL_ORIGINS)}, and the view declares no physical approximation.", file, "detail.physical_approximation")
+
+
 def check_run(package, manifest, k, run, ids):
     report, level = package.report, package.level
     at = f"runs[{k}]"
@@ -1290,7 +1401,7 @@ def check_run(package, manifest, k, run, ids):
     check_version(report, view, file)
     if view.get("run_id") != run_id:
         report.add("view.run", f"{file} gives the run {view.get('run_id')!r}; the manifest names it for {run_id!r}.", file, "run_id")
-    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list)):
+    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list), ("detail", dict)):
         if not isinstance(view.get(key), kind):
             report.add("view.field", f"{file}: the section {key} is missing or of the wrong type.", file, key)
     check_capabilities(report, view, file)
@@ -1304,11 +1415,14 @@ def check_run(package, manifest, k, run, ids):
     good = completion.get("status") in C.COMPLETIONS and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and C.number(span.get("end_s")) and span["start_s"] <= span["end_s"] for span in spans)
     good = good and (not timed or all(start <= span["start_s"] and span["end_s"] <= end for span in spans))
     good = good and (completion.get("status") != "complete" or (timed and len(spans) == 1 and C.same_time(spans[0]["start_s"], start) and C.same_time(spans[0]["end_s"], end)))
+    # A partial run has state somewhere; a failed one may have none.
+    good = good and (completion.get("status") != "partial" or len(spans) >= 1)
     if not good:
-        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run.", file, "completion")
+        report.add("view.completion", f"{file}: completion gives a status of {', '.join(C.COMPLETIONS)} and its valid intervals inside the run's time; a complete run has the one interval of the whole run, and a partial run at least one.", file, "completion")
     coordinates = view.get("coordinates") if isinstance(view.get("coordinates"), dict) else {}
     if coordinates.get("handedness") != "right" or coordinates.get("length_unit") not in C.LENGTH_UNITS or coordinates.get("quaternion_order") != C.QUATERNION_ORDER:
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")
+    check_detail(report, view, file, level)
     if index.data is None:
         return {"run": run_id, "tracks": 0}
     used, left_limits = {}, set()
@@ -1317,7 +1431,8 @@ def check_run(package, manifest, k, run, ids):
     entities_known = {entity.get("id") for entity in view.get("entities") or [] if isinstance(entity, dict)}
     tracks, sampled, points = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
     frames = check_frames(report, view, tracks, file)
-    entities, lives = check_entities(report, view, frames, file, required)
+    example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
+    entities, lives = check_entities(report, view, frames, file, required, example)
     domains = check_domains(report, view, entities, frames, file, start if timed else None, end if timed else None)
     check_points(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
@@ -1329,10 +1444,15 @@ def check_run(package, manifest, k, run, ids):
         if not good:
             report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
     events, events_file = read_events(package, view, file, run_id)
-    check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None)
-    if level == "play":
-        for where in machine_paths(view):
-            report.add("machine.path", f"{file} holds a path of a machine at {where}.", file, where)
+    check_events(report, events, events_file, view, tracks, entities, streams, start if timed else None, end if timed else None, example)
+    # The document the view's provenance names is read too, as JSON, for a path of a machine (as every document is).
+    reference = view["provenance"].get("reference") if isinstance(view.get("provenance"), dict) else None
+    if isinstance(reference, str):
+        path = C.join(C.folder_of(file), reference) if C.safe_path(reference) else None
+        if path is not None:
+            package.json_file(path, C.JSON_LIMIT, field="provenance.reference")
+        elif level == "source":  # at the play level it is said with the run's documents
+            report.add("path.form", f"{file}: {reference!r} is not a path inside the package.", file, "provenance.reference")
     return {"run": run_id, "tracks": len(tracks), "arrays": len(index.arrays), "events": len(events)}
 
 
@@ -1367,6 +1487,54 @@ def check_documents(package, run, at, view):
             report.add("document.digest", f"{path} is not the {entry['byte_length']:,} bytes with the SHA-256 that {C.MANIFEST_FILE} gives.", path, f"{at}.documents")
 
 
+def in_view_folder(file, folder):
+    """Whether a file lies in the folder of a run's view, or under it. A view at the package's top has the top as its
+    folder: a file at the top lies in it, and a file in a folder of its own does not."""
+    return C.folder_of(file) == "" if folder == "" else file.startswith(folder + "/")
+
+
+def check_refused(package, manifest, ids):
+    """The picks an engine check refused (the manifest's `refused`): each an entry of its run id, case id and file, the
+    run id once across runs and refused, the file outside every run's folder and named once; at the play level held to
+    the lengths and digests the entry gives; and the file an object with the entry's run id, the status refused and
+    its reason. An entry that is not sound is not read on."""
+    report, level, file = package.report, package.level, C.MANIFEST_FILE
+    entries = manifest.get("refused", [])
+    if not isinstance(entries, list):
+        return  # said with the manifest
+    folders = [C.folder_of(run["view"]) for run in manifest["runs"] if C.safe_path(run.get("view"))]
+    named = set()
+    for k, entry in enumerate(entries):
+        at = f"refused[{k}]"
+        if not (isinstance(entry, dict) and is_id(entry.get("run_id")) and is_id(entry.get("case_id")) and C.safe_path(entry.get("file"))):
+            report.add("refused.field", f"{file}: the refused pick at {at} needs a run_id, a case_id and a file inside the package.", file, at)
+            continue
+        run_id, path = entry["run_id"], entry["file"]
+        if run_id in ids:
+            report.add("run.twice", f"{file}: the run id {run_id!r} of the refused pick at {at} is used twice: a run id stands once across runs and refused.", file, at)
+            continue
+        ids.add(run_id)
+        if any(in_view_folder(path, folder) for folder in folders):
+            report.add("refused.field", f"{file}: the refused pick {run_id!r} names {path}, in the folder of a run's view: a refused pick has no view.", file, f"{at}.file")
+            continue
+        if path in named:
+            report.add("refused.field", f"{file}: the refused pick {run_id!r} names {path}, which another refused pick names.", file, f"{at}.file")
+            continue
+        named.add(path)
+        if level == "play":
+            listed = entry.get("documents") if isinstance(entry.get("documents"), dict) else {}
+            stated = listed.get(path)
+            if not (isinstance(stated, dict) and isinstance(stated.get("byte_length"), int) and isinstance(stated.get("sha256"), str)):
+                report.add("document.missing", f"{file}: the refused pick {run_id!r} does not give the length and SHA-256 of {path}.", file, f"{at}.documents")
+            else:
+                raw = package.file_bytes(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file")
+                if raw is not None and (len(raw) != stated["byte_length"] or C.sha256(raw) != stated["sha256"]):
+                    report.add("document.digest", f"{path} is not the {stated['byte_length']:,} bytes with the SHA-256 that {file} gives.", path, f"{at}.documents")
+        data = package.json_file(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file", invalid="refused.file")
+        if data is not None and not (isinstance(data, dict) and data.get("run_id") == run_id and data.get("status") == "refused" and is_text(data.get("reason"))):
+            report.add("refused.file", f"{path} is not an object with the refused pick's run id ({run_id!r}), the status refused and its reason in words.", path)
+
+
 def check(folder):
     """Check one package folder. Returns its report as a dictionary."""
     package = Package(folder)
@@ -1378,6 +1546,10 @@ def check(folder):
             found = check_run(package, manifest, k, run, ids)
             if found:
                 runs.append(found)
+        check_refused(package, manifest, ids)
+        if package.level == "play":
+            # What the packager says it did, where it is there: a JSON document of the package too.
+            package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)
     report = package.report
     return {"folder": report.folder, "readable": not report.problems, **report.said, "runs": runs, "problems": report.problems, "notes": report.notes}
 
