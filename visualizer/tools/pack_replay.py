@@ -160,6 +160,14 @@ def pack(source, out, target=C.RESOURCE_TARGET):
     play = {key: value for key, value in manifest.items() if key != "runs"}
     play["level"] = "play"
     play["runs"] = [pack_run(package, out, run, target, report) for run in manifest["runs"]]
+    if "refused" in manifest:
+        # A refused pick's file goes with it as its own bytes, and its entry gives their length and digest.
+        play["refused"] = []
+        for entry in manifest["refused"]:
+            raw = package.file_bytes(entry["file"], C.JSON_LIMIT)
+            (out / entry["file"]).parent.mkdir(parents=True, exist_ok=True)
+            (out / entry["file"]).write_bytes(raw)
+            play["refused"].append({**entry, "documents": {entry["file"]: {"byte_length": len(raw), "sha256": C.sha256(raw)}}})
     play["provenance"] = {**manifest["provenance"], "packager": {"tool": TOOL, "version": VERSION}, "source_package": {"manifest_sha256": C.sha256(raw_manifest)}}
     (out / C.MANIFEST_FILE).write_bytes(C.json_bytes(play))
     (out / REPORT_FILE).write_bytes(C.json_bytes(report))

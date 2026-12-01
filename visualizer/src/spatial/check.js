@@ -142,6 +142,7 @@ export function checkManifest(add, data) {
   if (!isText(data.licence)) add("manifest.licence", `${file} states no licence.`, file, "licence");
   if (!(typeof data.created_utc === "string" && CREATED.test(data.created_utc))) add("manifest.field", `${file}: created_utc is not a time written as 2026-11-30T00:00:00Z.`, file, "created_utc");
   checkCapabilities(add, data, file);
+  if ("refused" in data && !Array.isArray(data.refused)) add("manifest.field", `${file}: refused is not a list of refused picks.`, file, "refused");
   if (!(Array.isArray(data.runs) && data.runs.length && data.runs.every(isObject))) return add("manifest.field", `${file}: runs is not a list of at least one run.`, file, "runs"), null;
   return data.level;
 }
@@ -155,6 +156,35 @@ export function checkRunEntry(add, run, k, level, ids) {
   if (ids.has(run.run_id)) return add("run.twice", `${MANIFEST_FILE}: the run id ${JSON.stringify(run.run_id)} is used twice.`, MANIFEST_FILE, at), false;
   ids.add(run.run_id);
   return true;
+}
+
+/**
+ * Whether a file lies in the folder of a run's view, or under it. A view at the package's top has the top as its
+ * folder: a file at the top lies in it, and a file in a folder of its own does not.
+ */
+const inViewFolder = (file, folder) => (folder === "" ? !file.includes("/") : file.startsWith(`${folder}/`));
+
+/**
+ * One entry of the manifest's `refused`, a pick an engine check refused: its run id, case id and file, the run id once
+ * across runs and refused (`ids`, after the runs), the file outside the folder of every run's view (`folders`) and
+ * named by no other entry (`files`). Returns whether its file can be read on.
+ */
+export function checkRefusedEntry(add, entry, k, ids, folders, files) {
+  const at = `refused[${k}]`;
+  if (!(isObject(entry) && isId(entry.run_id) && isId(entry.case_id) && safePath(entry.file))) return add("refused.field", `${MANIFEST_FILE}: the refused pick at ${at} needs a run_id, a case_id and a file inside the package.`, MANIFEST_FILE, at), false;
+  if (ids.has(entry.run_id)) return add("run.twice", `${MANIFEST_FILE}: the run id ${JSON.stringify(entry.run_id)} of the refused pick at ${at} is used twice: a run id stands once across runs and refused.`, MANIFEST_FILE, at), false;
+  ids.add(entry.run_id);
+  if (folders.some((folder) => inViewFolder(entry.file, folder))) return add("refused.field", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} names ${entry.file}, in the folder of a run's view: a refused pick has no view.`, MANIFEST_FILE, `${at}.file`), false;
+  if (files.has(entry.file)) return add("refused.field", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} names ${entry.file}, which another refused pick names.`, MANIFEST_FILE, `${at}.file`), false;
+  files.add(entry.file);
+  return true;
+}
+
+/** What a refused pick's file holds, once it is parsed: an object with the entry's run id, the status refused and its reason. */
+export function checkRefusedFile(add, data, entry) {
+  if (isObject(data) && data.run_id === entry.run_id && data.status === "refused" && isText(data.reason)) return true;
+  add("refused.file", `${entry.file} is not an object with the refused pick's run id (${JSON.stringify(entry.run_id)}), the status refused and its reason in words.`, entry.file);
+  return false;
 }
 
 /**

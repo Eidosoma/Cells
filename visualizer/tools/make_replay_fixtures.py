@@ -104,9 +104,10 @@ def write_json(path, data):
     path.write_bytes(C.json_bytes(data))
 
 
-def manifest(experiment, subjects, runs, capabilities):
-    """A source manifest of a fixture: its words, its runs, and that its numbers are invented."""
-    return {
+def manifest(experiment, subjects, runs, capabilities, refused=None):
+    """A source manifest of a fixture: its words, its runs (and the picks a check refused, where there are any), and that
+    its numbers are invented."""
+    data = {
         "format": C.PACKAGE_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
         "level": "source",
@@ -121,6 +122,9 @@ def manifest(experiment, subjects, runs, capabilities):
         "optional_capabilities": [],
         "created_utc": MADE,
     }
+    if refused is not None:
+        data["refused"] = refused
+    return data
 
 
 def run_entry(run_id, case_id, label, parameters):
@@ -414,7 +418,8 @@ def gaps(out):
     The quantity is n at sample n (times n/8 s), kept twice: on a track that interpolates and on a track that holds.
     Samples 3 and 4 are masked in the first run. The second run was to last 1 s and stopped at 0.5 s; the third
     failed at 0.25 s. None says more than it recorded. The fourth was to last 1 s too and failed at its start: it has no
-    valid interval, no stream, no track and no shape.
+    valid interval, no stream, no track and no shape. One more pick was refused by a check and is no run: the manifest
+    names it under `refused`, with its file and the check's reason.
     """
     dt, planned = 1.0 / 8.0, 1.0
     folder, runs = out / "gaps", []
@@ -454,15 +459,19 @@ def gaps(out):
     detail = invented("The run was to follow the same rule, and failed before it saved anything.")
     write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], detail=detail, completion=completion, streams=[], tracks=[]), Arrays(run_id))
     runs.append(run_entry(run_id, "failed-at-start", "Failed before any state", {"planned_end_s": planned}))
+    # A pick an engine check refused: no run and no view, only the check's reason, in a folder of its own.
+    refused = {"run_id": "refused", "case_id": "refused-by-check", "file": "runs/refused/REFUSED.json"}
+    write_json(folder / refused["file"], {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."})
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in four runs: with two samples masked, stopped early, failed, and failed before any state. Nothing here is a result."},
+            {"id": "fixture-gaps", "title": "Gaps (conformance fixture)", "question": "Does what is missing stay missing?", "description": "One invented value in four runs: with two samples masked, stopped early, failed, and failed before any state; and one pick a check refused. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented value on an invented shaft"}],
             runs,
             # What every run requires, and nothing more (specification, section 5.6): the run that failed at its start
             # requires nothing, so the package does not either; each other run's view requires its own.
             [],
+            refused=[refused],
         ),
     )
     return folder

@@ -77,7 +77,9 @@ CODES = {
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
     "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, or an entity born or retired within it and does not require lifetimes@1."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
-    "run.twice": ("problem", "Two runs of the manifest have one id."),
+    "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
+    "refused.field": ("problem", "A refused pick's entry is not a run id, a case id and a path inside the package; or its file lies in the folder of a run's view (a refused pick has no view); or two entries name one file."),
+    "refused.file": ("problem", "A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words."),
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
     # a run's view
@@ -210,21 +212,22 @@ class Package:
 
     # ---- files, capped and never followed through a link
 
-    def file_bytes(self, path, limit, *, field=None, missing="path.missing"):
+    def file_bytes(self, path, limit, *, field=None, missing="path.missing", cap="size.cap"):
         """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None,
-        with the problem said once. `missing=None`: a file that is not there is no problem."""
+        with the problem said once. `missing=None`: a file that is not there is no problem. `cap`: the code of a file
+        over the cap, where a kind of document has its own."""
         if path in self.raw:
             return self.raw[path]
         if path in self.failed:
             return None
-        raw = self.read_file(path, limit, field, missing)
+        raw = self.read_file(path, limit, field, missing, cap)
         if raw is None:
             self.failed.add(path)
         else:
             self.raw[path] = raw
         return raw
 
-    def read_file(self, path, limit, field, missing):
+    def read_file(self, path, limit, field, missing, cap):
         add = self.report.add
         if not C.safe_path(path):
             add("path.form", f"{path!r} is not a path inside the package.", path, field)
@@ -245,21 +248,22 @@ class Package:
             add("path.kind", f"{path} is not a file.", path, field)
             return None
         if st.st_size > limit:
-            add("size.cap", f"{path} is {st.st_size:,} bytes, over this reader's cap of {limit:,}: it is not read.", path, field)
+            add(cap, f"{path} is {st.st_size:,} bytes, over this reader's cap of {limit:,}: it is not read.", path, field)
             return None
         with open(here, "rb") as stream:
             raw = stream.read(limit + 1)
         if len(raw) > limit:
-            add("size.cap", f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
+            add(cap, f"{path} grew past this reader's cap of {limit:,} bytes while it was read.", path, field)
             return None
         return raw
 
-    def json_file(self, path, limit, *, field=None, missing="path.missing"):
+    def json_file(self, path, limit, *, field=None, missing="path.missing", cap="size.cap", invalid="json.invalid"):
         """A JSON document's data, read once: None where it cannot be read or is not JSON (said once). Every document is
-        read for a path of a machine as it is parsed, at either level (section 5.2)."""
+        read for a path of a machine as it is parsed, at either level (section 5.2). `cap` and `invalid`: the codes of
+        a document over the cap and of one that is not JSON, where a kind of document has its own."""
         if path in self.parsed:
             return self.parsed[path]
-        raw = self.file_bytes(path, limit, field=field, missing=missing)
+        raw = self.file_bytes(path, limit, field=field, missing=missing, cap=cap)
         if raw is None:
             return None
 
@@ -270,10 +274,10 @@ class Package:
         try:
             data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
         except UnicodeDecodeError:
-            self.report.add("json.invalid", f"{path} is not UTF-8 text.", path, field)
+            self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
             return None
         except (ValueError, RecursionError) as error:
-            self.report.add("json.invalid", f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
+            self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
             return None
         self.parsed[path] = data
         for where in machine_paths(data):
@@ -359,6 +363,8 @@ def read_manifest(package):
     if not is_text(data.get("created_utc")) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", str(data.get("created_utc"))):
         report.add("manifest.field", f"{file}: created_utc is not a time written as 2026-11-30T00:00:00Z.", file, "created_utc")
     check_capabilities(report, data, file)
+    if "refused" in data and not isinstance(data["refused"], list):
+        report.add("manifest.field", f"{file}: refused is not a list of refused picks.", file, "refused")
     runs = data.get("runs")
     if not (isinstance(runs, list) and runs and all(isinstance(run, dict) for run in runs)):
         report.add("manifest.field", f"{file}: runs is not a list of at least one run.", file, "runs")
@@ -1480,6 +1486,54 @@ def check_documents(package, run, at, view):
             report.add("document.digest", f"{path} is not the {entry['byte_length']:,} bytes with the SHA-256 that {C.MANIFEST_FILE} gives.", path, f"{at}.documents")
 
 
+def in_view_folder(file, folder):
+    """Whether a file lies in the folder of a run's view, or under it. A view at the package's top has the top as its
+    folder: a file at the top lies in it, and a file in a folder of its own does not."""
+    return C.folder_of(file) == "" if folder == "" else file.startswith(folder + "/")
+
+
+def check_refused(package, manifest, ids):
+    """The picks an engine check refused (the manifest's `refused`): each an entry of its run id, case id and file, the
+    run id once across runs and refused, the file outside every run's folder and named once; at the play level held to
+    the lengths and digests the entry gives; and the file an object with the entry's run id, the status refused and
+    its reason. An entry that is not sound is not read on."""
+    report, level, file = package.report, package.level, C.MANIFEST_FILE
+    entries = manifest.get("refused", [])
+    if not isinstance(entries, list):
+        return  # said with the manifest
+    folders = [C.folder_of(run["view"]) for run in manifest["runs"] if C.safe_path(run.get("view"))]
+    named = set()
+    for k, entry in enumerate(entries):
+        at = f"refused[{k}]"
+        if not (isinstance(entry, dict) and is_id(entry.get("run_id")) and is_id(entry.get("case_id")) and C.safe_path(entry.get("file"))):
+            report.add("refused.field", f"{file}: the refused pick at {at} needs a run_id, a case_id and a file inside the package.", file, at)
+            continue
+        run_id, path = entry["run_id"], entry["file"]
+        if run_id in ids:
+            report.add("run.twice", f"{file}: the run id {run_id!r} of the refused pick at {at} is used twice: a run id stands once across runs and refused.", file, at)
+            continue
+        ids.add(run_id)
+        if any(in_view_folder(path, folder) for folder in folders):
+            report.add("refused.field", f"{file}: the refused pick {run_id!r} names {path}, in the folder of a run's view: a refused pick has no view.", file, f"{at}.file")
+            continue
+        if path in named:
+            report.add("refused.field", f"{file}: the refused pick {run_id!r} names {path}, which another refused pick names.", file, f"{at}.file")
+            continue
+        named.add(path)
+        if level == "play":
+            listed = entry.get("documents") if isinstance(entry.get("documents"), dict) else {}
+            stated = listed.get(path)
+            if not (isinstance(stated, dict) and isinstance(stated.get("byte_length"), int) and isinstance(stated.get("sha256"), str)):
+                report.add("document.missing", f"{file}: the refused pick {run_id!r} does not give the length and SHA-256 of {path}.", file, f"{at}.documents")
+            else:
+                raw = package.file_bytes(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file")
+                if raw is not None and (len(raw) != stated["byte_length"] or C.sha256(raw) != stated["sha256"]):
+                    report.add("document.digest", f"{path} is not the {stated['byte_length']:,} bytes with the SHA-256 that {file} gives.", path, f"{at}.documents")
+        data = package.json_file(path, C.JSON_LIMIT, field=f"{at}.file", cap="refused.file", invalid="refused.file")
+        if data is not None and not (isinstance(data, dict) and data.get("run_id") == run_id and data.get("status") == "refused" and is_text(data.get("reason"))):
+            report.add("refused.file", f"{path} is not an object with the refused pick's run id ({run_id!r}), the status refused and its reason in words.", path)
+
+
 def check(folder):
     """Check one package folder. Returns its report as a dictionary."""
     package = Package(folder)
@@ -1491,6 +1545,7 @@ def check(folder):
             found = check_run(package, manifest, k, run, ids)
             if found:
                 runs.append(found)
+        check_refused(package, manifest, ids)
         if package.level == "play":
             # What the packager says it did, where it is there: a JSON document of the package too.
             package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)

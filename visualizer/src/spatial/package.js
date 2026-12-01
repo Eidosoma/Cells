@@ -21,8 +21,8 @@
 // DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRunEntry, checkView, elementAxis } from "./check.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, sameTime } from "./contract.js";
+import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis } from "./check.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, joinPath, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
@@ -92,12 +92,45 @@ export class ReplayPackage {
     this.visibility = manifest?.visibility ?? null;
     this.licence = manifest?.licence ?? null;
     this.runs = [];
+    /** The picks an engine check refused, each the manifest's sound entry { run_id, case_id, file, documents }: no run, and no view. */
+    this.refused = [];
     if (level) {
       const ids = new Set();
       const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
       for (const [k, run] of manifest.runs.entries()) if (checkRunEntry(add, run, k, level, ids)) this.runs.push(run);
+      // A run id stands once across runs and refused, and a refused pick's file lies in no run's folder.
+      const folders = manifest.runs.filter((run) => safePath(run.view)).map((run) => folderOf(run.view)), files = new Set();
+      for (const [k, entry] of (Array.isArray(manifest.refused) ? manifest.refused : []).entries()) if (checkRefusedEntry(add, entry, k, ids, folders, files)) this.refused.push(entry);
     }
     this.opened = new Map();
+  }
+
+  /**
+   * One refused pick, by its run id: its document read, held to the length and the digest its entry gives, and checked.
+   * Resolves to { run_id, case_id, reason }; throws the first ReplayProblem where the document cannot be had so.
+   */
+  async refusal(runId) {
+    const entry = this.refused.find((item) => item.run_id === runId);
+    if (!entry) throw new ReplayProblem("refused.field", `${MANIFEST_FILE} has no readable refused pick ${JSON.stringify(runId)}.`, MANIFEST_FILE, "refused");
+    const problems = [];
+    const found = await this.readRefusal(entry, (code, says, file = null, field = null) => problems.push({ code, says, file, field }));
+    if (problems.length) throw new ReplayProblem(problems[0].code, problems[0].says, problems[0].file, problems[0].field);
+    return found;
+  }
+
+  /** A refused pick's document, each problem said through `add`: { run_id, case_id, reason }, or null. */
+  async readRefusal(entry, add) {
+    const at = `refused[${this.manifest.refused.indexOf(entry)}]`, file = entry.file;
+    // A document over the cap or not JSON is a refused pick's file that is not one: refused.file, as anything else wrong in it.
+    const own = (code, ...rest) => add(code === "size.cap" || code === "json.invalid" ? "refused.file" : code, ...rest);
+    const raw = await readDocument(this.resolver, file, LIMITS.json, own, `${at}.file`);
+    const stated = isObject(entry.documents) ? entry.documents[file] : null;
+    if (!(isObject(stated) && Number.isInteger(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} does not give the length and SHA-256 of ${file}.`, MANIFEST_FILE, `${at}.documents`);
+    else if (raw && (raw.byteLength !== stated.byte_length || (await sha256(raw)) !== stated.sha256)) add("document.digest", `${file} is not the ${stated.byte_length} bytes with the SHA-256 that ${MANIFEST_FILE} gives.`, file, `${at}.documents`);
+    if (!raw) return null;
+    const data = parse(raw, file, own, `${at}.file`);
+    if (data === undefined || !checkRefusedFile(add, data, entry)) return null;
+    return { run_id: entry.run_id, case_id: entry.case_id, reason: data.reason };
   }
 
   /** Whether nothing is wrong with what was read so far. */
@@ -791,6 +824,7 @@ export async function checkPackage(resolver) {
     problems.push(...run.problems);
     notes.push(...run.notes);
   }
+  for (const entry of pkg.refused) await pkg.readRefusal(entry, add);
   if (pkg.level) {
     // What the packager says it did, where it is there: a JSON document of the package too. A player never reads it.
     const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));

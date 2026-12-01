@@ -112,10 +112,12 @@ test("a fixture and its play package are the same bytes each time they are writt
 
 // ---------------------------------------------------------------- the two validators, on one table of breaches
 
-/** Give each run's documents their own lengths and digests again, after a breach edited one of them. */
+/** Give each run's documents, and each refused pick's, their own lengths and digests again, after a breach edited one. */
 function restamp(folder) {
   const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
-  for (const run of manifest.runs) for (const name of Object.keys(run.documents)) run.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) };
+  for (const entry of [...manifest.runs, ...(Array.isArray(manifest.refused) ? manifest.refused : [])]) {
+    for (const name of Object.keys(entry?.documents ?? {})) entry.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) };
+  }
   writeJson(file, manifest);
 }
 const edit = (file, change) => {
@@ -134,6 +136,9 @@ const breaker = (folder, run) => ({
   evidenceFile: () => path.join(folder, "runs", run, "evidence.json"),
   /** What the packager says it did. */
   report: (change) => edit(path.join(folder, NAMES.report_file), change),
+  /** The file of the refused pick `run` (in the fixture gaps, the pick `refused`). */
+  refusal: (change) => edit(path.join(folder, "runs", run, "REFUSED.json"), change),
+  refusalFile: () => path.join(folder, "runs", run, "REFUSED.json"),
   data: (name = "segment-0000-0000.bin") => path.join(folder, "runs", run, "data", name),
   /** Change the values of one array, and give its resource its new digest in the index. */
   array(id, change) {
@@ -181,6 +186,7 @@ const enginePacked = tool("pack_replay.py", engineSource, path.join(play, "drive
 const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft", run: "drag-1" }, MASKED = { of: "gaps", run: "masked" };
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
 const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" }, ENGINE = { of: "driven-shaft-engine", run: "drag-1" };
+const REFUSED = { of: "gaps", run: "refused" }; // the refused pick of gaps: its file is runs/refused/REFUSED.json
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
@@ -276,6 +282,22 @@ const BREACHES = [
   { ...MASKED, name: "a mask that holds a 2", code: "mask.values", make: (b) => b.array("ramp-valid", (m) => (m[5] = 2)) },
   { ...MASKED, name: "a mask that is not declared", code: "track.array", make: (b) => b.view((v) => (v.tracks[0].segments[0].arrays.validity = "another")) },
   { ...MASKED, name: "a complete run whose valid time is not the whole run", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals[0].end_s = 0.5)) },
+  // A pick an engine check refused: the manifest's `refused`, here one entry, `refused` of the case refused-by-check, its
+  // file runs/refused/REFUSED.json. A run id stands once across runs and refused; an entry that is not sound is not read on.
+  { ...REFUSED, name: "a run id shared by a run and a refused pick", code: "run.twice", make: (b) => b.manifest((m) => (m.refused[0].run_id = "masked")) },
+  { ...REFUSED, name: "a refused pick with no file", code: "refused.field", make: (b) => b.manifest((m) => delete m.refused[0].file) },
+  { ...REFUSED, name: "a refused pick with no case", code: "refused.field", make: (b) => b.manifest((m) => delete m.refused[0].case_id) },
+  { ...REFUSED, name: "a refused pick whose file is in a run's folder", code: "refused.field", make: (b) => b.manifest((m) => (m.refused[0].file = "runs/masked/REFUSED.json")) },
+  { ...REFUSED, name: "two refused picks that name one file", code: "refused.field", make: (b) => b.manifest((m) => m.refused.push({ ...m.refused[0], run_id: "refused-again" })) },
+  { ...REFUSED, name: "refused that is not a list", code: "manifest.field", make: (b) => b.manifest((m) => (m.refused = {})) },
+  { ...REFUSED, name: "a refused pick's document that names another run", code: "refused.file", make: (b) => b.refusal((d) => (d.run_id = "masked")) },
+  { ...REFUSED, name: "a refused pick's document of another status", code: "refused.file", make: (b) => b.refusal((d) => (d.status = "failed")) },
+  { ...REFUSED, name: "a refused pick's document that is not JSON", code: "refused.file", make: (b) => writeFileSync(b.refusalFile(), "{ not JSON\n") },
+  { ...REFUSED, name: "a refused pick's document over the cap of a JSON document", code: "refused.file", make: (b) => writeFileSync(b.refusalFile(), Buffer.alloc(NAMES.limits.json + 1, 32)) },
+  { ...REFUSED, name: "a refused pick's document changed under its digest", code: "document.digest", stamp: false, make: (b) => b.refusal((d) => (d.reason = "Another reason.")) },
+  { ...REFUSED, name: "a refused pick with no documents", code: "document.missing", stamp: false, make: (b) => b.manifest((m) => delete m.refused[0].documents) },
+  { ...REFUSED, name: "a refused pick whose file is not there", code: "path.missing", stamp: false, make: (b) => rmSync(b.refusalFile()) },
+  { ...REFUSED, name: "a path of a machine in a refused pick's document", code: "machine.path", make: (b) => b.refusal((d) => (d.reason = "Refused at /srv/runs/abc.")) },
   // A partial run has state somewhere; only a failed run may have none (the run `no-state` of the same package).
   { of: "gaps", run: "stopped", name: "a partial run with no valid interval", code: "view.completion", make: (b) => b.view((v) => (v.completion.valid_intervals = [])) },
   // Poses, headings and lives.
@@ -332,6 +354,7 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  { of: "gaps", name: "a refused pick whose source document gives no reason", code: "refused.file", make: (folder) => edit(path.join(folder, "runs", "refused", "REFUSED.json"), (d) => (d.reason = "")) },
   // A source package states no reduction of the packaging: no packager has made one yet.
   { of: "driven-shaft", name: "a recording reduction of the packaging in a source package", code: "detail.field", make: (folder) => edit(path.join(folder, "runs", "drag-1", "view.json"), (v) => (v.detail.recording_reduction[0].stage = "packaging")) },
   // A source package is read for a path of a machine as a play package is: every JSON document of it.
@@ -508,6 +531,13 @@ test("what is missing stays missing: a masked sample, a run that stopped, a run 
   assert.deepEqual([failed.view.completion.status, failed.view.completion.reason], ["failed", "An invented numerical failure: the state after 0.25 s is not valid."]);
   assert.deepEqual(await told(failed, 0.25), [2, 2]);
   assert.deepEqual(await told(failed, 0.375), [null, null]);
+  // The pick a check refused is no run: the package names it with its case and its file, and its document gives the
+  // check's reason, as the fixture writes it. It cannot be opened as a run.
+  const pkg = await openPackage(folderResolver(path.join(play, "gaps")));
+  assert.deepEqual([pkg.runs.map((run) => run.run_id), pkg.refused.map((entry) => [entry.run_id, entry.case_id, entry.file])], [["masked", "stopped", "failed", "no-state"], [["refused", "refused-by-check", "runs/refused/REFUSED.json"]]]);
+  assert.deepEqual(await pkg.refusal("refused"), { run_id: "refused", case_id: "refused-by-check", reason: "An invented check refused this pick: its invented time step is longer than the check allows." });
+  await assert.rejects(pkg.openRun("refused"), { code: "run.entry" });
+  await assert.rejects(pkg.refusal("masked"), { code: "refused.field" });
   // A run that failed at its start opens, plays, and has nothing: no valid interval, no stream, no track, no shape.
   const none = await open("gaps", "no-state");
   assert.deepEqual([none.readable, none.blocked, none.view.completion, none.streams.size, none.tracks.size, none.shapes.size, [none.start, none.end]], [true, null, { status: "failed", valid_intervals: [], reason: "An invented failure at the start: the run stopped before its first state was saved." }, 0, 0, 0, [0, 1]]);
