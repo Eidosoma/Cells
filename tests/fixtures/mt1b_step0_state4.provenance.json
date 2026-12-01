@@ -10,11 +10,11 @@
  "builder": {
   "frozen_tool": "/mnt/workspaces/Cells/mito-step0-20261122/tools/step0.py (git archive fc07c545)",
   "frozen_tool_sha256": "dd358da6ea9c650558189c524ed0578cfd7b2010c063a7b0986d0e43daa35f6e",
-  "ported_by": "validation/id_table.translate of its old ID spellings",
-  "translated_tokens": [
-   "cells.transporter@1",
-   "proton_constant_field_leak@1",
-   "rapid_binding@1"
+  "ported_by": "validation/id_table.translate of its three pre-D390 ID spellings",
+  "translated_to": [
+   "cells.kind.transporter@1",
+   "cells.route.constant_field@1",
+   "cells.binding.rapid_binding@1"
   ],
   "run_at": "main 15892ae2, from a clean execution snapshot (cost-campaign-20261128/snapshot-main-15892ae2)",
   "script": "/mnt/workspaces/Cells/cost-campaign-20261128/defs/m4_build.py",
