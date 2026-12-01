@@ -32,6 +32,9 @@
 //   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
 //     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
 //     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
+//   - a sheet of cells and a body's surface open from the landing's list and are drawn face by face, a sheet with its
+//     seams; played across a division the sheet is its new epoch's; a press on a face picks it (a cell, or a face by
+//     its epoch and place, with its panel); a face quantity colours each face and a vertex quantity each vertex;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -62,7 +65,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -560,6 +563,107 @@ try {
   const narrowMeasure = (await inSight(".sp-measured")) && (await measured()).startsWith("34.234 nm between");
   await picture("spatial-measured-narrow-dark");
   check("on a phone's window in the dark theme, the card opens on the traces, the lining up's words and the distance measured", narrowTraces && narrowLineup && narrowMeasure, JSON.stringify({ narrowTraces, narrowLineup, narrowMeasure }));
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- surfaces (sheet_geometry@1, surface_quantity@1), by hand from the fixtures' own numbers: the sheet of seven
+  // six-sided cells lying flat at z = 0, cell k about c_k, one of which (cell 3, about (-3, 2)) divides at 0.5 s along
+  // its middle into cell 7 (above) and cell 8 (below), a new epoch of eight faces; and a body's surface, a flat fan of six
+  // triangles round its middle vertex at the origin, face f (v0, v(f + 1), v(f + 2)), at rest in one run and growing in
+  // the other, with f + 4t on each face (face 2's sample at 0.5 s masked) and j + 8t, held, at each vertex.
+  const drawnSurface = (arm = 0) => evaluate(`(() => { const drawing = ${LENS}.arms[${arm}].scene.surfaces[0], mesh = drawing.current; return { visible: drawing.mesh.visible, epoch: mesh?.epoch ?? null, faces: mesh?.faceCount ?? 0, built: drawing.meshes.size, seams: drawing.seams.visible, finish: drawing.mesh.material.userData.finish, side: drawing.mesh.material.side }; })()`);
+  // A point of an arm's world (its run's nanometres) pressed with a real press, through where the picture draws it.
+  const pressWorld = async (arm, point) => {
+    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, a = lens.arms[${arm}], o = lens.originOf(a, lens.timeOf(a), lens.player.side), p = ${JSON.stringify(point)}; const out = new (v.stage.camera.position.constructor)((p[0] - o[0]) * lens.scale, (p[1] - o[1]) * lens.scale, (p[2] - o[2]) * lens.scale).add(a.scene.group.position); v.stage.project(out, out); return { x: out.x, y: out.y }; })()`);
+    for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  };
+  const panelWords = () => evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll("cells-panel .facts dt")]; return { head: ${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "", facts: Object.fromEntries(terms.map((term) => [term.textContent, term.nextElementSibling?.textContent || ""])) }; })()`);
+  // Each corner of face f of an arm's surface as drawn now: its colour (linear) and whether it is in the look of no value.
+  const faceLook = (arm, face) => evaluate(`(() => { const mesh = ${LENS}.arms[${arm}].scene.surfaces[0].current, out = []; for (let c = mesh.faceOffsets[${face}]; c < mesh.faceOffsets[${face} + 1]; c += 1) for (let g = c * (mesh.layout === "regions" ? 4 : 1), end = g + (mesh.layout === "regions" ? 4 : 1); g < end; g += 1) out.push({ vertex: mesh.faceVertices[c], colour: [0, 1, 2].map((n) => mesh.colour[g * 3 + n]), blank: mesh.look[g * 4 + 2] }); return out; })()`);
+  await open(`${base}?lens=experiments&still=1`);
+  await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000);
+  await press('.landing-local-open[data-package="sheet"]');
+  const sheetOpened = await until(`${VIEWER}.state.package?.id === "sheet" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  let sheet = await drawnSurface();
+  check("the sheet opens from the landing's list, its seven cells drawn as the faces of its first epoch, both sides, with their seams", sheetOpened && sheet.visible && sheet.epoch === "e0" && sheet.faces === 7 && sheet.seams && sheet.side === 2, JSON.stringify(sheet));
+  await picture("spatial-sheet");
+  // A real press near the middle of cell 0, about the origin: that cell is chosen, and its panel says it is drawn as a face of the sheet.
+  await pressWorld(0, [0.3, 0.2, 0]);
+  const cellChosen = (await until(`${VIEWER}.state.selected === "spatial:sheet-a:cell-0"`, 10000)) && (await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel")?.textContent || "").includes("a face of the surface of A sheet of cells")`, 10000));
+  check("a press on a cell of the sheet chooses that cell, and its panel says it is drawn as a face of the sheet", cellChosen, `${await evaluate(`${VIEWER}.state.selected`)} ${JSON.stringify(await panelWords())}`);
+  await picture("spatial-cell-picked");
+  await evaluate(`${VIEWER}.select(null)`);
+  // Played across the division at 0.5 s, the sheet is the second epoch's eight faces, nothing blended across: each
+  // epoch's mesh built the first time it is shown, and kept.
+  await evaluate(`${LENS}.seek(0.375)`);
+  await atRest();
+  await press("cells-timeline .tl-play");
+  const across = await until(`${LENS}.player.time >= 0.625 && ${LENS}.shown.time >= 0.625`, 20000);
+  await press("cells-timeline .tl-play");
+  await until(`!${LENS}.player.playing`, 10000);
+  await atRest();
+  sheet = await drawnSurface();
+  check("played across the division, the sheet is drawn as its second epoch's eight faces, each epoch's mesh built once", across && sheet.epoch === "e1" && sheet.faces === 8 && sheet.built === 2, JSON.stringify({ across, ...sheet, time: (await playhead()).time }));
+  await evaluate(`${LENS}.seek(0.75)`);
+  await atRest();
+  await picture("spatial-sheet-divided");
+  // Coloured by the cells' value, k + t from 0 (cell 0 at 0 s) to 9 (cell 8 at 1 s): at 0.5 s cell 4, face 4 of the
+  // second epoch, holds 4.5, half way up the page's ramp, its third step.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await colourBy("cell-value");
+  const third = await linear(await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-2").trim()`));
+  let corners = await faceLook(0, 3);
+  check("coloured by the cells' value, each cell's face takes its value's colour on the page's ramp", corners.length === 6 && alike(corners, third), JSON.stringify(corners.slice(0, 1)));
+  await picture("spatial-sheet-colour");
+  await colourBy("");
+  // The body's surface, both runs side by side.
+  await press(".exp-back");
+  await until(`${VIEWER}.state.landing === true`, 20000);
+  await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000);
+  await press('.landing-local-open[data-package="surface"]');
+  const bodyOpened = await until(`${VIEWER}.state.package?.id === "surface" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  const both = [await drawnSurface(0), await drawnSurface(1)];
+  check("the body's surface opens from the landing's list, at rest and growing, each a fan of six faces with no seams", bodyOpened && both.every((item) => item.visible && item.faces === 6 && !item.seams), JSON.stringify(both));
+  // Coloured by the value on each face, f + 4t, on one scale both runs share: from 0 to 15, face 11 of the growing run's
+  // second epoch at 1 s. At 0.625 s face 5 of the run at rest holds 7.5, the ramp's middle; face 2 has no value (its
+  // sample at 0.5 s is masked, so none is given between 0.5 s and 0.75 s).
+  await evaluate(`${LENS}.seek(0.625)`);
+  await atRest();
+  await colourBy("face-value");
+  corners = await faceLook(0, 5);
+  const two = await faceLook(0, 2);
+  legendWords = await scaleWords();
+  check("coloured by the value on each face, each face takes its value's colour, and a face with none is drawn in the look of no value", alike(corners, third) && two.every((corner) => corner.blank === 1) && same(legendWords.ticks, ["0", "15"]), `${JSON.stringify(corners.slice(0, 1))} ${JSON.stringify(two.map((corner) => corner.blank))} ${JSON.stringify(legendWords.ticks)}`);
+  await picture("spatial-surface-face-colour");
+  // Coloured by the value at each vertex, j + 8t, held, from 0 to 14: at 0.25 s vertex 5 holds 7, the ramp's middle, and
+  // colours its corner of face 4 (v0, v5, v6), which blends to its other corners.
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  await colourBy("vertex-value");
+  corners = await faceLook(0, 4);
+  check("coloured by the value at each vertex, each vertex takes its value's colour at its corners", alike(corners.filter((corner) => corner.vertex === 5), third) && !alike(corners.filter((corner) => corner.vertex === 0), third), JSON.stringify(corners));
+  await picture("spatial-surface-vertex-colour");
+  await colourBy("");
+  // A real press on face 0 of the body at rest, inside its triangle (0, 0), (2, 0), (1, 2): the face is chosen by its
+  // epoch and its place, and its panel gives its values at 0.25 s, 0 + 1 = 1 on the face and j + 2 at its corners.
+  await pressWorld(0, [1, 0.5, 0]);
+  const faceChosen = (await until(`${VIEWER}.state.selected === "spatial-face:surface-a:body-0-surface:e0:0"`, 10000)) && (await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "") === "Face 1"`, 10000));
+  const faceWords = await panelWords();
+  check("a press on a face of the body picks it, and its panel gives its epoch, its place and the values on it and at its corners", faceChosen && faceWords.facts["Its epoch"] === "e0, face 1 of 6" && faceWords.facts["A value on each face"] === "1 · simulated" && faceWords.facts["A value at each vertex, at its corners"] === "vertex 1: 2 · vertex 2: 3 · vertex 3: 4 · simulated", `${await evaluate(`${VIEWER}.state.selected`)} ${JSON.stringify(faceWords)}`);
+  await picture("spatial-face-picked");
+  await evaluate(`${VIEWER}.select(null)`);
+  // On a phone's window in the dark theme: the divided sheet.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openAt("sheet", 0.75);
+  sheet = await drawnSurface();
+  check("on a phone's window in the dark theme, the divided sheet is drawn", sheet.visible && sheet.faces === 8, JSON.stringify(sheet));
+  await picture("spatial-sheet-narrow-dark");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

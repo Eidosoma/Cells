@@ -5,12 +5,13 @@
 //   spots(...)            where it reaches at a time: its place, or each of its recorded points
 //   thickness(scale)      how thick it is drawn, in the picture's units (what its finish's rings are spaced by)
 //   parts(add, context)   the instances of the unit forms it is drawn with (spatial_forms.js), each one item
-//   drawing(context)      a drawing of its own, made anew at each time, where it is not drawn with instances: a curve's tube
+//   drawing(context)      a drawing of its own, made anew at each time, where it is not drawn with instances: a curve's
+//                         tube (CurveSweep), a surface's faces (spatial_surface.js, SurfaceDrawing)
 //   read(...), locate(...) what it reads at a time beyond its frame and its place, and where it stands in the picture
 //   placePart(...)        one instance of one of its parts at the time
 //   pieces()              the round pieces its swept form is made of when its frame turns too fast to be followed
 //   swept(...)            that swept form (spatial_swept.js): a body of revolution, or a mark's ring
-//   covers(track)         whether a quantity colours it
+//   covers(track, run)    whether a quantity colours it
 //   mark, inside          whether it is a point of the run with no size of its own, and whether its form has an inside
 //
 // Where the next kind goes: one class here, extending ShapeKind (or the kind it shares the most with), one line in
@@ -19,8 +20,9 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
-import { HEAD_BACK, NOSE, TubeSweep, levelFor } from "./spatial_forms.js";
+import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture } from "./spatial_forms.js";
 import { finishMaterial, ringSpacing } from "./spatial_finish.js";
+import { SurfaceDrawing } from "./spatial_surface.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
@@ -43,14 +45,6 @@ const AXIS = 0.025; // the thickness of frame axes, in their length
 /** A point `k` along `d` from `p`. */
 const plus = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
 
-/** A point of a frame (x, y, z in the frame) in the picture, about `origin` and at `scale`, written into `out`. */
-export function toPicture(frame, x, y, z, origin, scale, out) {
-  const q = frame.orientation, p = frame.position;
-  const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
-  const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
-  return out.set((wx - origin[0]) * scale, (wy - origin[1]) * scale, (wz - origin[2]) * scale);
-}
-
 /**
  * What every kind of shape shares, and what a kind with nothing of its own to say gives: a shape of one place, drawn
  * there with the instances its kind adds, that a quantity of its entity colours. `shape` is the package's declaration.
@@ -65,7 +59,7 @@ export class ShapeKind {
     return false;
   }
 
-  /** Whether its form has an inside: it is closed, and only its outside is drawn. */
+  /** Whether its form has an inside: it is closed, and only its outside is drawn; a mark on it is no wider than it is thick. */
   get inside() {
     return true;
   }
@@ -141,7 +135,7 @@ export class ShapeKind {
     return body;
   }
 
-  /** Whether a quantity (the reader's track) colours it: a quantity of its entity. */
+  /** Whether a quantity (the reader's track, of the run `run`) colours it: a quantity of its entity. */
   covers(track) {
     return track.axis === "entity" && track.entities.includes(this.shape.entity_id);
   }
@@ -428,8 +422,8 @@ class CurveKind extends ShapeKind {
   }
 
   /** A quantity on its points, or one of its entity. */
-  covers(track) {
-    return track.onPoints ? track.curve === this.shape.curve_track_id : super.covers(track);
+  covers(track, run) {
+    return track.onPoints ? track.curve === this.shape.curve_track_id : super.covers(track, run);
   }
 }
 
@@ -480,6 +474,9 @@ export class CurveSweep {
   tint(tone) {
     for (let k = 0; k < this.colours.length; k += 3) tone.toArray(this.colours, k);
   }
+
+  /** The page's theme: its finish's material is the scene's, which the scene tells. */
+  setTheme() {}
 
   /** Its tessellation for a screen on which one of the picture's units is `pixels` wide; whether it changed. */
   setView(pixels) {
@@ -540,8 +537,64 @@ export class CurveSweep {
   }
 }
 
+/**
+ * A surface (sheet_geometry@1): the polygons of its domain, flat between their recorded vertices, in the epoch the time
+ * lies in (docs/spatial_replay_v2/SURFACES.md), drawn as a SurfaceDrawing (spatial_surface.js). It has no inside, and
+ * both of its sides are drawn. It reaches as far as each of its vertices given. Turned fast, it is drawn as it is: it has
+ * no round pieces to sweep out. A quantity on its faces or its vertices colours it, and so does one of its entity or of
+ * the entities its faces are, as the cells of a sheet are.
+ */
+class SurfaceKind extends ShapeKind {
+  get inside() {
+    return false;
+  }
+
+  spots(run, frame, anchor, time, out) {
+    const found = run.surface(this.shape.domain_id, time), at = this.at ?? (this.at = new T.Vector3());
+    if (!found.vertices) return;
+    const { vertices, valid } = found;
+    for (let k = 0; k < found.vertexCount; k += 1) {
+      if (valid && !valid[k]) continue; // a vertex not given at the time: the faces round it are not drawn
+      toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2], ORIGIN, 1, at);
+      out.push(at.x, at.y, at.z, 0);
+    }
+  }
+
+  drawing(i, context) {
+    return new SurfaceDrawing(this.shape, i, context);
+  }
+
+  read(scene, i, time, side) {
+    scene.headingAt[i] = undefined;
+    scene.curveAt[i] = undefined;
+    return scene.drawingOf[i].read(scene, time, side);
+  }
+
+  swept() {
+    return null;
+  }
+
+  /** The entities its faces are, in any epoch: none for a body's surface. Read once from the run's declaration. */
+  faceEntities(run) {
+    if (!this.faces) {
+      const domain = (run.view?.domains ?? []).find((item) => item.domain_id === this.shape.domain_id);
+      this.faces = new Set((domain?.epochs ?? []).flatMap((epoch) => epoch.face_entity_ids ?? []));
+    }
+    return this.faces;
+  }
+
+  covers(track, run) {
+    if (track.axis === "face" || track.axis === "vertex") return track.domain?.id === this.shape.domain_id;
+    if (track.axis !== "entity") return false;
+    const faces = this.faceEntities(run);
+    return track.entities.includes(this.shape.entity_id) || track.entities.some((id) => faces.has(id));
+  }
+}
+
+const ORIGIN = Object.freeze([0, 0, 0]);
+
 /** The kinds of shape the view draws, by the `kind` a package gives: a later kind is one class above and one entry here. */
-export const KINDS = Object.freeze({ sphere: SphereKind, marker: MarkerKind, capsule: CapsuleKind, heading_glyph: HeadingKind, axes: AxesKind, polyline: CurveKind, tube: CurveKind });
+export const KINDS = Object.freeze({ sphere: SphereKind, marker: MarkerKind, capsule: CapsuleKind, heading_glyph: HeadingKind, axes: AxesKind, polyline: CurveKind, tube: CurveKind, surface: SurfaceKind });
 
 const KNOWN = new WeakMap(); // each shape's kind, made once
 /** A shape's kind: the instance of its class, made once for each shape. Throws, naming it, for a kind the view does not draw. */

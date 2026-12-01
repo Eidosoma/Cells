@@ -25,6 +25,8 @@
 //   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
 //                                           reach, thickness, parts, placing, swept form and what colours it; and
 //                                           CurveSweep, a curve's tube at each time
+//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh (EpochMesh), cut into
+//                                           triangles once, coloured by face, by vertex or by a sheet's cells
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
@@ -34,9 +36,11 @@
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
 //   SpatialChart    spatial_chart.js        a chart of a track over the playhead's time; Series, the samples it reads
-//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
-//                                           point by its own id), and the index's list of parts
-//   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
+//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, a curve's point
+//                                           by its own id, or a surface's face by its epoch and place), and the
+//                                           index's list of parts
+//   ids             spatial_ids.js          the page's ids of an entity, a curve's point and a surface's face, and
+//                                           their reader
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
@@ -83,7 +87,7 @@ const TURN = 2 * Math.PI;
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1"]);
 
 export class SpatialLens {
   /**
@@ -568,6 +572,8 @@ export class SpatialLens {
     const ready = this.arms.map((arm) => {
       const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
+      // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
+      for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
       return { arm, at, waits: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
@@ -621,8 +627,9 @@ export class SpatialLens {
 
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
-    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set();
-    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, new Set());
+    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
+    for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 

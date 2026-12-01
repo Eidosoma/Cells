@@ -39,7 +39,40 @@ def lined_up(out):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up}
+def surface_drawn(out):
+    """A body's surface declared an illustration: the fixture's flat fan of six triangles round a middle vertex at the
+    origin, at rest (tools/make_replay_fixtures.py, `surface`, as in its run surface-a), drawn for context, with the same
+    value on each face f, f + 4t, recorded every 1/4 s from 0 to 1 s."""
+    folder, run_id, dt = out / "surface-drawn", "drawn-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    faces = F.fan(F.CORNERS)
+    vertices, joins = F.add_faces(arrays, "e0", faces)
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+    segments = [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": arrays.add("surface-time", "float64", ["sample"], [5], times, times=times)}]
+    values = arrays.add("face-values", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)
+    on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": F.INVENTED}
+    tracks = [{"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": values}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}]}]
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins}]
+    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"]
+    drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides, for context.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("A flat fan of six triangles drawn for context; the value on face f is f + 4t.", rendering=[drawn]),
+        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "epochs": epochs}],
+        shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": F.DRAWN}],
+        streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": segments}],
+        tracks=tracks,
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-surface-drawn", "title": "A body's surface drawn for context (a test's own package)", "question": "Is a surface drawn for context told from a recorded one?", "description": "An invented body's surface, a flat fan of six triangles, drawn for context, with a value on each face. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], [F.run_entry(run_id, "drawn", "Drawn for context", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn}
 
 
 def main(argv):

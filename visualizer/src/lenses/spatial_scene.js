@@ -30,10 +30,10 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
-import { levelFor, unitForm } from "./spatial_forms.js";
+import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
-import { CurveSweep, MARKER_SIZE, kindOf, markPixels, toPicture } from "./spatial_kinds.js";
+import { CurveSweep, MARKER_SIZE, kindOf, markPixels } from "./spatial_kinds.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
@@ -112,7 +112,7 @@ export class ArmScene {
     const track = colouring ? run.tracks.get(colouring.trackId) : null;
     this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
     this.covered = new Uint8Array(this.shapes.length);
-    this.kinds.forEach((kind, i) => (this.covered[i] = track && kind.covers(track) ? 1 : 0));
+    this.kinds.forEach((kind, i) => (this.covered[i] = track && kind.covers(track, run) ? 1 : 0));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
     const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && !this.kinds[i].mark).map((shape) => shape.entity_id));
@@ -131,9 +131,11 @@ export class ArmScene {
     this.drawings = [];
     this.drawingOf = new Array(this.shapes.length).fill(null);
     this.sweeps = []; // the curves' tubes among them (spatial_kinds.js, CurveSweep)
-    // The radius in the picture of the thinnest shape of each part that is not a mark: no mark of the part is drawn wider.
+    this.surfaces = []; // and the surfaces' faces (spatial_surface.js, SurfaceDrawing)
+    // The radius in the picture of the thinnest shape of each part that is not a mark and has an inside: no mark of the
+    // part is drawn wider.
     const thinnest = new Map();
-    this.kinds.forEach((kind, i) => !kind.mark && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
+    this.kinds.forEach((kind, i) => !kind.mark && kind.inside && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
     this.shapes.forEach((shape, i) => {
       const kind = this.kinds[i], context = { finish: this.finishHere(i), scale, run, thinnest };
       kind.parts(add, context);
@@ -142,6 +144,7 @@ export class ArmScene {
       this.drawings.push(drawing);
       this.drawingOf[i] = drawing;
       if (drawing instanceof CurveSweep) this.sweeps.push(drawing);
+      else this.surfaces.push(drawing);
     });
     // The materials of the finishes, one for the instanced forms and one for the tubes, which carry their colour in their vertices.
     this.materials = new Map();
@@ -259,9 +262,18 @@ export class ArmScene {
     return geometry;
   }
 
-  material(finish, vertexColours) {
-    const key = `${finish}${vertexColours ? ":tube" : ""}`;
-    if (!this.materials.has(key)) this.materials.set(key, finishMaterial(finish, { numbers: this.numbers, vertexColours, dark: this.dark }));
+  /**
+   * The material of a finish: for instanced forms, or for a form whose colour is in its vertices (a tube, a swept form, a
+   * surface). A form with no inside (a surface) is drawn on both sides and shaded flat, each face in its own plane's
+   * light, and lies a little behind lines drawn on it (a sheet's seams).
+   */
+  material(finish, vertexColours, inside = true) {
+    const key = `${finish}${vertexColours ? ":tube" : ""}${inside ? "" : ":open"}`;
+    if (!this.materials.has(key)) {
+      const material = finishMaterial(finish, { numbers: this.numbers, vertexColours, dark: this.dark });
+      if (!inside) Object.assign(material, { side: T.DoubleSide, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      this.materials.set(key, material);
+    }
     return this.materials.get(key);
   }
 
@@ -300,6 +312,7 @@ export class ArmScene {
     this.blankColour.set(BLANK[dark ? "dark" : "light"][0]);
     for (const material of this.materials.values()) setTheme(material, dark);
     for (const body of this.bodies) setTheme(body.clear, dark);
+    for (const drawing of this.drawings) drawing.setTheme(dark);
   }
 
   /** The scale that colours the picture, made again for the page's theme (src/lenses/spatial_colour.js). */

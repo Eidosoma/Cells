@@ -23,14 +23,16 @@ export const MARK = "#c2478f";
 /**
  * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
  * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", "curve",
- * "frames" (a curve's material frames), "along" (a quantity on a curve's points), or "other" (what the card gives no
- * one value for).
+ * "frames" (a curve's material frames), "along" (a quantity on a curve's points), "surface" (a surface's moving
+ * vertices), "faces" (a quantity on a surface's faces or vertices), or "other" (what the card gives no one value for).
  */
 export function holds(track) {
   const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
   if (track.kind === "rigid_pose") return "pose";
   if (track.kind === "curve") return "curve";
   if (track.kind === "material_frames") return "frames";
+  if (track.kind === "surface") return "surface";
+  if (track.axis === "face" || track.axis === "vertex") return "faces";
   if (track.onPoints || track.declared.association === "material_point") return "along";
   if (!("value" in layout) || roles.length !== 1) return "other";
   return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
@@ -96,6 +98,19 @@ export function valueWords(run, track, time, side, entity = 0) {
     const given = (found.valid ?? []).filter(Boolean).length;
     return found.ids ? { text: `${given} of ${found.ids.length} points`, title: `The points of its epoch ${found.epoch}; a point that is missing at this time is not drawn.` } : { text: "No value", title: found.reason || "" };
   } else if (what === "frames") return { text: "A frame at each point", title: "How the curve's material is turned at each point, drawn as a tick on its tube." };
+  else if (what === "surface") {
+    // A surface has no one value: the card says how many faces it has in the epoch the time lies in.
+    const found = run.surface(track.domain?.id, time, side);
+    if (found.status === "loading") return { text: "…", title: "Being read" };
+    return found.vertices ? { text: `${found.faceCount} faces`, title: `The faces of its epoch ${found.epoch}, between ${found.vertexCount} vertices: ${STATUS[found.status]}${found.sampleTime !== undefined ? `, saved at ${seconds(found.sampleTime)}` : ""}.` } : { text: "No value", title: found.reason || "" };
+  } else if (what === "faces") {
+    // A value on each face or at each vertex has no one value: the card says on how many it is given at the time.
+    const found = run.onSurface(track.id, time, side), elements = track.axis === "face" ? "faces" : "vertices";
+    if (found.status === "loading") return { text: "…", title: "Being read" };
+    let given = 0;
+    for (let k = 0; k < (found.values ? found.count : 0); k += 1) if (found.valid[k] !== 0) given += 1;
+    return found.count !== undefined ? { text: `${given} of ${found.count} ${elements}`, title: `Its value ${track.axis === "face" ? "on each face is in that face's panel" : "at each vertex is in the panel of each face it is a corner of"}; an element with no value at this time is drawn in the look of no value.` } : { text: "No value", title: found.reason || "" };
+  }
   else return { text: "A value at each point", title: "Its values at the curve's points are in the curve's own panel." };
   if (sample.status === "unavailable") return { text: "No value", title: sample.reason };
   if (sample.status === "loading") return { text: "…", title: "Being read" };

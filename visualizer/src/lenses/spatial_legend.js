@@ -25,6 +25,9 @@ const NOTES = [
   { when: (p) => p.view.reading, says: "Reading the range of the quantity chosen.", plain: true },
   { when: (p) => p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
   { when: (p) => p.colouring?.track.onPoints && p.colouredShapes.some(curved), says: "Along a tube, each point's value colours the half of each link beside it.", coloured: true },
+  { when: (p) => p.colouring?.track.axis === "vertex" && !p.colouring.track.categories, says: "A value at a surface's vertices blends across each face; a face with a corner that has none has no value.", coloured: true },
+  { when: (p) => p.colouring?.track.axis === "vertex" && p.colouring.track.categories, says: "Each vertex's word colours the part of each face nearest it.", coloured: true },
+  { when: (p) => p.colouring?.track.axis === "entity" && p.colouredShapes.some((shape) => shape.kind === "surface"), says: "Each face of a sheet takes its own part's value.", coloured: true },
   { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
   { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
   { when: (p) => p.arms.length > 1 && !p.lined, says: "The runs are side by side at equal time from each run's start.", plain: true },
@@ -34,6 +37,8 @@ const NOTES = [
   { when: (p) => p.all.some((shape) => shape.kind === "heading_glyph"), says: "A heading shows where a part points, not how it turns about that line.", plain: true },
   { when: (p) => p.all.some((shape) => shape.kind === "marker"), says: "A mark's size is the picture's own; it shows faintly through what stands in front.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.rings.length || arm.scene?.bodies.length), says: "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", plain: true },
+  { when: (p) => p.all.some((shape) => shape.kind === "surface"), says: "A surface's faces are flat between recorded vertices, cut into triangles for drawing only, and drawn on both sides.", plain: true },
+  { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.seamed)), says: "The seams between a sheet's faces are the picture's own lines.", plain: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
@@ -55,6 +60,7 @@ export function legendOf(view) {
   const items = [
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+    ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
     // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
     ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
@@ -91,6 +97,8 @@ export const LEGEND_STYLES = `
 .swatch-sp-simulated-form{background:radial-gradient(circle at 34% 30%,#fff 0 16%,var(--plate-edge) 58%,var(--muted))}
 .swatch-sp-context-form{background:repeating-linear-gradient(0deg,var(--plate-edge) 0 2px,var(--muted) 2px 3px)}
 .swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
+.swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
+.swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 `;
