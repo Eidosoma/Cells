@@ -690,6 +690,7 @@ export class SurfaceDomain extends Domain {
 
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
 export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain, [SurfaceDomain.KIND]: SurfaceDomain });
+if (JSON.stringify(Object.keys(DOMAINS).sort()) !== JSON.stringify([...NAMES.domain_kinds].sort())) throw new Error(`the kinds of domain with a class (${Object.keys(DOMAINS).join(", ")}) are not the name table's (${NAMES.domain_kinds.join(", ")})`);
 /** Each element axis of every kind: { kind, spec }, its kind's class and its entry of the kind's ELEMENTS. */
 const ELEMENT_AXES = Object.freeze(Object.fromEntries(Object.values(DOMAINS).flatMap((Kind) => Object.entries(Kind.ELEMENTS).map(([axis, spec]) => [axis, { kind: Kind, spec }]))));
 /** The elements of an axis in words: a curve's points; a track's entities. */

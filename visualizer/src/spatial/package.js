@@ -25,7 +25,7 @@
 // DRAFT, as the contract is: it reads the tracks and the domains built so far (check.js, TRACKS and DOMAINS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn } from "./check.js";
+import { DOMAINS, TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, TYPED, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
@@ -597,6 +597,9 @@ class SurfaceReader extends DomainReader {
 
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
 const READERS = Object.freeze({ material_curve: CurveReader, surface: SurfaceReader });
+// Every kind of domain the validators read has its reader, and no other: a kind with none fails here, when the module
+// is loaded, not when a run that has one is opened.
+if (JSON.stringify(Object.keys(READERS).sort()) !== JSON.stringify(Object.keys(DOMAINS).sort())) throw new Error(`the readers of domains (${Object.keys(READERS).join(", ")}) are not the kinds the validators read (${Object.keys(DOMAINS).join(", ")})`);
 
 /** One run, opened. */
 export class RunView {
