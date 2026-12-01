@@ -1322,7 +1322,7 @@ view = {
     "time": {"origin": "The toy's first sample", "start_s": 0.0, "end_s": 2.0},
     "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 2.0}]},
     "coordinates": {"handedness": "right", "length_unit": "nm", "quaternion_order": "xyzw"},
-    "frames": [{"frame_id": "toy-frame", "parent_frame_id": "world", "phase_attachment": {"track_id": "toy-angle", "axis_in_mount": [0.0, 0.0, 1.0], "mount": identity, "rest": identity}}],
+    "frames": [{"frame_id": "toy-frame", "parent_frame_id": "world", "phase_attachment": {"track_id": "toy-angle", "axis_in_mount": [0.0, 0.0, 1.0], "mount": identity, "rest": identity}, "origin": {"kind": "illustrative", "says": "Drawn for the test. No state of a model is behind where it stands."}}],
     "entities": [{"id": "toy", "label": "A toy", "type": "example.toy", "instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}, "frame_id": "toy-frame"}],
     "relationships": [], "representations": [], "unavailable": [],
     "detail": {"physical_approximation": [{"id": "invented", "applies_to": "run", "says": "Invented numbers: no model was solved."}], "recording_reduction": [], "rendering_representation": []},
