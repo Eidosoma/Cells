@@ -123,8 +123,8 @@ bilayer geometry declares `lumen_volume: permeating` and its `mechanics`, a list
 
 ## The pore's episode (FR-39 Phase B, landing 2)
 
-docs/VESICLE_PORES_PHASE_B_LAWS.md §5.3 and §6-§10 with its amendments 1-3 (tags
-`fr39-phase-b-laws-amendment-{1,2,3}-2026-11-29`). A permeating pore world may add a third
+docs/VESICLE_PORES_PHASE_B_LAWS.md §5.3 and §6-§10 with its amendments 1-5 (tags
+`fr39-phase-b-laws-amendment-{1..5}-2026-11-29`). A permeating pore world may add a third
 mechanics law, after the other two:
 
 ```json
@@ -254,7 +254,7 @@ mechanics law, after the other two:
 | `status` | One of `complete`, `lysed`, `outside_envelope`, `stalled`, `step_limit`, `slots_full`; a permeating world adds `outside_domain`, and its `representation.statuses` lists it (the registered `STATUSES` are unchanged) |
 | `events` | The vesicle-level events in order: each lysis (time, slot, key, cause, `at_birth`, σ and σ_max, what returned to each pool place, its heat and reservoir work; a pore's rupture, cause `pore`, also records the hold or null, σ, the area, k_v, `threshold_E`, `counter` 0, `clock_H` at the located crossing, `work_kT` (the hold's, 0 with σ from F), `opening_heat_kT` = −ΔF_open + w and `delta_F_kT`, and books its release from the open state, `release_heat_kT` = −(F_cont(after) − [F_cont(before) + ΔF_open]) + w_r with w_r as `release_reservoir_work_kT`: the two-part booking, whose ΔF_open cancels in the event's total (the laws sheet's amendment 2, §A2.3)); each fission attempt (time, schedule, k, slot, parent key and counts, outcome; for a split its daughters' keys and counts, the followed daughter or −1 in a population, their slots, the shear work, the sink, and each daughter's lysis at birth); each transfer (time, schedule, its domain-6 draws, kept and removed slots, sink and work); FR-47's washes: each replacement (time, schedule, `removed` and `supplied` by finite pool place, real, `sink_kT` and `work_kT`) and each withdrawal (time, schedule, `fraction`, `before`, `removed`, `remaining` and `supplied` by finite pool place, real; `pool_loss_kT` (the sink), `buffer_F_kT` (the schedule's work) and `mixing_heat_kT` (the event heat)) |
 | `ledger` | At every row: `free_energy_kT` (F_cont with each living vesicle's closure cost), `residual_kT` (F_cont(n_t) − F_cont(n_0) − (W − Q − S)), `tolerance_kT`, and `closes`; a run whose ledger does not close is refused |
-| `moieties` | The moiety names, the largest relative drift of Σ_finite m·n − Σ_held m·supplied plus what left with the sinks (net of a transfer's fresh pool), its tolerance (1e-12) and `closes` |
+| `moieties` | The moiety names, the largest relative drift of Σ_finite m·n − Σ_held m·supplied plus what left with the sinks (net of a transfer's fresh pool), its tolerance (`1e-12`; in an episode world, `smallest_bound`, `accepted_steps`, and per-moiety `by_moiety` rounding bounds per amendment 5 §A5.1) and `closes` |
 | `dissipation` | The smallest per-step margin of −J_r ΔF_r at the accepted states, its tolerance and `holds` |
 | `check` | The limit's check: the generic verdict (six probes, items 1 to 3 and parity's fitted orders) and the world's own items 1 to 3; in a shell's world also `parity` with the exact kernel's rates, and in an E2 world `e2_linearity` (each direction's linear form against its law's direction, ln units) |
 | `rows` | The row count, their kinds and the world's place names |
@@ -278,7 +278,7 @@ uses them.
 
 | Array | Shape | Contents |
 | --- | --- | --- |
-| `row_kind` | [K] | `start`, `observed`, `end`, `outside_envelope`, `lysis`, `shear`, `transfer`, `replacement`, `withdrawal`, `slots_full` or, in a permeating world, `outside_domain` |
+| `row_kind` | [K] | `start`, `observed`, `end`, `outside_envelope`, `lysis`, `shear`, `transfer`, `replacement`, `withdrawal`, `slots_full`, in a permeating world `outside_domain`, and in an episode world `opening`, `peak`, `reseal` |
 | `row_time_s` | [K] | The row's time (s) |
 | `counts` | [K, P] | Single lineage: every place's count, real, in place order (held places 0) |
 | `pool_counts`, `slot_counts` | [K, P], [K, S, P] | Population: the pool's places, and each slot's vesicle places (0 elsewhere and in an empty slot) |
@@ -287,7 +287,7 @@ uses them.
 | `heat_kT` | [K] | Q, cumulative: the continuous heat plus the events' (k_BT) |
 | `work_kT` | [K] | W summed over payers: the reservoir's (continuous and at releases), the shear's, the transfers' and washes' (their schedules' work) and the holds' |
 | `continuous_heat_kT`, `reservoir_work_kT`, `shear_work_kT`, `transfer_work_kT`, `sink_kT` | [K] | The parts, cumulative; `transfer_work_kT` holds the washes' work too, and `heat_kT` the withdrawals' mixing heat |
-| `pore_clock_H` | [K, S] | Pore worlds only: each slot's clock H (0 in an empty slot, and after its vesicle's rupture) |
+| `pore_clock_H` | [K, S] | Pore worlds only: each slot's clock H (0 in an empty slot and after rupture; held at E_k while an episode pore is open, reset to 0 at reseal) |
 | `tension_hold_work_kT` | [K, holds] | Worlds with a hold only: each hold's work, cumulative (paid by `source:tension_hold/<index>`); `work_kT` includes it |
-| `volume_m3`, `radius_m`, `projected_area_m2`, `dilation`, `tension_N_per_m` | [K, S] | Permeating worlds only: each slot's V, R = (3V/(4π))^(1/3), A_proj = 4πR², α = A_proj/A_ref − 1 and σ = K·max(0, α) (0 in an empty slot) |
+| `volume_m3`, `radius_m`, `projected_area_m2`, `dilation`, `tension_N_per_m` | [K, S] | Permeating worlds only: each slot's V, R = (3V/(4π))^(1/3), A_proj = 4πR² (− πr² while a pore is open), α = A_proj/A_ref − 1 and σ = K·max(0, α) (0 in an empty slot) |
 | `water_heat_kT`, `water_in_m3`, `volume_released_m3` | [K] | Permeating worlds only, cumulative: the water channel's heat (inside `heat_kT` and `continuous_heat_kT`), ∫J_w dt from the bath, and the volume released at lyses and with a single lineage's sunk daughters |

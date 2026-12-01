@@ -76,7 +76,7 @@ set's) from the N end towards the P end.
 
 **FR-42's labels** (D303 item 6; docs/NEUTRAL_LABELS_DESIGN.md §11), in both layouts: a crossing
 row's one-way moves are its counts times each mode's one-way cycle rates, J+ = k a S and
-J- = J+ e^x, over the step with the gap to the booked cycles (label_transfers). label_refusals
+J- = J+ e^x, over the step, closed to the booked cycles (label_transfers). label_refusals
 refuses a labelled species that a net-flow form changes, that a law changes at one end only or on
 a held row, or whose counts at the two ends differ. Neither hook is traced without labels.
 
@@ -3550,9 +3550,9 @@ def _population_ends(p, *, xp):
 def _closed_cycles(start, end, p, dt, *, weight=None, xp):
     """(forward, backward) cycles over one step, fmol of cycles, each >= 0: the trapezoid of J+ and
     J- at the step's two ends (under the Euler IMEX, `weight` times the start's), closed to the
-    booked net (transporter_cycles or cycle_count, end less start) on the side its sign gives,
-    by the shared rule (FR-42, FR-50): [membrane] in version 1, [mode, population] on the axis.
-    label_transfers and label_cycles both read it."""
+    booked net (transporter_cycles or cycle_count, end less start) by the shared rule (FR-42,
+    FR-50; numerics/one_way_split.close_one_way, D453): [membrane] in version 1, [mode,
+    population] on the axis. label_transfers and label_cycles both read it."""
     axis = MARK in type(p)._fields  # Static: the population axis's layout.
     one_way = _population_one_way if axis else _version_1_one_way
     at_start = one_way(start, p, xp=xp)
@@ -3568,8 +3568,8 @@ def label_transfers(start, end, p, dt, rows, *, weight=None, xp, conversions=Fal
     """FR-42's kinds hook (D303 item 6): the labelled rows' one-way amounts over one step, fmol,
     each >= 0, ends on the combined node axis. Each mode's forward and backward cycles are the
     trapezoid of its J+ and J- at the step's two ends (under the Euler IMEX, `weight` times the
-    start's), plus the gap to its booked net (transporter_cycles or cycle_count, end less start) on
-    the side its sign gives; a row's amounts are its |nu| times them, summed over the modes.
+    start's), closed to its booked net (transporter_cycles or cycle_count, end less start) by the
+    shared rule (_closed_cycles); a row's amounts are its |nu| times them, summed over the modes.
     - Version 1: (the role [m, membrane], from the patch's cell to its outside node) for forward
       cycles, n per cycle, and back for backward ones.
     - The population axis: (N to P [m, population]) and (P to N): a row consumed at N per forward
