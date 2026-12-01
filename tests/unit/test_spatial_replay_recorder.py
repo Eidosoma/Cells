@@ -9,7 +9,10 @@ claim is tested once, with a planted error it must catch (D187):
    the `after` track recorded as `before`, which the validator passes and the rows tell apart.
 2. Refusals before anything is written: a cut off the stream's times (one ulp away), a cut at
    its first time, a 32-bit array where the contract asks 64 bits (never converted), an array of
-   the wrong shape, a destination that is there, another recording's folder beside it.
+   the wrong shape, a destination that is there, another recording's folder beside it; on
+   domains, a quantity on faces whose domain the run lacks, a curve's points and a surface's
+   static vertices fewer or more than their epoch's count, and a stream not cut where an epoch of
+   the domain of a track on it starts.
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
@@ -24,10 +27,26 @@ claim is tested once, with a planted error it must catch (D187):
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
 7. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
    written and passes. Planted: the same package without the capability, which is refused.
+8. A curve over two epochs (three points, then four), with its material coordinates, material
+   frames and a value at each point: each entry names its segment's epoch, every array over the
+   points lists that epoch's ids, the coordinates are static, one for each entry, and at the
+   change of epoch each side's row is masked or kept as its `at_boundary` says (`after`, `same`,
+   `before`), against rows written down by hand and read back from the package's own bytes.
+9. A sheet of cells whose faces are entities, one dividing, its vertices static: each epoch's
+   static arrays one chunk of the validator's dtype and axes, as written down by hand; and a
+   body that moves, its vertices a track over two epochs, with a value on its faces and one on
+   its vertices in its second epoch only, their face and vertex axes not mapped. Planted: a face
+   of two vertices, which the validator refuses, leaving nothing behind.
+10. Camera presets pass as declared, and each run's capabilities, worked out where its view gives
+   none, are the ones written down by hand: from a curve's, its frames' and a surface's kinds,
+   from where a quantity lies, from a domain alone, a shape's form and see_through, a preset,
+   lives and an event; the manifest's, those every run requires.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 1.5 s cold, the process's own (pytest's count 0.9 s,
-of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s).
+of which the fresh process takes 0.46 s); with claim 7, 1.7 s (pytest's 1.0 s, the row 0.02 s);
+with claims 8 to 10 and their four rows of claim 2, 1.5 to 1.8 s (pytest's 0.9 to 1.2 s: each new
+test 0.01 to 0.03 s, each new row under 0.005 s).
 """
 
 import ast
@@ -139,6 +158,256 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
         evidence or {"made_by": "a test"},
         {"cut_s": 0.5},
     )
+
+
+# ------------------------------------------------------------------ runs on domains (8 to 10)
+
+DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind it."}
+LINEAR = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
+E0, E1 = TIMES[:3], TIMES[2:]  # The rows of an epoch until 0.5 s (its end included), and from it.
+CELLS = ["c0", "c1", "c2", "c3"]
+PRESET = {
+    "preset_id": "above",
+    "label": "From above",
+    "frame_id": "world",
+    "position": [0.5, 0.5, 4.0],
+    "target": [0.5, 0.5, 0.0],
+    "up": [0.0, 1.0, 0.0],
+}
+
+
+def u32(*values):
+    return np.array(values, dtype=np.uint32)
+
+
+def on(track_id, kind, values, policy, at="same", **fields):
+    """A track of invented numbers on the stream `shape`."""
+    fields = {
+        "track_id": track_id,
+        "kind": kind,
+        "stream_id": "shape",
+        "origin": INVENTED,
+        **fields,
+    }
+    return rec.Track(fields, values, policy, at)
+
+
+def on_domains(run_id, entities, domains, tracks, *, cuts=(0.5,), events=(), **sections):
+    """A run on domains: the toy's view with its own `entities` ((id, type, birth, death)) and
+    `sections`, and one stream, `shape`, of the toy's five times cut at `cuts`."""
+    view = {
+        **toy().view,
+        "entities": [
+            {
+                "id": name,
+                "label": f"Invented {name}",
+                "type": kind,
+                "instance_kind": "individual",
+                "lifetime": {"birth_s": birth, "death_s": death},
+            }
+            for name, kind, birth, death in entities
+        ],
+        **sections,
+    }
+    streams = (rec.Stream("shape", "Every sample", TIMES, cuts),)
+    evidence = {"made_by": "a test"}
+    return rec.Run(run_id, run_id, run_id, view, streams, tracks, events, evidence, None, domains)
+
+
+def filament(*, cuts=(0.5,), points_in_e1=4):
+    """A filament of three points, a0 to a2, until 0.5 s (epoch e0), and of four, b0 to b3, from it
+    (e1). Point i of e0 is at (i, t, 0), 1 nm from the next along it; point j of e1 at (j/2, 0, t),
+    0.5 nm from the next. Its material frames are the identity in e0 and a half turn about z in e1,
+    and its value at each point is i + 10t in e0 and j + 10t in e1. Each epoch gives a row at
+    0.5 s: the centerline's saved row is e1's (`after`), the material frames keep both (`same`),
+    and the value's saved row is e0's (`before`)."""
+    i, j = np.arange(3.0), np.arange(points_in_e1) / 2.0
+    zero0, zero1 = np.zeros((3, 3)), np.zeros((3, points_in_e1))
+    line = {
+        "e0": np.stack([i + zero0, E0[:, None] + zero0, zero0], axis=-1),
+        "e1": np.stack([j + zero1, zero1, E1[:, None] + zero1], axis=-1),
+    }
+    material = {"e0": np.arange(3.0), "e1": np.arange(4) / 2.0}
+    frames = {
+        "e0": np.tile([0.0, 0.0, 0.0, 1.0], (3, 3, 1)),
+        "e1": np.tile([0.0, 0.0, 1.0, 0.0], (3, points_in_e1, 1)),
+    }
+    value = {
+        "e0": np.arange(3.0) + 10.0 * E0[:, None],
+        "e1": np.arange(points_in_e1) + 10.0 * E1[:, None],
+    }
+    domain = rec.Domain(
+        {
+            "domain_id": "f0-domain",
+            "kind": "material_curve",
+            "entity_id": "f0",
+            "frame_id": "world",
+            "epochs": [
+                {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "point_count": 3},
+                {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "point_count": 4},
+            ],
+        },
+        ids={"e0": {"point": ["a0", "a1", "a2"]}, "e1": {"point": ["b0", "b1", "b2", "b3"]}},
+    )
+    follows = {"entity_ids": ["f0"], "curve_track_id": "f0-line"}
+    meaning = {"meaning": "An invented value at each point", "unit": "pN", "role": "state"}
+    tracks = (
+        on(
+            "f0-line",
+            "curve",
+            {"points": line, "material": material},
+            {"points": "linear", **LINEAR},
+            "after",
+            entity_ids=["f0"],
+            domain_id="f0-domain",
+            material={"coordinate": "reference_arc_length", "unit": "nm"},
+        ),
+        on(
+            "f0-frames",
+            "material_frames",
+            {"orientation": frames},
+            {"orientation": "hold"},
+            **follows,
+        ),
+        on(
+            "f0-tension",
+            "quantity",
+            {"value": value},
+            {"value": "linear", **LINEAR},
+            "before",
+            association="material_point",
+            quantity=meaning,
+            **follows,
+        ),
+    )
+    shape = {"entity_id": "f0", "frame_id": "world", "curve_track_id": "f0-line"}
+    shapes = [
+        {"representation_id": "f0-drawn", "kind": "polyline", **shape, "origin": INVENTED},
+        {"representation_id": "f0-tube", "kind": "tube", **shape, "radius": 0.25, "origin": DRAWN},
+    ]
+    shapes[1]["see_through"] = True
+    entities = [("f0", "example.filament", None, None)]
+    return on_domains("filament", entities, (domain,), tracks, cuts=cuts, representations=shapes)
+
+
+def sheet(*, offsets=(0, 4, 8), vertices=6):
+    """A sheet of two square cells side by side, c0 and c1, its faces; at 0.5 s c1 divides across
+    its middle into c2 (below) and c3 (above). In e0, until 0.5 s, v0 to v5 lie at (0, 0), (1, 0),
+    (1, 1), (0, 1), (2, 0) and (2, 1); c0 is (v0, v1, v2, v3) and c1 (v1, v4, v5, v2). In e1, from
+    0.5 s, v6 at (1, 0.5) and v7 at (2, 0.5) besides; c0 as before, c2 (v1, v4, v7, v6) and c3 (v6,
+    v7, v5, v2). The sheet does not move: each epoch's vertices are static. Each cell's area, 1,
+    and 0.5 for each half, is a quantity of the cells, masked where a cell is not alive, its row
+    saved at 0.5 s after the division (`after`)."""
+    corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [2, 1, 0], [1, 0.5, 0]]
+    corners = np.array([*corners, [2, 0.5, 0]], dtype=np.float64)
+    arrays = {
+        "e0": {
+            "face_offsets": u32(*offsets),
+            "face_vertices": u32(0, 1, 2, 3, 1, 4, 5, 2),
+            "vertices": corners[:vertices],
+        },
+        "e1": {
+            "face_offsets": u32(0, 4, 8, 12),
+            "face_vertices": u32(0, 1, 2, 3, 1, 4, 7, 6, 6, 7, 5, 2),
+            "vertices": corners,
+        },
+    }
+    epochs = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "vertex_count": 6, "face_count": 2},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 8, "face_count": 3},
+    ]
+    epochs[0]["face_entity_ids"], epochs[1]["face_entity_ids"] = ["c0", "c1"], ["c0", "c2", "c3"]
+    surface = {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet"}
+    domain = rec.Domain({**surface, "frame_id": "world", "epochs": epochs}, arrays)
+    alive = np.array([[1, 1, 0, 0]] * 2 + [[1, 0, 1, 1]] * 3, dtype=np.uint8)
+    area = {"value": alive * np.array([1.0, 1.0, 0.5, 0.5]), "validity": alive}
+    meaning = {"meaning": "An invented area of each cell", "unit": "nm2", "role": "state"}
+    held = {"value": "hold", "basis": "Invented: an area is set at each sample"}
+    track = on("cell-area", "quantity", area, held, "after", entity_ids=CELLS, quantity=meaning)
+    divided = {
+        "event_id": "c1-divided",
+        "kind": "example.cell_divided",
+        "timing": {"kind": "exact", "time_s": 0.5, "sequence": 0},
+        "entity_ids": ["c1", "c2", "c3"],
+        "origin": INVENTED,
+        "continuity": [{"track_id": "cell-area", "continuous": False}],
+    }
+    entities = [("sheet", "example.sheet", None, None), ("c0", "example.cell", None, None)]
+    entities += [("c1", "example.cell", None, 0.5)]
+    entities += [(cell, "example.cell", 0.5, None) for cell in ("c2", "c3")]
+    faces = {
+        "representation_id": "sheet-faces",
+        "entity_id": "sheet",
+        "frame_id": "world",
+        "kind": "surface",
+        "domain_id": "sheet-surface",
+        "origin": INVENTED,
+    }
+    sections = {"events": (divided,), "representations": [faces]}
+    return on_domains("sheet", entities, (domain,), (track,), **sections)
+
+
+def body():
+    """A body whose surface is a unit square of two triangles until 0.5 s (e0) and a fan of four
+    round its middle from it (e1), growing: each vertex at its place p times 1 + t. In e0 v0 to v3
+    lie at (0, 0), (1, 0), (1, 1), (0, 1), and its faces are (v0, v1, v2) and (v0, v2, v3); in e1
+    v4 at (0.5, 0.5) besides, and its faces (v4, v0, v1), (v4, v1, v2), (v4, v2, v3), (v4, v3, v0).
+    The moving vertices give both rows at 0.5 s (`same`); the value on face f, f + 10t, saves the
+    later (`after`); the value on vertex j, j + 10t, is recorded from 0.5 s only (e1)."""
+    places = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 0.5, 0]])
+    mesh = {"e0": (1 + E0[:, None, None]) * places[:4], "e1": (1 + E1[:, None, None]) * places}
+    faces = {"e0": np.arange(2.0) + 10.0 * E0[:, None], "e1": np.arange(4.0) + 10.0 * E1[:, None]}
+    vertex = {"e1": np.arange(5.0) + 10.0 * E1[:, None]}
+    arrays = {
+        "e0": {"face_offsets": u32(0, 3, 6), "face_vertices": u32(0, 1, 2, 0, 2, 3)},
+        "e1": {
+            "face_offsets": u32(0, 3, 6, 9, 12),
+            "face_vertices": u32(4, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0),
+        },
+    }
+    epochs = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "vertex_count": 4, "face_count": 2},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 5, "face_count": 4},
+    ]
+    surface = {"domain_id": "b0-surface", "kind": "surface", "entity_id": "b0", "frame_id": "world"}
+    domain = rec.Domain({**surface, "epochs": epochs}, arrays)
+    lies = {"entity_ids": ["b0"], "domain_id": "b0-surface"}
+
+    def meaning(where):
+        return {"meaning": f"An invented value on each {where}", "unit": "1", "role": "state"}
+
+    tracks = (
+        on("b0-mesh", "surface", {"vertices": mesh}, {"vertices": "linear", **LINEAR}, **lies),
+        on(
+            "b0-face",
+            "quantity",
+            {"value": faces},
+            {"value": "linear", **LINEAR},
+            "after",
+            association="face",
+            quantity=meaning("face"),
+            **lies,
+        ),
+        on(
+            "b0-vertex",
+            "quantity",
+            {"value": vertex},
+            {"value": "hold"},
+            association="vertex",
+            quantity=meaning("vertex"),
+            **lies,
+        ),
+    )
+    drawn = {"entity_id": "b0", "frame_id": "world"}
+    shapes = [
+        {"representation_id": "b0-faces", "kind": "surface", "domain_id": "b0-surface", **drawn},
+        {"representation_id": "b0-core", "kind": "cylinder", "axis": [0.0, 0.0, 1.0], **drawn},
+    ]
+    shapes[0]["origin"] = INVENTED
+    shapes[1].update(length=0.5, radius=0.25, origin=DRAWN)
+    entities = [("b0", "example.body", None, None)]
+    sections = {"representations": shapes, "camera_presets": [PRESET]}
+    return on_domains("body", entities, (domain,), tracks, **sections)
 
 
 def write(folder, run=None, **changes):
@@ -258,8 +527,13 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
                     }
                 )
             ),
-            "lies on a surface's faces, which is not written yet",
+            "in the domain 'toy-surface', which the run does not have",
         ),
+        # A declared count the arrays handed in do not have: a curve's points, a surface's vertices.
+        (dict(run=filament(points_in_e1=5)), "epoch 'e1' is float64 .* point_count of 4"),
+        (dict(run=sheet(vertices=5)), "epoch 'e0' of the surface .* vertex_count of 6"),
+        # An epoch that starts inside a segment: the stream is not cut where it changes.
+        (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -436,3 +710,202 @@ def test_a_declared_form_passes_through_with_its_capability(tmp_path):
     with pytest.raises(rec.PackageInvalid) as refused:
         write(tmp_path / "planted", run(needed))
     assert {item["code"] for item in refused.value.problems} == {"capability.undeclared"}
+
+
+# ------------------------------------------------------------------ 8. a curve, epoch by epoch
+
+
+def descriptors(folder, run):
+    return json.loads((folder / "runs" / run / "source_arrays.json").read_bytes())["arrays"]
+
+
+def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
+    folder = tmp_path / "filament"
+    assert write(folder, filament())["problems"] == []
+    tracks, view = entries(folder, "filament")
+    index = descriptors(folder, "filament")
+    # The domain as declared, its epochs with no arrays of their own (a curve's are its track's).
+    assert [epoch.get("arrays") for epoch in view["domains"][0]["epochs"]] == [None, None]
+    # Each entry names the epoch its segment lies in: s0 in e0, s1 in e1.
+    epochs = {
+        name: [(e["segment_id"], e["topology_epoch"]) for e in found]
+        for name, found in tracks.items()
+    }
+    assert epochs == {
+        name: [("s0", "e0"), ("s1", "e1")] for name in ("f0-line", "f0-frames", "f0-tension")
+    }
+    line0, line1 = (entry["arrays"] for entry in tracks["f0-line"])
+    frames0, frames1 = (entry["arrays"] for entry in tracks["f0-frames"])
+    value0, value1 = (entry["arrays"] for entry in tracks["f0-tension"])
+    # Every array over the points lists their ids, epoch by epoch; the material coordinates are
+    # static (no time bounds), one for each entry.
+    xyz, xyzw = ["x", "y", "z"], ["x", "y", "z", "w"]
+    a, b = ["a0", "a1", "a2"], ["b0", "b1", "b2", "b3"]
+    assert index[line0["points"]]["index_maps"] == {"point": a, "xyz": xyz}
+    assert index[line0["validity"]]["index_maps"] == {"point": a}
+    assert index[frames1["orientation"]]["index_maps"] == {"point": b, "xyzw": xyzw}
+    assert index[value1["value"]]["index_maps"] == {"point": b}
+    for found in (line0, line1):
+        d = index[found["material"]]
+        assert (d["axes"], d["index_maps"], sorted(d["chunks"][0])) == (
+            ["point"],
+            {"point": a if found is line0 else b},
+            ["row_count", "row_start", "source"],
+        )
+    assert stored(folder, line0["material"], "filament").tolist() == [0.0, 1.0, 2.0]
+    assert stored(folder, line1["material"], "filament").tolist() == [0.0, 0.5, 1.0, 1.5]
+    # The centerline (`after`): e0's row at 0.5 s is masked and stores 0; e1's is the saved one.
+    assert stored(folder, line0["points"], "filament").tolist() == [
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+        [[0, 0.25, 0], [1, 0.25, 0], [2, 0.25, 0]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, line0["validity"], "filament").tolist() == [[1] * 3, [1] * 3, [0] * 3]
+    assert stored(folder, line1["points"], "filament").tolist() == [
+        [[0, 0, 0.5], [0.5, 0, 0.5], [1, 0, 0.5], [1.5, 0, 0.5]],
+        [[0, 0, 0.75], [0.5, 0, 0.75], [1, 0, 0.75], [1.5, 0, 0.75]],
+        [[0, 0, 1], [0.5, 0, 1], [1, 0, 1], [1.5, 0, 1]],
+    ]
+    assert "validity" not in line1
+    # The material frames (`same`): each epoch's own row at 0.5 s, both kept.
+    assert stored(folder, frames0["orientation"], "filament")[-1].tolist() == [[0, 0, 0, 1]] * 3
+    assert stored(folder, frames1["orientation"], "filament")[0].tolist() == [[0, 0, 1, 0]] * 4
+    assert "validity" not in frames0 and "validity" not in frames1
+    # The value at each point (`before`): e1's first row is masked and stores 0.
+    assert stored(folder, value0["value"], "filament").tolist() == [
+        [0, 1, 2],
+        [2.5, 3.5, 4.5],
+        [5, 6, 7],
+    ]
+    assert "validity" not in value0
+    assert stored(folder, value1["value"], "filament").tolist() == [
+        [0, 0, 0, 0],
+        [7.5, 8.5, 9.5, 10.5],
+        [10, 11, 12, 13],
+    ]
+    assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4, [1] * 4]
+
+
+# ------------------------------------------------------------------ 9. surfaces, static and moving
+
+
+def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_path):
+    folder = tmp_path / "sheet"
+    assert write(folder, sheet())["problems"] == []
+    tracks, view = entries(folder, "sheet")
+    index = descriptors(folder, "sheet")
+    e0, e1 = view["domains"][0]["epochs"]
+    named = {
+        role: f"sheet-surface-e0-{role}" for role in ("face_offsets", "face_vertices", "vertices")
+    }
+    assert e0["arrays"] == named and e1["face_entity_ids"] == ["c0", "c2", "c3"]
+    # Each static array is one chunk with no time bounds, of the validator's dtype and axes.
+    for role, (dtype, axes, maps) in {
+        "face_offsets": ("uint32", ["face_bound"], {}),
+        "face_vertices": ("uint32", ["face_vertex"], {}),
+        "vertices": ("float64", ["vertex", "xyz"], {"xyz": ["x", "y", "z"]}),
+    }.items():
+        d = index[e1["arrays"][role]]
+        assert (d["dtype"], d["axes"], d["index_maps"], len(d["chunks"])) == (dtype, axes, maps, 1)
+        assert sorted(d["chunks"][0]) == ["row_count", "row_start", "source"]
+    faces = {epoch["epoch_id"]: epoch["arrays"] for epoch in (e0, e1)}
+    assert stored(folder, faces["e0"]["face_offsets"], "sheet").tolist() == [0, 4, 8]
+    assert stored(folder, faces["e1"]["face_offsets"], "sheet").tolist() == [0, 4, 8, 12]
+    assert stored(folder, faces["e1"]["face_vertices"], "sheet").tolist() == [
+        *[0, 1, 2, 3],
+        *[1, 4, 7, 6],
+        *[6, 7, 5, 2],
+    ]
+    assert stored(folder, faces["e1"]["vertices"], "sheet")[6:].tolist() == [
+        [1, 0.5, 0],
+        [2, 0.5, 0],
+    ]
+    # The cells' area is an entity's quantity: no epoch, its row at 0.5 s the one after the
+    # division (`after`), and each cell masked where it is not alive.
+    s0, s1 = tracks["cell-area"]
+    assert "topology_epoch" not in s0 and "topology_epoch" not in s1
+    assert stored(folder, s0["arrays"]["value"], "sheet").tolist() == [
+        [1, 1, 0, 0],
+        [1, 1, 0, 0],
+        [0, 0, 0, 0],
+    ]
+    assert stored(folder, s1["arrays"]["validity"], "sheet").tolist() == [[1, 0, 1, 1]] * 3
+    # A body that moves: its vertices are a track; what joins them is each epoch's own.
+    folder = tmp_path / "body"
+    assert write(folder, body())["problems"] == []
+    tracks, view = entries(folder, "body")
+    index = descriptors(folder, "body")
+    assert [sorted(epoch["arrays"]) for epoch in view["domains"][0]["epochs"]] == [
+        ["face_offsets", "face_vertices"]
+    ] * 2
+    mesh0, mesh1 = tracks["b0-mesh"]
+    assert (mesh0["topology_epoch"], mesh1["topology_epoch"]) == ("e0", "e1")
+    # Both rows at 0.5 s (`same`): the square at 1.5 times its size, and the fan with its middle.
+    square = [[0, 0, 0], [1.5, 0, 0], [1.5, 1.5, 0], [0, 1.5, 0]]
+    assert stored(folder, mesh0["arrays"]["vertices"], "body")[-1].tolist() == square
+    assert stored(folder, mesh1["arrays"]["vertices"], "body")[0].tolist() == [
+        *square,
+        [0.75, 0.75, 0],
+    ]
+    # Faces and vertices are known by their places: their axes are not mapped.
+    face0, face1 = tracks["b0-face"]
+    assert index[face0["arrays"]["value"]]["index_maps"] == {}
+    assert index[face0["arrays"]["validity"]]["axes"] == ["sample", "face"]
+    assert stored(folder, face0["arrays"]["value"], "body").tolist() == [[0, 1], [2.5, 3.5], [0, 0]]
+    assert stored(folder, face0["arrays"]["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
+    assert stored(folder, face1["arrays"]["value"], "body")[0].tolist() == [5, 6, 7, 8]
+    # The value on the vertices has values in e1 only: one entry, for s1.
+    (vertex,) = tracks["b0-vertex"]
+    assert (vertex["segment_id"], vertex["topology_epoch"]) == ("s1", "e1")
+    assert stored(folder, vertex["arrays"]["value"], "body")[1].tolist() == [
+        7.5,
+        8.5,
+        9.5,
+        10.5,
+        11.5,
+    ]
+    # Planted: a face of two vertices. The validator refuses it, and nothing is left behind.
+    with pytest.raises(rec.PackageInvalid) as refused:
+        write(tmp_path / "planted", sheet(offsets=(0, 2, 8)))
+    assert {item["code"] for item in refused.value.problems} == {"surface.faces"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["body", "sheet"]
+
+
+# ------------------------------------------------------------------ 10. presets and capabilities
+
+
+def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
+    folder = tmp_path / "three"
+    assert write(folder, runs=[filament(), sheet(), body()])["problems"] == []
+    wanted = {
+        # A curve's kind and its material frames'; a quantity on its points; a tube seen through.
+        "filament": [
+            "curve_geometry@1",
+            "curve_quantity@1",
+            "material_frames@1",
+            "raw_binary@1",
+            "shape_forms@1",
+        ],
+        # A surface's kind alone (no track lies on it); a cell's quantity; a division's lives
+        # and event.
+        "sheet": [
+            "entity_quantity@1",
+            "events@1",
+            "lifetimes@1",
+            "raw_binary@1",
+            "sheet_geometry@1",
+        ],
+        # A moving surface; quantities on faces and on vertices; a cylinder; a camera preset.
+        "body": [
+            "camera_presets@1",
+            "raw_binary@1",
+            "shape_forms@1",
+            "sheet_geometry@1",
+            "surface_quantity@1",
+        ],
+    }
+    for run, capabilities in wanted.items():
+        assert entries(folder, run)[1]["required_capabilities"] == capabilities, run
+    assert entries(folder, "body")[1]["camera_presets"] == [PRESET]
+    manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
+    assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
