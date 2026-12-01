@@ -2,11 +2,13 @@
 
 How v2 could be built in the viewer beside the first replay path, which stays as it is (`DECISIONS.md`, decision 1).
 This is a design put as options, each with a recommendation. The owner left its four choices to the visualizer
-lane, and section 7 says what was chosen. Nothing of it is built. Paths are under `visualizer/`.
+lane, and section 7 says what was chosen. It was written before the build: section 1 describes the code as it stood
+then, and `MILESTONE_0.md` ("Where it stands") says what has been built since, which follows the choices of section 7.
+Paths are under `visualizer/`.
 
-## 1. What is there to build on
+## 1. What was there to build on
 
-Read from the code at `fa622ed5e` (the visualizer branch with main `f7e841628` merged).
+Read from the code at `fa622ed5e` (the visualizer branch with main `f7e841628` merged), before anything of v2.
 
 **A view is a lens.** The viewer calls a fixed set of methods on it: `activate`, `deactivate`,
 `update(dt, time, real)`, `setSelection`, `setHover`, `focus`, `entities`, `sections`, `applyPalette`, and reads its
@@ -34,7 +36,7 @@ behind it: a part of an example (the tissue line, `showPart` in `src/ui/viewer.j
 cells are polygons), `Catalogue` (`src/replay/catalogue.js`), `src/replay/run.js` (32-bit times, one clock for
 every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each experiment, by its id).
 
-**What is missing.**
+**What was missing then** (each has been built since, but a chart of two series, which the view draws itself).
 
 - No reader of binary files. `tools/serve.mjs` serves JSON under flat names and cannot serve a folder;
   `tools/stage_site.mjs` refuses any published data file that is not JSON (the stills are its one exception).
