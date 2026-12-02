@@ -86,8 +86,17 @@ const literally = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // The units the law-port cases open are found from the data too: a law the table marks may be declared at a later
 // merge (the five Kv1 laws of U05–U08 and U10 were, at 1ca5eada), and then its unit opens a door instead.
 const DECLARED = new Set(MANIFEST.pieces.flatMap((piece) => [piece.id, piece.declared_id]));
-const aliases = JSON.parse(await readFile(path.join(ROOT, "data/engine/viewer-ids.json"), "utf8")).aliases;
+const VIEWER_IDS = JSON.parse(await readFile(path.join(ROOT, "data/engine/viewer-ids.json"), "utf8"));
+const aliases = VIEWER_IDS.aliases;
 const currentID = id => aliases[id] || id;
+// What the library does not show of the models: since 3883e1ccd (26 November 2026, "Update the Laws star atlas for the
+// refactored registry") the manifest lists no legacy model IDs; the v58 catalogue's legacy models (viewer-ids.json,
+// `historical`) with no active entry now are its historical bookmarks, each under its own ID.
+const ACTIVE_MODELS = new Set(MANIFEST.models.map((model) => model.id));
+// A model family's panel in the words 3883e1ccd gave it (src/lenses/laws_card.js, MODEL_WORDS), in place of "its laws are
+// tables inside it".
+const FAMILY_SAYS = /The registry lists this active model with no declared rows\./;
+const HISTORICAL = [...new Map((VIEWER_IDS.historical?.legacy || []).filter((id) => !ACTIVE_MODELS.has(currentID(id))).map((id) => [id.split("@")[0].includes(".") ? id : `cells.${id}`, id])).values()];
 const declaredLaw = law => DECLARED.has(currentID(law));
 const UNITS = JSON.parse(await readFile(DEFAULT_SCENE, "utf8")).entities.filter((entity) => entity.kind === "unit");
 const PORT_AS_IS = (() => {
@@ -450,7 +459,7 @@ try {
     const caseAt = await evaluate(`(() => { const v = ${V}, item = v.current.layout.cases.find((c) => c.id === ${JSON.stringify(family)}); const p = new v.stage.camera.position.constructor(item.x, item.y, item.z + item.d / 2); v.stage.project(p, p); const r = v.canvas.getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
     await click(caseAt.x, caseAt.y, 1500);
     s = await state();
-    check("a real press on a model family's case chooses it, and its panel says what it is", s.selected === `laws:${family}` && /A model family with no rows/.test(s.panel) && /its laws are tables inside it/.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 120)]));
+    check("a real press on a model family's case chooses it, and its panel says what it is", s.selected === `laws:${family}` && /A model family with no rows/.test(s.panel) && FAMILY_SAYS.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 120)]));
     await shot(`${NAME}-family`);
     await evaluate(`${V}.toggleIndex(true)`);
     await sleep(400);
@@ -460,9 +469,10 @@ try {
     if (!(await evaluate(`${V}.state.legendOpen`))) await evaluate(`${V}.shadowRoot.dispatchEvent(new CustomEvent("cells-legend-toggle"))`);
     await sleep(400);
     await sleep(400);
-    // The List names what the wall does not show: the manifest's legacy model IDs, in its own words.
-    const legacy = await evaluate(`(() => { const section = [...${V}.shadowRoot.querySelectorAll("cells-index section")].find((item) => item.querySelector("h3").textContent.startsWith("Not shown")); return section ? [section.querySelector("h3").textContent, section.querySelectorAll(".index-row").length, section.querySelector(".index-more")?.textContent || ""] : null; })()`);
-    check("the List names the legacy model IDs as not shown, in the manifest's words", legacy && legacy[0] === "Not shown: the older model families (legacy code, to be dropped)" && legacy[1] === 12 && new RegExp(`and ${MANIFEST.legacy.length - 12} more`).test(legacy[2]), JSON.stringify(legacy));
+    // The List names what the wall does not show: the v58 catalogue's legacy models with no active entry, as historical
+    // bookmarks (3883e1ccd: the manifest no longer lists legacy model IDs).
+    const legacy = await evaluate(`(() => { const section = [...${V}.shadowRoot.querySelectorAll("cells-index section")].find((item) => item.querySelector("h3").textContent.startsWith("Historical model bookmarks")); return section ? [section.querySelector("h3").textContent, section.querySelectorAll(".index-row").length, section.querySelector(".index-more")?.textContent || ""] : null; })()`);
+    check("the List names the v58 catalogue's legacy model IDs with no active entry as historical bookmarks", HISTORICAL.length > 12 && legacy && legacy[0] === "Historical model bookmarks · v58" && legacy[1] === 12 && new RegExp(`and ${HISTORICAL.length - 12} more`).test(legacy[2]), JSON.stringify([legacy, HISTORICAL.length]));
     // A cited law's panel: its citation as the manifest states it.
     await evaluate(`${V}.select("laws:cells.route.proton_constant_field_leak@1")`);
     await sleep(1500);
@@ -573,12 +583,17 @@ try {
     const there = await state();
     check("an old link in the other spelling chooses its piece, and the camera goes to it", (await evaluate(`${L}.selected`)) === "laws:cells.cycle.atp_driven_transporter_mass_action_positive@1" && (there.distance < home.distance - 1 || there.target.join() !== home.target.join()), JSON.stringify([home.distance, there.distance, home.target, there.target]));
     // An address naming what the wall does not show: the library opens and says so plainly.
+    // Since 3883e1ccd (26 November 2026, "Update the Laws star atlas for the refactored registry") the manifest lists no
+    // legacy model IDs, and two IDs these lines named are declared now: cells.model.resolved_tissue@1 is an active model
+    // with no rows, and cells.channel.cav1p2_m2h@1 a channel law. Each claim is held on an ID it is still true of.
+    const historical = "bioelectric_cell@1", oldPiece = "cells.channel.kv1p5_ml_dynamic_m@1";
     const said = {
-      // A legacy model ID: the manifest's own words for what it is.
-      "cells.model.resolved_tissue@1": (text) => /Legacy code; not shown/.test(text) && /The engine's declarations list cells.model.resolved_tissue@1 among the older model families: legacy code, to be dropped, with no page of its own\./.test(text),
+      // A v58 legacy model with no active entry: a historical bookmark, in the words 3883e1ccd gave it.
+      [historical]: (text) => HISTORICAL.includes(historical) && /Historical model/.test(text) && new RegExp(`${literally(historical)} was listed as a legacy model in the v58 catalogue at ${VIEWER_IDS.historical.revision.slice(0, 8)}\\. The current registry has no active entry for this bookmark\\.`).test(text),
       // IDs the manifest does not list at all, an old piece and an old model family among them: never called legacy.
       "assembly_regulated_cell@1": (text) => /Not declared/.test(text) && /The engine's declarations do not list assembly_regulated_cell@1: no active registry declares it/.test(text) && !/legacy/.test(text),
-      "cells.channel.cav1p2_m2h@1": (text) => /The engine's declarations do not list cells.channel.cav1p2_m2h@1/.test(text),
+      // An old piece the engine's move table names (viewer-ids.json) and no active registry declares.
+      [oldPiece]: (text) => !DECLARED.has(oldPiece) && Object.values(aliases).includes(oldPiece) && /The engine's declarations do not list cells.channel.kv1p5_ml_dynamic_m@1/.test(text) && !/legacy/.test(text),
     };
     for (const [id, says] of Object.entries(said)) {
       await open(`select=laws:${id}`);
@@ -590,7 +605,7 @@ try {
     await open("select=laws:cells.model.apical_vertex_mechanics@1");
     const family = await state();
     const lit = await evaluate(`${L}.litSlots.mesh.count`);
-    check("select=laws:cells.model.apical_vertex_mechanics@1 opens a model family's panel, its case lit", family.selected === "laws:cells.model.apical_vertex_mechanics@1" && /A model family with no rows/.test(family.panel) && /its laws are tables inside it/.test(family.panel) && lit === 1, JSON.stringify([family.panel.slice(0, 200), lit]));
+    check("select=laws:cells.model.apical_vertex_mechanics@1 opens a model family's panel, its case lit", family.selected === "laws:cells.model.apical_vertex_mechanics@1" && /A model family with no rows/.test(family.panel) && FAMILY_SAYS.test(family.panel) && lit === 1, JSON.stringify([family.panel.slice(0, 200), lit]));
     // The fuel kind: a row of the inner model with no piece of its own; its socket lit, and the cycle laws that run on it.
     await open("select=laws:cells.fuel_kind.maintained_chemical_reservoirs@1");
     const fuel = await state();
@@ -606,7 +621,10 @@ try {
     await open("select=unit.U09");
     let unit = await state();
     const unitDoors = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .panel-door")].map((door) => ({ text: door.textContent, button: Boolean(door.querySelector("button")) }))`);
-    check("a unit's panel has a door onto its declared law, and says of each other law that no active model declares it, with no door", unitDoors.some((door) => door.button && /^Explore cells.channel.kv1p5_mh@1 in the Laws atlas/.test(door.text)) && unitDoors.filter((door) => !door.button).length === 1 && /^No active model declares these laws of this unit: cells.channel.kv1p5_ml_dynamic_m@1, cells.channel.kv1p5s_ml_slow_dynamic_m@1\./.test(unitDoors.find((door) => !door.button).text), JSON.stringify([unit.lens, unitDoors]));
+    // A declared law's door names it by its current ID; the laws no active model declares are named as the unit's panel
+    // names them, by the inventory's own IDs (src/lenses/laws_card.js, doorsFor and unitLaws, which 3883e1ccd left so; the
+    // same commit's law-port case below reads those lines by the inventory's ID too).
+    check("a unit's panel has a door onto its declared law, and says of each other law that no active model declares it, with no door", unitDoors.some((door) => door.button && /^Explore cells.channel.kv1p5_mh@1 in the Laws atlas/.test(door.text)) && unitDoors.filter((door) => !door.button).length === 1 && /^No active model declares these laws of this unit: kv1p5_ml_dynamic_m@1, kv1p5s_ml_slow_dynamic_m@1\./.test(unitDoors.find((door) => !door.button).text), JSON.stringify([unit.lens, unitDoors]));
     await shot(`${NAME}-unit-doors`);
     const unitDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^Explore cells.channel.kv1p5_mh@1 in the Laws atlas/.test(button.textContent))`);
     if (unitDoor) await click(unitDoor.x, unitDoor.y, 2200);
@@ -647,7 +665,7 @@ try {
     const said = await evaluate(`${V}.shadowRoot.querySelector(".fallback")?.textContent || ""`);
     check("it says that 3D is not available", /3D drawing is not available/.test(said), said);
     const listed = await evaluate(`${V}.sections().map((section) => [section.label, section.entities.length])`);
-    check("the list holds the library's families, models, cases and what it does not show", listed.length >= 15 && listed.some(([label, n]) => label === "Models" && n === RACKS) && listed.some(([label, n]) => label === "Model families with no rows" && n === CASES) && listed.some(([label, n]) => label.startsWith("Not shown") && n === MANIFEST.legacy.length), JSON.stringify(listed.slice(-4)));
+    check("the list holds the library's families, models, cases and what it does not show", listed.length >= 15 && listed.some(([label, n]) => label === "Models" && n === RACKS) && listed.some(([label, n]) => label === "Model families with no rows" && n === CASES) && HISTORICAL.length > 0 && listed.some(([label, n]) => label === "Historical model bookmarks · v58" && n === HISTORICAL.length), JSON.stringify([listed.slice(-4), HISTORICAL.length]));
     await evaluate(`${V}.select("laws:cells.channel.kir2p1_mh2@1")`);
     await sleep(800);
     const s = await state().catch(() => null);
