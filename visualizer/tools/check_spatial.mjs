@@ -45,6 +45,8 @@
 //     label, then by another, each on its own range, and on a body's faces too; colour by a directed flow, centred on
 //     zero, with an arrow on each junction; the sheet's totals on the card under its own name; the bath's panel; and the
 //     junctions on a phone's window in the dark theme;
+//   - the legend's notes each on a line of its own: the first few, and the rest behind one disclosure that a real press
+//     opens and that stays open as the legend is drawn again;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -838,6 +840,13 @@ try {
   const joinsNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow; return { slab: drawing.slab, depth: drawing.depth, banded: edges ? [...new Set(Array.from(edges.joinOf, (k) => edges.joins[k].id))] : [], joins: drawing.joins.map((junction) => junction.id), segment: Boolean(lens.arms[0].scene.placeOf("j-0-3-seam")), body: lens.arms[1].scene.surfaces[0].slab, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "" }; })()`);
   const fourOnEdges = ["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => joinsNow.banded.includes(id)) && !["j-0-3", "j-bath", "j-node"].some((id) => joinsNow.joins.includes(id));
   check("the junctions open from the landing's list: the sheet a slab 0.25 nm deep, its four junctions on their cells' edges, one by its segment, and the flat body a skin", joinsOpened && joinsNow.slab && joinsNow.depth === 0.25 && fourOnEdges && joinsNow.segment && joinsNow.body === false && joinsNow.legend.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."), JSON.stringify({ ...joinsNow, legend: joinsNow.legend.slice(0, 80) }));
+  // The legend's notes, each a line of its own (src/ui/legend.js): of these two runs, by hand, eight are said, in the
+  // order of the legend's table (src/lenses/spatial_legend.js): the numbers invented, the segment drawn for context, the
+  // runs side by side, a surface's faces; then the seams, the slab, the junctions and the light, which stand behind the
+  // one disclosure, closed.
+  const noteLines = () => evaluate(`(() => { const note = ${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note"), lines = note?.querySelector(":scope > .legend-note-lines"), more = lines?.querySelector(":scope > details.legend-note-more"); return { shown: lines ? [...lines.querySelectorAll(":scope > .legend-note-line")].map((line) => line.textContent) : null, summary: more?.querySelector(":scope > summary")?.textContent ?? null, open: more?.open ?? null, hidden: more ? [...more.querySelectorAll(".legend-note-line")].map((line) => line.textContent) : [], disclosures: note?.querySelectorAll("details").length ?? 0 }; })()`);
+  const notesNow = await noteLines();
+  check("the legend's notes stand each on a line of its own: the first four of eight, the invented numbers first, and the other four behind one closed disclosure", same(notesNow.shown, ["Invented numbers · no run of Cells' engine.", "An illustration is drawn for context: the run records its motion and quantities, not its form.", "The runs are side by side at equal time from each run's start.", "A surface's faces are flat between recorded vertices, cut into triangles for drawing only, and drawn on both sides."]) && notesNow.summary === "4 more notes" && notesNow.open === false && same(notesNow.hidden, ["The seams between a sheet's faces are the picture's own lines.", "A flat sheet is drawn as a slab whose thickness is the picture's own.", "A junction is drawn as a band on the edge its two cells share, or as the line the run states; one with an end that has no shape is listed, not drawn.", "Light and shadow are the picture's own."]) && notesNow.disclosures === 1, JSON.stringify(notesNow));
   await picture("spatial-junctions");
   // A real press on j-0-1's band, on the edge from (2, 0) to (2, 2), where it stands proud of the top (2/28 nm): it is
   // chosen, and its panel names its two ends and what a positive flow through it means.
@@ -848,6 +857,11 @@ try {
   await picture("spatial-junction-panel");
   await evaluate(`${VIEWER}.select(null)`);
   await atRest();
+  // A real press on the disclosure opens it: the other four notes, each a line of its own.
+  await press("cells-legend .legend-note-more > summary");
+  const notesOpened = await until(`${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note-more")?.open === true`, 10000);
+  await settled();
+  await picture("spatial-legend-notes");
   // Colour by a member, chosen by its label: m1 runs from 0 to 4, and at 0.25 s cell-1's 1.25 stands at 0.3125 of it, a
   // quarter of the way from the page's ramp's second step to its third; then m2, from 10 to 13, cell-1's 11 a third of the
   // way between the same two. The legend names the member.
@@ -882,6 +896,10 @@ try {
   const flowNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow, m = edges.arrows.instanceMatrix.array, j = [...edges.joinOf.keys()].find((n) => edges.joins[edges.joinOf[n]].id === "j-0-1"); return { band: Array.from(edges.bands.instanceColor.array.slice(j * 3, j * 3 + 3)), arrows: edges.arrows.count === edges.count, way: [m[j * 16 + 4], m[j * 16 + 5], m[j * 16 + 6]], cells: drawing.mesh.material.userData.finish }; })()`);
   legendWords = await scaleWords();
   check("coloured by the flow, each junction takes its value's colour on a scale centred on zero, with an arrow the value does not change, the cells as glass", alike([{ colour: flowNow.band, blank: 0 }], await sRGB((205 - 0.75 * 65) / 255, (210 - 0.75 * 26) / 255, (216 + 0.75 * 23) / 255)) && flowNow.arrows && flowNow.way[0] > 0 && Math.abs(flowNow.way[1]) < 1e-6 && flowNow.cells === "faded" && same(legendWords.ticks, ["-2", "0", "2"]) && legendWords.text.includes("Arrow: the way it counts positive"), JSON.stringify({ flowNow, ticks: legendWords.ticks }));
+  // While colour carries the flow, three notes are said, each a line, with no disclosure: the numbers invented, the
+  // segment a coloured illustration, and the arrows.
+  const colouredNotes = await noteLines();
+  check("coloured by the flow, the legend says three notes, each a line of its own, with no disclosure", same(colouredNotes.shown, ["Invented numbers · no run of Cells' engine.", "A coloured illustration: its colour is the recorded quantity, its form an illustration.", "Each junction's arrow points the way its quantity counts positive; it does not change with the value."]) && colouredNotes.disclosures === 0, JSON.stringify(colouredNotes));
   await picture("spatial-junctions-flow");
   // The same, tilted (the camera's place stated), and close on the segment, its arrow along it towards (3, 3).
   await evaluate(`(() => { const lens = ${LENS}, a = lens.arms[0]; lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(a.offset, 0, 0), distance: 6, azimuth: 0.5, polar: 0.75 }); lens.stage.invalidate(); })()`);
@@ -892,6 +910,9 @@ try {
   await picture("spatial-segment");
   await evaluate(`${LENS}.fit()`);
   await colourBy("");
+  // The legend drawn again with its eight notes keeps the disclosure the press opened.
+  const notesKept = await noteLines();
+  check("a real press opens the legend's disclosure of notes, and it stays open as the legend is drawn again", notesOpened && notesKept.open === true && notesKept.shown?.length === 4 && notesKept.hidden.length === 4 && notesKept.disclosures === 1, JSON.stringify({ notesOpened, notesKept }));
   // The sheet's totals on the card, under its own name: 10 and 0 at every sample; the arm beside it does not record them.
   const groupRow = await evaluate(`(() => { const row = ${VIEWER}.shadowRoot.querySelector(".sp-values .sp-group"); row?.scrollIntoView({ block: "center" }); return row?.textContent ?? ""; })()`);
   shown = await values();

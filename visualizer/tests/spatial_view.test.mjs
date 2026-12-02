@@ -670,7 +670,7 @@ test("a flat sheet of cells is drawn as a slab: each cell a prism under its reco
   await lens.ready;
   await new Promise((resolve) => setTimeout(resolve, 60));
   near(lens.arms[0].centre, [0, 0, -deep / 2]);
-  assert.match(lens.chrome().legend.note.text, /A flat sheet is drawn as a slab whose thickness is the picture's own\./);
+  assert.ok(lens.chrome().legend.note.text.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."));
   lens.dispose();
 });
 
@@ -1069,7 +1069,7 @@ test("the panel of an illustrated form says plainly that it is an illustration a
   // The legend: one key for see-through glass, and the note that the picture says nothing of what contains what.
   const legend = lens.chrome().legend;
   assert.ok(legend.items.some((item) => item.label === "See-through: glass, to show what lies inside" && item.swatch === "sp-see"));
-  assert.ok(legend.note.text.includes("A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.") && legend.note.text.includes("A helix is a declared form, never a recorded curve."), legend.note.text);
+  assert.ok(legend.note.text.includes("A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.") && legend.note.text.includes("A helix is a declared form, never a recorded curve."), legend.note.text.join(" | "));
   lens.dispose();
 });
 
@@ -1352,7 +1352,7 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await lens.setColour("shaft-speed");
   const legend = lens.chrome().legend;
   assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
-  assert.match(legend.note.text, /A coloured illustration: its colour is the recorded quantity, its form an illustration\./);
+  assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
   assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
@@ -1516,7 +1516,7 @@ test("a press on a face picks it: a cell of a sheet as its entity, a face of a b
   let legend = lens.chrome().legend;
   assert.ok(legend.items.some((item) => item.label === "A surface: flat faces between recorded vertices") && legend.note.text.includes("A surface's faces are flat between recorded vertices, cut into triangles for drawing only, and drawn on both sides."), JSON.stringify(legend));
   await lens.setColour("vertex-value");
-  assert.match(lens.chrome().legend.note.text, /A value at a surface's vertices blends across each face; a face with a corner that has none has no value\./);
+  assert.ok(lens.chrome().legend.note.text.includes("A value at a surface's vertices blends across each face; a face with a corner that has none has no value."));
   lens.dispose();
 
   // A cell of a sheet is drawn as a face of the sheet's surface, and its panel says so, with how the run says it is drawn.
@@ -1865,7 +1865,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   };
   // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
   assert.deepEqual(await at(0.625), [3, 1]);
-  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's start\./);
+  assert.ok(lens.chrome().legend.note.text.includes("The runs are side by side at equal time from each run's start."));
   // Offered: the one exact event of a kind both have.
   assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
   lens.setLineup("example.switched#1");
@@ -1895,7 +1895,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // The card's words, each run's offset in seconds and its basis; and the legend's, short: the later run's offset.
   assert.equal(lineupWords(lens.lining, lens.arms), "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.");
   const words = "Lined up at “The switch”: Switched at 0.5 s is read 0.25 s later (offset +0.25 s). Nothing is stretched.";
-  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
+  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text.join(" | "));
   // Coloured by the value, the legend still says it.
   await lens.setColour("body-value");
   assert.ok(lens.chrome().legend.note.text.includes(words));
@@ -2068,11 +2068,11 @@ test("a package marked private is played on its own server's page and refused on
   // Its card says what it plays in the package's own words, and that its numbers are invented.
   const chrome = open_.chrome();
   assert.deepEqual([chrome.card.heading, chrome.legend.example, chrome.timeline.slack], ["Many turns (conformance fixture)", "Invented numbers · no run of Cells' engine", 0]);
-  assert.match(chrome.legend.note.text, /^Invented numbers · no run of Cells' engine\./);
-  // The notes are short sentences, each said only where what it speaks of is in the picture: of the many turns, a shaft
-  // drawn for context with a mark on a turning frame, one run, no lives, no curve, no heading. No threshold is said.
-  assert.deepEqual(chrome.legend.note.text.split(/(?<=\.) /), ["Invented numbers · no run of Cells' engine.", "An illustration is drawn for context: the run records its motion and quantities, not its form.", "A mark's size is the picture's own; it shows faintly through what stands in front.", "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", "Light and shadow are the picture's own."]);
-  assert.ok(!/sixteenth|eighth|pixel/.test(chrome.legend.note.text));
+  // The notes are a list of short sentences, each a line of the legend, each said only where what it speaks of is in the
+  // picture, that the numbers are invented first: of the many turns, a shaft drawn for context with a mark on a turning
+  // frame, one run, no lives, no curve, no heading. No threshold is said.
+  assert.deepEqual(chrome.legend.note.text, ["Invented numbers · no run of Cells' engine.", "An illustration is drawn for context: the run records its motion and quantities, not its form.", "A mark's size is the picture's own; it shows faintly through what stands in front.", "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", "Light and shadow are the picture's own."]);
+  assert.ok(!/sixteenth|eighth|pixel/.test(chrome.legend.note.text.join(" ")));
   for (const lens of [refused, local, open_]) lens.dispose();
   // A run that stopped or failed says so on the card, with its own reason and the stretch it has state for; a complete
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
@@ -2081,7 +2081,7 @@ test("a package marked private is played on its own server's page and refused on
   // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
   // trace view), and the legend says so.
   assert.equal(gaps.traced, true);
-  assert.match(gaps.chrome().legend.note.text, /No shape is recorded: the card traces each value, broken at a missing sample or a boundary\./);
+  assert.ok(gaps.chrome().legend.note.text.includes("No shape is recorded: the card traces each value, broken at a missing sample or a boundary."));
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));

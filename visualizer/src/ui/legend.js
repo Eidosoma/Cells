@@ -5,6 +5,10 @@
 
 import { h, emit, statusSwatch } from "./dom.js";
 
+/** A list of notes longer than NOTE_LINES shows its first NOTE_FIRST, and the rest behind one disclosure. */
+const NOTE_LINES = 5;
+const NOTE_FIRST = 4;
+
 class CellsLegend extends HTMLElement {
   /**
    * title    the block's name, shown on the toggle of a narrow screen
@@ -14,7 +18,8 @@ class CellsLegend extends HTMLElement {
    *          starts closed under its title, to leave room (it opens on a press, or while it filters)
    * findings { title, unit, items: [{ id, label, title, count, swatch }], active } or null: a further
    *          block that filters, each entry with the mark it is drawn with (what a species' atlas found)
-   * note     { swatch, text } or null
+   * note     { swatch, text } or null: `text` one paragraph of words, or a list of short notes, each on a line of its own
+   *          (more than NOTE_LINES: the first NOTE_FIRST, and the rest behind one disclosure that stays open once opened)
    * scale    { label, unit, gradient, ticks: [{ at, text }], marks: [{ at, text }], steps: [{ colour, text }] } or null
    * keys     [{ key, text }]: other marks drawn in the scene, each with a small picture
    * layers   { title, rows: [{ channel, label, options: [{ id, label, on, off, busy, title }], problem }],
@@ -174,8 +179,8 @@ class CellsLegend extends HTMLElement {
         )
       );
     }
-    if (note && !(folded && lines.length)) body.append(h("p", { class: note.swatch ? "legend-note" : "legend-note legend-note-plain" }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
-    else if (note) body.querySelector(".legend-keys")?.append(h("p", { class: "legend-key legend-key-note" }, note.text));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: note.swatch ? "legend-note" : "legend-note legend-note-plain" }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(
         "button",
@@ -189,6 +194,17 @@ class CellsLegend extends HTMLElement {
     if (hadColour) this.querySelector("#cells-own-colour")?.focus({ preventScroll: true });
   }
 }
+
+/**
+ * A list of short notes, each on a line of its own: where there are more than NOTE_LINES, the first NOTE_FIRST, and the
+ * rest behind one disclosure that says how many they are; once opened it stays open, also when the legend is drawn again.
+ */
+CellsLegend.prototype.notes = function ({ swatch, text }) {
+  const line = (words) => h("p", { class: "legend-note-line" }, words);
+  const shown = text.length > NOTE_LINES ? text.slice(0, NOTE_FIRST) : text, rest = text.slice(shown.length);
+  const more = rest.length ? h("details", { class: "legend-note-more", open: this.notesOpen === true, ontoggle: () => (this.notesOpen = more.open) }, h("summary", {}, `${rest.length} more notes`), h("div", { class: "legend-note-lines" }, rest.map(line))) : null;
+  return h("div", { class: swatch ? "legend-note" : "legend-note legend-note-plain" }, swatch ? statusSwatch(swatch) : null, h("div", { class: "legend-note-lines" }, shown.map(line), more));
+};
 
 /** The ramp of a magnitude: the colours, the limits in the shown unit, and any marked value. */
 CellsLegend.prototype.scale = function (scale) {
