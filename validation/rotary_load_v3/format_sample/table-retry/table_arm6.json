@@ -1,0 +1,502 @@
+{
+ "arm": 7,
+ "kind": "rotary-load engine table, version 3",
+ "missing": [],
+ "runs": {
+  "inv-G6 retry": {
+   "checks": {},
+   "definition": {
+    "lane_0": {
+     "execution": {
+      "backend": "cpu",
+      "chunk_events": 7,
+      "mode": "single_lineage",
+      "molecule_capacity": 7,
+      "place_capacity": 7,
+      "precision": "float64",
+      "step_capacity": 7,
+      "stream": {
+       "branch": 7,
+       "environment": 7,
+       "lineage": 7,
+       "seed": 7
+      },
+      "unroll": 7
+     },
+     "experiment": {
+      "event_limit": 7,
+      "observation_times_s": [],
+      "row_every_events": 7,
+      "time_horizon_s": 0.5,
+      "trace": false,
+      "uniforms": false
+     },
+     "model": {
+      "id": "cells.model.assembly_lineages@2",
+      "world": {
+       "conventions": {
+        "condensed_measure": "multinomial",
+        "empty_catalyst_phase": "uncatalysed",
+        "free_energy_form": "discrete",
+        "last_molecule": "kept",
+        "lumen_volume": "declared",
+        "membrane_kinetics": "count_on_m"
+       },
+       "founder": {
+        "M@membrane": 7,
+        "R0@pool": 7,
+        "R1@pool": 7,
+        "R2@pool": 7
+       },
+       "free_energy": [
+        {
+         "law": "cells.free_energy.ideal_mixing@1"
+        }
+       ],
+       "phases": {
+        "membrane": {
+         "species": [
+          "M"
+         ]
+        },
+        "pool": {
+         "species": [
+          {
+           "id": "R0",
+           "kind": "finite"
+          },
+          {
+           "id": "R1",
+           "kind": "finite"
+          },
+          {
+           "id": "R2",
+           "kind": "finite"
+          },
+          {
+           "held_mM": 0.5,
+           "id": "D_hi",
+           "kind": "held"
+          },
+          {
+           "held_mM": 0.5,
+           "id": "D_lo",
+           "kind": "held"
+          },
+          {
+           "held_mM": 0.5,
+           "id": "L_lo",
+           "kind": "held"
+          },
+          {
+           "held_mM": 0.5,
+           "id": "L_hi",
+           "kind": "held"
+          }
+         ],
+         "volume_L": 0.5
+        }
+       },
+       "species": [
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "R0",
+         "moieties": {
+          "r": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "R1",
+         "moieties": {
+          "r": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "R2",
+         "moieties": {
+          "r": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "D_hi",
+         "moieties": {
+          "d": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "D_lo",
+         "moieties": {
+          "d": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "L_lo",
+         "moieties": {
+          "l": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "L_hi",
+         "moieties": {
+          "l": 7
+         },
+         "standard_mu_RT": {
+          "solution": 0.5
+         }
+        },
+        {
+         "catalogue": null,
+         "evidence": null,
+         "id": "M",
+         "moieties": {
+          "m": 7
+         },
+         "standard_mu_RT": {
+          "bilayer": 0.5
+         }
+        }
+       ],
+       "steps": [
+        {
+         "forward_rate_per_s": 0.5,
+         "id": "step_0",
+         "law": "cells.reaction.stochastic_mass_action@1",
+         "phase": "pool",
+         "products": {
+          "D_lo": 7,
+          "L_hi": 7,
+          "R1": 7
+         },
+         "reactants": {
+          "D_hi": 7,
+          "L_lo": 7,
+          "R0": 7
+         }
+        },
+        {
+         "forward_rate_per_s": 0.5,
+         "id": "step_1",
+         "law": "cells.reaction.stochastic_mass_action@1",
+         "phase": "pool",
+         "products": {
+          "D_lo": 7,
+          "L_hi": 7,
+          "R2": 7
+         },
+         "reactants": {
+          "D_hi": 7,
+          "L_lo": 7,
+          "R1": 7
+         }
+        },
+        {
+         "forward_rate_per_s": 0.5,
+         "id": "step_2",
+         "law": "cells.reaction.stochastic_mass_action@1",
+         "phase": "pool",
+         "products": {
+          "D_lo": 7,
+          "L_hi": 7,
+          "R0": 7
+         },
+         "reactants": {
+          "D_hi": 7,
+          "L_lo": 7,
+          "R2": 7
+         }
+        }
+       ],
+       "units": {
+        "standard_concentration_mM": 0.5,
+        "temperature_K": 0.5,
+        "time": "s"
+       }
+      }
+     },
+     "schema_version": 7
+    },
+    "lanes": 7,
+    "lanes_differ_in": "execution.stream.lineage = the lane, model.world.founder's state the lane mod 3"
+   },
+   "execution": {
+    "energy_check": null,
+    "material_tolerance_fmol": null
+   },
+   "host_patch": null,
+   "ids": {
+    "kinds": [],
+    "laws": [
+     "cells.reaction.stochastic_mass_action@1"
+    ],
+    "model": "cells.model.assembly_lineages@2",
+    "operators": [],
+    "solver": ""
+   },
+   "inputs": {
+    "end_s": 0.5,
+    "register": {
+     "drive_kBT": 0.5,
+     "drive_share": 0.5,
+     "lanes": 7,
+     "load_kBT": 0.5,
+     "load_share": 0.5,
+     "rate_per_s": 0.5,
+     "states": 7
+    },
+    "step_s": null,
+    "temperature_K": 0.5
+   },
+   "lanes": {
+    "final": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "forward": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "heat": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "reservoir_work": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "reverse": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "start": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "supplied_drive_hi": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "supplied_drive_lo": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "supplied_load_hi": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ],
+    "supplied_load_lo": [
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7,
+     7
+    ]
+   },
+   "plant": null,
+   "record": "records/inv-G6 retry.json",
+   "record_sha256": "692a51d66e123bf7e8c3589e729799b0d76eeefe5c68e540278d049b62501305",
+   "refusal": null,
+   "restart": null,
+   "seed": 7,
+   "series": {},
+   "source": {
+    "blas_threads": 7,
+    "checkout_dirty": false,
+    "engine_revision": "f071ea83b01c507a7f1aad1f7c63be1c436578ce",
+    "jax": "0.11.1",
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "python": "3.13.5",
+    "scipy": "1.18.1",
+    "snapshot": "/mnt/workspaces/Cells/rotary-load-v3-format-sample/snapshot",
+    "snapshot_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "status": "completed",
+   "step_s": null,
+   "steps": null,
+   "t": [
+    0.5
+   ],
+   "variant": null,
+   "world": "inv-G6"
+  }
+ },
+ "units": {
+  "amount": "fmol",
+  "angle": "rad",
+  "energy": "pJ",
+  "gap": "1",
+  "register_count": "1",
+  "register_energy": "kBT",
+  "speed": "rad/s",
+  "time": "s",
+  "voltage": "mV"
+ }
+}
