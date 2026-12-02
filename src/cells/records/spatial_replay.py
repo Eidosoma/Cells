@@ -76,10 +76,18 @@ bytes.
 validator's own entries: each track's (its kind, and where a quantity's values lie), an entity
 born or retired within the run, events, and arrays. Relationships and shapes pass as declared.
 
-**Provenance** (section 14). A run of the engine names its frozen snapshot by identity
-(``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``, ``snapshot_manifest_sha256``,
-``snapshot_name``), never by its path; from a checkout the package says in words that no frozen
-snapshot was used. The evidence document is the recorder's: identities only, no path, no argv.
+**Provenance** (section 14). A package says where it comes from in ``provenance.source`` and in
+each run's evidence, in one of three forms (``source_statement``). A run of the engine names its
+frozen snapshot by identity (``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``,
+``snapshot_manifest_sha256``, ``snapshot_name``), never by its path; from a checkout
+(``source=None``) the package says in words that no frozen snapshot was used and that the run is
+for development only. A producer that ran no Cells engine states its own source
+(``producer_source``: its code's name, the revision it ran at, whether it ran from exactly that
+revision, its patch's SHA-256 where it did not, and its own words), with no words of development
+and no path. A run of the engine that also uses modules from outside the checkout names the
+engine's source, and those modules' identities in ``provenance``, in the producer's words:
+``producer_source`` is for a run in which no Cells engine ran. The evidence document is the
+recorder's: identities only, no path, no argv.
 
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
@@ -89,7 +97,8 @@ validator's problems) after.
 
 Usage: ``write(directory, experiment={...}, subjects=[...], runs=[Run(...)], provenance={...},
 created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", source=engine_source())``;
-a run's domains go in ``Run(..., domains=(Domain(...),))``.
+a producer that ran no Cells engine gives ``source=producer_source(name, revision, clean=...)``,
+and a run's domains go in ``Run(..., domains=(Domain(...),))``.
 """
 
 import hashlib
@@ -159,6 +168,10 @@ SNAPSHOT_KEYS = (
     "snapshot_manifest_sha256",
     "snapshot_name",
 )
+# A producer's statement of its own source (producer_source): its keys in the order they are
+# written, and the most characters of its name or its revision, and of its words.
+PRODUCER_KEYS = ("engine", "name", "revision", "clean", "patch_sha256", "says")
+SHORT, SENTENCE = 200, 1000
 NUMPY_DTYPES = {name: np.dtype(f"<{code}") for name, (code, _) in C.DTYPES.items()}
 
 
@@ -315,7 +328,7 @@ def segment_rows(
     return out
 
 
-# ------------------------------------------------------------------ the snapshot's identity
+# ------------------------------------------------------------------ the source of a package
 
 
 def engine_source(root=None):
@@ -371,13 +384,80 @@ def source_identity(identity):
     return {key: identity[key] for key in SNAPSHOT_KEYS}
 
 
-def source_statement(identity):
-    """What a package says of the engine's source: the snapshot's identity, or the words that no
-    frozen snapshot was used."""
-    identity = source_identity(identity)
-    if identity is None:
+def producer_source(name, revision, *, clean, patch_sha256=None, says=None):
+    """The source of a producer that ran no Cells engine, as it states it, for ``write(source=
+    ...)``: `name`, the plain name of its code; `revision`, the revision it ran at, in its own
+    form (a commit, a version); `clean`, whether it ran from exactly that revision (True or
+    False); `patch_sha256`, the SHA-256 of its patch where it did not (where it did, none or the
+    empty patch's, as for the engine's snapshot); `says`, its own words. Short plain strings, and
+    never a path of a machine (the validator's own pattern says what one is). Written as
+    ``{"engine": false, "name", "revision", "clean"[, "patch_sha256"][, "says"]}``, with no words
+    of development. It is for a run in which no Cells engine ran: a run of the engine that also
+    uses modules from outside the checkout names the engine's source (``engine_source()``, or
+    None from a checkout) and gives those modules' identities in ``provenance``, in the
+    producer's words."""
+    source = {"engine": False, "name": name, "revision": revision, "clean": clean}
+    if patch_sha256 is not None:
+        source["patch_sha256"] = patch_sha256
+    if says is not None:
+        source["says"] = says
+    return producer_identity(source)
+
+
+def short(value, limit):
+    """Whether a value is a short plain string: words on one line of printable characters."""
+    return isinstance(value, str) and C.words(value) and len(value) <= limit and value.isprintable()
+
+
+def producer_identity(source):
+    """A producer's statement of its source held to its form (producer_source), before anything
+    is written."""
+    keys = set(source) if isinstance(source, dict) else set()
+    good = keys <= set(PRODUCER_KEYS) and {"engine", "name", "revision", "clean"} <= keys
+    good = good and source["engine"] is False and isinstance(source["clean"], bool)
+    good = good and short(source["name"], SHORT) and short(source["revision"], SHORT)
+    good = good and ("says" not in source or short(source["says"], SENTENCE))
+    patch = source.get("patch_sha256") if good else None
+    good = good and (
+        "patch_sha256" not in source
+        or (isinstance(patch, str) and re.fullmatch(C.SHA256_PATTERN, patch) is not None)
+    )
+    good = good and (not source["clean"] or patch in (None, EMPTY_SHA256))
+    if not good:
+        raise RecordingRefused(
+            "a producer that ran no Cells engine names its source by engine (false), name and "
+            f"revision (plain words on one line, at most {SHORT} characters each), clean (true or "
+            "false) and, where it gives them, patch_sha256 (64 hex digits, the empty patch's or "
+            f"none where clean) and says (plain words, at most {SENTENCE} characters), and "
+            "nothing else"
+        )
+    found = V.machine_paths(source)
+    if found:
+        raise RecordingRefused(
+            f"the producer's source holds a path of a machine at {', '.join(found)}: its code is "
+            "named by its name and revision, never by where it lies"
+        )
+    return {key: source[key] for key in PRODUCER_KEYS if key in source}
+
+
+def source_statement(source):
+    """What a package says of its source, in one of three forms, each held to its form: None, a
+    run of the engine from a checkout, said in words that no frozen snapshot was used and that
+    the run is for development only; ``engine_source()``, a run of the engine from a frozen
+    snapshot, by the snapshot's identity; ``producer_source(...)``, a producer that ran no Cells
+    engine, as it states its own source. Anything else is refused."""
+    if source is None:
         return {"frozen_snapshot": False, "says": NO_SNAPSHOT}
-    return {"frozen_snapshot": True, **identity}
+    if isinstance(source, dict) and source.get("engine") is False:
+        return producer_identity(source)
+    if isinstance(source, dict) and "engine" not in source and set(source) & set(SNAPSHOT_KEYS):
+        return {"frozen_snapshot": True, **source_identity(source)}
+    raise RecordingRefused(
+        "a package's source is one of three: None (a run of the engine from a checkout, for "
+        "development only), engine_source() (a run of the engine from a frozen snapshot, by its "
+        "identity) or producer_source(...) (a producer that ran no Cells engine, by its code's "
+        "name and revision), and nothing else"
+    )
 
 
 # ------------------------------------------------------------------ documents and arrays
@@ -1002,9 +1082,10 @@ def write(
     """Write a source package of `runs` at `directory`, which must not exist, and return the
     validator's report of it. `visibility` (public or private), like `licence` and `created_utc`,
     has no default: it is always said, so that a private run is never published by leaving it
-    out. `source`: ``engine_source()`` for a run of the engine (None: a checkout, said in words).
-    `example`: ``{says, made_by}`` for invented numbers only. The experiment's required
-    capabilities are, where none are given, those every run requires."""
+    out. `source`: ``engine_source()`` for a run of the engine (None: a checkout, said in words),
+    or ``producer_source(...)`` for a producer that ran no Cells engine. `example`:
+    ``{says, made_by}`` for invented numbers only. The experiment's required capabilities are,
+    where none are given, those every run requires."""
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise RecordingRefused(f"{directory.name} is there already: nothing is written over")

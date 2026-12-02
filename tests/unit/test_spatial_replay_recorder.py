@@ -21,7 +21,13 @@ claim is tested once, with a planted error it must catch (D187):
    are gone, while a file that was there stays.
 4. A snapshot is named by identity (git_revision, clean, patch_sha256, snapshot_manifest_sha256,
    snapshot_name) and never by its host path; a checkout says in words that it used none.
-   Planted: an identity that carries `repository`, and one that calls a dirty patch clean.
+   Planted: an identity that carries `repository`, and one that calls a dirty patch clean. A
+   producer that ran no Cells engine states its own source (producer_source), written as it is
+   stated, in its order, in the manifest and the evidence, with no words of development, and the
+   checkout's words, written here by hand, are the engine's, unchanged. Planted, each refused
+   with nothing written: a path of a machine as a revision and in the words of a statement built
+   by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
+   of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
    a planted breach of it (one byte of its data). The recorder's version, 0.2.0, is one word of
    provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
@@ -519,6 +525,58 @@ def test_a_snapshot_is_named_by_identity_never_by_its_path(tmp_path):
     ):
         with pytest.raises(rec.RecordingRefused, match="named by"):
             rec.source_statement(wrong)
+
+
+def test_a_producer_that_ran_no_engine_states_its_own_source(tmp_path):
+    # The words of a checkout, written here by hand: the engine's own, and unchanged.
+    assert rec.source_statement(None) == {
+        "frozen_snapshot": False,
+        "says": (
+            "Made from a checkout, not from a frozen snapshot: the engine's source is not named by "
+            "a snapshot's identity, and the run is for development only."
+        ),
+    }
+    patch = "c" * 64
+    said = "One local change to how it writes its output"
+    source = rec.producer_source(
+        "An example simulator", "v2.3.1", clean=False, patch_sha256=patch, says=said
+    )
+    wanted = [
+        ("engine", False),
+        ("name", "An example simulator"),
+        ("revision", "v2.3.1"),
+        ("clean", False),
+        ("patch_sha256", patch),
+        ("says", said),
+    ]
+    assert list(source.items()) == wanted
+    assert write(tmp_path / "toy", source=source)["problems"] == []
+    folder = tmp_path / "toy"
+    manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
+    evidence = json.loads((folder / "runs" / "toy" / "evidence.json").read_bytes())
+    # Written as it is stated, in its order, in the manifest and in each run's evidence.
+    assert list(manifest["provenance"]["source"].items()) == wanted
+    assert list(evidence["source"].items()) == wanted
+    assert b"development" not in (folder / C.MANIFEST_FILE).read_bytes()
+    # Clean, with neither a patch nor words: the four fields alone.
+    clean = {"engine": False, "name": "A", "revision": "1.0", "clean": True}
+    assert rec.producer_source("A", "1.0", clean=True) == clean
+    # Planted, each refused before anything is written: a path of a machine as the revision and
+    # in the words of a statement built by hand, a clean run with a patch, a clean that is not
+    # true or false, and statements of none of the three forms.
+    for wrong, says in (
+        (dict(revision="/srv/runs/abc", clean=True), "a path of a machine at revision"),
+        (dict(revision="1.0", clean=True, patch_sha256=patch), "names its source by"),
+        (dict(revision="1.0", clean=1), "names its source by"),
+    ):
+        with pytest.raises(rec.RecordingRefused, match=says):
+            rec.producer_source("A", **wrong)
+    with pytest.raises(rec.RecordingRefused, match="a path of a machine at says"):
+        write(tmp_path / "planted", source={**source, "says": "Kept in /srv/runs/abc"})
+    for other in ("v2.3.1", {**clean, "engine": True}, {"name": "A"}):
+        with pytest.raises(rec.RecordingRefused, match="one of three: None .* producer_source"):
+            write(tmp_path / "planted", source=other)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["toy"]
 
 
 # ------------------------------------------------------------------ 5. same bytes; the validator
