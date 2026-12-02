@@ -495,11 +495,6 @@ try {
     check("choosing a strength opens its coefficient and holds the assembly clock", await until(
       `${L}.selected?.startsWith("assembly:entry:") && !${L}.player.playing && ${V}.shadowRoot.querySelector("cells-panel")?.textContent.includes("Recorded log₁₀ β")`));
   } else if (CASE === "main" || CASE === "phone") {
-    // What the Laws library draws under the bar of its own, opened alone: since 8b1011448 (23 November 2026, "Fly through
-    // recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own (laws_styles.js,
-    // .laws-space .bar). The view's ground must not stay on the library: what is there then is this, and only this (below).
-    await open("lens=laws");
-    const lawsGround = await ground();
     // ---------------------------------------------------------- the view in the first tab's place, playing the marked example
     check("entry=gard opens the origin-of-life view in the first tab's place", await open("entry=gard"));
     let s = await state();
@@ -664,8 +659,8 @@ try {
     s = await state();
     const left = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { timeline: !root.querySelector("cells-timeline").hidden, level: [...root.querySelectorAll(".rail")].some((r) => !r.hidden && /Level/.test(r.textContent)), water: v.stage.scene.children.some((c) => c === v.lenses.get("model:gard")?.water?.group), labels: [...root.querySelectorAll(".labels .label")].some((el) => el.textContent === ${JSON.stringify(EXAMPLE)}) }; })()`);
     check("on the Laws library nothing of the view stays: no timeline, no Level rail, no water, no mark", s.lens === "laws" && !left.timeline && !left.level && !left.water && !left.labels, JSON.stringify([s.lens, left]));
+    // Nor the bar's ground: held at the case's end, against the library opened alone (below).
     const bare = await ground();
-    check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));
     const first = await placeOf(`root.querySelector('.switch [data-lens="cell"]')`);
     if (first) await click(first.x, first.y, 2500);
     s = await state();
@@ -718,6 +713,13 @@ try {
       }
       await shot(`${NAME}-still-rail-open`);
     }
+    // What the Laws library draws under the bar of its own, on a page opened on it alone: since 8b1011448 (23 November
+    // 2026, "Fly through recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own
+    // (laws_styles.js, .laws-space .bar, for every width). After the view the bar had none of the view's ground and exactly
+    // this. Opened last, so that the view's page stays the browser's first, as the checks above were written for.
+    await open("lens=laws");
+    const lawsGround = await ground();
+    check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));
   } else if (CASE === "address") {
     check("entry=gard&scale=lineage opens the view at the Lineages level", (await open("entry=gard&scale=lineage")) && (await state()).level === "lineage", JSON.stringify(await state()));
     check("and its mark stands there", markShows(await mark()), JSON.stringify(await mark()));
