@@ -30,8 +30,14 @@ those scalars and the run-level record, in the same code for host and device row
   and check_segment's arithmetic are today's;
 - counted steps: not held under rule 1, with |d''| > 1000 eps M; q = d / d'';
 - a = 4/3 (d - d''); C_k = R_k - sum(a) - sum(held d); floor_k = 2.5 eps k M_k;
-- refused at the row: |C_k| > floor_k + sum|a| / 16, a held step above today's bound, or the
-  registration's cap, sum|a| > cap x F_k + floor_k (form B, D224 as amended);
+- where the state carries a turned rotor (D459; ROTOR_FLOOR_FIELD), the rotor root-solve's
+  constant-rate energy mismatch RT w (J_solved - J_net) does not vanish under step-doubling and is
+  already bounded in kinds/transporter.py's rotor_energy ledger by 1e-3 R T LOAD_BOUND SOLVE_SHARE
+  times the turning mode's cumulative one-way turnover; rotor_solve_floor adds that exact floor on
+  the host (static switch: None for every non-rotor and free-rotor world, keeping their arithmetic
+  and compiled programs identical, D148);
+- refused at the row: |C_k| > floor_k + extra_floor_k + sum|a| / 16, a held step above today's
+  bound, or the registration's cap, sum|a| > cap x F_k + floor_k (form B, D224 as amended);
 - at the run's end, decided over the whole run as registered: the median of the counted q in
   [3.5, 4.6] (none counted: at rounding, not applied), and at most max(8, ceil(0.02 |Q|))
   out-of-band held steps.
@@ -83,6 +89,8 @@ VALUES_PER_STEP = 5  # R, R'', F, M and the halves' validity, kept per step on t
 # FR-59: where the state carries the exact charged booking's recorded excess, the doubled step also
 # returns whether either half changed it (one more value per step); every other world keeps five.
 HALVES_FLAG = "exact_heat_excess_pJ"
+# D459: static marker for worlds carrying the transporter rotor axis (host-side solve-share floor).
+ROTOR_FLOOR_FIELD = "rotor_energy_scale_pJ"
 MESSAGE = "Step-doubled energy check failed: "
 DIAGNOSTICS = (
     "max_step_doubled_energy_ratio",
@@ -576,13 +584,75 @@ def excess_mask(history):
     return np.any(rows[1:] != rows[:-1], axis=1)
 
 
-def check_segment(spec, record, first_step, values, events, *, rtol, excess=None):
+def rotor_solve_floor(history, layout):
+    """The turned rotors' cumulative root-solve energy floor at each step of a segment (D459;
+    kinds/transporter.py's ledger_bounds, laws/mechanics/overdamped_rotor.py's SOLVE_SHARE):
+    sum_r (1e-3 * R * T * LOAD_BOUND * SOLVE_SHARE * turnover_r) at each accepted row
+    (history[1:]), or None where the state carries no turned rotor (static switch, so every
+    non-rotor and free-rotor world keeps today's exact arithmetic and compiled programs, D148)."""
+    fields = type(history)._fields
+    if ROTOR_FLOOR_FIELD not in fields or "cycle_forward_fmol" not in fields:
+        return None
+    if not np.asarray(layout.cycle_turns).size:
+        return None
+    turned = np.asarray(layout.rotor_turned, dtype=bool)
+    if not np.any(turned):
+        return None
+    from cells.laws.electrochemistry import R as GAS_R
+    from cells.laws.mechanics import overdamped_rotor as rotor
+
+    fwd = np.asarray(history.cycle_forward_fmol, dtype=np.float64)[1:]
+    bwd = np.asarray(history.cycle_backward_fmol, dtype=np.float64)[1:]
+    mode = np.asarray(layout.cycle_turning_mode, dtype=np.intp)
+    cols = np.arange(mode.size, dtype=np.intp)
+    total = fwd[:, mode, cols] + bwd[:, mode, cols]
+    pop = np.asarray(layout.rotor_population, dtype=np.intp)
+    turnover = np.where(turned[None, :], total[:, pop], 0.0)
+    scale = (
+        1e-3 * GAS_R * np.asarray(layout.temperature, dtype=np.float64)
+        * (rotor.LOAD_BOUND * rotor.SOLVE_SHARE)
+    )
+    return np.sum(scale * turnover, axis=1)
+
+
+def rotor_solve_floor_at(state, layout):
+    """rotor_solve_floor at a single checkpoint row (for end_pair), or None where the state
+    carries no turned rotor (static switch, D148)."""
+    fields = type(state)._fields
+    if ROTOR_FLOOR_FIELD not in fields or "cycle_forward_fmol" not in fields:
+        return None
+    if not np.asarray(layout.cycle_turns).size:
+        return None
+    turned = np.asarray(layout.rotor_turned, dtype=bool)
+    if not np.any(turned):
+        return None
+    from cells.laws.electrochemistry import R as GAS_R
+    from cells.laws.mechanics import overdamped_rotor as rotor
+
+    fwd = np.asarray(state.cycle_forward_fmol, dtype=np.float64)
+    bwd = np.asarray(state.cycle_backward_fmol, dtype=np.float64)
+    mode = np.asarray(layout.cycle_turning_mode, dtype=np.intp)
+    cols = np.arange(mode.size, dtype=np.intp)
+    total = fwd[mode, cols] + bwd[mode, cols]
+    pop = np.asarray(layout.rotor_population, dtype=np.intp)
+    turnover = np.where(turned, total[pop], 0.0)
+    scale = (
+        1e-3 * GAS_R * np.asarray(layout.temperature, dtype=np.float64)
+        * (rotor.LOAD_BOUND * rotor.SOLVE_SHARE)
+    )
+    return float(np.sum(scale * turnover))
+
+
+def check_segment(
+    spec, record, first_step, values, events, *, rtol, excess=None, extra_floor=None
+):
     """(the record after a segment's accepted steps, their diagnostics), or NumericalError at the
     first row that fails. values: the rollout's (R, R'', F, M, halves' validity) per step, and
     where the state carries FR-59's recorded excess a sixth, whether either half changed it;
     events: rule 1's event steps; first_step: the segment's first row's global step index (its
     start); excess: the steps whose full step changed the recorded excess (excess_mask), or None,
-    today's. A step either marks is held as an out-of-band step and never counted."""
+    today's. A step either marks is held as an out-of-band step and never counted. extra_floor:
+    additive per-step energy floor (rotor_solve_floor for turned rotors, D459), or None."""
     energy, half, flows, magnitude, halves, *flags = (np.asarray(v) for v in values)
     if flags:  # FR-59: either half changed the recorded excess (HALVES_FLAG), held as the full's.
         excess = flags[0].astype(bool) if excess is None else excess | flags[0].astype(bool)
@@ -612,12 +682,18 @@ def check_segment(spec, record, first_step, values, events, *, rtol, excess=None
         held = _fold(record.sum_held_d, np.where(hold, d, 0.0))
         corrected = energy - sum_a - held
         rounding = floor(k, magnitude)
-        allowance = rounding + KAPPA * sum_abs
+        if extra_floor is not None:
+            extra_arr = np.asarray(extra_floor, dtype=np.float64)
+            allowance = rounding + extra_arr + KAPPA * sum_abs
+        else:
+            allowance = rounding + KAPPA * sum_abs
         held_bound = atol + rtol * flows
         finite = (
             np.isfinite(energy) & np.isfinite(flows) & np.isfinite(magnitude) & np.isfinite(d)
             & np.isfinite(corrected) & np.isfinite(sum_abs)
         )  # fmt: skip
+        if extra_floor is not None:
+            finite = finite & np.isfinite(extra_arr) & (extra_arr >= 0.0)
         failures = (
             ("a non-finite residual, flow or magnitude", ~finite),
             ("the corrected residual exceeds its floor and a sixteenth of the integration error",
@@ -708,8 +784,9 @@ def energy_clause(corrected, allowance):
 
 def end_pair(model, spec, checkpoint):
     """X2's pair at a checkpoint's row, (C, allowance): C = R − Σa − Σ held d from its record, as
-    check_segment forms it, and the allowance floor(k, M) + Σ|a| / 16, with M evaluated at the
-    row alone (the rollout's M to a few tenths of eps M: check_binding's note). Under X2 it stands
+    check_segment forms it, and the allowance floor(k, M) + extra_floor + Σ|a| / 16, with M
+    evaluated at the row alone (the rollout's M to a few tenths of eps M: check_binding's note)
+    and extra_floor the turned rotors' solve-share floor where present (D459). Under X2 it stands
     for the energy ledger's pair at a run's end (cells.execution.ledger_pairs)."""
     record = checkpoint.energy_check
     row_terms, _ = terms(model, spec, checkpoint.layout)
@@ -717,4 +794,9 @@ def end_pair(model, spec, checkpoint):
     _, _, magnitude = (float(v) for v in jax.jit(row_terms)(checkpoint.state, params))
     corrected = record.residual - record.sum_a - record.sum_held_d
     k = float(checkpoint.step_index)
-    return corrected, floor(k, magnitude) + KAPPA * record.sum_abs_a
+    extra = rotor_solve_floor_at(checkpoint.state, checkpoint.layout)
+    if extra is None:
+        return corrected, floor(k, magnitude) + KAPPA * record.sum_abs_a
+    if not (math.isfinite(extra) and extra >= 0.0):
+        return corrected, float("nan")
+    return corrected, floor(k, magnitude) + extra + KAPPA * record.sum_abs_a
