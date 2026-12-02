@@ -679,6 +679,7 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
             energy.event_mask(spec, times, model),
             rtol=rtol,
             excess=energy.excess_mask(history),
+            extra_floor=energy.rotor_solve_floor(history, checkpoint.layout),
         )
     final = replace(final, energy_check=record)
     if float(times[-1]) >= float(spec.experiment.end_time):

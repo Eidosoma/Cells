@@ -20,6 +20,9 @@ folder holds the specification and what has been decided about it.
   both. They stay outside the frozen contract until they are promoted.
 - **A producer's guide is written** (`PRODUCER_GUIDE.md`): how a finished run is recorded, checked, packed and
   played, with examples that a test runs.
+- **A follow-up to the recorder is drafted for the lead:** curves alone, a `visibility` that must be stated, and a
+  source statement for a producer that ran no engine. The lead answered the lane's three points on 2 December
+  2026 and lands it. `FOR_THE_LEAD.md` says what it holds.
 
 ## The documents
 

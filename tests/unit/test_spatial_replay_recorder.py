@@ -9,42 +9,55 @@ claim is tested once, with a planted error it must catch (D187):
    the `after` track recorded as `before`, which the validator passes and the rows tell apart.
 2. Refusals before anything is written: a cut off the stream's times (one ulp away), a cut at
    its first time, a 32-bit array where the contract asks 64 bits (never converted), an array of
-   the wrong shape, a destination that is there, another recording's folder beside it; on
-   domains, a quantity on faces whose domain the run lacks, a curve's points and a surface's
-   static vertices fewer or more than their epoch's count, a curve that does not state its
+   the wrong shape, a destination that is there, another recording's folder beside it, a
+   visibility left unsaid (it has no default, so a private run is never published by it); on a
+   curve, its points fewer or more than their epoch's count, a curve that does not state its
    at_boundary at a change of epoch (each side gives its own row there, so there is no default),
-   and a stream not cut where an epoch of the domain of a track on it starts.
+   and a stream not cut where an epoch of the curve's domain starts; and by name, what neither
+   revision 1.6 nor a proposal has: a domain of another kind, a quantity on anything but
+   entities, a curve's points or a surface's faces or vertices, a view section neither has, and a
+   curve said to be flat (a surface may say it). On the proposals: a quantity on faces whose
+   domain the run lacks, a surface's static vertices fewer than their epoch's count, and a member
+   count that does not fit (claim 11).
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
 4. A snapshot is named by identity (git_revision, clean, patch_sha256, snapshot_manifest_sha256,
    snapshot_name) and never by its host path; a checkout says in words that it used none.
-   Planted: an identity that carries `repository`, and one that calls a dirty patch clean.
+   Planted: an identity that carries `repository`, and one that calls a dirty patch clean. A
+   producer that ran no Cells engine states its own source (producer_source), written as it is
+   stated, in its order, in the manifest and the evidence, with no words of development, and the
+   checkout's words, written here by hand, are the engine's, unchanged. Planted, each refused
+   with nothing written: a path of a machine as a revision and in the words of a statement built
+   by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
+   of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.3.0, is one word of
-   provenance in the manifest and the evidence and nowhere else: the toy, on entities alone with
-   neither members nor junctions, written with 0.2.0 in its place differs from it in that word
-   only.
+   a planted breach of it (one byte of its data). The recorder's version, 0.2.0+lane.1, is one
+   word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
+   alone, written with main's 0.2.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
-7. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
-   written and passes. Planted: the same package without the capability, which is refused.
-8. A curve over two epochs (three points, then four), with its material coordinates, material
+7. A curve over two epochs (three points, then four), with its material coordinates, material
    frames and a value at each point: each entry names its segment's epoch, every array over the
    points lists that epoch's ids, the coordinates are static, one for each entry, and at the
    change of epoch each side's row is masked or kept as its `at_boundary` says (`after`, `same`,
-   `before`), against rows written down by hand and read back from the package's own bytes; and
-   cut again inside its second epoch, with the producer's own mask on the value, two segments
-   from one epoch's array, each with its own coordinates and its masks, each array handed in
-   without the row at the change that its `after` or `before` masks, which the recorder writes
-   as it writes every masked row (0, and the identity for a material frame).
-9. A sheet of cells whose faces are entities, one dividing, its vertices static: each epoch's
-   static arrays one chunk of the validator's dtype and axes, as written down by hand; and a
-   body that moves, its vertices a track over two epochs, with a value on its faces and one on
-   its vertices in its second epoch only, their face and vertex axes not mapped. Planted: a face
-   of two vertices, which the validator refuses, leaving nothing behind.
+   `before`), against rows written down by hand and read back from the package's own bytes, with
+   the capabilities its run requires; and cut again inside its second epoch, with the producer's
+   own mask on the value (a point missing at the last time), two segments from one epoch's array,
+   each with its own coordinates and its masks, each array handed in without the row at the
+   change that its `after` or `before` masks, which the recorder writes as it writes every masked
+   row (0, and the identity for a material frame).
+
+The viewer lane's proposals (SURFACES.md, SHAPES.md), which this branch's recorder writes:
+8. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
+   written and passes. Planted: the same package without the capability, which is refused.
+9. A sheet of cells whose faces are entities, one dividing, its vertices static and the sheet
+   said to be flat: each epoch's static arrays one chunk of the validator's dtype and axes, as
+   written down by hand; and a body that moves, its vertices a track over two epochs, with a value
+   on its faces and one on its vertices in its second epoch only, their face and vertex axes not
+   mapped. Planted: a face of two vertices, which the validator refuses, leaving nothing behind.
 10. Camera presets pass as declared, and each run's capabilities, worked out where its view gives
    none, are the ones written down by hand: from a curve's, its frames' and a surface's kinds,
    from where a quantity lies, from a domain alone, a shape's form and see_through, a preset,
@@ -60,9 +73,9 @@ Its reason: the recorder's and the moved validator's claims, held without a run 
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
-The tests added since (claims 7 to 11, with their rows) take 0.02 to 0.04 s each and a row under
-0.005 s: the whole file, 21 tests, 1.3 to 2.4 s by pytest's own count on a shared, loaded machine
-(claim 11's test 0.03 s, 1 December 2026).
+The tests of the proposals (claims 8 to 11, with their rows) take 0.02 to 0.03 s each and a row
+under 0.005 s: the whole file, 26 tests, 1.7 s by pytest's own count on a shared machine (2
+December 2026).
 """
 
 import ast
@@ -70,6 +83,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -176,7 +190,7 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
     )
 
 
-# ------------------------------------------------------------------ runs on domains (8 to 10)
+# ------------------------------------------------------------------ runs on domains (7, 9, 10)
 
 DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind it."}
 LINEAR = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
@@ -331,9 +345,28 @@ def filament(
         {"representation_id": "f0-drawn", "kind": "polyline", **shape, "origin": INVENTED},
         {"representation_id": "f0-tube", "kind": "tube", **shape, "radius": 0.25, "origin": DRAWN},
     ]
-    shapes[1]["see_through"] = True
     entities = [("f0", "example.filament", None, None)]
     return on_domains("filament", entities, (domain,), tracks, cuts=cuts, representations=shapes)
+
+
+def amended(run, *, track=None, domain=None, **view):
+    """`run` with `view`'s sections given, `track` (an index and its new fields) or its one
+    domain's fields changed: a planted declaration neither revision 1.6 nor a proposal has, or a
+    proposal's own."""
+    tracks, domains = run.tracks, run.domains
+    if track is not None:
+        k, fields = track
+        tracks = tuple(
+            replace(t, fields={**t.fields, **fields}) if n == k else t for n, t in enumerate(tracks)
+        )
+    if domain is not None:
+        domains = (replace(domains[0], fields={**domains[0].fields, **domain}),)
+    return replace(run, view={**run.view, **view}, tracks=tracks, domains=domains)
+
+
+# The filament's tube drawn see-through: a proposal's (SHAPES.md), not in 1.6.
+SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
+ALWAYS = [{"start_s": 0.0, "end_s": None}]
 
 
 def sheet(*, offsets=(0, 4, 8), vertices=6):
@@ -341,9 +374,9 @@ def sheet(*, offsets=(0, 4, 8), vertices=6):
     its middle into c2 (below) and c3 (above). In e0, until 0.5 s, v0 to v5 lie at (0, 0), (1, 0),
     (1, 1), (0, 1), (2, 0) and (2, 1); c0 is (v0, v1, v2, v3) and c1 (v1, v4, v5, v2). In e1, from
     0.5 s, v6 at (1, 0.5) and v7 at (2, 0.5) besides; c0 as before, c2 (v1, v4, v7, v6) and c3 (v6,
-    v7, v5, v2). The sheet does not move: each epoch's vertices are static. Each cell's area, 1,
-    and 0.5 for each half, is a quantity of the cells, masked where a cell is not alive, its row
-    saved at 0.5 s after the division (`after`)."""
+    v7, v5, v2). The sheet does not move: each epoch's vertices are static, all at one height, and
+    it says it is flat. Each cell's area, 1, and 0.5 for each half, is a quantity of the cells,
+    masked where a cell is not alive, its row saved at 0.5 s after the division (`after`)."""
     corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [2, 1, 0], [1, 0.5, 0]]
     corners = np.array([*corners, [2, 0.5, 0]], dtype=np.float64)
     arrays = {
@@ -363,7 +396,7 @@ def sheet(*, offsets=(0, 4, 8), vertices=6):
         {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 8, "face_count": 3},
     ]
     epochs[0]["face_entity_ids"], epochs[1]["face_entity_ids"] = ["c0", "c1"], ["c0", "c2", "c3"]
-    surface = {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet"}
+    surface = {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet", "flat": True}
     domain = rec.Domain({**surface, "frame_id": "world", "epochs": epochs}, arrays)
     alive = np.array([[1, 1, 0, 0]] * 2 + [[1, 0, 1, 1]] * 3, dtype=np.uint8)
     area = {"value": alive * np.array([1.0, 1.0, 0.5, 0.5]), "validity": alive}
@@ -476,7 +509,6 @@ SEAM = {
     "ends": [[-1.0, 0.5, 0.0], [0.5, 0.5, 0.0]],
     "origin": DRAWN,
 }
-ALWAYS = [{"start_s": 0.0, "end_s": None}]
 
 
 def joined(*, members=3, keep=("members", "relationships", "directed", "segment")):
@@ -533,7 +565,7 @@ def joined(*, members=3, keep=("members", "relationships", "directed", "segment"
     return on_domains("joined", entities, (), tracks, **sections)
 
 
-def write(folder, run=None, **changes):
+def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
         "title": "A toy",
@@ -548,9 +580,12 @@ def write(folder, run=None, **changes):
         provenance={"says": "Written by a test."},
         created_utc=CREATED,
         licence="MIT",
+        visibility="public",
         example=EXAMPLE,
     )
     arguments.update(changes)
+    for name in leave_out:
+        del arguments[name]
     return rec.write(folder, **arguments)
 
 
@@ -626,39 +661,36 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=toy(cut_at=0.0)), "strictly inside"),
         (dict(run=toy(angle=ANGLE.astype(np.float32))), "never converted"),
         (dict(run=toy(angle=ANGLE[:, 0])), "never converted"),
-        (
-            dict(
-                run=rec.Run(
-                    **{
-                        **vars(toy()),
-                        "tracks": (
-                            rec.Track(
-                                {
-                                    "track_id": "faces",
-                                    "kind": "quantity",
-                                    "association": "face",
-                                    "entity_ids": ["e0"],
-                                    "domain_id": "toy-surface",
-                                    "stream_id": "mech",
-                                    "quantity": {"meaning": "Faces", "unit": "1", "role": "state"},
-                                    "origin": INVENTED,
-                                },
-                                {"value": LEVEL},
-                                {"value": "hold"},
-                            ),
-                        ),
-                    }
-                )
-            ),
-            "in the domain 'toy-surface', which the run does not have",
-        ),
-        # A declared count the arrays handed in do not have: a curve's points, a surface's vertices.
+        # On a curve: a declared count the arrays handed in do not have.
         (dict(run=filament(points_in_e1=5)), "epoch 'e1': float64 .* point_count of 4"),
-        (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
         # A change of epoch with no at_boundary stated: there each side gives its own row.
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
+        # By name, what neither revision 1.6 nor a proposal has: another kind of domain, a quantity
+        # on edges, a section neither has, a curve said to be flat (a surface may say it).
+        (
+            dict(run=amended(filament(), domain={"kind": "volume"})),
+            "the domain 'f0-domain' is of the kind 'volume', which revision 1.6",
+        ),
+        (
+            dict(run=amended(toy(), track=(1, {"association": "edge"}))),
+            "the quantity track 'speed' lies on 'edge', which revision 1.6",
+        ),
+        (dict(run=amended(toy(), lighting=[])), r"gives \['lighting'\]: the recorder"),
+        (
+            dict(run=amended(filament(), domain={"flat": True})),
+            "the domain 'f0-domain' gives flat, which revision 1.6",
+        ),
+        # On a surface's faces, in a domain the run does not have.
+        (
+            dict(
+                run=amended(toy(), track=(1, {"association": "face", "domain_id": "toy-surface"}))
+            ),
+            "in the domain 'toy-surface', which the run does not have",
+        ),
+        # A surface's static vertices fewer than its epoch's count.
+        (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
         # Three members listed, and an array of two handed in.
         (dict(run=joined(members=2)), r"float64 \[5, 2, 2\] .* its quantity lists 3 members"),
     ],
@@ -677,6 +709,9 @@ def test_nothing_is_written_over(tmp_path):
         write(tmp_path / "toy")
     with pytest.raises(rec.RecordingRefused, match="another recording's"):
         write(tmp_path / "other")
+    # Nor is a package written whose visibility is not said: it has no default.
+    with pytest.raises(TypeError, match="visibility"):
+        write(tmp_path / "unsaid", leave_out=("visibility",))
     assert (tmp_path / ".other.recording" / "theirs.txt").read_text() == "another recording's\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == [".other.recording", "toy"]
 
@@ -734,6 +769,59 @@ def test_a_snapshot_is_named_by_identity_never_by_its_path(tmp_path):
             rec.source_statement(wrong)
 
 
+def test_a_producer_that_ran_no_engine_states_its_own_source(tmp_path):
+    # The words of a checkout, written here by hand: the engine's own, and unchanged.
+    assert rec.source_statement(None) == {
+        "frozen_snapshot": False,
+        "says": (
+            "Made from a checkout, not from a frozen snapshot: the engine's source is not named by "
+            "a snapshot's identity, and the run is for development only."
+        ),
+    }
+    patch = "c" * 64
+    said = "One local change to how it writes its output"
+    source = rec.producer_source(
+        "An example simulator", "v2.3.1", clean=False, patch_sha256=patch, says=said
+    )
+    wanted = [
+        ("engine", False),
+        ("name", "An example simulator"),
+        ("revision", "v2.3.1"),
+        ("clean", False),
+        ("patch_sha256", patch),
+        ("says", said),
+    ]
+    assert list(source.items()) == wanted
+    assert write(tmp_path / "toy", source=source)["problems"] == []
+    folder = tmp_path / "toy"
+    manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
+    evidence = json.loads((folder / "runs" / "toy" / "evidence.json").read_bytes())
+    # Written as it is stated, in its order, in the manifest and in each run's evidence.
+    assert list(manifest["provenance"]["source"].items()) == wanted
+    assert list(evidence["source"].items()) == wanted
+    assert b"development" not in (folder / C.MANIFEST_FILE).read_bytes()
+    # Clean, with neither a patch nor words: the four fields alone.
+    clean = {"engine": False, "name": "A", "revision": "1.0", "clean": True}
+    assert rec.producer_source("A", "1.0", clean=True) == clean
+    # Planted, each refused before anything is written: a path of a machine as the revision and
+    # in the words of a statement built by hand, a clean run with a patch, a clean that is not
+    # true or false, and statements of none of the three forms.
+    for wrong, says in (
+        (dict(revision="/srv/runs/abc", clean=True), "a path of a machine at revision"),
+        (dict(revision="1.0", clean=True, patch_sha256=patch), "names its source by"),
+        (dict(revision="1.0", clean=1), "names its source by"),
+    ):
+        with pytest.raises(rec.RecordingRefused, match=says):
+            rec.producer_source("A", **wrong)
+    with pytest.raises(rec.RecordingRefused, match="a path of a machine at says"):
+        write(tmp_path / "planted", source={**source, "says": "Kept in /srv/runs/abc"})
+    unsaid = {key: value for key, value in clean.items() if key != "engine"}
+    for other in ("v2.3.1", {**clean, "engine": True}, unsaid, {"name": "A"}):
+        with pytest.raises(rec.RecordingRefused, match="one of three: None .* producer_source"):
+            write(tmp_path / "planted", source=other)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["toy"]
+
+
 # ------------------------------------------------------------------ 5. same bytes; the validator
 
 
@@ -757,10 +845,10 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
         "runs/toy/view.json",
     ]
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
-    # in nothing else. 0.3.0 writes a quantity's members and works out the capabilities of members
-    # and of junctions; a run with neither, as this toy, is written as 0.2.0 wrote it but for that
-    # word (held against 0.2.0's own recorder when it was raised, as 0.2.0 was against 0.1.0's).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
+    # in nothing else. 0.2.0 writes curves, and 0.2.0+lane.1 the proposals too; a run on entities
+    # alone, as this toy, is written as main's 0.2.0 writes it but for that word (held against
+    # 0.2.0's own recorder when it was merged, as 0.2.0 was against 0.1.0's).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.2.0+lane.1"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
@@ -769,7 +857,7 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.3.0"', b'"0.2.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.2.0+lane.1"', b'"0.2.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -825,35 +913,7 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
     assert done.stdout.strip() == "[] False []"
 
 
-# ------------------------------------------------------------------ 7. a shape as declared
-
-
-def test_a_declared_form_passes_through_with_its_capability(tmp_path):
-    cylinder = {
-        "representation_id": "toy-shape",
-        "entity_id": "e0",
-        "frame_id": "world",
-        "kind": "cylinder",
-        "axis": [0.0, 0.0, 1.0],
-        "length": 2.0,
-        "radius": 0.5,
-        "origin": {"kind": "illustrative", "says": "Drawn for context: no state is behind it."},
-    }
-    needed = ["entity_quantity@1", "events@1", "phase_attachment@1", "raw_binary@1"]
-
-    def run(capabilities):
-        base = toy()
-        view = {**base.view, "representations": [cylinder], "required_capabilities": capabilities}
-        return rec.Run(**{**vars(base), "view": view})
-
-    assert write(tmp_path / "toy", run([*needed, "shape_forms@1"]))["problems"] == []
-    assert entries(tmp_path / "toy")[1]["representations"] == [cylinder]
-    with pytest.raises(rec.PackageInvalid) as refused:
-        write(tmp_path / "planted", run(needed))
-    assert {item["code"] for item in refused.value.problems} == {"capability.undeclared"}
-
-
-# ------------------------------------------------------------------ 8. a curve, epoch by epoch
+# ------------------------------------------------------------------ 7. a curve, epoch by epoch
 
 
 def descriptors(folder, run):
@@ -865,6 +925,10 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
     assert write(folder, filament())["problems"] == []
     tracks, view = entries(folder, "filament")
     index = descriptors(folder, "filament")
+    # The capabilities its run requires, from its three tracks and its arrays (it has no event).
+    curves = ["curve_geometry@1", "curve_quantity@1", "material_frames@1", "raw_binary@1"]
+    assert view["required_capabilities"] == curves
+    assert json.loads((folder / C.MANIFEST_FILE).read_bytes())["required_capabilities"] == curves
     # The domain as declared, its epochs with no arrays of their own (a curve's are its track's).
     assert [epoch.get("arrays") for epoch in view["domains"][0]["epochs"]] == [None, None]
     # Each entry names the epoch its segment lies in: s0 in e0, s1 in e1.
@@ -974,6 +1038,34 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
     assert stored(folder, value2["validity"], "filament").tolist() == [[0] * 4, [1, 1, 0, 1]]
 
 
+# ------------------------------------------------------------------ 8. a shape as declared
+
+
+def test_a_declared_form_passes_through_with_its_capability(tmp_path):
+    cylinder = {
+        "representation_id": "toy-shape",
+        "entity_id": "e0",
+        "frame_id": "world",
+        "kind": "cylinder",
+        "axis": [0.0, 0.0, 1.0],
+        "length": 2.0,
+        "radius": 0.5,
+        "origin": {"kind": "illustrative", "says": "Drawn for context: no state is behind it."},
+    }
+    needed = ["entity_quantity@1", "events@1", "phase_attachment@1", "raw_binary@1"]
+
+    def run(capabilities):
+        base = toy()
+        view = {**base.view, "representations": [cylinder], "required_capabilities": capabilities}
+        return rec.Run(**{**vars(base), "view": view})
+
+    assert write(tmp_path / "toy", run([*needed, "shape_forms@1"]))["problems"] == []
+    assert entries(tmp_path / "toy")[1]["representations"] == [cylinder]
+    with pytest.raises(rec.PackageInvalid) as refused:
+        write(tmp_path / "planted", run(needed))
+    assert {item["code"] for item in refused.value.problems} == {"capability.undeclared"}
+
+
 # ------------------------------------------------------------------ 9. surfaces, static and moving
 
 
@@ -982,6 +1074,7 @@ def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_p
     assert write(folder, sheet())["problems"] == []
     tracks, view = entries(folder, "sheet")
     index = descriptors(folder, "sheet")
+    assert view["domains"][0]["flat"] is True  # Said as it is declared.
     e0, e1 = view["domains"][0]["epochs"]
     named = {
         role: f"sheet-surface-e0-{role}" for role in ("face_offsets", "face_vertices", "vertices")
@@ -1064,7 +1157,8 @@ def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_p
 
 def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
     folder = tmp_path / "three"
-    assert write(folder, runs=[filament(), sheet(), body()])["problems"] == []
+    runs = [amended(filament(), representations=SEE_THROUGH), sheet(), body()]
+    assert write(folder, runs=runs)["problems"] == []
     wanted = {
         # A curve's kind and its material frames'; a quantity on its points; a tube seen through.
         "filament": [
@@ -1094,12 +1188,18 @@ def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
     }
     for run, capabilities in wanted.items():
         assert entries(folder, run)[1]["required_capabilities"] == capabilities, run
+    assert entries(folder, "filament")[1]["representations"] == SEE_THROUGH  # As declared.
     assert entries(folder, "body")[1]["camera_presets"] == [PRESET]
     manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
     assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
 
 
 # ------------------------------------------------------------------ 11. members and junctions
+
+
+def index_of(folder, run, array_id):
+    d = descriptors(folder, run)[array_id]
+    return d["axes"], d["shape"], d["index_maps"]
 
 
 def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp_path):
@@ -1139,7 +1239,7 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
         "quantity_members@1",
         "raw_binary@1",
     ]
-    # Each capability from each of the five alone, worked out from the run's files (a sign alone,
+    # Each capability from each of the four alone, worked out from the run's files (a sign alone,
     # on junctions none of whose relationships is given, the validator refuses after).
     base = ["entity_quantity@1", "raw_binary@1"]
     for keep, more in (
@@ -1175,8 +1275,3 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
     ]
     assert stored(folder, face0["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
     assert "quantity_members@1" in entries(folder, "body")[1]["required_capabilities"]
-
-
-def index_of(folder, run, array_id):
-    d = descriptors(folder, run)[array_id]
-    return d["axes"], d["shape"], d["index_maps"]

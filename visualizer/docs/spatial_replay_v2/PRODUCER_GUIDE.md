@@ -13,9 +13,9 @@ capture from a run. This guide says how to hand it over.
 
 | What you record | The contract | The recorder that writes it |
 | --- | --- | --- |
-| A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Frozen, revision 1.6 | On main, version 0.1.0 |
-| A curve, its material frames, a quantity at a curve's points | Frozen, revision 1.6 | Not on main: main's recorder refuses a track on a curve's points. The lane's recorder writes them (version 0.3.0, a local branch) |
-| A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape, camera presets | Proposals (`SURFACES.md`, `SHAPES.md`), for after Milestone 1. Their names may still change | The lane's recorder only |
+| A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Frozen, revision 1.6 | On main |
+| A curve, its material frames, a quantity at a curve's points | Frozen, revision 1.6 | On main, since version 0.2.0 |
+| A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape, camera presets | Proposals (`SURFACES.md`, `SHAPES.md`), for after Milestone 1. Their names may still change | The lane's recorder only, on a local branch. Main's recorder refuses each of them by name |
 
 Each section below says which row it needs.
 
@@ -23,7 +23,7 @@ Where the tools are:
 
 - **On main:** the recorder (`src/cells/records/spatial_replay.py`) and the Python validator beside it.
 - **On the branch `visualizer`, not on main:** the packager, the reader and the view. That branch has main merged
-  in, so a checkout of it has everything the first row needs.
+  in, so a checkout of it has everything the first two rows need.
 
 ## What the recorder does
 
@@ -47,7 +47,7 @@ Four classes carry your arrays, and one function writes the package:
 | `Stream` | One list of saved times, and the times it is cut at |
 | `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
 | `Run` | One run: its view, its streams, tracks and events, and its evidence |
-| `Domain` | A curve's or a surface's elements, where their number can change (the lane's recorder only) |
+| `Domain` | A curve's points, where their number can change. On the lane's recorder, a surface's faces and vertices too |
 | `write(...)` | Writes one package of one or several runs, and returns the validator's report |
 
 ## What every package states
@@ -122,7 +122,9 @@ def package(directory, name, title, question, runs):
         provenance={"says": "Written by an example of the producer guide."},
         created_utc="2026-12-02T00:00:00Z",  # yours to state: the recorder reads no clock
         licence="MIT",
-        visibility="private",  # state it: left out, a package is public
+        visibility="private",  # public or private: there is no default
+        # Whose code made the numbers. A run of the engine gives rec.engine_source() here.
+        source=rec.producer_source("producer-guide-examples", "1", clean=True),
         # Only for invented numbers. A real run leaves `example` out.
         example={"says": "Invented numbers · no run of Cells' engine",
                  "made_by": "The producer guide"},
@@ -146,12 +148,19 @@ What is yours to state here:
 - **Where it came from.** The package's `provenance`, the view's `provenance` and each run's `evidence` are yours,
   in your own words: your model's name and revision, your parameters, your solver. Name things by identity,
   never by a path: a path of a machine anywhere in a package is refused.
-- **`source`.** A run of the engine from a frozen snapshot passes `source=rec.engine_source()`, which names the
-  snapshot by its identity. Left out, the package says that the engine's source was not named by a snapshot and
-  that the run is for development only. The recorder has no field of its own for another producer's source: put
-  your revisions in `provenance` and `evidence`.
-- **`visibility` and `licence`.** State both. A package that does not state `visibility` is `public`. The staging
-  tools refuse to publish a private package, or one with no licence.
+- **`source`** says whose code made the numbers, in one of three ways:
+  - **A run of the engine from a frozen snapshot** passes `source=rec.engine_source()`, which names the snapshot
+    by its identity.
+  - **A run of the engine from a checkout** leaves `source` out. The package then says that the engine's source
+    was not named by a snapshot and that the run is for development only.
+  - **A producer that ran no engine** passes `source=rec.producer_source(name, revision, clean=...)`: its code's
+    name, the revision it ran at, and whether it ran from exactly that revision. It may add the SHA-256 of its
+    patch (`patch_sha256`) and a sentence of its own (`says`). Never a path.
+
+  A run of the engine that also uses modules from outside the checkout names the engine's source, and gives those
+  modules' identities in `provenance`.
+- **`visibility` and `licence`.** The recorder asks for both and has no default for either. `visibility` is
+  `public` or `private`. The staging tools refuse to publish a private package, or one with no licence.
 - **`created_utc`** is yours to give. The recorder reads no clock, so the same input gives the same bytes.
 - **`example`** is only for invented numbers, as here. A real run leaves it out.
 
@@ -464,7 +473,7 @@ package(sys.argv[1], "moving-body-example", "A moving body", "Is a pose played a
 
 ## A curve
 
-*Needs the second row: the lane's recorder. Main's recorder refuses it.*
+*Needs the second row: on main, since version 0.2.0.*
 
 ```python
 # A filament that bends and gains a point half way through, with a tension at each point.
@@ -561,7 +570,7 @@ package(sys.argv[1], "growing-filament-example", "A growing filament",
 
 ## A sheet of cells, with members and junctions
 
-*Needs the third row: proposals, written by the lane's recorder only.*
+*Needs the third row: proposals, written by the lane's recorder only. Main's recorder refuses each by name.*
 
 ```python
 # Two cells of a flat sheet, joined to each other and to a bath.
@@ -724,8 +733,10 @@ given. Its words name the track and what was wanted:
 ```text
 the stream 'mechanics''s times are one axis of float64 numbers
 the cut at 0.4 is not one of the stream's own times: one boundary is one float64 number
-the value of the track 'angle' is float32 [5, 1]; it is float64 [5, 1], never converted
+the value of the track 'angle': float32 [5, 1] handed in, and float64 [5, 1] wanted, never converted
 moving-body is there already: nothing is written over
+the shape 'part-body' gives see_through, which revision 1.6 of the contract does not have and its reader
+would pass over in silence: it is not written
 ```
 
 **`PackageInvalid`** comes after: the package was written beside its destination and the validator refused it.
@@ -746,7 +757,7 @@ at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
 - Every track, frame, shape and event states its origin, and nothing drawn for the picture is called simulated.
 - `unavailable` says what a reader will look for and not find.
 - `provenance` and `evidence` name your model, its revision and its parameters, with no path.
-- `visibility` and `licence` are stated.
+- `visibility` and `licence` are stated, and `source` says whose code ran.
 - The package plays: you packed it, opened it, and looked at it at a cut and at a missing value.
 
 ## Where to read more

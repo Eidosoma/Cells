@@ -70,6 +70,7 @@ TORQUE_PN_NM = ((0.0, 8.0), (2.0, -8.0), (3.0, 0.0))  # (from time, torque): rig
 ARMS = (("drag-1x", 0.25), ("drag-2x", 0.5))  # (run id, drag in pN nm s/rad)
 STATUS = "Development run of spatial replay v2, Milestone 0: for development only, not judged"
 LICENCE = "MIT"  # The repository's own.
+VISIBILITY = "public"  # The repository's own world, said: the recorder has no default for it.
 
 ILLUSTRATIVE = {
     "kind": "illustrative",
@@ -574,6 +575,7 @@ def record(out, results, *, created_utc, source=None):
         provenance=provenance,
         created_utc=created_utc,
         licence=LICENCE,
+        visibility=VISIBILITY,
         source=source,
     )
 

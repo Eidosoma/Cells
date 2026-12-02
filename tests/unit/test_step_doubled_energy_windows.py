@@ -285,3 +285,138 @@ def test_a_step_whose_recorded_excess_changes_is_held_and_counts_toward_the_held
     over, _ = energy.check_segment(spec, crowded, first, mirrored, events, rtol=2e-3, excess=excess)
     with pytest.raises(NumericalError, match="9 out-of-band steps are held, above the cap of 8"):
         energy.decide(over)
+
+
+def test_turned_rotor_solve_share_floor_admits_pumping_world_and_still_catches_misbooking():
+    """D459: a turned rotor's root-solve mismatch RT w (J_solved - J_net) is constant-rate, so
+    step-doubling does not subtract it; rotor_solve_floor adds the rotor_energy ledger's
+    SOLVE_SHARE floor to X2 on turned-rotor worlds only (static None on non-rotor and free-rotor
+    worlds). Verifies the D459 pumping world P h=0.0625 (pass with floor, match end_pair, catch
+    1e-11 * F planted misbooking, refuse negative/NaN floor, None on non-rotor & free-rotor)."""
+    from cells.execution import energy_check as energy
+    from cells.execution.errors import NumericalError
+    from cells.execution.schedule import control_values
+    from cells.registry.models import get_model
+    from validation.rotary_load import worlds as rl_worlds
+
+    # 1. Static absence (D148): non-rotor world and free-rotor world return None.
+    non_rotor_spec = parse_spec(step_doubled_world())
+    non_rotor_ckpt = initialise(non_rotor_spec)
+    assert energy.rotor_solve_floor_at(non_rotor_ckpt.state, non_rotor_ckpt.layout) is None
+    non_rotor_hist = type(non_rotor_ckpt.state)(
+        *(np.stack([np.asarray(v), np.asarray(v)]) for v in non_rotor_ckpt.state)
+    )
+    assert energy.rotor_solve_floor(non_rotor_hist, non_rotor_ckpt.layout) is None
+
+    free_block = dict(
+        end_s=0.25,
+        outputs_s=[0.0, 0.0625, 0.125, 0.1875, 0.25],
+        temperature_K=300.15,
+        ion=None,
+        membrane=None,
+        population=None,
+        rotor=dict(count=1, turned=False, drag=dict(value=0.0171, per="rad_per_s")),
+        torque_pN_nm=[[0.0, -21.73]],
+        lock=[[0.0, 0]],
+        execution=dict(material_tolerance_fmol=1e-11),
+    )
+    free_spec = parse_spec(
+        rl_worlds.definition(free_block, 0.0625, energy_check=dict(cap=2e-3))
+    )
+    free_ckpt = initialise(free_spec)
+    assert energy.rotor_solve_floor_at(free_ckpt.state, free_ckpt.layout) is None
+    free_hist = type(free_ckpt.state)(
+        *(np.stack([np.asarray(v), np.asarray(v)]) for v in free_ckpt.state)
+    )
+    assert energy.rotor_solve_floor(free_hist, free_ckpt.layout) is None
+
+    # 2. D459 pumping world P at h = 0.0625 s (4 steps on host, exact row_terms).
+    dt, steps = 0.0625, 4
+    p_block = dict(
+        end_s=dt * steps,
+        outputs_s=[dt * i for i in range(steps + 1)],
+        temperature_K=300.15,
+        ion=dict(held=True, start_mM=dict(P=78.16, N=0.47), valence=0, volumes_pL=None),
+        membrane=None,
+        population=dict(
+            capacity_fmol_s=8.9e-9, steps_per_turn=4, load_share=0.5, voltage_share=0.5, slip=None
+        ),
+        rotor=dict(count=1, turned=True, drag=dict(value=0.0171, per="rad_per_s")),
+        torque_pN_nm=[[0.0, -21.73]],
+        lock=[[0.0, 0]],
+        execution=dict(material_tolerance_fmol=1e-11),
+    )
+    spec = parse_spec(rl_worlds.definition(p_block, dt, energy_check=dict(cap=2e-3)))
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    c = control_values(spec, [0.0])
+    control = type(c)(*(np.asarray(v)[0] for v in c))
+    row_terms, residual = (jax.jit(f) for f in energy.terms(model, spec, p))
+
+    rows, values = [state], []
+    for _ in range(steps):
+        full, ok = model.imex_step(state, dt, control, p, xp=np)
+        assert bool(ok)
+        half, ok1 = model.imex_step(state, 0.5 * dt, control, p, xp=np)
+        half, ok2 = model.imex_step(half, 0.5 * dt, control, p, xp=np)
+        r_val, f_val, m_val = (float(v) for v in row_terms(full, p))
+        values.append((r_val, float(residual(half, p)), f_val, m_val, bool(ok1) and bool(ok2)))
+        rows.append(full)
+        state = full
+
+    history = type(rows[0])(*(np.stack([np.asarray(v) for v in col]) for col in zip(*rows, strict=True)))
+    values = tuple(np.asarray(v) for v in zip(*values, strict=True))
+    extra_floor = energy.rotor_solve_floor(history, p)
+    assert extra_floor is not None and extra_floor.shape == (steps,)
+    assert np.all(extra_floor > 0.0)
+    assert extra_floor[-1] == energy.rotor_solve_floor_at(rows[-1], p)
+
+    record = energy.initial_record(float(residual(rows[0], p)))
+    events = np.zeros(steps, dtype=bool)
+    after, diag = energy.check_segment(
+        spec, record, 0, values, events, rtol=2e-3, extra_floor=extra_floor
+    )
+    assert diag["max_step_doubled_energy_ratio"] < 0.25
+    assert energy.decide(after)["largest_ratio"] == diag["max_step_doubled_energy_ratio"]
+
+    # end_pair matches check_segment's allowance and passes |C| <= allowance.
+    final_ckpt = dataclasses.replace(
+        initialise(spec), time=dt * steps, step_index=steps, state=rows[-1], energy_check=after
+    )
+    end_c, end_tol = energy.end_pair(model, spec, final_ckpt)
+    expected_tol = energy.floor(float(steps), float(values[3][-1])) + float(extra_floor[-1]) + (
+        energy.KAPPA * after.sum_abs_a
+    )
+    assert abs(end_c) <= end_tol
+    assert np.isclose(end_tol, expected_tol, rtol=1e-14, atol=0.0)
+
+    # Plant A: constant-rate 1e-12 * F misbooking (even below the solve-share floor, above 1000
+    # eps M) gives q = 1 on every step, so decide() refuses on the order condition.
+    r_oob, rh_oob, f_arr, m_arr, ok_arr = (np.array(v, copy=True) for v in values)
+    plant_a = 1e-12 * f_arr[0]
+    r_oob += plant_a * np.arange(1, steps + 1, dtype=np.float64)
+    rh_oob += plant_a * np.arange(1, steps + 1, dtype=np.float64)
+    oob_after, _ = energy.check_segment(
+        spec, record, 0, (r_oob, rh_oob, f_arr, m_arr, ok_arr), events, rtol=2e-3,
+        extra_floor=extra_floor,
+    )
+    assert oob_after.held_out_of_band == steps
+    with pytest.raises(NumericalError, match="the order condition: the median step ratio 1"):
+        energy.decide(oob_after)
+
+    # Plant B: a 1e-10 * F residual jump above the solve-share floor (with halves' dh inside
+    # rounding) is caught immediately at accepted step 1 by |C| > allowance.
+    r_bad = np.array(values[0], copy=True)
+    r_bad += 1e-10 * f_arr[0]
+    with pytest.raises(NumericalError, match="a sixteenth of the integration error at accepted step 1"):
+        energy.check_segment(
+            spec, record, 0, (r_bad, values[1], f_arr, m_arr, ok_arr), events, rtol=2e-3,
+            extra_floor=extra_floor,
+        )
+
+    # Non-finite or negative extra_floor is refused (never silently widens).
+    for bad in (np.full(steps, np.nan), np.full(steps, -1e-22)):
+        with pytest.raises(NumericalError, match="non-finite residual, flow or magnitude"):
+            energy.check_segment(
+                spec, record, 0, values, events, rtol=2e-3, extra_floor=bad
+            )

@@ -8,8 +8,10 @@
 //   - what the reader answers is held to numbers written down by hand from the contract's own formulas (a quarter
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
-// Every number is invented and every package says so. No world is compiled, no engine is run and no browser is
-// started. The packages are written under out/, in this test's own scratch folder.
+// Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor), held to numbers derived by hand from its own
+// parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
+// this test's own scratch folder.
 //
 //   node --test tests/spatial_replay.test.mjs
 
@@ -2145,7 +2147,7 @@ joined_tracks = (
 )
 joined = rec.Run("joined", "joined", "Two cells joined", joined_view, (rec.Stream("joined", "Every quarter second", quarter),), joined_tracks)
 words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded right?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
-rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes, joined], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes, joined], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 print("jax" in sys.modules)
 `;
 
@@ -2231,16 +2233,125 @@ test("a package the engine's recorder writes packs, passes the reader's validato
   assert.deepEqual([joined.sample("flow", 0.5).status, joined.sample("flow", 0.5).value, joined.sample("amount", 0.5, "at", { entity: "c0", member: "m1" }).value], ["saved", 1, 1.5]);
 });
 
+// ---------------------------------------------------------------- the engine's real run: Milestone 0's package
+
+// The engine's first real run for the spatial replay (docs/spatial_replay_v2/MILESTONE_0.md): one free overdamped rotor
+// under an outside torque, in two arms, recorded by the engine's recorder from a frozen snapshot and committed byte for
+// byte as its source package. Its numbers are the engine's. What it must read is derived here by hand from its
+// manifest's parameters, never read back from this reader:
+//   - a step of 1/64 s to 3.5 s; an outside torque of 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s; a drag of 0.25
+//     (drag-1x) and 0.5 (drag-2x) pN nm s/rad;
+//   - with no inertia a free rotor turns at speed = torque / drag: drag-1x at 32 rad/s to 2 s, -32 to 3 s, then 0. Its
+//     angle, from 0, is 32 t to 2 s (64 rad there), 64 - 32 (t - 2) to 3 s (32 rad there), and stays at 32 to 3.5 s;
+//     drag-2x half of each. Every one of these is exact in binary, and so is each step of the angle (a speed / 64);
+//   - the work of the torque is torque x speed a second: 8 x 32 = 256 pN nm a second to 2 s and (-8) x (-32) = 256 to
+//     3 s, then nothing; so 512 pN nm at 2 s and 768 from 3 s; drag-2x half. With no inertia all of it goes to the drag,
+//     whose heat is drag x speed^2 = torque x speed: the same. The run keeps both in pJ (1 pN nm = 1e-9 pJ), 7.68e-7 pJ
+//     from 3 s for drag-1x, which is not exact in binary, and it adds one step's increment at a time (4e-9 pJ for
+//     drag-1x, itself rounded): 192 additions of one sign by 3 s. A running sum of n terms of one sign is within
+//     (n - 1) u of its total, u = 2^-53: 191 u, 2.1e-14 of it, here, and each increment's own rounding adds a few u. So
+//     each total is held to 1e-13 of its value, about four times that bound, which assumes of how the engine forms an
+//     increment only that it is rounded once or a few times;
+//   - the two events are the two changes of the torque, of kind cells.control_set, at 2 s and 3 s; the schedule's entry
+//     at 0 s is the torque the run starts with, and no event;
+//   - at each change the run saved the speed of the step that starts there, so the earlier segment's last row (its
+//     left-limit sample) is masked: just before a change the speed is unavailable, never the 0 that the masked row
+//     stores, while the angle, the totals and the torque read on both sides.
+// Confirmed once, by the builder, against the engine's own arrays of these runs (their trajectory.npz, read with NumPy):
+// the package's angle, work and heat are those arrays' bytes, its times are their accepted steps, and its speed their
+// observed speed, with the row at each change moved to the later segment.
+// Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
+// first package of a real run, where every other package of this file holds invented numbers.
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor");
+
+test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
+  // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
+  const source = tool("check_replay_package.py", "--json", M0);
+  assert.equal(source.status, 0, source.stdout);
+  const said = JSON.parse(source.stdout);
+  assert.deepEqual([said.level, said.example, said.visibility, said.licence, said.problems, said.runs.map((run) => [run.run, run.events])], ["source", false, "public", "MIT", [], [["drag-1x", 2], ["drag-2x", 2]]]);
+  // The packager packs it, and again to the same bytes; the engine's validator and the reader's own pass the play package.
+  const packed = path.join(play, "m0-free-rotor"), again = path.join(scratch, "again-m0", "m0-free-rotor");
+  for (const out of [packed, again]) {
+    const pack = tool("pack_replay.py", M0, out);
+    assert.equal(pack.status, 0, pack.stdout + pack.stderr);
+  }
+  sameFolders(packed, again);
+  const playSaid = tool("check_replay_package.py", "--json", packed);
+  assert.deepEqual([playSaid.status, JSON.parse(playSaid.stdout).level, JSON.parse(playSaid.stdout).problems], [0, "play", []], playSaid.stdout);
+  assert.deepEqual(await checkPackage(folderResolver(packed)), { readable: true, problems: [], notes: [] });
+
+  // Source agreement: every array of the play package is the source's own bytes: its 64-bit numbers (the times, the
+  // angle, the speed, the torque, and the work and the heat, the run's accounting read-outs) and its masks.
+  const arraysOf = (folder, run, file) =>
+    Object.fromEntries(
+      Object.entries(readJson(path.join(folder, "runs", run, file)).arrays).map(([id, array]) => {
+        const parts = array.chunks.map((chunk) => {
+          const at = chunk.source ?? chunk; // a source chunk says where its raw bytes are; a play chunk is its resource
+          assert.ok(!chunk.source || chunk.source.kind === "raw", `${run}: ${id} is raw in its source`);
+          return readFileSync(path.join(folder, "runs", run, at.resource)).subarray(at.byte_offset, at.byte_offset + at.byte_length);
+        });
+        return [id, { dtype: array.dtype, shape: array.shape, bytes: Buffer.concat(parts) }];
+      })
+    );
+  for (const run of ["drag-1x", "drag-2x"]) {
+    const [before, after] = [arraysOf(M0, run, "source_arrays.json"), arraysOf(packed, run, "replay.json")];
+    assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
+    assert.equal(Object.values(before).filter((array) => array.dtype === "float64").length, 17);
+    for (const kind of ["work", "heat"]) for (const k of [0, 1, 2]) assert.equal(before[`rotor-${kind}-value-s${k}`].dtype, "float64");
+    for (const [id, array] of Object.entries(before)) assert.ok(after[id].dtype === array.dtype && JSON.stringify(after[id].shape) === JSON.stringify(array.shape) && after[id].bytes.equals(array.bytes), `${run}: ${id} is not its source's bytes`);
+  }
+
+  // The reader opens both runs: the engine's own numbers, with no word that they are invented, for development, not judged.
+  const pkg = await openPackage(folderResolver(packed));
+  assert.deepEqual([pkg.blocked, pkg.example, pkg.experiment.judgement.judged, pkg.experiment.status], [null, null, false, "Development run of spatial replay v2, Milestone 0: for development only, not judged"]);
+  const TORQUE = 8, PJ = 1e-9; // pN nm; the pJ in a pN nm
+  const within = (found, wanted) => Math.abs(found - wanted) <= 1e-13 * Math.abs(wanted);
+  for (const [id, drag] of [["drag-1x", 0.25], ["drag-2x", 0.5]]) {
+    const run = await pkg.openRun(id), speed = TORQUE / drag, power = TORQUE * speed; // 32 or 16 rad/s; 256 or 128 pN nm a second
+    assert.equal(run.blocked, null);
+    assert.deepEqual([run.start, run.end, run.entities.get("rotor").type], [0, 3.5, "cells.rotor"]);
+    // Its shapes, and the frame they turn in, are drawn for the picture: the model has no geometry.
+    assert.ok([...run.shapes.values()].every((shape) => shape.origin.kind === "illustrative") && run.view.frames.every((frame) => frame.origin.kind === "illustrative"));
+    assert.deepEqual(run.events.map((event) => [event.event_id, event.kind, event.time, event.label, event.origin.kind]), [["torque-1", "cells.control_set", 2, "The torque is reversed", "prescribed"], ["torque-2", "cells.control_set", 3, "The torque is taken away", "prescribed"]]);
+    const MASKED = ["unavailable", null, "This sample is missing from the run."];
+    // Each row: a time, its side, the angle, the speed as [how it was got, its value, why there is none], the torque,
+    // and the work (and the heat), in pN nm.
+    const rows = [
+      [1, "at", speed, ["saved", speed, null], TORQUE, power],
+      // Inside the last step before the reversal: the angle half way between 2 - 1/64 s and 2 s, the old speed held.
+      [2 - 1 / 128, "at", (2 - 1 / 128) * speed, ["held", speed, null], TORQUE, (2 - 1 / 128) * power],
+      [2, "before", 2 * speed, MASKED, TORQUE, 2 * power], // the left limit: the angle and the first torque, and no saved speed
+      [2, "at", 2 * speed, ["saved", -speed, null], -TORQUE, 2 * power], // after the change: the angle and the totals unbroken
+      [2.5, "at", 1.5 * speed, ["saved", -speed, null], -TORQUE, 2.5 * power],
+      [3, "before", speed, MASKED, -TORQUE, 3 * power],
+      [3, "at", speed, ["saved", 0, null], 0, 3 * power],
+      [3.25, "at", speed, ["saved", 0, null], 0, 3 * power],
+      [3.5, "at", speed, ["saved", 0, null], 0, 3 * power],
+    ];
+    for (const [time, side, angle, speedWanted, torque, work] of rows) {
+      await run.prepare(time, { side });
+      const read = (track) => run.sample(track, time, side), found = read("rotor-speed");
+      assert.deepEqual([read("rotor-angle").value, [found.status, found.value ?? null, found.reason ?? null], read("rotor-torque").value], [angle, speedWanted, torque], `${id} at ${time} (${side})`);
+      for (const track of ["rotor-work", "rotor-heat"]) assert.ok(within(read(track).value, work * PJ), `${id}: ${track} at ${time} (${side}) reads ${read(track).value}, not ${work * PJ} pJ within 1e-13 of it`);
+    }
+    // The frame the angle turns, right-handed about the drawn axis +z: at 1 s the mark, 4 nm out along +x, has turned `speed` radians.
+    await run.prepare(1);
+    near(apply(run.frame("rotor-frame", 1), [4, 0, 0]), [4 * Math.cos(speed), 4 * Math.sin(speed), 0]);
+  }
+});
+
 // ---------------------------------------------------------------- the producer's guide, run as it is printed
 
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// An example whose block uses what this tree's recorder has not (a domain: curves and surfaces are written by the
-// lane's recorder only) is not run, and is named. How many ran is held: the two on entities where the recorder has no
-// domains, all four where it has. (The rule knows those two recorders only: one that had domains for curves and not for
-// surfaces would be asked for the sheet's example too, and this rule is then to name what each example needs.) Two
-// things the guide tells a producer to look at are read by hand:
+// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities;
+// curves (it gives a domain); or the proposals for after Milestone 1 (it gives a surface). What this tree's recorder
+// has is read from its source: curves where it has the class `Domain`, the proposals where the contract's module lists
+// `surface` among its kinds of domain. An example that needs what the recorder has not is not run, and is named. Which
+// ran is held, by name: the two on entities with the recorder of Milestone 0, the curve's too once it writes curves,
+// all four where it writes the proposals. Two things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -2251,13 +2362,20 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
   assert.equal(examples.length, 4, "the guide prints a shared part and four examples");
-  const domains = /^class Domain\b/m.test(readFileSync(path.join(ROOT, "..", "src", "cells", "records", "spatial_replay.py"), "utf8"));
-  const folder = path.join(scratch, "guide"), opened = new Map(), left = [];
+  const records = path.join(ROOT, "..", "src", "cells", "records");
+  const has = {
+    entities: true,
+    curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    proposals: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+  };
+  const needs = (example) => (/"kind": "surface"/.test(example) ? "proposals" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
     const name = /^package\(\s*sys\.argv\[1\],\s*"([a-z0-9-]+)"/m.exec(example)?.[1];
     assert.ok(name, `the guide's example ${k + 1} names its package`);
-    if (/\brec\.Domain\(/.test(example) && !domains) {
+    needed[name] = needs(example);
+    if (!has[needed[name]]) {
       left.push(name);
       continue;
     }
@@ -2277,8 +2395,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const entities = ["turning-part-example", "moving-body-example"], onDomains = ["growing-filament-example", "joined-cells-example"];
-  assert.deepEqual([[...opened.keys()], left], domains ? [[...entities, ...onDomains], []] : [entities, onDomains]);
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "proposals" };
+  assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
+  const names = Object.keys(NEEDS);
+  assert.deepEqual([[...opened.keys()], left], [names.filter((name) => has[NEEDS[name]]), names.filter((name) => !has[NEEDS[name]])]);
   // The turning part's cut, by hand.
   const told = async (run, id, time, side) => {
     await run.prepare(time, { side });
