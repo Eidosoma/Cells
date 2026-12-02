@@ -2413,6 +2413,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **Cold D148 static-absence round (`/mnt/workspaces/Cells/x2-rotor-solve-floor-d148-20261202/x2_compare.json`):** `4/4` worlds bitwise identical (`exchange_x2`, `free_rotor_x2`, `heredity_n2_trapezoid`, `junctions_x2`, `jax_cache_entries: 0`, `567.1 s`).
   - **Warm Lane A full `src/` landing gate (`/mnt/workspaces/Cells/gate-x2-rotor-solve-floor-20261202/out/gate/gate.log`):** **PASS (`done=0`, `27 min` total)** — `preflight` 0, `ruff` 0, IDs `11,954 → 11,955` (`+1`), pre-lock `8/8` (`145 s`, cold `0`), `crossrev` `11/11` sets identical (`155 s`, cold `0`), Tiers 1+2 `525/525` `0 changed` (`1,096 s`, cold `0`), warm G1 `113/113` worlds identical (`180 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D461: Spatial Replay v2 recorder `0.2.0` follow-up landed (`acad935e4`, tag `spatial-replay-recorder-0.2.0-landed-2026-12-02`)
+
+2026-12-02.
+
+- **Scope (`81763aa23`, merged at `acad935e4`, 3 files: `src/cells/records/spatial_replay.py`, `tests/unit/test_spatial_replay_recorder.py`, `validation/spatial_replay/m0_rotor.py`; zero diff in `spatial_replay_validate.py` / `spatial_replay_contract.py` and zero `visualizer/` files):**
+  - **(a) Curves over topology epochs (strictly frozen rev 1.6, version `0.2.0`):** Adds `Domain` (`kind="material_curve"`) and curve, material-frame, and per-point quantity tracks over topology epochs with mandatory `at_boundary` at epoch changes and omitted masked boundary padding; refuses unpromoted proposal fields/kinds (`flat`, `members`, `directed`, `see_through`, `junction_from`, `junction_to`, non-`material_curve` domains, non-entity/non-`material_point` associations, unknown view sections) by name while leaving optional capability names open per rev 1.6.
+  - **(b) Mandatory `visibility`:** `write()` now requires `visibility` as a keyword-only argument with no default so a private run can never be emitted as `public` by omission; `m0_rotor.py` and recorder tests state `public`.
+  - **(c) Non-engine source statement (`producer_source`):** Adds `producer_source(name, revision, *, clean, patch_sha256=None, says=None)` writing `{"engine": false, "name", "revision", "clean"[, "patch_sha256"][, "says"]}` (200-char limit for `name`/`revision`, 1,000 for `says`, single-line printable strings, host-path refusal via `V.machine_paths`, clean runs refusing non-empty `patch_sha256`, dirty runs permitted to omit `patch_sha256`) with no process-state/module check; `source=None` and `engine_source()` remain byte-identical.
+- **Verification & gate:**
+  - Local checks: `ruff check` & `ruff format --check` clean; `tests/unit/test_spatial_replay_recorder.py` + `tests/unit/test_spatial_replay_m0.py` `24/24` passed (`12.42 s`, no new compiled world; recorder file `~1.6 s`); privacy scan `0/0/0/0`.
+  - **Warm Lane A full `src/` landing gate (`/mnt/workspaces/Cells/gate-spatial-replay-recorder-020-20261202/out/gate/gate.log`):** **PASS (`done=0`, `28 min` total)** — `preflight` 0, `ruff` 0, IDs `11,955 → 11,966` (`+11`), pre-lock `8/8` (`169 s`, cold `0`), `crossrev` `11/11` sets identical (`154 s`, cold `0`), Tiers 1+2 `525/525` `0 changed` (`1,119 s`, cold `0`), warm G1 `113/113` worlds identical (`173 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
 
 
 
