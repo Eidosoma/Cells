@@ -49,6 +49,10 @@ export const originCss = `
 .swatch-origin-free { border-radius: 50%; background: color-mix(in srgb, var(--origin-type-other) 70%, transparent); box-shadow: 4px -3px 0 -1px color-mix(in srgb, var(--origin-type-other) 55%, transparent); transform: scale(0.8); }
 /* The view's packing has three choices (Protocell, Micelle, Cluster): one row of three, so that the card stays as short as with two. Only this view's choice is named "Packing". */
 .seg[aria-label^="Packing"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* On a phone this view's card, opened while the view plays an example, stops short of the timeline by a band where the
+   example's mark can stand clear of it (lineage.js placeExample: the mark with its margins, up to three lines and a step of the
+   search); what is more of the card scrolls inside it. The timeline stands 80 px over the window's foot (styles.js). */
+.card-folds.view-open.has-timeline:not(.has-panel):not(.has-trail) .view:has(.seg[aria-label^="Packing"]):has(.view-notice) { max-height: calc(100% - max(118px, calc(var(--bar-height, 0px) + 58px)) - 236px); }
 .label-wrap { white-space: normal; max-width: 156px; text-align: center; line-height: 1.25; }
 .label-own { white-space: normal; max-width: min(440px, 80vw); text-align: center; font-size: 11.5px; line-height: 1.3; padding: 3px 8px; border-radius: 6px; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .swatch-origin-ramp { width: 46px; background: linear-gradient(90deg, var(--origin-ramp-0), var(--origin-ramp-1), var(--origin-ramp-2), var(--origin-ramp-3), var(--origin-ramp-4), var(--origin-ramp-5)); }
