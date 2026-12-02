@@ -55,6 +55,7 @@ import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
 import { CurveSweep, MARKER_SIZE, kindOf, markPixels } from "./spatial_kinds.js";
+import { wayOf } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
@@ -137,9 +138,18 @@ export class ArmScene {
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
     // its values lie on (its kind says). A mark keeps its finish, a mark's look, whether it is coloured or not.
     const track = colouring ? run.tracks.get(colouring.trackId) : null;
-    this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
+    // For a quantity that lists members, the place of the member chosen (`member`, { member_id, label }) among each
+    // element's numbers, as this run's quantity lists them; 0 for a quantity of one number; -1 where this run's quantity
+    // does not list it, and it then colours nothing here.
+    const memberAt = !track ? -1 : !track.members ? 0 : track.members.findIndex((item) => item.member_id === colouring.member?.member_id);
+    this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints), memberAt } : null;
     this.covered = new Uint8Array(this.shapes.length);
-    this.kinds.forEach((kind, i) => (this.covered[i] = track && kind.covers(track, run) ? 1 : 0));
+    this.kinds.forEach((kind, i) => (this.covered[i] = track && memberAt >= 0 && kind.covers(track, run) ? 1 : 0));
+    // Each shape's entity's place in the list of the quantity that colours the picture, found once, for reading every
+    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone.
+    const places = track ? new Map(track.entities.map((id, k) => [id, k])) : null;
+    this.colourSlots = Int32Array.from(this.shapes, (shape) => places?.get(shape.entity_id) ?? -1);
+    this.colourAsked = this.shapes.map((shape) => (track?.members ? { entity: shape.entity_id, member: memberAt } : { entity: shape.entity_id }));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
     const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && !this.kinds[i].mark).map((shape) => shape.entity_id));
@@ -176,8 +186,10 @@ export class ArmScene {
     // part is drawn wider.
     const thinnest = new Map();
     this.kinds.forEach((kind, i) => !kind.mark && kind.inside && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
+    // `own` is a shape's own finish, faint glass or not; `way` the sign of the arrow a quantity that is directed and
+    // colours it puts on it (spatial_junctions.js, wayOf), 0 where none.
     this.shapes.forEach((shape, i) => {
-      const kind = this.kinds[i], finish = this.finishHere(i), context = { finish, scale, run, thinnest, see: this.seeHere(i, finish) };
+      const kind = this.kinds[i], finish = this.finishHere(i), context = { finish, own: finishOf(shape), scale, run, thinnest, see: this.seeHere(i, finish), way: this.covered[i] ? wayOf(track) : 0 };
       kind.parts(add, context);
       const drawing = kind.drawing(i, context);
       if (!drawing) return;
@@ -484,8 +496,9 @@ export class ArmScene {
     return k >= 0 && ids && ids[k] !== null && ids[k] !== undefined ? pointId(this.run.id, shape.curve_track_id, ids[k]) : null;
   }
 
-  /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
+  /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value; an arrow's, its own. */
   toneOf(shape, part = null) {
+    if (part === "way") return this.colours.way ?? this.colours.mark;
     const finish = part === "tick" ? "mark" : finishOf(shape); // a faded part keeps the tone of its own finish
     return finish === "mark" ? this.colours.mark : finish === "illustrated" ? this.colours.context : this.colours.simulated;
   }
@@ -499,7 +512,7 @@ export class ArmScene {
     for (const mark of this.rings) mark.tint(colours.mark);
     for (const body of this.bodies) body.tint(this.toneOf(body.shape));
     if (this.ghost) this.ghost.instanceColor = this.forms.get("sphere:mark").mesh.instanceColor;
-    for (const drawing of this.drawings) drawing.tint(this.toneOf(drawing.shape));
+    for (const drawing of this.drawings) drawing.tint(this.toneOf(drawing.shape), colours);
   }
 
   /** The page's theme: how the finishes draw their edges, and the look of no value. */
@@ -520,13 +533,22 @@ export class ArmScene {
    * Colour each shape the quantity covers by its value at the time, read through the reader as the card reads it: the
    * same time, the same side, the same masks. A shape whose entity has no value then (missing, masked, outside what was
    * recorded) is drawn in the look of no value; along a tube, each point's value colours the half of each link beside it.
+   * Every entity's value is read at once, typed (RunView.entitiesAt), and each shape takes its own from its entity's place
+   * (`colourSlots`) and, for a quantity of members, the member's (`memberAt`): nothing is read for a member not shown.
    */
   paint(time, side) {
-    const { run, rgb } = this, { trackId, scale } = this.colouring;
+    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring;
     for (let i = 0; i < this.shapes.length; i += 1) {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
-      const found = run.sample(trackId, time, side, this.asked[i]);
-      const ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      const all = this.colourRow(time, side), values = all?.values ?? null;
+      let ok;
+      if (all) {
+        const k = this.colourSlots[i];
+        ok = values !== null && k >= 0 && all.valid[k] !== 0 && scale.at(values[k * all.width + memberAt], rgb) !== null;
+      } else {
+        const found = run.sample(trackId, time, side, this.colourAsked[i]); // a reader with no typed read (a stand-in)
+        ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      }
       this.blankAt[i] = ok ? 0 : 1;
       if (ok) this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
     }
@@ -535,7 +557,7 @@ export class ArmScene {
       let painted = false, looked = false;
       for (let k = 0; k < form.parts.length; k += 1) {
         const item = form.parts[k], i = item.si;
-        if (!this.covered[i] || item.part === "tick" || !this.shown[i]) continue;
+        if (!this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
         const blank = this.blankAt[i];
         if (form.look.getZ(k) !== blank) {
           form.look.setZ(k, blank);
@@ -559,8 +581,31 @@ export class ArmScene {
     }
     for (let k = 0; k < this.drawings.length; k += 1) {
       const drawing = this.drawings[k];
-      if (this.covered[drawing.index] && this.shown[drawing.index]) drawing.paint(this, time, side);
+      // A sheet's drawing is painted for the junctions on its edges too, where the quantity is theirs (alsoPainted).
+      if ((this.covered[drawing.index] || drawing.alsoPainted) && this.shown[drawing.index]) drawing.paint(this, time, side);
     }
+  }
+
+  /**
+   * The row of the quantity that colours the picture at the time placed, every entity's at once, typed (RunView.entitiesAt):
+   * read once for each placing, the first time a shape or a drawing asks for it, and given to each; null where the
+   * quantity is not one of entities, or the reader has no typed read (a stand-in).
+   */
+  colourRow(time, side) {
+    const { run, colouring } = this;
+    if (!run.entitiesAt || colouring?.track?.axis !== "entity") return null;
+    if (this.rowStamp !== this.stamp) {
+      this.row = run.entitiesAt(colouring.trackId, time, side);
+      this.rowStamp = this.stamp;
+    }
+    return this.row;
+  }
+
+  /** The number of the quantity that colours the picture of shape `i`'s entity at the time placed (its member's), or undefined. */
+  colourValue(i, time, side) {
+    const all = this.colourRow(time, side), k = this.colourSlots[i];
+    if (!all) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
+    return all.values && k >= 0 && all.valid[k] !== 0 ? all.values[k * all.width + this.colouring.memberAt] : undefined;
   }
 
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */

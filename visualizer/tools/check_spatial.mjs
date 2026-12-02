@@ -39,6 +39,12 @@
 //     real press through it takes what is inside it; the ring and the helix turn sharp, and fast the helix is swept and
 //     the ring is not; a camera preset in the turning frame stands where the frame puts it at two times, and a real drag
 //     leaves it; the helix's panel says that its shape is an illustration and what of it is recorded;
+//   - a flat sheet is drawn as a slab of one depth, its rim walled, before and after a cell divides; the junctions open from
+//     the landing's list, four drawn on their cells' edges and one by its segment; a real press on a junction's band
+//     chooses it, with its ends and what a positive flow means in its panel; colour by a quantity's member, chosen by its
+//     label, then by another, each on its own range, and on a body's faces too; colour by a directed flow, centred on
+//     zero, with an arrow on each junction; the sheet's totals on the card under its own name; the bath's panel; and the
+//     junctions on a phone's window in the dark theme;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -81,14 +87,15 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
 // "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
 // 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
-// packages have their events at one time in both runs, and lining two runs up at an event needs two).
-const OWN = ["lined-up"];
+// packages have their events at one time in both runs, and lining two runs up at an event needs two); and "flat-sheet",
+// the tool's dividing sheet saying that it is flat, drawn as a slab.
+const OWN = ["lined-up", "flat-sheet"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 const LISTED = [...PACKED, ...OWN].sort(); // what the server lists
 
@@ -797,6 +804,114 @@ try {
   const narrowForms = await evaluate(`(() => { const lens = ${LENS}; return { width: lens.stage.width, built: lens.built, failed: lens.failed, glass: [...lens.arms[0].scene.forms.keys()].filter((key) => key.includes(":back:") || key.includes(":front:")).length }; })()`);
   check("on a phone's window in the dark theme, the forms are drawn, the body as glass", narrowForms.width === 390 && narrowForms.built && !narrowForms.failed && narrowForms.glass === 2, JSON.stringify(narrowForms));
   await picture("spatial-forms-narrow-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- a flat sheet drawn as a slab (the check's own package, the fixture tool's dividing sheet saying that it is flat):
+  // seven hexagons at z = 0 of area 12, so the slab is sqrt(12) / 8 deep, the same in both epochs.
+  await openAt("flat-sheet", 0.25);
+  const slabNow = async () => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.surfaces[0]; return { slab: drawing.slab, depth: drawing.depth, epoch: drawing.current?.epoch, walls: drawing.current ? drawing.current.walls.index.count / 6 : null }; })()`);
+  const slabOpened = await slabNow();
+  await picture("spatial-slab");
+  // Tilted, the camera's place stated: from the side and a little below, so that its rim's walls and its bottom show.
+  await evaluate(`(() => { const lens = ${LENS}; lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(0, 0, 0), distance: 9, azimuth: 0.7, polar: 1.75 }); lens.stage.invalidate(); })()`);
+  await settled();
+  await picture("spatial-slab-tilted");
+  await evaluate(`${LENS}.seek(0.75)`);
+  await atRest();
+  const slabDivided = await slabNow();
+  check("a flat sheet is drawn as a slab sqrt(12) / 8 deep, its rim walled, the same depth after its cell divides", slabOpened.slab && Math.abs(slabOpened.depth - Math.sqrt(12) / 8) < 1e-12 && slabOpened.walls === 18 && slabDivided.epoch === "e1" && slabDivided.depth === slabOpened.depth && slabDivided.walls === 18, JSON.stringify({ slabOpened, slabDivided }));
+  await picture("spatial-slab-divided");
+
+  // ---- junctions and members (junctions@1, quantity_members@1), by hand from the fixture's own numbers: the flat sheet of
+  // four square cells of side 2 at z = 0.5 (junctions-a), a slab an eighth of their size, 0.25 nm, deep; seven junctions,
+  // four drawn on the edges their cells share, j-0-3 by its segment from (1, 1, 0.5) to (3, 3, 0.5), j-bath and j-node
+  // not drawn; the cells' amounts of m0, m1 ("Second", k + t in cell-k) and m2 ("Third", 10 + k); the flow through each
+  // junction, directed from_to, 0.5 through each across an edge, 0.25 through j-0-3, 2 then -2 through j-node; and
+  // beside the sheet the flat body (members-b), on whose face f m0 is f + 4t.
+  await open(`${base}?lens=experiments&still=1`);
+  await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000);
+  await press('.landing-local-open[data-package="junctions"]');
+  const joinsOpened = await until(`${VIEWER}.state.package?.id === "junctions" && ${LENS}.id === "spatial" && ${LENS}.built && !${LENS}.failed`, 60000);
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  const joinsNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow; return { slab: drawing.slab, depth: drawing.depth, banded: edges ? [...new Set(Array.from(edges.joinOf, (k) => edges.joins[k].id))] : [], joins: drawing.joins.map((junction) => junction.id), segment: Boolean(lens.arms[0].scene.placeOf("j-0-3-seam")), body: lens.arms[1].scene.surfaces[0].slab, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "" }; })()`);
+  const fourOnEdges = ["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => joinsNow.banded.includes(id)) && !["j-0-3", "j-bath", "j-node"].some((id) => joinsNow.joins.includes(id));
+  check("the junctions open from the landing's list: the sheet a slab 0.25 nm deep, its four junctions on their cells' edges, one by its segment, and the flat body a skin", joinsOpened && joinsNow.slab && joinsNow.depth === 0.25 && fourOnEdges && joinsNow.segment && joinsNow.body === false && joinsNow.legend.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."), JSON.stringify({ ...joinsNow, legend: joinsNow.legend.slice(0, 80) }));
+  await picture("spatial-junctions");
+  // A real press on j-0-1's band, on the edge from (2, 0) to (2, 2), where it stands proud of the top (2/28 nm): it is
+  // chosen, and its panel names its two ends and what a positive flow through it means.
+  await pressWorld(0, [2, 0.6, 0.5 + 1 / 28]);
+  const joinChosen = (await until(`${VIEWER}.state.selected === "spatial:junctions-a:j-0-1"`, 10000)) && (await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "") === "Junction from cell-0 to cell-1"`, 10000));
+  const joinWords = await panelWords();
+  check("a real press on a junction's band chooses it, and its panel names its two ends, what a positive flow means and its value", joinChosen && joinWords.facts["Its first end"] === "Cell 0" && joinWords.facts["Its second end"] === "Cell 1" && joinWords.facts["The flow through each junction, counted positive"] === "From Cell 0 to Cell 1" && joinWords.facts["The flow through each junction"] === "0.5 amol/s · simulated", `${await evaluate(`${VIEWER}.state.selected`)} ${JSON.stringify(joinWords)}`);
+  await picture("spatial-junction-panel");
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // Colour by a member, chosen by its label: m1 runs from 0 to 4, and at 0.25 s cell-1's 1.25 stands at 0.3125 of it, a
+  // quarter of the way from the page's ramp's second step to its third; then m2, from 10 to 13, cell-1's 11 a third of the
+  // way between the same two. The legend names the member.
+  const seq = [await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-1").trim()`), await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-2").trim()`)];
+  const mix = (a, b, f) => sRGB(...[0, 1, 2].map((n) => (parseInt(a.slice(1 + 2 * n, 3 + 2 * n), 16) * (1 - f) + parseInt(b.slice(1 + 2 * n, 3 + 2 * n), 16) * f) / 255));
+  const memberBy = async (id) => {
+    await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Colour by the member"]'); select.value = ${JSON.stringify(id)}; select.dispatchEvent(new Event("change")); })()`);
+    await until(`!${LENS}.reading && ${LENS}.colouring?.member?.member_id === ${JSON.stringify(id)}`, 20000);
+    await atRest();
+  };
+  await colourBy("cell-amount");
+  const memberOptions = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Colour by the member"] option')].map((option) => option.textContent)`);
+  await memberBy("m1");
+  const byM1 = { corners: await faceLook(0, 1), legend: await scaleWords() };
+  await picture("spatial-colour-member-second");
+  await memberBy("m2");
+  const byM2 = { corners: await faceLook(0, 1), legend: await scaleWords() };
+  await picture("spatial-colour-member-third");
+  check("colour by a quantity's member, chosen by its label: each cell by that member's value on its own range, and the legend names it; then by another", same(memberOptions, ["First", "Second", "Third"]) && alike(byM1.corners, await mix(seq[0], seq[1], 0.25)) && same(byM1.legend.ticks, ["0", "4"]) && byM1.legend.title.startsWith("Amounts in each cell: Second") && alike(byM2.corners, await mix(seq[0], seq[1], 1 / 3)) && same(byM2.legend.ticks, ["10", "13"]) && byM2.legend.title.startsWith("Amounts in each cell: Third"), JSON.stringify({ memberOptions, m1: { corner: byM1.corners[0], legend: byM1.legend.title }, m2: { corner: byM2.corners[0], legend: byM2.legend.title } }));
+  // On the flat body's faces the same: at 0.375 s face 3's m0 is 3 + 1.5 = 4.5, the middle of its range from 0 to 9.
+  await evaluate(`${LENS}.seek(0.375)`);
+  await atRest();
+  await colourBy("face-amount");
+  await memberBy("m0");
+  check("on the flat body's faces, colour by a member colours each face by its value", alike(await faceLook(1, 3), await linear(await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-2").trim()`))), JSON.stringify((await faceLook(1, 3))[0]));
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  // Colour by the flow, directed: on a scale centred on zero, from -2 to 2. At 0.25 s j-0-1's 0.5 stands at 0.625, three
+  // quarters of the way from the diverging middle, #cdd2d8, to #8cb8ef; each band carries an arrow that its value does not
+  // change, j-0-1's towards cell-1 (+x); the cells are faint glass.
+  await colourBy("junction-flow");
+  const flowNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow, m = edges.arrows.instanceMatrix.array, j = [...edges.joinOf.keys()].find((n) => edges.joins[edges.joinOf[n]].id === "j-0-1"); return { band: Array.from(edges.bands.instanceColor.array.slice(j * 3, j * 3 + 3)), arrows: edges.arrows.count === edges.count, way: [m[j * 16 + 4], m[j * 16 + 5], m[j * 16 + 6]], cells: drawing.mesh.material.userData.finish }; })()`);
+  legendWords = await scaleWords();
+  check("coloured by the flow, each junction takes its value's colour on a scale centred on zero, with an arrow the value does not change, the cells as glass", alike([{ colour: flowNow.band, blank: 0 }], await sRGB((205 - 0.75 * 65) / 255, (210 - 0.75 * 26) / 255, (216 + 0.75 * 23) / 255)) && flowNow.arrows && flowNow.way[0] > 0 && Math.abs(flowNow.way[1]) < 1e-6 && flowNow.cells === "faded" && same(legendWords.ticks, ["-2", "0", "2"]) && legendWords.text.includes("Arrow: the way it counts positive"), JSON.stringify({ flowNow, ticks: legendWords.ticks }));
+  await picture("spatial-junctions-flow");
+  // The same, tilted (the camera's place stated), and close on the segment, its arrow along it towards (3, 3).
+  await evaluate(`(() => { const lens = ${LENS}, a = lens.arms[0]; lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(a.offset, 0, 0), distance: 6, azimuth: 0.5, polar: 0.75 }); lens.stage.invalidate(); })()`);
+  await settled();
+  await picture("spatial-junctions-flow-tilted");
+  await evaluate(`(() => { const lens = ${LENS}, a = lens.arms[0], at = a.scene.placeOf("j-0-3-seam").clone().add(a.scene.group.position); lens.stage.rig.setView({ target: at, distance: 2.6, azimuth: 0.35, polar: 0.9 }); lens.stage.invalidate(); })()`);
+  await settled();
+  await picture("spatial-segment");
+  await evaluate(`${LENS}.fit()`);
+  await colourBy("");
+  // The sheet's totals on the card, under its own name: 10 and 0 at every sample; the arm beside it does not record them.
+  const groupRow = await evaluate(`(() => { const row = ${VIEWER}.shadowRoot.querySelector(".sp-values .sp-group"); row?.scrollIntoView({ block: "center" }); return row?.textContent ?? ""; })()`);
+  shown = await values();
+  check("the sheet's totals are on the card under its own name", groupRow === "A sheet of cells" && same(shown["The total of m0"], ["10 amol", "Not recorded"]) && same(shown["What does not close"], ["0 amol", "Not recorded"]), JSON.stringify({ groupRow, shown }));
+  await picture("spatial-totals-card");
+  // The bath, which no shape draws, chosen from the list of parts: its panel says its level is held by the run's setup.
+  await evaluate(`${VIEWER}.select("spatial:junctions-a:bath-0")`);
+  await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "") === "A bath"`, 10000);
+  const bathWords = await panelWords();
+  check("the bath, which no shape draws, is chosen from the list of parts, and its panel says what its level is and that the run's setup holds it", bathWords.facts["Drawn as"] === "Not drawn: the run gives it no shape" && bathWords.facts["The bath's level"] === "4 amol · prescribed" && bathWords.facts["Where its values come from"] === "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value.", JSON.stringify(bathWords));
+  await picture("spatial-bath-panel");
+  await evaluate(`${VIEWER}.select(null)`);
+  // On a phone's window in the dark theme: the junctions coloured by the flow.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openAt("junctions", 0.25);
+  await colourBy("junction-flow");
+  const narrowJoins = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0]; return { width: lens.stage.width, slab: drawing.slab, bands: drawing.edgesNow?.count ?? 0, arrows: drawing.edgesNow?.arrows?.count ?? 0, dark: Boolean(lens.stage.palette?.dark) }; })()`);
+  check("on a phone's window in the dark theme, the slab and its junctions are drawn, coloured by the flow, with their arrows", narrowJoins.width === 390 && narrowJoins.slab && narrowJoins.bands >= 4 && narrowJoins.arrows === narrowJoins.bands && narrowJoins.dark, JSON.stringify(narrowJoins));
+  await picture("spatial-junctions-narrow-dark");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

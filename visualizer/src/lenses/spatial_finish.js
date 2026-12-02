@@ -8,6 +8,8 @@
 //                that axis (a ring is no mark that could show a turn about it, nor a roll a heading has not), and they
 //                are fixed on the shape: nothing about them moves but the shape.
 //   mark         a bright bead on a frame, outside filmic light, so that its colour stays the legend's
+//   ink          the arrow of a junction's way (src/lenses/spatial_junctions.js): matte, outside filmic light and with
+//                little of the studio's reflections, so that its tone, the page's ink, reads at any angle
 //   faded        while colour carries a quantity, a part it is not recorded for: faint glass in its own tone
 //
 // And one look for a shape whose quantity has no value at the time shown: broad bands of two neutral greys along the
@@ -49,6 +51,7 @@ const FINISH = {
   recorded: { roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.18, env: 1.0, rim: 0.2 },
   illustrated: { roughness: 0.82, clearcoat: 0, clearcoatRoughness: 1, env: 0.42, rim: 0.12, engraved: true },
   mark: { roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.12, env: 0.9, rim: 0.3, mark: true },
+  ink: { roughness: 0.7, clearcoat: 0, clearcoatRoughness: 1, env: 0.2, rim: 0.15, mark: true },
   // While colour carries a quantity, a part it is not recorded for: faint glass in its own tone, no colour of a scale.
   faded: { roughness: 0.35, clearcoat: 0, clearcoatRoughness: 1, env: 0.6, rim: 0.25, glass: 0.2 },
 };

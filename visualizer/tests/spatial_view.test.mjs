@@ -17,14 +17,14 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { endSide } from "../src/lenses/spatial_card.js";
-import { lineupWords, valueWords } from "../src/lenses/spatial_words.js";
+import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
 import { Stage } from "../src/core/stage.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { moves, presetPose, presetsOf } from "../src/lenses/spatial_presets.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
-import { cutFaces } from "../src/lenses/spatial_surface.js";
+import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
@@ -45,7 +45,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -53,9 +53,12 @@ assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtur
 // The packages of this test's own (tools/check_spatial.mjs writes the same, through one helper), outside the folder the
 // server lists: "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second,
 // sampled every 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one and at 0.5 s in the other (the tool's
-// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times).
+// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times); and
+// "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides); and
+// "members-one", one body with a quantity of eight members (no fixture has members on one part, or a list to cut);
+// and "two-cells", one junction drawn on an edge whose flow changes sign (none of the fixture's drawn junctions does).
 const own = path.join(scratch, "own");
-writeTestPackages(ROOT, ["lined-up", "surface-drawn"], fixtures, own);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells"], fixtures, own);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -542,6 +545,132 @@ test("a surface is drawn face by face between its recorded vertices, in the epoc
     const [x, y] = [0, 1].map((n) => triangle(k).reduce((sum, corner) => sum + corner[n], 0) / 3);
     assert.ok(!(x > 1 && x < 2 && y > 1), `triangle ${k / 3} lies in the notch`);
   }
+});
+
+/** Vertex g of one of a drawing's meshes (its top, a slab's `bottom` or its `walls`) as it is drawn: where it stands in the picture. */
+const drawnAt = (drawing, g, part = drawing.mesh) => {
+  let root = part;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  return new T.Vector3().fromBufferAttribute(part.geometry.attributes.position, g).applyMatrix4(part.matrixWorld).toArray();
+};
+/** How many walls a slab's epoch has: two triangles each. */
+const wallsOf = (mesh) => mesh.walls.index.count / 6;
+/** What a press along a ray picks among an object's meshes, as the stage picks: the first hit that names a part, through what is unpickable. */
+function pickAlong(object, origin, direction) {
+  object.updateMatrixWorld(true);
+  for (const hit of new T.Raycaster(new T.Vector3(...origin), new T.Vector3(...direction)).intersectObject(object, true)) {
+    let id = null, through = false, shown = true;
+    for (let node = hit.object; node; node = node.parent) {
+      if (!node.visible) shown = false;
+      if (node.userData.unpickable) through = true;
+      if (id === null && node.userData.pick) id = node.userData.pick(hit);
+    }
+    if (shown && !through && id) return { id, point: hit.point.toArray() };
+  }
+  return null;
+}
+
+test("a flat sheet of cells is drawn as a slab: each cell a prism under its recorded top, one thickness, walls at its rim", async () => {
+  // The junctions fixture's sheet, by hand: four squares of side 2 at z = 0.5, cell-0 (v0 v1 v2 v3) at (0, 0), (2, 0), (2, 2),
+  // (0, 2); it says it is flat, and its faces are cells. Its cells' size is the square root of their mean area, 4: 2 nm,
+  // and the slab is an eighth of that deep, 0.25 nm, below the top along the frame's -z: cell-0's bottom at z = 0.25. One
+  // picture unit for each nanometre, about the world's origin.
+  assert.equal(SLAB, 1 / 8);
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0);
+  assert.equal(sheetDepth(run, "sheet-0-surface"), 0.25);
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS }), drawing = scene.surfaces[0];
+  scene.place(0.25);
+  drawing.mesh.updateMatrixWorld(true);
+  const mesh = drawing.current, count = mesh.count;
+  assert.ok(drawing.slab && mesh instanceof SlabMesh && mesh.total === count && count === 16, "a slab's top: a vertex for each corner, as a skin's");
+  near(cornersOf(drawing, 0).flatMap((corner) => corner.at), [0, 0, 0.5, 2, 0, 0.5, 2, 2, 0.5, 0, 2, 0.5]);
+  // Its bottom is the top's own geometry drawn again, 0.25 below it: cell-0's bottom at z = 0.25.
+  assert.ok(drawing.bottom.geometry === mesh.geometry && drawing.bottom.parent === drawing.mesh, "the bottom draws the top's geometry");
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(drawing, c, drawing.bottom)), [0, 0, 0.25, 2, 0, 0.25, 2, 2, 0.25, 0, 2, 0.25]);
+  // Walls at the rim: the eight outer edges, two of each cell (cell-0's from v0 to v1, along y = 0, first, and from v3 to
+  // v0, along x = 0); none inside, where two cells share an edge and their tops cover it.
+  assert.ok(drawing.walls.geometry === mesh.walls && wallsOf(mesh) === 8);
+  const index = mesh.walls.index.array;
+  near([index[0], index[1], index[2], index[5]].flatMap((g) => drawnAt(drawing, g, drawing.walls)), [0, 0, 0.5, 2, 0, 0.5, 2, 0, 0.25, 0, 0, 0.25]);
+  // The top's normals are +z whichever way round the faces' corners go; a wall's, at v0, outward from its face's middle.
+  near([...mesh.normal.subarray(0, 3), ...mesh.walls.attributes.normal.array.subarray(index[0] * 3, index[0] * 3 + 3)], [0, 0, 1, -Math.SQRT1_2, -Math.SQRT1_2, 0]);
+  // A press from above or from below picks the cell; one onto the rim's wall from the side, its cell too.
+  assert.deepEqual([pickAlong(drawing.mesh, [3, 1, 10], [0, 0, -1])?.id, pickAlong(drawing.mesh, [3, 1, -10], [0, 0, 1])?.id, pickAlong(drawing.mesh, [10, 1, 0.4], [-1, 0, 0])?.id], ["spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1"]);
+  // The opening view is fitted to the slab: x and y from 0 to 4, z from 0.25 to 0.5, so its middle is (2, 2, 0.375), and its
+  // farthest corners, (0, 0, 0.5) and its like, are sqrt(4 + 4 + 1/64) from it.
+  const bounds = boundsOf(run, 0.25);
+  near(bounds.centre, [2, 2, 0.375]);
+  near([bounds.radius], [Math.sqrt(8 + 1 / 64)]);
+  scene.dispose();
+
+  // A sheet of cells that does not say it is flat (the fixture sheet) stays a skin: no bottom, no walls.
+  const unflat = await open("sheet", "sheet-a"), unflatScene = new ArmScene(unflat, { scale: 1, colours: COLOURS });
+  await unflat.prepare(0.25);
+  unflatScene.place(0.25);
+  assert.ok(!unflatScene.surfaces[0].slab && unflatScene.surfaces[0].bottom === null && unflatScene.surfaces[0].walls === null && !(unflatScene.surfaces[0].current instanceof SlabMesh) && !unflatScene.surfaces[0].current.walls);
+  unflatScene.dispose();
+  // The flat body of the same fixture says it is flat too, but its faces are no entities: one body's surface, a skin.
+  const body = await open("junctions", "members-b"), skin = new ArmScene(body, { scale: 1, colours: COLOURS });
+  await body.prepare(0.25);
+  skin.place(0.25);
+  assert.ok(!skin.surfaces[0].slab && !(skin.surfaces[0].current instanceof SlabMesh) && skin.surfaces[0].current instanceof EpochMesh && skin.surfaces[0].current.total === skin.surfaces[0].current.count);
+  skin.dispose();
+
+  // The fixture tool's dividing sheet saying it is flat (a test's own package): seven hexagons at z = 0 of area 12 each, so
+  // its slab is sqrt(12) / 8 deep, from its first epoch at 0 s; at 0.5 s cell-3 divides into cell-7 and cell-8, of area 6
+  // each, and the second epoch's slab is as deep. Its rim is the flower's 18 outer edges in both epochs; e0 is 28
+  // triangles on top (each hexagon 4), e1 6 x 4 + 2 x 2 = 28.
+  const sheetRun = await (await openPackage(folderResolver(path.join(own, "flat-sheet")))).openRun("sheet-a"), deep = Math.sqrt(12) / 8;
+  const flat = new ArmScene(sheetRun, { scale: 1, colours: COLOURS }), slab = flat.surfaces[0];
+  const shown = async (time, side = "at") => {
+    await sheetRun.prepare(time, { side });
+    flat.place(time, side);
+    slab.mesh.updateMatrixWorld(true);
+    return slab.current;
+  };
+  await sheetRun.prepare(0);
+  near([sheetDepth(sheetRun, "sheet-0-surface")], [deep]);
+  let epoch = await shown(0.25);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch)], ["e0", 7, 18]);
+  epoch = await shown(0.75);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch), slab.bottom.geometry === epoch.geometry, slab.walls.geometry === epoch.walls], ["e1", 8, 18, true, true]);
+  // cell-7, face 6 of e1: its top at (-1, 2, 0), (-2, 4, 0), (-4, 4, 0) and (-5, 2, 0), its bottom sqrt(12) / 8 below.
+  const start = epoch.faceOffsets[6];
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(slab, start + c, slab.bottom)), [-1, 2, -deep, -2, 4, -deep, -4, 4, -deep, -5, 2, -deep]);
+  // A press on a wall of the rim picks its cell: along y = 2.5 at z = -0.2 from +x, onto cell-1's edge from (5, 2) to (4, 4).
+  const side = pickAlong(slab.mesh, [20, 2.5, -0.2], [-1, 0, 0]);
+  assert.equal(side?.id, "spatial:sheet-a:cell-1");
+  near([side.point[0]], [4.75]);
+  flat.dispose();
+  // Coloured by the cells' value, k + t from 0 to 9: at 0.5 s cell-4, face 3 of e1, holds 4.5, the ramp's middle, on its
+  // top (which its bottom draws) and its walls alike; on a scale that has no value at all, every face is in the look of no
+  // value, its walls too.
+  const cells = await rangeOf(sheetRun, "cell-value"), stops = sequenceStops(null, false);
+  const coloured = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [cells], { arms: [{ run: sheetRun, label: "a" }] }) } });
+  await sheetRun.prepare(0.5);
+  coloured.place(0.5);
+  const painted = coloured.surfaces[0].current, middle = new T.Color(stops[2]).toArray();
+  const ofFour = (array, g, size) => Array.from(array.subarray(g * size, g * size + 3));
+  for (let c = painted.faceOffsets[3]; c < painted.faceOffsets[4]; c += 1) assert.ok(painted.look[c * 4 + 2] === 0 && ofFour(painted.colour, c, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6), `corner ${c}`);
+  const fours = [...painted.wallSource.keys()].filter((k) => painted.faceOf[painted.wallSource[k]] === 3);
+  assert.ok(fours.length > 0 && fours.every((k) => [2 * k, 2 * k + 1].every((v) => painted.wallLook[v * 4 + 2] === 0 && ofFour(painted.wallColour, v, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6))), "cell-4's walls");
+  coloured.dispose();
+  const none = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [{ count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }], { arms: [] }) } });
+  none.place(0.5);
+  const blank = none.surfaces[0].current;
+  assert.ok(Array.from({ length: blank.total }, (_, g) => blank.look[g * 4 + 2]).every((flag) => flag === 1) && Array.from({ length: 2 * blank.wallSource.length }, (_, v) => blank.wallLook[v * 4 + 2]).every((flag) => flag === 1), "no value, top and walls");
+  none.dispose();
+
+  // On the view's lens: the picture is fitted to the slab from the start (x from -5 to 5, y from -6 to 6, z from -sqrt(12) / 8
+  // to 0), and the legend says in one sentence that its thickness is the picture's own.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "flat-sheet")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  near(lens.arms[0].centre, [0, 0, -deep / 2]);
+  assert.match(lens.chrome().legend.note.text, /A flat sheet is drawn as a slab whose thickness is the picture's own\./);
+  lens.dispose();
 });
 
 /** The vertices of a shape's instance as the scene draws it: its form's geometry at its level, through its instance's matrix, in the picture (a flat list of [x, y, z]). */
@@ -1398,6 +1527,253 @@ test("a press on a face picks it: a cell of a sheet as its entity, a face of a b
   legend = cellsLens.chrome().legend;
   assert.ok(legend.note.text.includes("The seams between a sheet's faces are the picture's own lines."));
   cellsLens.dispose();
+});
+
+test("a quantity's members: offered with a choice of member, each member's own range and colour, its words by label, a long list cut", async () => {
+  // The junctions fixture's flat body (members-b), by hand: on face f, m0 ("First") is f + 4t and m1 ("Second") 10 + f - 4t,
+  // every 1/4 s from 0 to 1 s, linear; face 2 is masked at 0.5 s, both members at once. Over the 6 x 5 - 1 = 29 saved
+  // samples, m0 runs from 0 (face 0 at 0 s) to 9 (face 5 at 1 s), and m1 from 6 (face 0 at 1 s) to 15 (face 5 at 0 s).
+  const body = await open("junctions", "members-b");
+  const choice = colourChoices([body]).find((item) => item.id === "face-amount");
+  assert.deepEqual([choice.offered, choice.members.map((member) => [member.member_id, member.label])], [true, [["m0", "First"], ["m1", "Second"]]]);
+  const ranges = [await rangeOf(body, "face-amount", { member: 0 }), await rangeOf(body, "face-amount", { member: 1 })];
+  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 29], [6, 15, 29]]);
+  const [first, second] = body.tracks.get("face-amount").members, arms = [{ run: body, label: "Flat body" }];
+  const scales = [scaleOf(body.tracks.get("face-amount"), [ranges[0]], { arms, member: first }), scaleOf(body.tracks.get("face-amount"), [ranges[1]], { arms, member: second })];
+  assert.deepEqual(scales.map((scale) => [scale.kind, scale.low, scale.high, scale.legend.label]), [["sequential", 0, 9, "Two amounts on each face: First"], ["sequential", 6, 15, "Two amounts on each face: Second"]]);
+  // At 0.375 s, half way between two samples, face 3 holds m0 = 3 + 1.5 = 4.5, the middle of its scale, the ramp's third
+  // stop; and m1 = 13 - 1.5 = 11.5, (11.5 - 6) / 9 of the way up its own: 4/9 of the way from the third stop to the fourth
+  // (#256abf to #184f95). Face 2 has no value then (its sample at 0.5 s is masked), by either member.
+  const stops = sequenceStops(null, false);
+  await body.prepare(0.375);
+  const faceOf = async (member, scale) => {
+    const scene = new ArmScene(body, { scale: 1, colours: COLOURS, colouring: { trackId: "face-amount", scale, member } });
+    scene.place(0.375);
+    const out = { at: scene.colouring.memberAt, three: cornersOf(scene.surfaces[0], 3), two: cornersOf(scene.surfaces[0], 2) };
+    scene.dispose();
+    return out;
+  };
+  let painted = await faceOf(first, scales[0]);
+  assert.ok(painted.at === 0 && tone(painted.three, new T.Color(stops[2]).toArray()) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+  painted = await faceOf(second, scales[1]);
+  assert.ok(painted.at === 1 && tone(painted.three, linearOf(37 - (13 * 4) / 9, 106 - (27 * 4) / 9, 191 - (42 * 4) / 9)) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+
+  // A test's own package: one body with eight members of its own, member k (Member k + 1) k + 4t. At 0.25 s member k is
+  // k + 1. Its members are said by their labels, the one chosen first; eight are more than five, so four are said and
+  // the rest counted, and every one is given where all are asked for.
+  const one = await (await openPackage(folderResolver(path.join(own, "members-one")))).openRun("members-a"), amounts = one.tracks.get("body-amounts");
+  await one.prepare(0.25);
+  let words = valueWords(one, amounts, 0.25, "at");
+  assert.equal(words.text, "Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · Member 4: 4 amol · and 4 more");
+  words = valueWords(one, amounts, 0.25, "at", 0, "m5");
+  assert.equal(words.text, "Member 6: 6 amol · Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · and 4 more");
+  assert.deepEqual([words.cut, words.lines()], [true, ["Member 6: 6 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 3: 3 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 7: 7 amol", "Member 8: 8 amol"]]);
+  // Coloured by Member 6, 5 + 4t, on its own range from 5 to 9: at 0.25 s 6, a quarter of the way, the ramp's second stop.
+  const six = await rangeOf(one, "body-amounts", { member: 5 });
+  assert.deepEqual([six.low, six.high, six.count], [5, 9, 5]);
+  const member = amounts.members[5], sphere = new ArmScene(one, { scale: 1, colours: COLOURS, colouring: { trackId: "body-amounts", scale: scaleOf(amounts, [six], { arms: [{ run: one, label: "a" }], member }), member } });
+  sphere.place(0.25);
+  const ball = [...sphere.forms.values()].find((form) => form.parts.some((item) => item.shape.representation_id === "body-shape"));
+  assert.ok(ball.look.getZ(0) === 0 && [0, 1, 2].every((n) => Math.abs(ball.mesh.instanceColor.array[n] - new T.Color(stops[1]).toArray()[n]) < 1e-6));
+  sphere.dispose();
+  // On the view's lens: colour by a member, the card's chart of one member, and the panel's words with its whole list.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "members-one")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.25)));
+  lens.player.seek(0.25);
+  assert.deepEqual([lens.memberOf("body-amounts").member_id, lens.colourChoices().find((item) => item.id === "body-amounts").members.length], ["m0", 8]);
+  await lens.setColour("body-amounts", "m5");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.legend.label, lens.colouring.scale.low, lens.colouring.scale.high, lens.chrome().legend.scale.label], ["m5", "Eight amounts: Member 6", 5, 9, "Eight amounts: Member 6"]);
+  await lens.setMember("body-amounts", "m2");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.low, lens.colouring.scale.high], ["m2", 2, 6]);
+  const series = await lens.series.read(lens.arms[0].run, "body-amounts", "m2");
+  assert.deepEqual(series.points, [[0, 2], [0.25, 3], [0.5, 4], [0.75, 5], [1, 6]]);
+  const panel = lens.describe("spatial:members-a:body-0"), facts = Object.fromEntries(panel.facts);
+  assert.equal(facts["Eight amounts"], "Member 3: 3 amol · Member 1: 1 amol · Member 2: 2 amol · Member 4: 4 amol · and 4 more · simulated");
+  assert.deepEqual(panel.disclosures, [{ title: "Eight amounts: all 8 members", lines: ["Member 3: 3 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 6: 6 amol", "Member 7: 7 amol", "Member 8: 8 amol"] }]);
+  lens.dispose();
+});
+
+/** An instance of an instanced mesh in the picture, its matrix's columns: its x, y and z, each with its size, and where it stands. */
+function columnsOf(mesh, k) {
+  const m = new T.Matrix4();
+  mesh.getMatrixAt(k, m);
+  let root = mesh;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  const e = m.premultiply(mesh.matrixWorld).elements, column = (n) => [e[n * 4], e[n * 4 + 1], e[n * 4 + 2]];
+  return { x: column(0), y: column(1), z: column(2), at: column(3) };
+}
+/** What a press straight down at (x, y) picks among a scene's meshes, as the stage picks (pickAlong). */
+const pickDown = (scene, x, y) => pickAlong(scene.group, [x, y, 10], [0, 0, -1])?.id ?? null;
+const TONES = { ...COLOURS, junction: new T.Color("#eef3f6"), way: new T.Color("#12283a") };
+
+test("junctions: on the edge two cells share, a segment's line where they share none, coloured by a flow with its way, and their panels", async () => {
+  // The junctions fixture's sheet, by hand: four squares of side 2 at z = 0.5, a slab 0.25 deep. j-0-1 (cell-0 to cell-1)
+  // is drawn on their edge from (2, 0) to (2, 2), j-0-2 on the edge from (2, 2) to (0, 2), j-1-3 on the edge from (4, 2)
+  // to (2, 2) and j-2-3 on the edge from (2, 2) to (2, 4), each the way the first end's cell names it; j-0-3, whose cells
+  // share a corner and no edge, by its segment from (1, 1, 0.5) to (3, 3, 0.5); j-bath and j-node, each with an end that has
+  // no shape, not at all. The cells' size is 2 nm: a band is 2/14 wide, stands 2/28 proud of the top and of the bottom,
+  // and stops 2/28 short of each end of its edge: 2 - 1/7 long, 0.25 + 1/7 high, its middle 0.125 below the top.
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0);
+  let scene = new ArmScene(run, { scale: 1, colours: TONES }), drawing = scene.surfaces[0];
+  scene.place(0.25);
+  let edges = drawing.edgesNow;
+  // Each band by its junction's id (the fixture may gain junctions; these keep theirs).
+  const bandOf = (edges, id) => [...edges.joinOf.keys()].find((j) => edges.joins[edges.joinOf[j]].id === id) ?? -1;
+  const drawn = drawing.joins.map((junction) => junction.id);
+  assert.ok(["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => drawn.includes(id) && bandOf(edges, id) >= 0) && !["j-0-3", "j-bath", "j-node"].some((id) => drawn.includes(id)) && edges.arrows === null, JSON.stringify(drawn));
+  const long = 2 - 1 / 7, wide = 1 / 7, tall = 0.25 + 1 / 7;
+  const bands = { "j-0-1": [2, 1, [0, long, 0], [wide, 0, 0]], "j-0-2": [1, 2, [-long, 0, 0], [0, wide, 0]], "j-1-3": [3, 2, [-long, 0, 0], [0, wide, 0]], "j-2-3": [2, 3, [0, long, 0], [wide, 0, 0]] };
+  for (const [id, [x, y, along, across]] of Object.entries(bands)) {
+    const band = columnsOf(edges.bands, bandOf(edges, id));
+    near([...band.at, ...band.y, ...band.x, ...band.z], [x, y, 0.375, ...along, ...across, 0, 0, tall], 1e-6);
+  }
+  // Its tone where nothing colours it: the junctions' own, not the cells'.
+  near(Array.from(edges.bands.instanceColor.array.subarray(bandOf(edges, "j-0-1") * 3, bandOf(edges, "j-0-1") * 3 + 3)), TONES.junction.toArray());
+  // The segment's rod from end to end: about (2, 2, 0.5), 2 sqrt 2 long, along (1, 1, 0) / sqrt 2.
+  const rod = instances(scene)["j-0-3-seam:rod"];
+  near([...rod.at, rod.size[1], ...rod.up], [2, 2, 0.5, 2 * Math.SQRT2, Math.SQRT1_2, Math.SQRT1_2, 0]);
+  // A press on a band picks its junction, one beside it the cell, one on the segment's line its junction.
+  assert.deepEqual([pickDown(scene, 2, 0.6), pickDown(scene, 0.5, 1.5), pickDown(scene, 1.6, 1.6)], ["spatial:junctions-a:j-0-1", "spatial:junctions-a:cell-0", "spatial:junctions-a:j-0-3"]);
+  scene.dispose();
+
+  // Coloured by the flow, directed from_to: its saved samples run from -2 (j-node from 0.5 s) to 2 (j-node before), so the
+  // scale is centred on zero and reaches 2 each way. At 0.25 s j-0-1's 0.5 stands at 0.625 of the scale, three quarters of
+  // the way from the neutral middle #cdd2d8 to #8cb8ef: 205 - 0.75 x 65, 210 - 0.75 x 26, 216 + 0.75 x 23 in sRGB; j-0-3's
+  // 0.25 at 0.5625, three eighths of the way. The cells are no junctions: faint glass. Each band has an arrow across its
+  // edge towards its second end (j-0-1's towards cell-1, +x), and the segment one along it, towards (3, 3), in a tone of
+  // their own.
+  const flow = await rangeOf(run, "junction-flow");
+  assert.deepEqual([flow.low, flow.high], [-2, 2]);
+  const scale = scaleOf(run.tracks.get("junction-flow"), [flow], { arms: [{ run, label: "a" }] });
+  assert.deepEqual([scale.kind, scale.low, scale.high], ["diverging", -2, 2]);
+  scene = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: "junction-flow", scale } });
+  drawing = scene.surfaces[0];
+  scene.place(0.25);
+  edges = drawing.edgesNow;
+  assert.deepEqual([drawing.mesh.material.userData.finish, edges.bands.material.userData.finish, drawing.way], ["faded", "recorded", 1]);
+  const first = bandOf(edges, "j-0-1");
+  near(Array.from(edges.bands.instanceColor.array.subarray(first * 3, first * 3 + 3)), linearOf(205 - 0.75 * 65, 210 - 0.75 * 26, 216 + 0.75 * 23), 1e-5);
+  const arrow = columnsOf(edges.arrows, first), length = Math.hypot(...arrow.y);
+  near([...arrow.y.map((value) => value / length), Array.from(edges.arrows.instanceColor.array.subarray(first * 3, first * 3 + 3))].flat(), [1, 0, 0, ...TONES.way.toArray()]);
+  const parts = instances(scene), rodColour = [...scene.forms.values()].find((form) => form.key.startsWith("cylinder:"));
+  near(parts["j-0-3-seam:way"].up, [Math.SQRT1_2, Math.SQRT1_2, 0]);
+  near(Array.from(rodColour.mesh.instanceColor.array.subarray(0, 3)), linearOf(205 - 0.375 * 65, 210 - 0.375 * 26, 216 + 0.375 * 23), 1e-5);
+  const wayForm = scene.forms.get("cone:ink");
+  near(Array.from(wayForm.mesh.instanceColor.array.subarray(0, 3)), TONES.way.toArray());
+  scene.dispose();
+
+  // Coloured by a member of the cells' amounts: m1 ("Second", k + t in cell-k) runs from 0 to 4; at 0.25 s cell-1's 1.25
+  // is at 0.3125, a quarter of the way from the ramp's second stop to its third (#3987e5 to #256abf). Then m2 ("Third",
+  // 10 + k) from 10 to 13: cell-1's 11 a third of the way between the same two stops.
+  const stops = sequenceStops(null, false), amount = run.tracks.get("cell-amount");
+  const cellOf = async (member, place) => {
+    const range = await rangeOf(run, "cell-amount", { member: place });
+    const coloured = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: "cell-amount", member: amount.members[place], scale: scaleOf(amount, [range], { arms: [{ run, label: "a" }], member: amount.members[place] }) } });
+    coloured.place(0.25);
+    const corners = cornersOf(coloured.surfaces[0], 1), out = [range.low, range.high, coloured.colouring.memberAt, corners];
+    coloured.dispose();
+    return out;
+  };
+  let [low, high, at, corners] = await cellOf("m1", 1);
+  assert.ok(low === 0 && high === 4 && at === 1 && tone(corners, linearOf(57 - 5, 135 - 7.25, 229 - 9.5)), JSON.stringify(corners[0]));
+  [low, high, at, corners] = await cellOf("m2", 2);
+  assert.ok(low === 10 && high === 13 && at === 2 && tone(corners, linearOf(57 - 20 / 3, 135 - 29 / 3, 229 - 38 / 3)), JSON.stringify(corners[0]));
+  assert.ok(stops[1] === "#3987e5" && stops[2] === "#256abf");
+
+  // A test's own package: two cells, cell-a on the left and cell-b on the right, and one junction j-b-a from cell-b to
+  // cell-a, its flow -1 + 2t. On its scale, from -1 to 1, at 0.25 s its -0.5 is a quarter of the way up, half way from
+  // #e8853f to #f6c095: (232 + 246) / 2, (133 + 192) / 2, (63 + 149) / 2 in sRGB; at 0.75 s its 0.5 is half way from #8cb8ef
+  // to #4a8ee0. Its arrow points from cell-b to cell-a, -x, whatever the value; its band stands on their edge, about (2, 1),
+  // its middle half the slab's depth, 2/8 / 2, below the top at z = 0.
+  const cells = await (await openPackage(folderResolver(path.join(own, "two-cells")))).openRun("cells-a");
+  await cells.prepare(0);
+  const turned = await rangeOf(cells, "flow"), signed = new ArmScene(cells, { scale: 1, colours: TONES, colouring: { trackId: "flow", scale: scaleOf(cells.tracks.get("flow"), [turned], { arms: [{ run: cells, label: "a" }] }) } });
+  for (const [time, colour] of [[0.25, linearOf(239, 162.5, 106)], [0.75, linearOf(107, 163, 231.5)]]) {
+    await cells.prepare(time);
+    signed.place(time);
+    const junction = signed.surfaces[0].edgesNow, way = columnsOf(junction.arrows, 0), size = Math.hypot(...way.y);
+    near([...Array.from(junction.bands.instanceColor.array.subarray(0, 3)), ...way.y.map((value) => value / size), ...columnsOf(junction.bands, 0).at], [...colour, -1, 0, 0, 2, 1, -0.125], 1e-5);
+  }
+  signed.dispose();
+
+  // The panels, on the view's lens, at 0.25 s: a junction's two ends, what a positive value means, and its values; one
+  // not drawn says why; a cell lists its junctions, each with the part at its other end.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at25 = async (time) => {
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(time)));
+    lens.player.seek(time);
+  };
+  await at25(0.25);
+  assert.equal(lens.failed, null);
+  const facts = (id) => Object.fromEntries(lens.describe(`spatial:junctions-a:${id}`).facts);
+  let words = facts("j-0-1");
+  assert.deepEqual(["Its first end", "Its second end", "Drawn as", "The flow through each junction, counted positive", "The flow through each junction", "How open each junction is"].map((key) => words[key]), ["Cell 0", "Cell 1", "a band on the edge between Cell 0 and Cell 1, a form of the picture's own", "From Cell 0 to Cell 1", "0.5 amol/s · simulated", "0.125 · simulated"]);
+  assert.ok(!("How open each junction is, counted positive" in words), "a quantity with no direction says nothing of a sign");
+  assert.equal(facts("j-0-3")["Drawn as"], "segment (an illustration)");
+  words = facts("j-bath");
+  assert.deepEqual([words["Drawn as"], words["The flow through each junction, counted positive"], words["The flow through each junction"]], ["Not drawn: its end A bath has no shape", "From A bath to Cell 0", "1 amol/s · simulated"]);
+  await at25(0.75);
+  words = facts("j-node");
+  assert.deepEqual([words["Drawn as"], words["The flow through each junction, counted positive"], words["The flow through each junction"]], ["Not drawn: its end A node has no shape", "From Cell 3 to A node", "-2 amol/s · simulated"]);
+  assert.deepEqual(lens.describe("spatial:junctions-a:j-0-1").opens[0].items.map((item) => item.label), ["Cell 0", "Cell 1"]);
+  const joined = lens.describe("spatial:junctions-a:cell-0").opens.find((group) => group.title === "Its junctions").items.map((item) => [item.id, item.label]);
+  const wanted = [["spatial:junctions-a:j-0-1", "Junction from cell-0 to cell-1, with Cell 1"], ["spatial:junctions-a:j-0-2", "Junction from cell-0 to cell-2, with Cell 2"], ["spatial:junctions-a:j-0-3", "Junction from cell-0 to cell-3, with Cell 3"], ["spatial:junctions-a:j-bath", "Junction from bath-0 to cell-0, with A bath"]];
+  assert.ok(wanted.every(([id, label]) => joined.some((item) => item[0] === id && item[1] === label)) && !joined.some(([id]) => id.endsWith(":j-1-3")), JSON.stringify(joined));
+  // What can colour the picture: the flow, a quantity of junctions drawn on the sheet's edges and of its segment; the
+  // cells' amounts with a choice of member; the bath's level, whose part is not drawn, is not offered.
+  const offered = Object.fromEntries(lens.colourChoices().map((choice) => [choice.id, [choice.offered, choice.members?.length ?? 0]]));
+  assert.deepEqual([offered["junction-flow"], offered["cell-amount"], offered["bath-level"]], [[true, 0], [true, 3], [false, 0]]);
+  await lens.setColour("cell-amount", "m1");
+  assert.deepEqual([lens.colouring.scale.low, lens.colouring.scale.high, lens.chrome().legend.scale.label], [0, 4, "Amounts in each cell: Second"]);
+  await lens.setColour("junction-flow");
+  const legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.swatch === "sp-way") && legend.note.text.includes("Each junction's arrow points the way its quantity counts positive; it does not change with the value.") && legend.scale.said.startsWith("Centred on zero: positive is the way each junction's arrow points."), JSON.stringify(legend));
+  lens.dispose();
+  // A difference, directed to_minus_from: its second end's value less its first's.
+  const two = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "two-cells")), document: null });
+  await two.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(Object.fromEntries(two.describe("spatial:cells-a:j-b-a").facts)["A difference across the junction, counted positive"], "Cell A's value less Cell B's");
+  two.dispose();
+});
+
+test("a sheet's totals on the card under its own name, and a bath and a node no shape draws: listed, chosen, and where their values come from", async () => {
+  // By hand (make_replay_fixtures.py, junctions): sheet-0, the sheet as a whole (instance kind context), holds the total of
+  // m0, 10 at every sample, and what does not close, 0; the bath is held at 4 (its origin prescribed); the node fills and
+  // empties (simulated), 1 + 2t until 0.5 s: 1.75 at 0.375 s, linear between its samples.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.375)));
+  lens.player.seek(0.375);
+  const run = lens.arms[0].run;
+  // On the card: the sheet's own quantities under its name, each charted as any quantity of one number of one part is.
+  const rows = lens.card.rows(), head = rows.findIndex((row) => row.group);
+  assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id], ["A sheet of cells", "sheet-total", "sheet-residual"]);
+  assert.ok(rows.slice(0, head).every((row) => !row.inGroup) && rows[head + 1].inGroup && rows[head + 2].inGroup);
+  const words = (id) => valueWords(run, run.tracks.get(id), 0.375, "at").text;
+  assert.deepEqual(["sheet-total", "sheet-residual", "bath-level", "node-content"].map(words), ["10 amol", "0 amol", "4 amol", "1.75 amol"]);
+  assert.ok(["sheet-total", "sheet-residual"].every((id) => charts(run.tracks.get(id))));
+  // In the list of parts, each to be chosen: the sheet as a whole, which a press on the picture never reaches (a press
+  // there picks a cell or a junction), the bath, the node and the junctions to them.
+  const parts = lens.sections()[0].entities.map((panel) => panel.id);
+  assert.ok(["sheet-0", "bath-0", "node-0", "j-bath", "j-node"].every((id) => parts.includes(`spatial:junctions-a:${id}`) && lens.has(`spatial:junctions-a:${id}`)), JSON.stringify(parts));
+  assert.equal(Object.fromEntries(lens.describe("spatial:junctions-a:sheet-0").facts)["The total of m0"], "10 amol · simulated");
+  // The bath's panel and the node's: what each is, in the run's own words, and where each of its quantities comes from.
+  const bath = lens.describe("spatial:junctions-a:bath-0"), node = lens.describe("spatial:junctions-a:node-0");
+  const of = (panel) => Object.fromEntries(panel.facts);
+  assert.deepEqual(["Kind", "Drawn as", "The bath's level", "Where its values come from"].map((key) => of(bath)[key]), ["example.bath", "Not drawn: the run gives it no shape", "4 amol · prescribed", "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value."]);
+  assert.deepEqual(["Kind", "Drawn as", "The node's content", "Where its values come from"].map((key) => of(node)[key]), ["example.node", "Not drawn: the run gives it no shape", "1.75 amol · simulated", "The amount of m0 in the node, which fills and empties: simulated, the model worked it out."]);
+  assert.ok([[bath, "Junction from bath-0 to cell-0, with Cell 0"], [node, "Junction from cell-3 to node-0, with Cell 3"]].every(([panel, label]) => panel.opens.find((group) => group.title === "Its junctions").items.some((item) => item.label === label)));
+  // A part drawn says nothing more of where its values come from than its origin's word.
+  assert.ok(!("Where its values come from" in of(lens.describe("spatial:junctions-a:cell-0"))));
+  lens.dispose();
 });
 
 test("the colours of colour by value are told apart for every kind of sight, in both themes", () => {

@@ -12,6 +12,8 @@
 //   pieces()              the round pieces its swept form is made of when its frame turns too fast to be followed
 //   swept(...)            that swept form (spatial_swept.js): a body of revolution, or a mark's ring
 //   covers(track, run)    whether a quantity colours it
+//   colours(track, run)   whether a quantity colours anything it draws: itself, or a sheet's junctions on its edges
+//   firstReads(run)       the times the view reads before it fits its picture (a slab's depth)
 //   mark, inside          whether it is a point of the run with no size of its own, and whether its form has an inside
 //   encloses              whether what lies inside it can be seen through it, where a package says it is see-through
 //
@@ -27,7 +29,8 @@ import * as T from "../three.js";
 import { apply, rotate } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture, unitTriangles } from "./spatial_forms.js";
 import { SEE_ORDER, finishMaterial, ringSpacing } from "./spatial_finish.js";
-import { SurfaceDrawing } from "./spatial_surface.js";
+import { SurfaceDrawing, firstStart, sheetDepth, slabbed } from "./spatial_surface.js";
+import { sheetJoins } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
@@ -153,6 +156,16 @@ export class ShapeKind {
   /** Whether a quantity (the reader's track, of the run `run`) colours it: a quantity of its entity. */
   covers(track) {
     return track.axis === "entity" && track.entities.includes(this.shape.entity_id);
+  }
+
+  /** Whether a quantity colours anything it draws: its own form, where it covers it. */
+  colours(track, run) {
+    return this.covers(track, run);
+  }
+
+  /** The times the view reads before it fits its picture, beyond those it looks at anyway (spatial.js, the survey): none. */
+  firstReads() {
+    return [];
   }
 
   /**
@@ -530,11 +543,13 @@ export class CurveSweep {
    * own value, one of the curve's entity the whole tube one. A point with no value is drawn in the look of no value.
    */
   paint(scene, time, side) {
-    const { run, rgb } = scene, { trackId, scale } = scene.colouring, i = this.index;
-    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, scene.asked[i]).value;
+    const { run, rgb } = scene, { trackId, scale, memberAt } = scene.colouring, i = this.index;
+    // A quantity of the curve's entity is read from the scene's typed row of every entity (colourValue): nothing is made
+    // for a member not shown. One on its points is the reader's list of each point's values (run.along).
+    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : scene.colourValue(i, time, side);
     const count = Math.min(scene.curveAt[i].length, this.most), colour = scene.colour;
     for (let p = 0; p < count; p += 1) {
-      const value = along ? (values ? values[p] : null) : own;
+      const at = along && values ? values[p] : null, value = along ? (Array.isArray(at) ? at[memberAt] : at) : own; // a point's members are a list
       const ok = value !== null && value !== undefined && scale.at(value, rgb) !== null;
       this.blank[p] = ok ? 0 : 1;
       if (!ok) continue;
@@ -584,15 +599,30 @@ class SurfaceKind extends ShapeKind {
     return false;
   }
 
+  /** Its domain's declaration in a run, found once. */
+  domainOf(run) {
+    return (this.domain ??= (run.view?.domains ?? []).find((item) => item.domain_id === this.shape.domain_id) ?? null);
+  }
+
+  /** Each of its vertices given at the time, and, drawn as a slab (spatial_surface.js), each one's place on its bottom too. */
   spots(run, frame, anchor, time, out) {
     const found = run.surface(this.shape.domain_id, time), at = this.at ?? (this.at = new T.Vector3());
     if (!found.vertices) return;
-    const { vertices, valid } = found;
+    const { vertices, valid } = found, depth = slabbed(this.domainOf(run)) ? (sheetDepth(run, this.shape.domain_id) ?? 0) : 0;
     for (let k = 0; k < found.vertexCount; k += 1) {
       if (valid && !valid[k]) continue; // a vertex not given at the time: the faces round it are not drawn
       toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2], ORIGIN, 1, at);
       out.push(at.x, at.y, at.z, 0);
+      if (!depth) continue;
+      toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2] - depth, ORIGIN, 1, at);
+      out.push(at.x, at.y, at.z, 0);
     }
+  }
+
+  /** Drawn as a slab, the time its depth is read at: the start of its first epoch (sheetDepth). */
+  firstReads(run) {
+    const domain = this.domainOf(run);
+    return slabbed(domain) ? [firstStart(domain)] : [];
   }
 
   drawing(i, context) {
@@ -623,6 +653,82 @@ class SurfaceKind extends ShapeKind {
     if (track.axis !== "entity") return false;
     const faces = this.faceEntities(run);
     return track.entities.includes(this.shape.entity_id) || track.entities.some((id) => faces.has(id));
+  }
+
+  /** Its faces, or the junctions drawn on its edges (spatial_junctions.js, sheetJoins), which a quantity of them colours. */
+  colours(track, run) {
+    if (this.covers(track, run)) return true;
+    if (track.axis !== "entity") return false;
+    this.joins ??= new Set(sheetJoins(run, this.faceEntities(run)).map((junction) => junction.id));
+    return track.entities.some((id) => this.joins.has(id));
+  }
+}
+
+/** A segment's rod in the picture's units, as a polyline's line is (LINE), and its arrow's radius and length in rods. */
+const ROD = LINE * 1.5;
+const ROD_ARROW = Object.freeze({ radius: 2.6, length: 8 });
+
+/**
+ * A segment (junctions@1): a straight line from its first end to its second, in its frame, drawn as a thin rod between
+ * them: the seam a run states for a junction whose two ends share no edge. A line has no width in the run: the rod's is
+ * the picture's own, as a polyline's is, and it has no inside. Coloured by a quantity that is `directed` and covers it, an
+ * arrow at its middle, along it, points the way the quantity counts positive (spatial_junctions.js, wayOf): towards its
+ * second end for a flow from the junction's first end to its second and for the second's value less the first's, towards
+ * its first for the first's less the second's, in a tone of its own that no value changes. The segment's first end is
+ * taken for the junction's first: the validators do not hold that a segment lies at its junction's ends.
+ */
+class SegmentKind extends ShapeKind {
+  get inside() {
+    return false;
+  }
+
+  get encloses() {
+    return false;
+  }
+
+  /** From its frame's origin, which is where it is placed from (it has no position of its own): to the further end. */
+  reach() {
+    const ends = this.shape.ends, a = ends[0], b = ends[1];
+    return Math.max(Math.hypot(a[0], a[1], a[2]), Math.hypot(b[0], b[1], b[2]));
+  }
+
+  /** As far as each of its two ends. */
+  spots(run, frame, anchor, time, out) {
+    for (const end of this.shape.ends) {
+      const at = apply(frame, end);
+      out.push(at[0], at[1], at[2], 0);
+    }
+  }
+
+  thickness() {
+    return ROD;
+  }
+
+  parts(add, { finish, way }) {
+    add("cylinder", finish, { shape: this.shape, part: "rod", axial: 0, way: 1 }, ROD);
+    if (way) add("cone", "ink", { shape: this.shape, part: "way", own: true, sign: way, axial: 0, way: 1 }, ROD * ROD_ARROW.radius);
+  }
+
+  /** It stands at its middle, turned from a unit form's +y onto the way from its first end to its second, in its frame. */
+  locate(scene, i, frame, origin) {
+    const ends = this.shape.ends, a = ends[0], b = ends[1], q = frame.orientation;
+    toPicture(frame, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, origin, scene.scale, scene.at[i]);
+    scene.along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    scene.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(scene.align.setFromUnitVectors(UP, scene.along));
+    return true;
+  }
+
+  /** Its rod, from end to end; its arrow at its middle, its tip towards the end its quantity counts positive to. */
+  placePart(scene, item) {
+    const ends = this.shape.ends, a = ends[0], b = ends[1];
+    scene.turn.copy(scene.turnAt[item.si]);
+    if (item.part === "rod") scene.size.set(ROD, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * scene.scale, ROD);
+    else {
+      if (item.sign < 0) scene.turn.multiply(scene.flip);
+      scene.size.set(ROD * ROD_ARROW.radius, ROD * ROD_ARROW.length, ROD * ROD_ARROW.radius);
+    }
+    scene.matrix.compose(scene.at[item.si], scene.turn, scene.size);
+    return true;
   }
 }
 
@@ -922,6 +1028,7 @@ export const KINDS = Object.freeze({
   cone: ConeKind,
   box: BoxKind,
   helix: HelixKind,
+  segment: SegmentKind,
 });
 
 const KNOWN = new WeakMap(); // each shape's kind, made once
@@ -934,6 +1041,11 @@ export function kindOf(shape) {
     KNOWN.set(shape, (kind = new Kind(shape)));
   }
   return kind;
+}
+
+/** The times a run is read at before the view fits its picture, as its shapes' kinds ask (a slab's depth), each once. */
+export function firstReads(run) {
+  return [...new Set([...run.shapes.values()].flatMap((shape) => (Object.hasOwn(KINDS, shape.kind) ? kindOf(shape).firstReads(run) : [])))];
 }
 
 /** The first shape of these runs whose kind the view does not draw, with its run, or null. */

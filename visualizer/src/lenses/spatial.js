@@ -27,8 +27,14 @@
 //                                           FormKind behind the six declared forms (shape_forms@1); and CurveSweep, a
 //                                           curve's tube at each time. A see-through shape's glass, its order and the
 //                                           rule of a press through it are the scene's (spatial_scene.js)
-//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh (EpochMesh), cut into
-//                                           triangles once, coloured by face, by vertex or by a sheet's cells
+//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh, cut into triangles once,
+//                                           coloured by face, by vertex or by a sheet's cells: a skin (EpochMesh), or for
+//                                           a flat sheet of cells a thin slab (SlabMesh), its depth the picture's own
+//   edges           spatial_edges.js        what joins what in an epoch, found once: each edge's twin across it, each face
+//                                           entity's face, the size of a sheet's cells
+//   EdgeJunctions   spatial_junctions.js    the junctions drawn on a sheet's edges, each epoch's (a band on the edge two
+//                                           cells share, an arrow where a directed quantity colours them); a junction
+//                                           whose cells share no edge is drawn by its segment (SegmentKind)
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels (a ring's and a helix's by
@@ -68,7 +74,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
-import { undrawnShape } from "./spatial_kinds.js";
+import { firstReads, undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -92,11 +98,14 @@ const TURN = 2 * Math.PI;
 const FLIGHT = 700; // milliseconds the camera flies to a preset chosen, where the page does not ask for reduced motion
 const UP_EASE = 400; // and turns back to the page's up once a preset is left
 const PAGE_UP = Object.freeze(new T.Vector3(0, 1, 0));
+/** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
+const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
+const WAY = { light: "#12283a", dark: "#e6edf3" };
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "camera_presets@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "camera_presets@1", "quantity_members@1", "junctions@1"]);
 
 export class SpatialLens {
   /**
@@ -129,7 +138,10 @@ export class SpatialLens {
     this.selected = null;
     this.measureFrom = null; // the part measured from, or null
     this.colourChoice = null; // the quantity chosen to colour by (its track's id), or null
-    this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
+    this.colouring = null; // once its range is read: { trackId, track, member, ranges, scale }
+    // The member chosen of each quantity that lists members (quantity_members@1), by its track's id: what colours the
+    // picture where that quantity does, the member the card and a panel name first, and the one its chart is of.
+    this.memberChoice = new Map();
     this.colourToken = 0;
     this.reading = false;
     this.colourRefusal = null; // why the quantity last chosen cannot colour the picture, where it cannot
@@ -218,6 +230,7 @@ export class SpatialLens {
     const survey = async (run) => {
       const bytes = Object.values(run.store.index.resources).reduce((sum, entry) => sum + entry.byte_length, 0);
       const found = [];
+      for (const time of firstReads(run)) await run.prepare(time); // what a shape's form needs first (a slab's depth)
       for (const part of bytes <= SURVEY_LIMIT ? [1, 0.75, 0.5, 0.25, 0] : [0]) {
         const time = run.start + part * (run.end - run.start);
         await run.prepare(time);
@@ -286,9 +299,13 @@ export class SpatialLens {
     this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
   }
 
+  /**
+   * The picture's own tones: a shape the run records, an illustration, a mark; a junction's band where nothing colours it,
+   * and the arrow that says which way a junction's quantity counts positive (spatial_junctions.js), the page's ink.
+   */
   colours() {
-    const palette = this.stage?.palette ?? {};
-    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
+    const palette = this.stage?.palette ?? {}, dark = Boolean(palette.dark);
+    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK), junction: new T.Color(JUNCTION[dark ? "dark" : "light"]), way: new T.Color(WAY[dark ? "dark" : "light"]) };
   }
 
   /**
@@ -332,13 +349,37 @@ export class SpatialLens {
     return this.built ? colourChoices(this.arms.map((arm) => arm.run)) : [];
   }
 
+  /** A quantity's members as the arms shown list them (the first arm's that records it), or null for one of one number. */
+  membersOf(trackId) {
+    return this.arms.map((arm) => arm.run.tracks.get(trackId)).find(Boolean)?.members ?? null;
+  }
+
+  /** The member chosen of a quantity that lists members ({ member_id, label }): the one last chosen, else its first; null for one of one number. */
+  memberOf(trackId) {
+    const members = this.membersOf(trackId);
+    if (!members) return null;
+    const chosen = this.memberChoice.get(trackId);
+    return members.find((member) => member.member_id === chosen) ?? members[0];
+  }
+
+  /** Choose a member of a quantity (its id): where that quantity colours the picture, the picture is coloured by the member. */
+  setMember(trackId, memberId) {
+    this.memberChoice.set(trackId, memberId);
+    if (this.colourChoice === trackId) return this.setColour(trackId, memberId);
+    this.onChrome?.();
+    return Promise.resolve();
+  }
+
   /**
-   * Colour the picture by a quantity (its track's id), or by none (null). Its range is read from every arm shown, so
-   * that the arms share one scale; until it is, the picture stays as it was, and the page waits for it (`pending`).
+   * Colour the picture by a quantity (its track's id), or by none (null), and for a quantity that lists members, by one
+   * of them (its id; the one chosen before, or the first, unless given). Its range is read from every arm shown, so that
+   * the arms share one scale, for that member alone; until it is, the picture stays as it was, and the page waits for it
+   * (`pending`).
    */
-  setColour(id) {
+  setColour(id, memberId = null) {
     const token = ++this.colourToken;
     this.colourChoice = id || null;
+    if (this.colourChoice && memberId) this.memberChoice.set(id, memberId);
     if (!this.colourChoice) {
       this.reading = false;
       this.colourRefusal = null;
@@ -351,9 +392,12 @@ export class SpatialLens {
     }
     this.reading = true;
     this.onChrome?.();
-    const arms = this.arms;
+    const arms = this.arms, member = this.memberOf(id);
     this.colourRefusal = null;
-    return Promise.all(arms.map((arm) => (arm.run.tracks.has(id) ? rangeOf(arm.run, id) : { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }))).then((ranges) => {
+    // Each arm's range of the member chosen, at its place in that arm's own list; an arm whose quantity does not list it has none.
+    const place = (track) => (member ? (track.members?.findIndex((item) => item.member_id === member.member_id) ?? -1) : 0);
+    const none = { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null };
+    return Promise.all(arms.map((arm) => { const track = arm.run.tracks.get(id), at = track ? place(track) : -1; return at >= 0 ? rangeOf(arm.run, id, { member: at }) : none; })).then((ranges) => {
       if (token !== this.colourToken || arms !== this.arms) return; // another choice, or other arms, came meanwhile
       this.reading = false;
       const track = arms.map((arm) => arm.run.tracks.get(id)).find(Boolean);
@@ -367,15 +411,15 @@ export class SpatialLens {
           this.recolour();
         }
       } else {
-        this.colouring = { trackId: id, track, ranges, scale: this.scaleFor(track, ranges) };
+        this.colouring = { trackId: id, track, member, ranges, scale: this.scaleFor(track, ranges, member) };
         this.recolour();
       }
       this.onChrome?.();
     });
   }
 
-  scaleFor(track, ranges) {
-    return scaleOf(track, ranges, { dark: Boolean(this.stage?.palette?.dark), palette: this.stage?.palette ?? null, arms: this.arms });
+  scaleFor(track, ranges, member = null) {
+    return scaleOf(track, ranges, { dark: Boolean(this.stage?.palette?.dark), palette: this.stage?.palette ?? null, arms: this.arms, member });
   }
 
   /** The scenes made again for the colouring as it now is, with the look that fits it, and the state shown again. */
@@ -469,7 +513,7 @@ export class SpatialLens {
   applyPalette() {
     const colours = this.colours(), dark = Boolean(this.stage?.palette?.dark);
     // A scale's colours are the theme's own: made again for it, and the state painted again.
-    if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges);
+    if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges, this.colouring.member);
     for (const arm of this.arms) {
       arm.scene?.setColours(colours);
       arm.scene?.setTheme(dark);

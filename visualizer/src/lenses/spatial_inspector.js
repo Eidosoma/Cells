@@ -9,7 +9,8 @@
 // the picture, and the inspector measures between two; a face has no one recorded place, and is not measured.
 
 import { apply } from "../spatial/math.js";
-import { DETAIL, STATUS, holds, number, seconds, stopped, valueWords } from "./spatial_words.js";
+import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords, seconds, stopped, valueWords } from "./spatial_words.js";
+import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
@@ -57,20 +58,46 @@ function facesOfShapes(run) {
 /** The surface shapes of a run whose faces are this entity in some epoch: a cell of a sheet is drawn as a face of it. */
 const sheetsOf = (run, entityId) => [...facesOfShapes(run)].filter(([, cells]) => cells.has(entityId)).map(([shape]) => shape);
 
+/**
+ * Where a junction with no shape of its own is drawn at a time: { sheet }, the surface shape on whose edge between its
+ * two cells it is drawn (spatial_junctions.js), or { why } it is drawn nowhere: an end with no shape, two ends that are no
+ * cells of one sheet, or two cells that share no edge then. While the sheet then is being read, it is taken as drawn.
+ */
+function edgeOf(run, junction, time, side) {
+  const name = (end) => run.entities.get(end)?.label ?? end;
+  const sheet = [...facesOfShapes(run)].find(([, cells]) => cells.has(junction.from) && cells.has(junction.to))?.[0];
+  if (!sheet) {
+    const shaped = junctionIndex(run).shaped, bare = [junction.from, junction.to].find((end) => !shaped.has(end) && !sheetsOf(run, end).length);
+    return { why: bare ? `its end ${name(bare)} has no shape` : "its two ends are no cells of one sheet" };
+  }
+  const surface = run.surface(sheet.domain_id, time, side);
+  if (!surface.faceOffsets) return { sheet };
+  return sharedEdges(surface, junction).length ? { sheet } : { why: "its two cells share no edge at this time" };
+}
+
 /** The tracks of a run on one surface's faces (`axis` "face") or vertices ("vertex"). */
 const onSurface = (run, domainId, axis) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && track.domain?.id === domainId && track.axis === axis);
 
-/** One element's value of a quantity on a surface, as the reader gives it (RunView.onSurface), in words; null where it has none. */
-function elementWords(found, k, track) {
+/**
+ * One element's value of a quantity on a surface, as the reader gives it (RunView.onSurface), in words; null where it
+ * has none. A quantity's members are named by their labels, `chosen` (a member's id) first, a long list cut
+ * (memberWords); `whole`, where given, is told every member's words of a list cut short.
+ */
+function elementWords(found, k, track, chosen = null, whole = null) {
   if (!found.values || k < 0 || k >= found.count || found.valid[k] === 0) return null;
   const unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
+  if (track.members) {
+    const words = memberWords(track, found.values, k * found.width, chosen);
+    if (words.cut) whole?.(words.lines());
+    return words.text;
+  }
   if (found.width > 1) return `(${Array.from(found.values.subarray(k * found.width, (k + 1) * found.width), number).join(", ")})${unit}`;
   const value = found.values[k];
   return found.categories ? (found.categories[String(value)] ?? `Category ${value}`) : `${number(value)}${unit}`;
 }
 
 /** Each kind of shape, as the panel names it in a sentence. */
-const KIND_WORDS = { sphere: "a sphere", capsule: "a capsule", marker: "a marker", heading_glyph: "a heading", axes: "frame axes", polyline: "a polyline", tube: "a tube", surface: "a surface", ellipsoid: "an ellipsoid", cylinder: "a cylinder", ring: "a ring", cone: "a cone", box: "a box", helix: "a helix" };
+const KIND_WORDS = { sphere: "a sphere", capsule: "a capsule", marker: "a marker", heading_glyph: "a heading", axes: "frame axes", polyline: "a polyline", tube: "a tube", surface: "a surface", ellipsoid: "an ellipsoid", cylinder: "a cylinder", ring: "a ring", cone: "a cone", box: "a box", helix: "a helix", segment: "a segment" };
 const kindWords = (kind) => KIND_WORDS[kind] ?? `a ${kind}`;
 /** A list in words: "a, b and c". */
 const listed = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
@@ -147,8 +174,9 @@ class Picked {
     return { none: "the run records no place for it" };
   }
 
-  /** What every panel says first: the run, and the time it is read at. */
+  /** What every panel says first: the run, and the time it is read at. Its disclosures are begun anew with it. */
   head(time, side) {
+    this.lists = [];
     return [
       ["Run", this.arm.label],
       ["Run time", `${seconds(time)}${side === "before" ? ", just before the event" : ""}`],
@@ -158,7 +186,18 @@ class Picked {
   /** The panel the page shows (src/ui/panel.js), with the package's own words that its numbers are invented. */
   panel(label, facts, plain, more = {}) {
     const view = this.view;
-    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain, facts, sources: [], ...more };
+    const disclosures = this.lists?.length ? { disclosures: this.lists } : {};
+    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain, facts, sources: [], ...disclosures, ...more };
+  }
+
+  /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
+  chosen(track) {
+    return track.members ? (this.view.memberOf?.(track.id)?.member_id ?? null) : null;
+  }
+
+  /** A quantity's every member, where its list in a fact is cut short: a disclosure of the panel, opened to see it all. */
+  keepList(track, lines) {
+    (this.lists ??= []).push({ title: `${track.label}: all ${lines.length} members`, lines });
   }
 
   /** An entity's life in the run, where it is born or retired in it. */
@@ -230,22 +269,40 @@ class PickedEntity extends Picked {
     const { time, side } = this.view.readAt(this.arm);
     const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === id), sheets = sheetsOf(run, id);
     const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(id));
+    // A junction (junctions@1): its two ends by name, and where it is drawn, on the edge its two cells share where it has
+    // no shape of its own (spatial_junctions.js), or why it is not; what a positive value of each directed quantity means.
+    const junction = run.junction?.(id) ?? null, name = (end) => run.entities.get(end)?.label ?? end;
+    const edge = junction && !shapes.length ? edgeOf(run, junction, time, side) : null;
     const named = [...shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`), ...sheets.map((shape) => `a face of the surface of ${run.entities.get(shape.entity_id)?.label ?? shape.entity_id}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)];
-    const drawn = named.length ? named.join(", ") : "Not drawn";
+    if (edge?.sheet) named.push(`a band on the edge between ${name(junction.from)} and ${name(junction.to)}, a form of the picture's own`);
+    const drawn = named.length ? named.join(", ") : `Not drawn: ${edge?.why ?? "the run gives it no shape"}`;
+    const ends = junction ? [["Its first end", name(junction.from)], ["Its second end", name(junction.to)]] : [];
+    const signs = junction ? tracks.filter((track) => track.directed).map((track) => [`${track.label}, counted positive`, positiveWords(track.directed, name(junction.from), name(junction.to))]) : [];
     const facts = [
       ...this.head(time, side),
       ["Kind", entity.type],
       ["Counted as", COUNTED[entity.instance_kind]],
+      ...ends,
       ["Drawn as", drawn],
       // Each shape that is an illustration, said plainly, with what of it the run records.
       ...illustrationFacts(run, shapes),
-      ...tracks.map((track) => [track.label, `${valueWords(run, track, time, side, id).text} · ${track.declared.origin.kind}`]),
+      ...signs,
+      // Its values: a quantity's members by their labels, the one chosen first, and a long list whole in a disclosure.
+      ...tracks.map((track) => {
+        const said = valueWords(run, track, time, side, id, this.chosen(track));
+        if (said.cut) this.keepList(track, said.lines());
+        return [track.label, `${said.text} · ${track.declared.origin.kind}`];
+      }),
+      // A part no shape draws (a bath held at its value, a node that fills and empties) says what each of its quantities
+      // is, in the run's own words, and where it comes from (ORIGIN_WORDS).
+      ...(!named.length && tracks.some((track) => track.kind === "quantity") ? [["Where its values come from", tracks.filter((track) => track.kind === "quantity").map(originWords).join(" ")]] : []),
     ];
     // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
     for (const track of tracks.filter((item) => holds(item) === "along")) {
       const along = run.along(track.id, time, side);
       if (!along.values) continue;
-      const shown = along.ids.slice(0, 12).map((point, k) => `${point}: ${along.values[k] === null ? "missing" : (along.labels?.[k] ?? (Array.isArray(along.values[k]) ? `(${along.values[k].map(number).join(", ")})` : number(along.values[k])))}`);
+      const listed = (value) => (track.members ? memberWords(track, value, 0, this.chosen(track)).text : `(${value.map(number).join(", ")})`);
+      const shown = along.ids.slice(0, 12).map((point, k) => `${point}: ${along.values[k] === null ? "missing" : (along.labels?.[k] ?? (Array.isArray(along.values[k]) ? listed(along.values[k]) : number(along.values[k])))}`);
       facts.push([`${track.label}, point by point`, `${shown.join(" · ")}${along.ids.length > 12 ? ` · and ${along.ids.length - 12} more` : ""}`]);
     }
     facts.push(...this.life(id, time, side));
@@ -259,6 +316,10 @@ class PickedEntity extends Picked {
     // A curve's points, each to be chosen by its own id, and a surface's faces, each by its epoch and its place (a sheet's
     // by its entity): those of the epoch the time lies in.
     const opens = [];
+    // A junction's two ends, each to be chosen; and an end's junctions, each with the part at its other end.
+    if (junction) opens.push({ title: "Its two ends", items: [junction.from, junction.to].map((end) => ({ id: entityId(run.id, end), label: name(end) })), count: null });
+    const joined = junctionIndex(run).ends.get(id) ?? [];
+    if (joined.length) opens.push({ title: "Its junctions", items: joined.map(({ junction: item, other }) => ({ id: entityId(run.id, item.id), label: `${name(item.id)}, with ${name(other)}` })), count: joined.length });
     for (const shape of shapes.filter((item) => item.domain_id)) {
       const surface = run.surface(shape.domain_id, time, side);
       if (!surface.faceCount) continue;
@@ -325,7 +386,7 @@ class PickedPoint extends Picked {
         const at = found.ids ? found.ids.indexOf(point) : -1;
         const value = at < 0 ? null : item.kind === "material_frames" ? found.orientations?.[at] : found.values?.[at];
         const itemUnit = item.unit && item.unit !== "1" ? ` ${item.unit}` : "";
-        const text = value === null || value === undefined ? "No value" : item.kind === "material_frames" ? `(${value.map(number).join(", ")}) as x, y, z, w` : found.labels?.[at] ?? (Array.isArray(value) ? `(${value.map(number).join(", ")})${itemUnit}` : `${number(value)}${itemUnit}`);
+        const text = value === null || value === undefined ? "No value" : item.kind === "material_frames" ? `(${value.map(number).join(", ")}) as x, y, z, w` : found.labels?.[at] ?? (item.members ? memberWords(item, value, 0, this.chosen(item)).text : Array.isArray(value) ? `(${value.map(number).join(", ")})${itemUnit}` : `${number(value)}${itemUnit}`);
         facts.push([item.label, `${text} · ${item.declared.origin.kind}`]);
       }
       // How the values were got from what was saved (section 13.5): the curve's, which the points of one epoch share.
@@ -382,12 +443,12 @@ class PickedFace extends Picked {
       if (surface.status !== "static" && gotWords(surface)) got.push([run.tracks.get(surface.track)?.label ?? "Its corners", gotWords(surface)]);
       for (const track of onFaces) {
         const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
-        facts.push([track.label, `${elementWords(mine, face, track) ?? "No value"} · ${track.declared.origin.kind}`]);
+        facts.push([track.label, `${elementWords(mine, face, track, this.chosen(track), (lines) => this.keepList(track, lines)) ?? "No value"} · ${track.declared.origin.kind}`]);
         if (gotWords(found)) got.push([track.label, gotWords(found)]);
       }
       for (const track of onVertices) {
         const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
-        const words = corners.map((v) => `${surface.vertexIds ? surface.vertexIds[v] : `vertex ${v + 1}`}: ${elementWords(mine, v, track) ?? "no value"}`);
+        const words = corners.map((v) => `${surface.vertexIds ? surface.vertexIds[v] : `vertex ${v + 1}`}: ${elementWords(mine, v, track, this.chosen(track)) ?? "no value"}`);
         facts.push([`${track.label}, at its corners`, `${words.join(" · ")} · ${track.declared.origin.kind}`]);
         if (gotWords(found)) got.push([track.label, gotWords(found)]);
       }

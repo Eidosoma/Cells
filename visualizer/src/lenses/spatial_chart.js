@@ -23,19 +23,24 @@ export class Series {
     this.cache.clear();
   }
 
-  /** One track of one run read whole: its saved samples as [time, value], a gap as null. */
-  read(run, trackId) {
-    const key = `${run.id}\n${trackId}`;
-    if (!this.cache.has(key)) this.cache.set(key, this.whole(run, trackId)); // read once: who asks meanwhile waits for the same reading
+  /**
+   * One track of one run read whole: its saved samples as [time, value], a gap as null; of a quantity that lists members,
+   * the member's whose id is given (`memberId`), at its place in this run's own list.
+   */
+  read(run, trackId, memberId = null) {
+    const key = `${run.id}\n${trackId}\n${memberId ?? ""}`;
+    if (!this.cache.has(key)) this.cache.set(key, this.whole(run, trackId, memberId, key)); // read once: who asks meanwhile waits for the same reading
     return this.cache.get(key);
   }
 
-  async whole(run, trackId) {
+  async whole(run, trackId, memberId, key) {
     const track = run.tracks.get(trackId), store = run.store;
     const out = { points: [], note: null };
     const segments = run.streams.get(track?.stream)?.segments ?? [];
     const total = segments.reduce((sum, segment) => sum + (track.entries.get(segment.id) ? segment.rows : 0), 0);
     if (total > SERIES_LIMIT) return (out.note = "Too many samples to chart here yet."), out;
+    const place = track?.members ? track.members.findIndex((member) => member.member_id === memberId) : 0; // the member's among the row's numbers
+    if (place < 0) return (out.note = "this run's quantity does not list that member"), out;
     try {
       for (const segment of segments) {
         const entry = track.entries.get(segment.id);
@@ -45,12 +50,12 @@ export class Series {
         if (out.points.length) out.points.push(null); // a boundary: the line is not drawn across it
         for (let row = 0; row < segment.rows; row += 1) {
           const time = store.row(segment.timeId, row), value = store.row(entry.arrays.value, row), flag = entry.arrays.validity ? store.row(entry.arrays.validity, row) : null;
-          out.points.push(flag && !flag.values[flag.offset] ? null : [time.values[time.offset], value.values[value.offset]]);
+          out.points.push(flag && !flag.values[flag.offset] ? null : [time.values[time.offset], value.values[value.offset + place]]);
         }
       }
     } catch (error) {
       out.note = String(error?.says || error?.message || error);
-      if (error?.name === "AbortError") this.cache.delete(`${run.id}\n${trackId}`); // cut short: read again when asked
+      if (error?.name === "AbortError") this.cache.delete(key); // cut short: read again when asked
     }
     return out;
   }
@@ -61,18 +66,20 @@ export class Series {
  * order: their colours are the card's), with the events and the stretches of events known only within an interval.
  * `player` gives the playhead's start, end and time; `seek(time)` is called with the time pressed; `at(k, time)` puts a
  * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default. Its
- * element is `element`; `move(time)` moves its cursor.
+ * element is `element`; `move(time)` moves its cursor. A quantity that lists members is charted for one, `member`
+ * ({ member_id, label }), which its caption names.
  */
 export class SpatialChart {
-  constructor({ track, runs, series, player, seek, at = (k, time) => time }) {
+  constructor({ track, member = null, runs, series, player, seek, at = (k, time) => time }) {
     const W = 220, H = 64, PAD = 4;
     const start = player.start, end = player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
     this.x = x;
-    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${track.label} over the run` });
-    const caption = h("figcaption", {}, track.label);
+    const name = member ? `${track.label}: ${member.label}` : track.label;
+    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} over the run` });
+    const caption = h("figcaption", {}, name);
     const cursor = (this.cursor = svg("line", { class: "sp-cursor", x1: x(player.time), x2: x(player.time), y1: 2, y2: H - 2 }));
-    Promise.all(runs.map((run) => series.read(run, track.id))).then((all) => {
+    Promise.all(runs.map((run) => series.read(run, track.id, member?.member_id ?? null))).then((all) => {
       const values = all.flatMap((found) => found.points.filter(Boolean).map((point) => point[1]));
       if (!values.length) return caption.append(` · ${all.find((found) => found.note)?.note || "nothing saved"}`);
       const low = Math.min(...values), high = Math.max(...values);
@@ -92,7 +99,7 @@ export class SpatialChart {
         }
         pic.insertBefore(svg("path", { class: `sp-line sp-arm-${k}`, d, fill: "none" }), cursor);
       });
-      caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
+      caption.textContent = `${name} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
     });
     for (const event of player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
     // An event known only within an interval is drawn as the stretch it lies in, never as a point.
