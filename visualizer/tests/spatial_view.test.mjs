@@ -1971,6 +1971,33 @@ test("the playhead has a side, steps along saved samples through an event's left
   player.neighbour = (time, direction, side) => neighbourSample(run, "mechanics", time, direction, side);
   await player.step(-1);
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
+
+  // Played for real: the lens measures the stretch of each frame it draws. It is given its clock as the page's stage gives
+  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). By hand, at true
+  // speed from 0.5 s: a frame of 1/64 s, 15.625 ms, covers 0.5 to 0.515625 s of each run's own time, over which drag-1's
+  // shaft turns 64 x 1/64 = 1 rad, 1 / 2 pi of a turn (past an eighth: swept, sharpness 0), and drag-2's 0.5 rad, 0.0796 of
+  // a turn (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0796 - 1); then a frame of 1/128 s covers
+  // 0.515625 to 0.5234375 s, drag-1's 0.5 rad and drag-2's 0.25 rad (under a sixteenth: sharp).
+  const stage = { ...standInStage({ reducedMotion: false }), scene: new T.Scene() };
+  const played = new SpatialLens(stage, { add: (spec) => ({ ...spec }), clear() {} }, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null, autoplay: false });
+  await played.ready;
+  for (let k = 0; k < 200 && !played.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  await Promise.all(played.arms.map((arm) => arm.run.prepare(0.5)));
+  played.activate();
+  played.seek(0.5);
+  played.player.play();
+  const sharpAt = (turns) => {
+    const s = Math.min(1, Math.max(0, 16 * turns - 1));
+    return 1 - s * s * (3 - 2 * s);
+  };
+  for (const [ms, from, to] of [[15.625, 0.5, 0.515625], [7.8125, 0.515625, 0.5234375]]) {
+    await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
+    played.update(ms, 0, ms);
+    assert.deepEqual([played.waiting, played.player.playing, played.player.time, played.stretch.from, played.stretch.to], [false, true, to, from, to]);
+    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [64, 32].map((rate) => sharpAt((rate * (to - from)) / (2 * Math.PI))), 1e-9);
+  }
+  near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [sharpAt(0.25 / Math.PI), 1], 1e-9);
+  played.dispose();
 });
 
 test("two runs lined up at an event: each read at its own time, the offset said, nothing stretched, no state where a run has none", async () => {
