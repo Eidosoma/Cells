@@ -1,0 +1,9 @@
+{
+ "argument_bound": 60.0,
+ "bracket_halvings": 52,
+ "build_revision": "cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8",
+ "c_forward": 906.0,
+ "c_net": 973.0,
+ "c_reverse": 966.0,
+ "kind": "rotary-load engine constants, version 3"
+}
