@@ -22,7 +22,9 @@
 //            folded and open; a molecule seeping in starts inside the frame; at the Lineages level
 //            the names that say what the parts are stand; and at 360 px the band under the bar and
 //            the mark at three levels hold. The bar's words stand on a fade of the page's ground
-//            while the view is shown, at every width, and not on the Laws library.
+//            while the view is shown, at every width; on the Laws library after it the bar has none
+//            of the view's ground, only the library's own (its star atlas's sky has one since
+//            8b1011448), the same as on the library opened alone at the case's end.
 //   address  entry=gard&scale=<level> opens the view at that level; still=1 holds it still;
 //            select=assembly:fission:<run>:<k> opens on that fission with its panel; play=1;
 //            lens=laws&entry=gard and back.
