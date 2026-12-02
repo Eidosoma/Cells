@@ -286,7 +286,7 @@ python3 -I visualizer/tools/pack_replay.py out/source/turning-part visualizer/ou
 cd visualizer && node tools/serve.mjs --packages out/packages
 ```
 
-The first three lines need nothing but the checkout. The fourth needs two things more, said under it.
+The first three lines need nothing but the checkout. The fourth needs one thing more, said under it.
 
 1. **Record.** The first line writes the source package and prints `turning-part passes: True · level source`.
    The folder must not be there yet: the recorder writes over nothing.
@@ -295,13 +295,12 @@ The first three lines need nothing but the checkout. The fourth needs two things
 3. **Pack.** The packager makes a play package: the same meaning, in resources a browser can seek. It computes
    nothing and fills in nothing.
 4. **Play.** The server prints its address. Open it and choose the package on the Experiments tab, or go
-   straight to `?lens=experiments&package=turning-part`. Two things it needs:
-   - **The viewer's packages, once:** `npm ci` in `visualizer/`.
-   - **The first replay path's run files** under `visualizer/out/runs`. They are made from the engine's saved
-     experiments and never committed, so a fresh checkout has none, and the page then has no Experiments tab
-     and opens no package. This is a fault of the viewer, found by walking this guide on a fresh checkout on 2
-     December 2026, and it is the lane's to fix: the tab should be offered wherever the server has packages.
-     Until it is fixed, play a package from a checkout that has those files.
+   straight to `?lens=experiments&package=turning-part`.
+   - **It needs the viewer's packages, once:** `npm ci` in `visualizer/`.
+   - **It does not need the first replay path's run files** under `visualizer/out/runs`. They are made from the
+     engine's saved experiments and never committed, so a fresh checkout has none. The page offers its
+     Experiments tab wherever its server has packages. Without those files the tab lists the packages and no
+     other experiment.
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
 lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
