@@ -15,6 +15,7 @@ import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
+const LISTED = 300; // the parts of a run the page's list shows before a name is typed (src/ui/index.js, a section's limit)
 const plainly = (text) => String(text ?? "").replace(/\.$/, "");
 
 /**
@@ -57,6 +58,32 @@ function facesOfShapes(run) {
 
 /** The surface shapes of a run whose faces are this entity in some epoch: a cell of a sheet is drawn as a face of it. */
 const sheetsOf = (run, entityId) => [...facesOfShapes(run)].filter(([, cells]) => cells.has(entityId)).map(([shape]) => shape);
+
+/**
+ * Each entity's tracks, in the run's order, with its place in each track's list, and its shapes, by its id: found once
+ * for each run in one pass over the tracks' lists and the shapes, so that a part's panel reads its own (and the reader
+ * is given its place) without a scan of every track's list for each part.
+ */
+const PARTS = new WeakMap();
+const NO_PARTS = Object.freeze({ tracks: Object.freeze([]), places: Object.freeze([]), shapes: Object.freeze([]) });
+function partsOf(run, entityId) {
+  let found = PARTS.get(run);
+  if (!found) {
+    found = new Map();
+    const of = (id) => found.get(id) ?? found.set(id, { tracks: [], places: [], shapes: [] }).get(id);
+    for (const track of run.tracks.values()) {
+      (track.entities ?? []).forEach((id, place) => {
+        const part = of(id);
+        if (part.tracks.at(-1) === track) return; // an entity a list names twice is one of its parts once
+        part.tracks.push(track);
+        part.places.push(place);
+      });
+    }
+    for (const shape of run.shapes.values()) of(shape.entity_id).shapes.push(shape);
+    PARTS.set(run, found);
+  }
+  return found.get(entityId) ?? NO_PARTS;
+}
 
 /**
  * Where a junction with no shape of its own is drawn at a time: { sheet }, the surface shape on whose edge between its
@@ -245,14 +272,16 @@ class PickedEntity extends Picked {
     const { run, entity } = this, id = entity.id;
     if (!run.alive(id, time, side)) return { none: `${entity.label} is not alive at this time` };
     // What places it, looked for once: a position track that records it, or a curve of its own.
-    this.positionTrack ??= [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(id)) ?? null;
-    this.curved ??= [...run.tracks.values()].some((track) => track.kind === "curve" && track.entities.includes(id));
+    const parts = partsOf(run, id), at = parts.tracks.findIndex((track) => track.kind === "position");
+    this.positionTrack ??= at >= 0 ? parts.tracks[at] : null;
+    this.positionPlace ??= at >= 0 ? parts.places[at] : -1;
+    this.curved ??= parts.tracks.some((track) => track.kind === "curve");
     const position = this.positionTrack;
     if (position) {
       if (position.declared.origin.kind === "illustrative") return { none: `its position, “${position.label}”, is an illustration` };
       const why = illustratedFrame(run, position.frame);
       if (why) return { none: `its position is given in a frame that is no recorded place: ${why}` };
-      const found = run.vector(position.id, time, side, { entity: id });
+      const found = run.vector(position.id, time, side, { entity: this.positionPlace });
       if (!found.value) return { none: found.status === "loading" ? "it is being read" : `it has no recorded position at this time (${plainly(found.reason)})` };
       return { ...inWorld(run, position.frame, found.value, time, side), what: `its recorded position, “${position.label}”` };
     }
@@ -267,8 +296,7 @@ class PickedEntity extends Picked {
   describe() {
     const { run, entity } = this, id = entity.id;
     const { time, side } = this.view.readAt(this.arm);
-    const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === id), sheets = sheetsOf(run, id);
-    const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(id));
+    const parts = partsOf(run, id), shapes = parts.shapes, sheets = sheetsOf(run, id), tracks = parts.tracks;
     // A junction (junctions@1): its two ends by name, and where it is drawn, on the edge its two cells share where it has
     // no shape of its own (spatial_junctions.js), or why it is not; what a positive value of each directed quantity means.
     const junction = run.junction?.(id) ?? null, name = (end) => run.entities.get(end)?.label ?? end;
@@ -288,8 +316,9 @@ class PickedEntity extends Picked {
       ...illustrationFacts(run, shapes),
       ...signs,
       // Its values: a quantity's members by their labels, the one chosen first, and a long list whole in a disclosure.
-      ...tracks.map((track) => {
-        const said = valueWords(run, track, time, side, id, this.chosen(track));
+      // The reader is given its place in each track's list (partsOf), not its id to look for.
+      ...tracks.map((track, k) => {
+        const said = valueWords(run, track, time, side, parts.places[k], this.chosen(track));
         if (said.cut) this.keepList(track, said.lines());
         return [track.label, `${said.text} · ${track.declared.origin.kind}`];
       }),
@@ -496,10 +525,14 @@ export class SpatialInspector {
     return Boolean(this.find(id));
   }
 
-  /** The parts of each arm, for the page's index: an arm's label over its parts where two are shown. */
+  /**
+   * The parts of each arm, for the page's index: an arm's label over its parts where two are shown. Each part is listed
+   * by its id and its label, which is all the list reads (src/ui/index.js); its panel is made when it is chosen. A run of
+   * many parts (a sheet of thousands of cells) has its first LISTED shown, and typing searches all of them.
+   */
   sections() {
     const view = this.view;
-    return view.arms.map((arm) => ({ label: view.arms.length > 1 ? arm.label : "Parts", entities: [...arm.run.entities.values()].map((entity) => this.describe(entityId(arm.run.id, entity.id))).filter(Boolean) }));
+    return view.arms.map((arm) => ({ label: view.arms.length > 1 ? arm.label : "Parts", limit: LISTED, entities: Array.from(arm.run.entities.values(), (entity) => ({ id: entityId(arm.run.id, entity.id), label: entity.label, kind: "part" })) }));
   }
 
   describe(id) {
