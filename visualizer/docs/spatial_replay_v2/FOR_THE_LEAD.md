@@ -614,6 +614,10 @@ line, and never a path of a machine: one is refused before anything is written, 
 **The version's number.** 0.2.0 is main's next. The lane's local branch called its own recorder 0.2.0 and 0.3.0;
 neither was on main, and the lane's recorder takes a later number when the two are merged.
 
+> Done, 2 December 2026: on its local branch the lane's recorder is main's 0.2.0 with the proposals added, and
+> calls itself `0.2.0+lane.1`: main's version with a part of the lane's own, so that the two numberings cannot meet
+> again. A later merge of main's next version makes it that version with `+lane.N`.
+
 **For the tier baseline,** all in `tests/unit/test_spatial_replay_recorder.py`: two new tests,
 `test_a_curve_is_written_on_its_points_epoch_by_epoch` and
 `test_a_producer_that_ran_no_engine_states_its_own_source`, and nine new rows of
@@ -644,5 +648,7 @@ keep their ids. The whole file takes 1.6 s, and its sentence on its seconds is l
 **After the landing, on the lane's side.** Done on 2 December 2026: main is merged into the branch `visualizer`,
 and `PRODUCER_GUIDE.md` describes recorder 0.2.0 (its examples state their `visibility` and call
 `producer_source`). The test that runs the guide's examples as printed passes on the merged tree: the turning part,
-the moving body and the growing filament record, pack and open, and the joined cells are refused by name. Still to
-do: the lane's own recorder, on its local branch, takes what the follow-up added and a later version number.
+the moving body and the growing filament record, pack and open, and the joined cells are refused by name. The
+lane's own recorder, on its local branch, has taken what the follow-up added: it is main's 0.2.0 plus the proposals
+and nothing else (`0.2.0+lane.1`), a package on entities or curves is written byte for byte as main writes it but for
+that word, and all four of the guide's examples record there.
