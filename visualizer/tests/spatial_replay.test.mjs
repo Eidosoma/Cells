@@ -1334,7 +1334,7 @@ speed_track = rec.Track({"track_id": "toy-speed", "kind": "quantity", "entity_id
 event = {"event_id": "cut", "kind": "example.speed_set", "label": "The speed is set", "timing": {"kind": "exact", "time_s": times[8], "sequence": 0}, "entity_ids": ["toy"], "origin": {"kind": "prescribed"}, "continuity": [{"track_id": "toy-angle", "continuous": True}, {"track_id": "toy-speed", "continuous": False}]}
 run = rec.Run("toy", "toy", "A toy", view, (rec.Stream("mech", "The toy, every sample", times, (times[8],)),), (angle_track, speed_track), (event,))
 words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded right?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
-rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 print("jax" in sys.modules)
 `;
 
@@ -1375,11 +1375,12 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// An example whose block uses what this tree's recorder has not (a domain: curves and surfaces are written by the
-// lane's recorder only) is not run, and is named. How many ran is held: the two on entities where the recorder has no
-// domains, all four where it has. (The rule knows those two recorders only: one that had domains for curves and not for
-// surfaces would be asked for the sheet's example too, and this rule is then to name what each example needs.) Two
-// things the guide tells a producer to look at are read by hand:
+// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities;
+// curves (it gives a domain); or the proposals for after Milestone 1 (it gives a surface). What this tree's recorder
+// has is read from its source: curves where it has the class `Domain`, the proposals where the contract's module lists
+// `surface` among its kinds of domain. An example that needs what the recorder has not is not run, and is named. Which
+// ran is held, by name: the two on entities with the recorder of Milestone 0, the curve's too once it writes curves,
+// all four where it writes the proposals. Two things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -1390,13 +1391,20 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
   assert.equal(examples.length, 4, "the guide prints a shared part and four examples");
-  const domains = /^class Domain\b/m.test(readFileSync(path.join(ROOT, "..", "src", "cells", "records", "spatial_replay.py"), "utf8"));
-  const folder = path.join(scratch, "guide"), opened = new Map(), left = [];
+  const records = path.join(ROOT, "..", "src", "cells", "records");
+  const has = {
+    entities: true,
+    curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    proposals: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+  };
+  const needs = (example) => (/"kind": "surface"/.test(example) ? "proposals" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
     const name = /^package\(\s*sys\.argv\[1\],\s*"([a-z0-9-]+)"/m.exec(example)?.[1];
     assert.ok(name, `the guide's example ${k + 1} names its package`);
-    if (/\brec\.Domain\(/.test(example) && !domains) {
+    needed[name] = needs(example);
+    if (!has[needed[name]]) {
       left.push(name);
       continue;
     }
@@ -1416,8 +1424,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const entities = ["turning-part-example", "moving-body-example"], onDomains = ["growing-filament-example", "joined-cells-example"];
-  assert.deepEqual([[...opened.keys()], left], domains ? [[...entities, ...onDomains], []] : [entities, onDomains]);
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "proposals" };
+  assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
+  const names = Object.keys(NEEDS);
+  assert.deepEqual([[...opened.keys()], left], [names.filter((name) => has[NEEDS[name]]), names.filter((name) => !has[NEEDS[name]])]);
   // The turning part's cut, by hand.
   const told = async (run, id, time, side) => {
     await run.prepare(time, { side });
