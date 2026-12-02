@@ -522,14 +522,37 @@ From D458 in `docs/DECISIONS.md` on main.
    agreed as built. On question 11 the cap on a view's JSON stays, and a large sheet's cells and junctions are to
    be declared compactly as typed arrays, after Milestone 1.
 
-Put to the lead from the producer's guide (`PRODUCER_GUIDE.md`), and open:
+Put to the lead from the producer's guide (`PRODUCER_GUIDE.md`), and answered the same day:
 
 - **a. A curve in Milestone 1.** The milestone names a curve among the cases to aim for. The recorder on main
   refuses a track on a curve's points. The lane's recorder writes curves, in the same branch as the proposals.
   Should the lane draft the curves alone, for landing ahead of the proposals?
+
+  > Answer, 2 December 2026: yes. The lane drafts the curves alone, strictly within the frozen revision 1.6 and
+  > with nothing of the two proposals, on a clean branch off main. With b and c it is one follow-up to the
+  > recorder, which the lead lands ahead of the proposals.
+
 - **b. `visibility` left out is `public`.** A producer who forgets the argument writes a public package. Should the
   recorder ask for it?
+
+  > Answer, 2 December 2026: yes. `visibility` becomes an argument that `write()` requires, with no default, as
+  > `licence` and `created_utc` are beside it. The rotor's driver and the tests state `public`. A producer can
+  > then never publish a private run by leaving a word out.
+
 - **c. A producer whose models are not the engine's.** `source` takes the engine's snapshot and nothing else.
   Without it the package says that the engine's source was not named by a snapshot and that the run is for
   development only, which is not what such a producer means. Its own revisions go in `provenance` and `evidence`
   in its own words, as section 14 has it. Should the recorder's words differ where no engine ran?
+
+  > Answer, 2 December 2026: yes. `source=None` keeps its meaning and its words: a checkout of the engine with no
+  > frozen snapshot, for development only, so that a run of the engine can never leave its snapshot out silently.
+  > A producer that ran no engine states its own source through a descriptor of the recorder made for that, in
+  > the terms of specification §14 and with no path of a machine.
+
+The lead also confirmed two things about where the work lives. The viewer's side of v2 stays on the branch
+`visualizer` until it is ready for integration. And the follow-up of a, b and c holds only files under
+`src/cells/records/`, `validation/` and `tests/`.
+
+The lead agreed, the same day, to the fix that lets a package play on a fresh checkout (the page offers its
+Experiments tab wherever its server keeps packages), and to the landed rotor's package becoming part of the
+browser check. `MILESTONE_0.md` says where each stands.
