@@ -689,7 +689,7 @@ export class SurfaceDrawing {
     if (this.joins.length) {
       this.bandMaterial = scene.material(this.bandFinish, false, true);
       this.arrowMaterial = scene.material("ink", false, true);
-      this.units = { box: unitForm("box", 0), cone: unitForm("cone", 0) }; // an arrow is small on the screen: the coarsest cone
+      this.units = { box: unitForm("box", 0), dart: unitForm("dart", 0) }; // a dart is flat: one form at every level
     }
     this.layout = track?.axis === "vertex" && track.categories ? "regions" : "corners";
     this.mesh = new T.Mesh(new T.BufferGeometry(), scene.material(this.finish, true, false));

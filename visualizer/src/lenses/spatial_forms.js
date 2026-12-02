@@ -10,7 +10,8 @@
 //     a box of sides 1; the sphere again, sized along its three axes, for an ellipsoid; and two whose form is not one
 //     form sized, named with their proportions: a ring ("ring/<tube's radius over the ring's>"), a torus about +y, and
 //     a helix ("helix/<hand>/<pitch>/<length>/<tube's radius>", each over its radius), a round tube about its centreline,
-//     with round ends. A name is made once for each distinct set of proportions, at each level, and shared.
+//     with round ends. A name is made once for each distinct set of proportions, at each level, and shared. And the
+//     mark of a junction's way, a flat dart in two plates, which is no form of revolution (`dart`).
 //   - A swept tube (TubeSweep): one continuous surface through a curve's recorded points, rebuilt at each time into
 //     buffers made once. Between two neighbouring points it is a straight piece of tube; at a point it is turned about
 //     the point itself, so that the joint is round and the centreline still passes through the point; each run of
@@ -64,6 +65,31 @@ function coneOf(base, low, high, round) {
   const geometry = mergeGeometries([side.toNonIndexed(), back.toNonIndexed()]);
   side.dispose();
   back.dispose();
+  return geometry;
+}
+
+/** A dart's outline in its plane, counter-clockwise from its tip: its tip, its back's two corners and the notch between them. */
+const DART = Object.freeze([[0, 0.5], [-0.5, -0.5], [0, -0.2], [0.5, -0.5]]);
+
+/**
+ * The mark of a junction's way (src/lenses/spatial_junctions.js): a dart, a flat arrowhead notched at its back, its tip
+ * at y = 0.5, its back's corners at (-0.5, -0.5) and (0.5, -0.5), its notch at (0, -0.2). Two flat plates of it and
+ * nothing between them: one at z = 0.5 facing +z, one at z = -0.5 facing -z, so that sized along z to what it lies on
+ * (a band, a rod) it lies on its top and under its bottom, and is seen from either side of the sheet.
+ */
+function dartOf() {
+  const position = [], normal = [], [tip, left, notch, right] = DART;
+  for (const side of [1, -1]) {
+    // Each plate's two triangles turn counter-clockwise about its own normal.
+    const triangles = side > 0 ? [[tip, left, notch], [tip, notch, right]] : [[tip, notch, left], [tip, right, notch]];
+    for (const corner of triangles.flat()) {
+      position.push(corner[0], corner[1], side / 2);
+      normal.push(0, 0, side);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
   return geometry;
 }
 
@@ -136,13 +162,15 @@ const UNITS = {
   // Its base at y = -0.5, its tip at 0.5.
   cone: ({ round }) => coneOf(1, -0.5, 0.5, round),
   box: () => new T.BoxGeometry(1, 1, 1),
-  ring: ({ round, rings }, tube) => new T.TorusGeometry(1, Number(tube), Math.max(8, rings), round * 2).rotateX(Math.PI / 2),
+  // A junction's mark of its way: two flat plates, at z = 0.5 and -0.5, the same at every level.
+  dart: () => dartOf(),
+  ring:({ round, rings }, tube) => new T.TorusGeometry(1, Number(tube), Math.max(8, rings), round * 2).rotateX(Math.PI / 2),
   helix: (level, hand, pitch, length, tube) => helixOf(hand, Number(pitch), Number(length), Number(tube), level),
 };
 
 /**
- * A unit form at a level, by its name: "sphere", "hemisphere", "cylinder", "head", "drum", "cone", "box", "ring/<tube>"
- * or "helix/<hand>/<pitch>/<length>/<tube>" (UNITS).
+ * A unit form at a level, by its name: "sphere", "hemisphere", "cylinder", "head", "drum", "cone", "box", "dart",
+ * "ring/<tube>" or "helix/<hand>/<pitch>/<length>/<tube>" (UNITS).
  */
 export function unitForm(name, level) {
   const [kind, ...numbers] = name.split("/");

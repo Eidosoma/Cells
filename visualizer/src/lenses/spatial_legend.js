@@ -65,9 +65,9 @@ export function legendOf(view) {
   // A shape drawn see-through in some arm's picture (spatial_scene.js: a mark never is).
   const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
   // Junctions drawn: on a sheet's edges (spatial_junctions.js), or as a segment; and, coloured by a quantity that is
-  // directed, the arrows that say which way it counts positive.
+  // directed, the darts that say which way it counts positive (a band's, or a segment's, the scene's form "dart:ink").
   const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.joins.length)) || all.some((shape) => shape.kind === "segment");
-  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("cone:ink"));
+  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("dart:ink"));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i]));
   const markForm = colouring && !kept ? "-form" : "";
@@ -124,6 +124,6 @@ export const LEGEND_STYLES = `
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
-.swatch-sp-way{background:var(--fg);clip-path:polygon(0 30%,55% 30%,55% 8%,100% 50%,55% 92%,55% 70%,0 70%)}
+.swatch-sp-way{background:var(--fg);clip-path:polygon(8% 6%,96% 50%,8% 94%,34% 50%)}
 .swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;

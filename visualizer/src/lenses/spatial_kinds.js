@@ -664,18 +664,24 @@ class SurfaceKind extends ShapeKind {
   }
 }
 
-/** A segment's rod in the picture's units, as a polyline's line is (LINE), and its arrow's radius and length in rods. */
+/**
+ * A segment's rod in the picture's units, as a polyline's line is (LINE); its dart's length along it and width across
+ * it, in rods, and how far above the rod's top (and below its bottom) the dart lies, in rods.
+ */
 const ROD = LINE * 1.5;
-const ROD_ARROW = Object.freeze({ radius: 2.6, length: 8 });
+const ROD_DART = Object.freeze({ length: 5, width: 3.5, lift: 0.1 });
+const FLAT = new T.Vector3(), ACROSS = new T.Vector3(), BASIS = new T.Matrix4(); // a segment's turn, found in place
 
 /**
  * A segment (junctions@1): a straight line from its first end to its second, in its frame, drawn as a thin rod between
  * them: the seam a run states for a junction whose two ends share no edge. A line has no width in the run: the rod's is
- * the picture's own, as a polyline's is, and it has no inside. Coloured by a quantity that is `directed` and covers it, an
- * arrow at its middle, along it, points the way the quantity counts positive (spatial_junctions.js, wayOf): towards its
+ * the picture's own, as a polyline's is, and it has no inside. Coloured by a quantity that is `directed` and covers it, a
+ * dart at its middle, along it, points the way the quantity counts positive (spatial_junctions.js, wayOf): towards its
  * second end for a flow from the junction's first end to its second and for the second's value less the first's, towards
- * its first for the first's less the second's, in a tone of its own that no value changes. The segment's first end is
- * taken for the junction's first: the validators do not hold that a segment lies at its junction's ends.
+ * its first for the first's less the second's, in a tone of its own that no value changes. It is the bands' mark of their
+ * way (spatial_forms.js, "dart"), lying on the rod's top and under its bottom, flat in the plane through the rod nearest
+ * to its frame's x and y (a sheet's own, where the run draws its sheet in that frame). The segment's first end is taken
+ * for the junction's first: the validators do not hold that a segment lies at its junction's ends.
  */
 class SegmentKind extends ShapeKind {
   get inside() {
@@ -706,26 +712,36 @@ class SegmentKind extends ShapeKind {
 
   parts(add, { finish, way }) {
     add("cylinder", finish, { shape: this.shape, part: "rod", axial: 0, way: 1 }, ROD);
-    if (way) add("cone", "ink", { shape: this.shape, part: "way", own: true, sign: way, axial: 0, way: 1 }, ROD * ROD_ARROW.radius);
+    if (way) add("dart", "ink", { shape: this.shape, part: "way", own: true, sign: way, axial: 0, way: 1 }, ROD * ROD_DART.length);
   }
 
-  /** It stands at its middle, turned from a unit form's +y onto the way from its first end to its second, in its frame. */
+  /**
+   * It stands at its middle, turned in its frame from a unit form's +y onto the way from its first end to its second, and
+   * its +z onto the frame's +z made square to that way (its +x where the segment runs along z): the dart's flat side.
+   */
   locate(scene, i, frame, origin) {
     const ends = this.shape.ends, a = ends[0], b = ends[1], q = frame.orientation;
     toPicture(frame, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, origin, scene.scale, scene.at[i]);
-    scene.along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-    scene.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(scene.align.setFromUnitVectors(UP, scene.along));
+    const along = scene.along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    FLAT.set(-along.z * along.x, -along.z * along.y, 1 - along.z * along.z);
+    if (FLAT.lengthSq() < 1e-12) FLAT.set(1 - along.x * along.x, -along.x * along.y, -along.x * along.z);
+    FLAT.normalize();
+    BASIS.makeBasis(ACROSS.crossVectors(along, FLAT), along, FLAT);
+    scene.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(scene.align.setFromRotationMatrix(BASIS));
     return true;
   }
 
-  /** Its rod, from end to end; its arrow at its middle, its tip towards the end its quantity counts positive to. */
+  /**
+   * Its rod, from end to end; its dart at its middle, flat on the rod's top and under its bottom, its tip towards the end
+   * its quantity counts positive to (turned end for end about the rod's x for the other way, its two plates trading places).
+   */
   placePart(scene, item) {
     const ends = this.shape.ends, a = ends[0], b = ends[1];
     scene.turn.copy(scene.turnAt[item.si]);
     if (item.part === "rod") scene.size.set(ROD, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * scene.scale, ROD);
     else {
       if (item.sign < 0) scene.turn.multiply(scene.flip);
-      scene.size.set(ROD * ROD_ARROW.radius, ROD * ROD_ARROW.length, ROD * ROD_ARROW.radius);
+      scene.size.set(ROD * ROD_DART.width, ROD * ROD_DART.length, 2 * ROD * (1 + ROD_DART.lift));
     }
     scene.matrix.compose(scene.at[item.si], scene.turn, scene.size);
     return true;

@@ -1660,10 +1660,16 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   near(Array.from(edges.bands.instanceColor.array.subarray(first * 3, first * 3 + 3)), linearOf(205 - 0.75 * 65, 210 - 0.75 * 26, 216 + 0.75 * 23), 1e-5);
   const arrow = columnsOf(edges.arrows, first), length = Math.hypot(...arrow.y);
   near([...arrow.y.map((value) => value / length), Array.from(edges.arrows.instanceColor.array.subarray(first * 3, first * 3 + 3))].flat(), [1, 0, 0, ...TONES.way.toArray()]);
+  // The mark of its way is a flat dart (spatial_forms.js), a ninth of the cells' size long across the edge and as wide
+  // along it, 2/9: its tip along +x, its width along x x z = -y (its frame never mirrored), its two plates a 160th of the
+  // cells' size, 1/80, beyond the band's top and its bottom, so 0.25 + 1/7 + 1/40 apart about the band's middle.
+  near(Object.values(arrow).flat(), [0, -2 / 9, 0, 2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, 0.375]);
   const parts = instances(scene), rodColour = [...scene.forms.values()].find((form) => form.key.startsWith("cylinder:"));
-  near(parts["j-0-3-seam:way"].up, [Math.SQRT1_2, Math.SQRT1_2, 0]);
+  // The segment's dart, at its middle along it towards (3, 3), lying flat in the world's x and y, the rod's: 5 rods long,
+  // 3.5 wide, its plates 1.1 rods above the rod's axis and below it (a rod is 0.045 x 1.5 = 0.0675 round).
+  near([...parts["j-0-3-seam:way"].at, ...parts["j-0-3-seam:way"].up, ...parts["j-0-3-seam:way"].size], [2, 2, 0.5, Math.SQRT1_2, Math.SQRT1_2, 0, 0.0675 * 3.5, 0.0675 * 5, 0.0675 * 2.2]);
   near(Array.from(rodColour.mesh.instanceColor.array.subarray(0, 3)), linearOf(205 - 0.375 * 65, 210 - 0.375 * 26, 216 + 0.375 * 23), 1e-5);
-  const wayForm = scene.forms.get("cone:ink");
+  const wayForm = scene.forms.get("dart:ink");
   near(Array.from(wayForm.mesh.instanceColor.array.subarray(0, 3)), TONES.way.toArray());
   scene.dispose();
 
@@ -1689,7 +1695,8 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   // cell-a, its flow -1 + 2t. On its scale, from -1 to 1, at 0.25 s its -0.5 is a quarter of the way up, half way from
   // #e8853f to #f6c095: (232 + 246) / 2, (133 + 192) / 2, (63 + 149) / 2 in sRGB; at 0.75 s its 0.5 is half way from #8cb8ef
   // to #4a8ee0. Its arrow points from cell-b to cell-a, -x, whatever the value; its band stands on their edge, about (2, 1),
-  // its middle half the slab's depth, 2/8 / 2, below the top at z = 0.
+  // its middle half the slab's depth, 2/8 / 2, below the top at z = 0. Its dart is of one size at both times, whatever
+  // the value: 2/9 long along -x, 2/9 wide along -x x z = +y, its plates 0.25 + 1/7 + 1/40 apart about the band's middle.
   const cells = await (await openPackage(folderResolver(path.join(own, "two-cells")))).openRun("cells-a");
   await cells.prepare(0);
   const turned = await rangeOf(cells, "flow"), signed = new ArmScene(cells, { scale: 1, colours: TONES, colouring: { trackId: "flow", scale: scaleOf(cells.tracks.get("flow"), [turned], { arms: [{ run: cells, label: "a" }] }) } });
@@ -1698,6 +1705,7 @@ test("junctions: on the edge two cells share, a segment's line where they share 
     signed.place(time);
     const junction = signed.surfaces[0].edgesNow, way = columnsOf(junction.arrows, 0), size = Math.hypot(...way.y);
     near([...Array.from(junction.bands.instanceColor.array.subarray(0, 3)), ...way.y.map((value) => value / size), ...columnsOf(junction.bands, 0).at], [...colour, -1, 0, 0, 2, 1, -0.125], 1e-5);
+    near(Object.values(way).flat(), [0, 2 / 9, 0, -2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, -0.125]);
   }
   signed.dispose();
 

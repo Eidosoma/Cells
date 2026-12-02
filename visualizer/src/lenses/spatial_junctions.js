@@ -9,23 +9,30 @@
 //     of the edge's two ends, so that the bands meeting at a corner stay apart. Its form is the picture's own; where it
 //     stands is the run's. A junction whose cells share no edge is drawn by the segment the run states
 //     (spatial_kinds.js, SegmentKind), and one with an end that has no shape is not drawn (it is listed, and chosen there).
-//   - Coloured by a quantity of junctions, each band takes its junction's value. A quantity that is `directed` puts an
-//     arrow on each band, across its edge, in a tone of its own that no value changes and of one size, pointing the way
-//     the quantity counts positive: from the junction's first end to its second, for a flow (from_to) and for the second
-//     end's value less the first's (to_minus_from), and back for the first's less the second's (from_minus_to).
-//   - One epoch's bands are two instanced meshes, its bands and its arrows, made the first time the epoch is shown, written
+//   - Coloured by a quantity of junctions, each band takes its junction's value. A quantity that is `directed` puts a
+//     mark of its way on each band, pointing across its edge the way the quantity counts positive: from the junction's
+//     first end to its second, for a flow (from_to) and for the second end's value less the first's (to_minus_from), and
+//     back for the first's less the second's (from_minus_to). It is a dart, a flat arrowhead notched at its back
+//     (spatial_forms.js), lying on the band's top and under its bottom, so that it is read from either side of the sheet
+//     and from any angle the sheet can be seen at; small against its band (BAND.dart of a cell, two bands wide) and flat,
+//     so that the band's colour stays what the eye reads first; in a tone of its own that no value changes; of one size.
+//   - One epoch's bands are two instanced meshes, its bands and its darts, made the first time the epoch is shown, written
 //     once where the sheet stands still and again at each time where it moves, from its vertices, in one loop over typed
 //     arrays: nothing is made for a band at a time.
 //
-// The sizes are the picture's own, in the sheet's cells' size (sheetSize): a band BAND.width wide and BAND.rise proud.
+// The sizes are the picture's own, in the sheet's cells' size (sheetSize): a band BAND.width wide and BAND.rise proud, its
+// dart BAND.dart long and as wide, BAND.lift above the band's top and below its bottom.
 
 import * as T from "../three.js";
 import { edgeTwins, faceNormal, facePlaces } from "./spatial_edges.js";
 import { ringSpacing } from "./spatial_finish.js";
 import { entityId } from "./spatial_ids.js";
 
-/** A band's width, how far it stands proud of the sheet, how far short of each end of its edge it stops, and its arrow's radius and length: in the size of the sheet's cells. */
-export const BAND = Object.freeze({ width: 1 / 14, rise: 1 / 28, short: 1 / 28, arrow: 1 / 12, length: 1 / 4 });
+/**
+ * A band's width, how far it stands proud of the sheet, and how far short of each end of its edge it stops; its dart's
+ * length across the edge (and its width along it), and how far above the band's top it lies: in the size of the sheet's cells.
+ */
+export const BAND = Object.freeze({ width: 1 / 14, rise: 1 / 28, short: 1 / 28, dart: 1 / 9, lift: 1 / 160 });
 
 /** The sign of a quantity's arrow along a junction: +1 from its first end to its second, -1 back, 0 for a quantity with no direction. */
 export const wayOf = (track) => (!track?.directed ? 0 : track.directed === "from_minus_to" ? -1 : 1);
@@ -80,7 +87,7 @@ function holds(junction, time) {
  * One epoch's junctions drawn on its edges: `found` the surface when the epoch is first shown (the reader's), `joins` the
  * sheet's junctions drawn on edges (sheetJoins), `mesh` the epoch's mesh (its middle and scale, and a slab's depth), `slab`
  * whether it is one, and { run, size (the cells' size, in the run's unit), way (wayOf the quantity that colours them, 0
- * for none), band, arrow (the materials), units ({ box, cone }: the unit forms) }. Its `group` holds its two meshes, and
+ * for none), band, arrow (the materials), units ({ box, dart }: the unit forms) }. Its `group` holds its two meshes, and
  * is the drawing's to show.
  */
 export class EdgeJunctions {
@@ -120,8 +127,8 @@ export class EdgeJunctions {
     this.width = BAND.width * s;
     this.rise = BAND.rise * s;
     this.short = BAND.short * s;
-    this.radius = BAND.arrow * s;
-    this.length = BAND.length * s;
+    this.dart = BAND.dart * s;
+    this.lift = BAND.lift * s;
     this.flat = slab; // a slab's top faces its frame's +z, and it stands `depth` deep
     this.depth = slab ? mesh.depth : 0;
     this.group = new T.Group();
@@ -131,7 +138,7 @@ export class EdgeJunctions {
     this.group.add(this.bands);
     this.arrows = null;
     if (way) {
-      this.arrows = this.instanced(units.cone, arrow, ringSpacing(this.radius));
+      this.arrows = this.instanced(units.dart, arrow, ringSpacing(this.dart));
       this.arrows.receiveShadow = true;
       this.group.add(this.arrows);
     }
@@ -169,7 +176,7 @@ export class EdgeJunctions {
    */
   place(found, time, side) {
     const { vertices, valid, faceOffsets, faceVertices } = found, { centre, scale } = this.mesh, m = this.bands.instanceMatrix.array, a = this.arrows?.instanceMatrix.array ?? null;
-    const W = this.width, R = this.rise, low = -this.depth - R, high = R, H = high - low, zc = (high + low) / 2, way = this.way, r = this.radius, La = this.length;
+    const W = this.width, R = this.rise, low = -this.depth - R, high = R, H = high - low, zc = (high + low) / 2, way = this.way, D = this.dart * way, Hd = H + 2 * this.lift;
     const cx = centre[0], cy = centre[1], cz = centre[2], c = this.centroid, n = this.normal;
     for (let j = 0; j < this.count; j += 1) {
       const k = this.joinOf[j], u = this.from[j] * 3, v = this.to[j] * 3, at = j * 16;
@@ -228,22 +235,25 @@ export class EdgeJunctions {
       m[at + 14] = mz + pz * zc;
       m[at + 15] = 1;
       if (!a) continue;
-      // The arrow: a unit cone lying on the band across its edge, its tip the way the quantity counts positive.
-      a[at] = ex * r;
-      a[at + 1] = ey * r;
-      a[at + 2] = ez * r;
+      // The dart: its plates on the band's top and under its bottom (BAND.lift beyond each), about the band's middle,
+      // across its edge, its tip the way the quantity counts positive; its width along the edge, across x up (one way of
+      // the edge or the other), so that its frame is never mirrored and its plates face out; turned end for end, not
+      // mirrored, for the other way.
+      a[at] = (qy * pz - qz * py) * D;
+      a[at + 1] = (qz * px - qx * pz) * D;
+      a[at + 2] = (qx * py - qy * px) * D;
       a[at + 3] = 0;
-      a[at + 4] = qx * La * way;
-      a[at + 5] = qy * La * way;
-      a[at + 6] = qz * La * way;
+      a[at + 4] = qx * D;
+      a[at + 5] = qy * D;
+      a[at + 6] = qz * D;
       a[at + 7] = 0;
-      a[at + 8] = px * r;
-      a[at + 9] = py * r;
-      a[at + 10] = pz * r;
+      a[at + 8] = px * Hd;
+      a[at + 9] = py * Hd;
+      a[at + 10] = pz * Hd;
       a[at + 11] = 0;
-      a[at + 12] = mx + px * (R + r);
-      a[at + 13] = my + py * (R + r);
-      a[at + 14] = mz + pz * (R + r);
+      a[at + 12] = mx + px * zc;
+      a[at + 13] = my + py * zc;
+      a[at + 14] = mz + pz * zc;
       a[at + 15] = 1;
     }
     this.bands.instanceMatrix.needsUpdate = true;
