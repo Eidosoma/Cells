@@ -180,6 +180,24 @@ capability for a sheet of cells and for values on one body's surface, as the cap
   proposal's fourth question, are built on the branch with the forms; a helix states where it starts round its
   axis, so that every viewer draws it the same way round; and `see_through` is for a shape that has an inside.
 
+## 12. A flat sheet is drawn as a thin slab, and the lane builds on the lead's surface answers
+
+**Decided** (1 December 2026). The lane had said that a flat sheet of cells would read better as a thin slab once
+the camera is tilted, and asked. The owner, on passing on the lead's answers about surfaces, said to go on as
+suggested. The lane reads that as two things, and the owner let the reading stand when it was put back:
+
+- **The slab:** a flat sheet is drawn with a thickness that is the picture's own, and the legend says so. A sheet
+  that is not flat stays a skin.
+- **The lead's answers** (`SURFACES.md`, "The lead's answers"): the lane builds what they add on its branch, as
+  it built surfaces (decision 10), with the same limits.
+
+## 13. The producer's guide is written now
+
+2 December 2026. The lane proposed a guide for producers, with examples, ahead of Milestone 1, which is a
+producer's own experiment. The owner asked for it now. It is `PRODUCER_GUIDE.md`. It decides nothing about the
+contract: it shows how a run is recorded with the recorder as it stands, and marks which parts are frozen and on
+main, which are frozen but written only by the lane's recorder, and which are proposals.
+
 ## Earlier decisions these change
 
 The owner's decisions of 19 November 2026 on the experiment package, and what the engine's lead settled on 20

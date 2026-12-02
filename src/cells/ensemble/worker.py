@@ -11,13 +11,15 @@ class PauseRequested(Exception):
     pass
 
 
-def worker(root, slot, gpu, affinity, work, stopping, parents):
-    root = Path(root)
-    signal.signal(signal.SIGUSR1, lambda *_: stopping.set())
-    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
+def gpu_environment(gpu, affinity):
+    """The worker's environment before any accelerator import: its one GPU, thread counts for its
+    CPUs, and JAX's persistent compilation cache off (D321). The L4's recorded bitwise failure
+    (8 November 2026) was executables crossing processes through that cache."""
+    from cells.execution.output_paths import disable_compilation_cache
+
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu["uuid"]
     os.environ.pop("JAX_PLATFORMS", None)
-    os.sched_setaffinity(0, affinity)
+    disable_compilation_cache()
     for name in (
         "OMP_NUM_THREADS",
         "OPENBLAS_NUM_THREADS",
@@ -25,6 +27,14 @@ def worker(root, slot, gpu, affinity, work, stopping, parents):
         "NUMEXPR_NUM_THREADS",
     ):
         os.environ[name] = str(len(affinity))
+
+
+def worker(root, slot, gpu, affinity, work, stopping, parents):
+    root = Path(root)
+    signal.signal(signal.SIGUSR1, lambda *_: stopping.set())
+    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
+    os.sched_setaffinity(0, affinity)
+    gpu_environment(gpu, affinity)
     # No accelerator imports before device visibility and CPU affinity are set.
     import numpy as np
 

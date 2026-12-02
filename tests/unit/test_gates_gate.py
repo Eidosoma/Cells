@@ -87,12 +87,20 @@ Host only: no world runs here.
   environment, then only what each test sets. A landing gate runs this file with its own
   ADDITIONS_FROM, LANE and the rest (T66, 20 November): planted in this process's environment, they
   reach neither a test's gate nor its stack, and the list covers every variable the tools read.
-- **Cold by construction** (D321 R1 and R2; JAX's persistent compilation cache):
-  - a caller's cache settings reach none of a gate's processes, and the cold check runs after the
-    pre-lock tests, crossrev, the tiers and G1;
+- **Compilation cache governance** (D321 R1, R2 and Step 2; JAX's persistent compilation cache):
+  - with `GATE_JAX_CACHE=cold` (or fallback when `PY` has no `jaxlib` dist-info, or `GATE_CACHE=""`
+    with `GATE_JAX_CACHE` unset), a caller's cache settings reach none of a gate's processes, and the
+    cold check runs after the pre-lock tests, crossrev, the tiers and G1;
+  - with `GATE_JAX_CACHE=shared` (the default for ordinary gates, resolved via `jax_cache.py folder`
+    and `CELLS_JAX_CACHE_ROOT`) or an explicit folder path, `gate.sh` and `stack.sh` (including bisect
+    reruns and restack) export the qualified D321 CPU environment, pass `--jax-cache` to
+    `test_tiers.py run`, ignore ambient caller cache folders/eviction settings, refuse a cache folder
+    inside `OUT`, and still refuse stray cache entries planted under `OUT`;
   - a cache entry planted under the gate's outputs at each stage refuses the gate there, as its own
     fault (not bisected);
-  - every gate script disables the cache, and the check finds entries by their names only;
+  - every gate script starts cold and runs `jax-entries`, and the always-cold scripts
+    (`nightly_tiers.sh`, `weekly_tier3.sh`, `fr_landing_set.sh`, `fr_landing_holder.sh`) never enable
+    a cache or accept `GATE_JAX_CACHE`;
   - on the real tier runner, a caller's settings reach no test process, measure marks its record
     cold, and only run --jax-cache FOLDER runs warm, its record naming the folder;
   - the nightly logs the cache disabled and its cold check.
@@ -133,12 +141,14 @@ steps = load()
 # every invocation here, and from this process for the steps run in it. Each test then sets only
 # what it means to (T66, 20 November 2026: the landing gate's ADDITIONS_FROM reached the tests' gates).
 TOOL_ENV = frozenset((
-    "ADDITIONS_FROM", "BASELINE", "BASE_S", "C1", "CELLS_SCOPE_LOG", "CELLS_SCOPE_ROOT", "CHECKS",
-    "CPUS_A", "CPUS_B", "CROSSREV_EXPECTED", "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS",
-    "GATE_LOCK", "HOSTPY", "LANE", "LOCK_A", "LOCK_B", "NIGHTLY", "POLL", "PRELOCK", "PRELOCK_CPU",
-    "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS", "PRE_CPU", "PY", "REC", "REMOVED_OK_FILE",
-    "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED", "SELECT_ALWAYS", "TIERS", "TRACE", "WAIT_FREE"))
-LOCALS = frozenset(("TR", "GD"))  # gate.sh's and stack.sh's own, assigned before they are expanded
+    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CELLS_JAX_CACHE_ROOT",
+    "CELLS_SCOPE_LOG", "CELLS_SCOPE_ROOT", "CHECKS", "CPUS_A", "CPUS_B", "CPUS_VIZ",
+    "CROSSREV_EXPECTED", "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS", "GATE_JAX_CACHE",
+    "GATE_LOCK", "HOSTPY", "LANE", "LEASE_WINDOW", "LOCK_A", "LOCK_B", "LOCK_VIZ", "NIGHTLY",
+    "POLL", "PRELOCK", "PRELOCK_CPU", "PRELOCK_NICE", "PRELOCK_ONLY", "PRELOCK_TEST_SECONDS",
+    "PRE_CPU", "PY", "REC", "REMOVED_OK_FILE", "REPO", "RESTACK", "SELECT", "SELECTION_STOPPED",
+    "SELECT_ALWAYS", "TIERS", "TRACE", "WAIT_FREE"))
+LOCALS = frozenset(("TR", "GD", "JAX_CACHE_DIR"))  # gate.sh's and stack.sh's own, assigned before they are expanded
 
 
 def scrubbed(name):
@@ -634,6 +644,19 @@ def through(a):  # The table of renamed IDs a G1 call is given, in its tree.
 if args[:2] == ["-I", "-c"]:  # The interpreter's identity.
     print("0.0.1 0.0.1 0.0.1"); sys.exit(0)
 a = [x for x in args if x not in ("-B", "-u")]
+if os.environ.get("STUB_ENV_LOG"):
+    with open(os.environ["STUB_ENV_LOG"], "a") as f:
+        f.write(json.dumps({
+            "argv": a,
+            "cwd": cwd.name,
+            "env": {k: os.environ.get(k) for k in (
+                "JAX_ENABLE_COMPILATION_CACHE", "JAX_COMPILATION_CACHE_DIR",
+                "JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS",
+                "JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES",
+                "JAX_COMPILATION_CACHE_MAX_SIZE", "CELLS_JAX_CACHE",
+                "JAX_PLATFORMS", "CUDA_VISIBLE_DEVICES",
+            )},
+        }) + "\n")
 if os.environ.get("JAX_ENABLE_COMPILATION_CACHE") != "false" or "JAX_COMPILATION_CACHE_DIR" in os.environ:
     note("warm " + " ".join(a[:2]))  # A process that would use a compilation cache (D321 R2).
 PLANT = (cwd / "jax_entry.txt").read_text().strip() if (cwd / "jax_entry.txt").exists() else ""
@@ -654,10 +677,17 @@ if a[:2] == ["scripts/test_tiers.py", "run"]:
     while i < len(a) and not a[i].startswith("--"):
         tiers.append(a[i]); i += 1
     doc = json.loads(Path(a[a.index("--tiers") + 1]).read_text())
+    skip = set()
+    if "--skip-files" in a:
+        skip = {line.strip() for line in Path(a[a.index("--skip-files") + 1]).read_text().splitlines()
+                if line.strip()}
+    jax_cache = a[a.index("--jax-cache") + 1] if "--jax-cache" in a else "disabled"
     failing = set((cwd / "fail.txt").read_text().split()) if (cwd / "fail.txt").exists() else set()
     files, changed = [], []
     for t in tiers:
         for row in doc["tiers"].get(t, []):
+            if row["file"] in skip:
+                continue
             bad = row["file"] in failing
             counts = {"failed": 1} if bad else {"passed": 1}
             files.append({"file": row["file"], "exit_code": int(bad), "counts": counts})
@@ -666,7 +696,7 @@ if a[:2] == ["scripts/test_tiers.py", "run"]:
     out = Path(a[a.index("--out") + 1]); out.mkdir(parents=True, exist_ok=True)
     if (PLANT == "prelock" and "9" in tiers) or (PLANT == "tiers" and tiers == ["1", "2"]):
         plant(out / "outputs" / "x" / "Cells" / "cache" / "jax")
-    (out / "run.json").write_text(json.dumps({"files": files}))
+    (out / "run.json").write_text(json.dumps({"files": files, "jax_compilation_cache": jax_cache}))
     (out / "summary.json").write_text(json.dumps({"changed_vs_record": changed}))
     note("tiers " + " ".join(tiers) + " " + cwd.name)
     print(json.dumps({"files": len(files), "changed": len(changed)})); sys.exit(int(bool(changed)))
@@ -772,15 +802,47 @@ def test_prelock_only_stops_before_queueing(gate):
 
 
 def test_the_gate_runs_every_process_cold_whatever_its_callers_environment(gate):
-    """D321 R2: a caller's cache settings (an opted-in shell) reach none of a gate's processes, and
-    the cold check runs after every stage."""
-    code, calls, log = run_gate(gate, gate["tmp"] / "out", JAX_ENABLE_COMPILATION_CACHE="true",
-                                JAX_COMPILATION_CACHE_DIR=str(gate["tmp"] / "shared"))
+    """D321 R2: with GATE_JAX_CACHE=cold (or fallback to cold when PY has no jaxlib, or empty
+    GATE_CACHE with GATE_JAX_CACHE unset), a caller's cache settings reach none of a gate's
+    processes, --jax-cache is not passed to test_tiers.py, and the cold check runs after every stage."""
+    env_log = gate["tmp"] / "cold-env.jsonl"
+    out = gate["tmp"] / "out-cold"
+    rogue = gate["tmp"] / "shared"
+    code, calls, log = run_gate(
+        gate, out, GATE_JAX_CACHE="cold", STUB_ENV_LOG=str(env_log),
+        JAX_ENABLE_COMPILATION_CACHE="true", JAX_COMPILATION_CACHE_DIR=str(rogue),
+        JAX_COMPILATION_CACHE_MAX_SIZE="123")
     assert code == 0, log
     assert not [c for c in calls if c.startswith("warm")], calls
     assert "persistent compilation cache disabled in every process" in log
     for stage in ("the pre-lock tests", "crossrev", "the tiers", "G1"):
         assert f"cold check after {stage}: " in log, stage
+    records = [json.loads(line) for line in env_log.read_text().splitlines()]
+    assert records
+    for rec in records:
+        assert rec["env"]["JAX_ENABLE_COMPILATION_CACHE"] == "false", rec
+        assert rec["env"]["JAX_COMPILATION_CACHE_DIR"] is None, rec
+        assert rec["env"]["JAX_COMPILATION_CACHE_MAX_SIZE"] is None, rec
+        assert rec["env"]["CELLS_JAX_CACHE"] is None, rec
+        assert "--jax-cache" not in rec["argv"], rec
+    cfg = (out / "config.env").read_text()
+    assert "GATE_JAX_CACHE=cold\n" in cfg and "JAX_CACHE_DIR=''\n" in cfg
+    assert not rogue.exists()
+
+    # Default GATE_JAX_CACHE=shared with fake stub PY (no jaxlib dist-info) falls back cleanly to cold.
+    code_fb, calls_fb, log_fb = run_gate(
+        gate, gate["tmp"] / "out-fallback", PRELOCK_ONLY="1",
+        JAX_ENABLE_COMPILATION_CACHE="true", JAX_COMPILATION_CACHE_DIR=str(rogue))
+    assert code_fb == 0, log_fb
+    assert not [c for c in calls_fb if c.startswith("warm")], calls_fb
+    assert "fallback to cold:" in log_fb
+
+    # Empty GATE_CACHE with GATE_JAX_CACHE unset defaults to cold.
+    code_nc, calls_nc, log_nc = run_gate(
+        gate, gate["tmp"] / "out-nocache", GATE_CACHE="", PRELOCK_ONLY="1")
+    assert code_nc == 0, log_nc
+    assert not [c for c in calls_nc if c.startswith("warm")], calls_nc
+    assert "GATE_JAX_CACHE=cold" in log_nc
 
 
 @pytest.mark.parametrize("plant, stage", [
@@ -790,7 +852,7 @@ def test_a_cache_entry_under_the_gates_outputs_refuses_it(gate, plant, stage):
     gate's own fault, not a head's, so a stack does not bisect it."""
     (gate["head"] / "jax_entry.txt").write_text(plant)
     out = gate["tmp"] / "out"
-    code, calls, log = run_gate(gate, out)
+    code, calls, log = run_gate(gate, out, GATE_JAX_CACHE="cold")
     assert code == 1, log
     assert f"JAX compilation cache entries appeared after {stage} (the cold check)" in log
     assert ("lock held" in log) == (plant != "prelock")
@@ -1367,7 +1429,7 @@ def test_the_recorder_keeps_what_os_supports_says_of_its_wrappers(tmp_path):
 RUNNER = ("scripts/test_tiers.py", "scripts/gates/gate.sh", "scripts/gates/stack.sh",
           "scripts/gates/nightly_tiers.sh", "scripts/run_detached.sh", "scripts/gates/freeze_snapshot.py",
           "validation/source_snapshot.py", "scripts/gates/scope_inject/sitecustomize.py",
-          "scripts/gates/scope.py", "scripts/gates/gate_steps.py")
+          "scripts/gates/scope.py", "scripts/gates/gate_steps.py", "scripts/jax_cache.py")
 
 
 @pytest.mark.parametrize("plant, words", [
@@ -1696,6 +1758,8 @@ def test_a_gate_with_a_selection_runs_only_its_files_and_may_drop_crossrev_and_g
 OUTER = {"ADDITIONS_FROM": "tests/unit/test_gates_gate.py", "LANE": "A", "TIERS": "tests/absent.json",
          "REMOVED_OK_FILE": "/absent/removed-ok.txt", "CROSSREV_EXPECTED": "/absent/expected.txt",
          "CHECKS": "g1", "PRELOCK_ONLY": "1", "SELECT": "auto", "BASE_S": "/absent/base",
+         "GATE_JAX_CACHE": "/nonexistent/outer-jax-cache",
+         "CELLS_JAX_CACHE_ROOT": "/nonexistent/outer-jax-root",
          "GIT_DIR": "/absent/repo.git"}
 
 
@@ -1737,21 +1801,26 @@ def test_every_variable_the_tools_read_is_dropped_from_the_tests():
 
 # --------------------------------------------------------------- cold by construction (D321)
 
-@pytest.mark.parametrize("script, guard, checks", [
-    ("gate.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("stack.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("nightly_tiers.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("weekly_tier3.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("fr_landing_set.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True),
-    ("fr_landing_holder.sh", "--env JAX_ENABLE_COMPILATION_CACHE=false", False),  # Its queue units.
+@pytest.mark.parametrize("script, guard, checks, always_cold", [
+    ("gate.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, False),
+    ("stack.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, False),
+    ("nightly_tiers.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("weekly_tier3.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("fr_landing_set.sh", "export JAX_ENABLE_COMPILATION_CACHE=false", True, True),
+    ("fr_landing_holder.sh", "--env JAX_ENABLE_COMPILATION_CACHE=false", False, True),  # Its queue units.
 ])
-def test_every_gate_script_disables_the_compilation_cache(script, guard, checks):
-    """R2: each gate disables the cache for all it starts, drops any folder it was given, and runs
-    the cold check (the holder's units are checked by fr_landing_set.sh)."""
+def test_every_gate_script_disables_the_compilation_cache(script, guard, checks, always_cold):
+    """D321 R2 & Step 2: every gate script starts cold (dropping any caller folder) and runs
+    jax-entries on its outputs (the holder's units are checked by fr_landing_set.sh); the
+    always-cold scripts (nightly control, weekly tier 3, FR bitwise sets) never enable a cache."""
     text = (GATES / script).read_text()
     assert guard in text
     assert ("unset JAX_COMPILATION_CACHE_DIR" in text) == guard.startswith("export")
     assert ("jax-entries" in text) == checks
+    if always_cold:
+        assert "JAX_ENABLE_COMPILATION_CACHE=true" not in text
+        assert "--jax-cache" not in text
+        assert "GATE_JAX_CACHE" not in text
 
 
 def test_the_cold_check_finds_cache_entries_by_their_names(tmp_path):
@@ -1801,3 +1870,262 @@ def test_the_tier_runner_is_cold_unless_a_run_names_a_cache(tmp_path):
     assert warm["jax_compilation_cache"] == str(mine)
     assert [r["exit_code"] for r in cold["files"] + warm["files"] + measured["files"]] == [0, 0, 0]
     assert not shared.exists()
+
+
+# -------------------------------------------- pre-lock deduplication and A3 shadow-mode pilot
+
+
+def test_prelock_passed_files_are_reused_in_tiers_with_full_accounting(gate, tmp_path):
+    """Stage 4 skips files that already passed in Stage 2 on the identical HEAD snapshot while
+    merging their rows into tiers-1+2/run.json and summary.json so zero coverage is lost."""
+    out = gate["tmp"] / "dedup"
+    code, _, log = run_gate(gate, out, CHECKS="tiers")
+    assert code == 0, log
+    passed = [
+        line.strip()
+        for line in (out / "prelock" / "passed-files.txt").read_text().splitlines()
+        if line.strip()
+    ]
+    assert passed == sorted(steps.GUARDS)
+    run_doc = json.loads((out / "tiers-1+2" / "run.json").read_text())
+    summary_doc = json.loads((out / "tiers-1+2" / "summary.json").read_text())
+    assert summary_doc["files"] == len(steps.GUARDS) + 1
+    assert summary_doc["ran_in_tiers"] == 1
+    assert summary_doc["reused_from_prelock"] == len(steps.GUARDS)
+    assert summary_doc["changed_vs_record"] == []
+    assert sorted(r["file"] for r in run_doc["files"]) == sorted(
+        [*steps.GUARDS, "tests/unit/test_other.py"]
+    )
+    reused = [r for r in run_doc["files"] if r.get("reused_from")]
+    assert sorted(r["file"] for r in reused) == sorted(steps.GUARDS)
+
+    # Unit checks on prelock_verdict and tiers_merge_prelock safety guards:
+    # 1) a deferred (timed-out) file is excluded from passed_tier_files;
+    # 2) mismatched cap_seconds or missing file coverage is refused by tiers_merge_prelock.
+    sub = tmp_path / "m"
+    (sub / "pre").mkdir(parents=True)
+    (sub / "t4").mkdir(parents=True)
+    tiers_doc = {
+        "tiers": {
+            "1": [
+                {"file": "tests/unit/a.py", "seconds": 1.0, "exit_code": 0, "counts": {"passed": 1}},
+                {"file": "tests/unit/b.py", "seconds": 2.0, "exit_code": 0, "counts": {"passed": 1}},
+            ],
+            "2": [],
+        }
+    }
+    (sub / "tiers.json").write_text(json.dumps(tiers_doc))
+    (sub / "pre" / "run.json").write_text(json.dumps({
+        "cap_seconds": 300.0,
+        "jax_compilation_cache": "disabled",
+        "files": [
+            {"file": "tests/unit/a.py", "exit_code": 0, "timed_out": False, "counts": {"passed": 1}},
+            {"file": "tests/unit/b.py", "exit_code": None, "timed_out": True, "counts": {}},
+        ],
+    }))
+    (sub / "pre" / "summary.json").write_text(json.dumps({
+        "changed_vs_record": [
+            {"file": "tests/unit/b.py", "why": ["exit code, failed or error count differs"],
+             "now": [None, {}]}
+        ]
+    }))
+    verdict = steps.prelock_verdict(sub / "tiers.json", sub / "pre")
+    assert verdict["ok"] is True
+    assert verdict["deferred_to_the_tiers"] == ["tests/unit/b.py"]
+    assert verdict["passed_tier_files"] == ["tests/unit/a.py"]
+    (sub / "passed.txt").write_text("tests/unit/a.py\n")
+
+    # Missing file b.py in Stage 4 must fail merge!
+    (sub / "t4" / "run.json").write_text(json.dumps({
+        "cap_seconds": 300.0, "jax_compilation_cache": "disabled", "files": []
+    }))
+    (sub / "t4" / "summary.json").write_text(json.dumps({"changed_vs_record": []}))
+    merged_missing = steps.tiers_merge_prelock(sub, sub / "tiers.json", sub / "pre",
+                                               sub / "t4", sub / "passed.txt")
+    assert merged_missing["ok"] is False and merged_missing["missing"] == ["tests/unit/b.py"]
+
+    # Mismatched cap_seconds must fail merge!
+    (sub / "t4" / "run.json").write_text(json.dumps({
+        "cap_seconds": 120.0,
+        "jax_compilation_cache": "disabled",
+        "files": [{"file": "tests/unit/b.py", "exit_code": 0, "counts": {"passed": 1}}],
+    }))
+    (sub / "t4" / "summary.json").write_text(json.dumps({"changed_vs_record": []}))
+    merged_cap = steps.tiers_merge_prelock(sub, sub / "tiers.json", sub / "pre",
+                                           sub / "t4", sub / "passed.txt")
+    assert merged_cap["ok"] is False and any("cap_seconds" in p for p in merged_cap["problems"])
+
+
+def _shadow_fixture(tmp_path, base_files, head_files, observed_paths, dep_map, interp=None):
+    """Build minimal clean base/head snapshots and a passing scope map for shadow-select tests."""
+    tiers_rows = [
+        {"file": f, "seconds": secs, "exit_code": 0, "counts": {"passed": 1}}
+        for f, secs in sorted(dep_map["seconds"].items())
+    ]
+    tiers_text = json.dumps({"kind": "cells.test_tiers@1", "fast_seconds": 20.0,
+                             "cap_seconds": 90.0, "tiers": {"1": tiers_rows, "2": [], "3": []}})
+
+    def write_snap(name, extra, rev):
+        root = tmp_path / name
+        files = {**extra, "tests/test_tiers.json": tiers_text}
+        for f in dep_map["seconds"]:
+            files.setdefault(f, "def test_ok():\n    pass\n")
+        for p, text in files.items():
+            (root / p).parent.mkdir(parents=True, exist_ok=True)
+            (root / p).write_text(text)
+        (root / "SNAPSHOT.json").write_text(json.dumps({
+            "status": "complete", "git_revision": rev, "patch_sha256": EMPTY, "dirty": False,
+            "files": {p: {"sha256": hashlib.sha256(t.encode()).hexdigest(),
+                          "observation": {"size": len(t.encode())}, "snapshot_mode": 0o444}
+                      for p, t in files.items()},
+        }))
+        return root
+
+    base = write_snap("base", base_files, "b" * 40)
+    head = write_snap("head", head_files, "h" * 40)
+    tree = scope.Tree(base)
+    paths = sorted(observed_paths)
+    idx = {p: i for i, p in enumerate(paths)}
+    file_entries = {}
+    for test_file, touched in dep_map["touched"].items():
+        file_entries[test_file] = {
+            "complete": True, "why": [], "traced": True,
+            "content": sorted(idx[p] for p in touched),
+            "exists": [], "lists": [], "finds": [], "roots": [], "tops": [], "subs": [],
+            "reads_repository": False, "scans": False, "reads": [], "children_unmapped": [],
+            "row": {"exit_code": 0, "counts": {"passed": 1}},
+        }
+    doc = {
+        "kind": scope.KIND, "built": steps.utc(), "revision": "b" * 40, "verdict": "passed",
+        "interpreter": steps.interpreter(sys.executable) if interp is None else interp,
+        "runner": {p: tree.state(p) for p in scope.RUNNER},
+        "trace": {"traced": len(file_entries), "not_traced": {}, "found": {}},
+        "paths": paths,
+        "content": [tree.state(p) for p in paths],
+        "asked": [tree.asked(p) for p in paths],
+        "names": [tree.listing(p) for p in paths],
+        "discovery": [tree.listing(p, discovery=True) for p in paths],
+        "tops": [], "subs": [], "importable": {}, "files": file_entries,
+    }
+    return base, head, doc
+
+
+def test_shadow_select_enforces_strict_leaf_allowlist_and_audits_false_negatives(tmp_path):
+    """A3 shadow-select: leaf src/ edits are eligible and report saved CPU-seconds; every excluded
+    core package, shared file, __init__.py, new/unobserved file, or dynamic import is ineligible;
+    shadow-audit detects false negatives when an unselected test fails."""
+    interp = steps.interpreter(sys.executable)
+    leaf = "src/cells/laws/channels/leaf_channel.py"
+    t_a, t_b = "tests/unit/test_leaf_a.py", "tests/unit/test_other_b.py"
+    deps = {
+        "seconds": {t_a: 10.0, t_b: 50.0},
+        "touched": {t_a: [t_a, leaf], t_b: [t_b]},
+    }
+    base, head, doc = _shadow_fixture(
+        tmp_path / "eligible",
+        {leaf: "X = 1\n"},
+        {leaf: "X = 2\n"},
+        [leaf, t_a, t_b],
+        deps,
+        interp=interp,
+    )
+    report = scope.shadow_select(head, base, doc, "tests/test_tiers.json", python=None)
+    assert report["eligible"] is True, report
+    assert report["selected_files"] == [t_a]
+    assert report["saved_cpu_seconds"] == 50.0
+
+    # shadow-audit: clean pass, caught failure, and planted false negative.
+    clean = scope.shadow_audit(report, {"changed_vs_record": []})
+    assert clean["verdict"] == "clean_pass" and clean["false_negative_count"] == 0
+    caught = scope.shadow_audit(report, {"changed_vs_record": [{"file": t_a}]})
+    assert caught["verdict"] == "caught_all_failures" and caught["false_negative_count"] == 0
+    fn = scope.shadow_audit(report, {"changed_vs_record": [{"file": t_b}]})
+    assert fn["verdict"] == "FALSE_NEGATIVE" and fn["false_negatives"] == [t_b]
+    assert fn["false_negative_count"] == 1
+
+    # Every excluded package, excluded file, __init__.py, new file, unobserved file, dynamic import.
+    ineligible_cases = [
+        ("exec", "src/cells/execution/runner.py", "X = 1\n", "X = 2\n", True),
+        ("reg", "src/cells/registry/models.py", "X = 1\n", "X = 2\n", True),
+        ("defs", "src/cells/definitions/specs.py", "X = 1\n", "X = 2\n", True),
+        ("rec", "src/cells/records/io.py", "X = 1\n", "X = 2\n", True),
+        ("num", "src/cells/numerics/fixed_step.py", "X = 1\n", "X = 2\n", True),
+        ("kinds", "src/cells/kinds/transporter.py", "X = 1\n", "X = 2\n", True),
+        ("contract", "src/cells/operators/contract.py", "X = 1\n", "X = 2\n", True),
+        ("spv3", "src/cells/models/surface_pump_v3.py", "X = 1\n", "X = 2\n", True),
+        ("pcomp", "src/cells/models/pump_composite.py", "X = 1\n", "X = 2\n", True),
+        ("inner", "src/cells/models/inner_laws.py", "X = 1\n", "X = 2\n", True),
+        ("init", "src/cells/laws/__init__.py", "X = 1\n", "X = 2\n", True),
+        ("unobserved", "src/cells/laws/channels/unseen.py", "X = 1\n", "X = 2\n", False),
+        ("dynamic", leaf, "X = 1\n", "import importlib\nimportlib.import_module('x')\n", True),
+    ]
+    for label, path, old_txt, new_txt, observed in ineligible_cases:
+        obs = [t_a, t_b, path] if observed else [t_a, t_b]
+        b, h, d = _shadow_fixture(
+            tmp_path / f"bad-{label}", {path: old_txt}, {path: new_txt}, obs,
+            {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+            interp=interp,
+        )
+        rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=None)
+        assert rep["eligible"] is False and path in rep["ineligible_files"], (label, rep)
+        audit = scope.shadow_audit(rep, {"changed_vs_record": [{"file": t_b}]})
+        assert audit["verdict"] == "ineligible" and audit["false_negative_count"] == 0
+
+    # Newly added leaf file is also ineligible (not in base_files).
+    b, h, d = _shadow_fixture(
+        tmp_path / "bad-new", {}, {leaf: "X = 1\n"}, [leaf, t_a, t_b],
+        {"seconds": {t_a: 10.0, t_b: 50.0}, "touched": {t_a: [t_a], t_b: [t_b]}},
+        interp=interp,
+    )
+    rep = scope.shadow_select(h, b, d, "tests/test_tiers.json", python=None)
+    assert rep["eligible"] is False and "newly added" in rep["ineligible_files"][leaf]
+
+
+def test_gate_runs_shadow_select_and_audit_without_reducing_full_tiers(gate):
+    """End-to-end in gate.sh: a leaf src/ change with GATE_CACHE/scope-map.json writes both
+    shadow-selection.json and shadow-audit.json while still running full tiers."""
+    leaf = "src/cells/laws/channels/leaf.py"
+    for side, text in (("base", "V = 1\n"), ("head", "V = 2\n")):
+        (gate[side] / leaf).parent.mkdir(parents=True, exist_ok=True)
+        (gate[side] / leaf).write_text(text)
+        snap = json.loads((gate[side] / "SNAPSHOT.json").read_text())
+        snap["files"] = {
+            leaf: {"sha256": hashlib.sha256(text.encode()).hexdigest(),
+                   "observation": {"size": len(text)}, "snapshot_mode": 0o444},
+        }
+        (gate[side] / "SNAPSHOT.json").write_text(json.dumps(snap))
+    cache = Path(gate["envs"]["GATE_CACHE"])
+    cache.mkdir(parents=True, exist_ok=True)
+    base_tree = scope.Tree(gate["base"])
+    paths = [leaf, "tests/unit/test_other.py"]
+    (cache / "scope-map.json").write_text(json.dumps({
+        "kind": scope.KIND, "built": steps.utc(), "revision": "b" * 40, "verdict": "passed",
+        "interpreter": steps.interpreter(gate["envs"]["PY"]),
+        "runner": {p: base_tree.state(p) for p in scope.RUNNER},
+        "trace": {"traced": 1, "not_traced": {}, "found": {}},
+        "paths": paths,
+        "content": [base_tree.state(p) for p in paths],
+        "asked": [base_tree.asked(p) for p in paths],
+        "names": [base_tree.listing(p) for p in paths],
+        "discovery": [base_tree.listing(p, discovery=True) for p in paths],
+        "tops": [], "subs": [], "importable": {},
+        "files": {
+            "tests/unit/test_other.py": {
+                "complete": True, "why": [], "traced": True, "content": [1],
+                "exists": [], "lists": [], "finds": [], "roots": [], "tops": [], "subs": [],
+                "reads_repository": False, "scans": False, "reads": [], "children_unmapped": [],
+                "row": {"exit_code": 0, "counts": {"passed": 1}},
+            },
+        },
+    }))
+    out = gate["tmp"] / "shadow-gate"
+    code, _, log = run_gate(gate, out)
+    assert code == 0, log
+    shadow = json.loads((out / "prelock" / "shadow-selection.json").read_text())
+    audit = json.loads((out / "tiers-1+2" / "shadow-audit.json").read_text())
+    assert shadow["eligible"] is True
+    assert "tests/unit/test_other.py" not in shadow["selected_files"]
+    assert audit["verdict"] == "clean_pass" and audit["false_negative_count"] == 0
+    # Full tiers still ran (test_other.py executed in Stage 4 despite shadow not selecting it).
+    summary = json.loads((out / "tiers-1+2" / "summary.json").read_text())
+    assert summary["ran_in_tiers"] == 1 and summary["files"] == len(steps.GUARDS) + 1

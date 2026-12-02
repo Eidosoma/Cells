@@ -66,6 +66,7 @@ from cells.definitions.surface_pump_v3_spec import (
     BLOCK_READER,
     EXACT_FREE_ENERGY_HEAT,
     GATED_CODES,
+    INITIALLY_EMPTY_KEY,
     LAW_CODES,
     MODEL_ID,
     NAV1P2_LAW_ID,
@@ -78,16 +79,20 @@ from cells.definitions.surface_pump_v3_spec import (
     channel_factors,
     channel_laws,
     channel_shifts,
+    exact_patch_picks,  # FR-59's landing 1.
+    initially_empty_to_dict,
     law_codes,
     one_way_pairs,
     projection,
     shifted_readers,
 )
-from cells.definitions.surface_pump_v3_spec import exact_patch_picks  # FR-59's landing 1.
+from cells.definitions.surface_pump_v3_spec import (
+    NONNEGATIVE_NAK_LAW_ID as NONNEGATIVE_NAK_LAW_ID,
+)
 from cells.execution.errors import NumericalError
 from cells.laws.channels import open_channel_block as block_law
-from cells.laws.channels import voltage_shift as vshift
 from cells.laws.channels import sodium_channels, voltage_gates
+from cells.laws.channels import voltage_shift as vshift
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, MOL_PER_FMOL, F, R, bernoulli
 from cells.laws.junctions import junction_gate
 from cells.laws.junctions import junction_series_gates as series_gates
@@ -95,6 +100,7 @@ from cells.laws.junctions.selective import selective_flux, selective_one_way
 from cells.laws.pumps import calcium_atpase
 from cells.laws.pumps import kinetic_pump as pump
 from cells.laws.pumps import kinetic_pump_binding as pumps
+from cells.laws.pumps import nak_atp_mass_action_nonnegative as nak_nonnegative
 from cells.laws.reactions import rapid_binding as binding_law
 from cells.laws.routes import constant_field_permeation as material_law
 from cells.laws.routes import logmean_electrodiffusion_forms as forms_law
@@ -338,6 +344,29 @@ EXACT_STRUCTURE_REFUSAL = (
     "without that structure would book the tableau and drop the excess, so it refuses it (FR-59; "
     "fails closed)"
 )
+# FR-59's landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §5.1, §8): boolean masks on the layout
+# marking listed initially_empty rows ([species, cell_slot] and [species, extracellular_slot]).
+# Present ONLY when structure.initially_empty is non-empty, so every other world's types, layouts
+# and programs stay unchanged (D148).
+EMPTY_LAYOUT_FIELDS = ("empty_cell_rows", "empty_outside_rows")
+EMPTY_STRUCTURE_REFUSAL = (
+    "initially_empty rows run in @3 through its structure's implementation (registry.get_model), "
+    "which carries the closed-domain masks and step rule (FR-59 landing 2; fails closed)"
+)
+NONNEGATIVE_PUMP_STRUCTURE_REFUSAL = (
+    f"{nak_nonnegative.LAW_ID} runs in @3 through its structure's implementation "
+    "(registry.get_model), which dispatches its closed-domain kernel (FR-59 landing 2; fails closed)"
+)
+EMPTY_RK4_REFUSAL = (
+    "initially_empty requires an IMEX solver (ARS(2,2,2) or IMEX Euler), not rk4 (FR-59 landing 2)"
+)
+EMPTY_N2_REFUSAL = (
+    "initially_empty runs on the plain IMEX tableaux in version 1, not under N2's implicit "
+    "conductances (FR-59 landing 2)"
+)
+EMPTY_PROJECTIVE_REFUSAL = (
+    "execution.projective refuses initially_empty rows in version 1 (FR-59 landing 2)"
+)
 ENERGY_RTOL = first.ENERGY_RTOL
 EXPLICIT_STEP_BOUND = first.EXPLICIT_STEP_BOUND
 # The kernel a channel law's material_term names: the material slope of the constant-field flux,
@@ -479,6 +508,15 @@ def initial_values(spec, *, structure=None):
     exact = exact_patches(structure)  # FR-59's landing 1.
     if bool(exact_patch_picks(getattr(spec.model, "heat_bookings", ()))) != exact:
         raise ConfigError(EXACT_STRUCTURE_REFUSAL)  # Fail closed, as the records are.
+    declared_empty = getattr(spec.model, INITIALLY_EMPTY_KEY, ())  # FR-59's landing 2.
+    empty = empty_rows_declared(structure)
+    if bool(declared_empty) != empty or (empty and declared_empty != structure.initially_empty):
+        raise ConfigError(EMPTY_STRUCTURE_REFUSAL)
+    uses_nonneg = any(
+        m.pump is not None and m.pump.law == nak_nonnegative.LAW_ID for m in spec.model.membranes
+    )
+    if uses_nonneg != uses_nonnegative_nak(structure):
+        raise ConfigError(NONNEGATIVE_PUMP_STRUCTURE_REFUSAL)
     with forms_return_paths(spec.model):  # Left before anything else runs.
         state, layout = _todays_initial_values(spec)
     if (
@@ -489,6 +527,7 @@ def initial_values(spec, *, structure=None):
         and not recorded
         and not shifted
         and not exact
+        and not empty
     ):
         return state, layout
     # Schema A (§7.4 (j), (k)): each declared kind adds its state and layout fields, by name, in
@@ -529,6 +568,8 @@ def initial_values(spec, *, structure=None):
     if exact:  # FR-59's landing 1: the recorded excess and its terms, after the records, zero.
         for name in EXACT_STATE_AXES:
             fields[name] = np.zeros_like(state.membrane_dissipated_energy_pJ)
+    if empty:  # FR-59's landing 2: closed-domain row masks, last among layout fields.
+        entries |= empty_initial_values(spec)
     kind = (
         types.FLOOR_LAYOUT_TYPE
         if "field_current_floor" in entries
@@ -1394,13 +1435,63 @@ def clamped_channel_flux(
     return flux, channel_current_A(flux, p, xp=xp), terms, *split
 
 
-def nak_pump_rates(ci, co, delta_mu, control, p, *, xp=jnp, structure=None):
+def empty_rows_declared(structure):
+    """Whether the structure declares initially_empty rows (FR-59 landing 2; static)."""
+    return structure is not None and bool(structure.initially_empty)
+
+
+def _has_empty_rows(p):
+    """Whether a layout carries FR-59 landing 2's closed-domain row masks (static)."""
+    return hasattr(p, "empty_cell_rows")
+
+
+def uses_nonnegative_nak(structure):
+    """Whether the structure declares cells.cycle.nak_atp_mass_action_nonnegative@1 (static)."""
+    return structure is not None and nak_nonnegative.LAW_ID in structure.pump_laws
+
+
+def empty_initial_values(spec):
+    """Layout masks for declared initially_empty rows: [species, cell_slot] and
+    [species, extracellular_slot] bool arrays."""
+    m, x = spec.model, spec.execution
+    s = len(m.species_ids)
+    cell_mask = np.zeros((s, x.capacity), dtype=bool)
+    outside_mask = np.zeros((s, x.extracellular_capacity), dtype=bool)
+    cids = {c.id: i for i, c in enumerate(m.cells)}
+    oids = {o.id: i for i, o in enumerate(m.extracellular)}
+    sids = {name: i for i, name in enumerate(m.species_ids)}
+    for node_id, species_id in m.initially_empty:
+        row = sids[species_id]
+        if node_id in cids:
+            cell_mask[row, cids[node_id]] = True
+        else:
+            outside_mask[row, oids[node_id]] = True
+    return dict(empty_cell_rows=cell_mask, empty_outside_rows=outside_mask)
+
+
+def nak_pump_rates(ci, co, delta_mu, control, p, *, xp=jnp, structure=None, voltage=None):
     """(Rates, domain arguments) of the Na/K pump law at its patches' inputs [species, membrane].
 
     Undeclared (§7.4 (c)): its kernel is not traced; its rates are exact zeros, which today's
     masked expressions turn into the same bits as a pump-free membrane's padding (whose drive and
     cycle energy are exactly +0.0), and its arguments are None (no domain to check).
+    Where cells.cycle.nak_atp_mass_action_nonnegative@1 is declared (FR-59 landing 2), its
+    closed-domain kernel is evaluated from the four ion concentrations and patch voltage.
     """
+    if uses_nonnegative_nak(structure):
+        slots = xp.arange(p.pump_capacity.shape[-1])
+        present = p.pump_present
+        args = (
+            xp.where(present, ci[..., p.pump_sodium_species, slots], 1.0),
+            xp.where(present, co[..., p.pump_sodium_species, slots], 1.0),
+            xp.where(present, ci[..., p.pump_potassium_species, slots], 1.0),
+            xp.where(present, co[..., p.pump_potassium_species, slots], 1.0),
+            xp.where(present, voltage, 0.0),
+            xp.where(present, p.temperature, 298.15),
+            pumps.pump_parameters(p),
+            control.pump,
+        )
+        return nak_nonnegative.kinetics(*args, xp=xp), args
     if structure is not None and pump.LAW_ID not in structure.pump_laws:
         zero = xp.zeros_like(p.pump_capacity)
         return pump.Rates(zero, zero, zero), None
@@ -1993,9 +2084,11 @@ def _field_values(state, read, control, p, *, xp):
     """tissue.field_values with the stage read's concentrations and the stored rows' charges: a
     read changes the concentrations the rates see, never a node's charge (§7.4 (k); FR-4's H_eq
     and buffer totals carry the charge). Today's call, unchanged, when nothing is read and no
-    forms face is declared; the forms faces' movers join the offsets' current balance (static)."""
+    forms face or initially_empty mask is declared; the forms faces' movers join the offsets'
+    current balance (static)."""
     forms = _has_forms(p)
-    if read is state and not forms:
+    empty = _has_empty_rows(p)
+    if read is state and not forms and not empty:
         return tissue.field_values(state, control, p, xp=xp)
     ci, co = physical_amounts(read, p)
     q = tissue.charge_increment(state, p, xp=xp)
@@ -2015,6 +2108,7 @@ def _field_values(state, read, control, p, *, xp):
         tissue.field_layout(p),
         xp=xp,
         **({"forms": forms_field(co, p, xp=xp)} if forms else {}),
+        **({"empty_masks": (p.empty_cell_rows, p.empty_outside_rows)} if empty else {}),
     )
 
 
@@ -2185,9 +2279,15 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         pumped,
         xp=xp,
         structure=structure,
+        voltage=r.membrane_voltage_V,
     )
     cycles = xp.where(pumped.pump_present, pr.cycles_fmol_s, 0.0)
-    pump_d = -1e-3 * cycles * pr.cycle_free_energy_J_mol
+    if empty_rows_declared(structure):
+        pump_d = xp.where(
+            xp.isfinite(pr.cycle_free_energy_J_mol), -1e-3 * cycles * pr.cycle_free_energy_J_mol, 0.0
+        )
+    else:
+        pump_d = -1e-3 * cycles * pr.cycle_free_energy_J_mol
     metabolic = -1e-3 * cycles * pr.chemical_drive_J_mol
     ca_cycles, ca_d, ca_metabolic, ca_affinity, ca_args = calcium_pump_rates(
         ci[:, p.membrane_cell],
@@ -2265,6 +2365,13 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
     electrode = xp.where(
         p.reservoir, field.capacitor_product(tissue.field_layout(p), dphi, xp=xp)[n:], 0.0
     )
+    if empty_rows_declared(structure):
+        ci_raw, co_raw = ci, co
+        any_empty = xp.any(p.empty_cell_rows & (ci == 0)) | xp.any(p.empty_outside_rows & (co == 0))
+        ci, co = xp.where(ci > 0, ci, 1.0), xp.where(co > 0, co, 1.0)
+        co_res = xp.where(p.outside_active & p.reservoir, co_raw, 1.0)
+    else:
+        co_res = co
     chemical = (
         1e-3
         * R
@@ -2277,7 +2384,9 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
     capacitor = 1e12 * entity_sum(
         p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=xp
     )
-    mu = R * p.temperature * xp.log(co) + p.valence * F * v.potential_V[n:]
+    mu = R * p.temperature * xp.log(co_res) + p.valence * F * v.potential_V[n:]
+    if empty_rows_declared(structure):
+        ci, co = ci_raw, co_raw
     reservoir_work = 1e-3 * species_sum(mu * supplied, xp=xp)
     electrode_work = 1e12 * p.boundary_V * electrode
     dissipation = (
@@ -2339,7 +2448,10 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
     if forms is not None:
         valid &= forms.valid
     if args is not None:  # The Na/K pump's domain, where its law is declared.
-        valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
+        if uses_nonnegative_nak(structure):
+            valid = valid & xp.all(nak_nonnegative.domain_valid(*args, xp=xp))
+        else:
+            valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
     if ca_args is not None:
         valid &= xp.all(calcium_atpase.domain_valid(*ca_args, xp=xp))
     if shifts_declared(structure):  # FR-64 (static): each reader's voltage, its domain and window.
@@ -2380,6 +2492,10 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         valid &= xp.all(xp.isfinite(value))
     valid &= domain_valid(state, p, p.active, xp=xp, structure=structure)
     total_rates = total_rates._replace(valid=valid)
+    if empty_rows_declared(structure):  # FR-59 landing 2 (§5.3): NaN while any listed row is 0.
+        energy_out = xp.where(any_empty, xp.nan, energy)
+    else:
+        energy_out = energy
     v = v._replace(
         rates=total_rates,
         electrode_current_A=electrode,
@@ -2390,7 +2506,7 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         reservoir_power_pJ_s=entity_sum(reservoir_work, axis=None, xp=xp),
         electrode_power_pJ_s=entity_sum(electrode_work, axis=None, xp=xp),
         dissipation_pJ_s=dissipation,
-        energy_balance_pJ_s=energy,
+        energy_balance_pJ_s=energy_out,
         converged=valid,
     )
     return Values(
@@ -2416,7 +2532,16 @@ def rhs(state, control, p, active, *, xp=jnp, structure=None):
 
 
 def domain_valid(state, p, active, *, xp=jnp, structure=None):
-    valid = tissue.domain_valid(kinetic.passive_state(state), p, active, xp=xp)
+    if _has_empty_rows(p):
+        valid = tissue.domain_valid(
+            kinetic.passive_state(state),
+            p,
+            active,
+            xp=xp,
+            empty_masks=(p.empty_cell_rows, p.empty_outside_rows),
+        )
+    else:
+        valid = tissue.domain_valid(kinetic.passive_state(state), p, active, xp=xp)
     laws = p.channel_laws
     if structure is None:  # Today's five (codes 0-4), the only laws the full catalogue runs: a code
         # the registry adds from 5 is refused here, so it never meets that path's dispatch.
@@ -2536,17 +2661,31 @@ def explicit_rates(
     ci, co = physical_amounts(read, p)
     ci = xp.where(p.active, ci / p.volume, 1.0)
     co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
-    r = surface.transport(
-        ci,
-        co,
-        potential[:n],
-        potential[n:],
-        control.membrane,
-        control.junction * state.junction_gate,
-        s,
-        xp=xp,
-    )
-    weight, log = imex.face_weights(co, s, xp=xp)
+    if empty_rows_declared(structure):
+        r = surface.transport(
+            ci,
+            co,
+            potential[:n],
+            potential[n:],
+            control.membrane,
+            control.junction * state.junction_gate,
+            s,
+            xp=xp,
+            empty_masks=(p.empty_cell_rows, p.empty_outside_rows),
+        )
+        weight, log = imex.face_weights(xp.where(co > 0, co, 1.0), s, xp=xp)
+    else:
+        r = surface.transport(
+            ci,
+            co,
+            potential[:n],
+            potential[n:],
+            control.membrane,
+            control.junction * state.junction_gate,
+            s,
+            xp=xp,
+        )
+        weight, log = imex.face_weights(co, s, xp=xp)
     diffusion = weight * log
     channel, channel_d, target, tau, cv = channel_rates(
         state.channel_gate,
@@ -2568,6 +2707,7 @@ def explicit_rates(
         pumped,
         xp=xp,
         structure=structure,
+        voltage=r.membrane_voltage_V,
     )
     cycles = xp.where(pumped.pump_present, rate.cycles_fmol_s, 0.0)
     ca_cycles, ca_d, ca_metabolic, _, ca_args = calcium_pump_rates(
@@ -2644,7 +2784,13 @@ def explicit_rates(
         channel_d,
         xp.where(p.junction_active, gate, 0.0),
         cycles,
-        -1e-3 * cycles * rate.cycle_free_energy_J_mol,
+        xp.where(
+            xp.isfinite(rate.cycle_free_energy_J_mol),
+            -1e-3 * cycles * rate.cycle_free_energy_J_mol,
+            0.0,
+        )
+        if empty_rows_declared(structure)
+        else -1e-3 * cycles * rate.cycle_free_energy_J_mol,
         -1e-3 * cycles * rate.chemical_drive_J_mol,
         ca_cycles,
         ca_d,
@@ -2668,7 +2814,10 @@ def explicit_rates(
         for kr in kind_rates:
             valid = valid & kr.valid
     if args is not None:  # The Na/K pump's domain, where its law is declared.
-        valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
+        if uses_nonnegative_nak(structure):
+            valid = valid & xp.all(nak_nonnegative.domain_valid(*args, xp=xp))
+        else:
+            valid = valid & xp.all(pump.domain_valid(*args, xp=xp))
     if ca_args is not None:
         valid &= xp.all(calcium_atpase.domain_valid(*ca_args, xp=xp))
     if shifts_declared(structure):  # FR-64 (static): each reader's voltage, its domain and window.
@@ -3657,7 +3806,12 @@ def imex_step(
         amount = p.extracellular_amount_reference + read.extracellular_amount_increment
         predicted = amount + operator_time * dt * drift
     predicted = xp.where(p.outside_active, predicted / p.extracellular_volume, 1.0)
-    valid &= xp.all(xp.isfinite(predicted) & (predicted > 0))
+    if empty_rows_declared(structure):
+        valid &= xp.all(
+            xp.isfinite(predicted) & xp.where(p.empty_outside_rows, predicted >= 0, predicted > 0)
+        )
+    else:
+        valid &= xp.all(xp.isfinite(predicted) & (predicted > 0))
     weight, _ = imex.face_weights(xp.where(predicted > 0, predicted, 1.0), s, xp=xp)
     # The coefficient before the Laplacian, in today's order, so a world without N2 keeps
     # today's program text (crossrev compares it).
@@ -3862,7 +4016,16 @@ def imex_step(
             forms_face_dissipated_energy_pJ=state.forms_face_dissipated_energy_pJ + dt * forms_heat
         )
     electrode = first.electrode_increment(state, stage, p, xp=xp)
-    co = xp.where(p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0)
+    if empty_rows_declared(structure):
+        co = xp.where(
+            p.outside_active & p.reservoir,
+            p.extracellular_amount_reference / p.extracellular_volume,
+            1.0,
+        )
+    else:
+        co = xp.where(
+            p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
+        )
     mu = R * p.temperature * xp.log(co) + p.valence * F * p.boundary_V
     stage = stage._replace(
         face_dissipated_energy_pJ=state.face_dissipated_energy_pJ + dt * heat,
@@ -4122,6 +4285,13 @@ def check_definition(spec, *, structure=None):
             "Heat bookings are @3's structure's (heat_bookings); this family runs @3 without "
             "one, so it refuses them"
         )
+    if structure is None and getattr(m, INITIALLY_EMPTY_KEY, ()):
+        raise ConfigError(EMPTY_STRUCTURE_REFUSAL)
+    if structure is None and any(
+        patch.pump is not None and patch.pump.law == nak_nonnegative.LAW_ID
+        for patch in m.membranes
+    ):
+        raise ConfigError(NONNEGATIVE_PUMP_STRUCTURE_REFUSAL)
     if exact_faces(structure):  # D280: the faces' exact booking's scope (version 1).
         if getattr(m, "forms_faces", ()):
             raise ConfigError(
@@ -4129,6 +4299,8 @@ def check_definition(spec, *, structure=None):
                 f"{forms_law.LAW_ID} faces books the tableau (version 1)"
             )
         _check_exact_faces(m)
+    if empty_rows_declared(structure):  # FR-59's landing 2: closed-domain rows' scope (v1).
+        _check_initially_empty(spec, structure)
     if exact_patches(structure):  # FR-59's landing 1: the exact charged booking's scope (v1).
         _check_exact_patches(spec)
     if getattr(m, "forms_faces", ()):  # The forms law's carriage (a one-ended binder, v1).
@@ -4190,6 +4362,23 @@ def check_definition(spec, *, structure=None):
                 structure=structure,
             ):
                 raise ConfigError("Initial resolved channel/junction/pump domain invalid")
+        if empty_rows_declared(structure):  # FR-59 landing 2 (§5.1, §8): dt * L <= 1 at start.
+            control0 = control_type(*(v[0] for v in controls))
+            v0 = readouts(state, control0, p, xp=np, structure=structure)
+            rate = float(
+                np.max(
+                    empty_row_material_rates(
+                        state, control0, p, v0.field.potential_V, xp=np, structure=structure
+                    ),
+                    initial=0.0,
+                )
+            )
+            if not np.isfinite(rate) or compact.execution.dt * rate > EXPLICIT_STEP_BOUND:
+                raise ConfigError(
+                    f"IMEX step dt={compact.execution.dt:g} s exceeds the initially_empty "
+                    f"material-rate bound (dt * L = {compact.execution.dt * rate:g} > "
+                    f"{EXPLICIT_STEP_BOUND:g})"
+                )
     if kinds:  # The moved-rows guard, after the initial domain holds (its rates are defined).
         each = [control_type(*(v[i] for v in controls)) for i in range(len(controls.membrane))]
         _check_moved_rows(compact, structure, kinds, state, p, each)
@@ -4834,6 +5023,112 @@ def charge_rows(state, control, p, *, xp=jnp, structure=None, potentials=None, e
     )
 
 
+def empty_row_material_rates(state, control, p, potentials, *, xp=jnp, structure=None):
+    """FR-59 landing 2 (§5.1): material relaxation rates (1/s) per node [cells, then outside nodes]
+    at declared initially_empty rows, from the declared movers' own slopes at the stage:
+    constant-field A P m B(+-x) / V for membrane routes and channel populations, and
+    |nu_r dJ/dc_r| / V for the closed-domain Na/K cycle. Zero on every non-listed row."""
+    n = p.active.size
+    ci, co = physical_amounts(state, p)
+    ci = xp.where(p.active, ci / p.volume, 1.0)
+    co = xp.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    if potentials is None:
+        return xp.concatenate(
+            (
+                xp.where(xp.any(p.empty_cell_rows, axis=0), xp.inf, 0.0),
+                xp.where(xp.any(p.empty_outside_rows, axis=0), xp.inf, 0.0),
+            )
+        )
+    v_cell = xp.where(p.active, p.volume, 1.0)
+    v_out = xp.where(p.outside_active, p.extracellular_volume, 1.0)
+    patch_voltage = xp.where(
+        p.membrane_active, potentials[p.membrane_cell] - potentials[n + p.membrane_outside], 0.0
+    )
+    m_cell, m_out = material_law.material_slope_per_s(
+        patch_voltage,
+        p.valence,
+        p.temperature,
+        p.membrane_area,
+        p.membrane_permeability,
+        xp.where(p.membrane_active, control.membrane, 0.0),
+        v_cell[p.membrane_cell],
+        v_out[p.membrane_outside],
+        xp=xp,
+    )
+    cell_rows = scatter(m_cell, xp.zeros_like(ci), (p.membrane_cell,), xp=xp)
+    out_rows = scatter(m_out, xp.zeros_like(co), (p.membrane_outside,), xp=xp)
+    c_patch = p.channel_membranes
+    c_cell, c_out = p.membrane_cell[c_patch], p.membrane_outside[c_patch]
+    opening = channel_opening(state.channel_gate, p.channel_laws, xp=xp, structure=structure)
+    avail = xp.where(p.channel_active, opening * control.channel * p.channel_abundance, 0.0)
+    cv = channel_voltage(patch_voltage, p, xp=xp)
+    if _has_block(p):
+        avail = avail * channel_block(ci, co, cv, p, xp=xp, structure=structure).u
+    c_to_cell, c_to_out = material_law.material_slope_per_s(
+        cv,
+        p.valence,
+        p.temperature,
+        p.membrane_area[c_patch],
+        p.channel_permeability * p.channel_relative_permeability,
+        avail,
+        v_cell[c_cell],
+        v_out[c_out],
+        xp=xp,
+    )
+    if material_term_laws(structure):  # Already counted by channel_material_rates.
+        own = material_term_slots(p, structure, xp=xp)
+        c_to_cell = xp.where(own, 0.0, c_to_cell)
+        c_to_out = xp.where(own, 0.0, c_to_out)
+    cell_rows = cell_rows + scatter(c_to_cell, xp.zeros_like(ci), (c_cell,), xp=xp)
+    out_rows = out_rows + scatter(c_to_out, xp.zeros_like(co), (c_out,), xp=xp)
+    if uses_nonnegative_nak(structure):
+        pumped = host_gated_pumps(p, structure, xp=xp)
+        present = pumped.pump_present
+        p_cell, p_out = p.membrane_cell, p.membrane_outside
+        na_i = xp.where(present, ci[pumped.pump_sodium_species, p_cell], 1.0)
+        na_o = xp.where(present, co[pumped.pump_sodium_species, p_out], 1.0)
+        k_i = xp.where(present, ci[pumped.pump_potassium_species, p_cell], 1.0)
+        k_o = xp.where(present, co[pumped.pump_potassium_species, p_out], 1.0)
+        slopes = nak_nonnegative.material_slopes(
+            na_i,
+            na_o,
+            k_i,
+            k_o,
+            xp.where(present, patch_voltage, 0.0),
+            xp.where(present, p.temperature, 298.15),
+            pumps.pump_parameters(pumped),
+            xp.where(present, control.pump, 0.0),
+            xp=xp,
+        )
+        cell_rows = cell_rows + scatter(
+            xp.where(present, slopes.na_inside_pL_s / v_cell[p_cell], 0.0),
+            xp.zeros_like(ci),
+            (pumped.pump_sodium_species, p_cell),
+            xp=xp,
+        )
+        cell_rows = cell_rows + scatter(
+            xp.where(present, slopes.k_inside_pL_s / v_cell[p_cell], 0.0),
+            xp.zeros_like(ci),
+            (pumped.pump_potassium_species, p_cell),
+            xp=xp,
+        )
+        out_rows = out_rows + scatter(
+            xp.where(present, slopes.na_outside_pL_s / v_out[p_out], 0.0),
+            xp.zeros_like(co),
+            (pumped.pump_sodium_species, p_out),
+            xp=xp,
+        )
+        out_rows = out_rows + scatter(
+            xp.where(present, slopes.k_outside_pL_s / v_out[p_out], 0.0),
+            xp.zeros_like(co),
+            (pumped.pump_potassium_species, p_out),
+            xp=xp,
+        )
+    cell_rows = xp.where(p.empty_cell_rows, cell_rows, 0.0)
+    out_rows = xp.where(p.empty_outside_rows, out_rows, 0.0)
+    return xp.concatenate((xp.max(cell_rows, axis=0), xp.max(out_rows, axis=0)))
+
+
 def material_rate(state, control, p, *, xp=jnp, structure=None, potentials=None):
     """The material relaxation rate (1/s) at a stage, or None where nothing declares a part of it
     (static, so no program changes there). Its parts, each per node (cells, then outside nodes), add
@@ -4848,12 +5143,14 @@ def material_rate(state, control, p, *, xp=jnp, structure=None, potentials=None)
       routing door (D4, the FR-4/FR-5 note's §17);
     - the channel populations' whose law declares its material term (channel_material_rates), and
       the loops that routed slots close on their own gates (loop_material_rates), at the same read
-      and control (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §5.3, §6.5 and §8.2)."""
+      and control (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md §5.3, §6.5 and §8.2);
+    - the initially_empty rows' movers' slopes (FR-59 landing 2, empty_row_material_rates)."""
     kinds = _kinds(structure)
     sloped = [kind for kind in kinds if kind.material_term is not None]
     blocked = _has_block(p)  # FR-51 (static).
     channels, loops = bool(material_term_laws(structure)), loops_declared(structure)  # Static.
-    if not (sloped or blocked or channels or loops):
+    empty = empty_rows_declared(structure)  # FR-59 landing 2 (static).
+    if not (sloped or blocked or channels or loops or empty):
         return None
     n = p.active.size
     nodes = xp.zeros(n + p.outside_active.size)
@@ -4874,6 +5171,10 @@ def material_rate(state, control, p, *, xp=jnp, structure=None, potentials=None)
     if loops:
         nodes = nodes + loop_material_rates(
             state, read, potentials, control, gated, xp=xp, structure=structure, kinds=kinds
+        )
+    if empty:
+        nodes = nodes + empty_row_material_rates(
+            state, control, p, potentials, xp=xp, structure=structure
         )
     cells = xp.max(xp.where(p.active, nodes[:n], 0.0), initial=0.0)
     moving = p.outside_active & ~p.reservoir
@@ -5208,8 +5509,44 @@ class StepChecks(first.StepChecks):
             return series_rate_bound(self.spec)
         return first.junction_gate_rate_bound(self.spec)
 
+    @cached_property
+    def empty_row_rate(self):
+        """FR-59 landing 2 (§5.1): material relaxation rate (1/s) at initially_empty rows at the
+        declared start state, or 0.0 when no initially_empty row is declared."""
+        if not getattr(self.spec.model, INITIALLY_EMPTY_KEY, ()):
+            return 0.0
+        from cells.definitions import pump_composite_spec as composite_spec
+        from cells.definitions.surface_pump_v3_spec import control_values
+
+        spec = (
+            composite_spec.projection(self.spec)
+            if isinstance(self.spec.model, composite_spec.CompositeModel)
+            else self.spec
+        )
+        struct = structure(spec.model)
+        state, p = initial_values(spec, structure=struct)
+        controls = control_values(spec, [0.0])
+        control_type = kind_types(struct).Control
+        control0 = control_type(*(v[0] for v in controls))
+        v0 = readouts(state, control0, p, xp=np, structure=struct)
+        return float(
+            np.max(
+                empty_row_material_rates(
+                    state, control0, p, v0.field.potential_V, xp=np, structure=struct
+                ),
+                initial=0.0,
+            )
+        )
+
     def __call__(self, steps):
         spec, step = self.spec, np.max(steps, initial=0)
+        if getattr(spec.model, INITIALLY_EMPTY_KEY, ()):  # FR-59 landing 2, v1.
+            if spec.execution.solver == "rk4":
+                raise ConfigError(EMPTY_RK4_REFUSAL)
+            if spec.execution.solver in imex.IMPLICIT_CONDUCTANCE_IDS:
+                raise ConfigError(EMPTY_N2_REFUSAL)
+            if getattr(spec, "projective", None) is not None:
+                raise ConfigError(EMPTY_PROJECTIVE_REFUSAL)
         if declares_series_junctions(spec.model):  # FR-30, v1 (D262).
             if spec.execution.solver == "rk4":
                 raise ConfigError(SERIES_RK4_REFUSAL)
@@ -5257,6 +5594,8 @@ class StepChecks(first.StepChecks):
                 raise ConfigError("IMEX step exceeds the explicit calcium pump rate bound")
             if step * self.kind_rate > EXPLICIT_STEP_BOUND:
                 raise ConfigError("IMEX step exceeds a declared kind's explicit-rate bound")
+            if not np.isfinite(self.empty_row_rate) or step * self.empty_row_rate > EXPLICIT_STEP_BOUND:
+                raise ConfigError("IMEX step exceeds the initially_empty material-rate bound")
         if (
             spec.execution.solver not in imex.IMPLICIT_CONDUCTANCE_IDS
             and step * self.junction_rate > first.GATE_STEP_BOUND
@@ -5592,6 +5931,151 @@ def _exact_alone(model):
     return not faces or (inner_laws.FACES, EXACT_FREE_ENERGY_HEAT) in bookings
 
 
+def _check_initially_empty(spec, structure):
+    """FR-59 landing 2 (docs/EMPTY_POOL_TRANSPORT_DESIGN.md §3.1, §7, §8): definition-time scope
+    and static admission checks for declared initially_empty rows (version 1)."""
+    del structure
+    m = spec.model
+    empty = tuple(m.initially_empty)
+    empty_set = set(empty)
+    if spec.execution.solver == "rk4":
+        raise ConfigError(EMPTY_RK4_REFUSAL)
+    if spec.execution.solver in imex.IMPLICIT_CONDUCTANCE_IDS:
+        raise ConfigError(EMPTY_N2_REFUSAL)
+    kinds = [kind_id for kind_id, _ in getattr(m, "kinds", ())]
+    if kinds:
+        raise ConfigError(
+            f"initially_empty refuses declared kinds ({', '.join(kinds)}) in version 1 (FR-59)"
+        )
+    forms = sorted(f.id for f in getattr(m, "forms_faces", ()))
+    if forms:
+        raise ConfigError(
+            f"initially_empty refuses forms faces ({', '.join(forms)}) in version 1 (FR-59)"
+        )
+    outside_by_id = {o.id: o for o in m.extracellular}
+    valence_by_species = dict(zip(m.species_ids, m.valence, strict=True))
+    for node_id, species_id in empty:
+        if node_id in outside_by_id and outside_by_id[node_id].reservoir:
+            raise ConfigError(
+                f"initially_empty refuses held bath {node_id} ({species_id}): a held bath at "
+                "c_b = 0 gives finite flux with infinite heat rate and requires infinite work to "
+                "hold zero concentration; a boundary sink at c = 0 must be a mechanism with "
+                "declared capacity and free-energy source (perfusion, a binder or scavenger, an "
+                "electrode or pump, or a large finite pool)"
+            )
+        if valence_by_species[species_id] == 0:
+            raise ConfigError(
+                f"initially_empty refuses neutral species {species_id} at {node_id} in version 1 "
+                "(charged rows only)"
+            )
+    nodes_by_id = {n.id: n for n in (*m.cells, *m.extracellular)}
+    for node_id in sorted({n for n, _ in empty}):
+        node = nodes_by_id[node_id]
+        if not any(z > 0 and a > 0 for z, a in zip(m.valence, node.initial_amount_fmol, strict=True)):
+            raise ConfigError(
+                f"initially_empty node {node_id} has no positive cation row "
+                "(z > 0 with initial_amount_fmol > 0 required)"
+            )
+        if not any(z < 0 and a > 0 for z, a in zip(m.valence, node.initial_amount_fmol, strict=True)):
+            raise ConfigError(
+                f"initially_empty node {node_id} has no positive anion row "
+                "(z < 0 with initial_amount_fmol > 0 required)"
+            )
+    listed_nodes = {n for n, _ in empty}
+    touched_patches = [p for p in m.membranes if p.inside in listed_nodes or p.outside in listed_nodes]
+    patch_nodes = listed_nodes | {n for p in touched_patches for n in (p.inside, p.outside)}
+    for j in m.junctions:
+        if j.sender in patch_nodes or j.receiver in patch_nodes:
+            raise ConfigError(
+                f"junction {j.id} sits at a node of a patch touching an initially_empty row "
+                f"({j.sender}, {j.receiver}); junctions are refused there in version 1 (FR-59)"
+            )
+    for f in m.faces:
+        if f.sender in patch_nodes or f.receiver in patch_nodes:
+            raise ConfigError(
+                f"face {f.id} sits at a node of a patch touching an initially_empty row "
+                f"({f.sender}, {f.receiver}); faces are refused there in version 1 (FR-59)"
+            )
+    patch_by_id = {p.id: p for p in m.membranes}
+    channel_by_id = {c.id: c for c in m.channels}
+    for _, channel_id, shift_decl in channel_shifts(m):
+        patch = patch_by_id[channel_by_id[channel_id].membrane_id]
+        for reader, shift in shift_decl.readers():
+            if isinstance(shift, vshift.ReversalShift):
+                if (patch.inside, shift.ion) in empty_set or (patch.outside, shift.ion) in empty_set:
+                    raise ConfigError(
+                        f"channel {channel_id} ({reader}) reads the reversal potential of "
+                        f"{shift.ion}, which is initially_empty on patch {patch.id}: E -> +-inf "
+                        "at c = 0 (FR-59)"
+                    )
+            elif isinstance(shift, vshift.PhShift):
+                read_node = patch.outside if shift.side == "outside" else patch.inside
+                if (read_node, shift.proton) in empty_set:
+                    raise ConfigError(
+                        f"channel {channel_id} ({reader}) reads pH of {shift.proton} at "
+                        f"{read_node}, which is initially_empty: pH is undefined at c = 0 (FR-59)"
+                    )
+    picks = set(exact_patch_picks(m.heat_bookings))
+    ends = {p.id: (p.inside, p.outside) for p in m.membranes}
+    ends |= {j.id: (j.sender, j.receiver) for j in m.junctions}
+    ends |= {f.id: (f.sender, f.receiver) for f in m.faces}
+    ends |= {c.id: ends[c.membrane_id] for c in m.channels}
+    for species, movers in moved_rows(m).items():
+        for mover, law_id, entities in movers:
+            for entity in entities:
+                nodes = ends.get(entity, (entity,)) if mover in INNER_MOVERS else (entity,)
+                for node in nodes:
+                    if (node, species) not in empty_set:
+                        continue
+                    if mover == "membrane":
+                        if law_id not in inner_laws.EMPTY_ROW_ROUTE_LAWS[inner_laws.MEMBRANES]:
+                            raise ConfigError(
+                                f"membrane {entity} moves initially_empty row ({node}, {species}) "
+                                f"with {law_id}, which fails the closed-domain static rule (FR-59)"
+                            )
+                        if inner_laws.MEMBRANES not in picks:
+                            raise ConfigError(
+                                f"membrane {entity} moves initially_empty row ({node}, {species}): "
+                                f"membranes must be booked under {EXACT_FREE_ENERGY_HEAT} (FR-59)"
+                            )
+                    elif mover == "channel":
+                        if inner_laws.CHANNELS not in picks:
+                            raise ConfigError(
+                                f"channel {entity} moves initially_empty row ({node}, {species}): "
+                                f"channels must be booked under {EXACT_FREE_ENERGY_HEAT} (FR-59)"
+                            )
+                    elif mover == "pump":
+                        patch = patch_by_id[entity]
+                        end = "N" if node == patch.inside else "P"
+                        pump_law = inner_laws.PUMP_LAWS.get(law_id)
+                        if pump_law is None:
+                            raise ConfigError(
+                                f"pump on {entity} moves initially_empty row ({node}, {species}) "
+                                f"with unknown law {law_id}"
+                            )
+                        if law_id in inner_laws.NAK_PUMP_LAWS:
+                            role = "sodium" if patch.pump.roles[0] == species else "potassium"
+                        else:
+                            role = "calcium"
+                        reason = inner_laws.cycle_empty_row_reason(pump_law, role, end)
+                        if reason is not None:
+                            raise ConfigError(
+                                f"pump on {entity} moves initially_empty row ({node}, {species}): "
+                                f"{reason}"
+                            )
+                        if inner_laws.PUMPS not in picks:
+                            raise ConfigError(
+                                f"pump on {entity} moves initially_empty row ({node}, {species}): "
+                                f"pumps must be booked under {EXACT_FREE_ENERGY_HEAT} (FR-59)"
+                            )
+                    else:
+                        raise ConfigError(
+                            f"{mover} {entity} moves initially_empty row ({node}, {species}) "
+                            f"with {law_id}, which is refused at an initially_empty row in "
+                            "version 1 (FR-59)"
+                        )
+
+
 def _check_exact_patches(spec):
     """FR-59's landing 1, its scope at the definition (version 1: D280's rule for the faces, carried
     to charged rows). Every row (a species at a node) that an exact-booked mover moves is moved in
@@ -5636,13 +6120,13 @@ def _check_exact_patches(spec):
             exact = (
                 (mover == "membrane" and inner_laws.MEMBRANES in picks)
                 or (mover == "channel" and inner_laws.CHANNELS in picks)
-                or (mover == "pump" and law == pump.LAW_ID and inner_laws.PUMPS in picks)
+                or (mover == "pump" and law in inner_laws.NAK_PUMP_LAWS and inner_laws.PUMPS in picks)
             )
             for entity in entities:
                 inner = mover in INNER_MOVERS
                 nodes = ends.get(entity, (entity,)) if inner else (entity,)
                 name = f"{mover} {entity}" if inner else mover
-                if mover == "pump" and law != pump.LAW_ID:
+                if mover == "pump" and law not in inner_laws.NAK_PUMP_LAWS:
                     name = f"calcium pump {entity}"
                 for node in nodes:
                     rows.setdefault((species, node), []).append((name, exact))
@@ -5664,6 +6148,16 @@ def _reverses(rates, *, xp):
     for rate in rates[1:]:
         rising, falling = rising & (rate > 0), falling & (rate < 0)
     return ~(rising | falling)
+
+
+def _reverses_sign(rates, *, xp):
+    """Elementwise: whether a mover's rate takes both a strictly positive and a strictly negative
+    value over the step's points (start, explicit stages and end)."""
+    has_pos, has_neg = rates[0] > 0, rates[0] < 0
+    for rate in rates[1:]:
+        has_pos = has_pos | (rate > 0)
+        has_neg = has_neg | (rate < 0)
+    return has_pos & has_neg
 
 
 def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
@@ -5738,6 +6232,11 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
 
     heat, excess, scale = {}, xp.zeros_like(vbar), xp.zeros_like(vbar)
     positive = xp.asarray(True)
+    empty = empty_rows_declared(structure)
+    if empty:
+        row_empty = (
+            (ni0[:, cell] == 0) | (no0[:, out] == 0) | (ni1[:, cell] == 0) | (no1[:, out] == 0)
+        )
     moved_out = xp.zeros_like(drop)  # [species, membrane]: the exact movers' outward amounts,
     size = xp.zeros_like(drop)  # their magnitudes, each mover's own,
     held = xp.zeros_like(drop)  # their cumulative records' magnitudes at both ends,
@@ -5748,10 +6247,16 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         share = 1e-3 * moved * drop
         floor = -(factor * 1e-3) * terms * xp.abs(moved)
         scale = scale + species_sum(1e-3 * terms * xp.abs(moved), xp=xp)
-        flips = _reverses(points("membrane_transferred"), xp=xp) & route
+        m_points = points("membrane_transferred")
+        flips = _reverses(m_points, xp=xp) & route
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
         swap = xp.any(bad & flips, axis=0)  # [membrane]: the patch's routes take the trapezoid.
+        if empty:  # FR-59 landing 2 (§5.2, §8): reversing mover at an empty row is refused.
+            empty_m = row_empty & route
+            rev_m = _reverses_sign(m_points, xp=xp) & route
+            positive &= xp.all(~(empty_m & (rev_m | (bad & flips))))
+            positive &= xp.all(~(xp.any(empty_m, axis=0) & swap))
         shares = species_sum(share, xp=xp)
         trap = trapezoid("membrane_dissipated_energy_pJ")
         heat["membrane_dissipated_energy_pJ"] = xp.where(swap, trap, shares)
@@ -5771,10 +6276,15 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
         scale = scale + channel_to_membrane_sum(
             species_sum(1e-3 * terms[:, k] * xp.abs(moved), xp=xp), p, xp=xp
         )
-        flips = _reverses(points("channel_transferred"), xp=xp) & route
+        c_points = points("channel_transferred")
+        flips = _reverses(c_points, xp=xp) & route
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
         swap = bad & flips  # [species, channel]
+        if empty:  # FR-59 landing 2 (§5.2, §8): reversing mover at an empty row is refused.
+            empty_c = row_empty[:, k] & route
+            rev_c = _reverses_sign(c_points, xp=xp) & route
+            positive &= xp.all(~(empty_c & (rev_c | swap)))
         trap = trapezoid("channel_dissipated_energy_pJ")
         heat["channel_dissipated_energy_pJ"] = xp.where(swap, trap, share)
         excess = excess + channel_to_membrane_sum(
@@ -5795,10 +6305,15 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
             xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)
         ) * xp.abs(xi)
         scale = scale + 1e-3 * (xp.abs(drive) + species_sum(xp.abs(nu) * terms, xp=xp)) * xp.abs(xi)
-        flips = _reverses(points("pump_cycles"), xp=xp) & present
+        p_points = points("pump_cycles")
+        flips = _reverses(p_points, xp=xp) & present
         bad = share < floor
         positive &= xp.all(~(bad & ~flips))
         swap = bad & flips  # [membrane]
+        if empty:  # FR-59 landing 2 (§5.2, §8): reversing pump at an empty row is refused.
+            empty_p = xp.any(row_empty & (nu != 0), axis=0) & present
+            rev_p = _reverses_sign(p_points, xp=xp) & present
+            positive &= xp.all(~(empty_p & (rev_p | swap)))
         trap = trapezoid("pump_dissipated_energy_pJ")
         heat["pump_dissipated_energy_pJ"] = xp.where(swap, trap, share)
         excess = excess + xp.where(swap, trap - share, 0.0)
@@ -6370,6 +6885,17 @@ EXACT_NOTES = MappingProxyType(
         "excess where every mover books exactly; a record, neither a heat nor a work"
     }
 )
+EMPTY_ROW_NOTES = MappingProxyType(
+    {
+        "pump_affinity_J_mol": "NaN at patches where any of the pump's four ion rows is 0 "
+        "(initially_empty, FR-59 landing 2): no finite electrochemical affinity exists at c = 0; "
+        "finite once all four ion rows are positive",
+        "energy_balance_pJ_s": "NaN at observed rows where any declared initially_empty row is 0 "
+        "(FR-59 landing 2): instantaneous chemical free-energy and dissipation rates diverge as "
+        "ln(1/c), while integrated step heats and ledgers remain finite; finite once all rows are "
+        "positive",
+    }
+)
 
 
 def one_way_view_set(structure):
@@ -6400,6 +6926,7 @@ def declares_view(structure):
         or block_declared(structure)
         or records_declared(structure)
         or exact_patches(structure)
+        or empty_rows_declared(structure)
     )
 
 
@@ -6471,6 +6998,8 @@ def view_declarations(structure):
             merged["UNITS"][name], merged["RECORD_KINDS"][name] = unit, kind
             merged["RECORD_LAYERS"][name] = layer
         notes |= EXACT_NOTES
+    if empty_rows_declared(structure):  # FR-59's landing 2: NaN notes on singular rate columns.
+        notes |= EMPTY_ROW_NOTES
     out = {name: MappingProxyType(value) for name, value in merged.items()}
     return out | dict(
         VIEW_LAYERS=tuple(layers),
@@ -6634,21 +7163,36 @@ def ensemble_voltage(state, layout, spec, time, *, structure=None):
 
 
 def summarize(history, diagnostics, spec):
-    return tissue.summarize(history, diagnostics, spec) | {
-        "model": MODEL_ID,
-        "field_solver": spec.execution.field_solver,
-        "time_integrator": spec.execution.solver,
-        "gate_integrator": "rk4" if spec.execution.solver == "rk4" else GATE_INTEGRATOR_ID,
-        "state_fields": list(STATE_TYPE._fields),
-        "junction_law": SERIES_GATE_LAW_ID
-        if declares_series_junctions(spec.model)
-        else junction_gate.RELAXATION_LAW_ID,
-        "pump_law": pump.LAW_ID,
-        "calcium_pump_law": calcium_atpase.LAW_ID,
-        "channel_laws": {c.id: c.kinetic_law for c in spec.model.channels},
-        "membrane_transfer_ledger": "baseline passive only; channel and pump ledgers separate",
-        "junction_heat_booking": spec.model.junction_heat_booking,
-    }
+    nak_laws = {m.pump.law for m in spec.model.membranes if m.pump is not None}
+    pump_law = next(iter(nak_laws)) if len(nak_laws) == 1 else pump.LAW_ID
+    empty = getattr(spec.model, INITIALLY_EMPTY_KEY, ())
+    extra = (
+        {
+            INITIALLY_EMPTY_KEY: initially_empty_to_dict(empty),
+            "undefined_at_empty_rows": ["pump_affinity_J_mol", "energy_balance_pJ_s"],
+        }
+        if empty
+        else {}
+    )
+    return (
+        tissue.summarize(history, diagnostics, spec)
+        | {
+            "model": MODEL_ID,
+            "field_solver": spec.execution.field_solver,
+            "time_integrator": spec.execution.solver,
+            "gate_integrator": "rk4" if spec.execution.solver == "rk4" else GATE_INTEGRATOR_ID,
+            "state_fields": list(STATE_TYPE._fields),
+            "junction_law": SERIES_GATE_LAW_ID
+            if declares_series_junctions(spec.model)
+            else junction_gate.RELAXATION_LAW_ID,
+            "pump_law": pump_law,
+            "calcium_pump_law": calcium_atpase.LAW_ID,
+            "channel_laws": {c.id: c.kinetic_law for c in spec.model.channels},
+            "membrane_transfer_ledger": "baseline passive only; channel and pump ledgers separate",
+            "junction_heat_booking": spec.model.junction_heat_booking,
+        }
+        | extra
+    )
 
 
 # ------------------------------------------------------------------ declared structure (D172)
@@ -6695,6 +7239,7 @@ def structure(model):
         one_way_records=one_way_pairs(model),  # FR-50 phase 2: () by default.
         shifted_readers=shifted_readers(model),  # FR-64: () by default.
         exact_alone=_exact_alone(model),  # FR-59: False by default.
+        initially_empty=getattr(model, INITIALLY_EMPTY_KEY, ()),  # FR-59 landing 2: () by default.
     )
 
 
@@ -6929,7 +7474,17 @@ def moved_rows(model):
                 ],
             )
     for s in model.species_ids:
-        add(s, "pump", pump.LAW_ID, [m.id for m in model.membranes if m.pump and s in m.pump.roles])
+        for law_id in inner_laws.NAK_PUMP_LAWS:
+            add(
+                s,
+                "pump",
+                law_id,
+                [
+                    m.id
+                    for m in model.membranes
+                    if m.pump and m.pump.law == law_id and s in m.pump.roles
+                ],
+            )
         add(
             s,
             "pump",
@@ -6989,6 +7544,7 @@ def _kind_types(
     records=False,
     shifts=False,
     exact=False,
+    empty=False,
 ):
     """fields: ((kind ID, the bound kind's KindFields), ...) in canonical order. Classes are cached
     by field set (§7.4 (j); (n) 5): structures whose kinds carry the same fields share them, and a
@@ -7007,7 +7563,9 @@ def _kind_types(
     voltage shift, whose layout fields (SHIFT_LAYOUT_FIELDS) follow the block's; it adds no state
     or control. exact (FR-59's landing 1): the structure picks the exact booking for @3's
     patches, channels or pumps, whose recorded excess (EXACT_STATE_AXES) follows the records among
-    the state fields and the observation columns."""
+    the state fields and the observation columns. empty (FR-59's landing 2): the structure
+    declares initially_empty rows, whose boolean layout masks (EMPTY_LAYOUT_FIELDS) follow the
+    other layout fields; it adds no state, control or observation column."""
     if (
         not fields
         and not series
@@ -7016,6 +7574,7 @@ def _kind_types(
         and not records
         and not shifts
         and not exact
+        and not empty
     ):
         return TODAYS_TYPES
 
@@ -7040,6 +7599,7 @@ def _kind_types(
     suffix += "_feedback_loops" if loops else ""
     suffix += "_one_way_records" if records else ""
     suffix += "_exact_heat" if exact else ""
+    suffix += "_empty_rows" if empty else ""
     axes = dict(STATE_AXES)
     for kind_id, own in fields:
         for name, name_axes in own.state_axes:  # Not `field`: the field-solver module's name.
@@ -7066,6 +7626,7 @@ def _kind_types(
     layout_extra += list(SHIFT_LAYOUT_FIELDS) if shifts else []
     layout_extra += list(LOOP_LAYOUT_FIELDS) if loops else []
     layout_extra += list(ONE_WAY_LAYOUT_FIELDS) if records else []
+    layout_extra += list(EMPTY_LAYOUT_FIELDS) if empty else []
     layout = NamedTuple(
         "SurfacePumpChannelLayout" + suffix,
         [(k, object) for k in (*LAYOUT_TYPE._fields, *layout_extra)],
@@ -7126,7 +7687,16 @@ def kind_types(structure):
     block, loops = block_declared(structure), loops_declared(structure)  # FR-51; the feedback's.
     records = records_declared(structure)  # FR-50 phase 2.
     shifts = shifts_declared(structure)  # FR-64.
-    flags = (series, forms, block, loops, records, shifts, exact_patches(structure))  # FR-59 last.
+    flags = (
+        series,
+        forms,
+        block,
+        loops,
+        records,
+        shifts,
+        exact_patches(structure),  # FR-59 landing 1.
+        empty_rows_declared(structure),  # FR-59 landing 2 last.
+    )
     if routes_into_channels(structure):
         return _routed_kind_types(tuple(fields), registry, *flags)
     return _kind_types(tuple(fields), registry, *flags)
@@ -7143,9 +7713,10 @@ def _routed_kind_types(
     records=False,
     shifts=False,
     exact=False,
+    empty=False,
 ):
     """_kind_types' classes with one more observation column, EFFECTIVE_AVAILABILITY, last."""
-    types = _kind_types(fields, registry, series, forms, block, loops, records, shifts, exact)
+    types = _kind_types(fields, registry, series, forms, block, loops, records, shifts, exact, empty)
     columns = (*types.OBSERVATION_FIELDS, EFFECTIVE_AVAILABILITY)
     observations = make_dataclass(
         types.Observations.__name__ + "_" + EFFECTIVE_AVAILABILITY,

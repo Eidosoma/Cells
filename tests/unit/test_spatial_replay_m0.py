@@ -27,10 +27,8 @@ was first measured, on a less loaded machine (6 to 9 s of it the compile, about 
 observations).
 
 Its reason: the producer-neutrality row of section 16.1, on the one engine world of Milestone 0.
-Its seconds: 18.5 to 19.7 s cold by pytest's own count (3 passed; 17 s of it the one fixture: the
-compile, the run, write_run twice and the recording), on eight shared cores of a machine at a load
-of about 43 on 32 CPUs, with no JAX compilation cache. Not measured on a quiet core: the tier is
-the lead's to place at landing.
+Its seconds: 36.75 s cold on one CPU under ``scripts/test_tiers.py measure`` (pytest 34.55 s;
+3 passed, JAX compilation cache disabled), placed in tier 2.
 """
 
 import copy

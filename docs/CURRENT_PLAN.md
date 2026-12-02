@@ -16,10 +16,9 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 - **Engine fix (landed):** D453's shared, in-place `"larger, clamped"` rule across all five callers of `close_one_way` landed separately attributable on `main` at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`), with 39/39 D453 round, 261 identical derivative programs, independent acceptance + independent disposition (0 engine blockers, XLA:CPU subnormal FTZ/DAZ domain documented), FR bitwise landing set, and full cold Lane A gate (`done=0`).
 - **Successor registration (`rotary-load-v2`):** the failed `rotary-load-v1` verdict (D439, D441) stays permanently on record. Run `rotary-load-v2` as a new registration with redrawn worlds bound before reference outputs exist, a bounded independent review of the identified arithmetic paths (root vs evaluated flux `sign_exact_flux`, closure/clamp, work/heat cancellation, sequential running-sum worst-case $O(N^2 u |q|)$ bounds, voltage scale) confirming planted-fault discrimination before tagging, a rehearsal on the failing-shape scan, and disclosure of v1 exposure.
 
-### B2 (next): FR-59 Q2(a) true-zero Landing 2 (D436, D443, D454)
+### B2 (landed 2026-12-01): FR-59 Q2(a) true-zero Landing 2 (D436, D443, D454, D457)
 
-- Build FR-59 Q2(a) true-zero Landing 2 (reversible transport into an initially empty finite ion pool) within narrow scope on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`).
-- Verify against independent heat and work references (preserving D430/D436's outside-reference rule where the energy ledger itself becomes an identity); tag protocol after Q2 with no registered world stepped before its tag.
+- Landed on `main` at `028172347` (`fr59-landing-2-2026-12-01`): `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`), passing D148 static-absence (`19/19` bitwise), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants), and warm full gate (`done=0`, `2,614 s`).
 
 ### B3 (subsequent queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454)
 

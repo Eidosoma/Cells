@@ -32,12 +32,15 @@ evidence, outside the suite (the lead's ruling 4).
 
 Its cost (D224): 10.4 s for the five tests, measured at f671fc2d on the timed lane. The world
 test parses one numpy world and steps it twice, uncompiled; the others parse it or read rows. Its
-material part, added since, is four evaluations more."""
+material part, added since, is four evaluations more. MT-1b's step row (the cost campaign, D299
+item 3) adds one parse and bind of its saved world: 2.75 s on a shared light CPU at nice 10."""
 
 import contextlib
 import copy
 import dataclasses
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -47,6 +50,8 @@ from cells.definitions.surface_pump_v3_spec import control_values
 from cells.kinds import proton_buffer, transporter
 from cells.laws.cycles import forms
 from cells.laws.electrochemistry import R
+from cells.laws.reactions import rapid_binding
+from cells.models import surface_pump_v3
 from cells.registry import laws as law_registry
 from cells.registry import species_registry
 from cells.registry.kind_registry import qualified
@@ -371,3 +376,42 @@ def test_a_handful_of_registered_rows_are_in_band_and_a_reversed_voltage_term_is
     got = adapter.evaluate(row["inputs"], free, plant="dropped_factor")
     factor = 1.0 + free["Mg_P"] / cc.parameter(inputs, "K_MgATP")
     assert float(row["ref"]["S"]) / got["S"] == pytest.approx(factor, rel=1e-9)
+
+
+MT1B_STEP0 = Path(__file__).resolve().parents[1] / "fixtures" / "mt1b_step0_state4.json"
+MT1B_STEP_S = 14e-6  # MT-1b's admitted step on its Step 0 world since 25 November 2026.
+MT1B_CEILING = 0.86  # dt x material_rate at t = 0, at that step: 0.8446 on 15892ae2, about 2% under.
+
+
+def test_mt1b_step0_world_s_material_rate_stays_under_its_stated_ceiling(monkeypatch):
+    """MT-1b's step is held by @3's material rule, dt x material_rate <= 1 at every explicit stage
+    (surface_pump_v3.material_rate). Since 25 November (78c6184c, 4edf35c3) the seven laws declare
+    their material term, and the synthase's, on the matrix ADP row, is about 94% of the rate. So 16 us,
+    which D302 and D305 ran, is refused at 0.038 s; 14 us is admitted to 2.1 s, its ratio rising from
+    0.845 at t = 0 to 0.985 (the cost campaign, D299 item 3). No gate held this world, so the shift went
+    unseen. This row reads the ratio at t = 0, on the host at bind, against a stated ceiling, so the next
+    change of the rate or of the step shows here. A check of the first steps alone would have passed
+    16 us. Planted: at 16 us the same reading, 0.965, exceeds the ceiling.
+
+    The world is Step 0's (state 4, steady start, faceless IMS), saved once as a definition at main
+    15892ae2: its provenance, the registered inputs it was built from and the builder's port, is in
+    tests/fixtures/mt1b_step0_state4.provenance.json. It is derived from declared inputs, not from
+    reference outputs, and this test reads no references folder.
+
+    The lift: the faceless IMS's closure lag exceeds rapid_binding.LAG_BUDGET_PX at parse, so the
+    definition parses only with the budget lifted, here for this test alone. Every D302 and D305 figure
+    and every campaign figure ran with the same lift. It goes when the face build plan's items 2 and 4
+    land and the faced world replaces this one.
+    2.75 s on a shared light CPU at nice 10 (28 November): one NumPy parse and bind, one readout
+    and one material rate."""
+    monkeypatch.setattr(rapid_binding, "LAG_BUDGET_PX", math.inf)
+    raw = json.loads(MT1B_STEP0.read_text())
+    with mito_scoped():
+        spec, impl, state, p, control = start(raw)
+        volts = np.asarray(impl.readouts(state, control, p, xp=np).field.potential_V)
+        rate = surface_pump_v3.material_rate(
+            state, control, p, xp=np, structure=impl.structure, potentials=volts
+        )
+    largest = float(np.max(np.asarray(rate)))
+    assert MT1B_STEP_S * largest <= MT1B_CEILING
+    assert 16e-6 * largest > MT1B_CEILING  # The plant: 16 us, refused since 25 November.

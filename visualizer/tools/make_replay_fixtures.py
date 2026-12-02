@@ -7,8 +7,8 @@ Each fixture is one source package (cells.experiment_package@2, level "source") 
 bytes every time. No engine runs: every number is invented, every package says so (`example`), and nothing in one is
 a result. The fixtures are what the packager (tools/pack_replay.py), the two validators and the reader's tests read.
 
-DRAFT: the contract is docs/spatial_replay_v2/SPECIFICATION.md, and its source side still awaits the engine lead's
-agreement. Standard library only.
+The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.6 of docs/spatial_replay_v2/SPECIFICATION.md.
+Standard library only.
 """
 
 from __future__ import annotations

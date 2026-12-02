@@ -1,16 +1,16 @@
 # Spatial replay v2: the package (`cells.experiment_package@2`)
 
-**This contract is not yet frozen: the engine's lead is reading it.**
+Status: frozen — revision 1.6 (2026-12-01, D456/D457/D458; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Changes to the frozen core require a new dated decision and revision bump; post-M1 proposals (`SHAPES.md`, `SURFACES.md`) remain outside this contract until promoted.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
 names what they do not hold. The reasons are in the specification (`docs/spatial_replay_v2/SPECIFICATION.md`,
 revision 1.6, sections 5 to 12), and are not repeated here.
 
-**Status: draft.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December 2026,
-at its revision 1.5 (`docs/spatial_replay_v2/FOR_THE_LEAD.md`). What revision 1.6 adds is listed in
-`docs/spatial_replay_v2/AMENDMENTS.md` and is put to the lead with this text. The contract is frozen once the lead has read this text. Until then a
-name may still change, and it changes in the name table first ("Where each name is written").
+**How it came to be frozen.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December
+2026, at its revision 1.5 (`docs/spatial_replay_v2/FOR_THE_LEAD.md`), and revision 1.6 as written, with this text, the same
+day. What revision 1.6 adds is listed in `docs/spatial_replay_v2/AMENDMENTS.md`. The status line above is the lead's own
+wording. A name that changes under a later decision changes in the name table first ("Where each name is written").
 
 **What holds it.**
 

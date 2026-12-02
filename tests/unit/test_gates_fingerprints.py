@@ -385,6 +385,16 @@ def test_the_landing_script_gives_the_lists_and_keys_the_base_by_them(tmp_path):
                          ("premove", "list.txt", "", "/p"), ("premove-too", "", "more.txt", "/p")):
         code, calls, _ = run(name, *given)
         assert code == 2 and not calls and (tmp_path / name / "done").read_text() == "2\n"
+    # Default G1 save in fingerprints_landing.sh stays aligned with gate.sh's default C1.
+    g1_line = next(
+        line for line in LANDING.read_text().splitlines() if line.startswith("G1=${G1:-")
+    )
+    c1_line = next(
+        line
+        for line in (ROOT / "scripts/gates/gate.sh").read_text().splitlines()
+        if line.startswith("C1=${C1:-")
+    )
+    assert g1_line.split(":-", 1)[1].split("}", 1)[0] == c1_line.split(":-", 1)[1].split("}", 1)[0]
 
 
 @pytest.mark.parametrize("plant", ["array", "key", "row"])

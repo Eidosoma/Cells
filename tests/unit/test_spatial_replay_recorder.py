@@ -57,12 +57,12 @@ claim is tested once, with a planted error it must catch (D187):
    fit is refused with nothing written (a row of claim 2).
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
-questions 2 and 9, Open 7). Its seconds: 1.83 s cold on one CPU under
-``scripts/test_tiers.py measure`` (pytest 1.23 s; 10 passed, JAX compilation cache disabled),
-placed in tier 1: the lead's measure of the ten tests that land with Milestone 0. The tests added
-since (claims 7 to 11, with their rows) take 0.02 to 0.04 s each and a row under 0.005 s: the
-whole file, 21 tests, 1.3 to 2.4 s by pytest's own count on a shared, loaded machine (claim 11's
-test 0.03 s, 1 December 2026).
+questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
+``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
+placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
+The tests added since (claims 7 to 11, with their rows) take 0.02 to 0.04 s each and a row under
+0.005 s: the whole file, 21 tests, 1.3 to 2.4 s by pytest's own count on a shared, loaded machine
+(claim 11's test 0.03 s, 1 December 2026).
 """
 
 import ast

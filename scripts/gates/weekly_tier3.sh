@@ -40,6 +40,11 @@ HOSTPY=${HOSTPY:-python3}
 PRE_CPU=${PRE_CPU:-23}; POLL=${POLL:-60}; WAIT_FREE=${WAIT_FREE:-10800}; CAP=${CAP:-1800}
 LOCK_A=${LOCK_A:-/mnt/workspaces/Cells/locks/gate-cores-0-3.lock}; CPUS_A=${CPUS_A:-0,1,2,3}; LANE_A=${LANE_A:-0-3,16-19}
 LOCK_B=${LOCK_B:-/mnt/workspaces/Cells/locks/gate-cores-8-11.lock}; CPUS_B=${CPUS_B:-8,9,10,11}; LANE_B=${LANE_B:-8-11,24-27}
+# Optional coordinated borrowing of idle physical cores (BORROW_IDLE=1; default 0 keeps single-lane
+# behavior). Each borrowed pool checks its full hyperthread span via lane_busy.py and keeps siblings idle.
+BORROW_IDLE=${BORROW_IDLE:-0}
+LOCK_VIZ=${LOCK_VIZ:-/mnt/workspaces/Cells/locks/viz-cores-12-15.lock}; CPUS_VIZ=${CPUS_VIZ:-12,13,14,15}; LANE_VIZ=${LANE_VIZ:-12-15,28-31}
+LEASE_WINDOW=${LEASE_WINDOW:-5}
 BUSY=76  # The locked part's exit when the lane was busy: the lock is let go and taken again later.
 G=$(cd "$(dirname "$0")" && pwd)
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1
@@ -174,9 +179,22 @@ case "${1:-}" in
     log "JAX's persistent compilation cache disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, \
 no cache folder; D321 R2)"
     start=$(date +%s)
-    (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
-      --tier 3 --out "$OUT/tier3" --cpus "$CPUS" --cap "$CAP" > "$OUT/tier3.log" 2>&1)
-    run_rc=$?
+    if [ "$BORROW_IDLE" = 1 ] && [ -f "$S/scripts/gates/core_lease.py" ]; then
+      lease_pools=()
+      if [ "$LANE" = A ]; then lease_pools+=(--pool "laneB:$LOCK_B:$CPUS_B:$LANE_B")
+      else lease_pools+=(--pool "laneA:$LOCK_A:$CPUS_A:$LANE_A"); fi
+      [ -z "$CPUS_VIZ" ] || lease_pools+=(--pool "viz:$LOCK_VIZ:$CPUS_VIZ:$LANE_VIZ")
+      (cd "$S" && PYTHONPATH="$S/src:$S" "$HOSTPY" -I "$S/scripts/gates/core_lease.py" run \
+        --base-cpus "$CPUS" "${lease_pools[@]}" --window "$LEASE_WINDOW" --json "$OUT/core-lease.json" \
+        -- "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
+        --tier 3 --out "$OUT/tier3" --cpus "{CPUS}" --cap "$CAP" > "$OUT/tier3.log" 2>&1)
+      run_rc=$?
+      log "core lease: $(tr -d '\n' < "$OUT/core-lease.json" 2>/dev/null | cut -c1-400)"
+    else
+      (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
+        --tier 3 --out "$OUT/tier3" --cpus "$CPUS" --cap "$CAP" > "$OUT/tier3.log" 2>&1)
+      run_rc=$?
+    fi
     log "tier 3 exit $run_rc (not the verdict: tier-3 rows hold no outcome) seconds $(( $(date +%s) - start )): $(tail -n 1 "$OUT/tier3.log")"
     "$HOSTPY" -I "$S/scripts/gates/gate_steps.py" jax-entries "$OUT/tier3" > "$OUT/cold.log" 2>&1
     cold_rc=$?

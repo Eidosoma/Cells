@@ -625,6 +625,7 @@ def solve(
     max_iterations=16,
     max_backtracks=12,
     forms=None,
+    empty_masks=None,
 ):
     """Recompute one world's field and transport from same-stage state/controls.
 
@@ -663,11 +664,19 @@ def solve(
         & xp.all(xp.where(clamps, True, boundary_V == 0))
     )
     rt, z = R * s.temperature, s.valence
-    mean, log = logmean(
-        xp.where(s.face_active, co[:, s.face_sender], 1.0),
-        xp.where(s.face_active, co[:, s.face_receiver], 1.0),
-        xp=xp,
-    )
+    if empty_masks is None:
+        mean, log = logmean(
+            xp.where(s.face_active, co[:, s.face_sender], 1.0),
+            xp.where(s.face_active, co[:, s.face_receiver], 1.0),
+            xp=xp,
+        )
+    else:
+        co_face = xp.where(co > 0, co, 1.0)
+        mean, log = logmean(
+            xp.where(s.face_active, co_face[:, s.face_sender], 1.0),
+            xp.where(s.face_active, co_face[:, s.face_receiver], 1.0),
+            xp=xp,
+        )
     weight = s.face_factor * mean
     conductance = F**2 / rt * xp.sum(z * z * weight, axis=0)
     dv = base[n + s.face_sender] - base[n + s.face_receiver]
@@ -692,7 +701,22 @@ def solve(
 
     def evaluate(offset):
         phi = base + p.floating_basis @ offset
-        rates = surface.transport(ci, co, phi[:n], phi[n:], membrane_open, junction_open, s, xp=xp)
+        if empty_masks is None:
+            rates = surface.transport(
+                ci, co, phi[:n], phi[n:], membrane_open, junction_open, s, xp=xp
+            )
+        else:
+            rates = surface.transport(
+                ci,
+                co,
+                phi[:n],
+                phi[n:],
+                membrane_open,
+                junction_open,
+                s,
+                xp=xp,
+                empty_masks=empty_masks,
+            )
         residual = (
             p.face_incidence @ rates.face_current_A
             + p.junction_incidence @ rates.junction_current_A
@@ -807,19 +831,37 @@ def solve(
     )
     electrode_current = xp.where(s.reservoir, capacitor_product(p, derivative, xp=xp)[n:], 0.0)
     supply_charge = CHARGE_PER_FMOL * xp.sum(z * rates.reservoir_supply_fmol_s, axis=0)
-    chemical_rate = (
-        1e-3
-        * rt
-        * (
-            xp.sum(xp.log(ci) * rates.cell_rate_fmol_s)
-            + xp.sum(xp.log(co) * rates.outside_rate_fmol_s)
+    if empty_masks is None:
+        chemical_rate = (
+            1e-3
+            * rt
+            * (
+                xp.sum(xp.log(ci) * rates.cell_rate_fmol_s)
+                + xp.sum(xp.log(co) * rates.outside_rate_fmol_s)
+            )
         )
-    )
-    capacitor_energy = 0.5e12 * xp.sum(patch_charge * rates.membrane_voltage_V)
-    capacitor_rate = 1e12 * xp.sum(patch_charge * vm_rate)
-    reservoir_power = 1e-3 * xp.sum(
-        (rt * xp.log(co) + z * F * phi[n:]) * rates.reservoir_supply_fmol_s
-    )
+        capacitor_energy = 0.5e12 * xp.sum(patch_charge * rates.membrane_voltage_V)
+        capacitor_rate = 1e12 * xp.sum(patch_charge * vm_rate)
+        reservoir_power = 1e-3 * xp.sum(
+            (rt * xp.log(co) + z * F * phi[n:]) * rates.reservoir_supply_fmol_s
+        )
+    else:
+        ci_log = xp.where(ci > 0, ci, 1.0)
+        co_log = xp.where(co > 0, co, 1.0)
+        co_res = xp.where(s.outside_active & s.reservoir, co, 1.0)
+        chemical_rate = (
+            1e-3
+            * rt
+            * (
+                xp.sum(xp.log(ci_log) * rates.cell_rate_fmol_s)
+                + xp.sum(xp.log(co_log) * rates.outside_rate_fmol_s)
+            )
+        )
+        capacitor_energy = 0.5e12 * xp.sum(patch_charge * rates.membrane_voltage_V)
+        capacitor_rate = 1e12 * xp.sum(patch_charge * vm_rate)
+        reservoir_power = 1e-3 * xp.sum(
+            (rt * xp.log(co_res) + z * F * phi[n:]) * rates.reservoir_supply_fmol_s
+        )
     electrode_power = 1e12 * xp.sum(phi[n:] * electrode_current)
     dissipation = (
         xp.sum(rates.membrane_dissipation_pJ_s)

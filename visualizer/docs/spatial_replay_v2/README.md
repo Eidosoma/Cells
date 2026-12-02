@@ -4,20 +4,22 @@ A saved experiment, played back in three dimensions: bodies that move and turn, 
 bend, with the quantities the run recorded beside them. Everything that moves comes from what the run saved. This
 folder holds the specification and what has been decided about it.
 
-## Status, 1 December 2026
+## Status, 2 December 2026
 
-- **The engine's lead has answered.** The ten questions, the five gaps and the seven points that stayed open are
-  all answered (`FOR_THE_LEAD.md`). The lead agreed the source contract and the names.
-- **The specification is at revision 1.6.** Revision 1.5 has those answers written in, and revision 1.6 what
-  writing the contract's text against the validators found (`AMENDMENTS.md` records both). The lead agreed
-  revision 1.5 and has not read revision 1.6 yet.
-- **The visualizer lane's side is built on invented numbers** for every kind of the first release: fixtures, two
-  validators, the packager, the reader and the view. `MILESTONE_0.md` says where each part stands.
-- **Nothing is frozen yet.** The contract's text is written (`visualizer/schema/SPATIAL_REPLAY.md`, with the name
-  registry and the schema files beside it) and is frozen when the lead has read it.
-- **The engine's files are drafted, and none is on main.** The recorder, the validator's move and Milestone 0's
-  driver are on a local branch for the lead to review and land after the freeze (`DECISIONS.md`, decision 9;
-  `MILESTONE_0.md`). A trial run from a checkout plays in the viewer. No run is recorded as the milestone's.
+- **The contract is frozen at revision 1.6.** The engine's lead agreed revision 1.6 as written on 1 December
+  2026. The lead's status line stands at the head of the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`).
+  A change to the frozen core needs a new dated decision and a new revision.
+- **Milestone 0's engine files are on main.** The recorder, the Python validator and the rotor's driver, with
+  their tests, landed through the engine gate on 2 December 2026 (commit `7f0d36400`, tag
+  `spatial-replay-m0-landed-2026-12-02`; D458 in `docs/DECISIONS.md` on main). The lead recorded a validated
+  source package of the rotor's run with the landing.
+- **The viewer's side is on the branch `visualizer`, not on main:** the fixtures, the packager, the reader with
+  its own validator, and the view. `MILESTONE_0.md` says where each part stands.
+- **Two proposals for after Milestone 1** are built on a local branch of the lane: more shapes (`SHAPES.md`) and
+  surfaces, with a quantity's members and junctions (`SURFACES.md`). The lead has answered every question put on
+  both. They stay outside the frozen contract until they are promoted.
+- **A producer's guide is written** (`PRODUCER_GUIDE.md`): how a finished run is recorded, checked, packed and
+  played, with examples that a test runs.
 
 ## The documents
 
@@ -26,12 +28,13 @@ Read them in this order.
 | Document | What it is |
 | --- | --- |
 | `SPECIFICATION.md` | The implementation specification, revision 1.6: the contract, the viewer's behaviour, the milestones and the acceptance tests |
-| `DECISIONS.md` | The owner's decisions of 30 November and 1 December 2026, and the earlier decisions they change |
+| `DECISIONS.md` | The owner's decisions of 30 November to 2 December 2026, and the earlier decisions they change |
 | `AMENDMENTS.md` | The record of what revisions 1.1 to 1.6 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
 | `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, and the seven points that stayed open after the first answers |
+| `PRODUCER_GUIDE.md` | How a producer records a finished run with the recorder, checks it, packs it and plays it: the choices that are the producer's, and four examples that a test runs |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
-| `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the contract being frozen; put to the engine's lead |
-| `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the contract being frozen; put to the owner and the engine's lead |
+| `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the frozen contract; put to the engine's lead |
+| `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the frozen contract; put to the owner and the engine's lead |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
 
 ## Which text holds
@@ -41,12 +44,12 @@ Read them in this order.
    in.
 
 - **What is agreed.** The engine's lead agreed sections 5 to 11 of the specification, and its names, on 1 December
-  2026, at revision 1.5. Revision 1.6 is put to the lead with the contract's text. A later change is agreed with
-  the lead again, and the specification's revision number is raised.
+  2026, at revision 1.5, and revision 1.6 as written the same day. The contract is frozen at revision 1.6. A later
+  change is agreed with the lead again, by a new dated decision, and the specification's revision number is raised.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
-- **`FOR_THE_LEAD.md`, `MILESTONE_0.md` and `VIEWER_AND_PACKAGER.md`** are questions and plans. They decide nothing
-  about the contract.
+- **`FOR_THE_LEAD.md`, `MILESTONE_0.md`, `VIEWER_AND_PACKAGER.md` and `PRODUCER_GUIDE.md`** are questions, plans and
+  a guide. They decide nothing about the contract.
 
 ## Who owns what
 
@@ -57,14 +60,14 @@ Read them in this order.
 | The packager, the schema files, the fixtures, the reader and the view | The visualizer lane |
 | A producer's own models, its runs and its source packages | That producer |
 
-## Where the built contract will live
+## Where the built contract lives
 
-This folder is the design record. The contract a producer writes to (the readable contracts, the JSON Schema
-files and the capability registry) is written under `visualizer/schema/` once the lead has answered, as the
-specification's table of seams has it (§2), beside the first path's contracts (`RUN_VIEW.md`,
-`EXPERIMENT_PACKAGE.md`). Until then the names are in one table for each language
-(`visualizer/tools/lib/replay_contract.py`, `visualizer/src/spatial/contract.js`), and the conformance fixtures
-are written by `visualizer/tools/make_replay_fixtures.py`.
+This folder is the design record. The contract a producer writes to is under `visualizer/schema/`: the readable
+contract (`SPATIAL_REPLAY.md`), the JSON Schema files and the capability registry (`spatial_replay/`), beside the
+first path's contracts (`RUN_VIEW.md`, `EXPERIMENT_PACKAGE.md`). The names are in one table for each language:
+the engine's `src/cells/records/spatial_replay_contract.py`, which `visualizer/tools/lib/replay_contract.py` hands to
+the lane's tools, and `visualizer/src/spatial/contract.js`. The conformance fixtures are written by
+`visualizer/tools/make_replay_fixtures.py`.
 
 ## The names used here
 
