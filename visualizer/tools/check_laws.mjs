@@ -363,7 +363,8 @@ try {
     if (PHONE && (await evaluate(V + ".state.viewOpen"))) await tap(".view-toggle");
     await shot(NAME + "-wiring");
     await phoneMenu();
-    await choose("neighbour", "laws:field/site_occupant_replacement%401/writes/site_bound_increment_fmol");
+    // The field by the operator's current ID, as 3883e1ccd names the star atlas's fields (fieldKey of currentID).
+    await choose("neighbour", fieldKey(currentID("site_occupant_replacement@1"), "writes", "site_bound_increment_fmol"));
     check(
       "the written field points to its receiving operator",
       await evaluate(
