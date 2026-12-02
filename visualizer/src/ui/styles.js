@@ -318,6 +318,9 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .key-ring { width: 12px; height: 12px; margin-left: 4px; border: 2px solid var(--fg); border-radius: 50%; }
 .key-mark::before { content: ""; position: absolute; left: 9px; top: -1px; bottom: -1px; width: 2px; background: var(--fg); }
 .legend-note-plain { grid-template-columns: 1fr; }
+/* A note that carries an example's words (legend.js) stays at the foot of the legend's view while the keys above it scroll:
+   the example's mark is never below the fold, whatever the window's height, the font that has arrived or the keys' words. */
+.legend-note.is-marked { position: sticky; bottom: -6px; z-index: 1; background: var(--bg-raised); margin-bottom: -6px; padding-bottom: 10px; }
 /* The switch for quantity layers: a row for each visual channel. */
 .legend-layers { padding-bottom: 2px; }
 .legend-body > .legend-layers:first-child > .legend-title { border-top: 0; margin-top: 0; }
