@@ -275,7 +275,8 @@ def track_schema():
     assert number_roles[1] == vector_roles[1], "a vector quantity has the policies of a number"
     # A category's names are held only where the role is categorical, and a basis frame only where there are components.
     # Members, where a quantity of numbers lists them: a list of at least one, each a member_id and a label (that each id
-    # stands once is the validators'); never on a category or a vector.
+    # stands once is the validators'); never on a category or a vector. How a quantity is signed, on numbers only (a quantity
+    # of members' too): never on a category or a vector.
     member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
     quantity = obj(
         ["meaning", "unit", "role"],
@@ -288,8 +289,8 @@ def track_schema():
             "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
         },
         allOf=[
-            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False}}),
-            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False}}),
+            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),
+            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False, "directed": False}}),
         ],
     )
     kind("quantity", {

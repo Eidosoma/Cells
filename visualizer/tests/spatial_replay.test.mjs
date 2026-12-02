@@ -43,7 +43,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -291,6 +291,7 @@ const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change
 // from_to; the seam of j-0-3 is the segment j-0-3-seam. The flat body (members-b) grows in its plane at z = -1, and
 // face-amount lists two members on its faces.
 const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junctions", run: "members-b" };
+const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
 /** A junction's relationship of a kind (junction_from or junction_to). */
 const endOf = (view, junction, kind) => view.relationships.find((relation) => relation.from === junction && relation.kind === kind);
@@ -302,7 +303,7 @@ const onlyJunctions = (keep) => (b) => {
   dropped("junctions@1")(b);
   b.view((v) => {
     if (keep !== "relationships") v.relationships = v.relationships.filter((relation) => !NAMES.junction_kinds.includes(relation.kind));
-    if (keep !== "directed") delete trackOf(v, "junction-flow").quantity.directed;
+    if (keep !== "directed") for (const track of v.tracks) delete track.quantity?.directed;
     if (keep !== "segment") {
       v.representations = v.representations.filter((shape) => shape.kind !== "segment");
       v.detail.rendering_representation = v.detail.rendering_representation.filter((entry) => entry.id !== "seam-drawn");
@@ -643,6 +644,19 @@ const BREACHES = [
   { ...JOINED, name: "a flat sheet with one static vertex one step of a 64-bit number off its height", code: "surface.vertices", make: (b) => b.array("e0-vertices", (v) => (v[3 * 4 + 2] = 0.5 + 2 ** -53)) },
   { ...FLAT_BODY, name: "a flat body with one sampled vertex one step of a 64-bit number off its height", code: "surface.vertices", make: (b) => b.array("body-vertices", (v) => (v[(1 * 7 + 2) * 3 + 2] = -1 - 2 ** -52)) },
   { ...JOINED, name: "a surface that says whether it is flat in another word", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].flat = "yes")) },
+  // A sign has a meaning on numbers (a quantity of members' too: junction-member-flow is sound), none on a category or a
+  // vector of junctions (junctions-a's junction-state and junction-heading).
+  { ...JOINED, name: "a quantity signed on a vector of junctions", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "junction-heading").quantity.directed = "to_minus_from")) },
+  { ...JOINED, name: "a quantity signed on a category of junctions", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "junction-state").quantity.directed = "from_to")) },
+  // Flat over epochs (flat-epochs, flat-a): the body's square at z = 0.25 at rest in e0 and e1, moving in e2. The second
+  // epoch at another height than the first, and the moving one at another than those at rest; and the plate, at two
+  // heights, sound only because it says it is not flat.
+  { ...FLAT_EPOCHS, name: "a flat surface whose second epoch lies at another height than its first", code: "surface.vertices", make: (b) => b.array("body-e1-vertices", (v) => [2, 5, 8, 11].forEach((k) => (v[k] = 0.75))) },
+  { ...FLAT_EPOCHS, name: "a flat surface whose moving epoch lies at another height than its epochs at rest", code: "surface.vertices", make: (b) => b.array("body-vertices-s2", (v) => v.forEach((_, k) => k % 3 === 2 && (v[k] = 0.5))) },
+  { ...FLAT_EPOCHS, name: "a surface at two heights that says it is flat", code: "surface.vertices", make: (b) => b.view((v) => (v.domains[1].flat = true)) },
+  // Members on a surface's vertices and on a curve's points, two each: one less listed is another length.
+  { ...FLAT_EPOCHS, name: "a quantity on a surface's vertices whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "vertex-amount").pop()) },
+  { ...FLAT_EPOCHS, name: "a quantity on a curve's points whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "filament-amount").pop()) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1448,6 +1462,61 @@ test("a flat sheet of cells joined by junctions: each cell's members, each junct
   assert.deepEqual([grown.status, grown.flat, Array.from(grown.valid), Array.from(grown.vertices.subarray(3, 9))], ["saved", true, [1, 1, 1, 0, 1, 1, 1], [4, 0, -1, 2, 4, -1]]);
 });
 
+test("a sign is what its word says against the two ends' own values; members on a curve's points and a surface's vertices; flat over three epochs, and a plate that is not", async () => {
+  // By hand (make_replay_fixtures.py, junctions, its paragraph of what lies across each junction): m0 at the ends at 1/4
+  // s is 3.9375 in cell-0, 2 in cell-1 and cell-2, 0.8125 in cell-3, 4 in the bath and 1.5 in the node.
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0.25);
+  const atEnd = (end, time) => (end.startsWith("cell-") ? run.sample("cell-amount", time, "at", { entity: end, member: "m0" }).value : run.sample(end === "bath-0" ? "bath-level" : "node-content", time).value);
+  const across = (id, time) => Array.from(run.entitiesAt(id, time).values);
+  assert.deepEqual([run.tracks.get("junction-difference").directed, run.tracks.get("junction-drop").directed], ["to_minus_from", "from_minus_to"]);
+  assert.deepEqual(across("junction-difference", 0.25), [-1.9375, -1.9375, -1.1875, -1.1875, -3.125, -0.0625, 0.6875]);
+  // The word against the ends' own values: to_minus_from is the second end's less the first's, from_minus_to the first's
+  // less the second's, for each junction by its own two ends, on a sample and half way to the next.
+  for (const time of [0.25, 0.375]) {
+    await run.prepare(time);
+    const ends = [...run.junctions.values()].map(({ from, to }) => [atEnd(from, time), atEnd(to, time)]);
+    assert.deepEqual(across("junction-difference", time), ends.map(([first, second]) => second - first), `at ${time}`);
+    assert.deepEqual(across("junction-drop", time), ends.map(([first, second]) => first - second), `at ${time}`);
+  }
+  // Across j-node half way to 1/2 s: the node's 1.75 less cell-3's 0.71875.
+  assert.equal(run.sample("junction-difference", 0.375, "at", { entity: "j-node" }).value, 1.03125);
+  // A sign on a quantity of members: each member's flow from the first end to the second, only m0 moving; a vector and a
+  // category of the junctions say none.
+  await run.prepare(0.5);
+  const flows = run.sample("junction-member-flow", 0.5, "at", { entity: "j-node" });
+  assert.deepEqual([run.tracks.get("junction-member-flow").directed, flows.values, flows.members.length], ["from_to", [-2, 0, 0], 3]);
+  assert.deepEqual([run.tracks.get("junction-heading").directed, run.vector("junction-heading", 0.5, "at", { entity: "j-0-3" }).value, run.tracks.get("junction-state").directed, run.sample("junction-state", 0.5).label], [null, [4, 0, 1], null, "open"]);
+
+  // By hand (make_replay_fixtures.py, flat-epochs): samples every 1/4 s from 0 to 1.5 s. On filament-0's point i, m0 is
+  // i + t and m1 10 + i - t; on body-0's vertex j, m0 is j + t and m1 2j - t, in each of its three epochs; linear.
+  const flat = await open("flat-epochs", "flat-a");
+  assert.equal(flat.blocked, null);
+  const read = async (time, side = "at") => {
+    await flat.prepare(time, { side });
+    return { along: flat.along("filament-amount", time, side), on: flat.onSurface("vertex-amount", time, side), surface: flat.surface("body-0-surface", time, side) };
+  };
+  // Members on a curve's points: each point's members as a list, on a sample and between two.
+  const early = await read(0.25);
+  assert.deepEqual([early.along.status, early.along.ids, early.along.members.map((member) => member.member_id), early.along.values], ["saved", ["p0", "p1", "p2"], ["m0", "m1"], [[0.25, 9.75], [1.25, 10.75], [2.25, 11.75]]]);
+  // Members on a surface's vertices, typed: two numbers for each vertex.
+  assert.deepEqual([early.on.status, early.on.association, early.on.epoch, early.on.width, Array.from(early.on.values)], ["saved", "vertex", "e0", 2, [0.25, -0.25, 1.25, 1.75, 2.25, 3.75, 3.25, 5.75]]);
+  const between = await read(0.375);
+  assert.deepEqual([between.along.status, between.along.values, between.on.status, Array.from(between.on.values)], ["interpolated", [[0.375, 9.625], [1.375, 10.625], [2.375, 11.625]], "interpolated", [0.375, -0.375, 1.375, 1.625, 2.375, 3.625, 3.375, 5.625]]);
+  // Flat over three epochs: at rest in e0 and e1 (the square described across its other diagonal), then moving in its own
+  // plane in e2 (each vertex at p t), at z = 0.25 throughout. At 1/2 s, e0's row on the side before and e1's at it.
+  const heights = (surface) => Array.from(surface.vertices).filter((_, k) => k % 3 === 2);
+  assert.deepEqual([early.surface.status, early.surface.epoch, early.surface.flat, Array.from(early.surface.faceVertices), heights(early.surface)], ["static", "e0", true, [0, 1, 2, 0, 2, 3], [0.25, 0.25, 0.25, 0.25]]);
+  const before = await read(0.5, "before"), at = await read(0.5);
+  assert.deepEqual([before.on.epoch, at.on.epoch, Array.from(at.on.values), at.surface.epoch, Array.from(at.surface.faceVertices)], ["e0", "e1", [0.5, -0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 5.5], "e1", [0, 1, 3, 1, 2, 3]]);
+  const moving = await read(1.125);
+  assert.deepEqual([moving.surface.status, moving.surface.epoch, moving.surface.flat, Array.from(moving.surface.vertices)], ["interpolated", "e2", true, [0, 0, 0.25, 2.25, 0, 0.25, 2.25, 2.25, 0.25, 0, 2.25, 0.25]]);
+  assert.deepEqual([moving.on.epoch, Array.from(moving.on.values)], ["e2", [1.125, -1.125, 2.125, 0.875, 3.125, 2.875, 4.125, 4.875]]);
+  // A plate that says it is not flat, at two heights: sound, and said so.
+  const plate = flat.surface("plate-0-surface", 1.125);
+  assert.deepEqual([plate.status, plate.flat, heights(plate)], ["static", false, [0, 0, 1, 1]]);
+});
+
 test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
   // By hand (make_replay_fixtures.py, two-clocks): the fast value is n at n/64 s until the exact event at 20/64 s =
   // 0.3125 s, and n + 100 from it on; the fast stream is cut there. The slow stream, every 1/8 s, is not: it carries the
@@ -1718,6 +1787,8 @@ const SCHEMA_BREACHES = {
   "a quantity signed in another way": "view",
   "a segment with a position": "view",
   "a surface that says whether it is flat in another word": "view",
+  "a quantity signed on a vector of junctions": "view",
+  "a quantity signed on a category of junctions": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -1803,21 +1874,22 @@ test("the readable contract's table of codes is the validator's, and its table o
 // notes). The tools' validator reads every mutated package, both levels, in one process; the reader's validator reads
 // the play packages.
 //
-// The documents are those of eight sound packages, at both levels, but for the ones that repeat another's form: the
+// The documents are those of nine sound packages, at both levels, but for the ones that repeat another's form: the
 // second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
 // stopped and failed (the run masked's, but for their completion), the junctions' second run's evidence, and at the
 // source level the views, events and evidence (the play level's, byte for byte). Sampled deterministically: the (node,
 // wrong value) pairs are listed in document order and every STRIDE-th is made (for the sheet's, the surface's, the
-// forms' and the junctions' documents, every THIN-th); each stride is prime, so the wrong value turns over from node to
-// node. With the junctions, that is 1,494 play and 693 source packages (of 69,100 and 29,175 pairs), 66 seconds on
-// eight CPUs at a load of 45 to 57 on 32 (1 December 2026); before them, 1,358 and 647 packages took 51 to 54 seconds.
-// Every pair of the first four packages, 48,514 packages, was run once outside the suite (2 December 2026), every pair
-// of the sheet's and of the surface's documents, 11,684 and 15,193 packages, every pair of the forms' documents, 4,426
-// play and 859 source packages, and every pair of the junctions' documents, 13,158 play and 4,441 source packages, in
-// 463 seconds (all 1 December 2026), each with no difference: so the sheet, the surface, the forms and the junctions
-// are sampled more thinly here.
+// forms', the junctions' and the flat epochs' documents, every THIN-th); each stride is prime, so the wrong value turns
+// over from node to node. With the flat epochs, that is 1,634 play and 755 source packages (of 82,730 and 35,277
+// pairs), 66 to 68 seconds on eight CPUs at a load of about 45 on 32 (2 December 2026); with the junctions as they were,
+// 1,494 and 693 took 66 seconds. Every pair of the first four packages, 48,514 packages, was run once outside the suite
+// (2 December 2026), every pair of the sheet's and of the surface's documents, 11,684 and 15,193 packages, and every
+// pair of the forms' documents, 4,426 play and 859 source packages (both 1 December 2026), and every pair of the
+// junctions' documents as they are now, 16,630 play and 5,899 source packages, and of the flat epochs', 10,158 and
+// 4,644, in 880 seconds (2 December 2026), each with no difference: so the sheet, the surface, the forms, the
+// junctions and the flat epochs are sampled more thinly here.
 const STRIDE = 29;
-const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface", "forms", "junctions"] });
+const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface", "forms", "junctions", "flat-epochs"] });
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
 const WRONG = [["x"], { x: 1 }, 7, "x", null, true, 1.5, BIG_MARK];
@@ -1832,6 +1904,7 @@ const MUTATED = {
     surface: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/surface-a/${name}.json`), ...["view", "replay"].map((name) => `runs/surface-b/${name}.json`)],
     forms: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/forms-a/${name}.json`)],
     junctions: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/junctions-a/${name}.json`), ...["view", "replay"].map((name) => `runs/members-b/${name}.json`)],
+    "flat-epochs": [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/flat-a/${name}.json`)],
   },
   source: {
     "driven-shaft": [NAMES.manifest_file, "runs/drag-1/source_arrays.json", "runs/drag-2/source_arrays.json"],
@@ -1842,6 +1915,7 @@ const MUTATED = {
     surface: [NAMES.manifest_file, "runs/surface-a/source_arrays.json", "runs/surface-b/source_arrays.json"],
     forms: [NAMES.manifest_file, "runs/forms-a/source_arrays.json"],
     junctions: [NAMES.manifest_file, "runs/junctions-a/source_arrays.json", "runs/members-b/source_arrays.json"],
+    "flat-epochs": [NAMES.manifest_file, "runs/flat-a/source_arrays.json"],
   },
 };
 // Where the two validators cannot give the same codes after honest work: each with its reason. None today.
@@ -1880,7 +1954,7 @@ function replaced(value, at, wrong) {
   return copy;
 }
 
-test("every value of every document of eight packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
+test("every value of every document of nine packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
   const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
   let pair = 0;
   for (const [level, root] of [["play", play], ["source", fixtures]]) {
@@ -1936,12 +2010,13 @@ test("every value of every document of eight packages, made wrong in turn, gives
 // package's verdict: readable, with nothing said. Made 10**12, a whole number larger than any count a package holds,
 // both must give one verdict and one set of codes, and neither may stop or throw: nothing is made the size of a
 // number a package only declares. The first form reaches only the tools' validator's reading (JavaScript's JSON reader
-// reads n.0 as n); the second reaches both. With the junctions, 802 packages, 524 of them play packages, in 23 seconds
-// (1 December 2026); with the forms alone, 744 in 20. Every whole number of the forms' documents, 268 packages, and of
-// the junctions' documents, 780 packages, was run once outside the suite, with no difference: so the junctions' are
-// sampled more thinly here (NUMBER_THIN).
+// reads n.0 as n); the second reaches both. With the flat epochs, 876 packages, 572 of them play packages, in 25 seconds
+// (2 December 2026); with the junctions as they were, 802 in 23. Every whole number of the forms' documents, 268
+// packages, was run once outside the suite (1 December 2026), and every whole number of the junctions' documents as they
+// are now and of the flat epochs', 992 and 754 packages (2 December 2026), each with no difference: so the junctions'
+// and the flat epochs' are sampled more thinly here (NUMBER_THIN).
 const NUMBER_STRIDE = 5;
-const NUMBER_THIN = Object.freeze({ stride: 13, packages: ["junctions"] });
+const NUMBER_THIN = Object.freeze({ stride: 13, packages: ["junctions", "flat-epochs"] });
 const WHOLE_MARK = "\u0000whole\u0000"; // stands for the whole number written n.0 until it is written as text
 
 test("a whole number written with a fraction part changes no verdict, and one made 10**12 gives one verdict and one set of codes from both validators", async (t) => {
@@ -2006,6 +2081,9 @@ const engineSkip = ENGINE_PYTHON && existsSync(ENGINE_PYTHON) ? false : "set CEL
 // (1, 0), (1, 1), (0, 1) and two faces (v0, v1, v2), (v0, v2, v3); both its rows at 0.5 s are kept (`same`). The value
 // on face f is f + 10 t, linear, its row saved at 0.5 s e1's (`after`), and e0's is not handed in at all: the recorder
 // writes it masked. The value on vertex j, j + 10 t, held, is recorded in e1 only, its row at 0.5 s e1's (`after`).
+// A third run, `joined`, on the same five samples: two cells c0 and c1, and the junction j0 from c0 to c1 (its two
+// relationships). Member m (m0, m1) of cell k holds 10 k + m + t, and the flow through j0, directed from_to, is 2 - 2 t,
+// both linear.
 const RECORD_TOY = `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -2055,8 +2133,19 @@ shape_tracks = (
 lasting = {"instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}}
 shape_view = {**view, "time": {"origin": "The first sample", "start_s": 0.0, "end_s": 1.0}, "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]}, "frames": [], "entities": [{"id": "rod", "label": "A rod", "type": "example.rod", **lasting}, {"id": "cap", "label": "A cap", "type": "example.cap", **lasting}]}
 shapes = rec.Run("shapes", "shapes", "A rod and a cap", shape_view, (rec.Stream("shape", "Every quarter second", quarter, (0.5,)),), shape_tracks, domains=(rod, cap))
+members = [{"member_id": "m0", "label": "First"}, {"member_id": "m1", "label": "Second"}]
+cells = [{"id": name, "label": "An invented " + name, "type": "example." + kind, **lasting} for name, kind in (("c0", "cell"), ("c1", "cell"), ("j0", "junction"))]
+always = [{"start_s": 0.0, "end_s": None}]
+ends = [{"kind": "junction_from", "from": "j0", "to": "c0", "intervals": always}, {"kind": "junction_to", "from": "j0", "to": "c1", "intervals": always}]
+joined_view = {**shape_view, "entities": cells, "relationships": ends}
+amount = 10.0 * np.arange(2.0)[None, :, None] + np.arange(2.0)[None, None, :] + quarter[:, None, None]
+joined_tracks = (
+    rec.Track({"track_id": "amount", "kind": "quantity", "entity_ids": ["c0", "c1"], "stream_id": "joined", "quantity": {**meaning("cell's member"), "members": members}, "origin": made}, {"value": amount}, {"value": "linear", **linear}),
+    rec.Track({"track_id": "flow", "kind": "quantity", "entity_ids": ["j0"], "stream_id": "joined", "quantity": {"meaning": "An invented flow through the junction", "unit": "amol/s", "role": "rate", "directed": "from_to"}, "origin": made}, {"value": (2.0 - 2.0 * quarter)[:, None]}, {"value": "linear", **linear}),
+)
+joined = rec.Run("joined", "joined", "Two cells joined", joined_view, (rec.Stream("joined", "Every quarter second", quarter),), joined_tracks)
 words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded right?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
-rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes, joined], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 print("jax" in sys.modules)
 `;
 
@@ -2129,4 +2218,15 @@ test("a package the engine's recorder writes packs, passes the reader's validato
   const faces = shapes.onSurface("cap-face", 0.625), vertices = shapes.onSurface("cap-vertex", 0.625);
   assert.deepEqual([faces.status, faces.epoch, faces.count, Array.from(faces.values)], ["interpolated", "e1", 2, [6.25, 7.25]]);
   assert.deepEqual([vertices.status, vertices.association, vertices.epoch, vertices.count, Array.from(vertices.values)], ["held", "vertex", "e1", 4, [5, 6, 7, 8]]);
+  // The run joined: the capabilities its members and its junction need, worked out by the recorder. Half way from 1/4 s to
+  // 1/2 s, c1's members are 10.375 and 11.375, every cell's at once 0.375, 1.375, 10.375, 11.375, and the flow from c0 to
+  // c1 is 1.25; on a sample, 1/2 s, 1.
+  const joined = await (await openPackage(folderResolver(packed))).openRun("joined");
+  assert.deepEqual([joined.blocked, joined.view.required_capabilities], [null, ["entity_quantity@1", "junctions@1", "quantity_members@1", "raw_binary@1"]]);
+  await joined.prepare(0.375);
+  const cell = joined.sample("amount", 0.375, "at", { entity: "c1" }), cells = joined.entitiesAt("amount", 0.375);
+  assert.deepEqual([cell.status, cell.values, cell.members.map((member) => member.member_id), cells.width, Array.from(cells.values)], ["interpolated", [10.375, 11.375], ["m0", "m1"], 2, [0.375, 1.375, 10.375, 11.375]]);
+  assert.deepEqual([joined.junction("j0"), joined.tracks.get("flow").directed, joined.sample("flow", 0.375).value], [{ id: "j0", from: "c0", to: "c1", intervals: [{ start_s: 0, end_s: null }] }, "from_to", 1.25]);
+  await joined.prepare(0.5);
+  assert.deepEqual([joined.sample("flow", 0.5).status, joined.sample("flow", 0.5).value, joined.sample("amount", 0.5, "at", { entity: "c0", member: "m1" }).value], ["saved", 1, 1.5]);
 });

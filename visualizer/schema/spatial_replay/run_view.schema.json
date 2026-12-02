@@ -1369,7 +1369,8 @@
              }
             },
             "components": false,
-            "members": false
+            "members": false,
+            "directed": false
            }
           }
          },
@@ -1387,7 +1388,8 @@
             "basis_frame_id": {
              "$ref": "#/$defs/id"
             },
-            "members": false
+            "members": false,
+            "directed": false
            }
           }
          }
