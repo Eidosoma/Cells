@@ -326,3 +326,44 @@ def test_reads_are_one_per_stage_and_a_cycle_form_gives_its_change_rows(monkeypa
         dict(role="role", per_cycle=-2, mode="coupled")
     ]
     assert pieces["tests.cycle.planted_formed_cycle@2"]["fields"]["cycle"] == {"form": "planted"}
+
+
+def test_operator_representation_is_registered_and_listed_in_manifest():
+    """D175 / D301 / D454 B3 item 2: cells.operator_representation@1 registers its built-in law,
+    exposes its D175 fields and lowering kernel in the manifest, and refuses broken declarations."""
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+    from cells.registry import representations
+
+    law = representations.lookup(site_sink.LAW_ID)
+    assert law is site_sink.LAW and type(law).LEVEL_OF_DETAIL is True
+    assert law.errors() == []
+    assert law in representations.registered()
+    doc = declarations.manifest()
+    assert declarations.format_errors(doc) == [] and declarations.coverage_errors(doc) == []
+    pieces = {e["id"]: e for e in doc["pieces"]}
+    entry = pieces[site_sink.LAW_ID]
+    assert entry["interface"] == representations.OPERATOR_REPRESENTATION
+    assert entry["host"] == representations.COMPOSITE_MODEL_ID
+    assert entry["models"] == [representations.COMPOSITE_MODEL_ID]
+    assert entry["module"] == "cells.laws.representations.site_uptake_saturable_sink"
+    assert entry["module_path"] == "src/cells/laws/representations/site_uptake_saturable_sink.py"
+    assert entry["line"] > 0
+    assert "lower" in entry["kernels"]
+    for key in representations.LOD_FIELDS:
+        assert entry["fields"][key] is not None
+    composite_model = next(
+        m for m in doc["models"] if m["id"] == representations.COMPOSITE_MODEL_ID
+    )
+    assert any(
+        r["piece"] == "law" and r["id"] == site_sink.LAW_ID for r in composite_model["rows"]
+    )
+    # Planted errors: missing D175 field, wrong host, and non-callable lower hook are refused.
+    for broken, match in (
+        (dataclasses.replace(law, represents=None), "declares `represents`"),
+        (
+            dataclasses.replace(law, host="cells.model.resolved_pump_tissue@3"),
+            f"is hosted by {representations.COMPOSITE_MODEL_ID}",
+        ),
+        (dataclasses.replace(law, lower=None), "lower hook is callable"),
+    ):
+        assert any(match in e for e in broken.errors()), (match, broken.errors())
