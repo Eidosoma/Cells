@@ -18,14 +18,14 @@ child on one CPU and samples /proc/stat from another; `summary` applies the plan
 Engine models it runs: the ones each definition names, recorded in its figure's run.json.
 
   wrap     --out REC.jsonl --child-cpu N --wrap-cpu M --watch LIST [--quiet-busy F]
-           [--quiet-seconds S] [--quiet-max S] -- CMD ...
+           [--quiet-seconds S] [--quiet-max S] [--require-quiet] -- CMD ...
   run      --definition DEF.json --out DIR [--digest SHA256] [--translate] [--preamble FILE]
            [--path windows|run] [--dt S] [--steps N | --end S] [--observe-every N]
            [--x2 on|off|as-is] [--cap C] [--row-checks device|host] [--window-steps W]
            [--save-rows] [--check MODULE:FUNC] [--label TEXT]
   compare  --figure DIR (--twin DIR [--prefix] | --twin-rows ROWS.npz) --out VERDICT.json
   summary  --figures DIR ... --out TABLE.json [--markdown TABLE.md]
-  selftest [--scratch DIR]   (host only: a planted busy sibling and a planted digest each void)
+  selftest [--scratch DIR]   (host only: planted quiet, monitor, digest, window and repeat faults)
 
 A preamble is a Python file run before the parse (runpy). It may define context(), whose context
 manager the parse and the run enter; its sha256 is recorded. Host only until `run` imports JAX.
@@ -128,64 +128,70 @@ def proc_cpu_seconds(pid):
 def cmd_wrap(a, cmd):
     watch = sorted(int(c) for c in a.watch.split(","))
     os.sched_setaffinity(0, {a.wrap_cpu})
-    out = open(a.out, "w")
     lock = threading.Lock()
+    with open(a.out, "w") as out:
 
-    def emit(record):
-        with lock:
-            out.write(json.dumps(record) + "\n")
-            out.flush()
+        def emit(record):
+            with lock:
+                out.write(json.dumps(record) + "\n")
+                out.flush()
 
-    emit(dict(kind="start", utc=utc(), cmd=cmd, cwd=os.getcwd(), child_cpu=a.child_cpu,
-              wrap_cpu=a.wrap_cpu, watch=watch, driver_sha256=sha256_file(__file__),
-              uname=os.uname().release, environ={k: os.environ.get(k) for k in ENVIRONMENT}))  # fmt: skip
-    window, began, met = [], time.monotonic(), False
-    prev = cpu_times(set(watch))
-    while time.monotonic() - began < a.quiet_max:
-        time.sleep(1.0)
-        cur = cpu_times(set(watch))
-        window = (window + [fractions(prev, cur)])[-a.quiet_seconds :]
-        prev = cur
-        if len(window) == a.quiet_seconds and all(
-            sum(s[str(c)]["busy"] or 0.0 for s in window) / len(window) <= a.quiet_busy
-            for c in watch
-        ):
-            met = True
-            break
-    emit(dict(kind="quiet", met=met, waited_s=round(time.monotonic() - began, 1),
-              busy=a.quiet_busy, seconds=a.quiet_seconds))  # fmt: skip
-    t0 = time.monotonic()
-    child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                             bufsize=1, preexec_fn=lambda: os.sched_setaffinity(0, {a.child_cpu}))  # fmt: skip
-    samples, stop = [], threading.Event()
+        emit(dict(kind="start", utc=utc(), cmd=cmd, cwd=os.getcwd(), child_cpu=a.child_cpu,
+                  wrap_cpu=a.wrap_cpu, watch=watch, driver_sha256=sha256_file(__file__),
+                  uname=os.uname().release, environ={k: os.environ.get(k) for k in ENVIRONMENT}))  # fmt: skip
+        window, began, met = [], time.monotonic(), False
+        prev = cpu_times(set(watch))
+        while time.monotonic() - began < a.quiet_max:
+            time.sleep(1.0)
+            cur = cpu_times(set(watch))
+            window = (window + [fractions(prev, cur)])[-a.quiet_seconds :]
+            prev = cur
+            if len(window) == a.quiet_seconds and all(
+                all(s[str(c)]["busy"] is not None for s in window)
+                and sum(s[str(c)]["busy"] for s in window) / len(window) <= a.quiet_busy
+                for c in watch
+            ):
+                met = True
+                break
+        emit(dict(kind="quiet", met=met, waited_s=round(time.monotonic() - began, 1),
+                  busy=a.quiet_busy, seconds=a.quiet_seconds))  # fmt: skip
+        if getattr(a, "require_quiet", False) and not met:
+            emit(dict(kind="end", utc=utc(), exit=2, wall_s=0.0, child_cpu_s=0.0,
+                      cpu_over_wall=None, max_rss_kib=0, reason="quiet gate not met"))  # fmt: skip
+            print("end", 2, "quiet gate not met", flush=True)
+            return 2
+        t0 = time.monotonic()
+        child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 bufsize=1, preexec_fn=lambda: os.sched_setaffinity(0, {a.child_cpu}))  # fmt: skip
+        samples, stop = [], threading.Event()
 
-    def sampler():
-        p = cpu_times(set(watch))
-        while not stop.wait(1.0):
-            c = cpu_times(set(watch))
-            f = fractions(p, c)
-            p = c
-            samples.append(f)
-            emit(dict(kind="sample", t=round(time.monotonic() - t0, 2), cpu=f))
+        def sampler():
+            p = cpu_times(set(watch))
+            while not stop.wait(1.0):
+                c = cpu_times(set(watch))
+                f = fractions(p, c)
+                p = c
+                samples.append(f)
+                emit(dict(kind="sample", t=round(time.monotonic() - t0, 2), cpu=f))
 
-    th = threading.Thread(target=sampler, daemon=True)
-    th.start()
-    for line in child.stdout:
-        line = line.rstrip("\n")
-        rec = dict(kind="line", utc=utc(), t=round(time.monotonic() - t0, 2),
-                   child_cpu_s=proc_cpu_seconds(child.pid), line=line)  # fmt: skip
-        emit(rec)
-        print(rec["utc"], rec["t"], rec["child_cpu_s"], line, flush=True)
-    code = child.wait()
-    wall = time.monotonic() - t0
-    stop.set()
-    th.join()
-    ru = resource.getrusage(resource.RUSAGE_CHILDREN)
-    cpu = ru.ru_utime + ru.ru_stime
-    emit(dict(kind="end", utc=utc(), exit=code, wall_s=round(wall, 3), child_cpu_s=round(cpu, 3),
-              cpu_over_wall=round(cpu / wall, 4) if wall else None, max_rss_kib=ru.ru_maxrss))  # fmt: skip
-    print("end", code, round(wall, 1), round(cpu, 1), flush=True)
-    return code
+        th = threading.Thread(target=sampler, daemon=True)
+        th.start()
+        for line in child.stdout:
+            line = line.rstrip("\n")
+            rec = dict(kind="line", utc=utc(), t=round(time.monotonic() - t0, 2),
+                       child_cpu_s=proc_cpu_seconds(child.pid), line=line)  # fmt: skip
+            emit(rec)
+            print(rec["utc"], rec["t"], rec["child_cpu_s"], line, flush=True)
+        code = child.wait()
+        wall = time.monotonic() - t0
+        stop.set()
+        th.join()
+        ru = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = ru.ru_utime + ru.ru_stime
+        emit(dict(kind="end", utc=utc(), exit=code, wall_s=round(wall, 3), child_cpu_s=round(cpu, 3),
+                  cpu_over_wall=round(cpu / wall, 4) if wall else None, max_rss_kib=ru.ru_maxrss))  # fmt: skip
+        print("end", code, round(wall, 1), round(cpu, 1), flush=True)
+        return code
 
 
 # ------------------------------------------------------------------ run
@@ -510,7 +516,7 @@ def cmd_compare(a):
         else:
             same = n == len(w2) and all(x["digest"] == y["digest"] for x, y in zip(w1, w2, strict=True))
             same = same and mine.get("final_digest") == theirs.get("final_digest")
-        first = next((i for i, (x, y) in enumerate(zip(w1, w2)) if x["digest"] != y["digest"]), None)
+        first = next((i for i, (x, y) in enumerate(zip(w1, w2, strict=False)) if x["digest"] != y["digest"]), None)
         verdict.update(twin=str(a.twin), prefix=bool(a.prefix), windows=n, twin_windows=len(w2),
                        windows_equal=bool(same), first_difference=first)  # fmt: skip
         verdict["compared"].append("windows")
@@ -555,11 +561,14 @@ def wrap_facts(folder):
     quiet = next((r for r in recs if r["kind"] == "quiet"), {})
     watched = {}
     for c in start["watch"]:
-        b = [s["cpu"][str(c)]["busy"] for s in samples if s["cpu"][str(c)]["busy"] is not None]
-        st = [s["cpu"][str(c)]["steal"] for s in samples if s["cpu"][str(c)]["steal"] is not None]
-        watched[str(c)] = dict(mean_busy=round(sum(b) / len(b), 4) if b else None,
-                               max_busy=max(b) if b else None,
-                               mean_steal=round(sum(st) / len(st), 4) if st else None)  # fmt: skip
+        key = str(c)
+        b = [s["cpu"][key]["busy"] for s in samples
+             if key in s["cpu"] and s["cpu"][key].get("busy") is not None]  # fmt: skip
+        st = [s["cpu"][key]["steal"] for s in samples
+              if key in s["cpu"] and s["cpu"][key].get("steal") is not None]  # fmt: skip
+        watched[key] = dict(mean_busy=round(sum(b) / len(b), 4) if b else None,
+                            max_busy=max(b) if b else None,
+                            mean_steal=round(sum(st) / len(st), 4) if st else None)  # fmt: skip
     return dict(child_cpu=start["child_cpu"], quiet_met=quiet.get("met"),
                 cpu_over_wall=end.get("cpu_over_wall"), exit=end.get("exit"), watched=watched,
                 run_span_s=(t_end - t_start) if t_end != float("inf") else None)  # fmt: skip
@@ -575,14 +584,25 @@ def figure_row(folder):
     if facts is None:
         void.append("no wrap record")
     else:
+        if facts["quiet_met"] is not True:
+            void.append("quiet gate not met")
+        if type(facts["exit"]) is bool or facts["exit"] != 0:
+            void.append(f"wrap exit {facts['exit']}")
         child = facts["child_cpu"]
-        sib = facts["watched"].get(str(sibling(child)), {})
+        sib_cpu = sibling(child)
+        sib = facts["watched"].get(str(sib_cpu), {})
         own = facts["watched"].get(str(child), {})
-        if sib.get("mean_busy") is not None and sib["mean_busy"] > SIBLING_BUSY_MAX:
-            void.append(f"sibling {sibling(child)} busy {sib['mean_busy']}")
-        if own.get("mean_steal") is not None and own["mean_steal"] > STEAL_MAX:
+        if sib.get("mean_busy") is None:
+            void.append(f"missing sibling {sib_cpu} monitor")
+        elif sib["mean_busy"] > SIBLING_BUSY_MAX:
+            void.append(f"sibling {sib_cpu} busy {sib['mean_busy']}")
+        if own.get("mean_steal") is None:
+            void.append(f"missing cpu {child} steal monitor")
+        elif own["mean_steal"] > STEAL_MAX:
             void.append(f"steal {own['mean_steal']}")
-        if facts["cpu_over_wall"] is not None and facts["cpu_over_wall"] < CPU_OVER_WALL_MIN:
+        if facts["cpu_over_wall"] is None:
+            void.append("missing cpu/wall monitor")
+        elif facts["cpu_over_wall"] < CPU_OVER_WALL_MIN:
             void.append(f"cpu/wall {facts['cpu_over_wall']}")
     if verdict is None:
         void.append("no twin verdict")
@@ -659,15 +679,22 @@ def cmd_summary(a):
             return (f"{s['median'] * scale:.{digits}g} ({s['min'] * scale:.{digits}g}-"
                     f"{s['max'] * scale:.{digits}g})")  # fmt: skip
 
+        def valid_cell(count, ok):
+            return "-" if not count else ("yes" if ok else "no")
+
         lines = ["| Figure | Valid/all | Compile s | Fixed s | Execute ms/step | Marginal ms/step | "
-                 "s per simulated s | Host-decided windows |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]  # fmt: skip
+                 "s per simulated s | Host-decided windows | Window valid | Repeats valid |",
+                 "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]  # fmt: skip
         for e in table:
             lines.append(f"| {e['label']} | {e['valid']}/{e['figures']} | {cell(e['compile_s'])} | "
                          f"{cell(e['fixed_s'])} | {cell(e['execute_ms_per_step'])} | "
                          f"{cell(e['marginal_ms_per_step'])} | {cell(e['s_per_simulated_s'])} | "
-                         f"{e['host_decided_windows']} |")  # fmt: skip
+                         f"{e['host_decided_windows']} | {valid_cell(e['valid'], e['window_valid'])} | "
+                         f"{valid_cell(e['valid'], e['repeats_valid'])} |")  # fmt: skip
         Path(a.markdown).write_text("\n".join(lines) + "\n")
-    print(json.dumps([dict(label=e["label"], valid=e["valid"], figures=e["figures"]) for e in table]))
+    print(json.dumps([dict(label=e["label"], valid=e["valid"], figures=e["figures"],
+                           window_valid=e["window_valid"], repeats_valid=e["repeats_valid"])
+                      for e in table]))  # fmt: skip
     return 0
 
 
@@ -675,49 +702,146 @@ def cmd_summary(a):
 
 
 def cmd_selftest(a):
-    """Host only, no engine: three invented figures and their twins. A clean figure counts; one
-    whose sibling was 20% busy is void; one whose window digest differs from its twin's is void;
-    and compare sees the planted digest. Prints its seconds (D224's rule for a new tool)."""
+    """Host only, no engine: invented figures and their twins verifying clean admission, planted
+    timing/monitor/quiet/exit/digest voids, wrap --require-quiet refusal, and summary JSON +
+    Markdown surfacing of failed window_valid and repeats_valid. Prints its seconds (D224)."""
     import tempfile
 
     began = perf_counter()
     root = Path(tempfile.mkdtemp(prefix="profile-world-cost-selftest-", dir=a.scratch))
+    sib_cpu = sibling(4)
 
-    def figure(name, sibling_busy, digest):
+    def figure(
+        name,
+        *,
+        label="selftest",
+        sibling_busy=0.0,
+        steal=0.0,
+        digest="d2",
+        quiet_met=True,
+        exit_code=0,
+        cpu_over_wall=0.998,
+        watch=None,
+        window_exec=None,
+        marginal_ms=1.2,
+    ):
         f = root / name
         f.mkdir()
+        execs = window_exec or [0.004 * (1 + 0.01 * i) for i in range(6)]
         windows = [dict(i=i, t=float(i), steps=4, t_end=4.0 * (i + 1), digest=digest if i == 2 else f"d{i}",
-                        timings=dict(execute_seconds=0.004 * (1 + 0.01 * i)), decided_by="device")
-                   for i in range(6)]  # fmt: skip
+                        timings=dict(execute_seconds=execs[i]), decided_by="device")
+                   for i in range(len(execs))]  # fmt: skip
         (f / "windows.jsonl").write_text("".join(json.dumps(w) + "\n" for w in windows))
-        run = dict(label="selftest", status="complete", steps=24, simulated_s=24.0, final_digest="x",
+        run = dict(label=label, status="complete", steps=24, simulated_s=24.0, final_digest="x",
                    parts=dict(compile_s=1.0, end_to_end_s=2.0), peak_rss_mib=1.0, checks=None,
-                   cost=dict(fixed_s=1.0, execute_ms_per_step=1.0, marginal_ms_per_step=1.2,
-                             marginal_s_per_simulated_s=0.0012), resources={})  # fmt: skip
+                   cost=dict(fixed_s=1.0, execute_ms_per_step=1.0, marginal_ms_per_step=marginal_ms,
+                             marginal_s_per_simulated_s=marginal_ms / 1e3), resources={})  # fmt: skip
         (f / "run.json").write_text(json.dumps(run))
-        recs = [dict(kind="start", watch=[4, 5, 20, 21], child_cpu=4), dict(kind="quiet", met=True),
+        watched = [4, 5, sib_cpu, sib_cpu + 1] if watch is None else list(watch)
+        recs = [dict(kind="start", watch=watched, child_cpu=4), dict(kind="quiet", met=quiet_met),
                 dict(kind="line", t=0.0, line="phase run-start"),
-                *[dict(kind="sample", t=float(t), cpu={str(c): dict(busy=sibling_busy if c == 20 else 0.0,
-                                                                 steal=0.0) for c in (4, 5, 20, 21)})
+                *[dict(kind="sample", t=float(t),
+                       cpu={str(c): dict(busy=sibling_busy if c == sib_cpu else 0.0,
+                                         steal=steal if c == 4 else 0.0) for c in watched})
                   for t in range(1, 5)],
                 dict(kind="line", t=5.0, line="phase run-end status=complete"),
-                dict(kind="end", exit=0, wall_s=5.0, child_cpu_s=4.99, cpu_over_wall=0.998)]  # fmt: skip
+                dict(kind="end", exit=exit_code, wall_s=5.0, child_cpu_s=4.99,
+                     cpu_over_wall=cpu_over_wall)]  # fmt: skip
         (f / "wrap.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
         return f
 
-    twin = figure("twin", 0.0, "d2")
-    cases = dict(clean=figure("clean", 0.0, "d2"), busy=figure("busy", 0.2, "d2"),
-                 changed=figure("changed", 0.0, "planted"))  # fmt: skip
+    twin = figure("twin")
+    cases = dict(
+        clean=figure("clean", label="clean"),
+        busy=figure("busy", sibling_busy=0.2),
+        changed=figure("changed", digest="planted"),
+        unquiet=figure("unquiet", label="void_only", quiet_met=False),
+        nonzero_exit=figure("nonzero_exit", exit_code=1),
+        missing_sibling=figure("missing_sibling", watch=[4, 5]),
+        missing_steal=figure("missing_steal", steal=None),
+        missing_cpu_over_wall=figure("missing_cpu_over_wall", cpu_over_wall=None),
+    )
     outcomes = {}
     for name, f in cases.items():
         ns = argparse.Namespace(figure=str(f), twin=str(twin), prefix=True, twin_rows=None,
                                 out=str(f / "verdict.json"))  # fmt: skip
         cmd_compare(ns)
         outcomes[name] = figure_row(f)["void"]
-    ok = (not outcomes["clean"] and any("sibling" in v for v in outcomes["busy"])
-          and any("twin" in v for v in outcomes["changed"]))  # fmt: skip
+
+    # Planted wrap --require-quiet refusal: quiet_max=0 guarantees met=False without sleeping.
+    sentinel = root / "should_not_exist"
+    wrap_log = root / "require_quiet.jsonl"
+    saved_affinity = os.sched_getaffinity(0)
+    cur_cpu = min(saved_affinity)
+    try:
+        wrap_rc = cmd_wrap(
+            argparse.Namespace(
+                out=str(wrap_log),
+                child_cpu=cur_cpu,
+                wrap_cpu=cur_cpu,
+                watch=f"{cur_cpu},{sibling(cur_cpu)}",
+                quiet_busy=0.02,
+                quiet_seconds=1,
+                quiet_max=0,
+                require_quiet=True,
+            ),
+            [sys.executable, "-c", f"from pathlib import Path; Path({str(sentinel)!r}).write_text('ran')"],
+        )
+    finally:
+        os.sched_setaffinity(0, saved_affinity)
+    wrap_recs = [json.loads(line) for line in wrap_log.read_text().splitlines()]
+    wrap_quiet_refused = (
+        wrap_rc != 0
+        and not sentinel.exists()
+        and any(r["kind"] == "quiet" and r["met"] is False for r in wrap_recs)
+    )
+
+    # Planted summary window_valid and repeats_valid violations surfaced in both JSON and Markdown.
+    bad_win = figure("bad_win", label="bad_window",
+                     window_exec=[0.004, 0.004, 0.008, 0.008, 0.004, 0.008])  # fmt: skip
+    bad_rep_a = figure("bad_rep_a", label="bad_repeats", marginal_ms=1.0)
+    bad_rep_b = figure("bad_rep_b", label="bad_repeats", marginal_ms=1.5)
+    for f in (bad_win, bad_rep_a, bad_rep_b):
+        cmd_compare(argparse.Namespace(figure=str(f), twin=str(twin), prefix=True, twin_rows=None,
+                                       out=str(f / "verdict.json")))  # fmt: skip
+    table_json, table_md = root / "TABLE.json", root / "TABLES.md"
+    cmd_summary(argparse.Namespace(
+        figures=[str(cases["clean"]), str(bad_win), str(bad_rep_a), str(bad_rep_b), str(cases["unquiet"])],
+        out=str(table_json), markdown=str(table_md),
+    ))  # fmt: skip
+    table_by_label = {e["label"]: e for e in json.loads(table_json.read_text())["table"]}
+    md_lines = table_md.read_text().splitlines()
+    md_by_label = {line.split("|")[1].strip(): line for line in md_lines[2:] if line.startswith("|")}
+    summary_ok = (
+        "| Window valid | Repeats valid |" in md_lines[0]
+        and table_by_label["clean"]["window_valid"] is True
+        and table_by_label["clean"]["repeats_valid"] is True
+        and md_by_label["clean"].endswith("| yes | yes |")
+        and table_by_label["bad_window"]["window_valid"] is False
+        and table_by_label["bad_window"]["repeats_valid"] is True
+        and md_by_label["bad_window"].endswith("| no | yes |")
+        and table_by_label["bad_repeats"]["window_valid"] is True
+        and table_by_label["bad_repeats"]["repeats_valid"] is False
+        and md_by_label["bad_repeats"].endswith("| yes | no |")
+        and table_by_label["void_only"]["valid"] == 0
+        and md_by_label["void_only"].endswith("| - | - |")
+    )
+
+    ok = (
+        not outcomes["clean"]
+        and any("sibling" in v and "busy" in v for v in outcomes["busy"])
+        and any("twin" in v for v in outcomes["changed"])
+        and "quiet gate not met" in outcomes["unquiet"]
+        and "wrap exit 1" in outcomes["nonzero_exit"]
+        and f"missing sibling {sib_cpu} monitor" in outcomes["missing_sibling"]
+        and "missing cpu 4 steal monitor" in outcomes["missing_steal"]
+        and "missing cpu/wall monitor" in outcomes["missing_cpu_over_wall"]
+        and wrap_quiet_refused
+        and summary_ok
+    )
     seconds = perf_counter() - began
     print(json.dumps(dict(selftest="passed" if ok else "FAILED", outcomes=outcomes,
+                          wrap_quiet_refused=wrap_quiet_refused, summary_ok=summary_ok,
                           seconds=round(seconds, 3))))  # fmt: skip
     return 0 if ok else 1
 
@@ -741,6 +865,7 @@ def main(argv=None):
     w.add_argument("--quiet-busy", type=float, default=0.02)
     w.add_argument("--quiet-seconds", type=int, default=30)
     w.add_argument("--quiet-max", type=int, default=900)
+    w.add_argument("--require-quiet", action="store_true")
     r = sub.add_parser("run")
     r.add_argument("--definition", required=True)
     r.add_argument("--out", required=True)
