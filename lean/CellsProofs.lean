@@ -46,6 +46,7 @@ import CellsProofs.Chemistry.Vesicle
 import CellsProofs.Chemistry.VesicleArea
 import CellsProofs.Chemistry.VesicleEvent
 import CellsProofs.Chemistry.VesicleExchange
+import CellsProofs.Chemistry.VesicleMechanics
 import CellsProofs.Chemistry.VesiclePopulation
 import CellsProofs.Chemistry.VesiclePore
 import CellsProofs.Chemistry.VesicleRelease
@@ -78,6 +79,7 @@ import CellsProofs.Transport.JunctionGate
 import CellsProofs.Transport.LabelDiffusion
 import CellsProofs.Transport.LabelMixingPower
 import CellsProofs.Transport.LogMeanFace
+import CellsProofs.Transport.LoadedRotor
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater
