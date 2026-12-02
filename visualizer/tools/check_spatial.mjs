@@ -48,7 +48,7 @@
 //   - the legend's notes each on a line of its own: the first few, and the rest behind one disclosure that a real press
 //     opens and that stays open as the legend is drawn again;
 //   - a face's panel names a quantity's members, the one chosen first, and follows a choice made while it is open; the
-//     card charts one member of a quantity, chosen by its label;
+//     card charts one member of a quantity, chosen by its label; on a phone, a member chosen on the card leaves it open;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -958,6 +958,12 @@ try {
   const narrowJoins = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0]; return { width: lens.stage.width, slab: drawing.slab, bands: drawing.edgesNow?.count ?? 0, arrows: drawing.edgesNow?.arrows?.count ?? 0, dark: Boolean(lens.stage.palette?.dark) }; })()`);
   check("on a phone's window in the dark theme, the slab and its junctions are drawn, coloured by the flow, with their arrows", narrowJoins.width === 390 && narrowJoins.slab && narrowJoins.bands >= 4 && narrowJoins.arrows === narrowJoins.bands && narrowJoins.dark, JSON.stringify(narrowJoins));
   await picture("spatial-junctions-narrow-dark");
+  // There, with no part chosen, a member chosen on the card (the cells' amounts, then Second) leaves the card open.
+  await opened();
+  await colourBy("cell-amount");
+  await memberBy("m1");
+  const cardKept = await evaluate(`${VIEWER}.shadowRoot.querySelector(".view-toggle")?.getAttribute("aria-expanded")`);
+  check("on a phone's window, a member chosen on the card with no part chosen leaves the card open", cardKept === "true", String(cardKept));
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

@@ -364,11 +364,12 @@ export class SpatialLens {
 
   /**
    * Choose a member of a quantity (its id): where that quantity colours the picture, the picture is coloured by the member;
-   * a panel open names it first, and is asked for again (the page's `onPanel`).
+   * a panel open names it first, and is asked for again (the page's `onPanel`), only where a part is chosen: with none,
+   * the page drawing its panel again folds the card the choice was made on, on a phone's window.
    */
   setMember(trackId, memberId) {
     this.memberChoice.set(trackId, memberId);
-    this.onPanel?.();
+    if (this.selected) this.onPanel?.();
     if (this.colourChoice === trackId) return this.setColour(trackId, memberId);
     this.onChrome?.();
     return Promise.resolve();
