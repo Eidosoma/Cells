@@ -1689,3 +1689,438 @@ def test_fr49_a_channel_population_off_the_bounding_patch_parses_and_on_it_is_re
     refused = "carries an ion route refusal 4 refuses there, probe_leak"
     with pytest.raises(ConfigError, match=refused):
         parse_spec(_routed(probe.with_leak(wb.world_b(), patch=wb.LYS_FACE)))
+
+
+# ------------------------------------------------------------------ Static LoD: site uptake -> saturable sink
+
+
+def _lod_world(populations=None, *, controls=None, node_mM=1e-3, cell_mM=1e-3, dt=1e-3, end=0.5):
+    pops = (
+        [
+            sfx.population(
+                "r0",
+                copies=1e4,
+                sites_per_copy=1,
+                alpha=0.5,
+                k_on=1e4,
+                k_off=10.0,
+                k_int=10.0,
+                theta0=0.0,
+            )
+        ]
+        if populations is None
+        else populations
+    )
+    return sfx.face_free_sites(
+        pops, node_mM=node_mM, cell_mM=cell_mM, dt=dt, end=end, controls=controls
+    )
+
+
+def _with_lod(raw, entries=None, *, populations=("r0",), max_epsilon=0.05, min_relax=10.0, provenance="Segel-Slemrod QSS"):
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+
+    out = copy.deepcopy(raw)
+    if entries is None:
+        entries = [
+            {
+                "law": site_sink.LAW_ID,
+                "populations": list(populations),
+                "envelope": {
+                    "max_epsilon": max_epsilon,
+                    "min_horizon_relaxations": min_relax,
+                    "provenance": provenance,
+                },
+            }
+        ]
+    out["model"]["representations"] = entries
+    return out
+
+
+def test_static_lod_qss_parameter_map_and_breakpoint_union():
+    """Exact fine->coarse QSS map (§2.2): S = alpha*nu*N/N_f, V_max,e = m_i*k_int*S/A_p,
+    K_M,e = K_d + (m_i/m_b)*(k_int/k_on) for m_b > 0, and idle epoch m_b=m_i=0 -> V_max=0."""
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+
+    s_fmol, epochs = site_sink.qss_epoch_parameters(
+        copies=2.0e4,
+        sites_per_copy=3,
+        accessible_fraction=0.5,
+        k_on=1e4,
+        k_off=10.0,
+        k_int=20.0,
+        area_m2=1e-10,
+        binding_changes=((0.0, 1.0), (0.2, 0.5), (0.4, 0.0)),
+        internalisation_changes=((0.0, 1.0), (0.1, 2.0), (0.4, 0.0)),
+        end_time=0.5,
+        population_id="r0",
+    )
+    expected_s = 0.5 * 3 * 2.0e4 / site_sink.SITES_PER_FMOL
+    assert math.isclose(s_fmol, expected_s, rel_tol=0.0, abs_tol=1e-20)
+    assert [e.time for e in epochs] == [0.0, 0.1, 0.2, 0.4]
+    assert [round(e.dt_epoch, 12) for e in epochs] == [0.1, 0.1, 0.2, 0.1]
+    # Epoch 0: m_b=1, m_i=1 -> K_M = (10+20)/1e4 = 3e-3, V_max = 1*20*S/1e-10.
+    assert math.isclose(epochs[0].k_m, 3e-3, rel_tol=1e-14)
+    assert math.isclose(epochs[0].v_max, 20.0 * expected_s / 1e-10, rel_tol=1e-14)
+    # Epoch 1: m_b=1, m_i=2 -> K_M = (10+40)/1e4 = 5e-3, V_max = 2*20*S/1e-10.
+    assert math.isclose(epochs[1].k_m, 5e-3, rel_tol=1e-14)
+    assert math.isclose(epochs[1].v_max, 40.0 * expected_s / 1e-10, rel_tol=1e-14)
+    # Epoch 2: m_b=0.5, m_i=2 -> K_M = (5+40)/(0.5*1e4) = 9e-3.
+    assert math.isclose(epochs[2].k_m, 9e-3, rel_tol=1e-14)
+    assert math.isclose(epochs[2].v_max, 40.0 * expected_s / 1e-10, rel_tol=1e-14)
+    # Epoch 3: idle m_b=0, m_i=0 -> V_max = 0, K_M = (10+20)/1e4 = 3e-3.
+    assert epochs[3].v_max == 0.0
+    assert math.isclose(epochs[3].k_m, 3e-3, rel_tol=1e-14)
+    # m_b=0 with m_i>0 is refused by ENVELOPE_BINDING_OFF_WITH_UPTAKE.
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_BINDING_OFF_WITH_UPTAKE):
+        site_sink.qss_epoch_parameters(
+            copies=1e4,
+            sites_per_copy=1,
+            accessible_fraction=0.5,
+            k_on=1e4,
+            k_off=10.0,
+            k_int=10.0,
+            area_m2=1e-10,
+            binding_changes=((0.0, 1.0), (0.2, 0.0)),
+            internalisation_changes=((0.0, 1.0),),
+            end_time=0.5,
+            population_id="r0",
+        )
+
+
+def test_static_lod_named_refusals_cover_schema_entity_envelope_and_readouts():
+    """Host-only check of every named refusal category in docs/STATIC_LOD_CONTRACT_DESIGN.md §4."""
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+    from cells.operators import membrane_state, species_exchange
+
+    base = _lod_world()
+
+    # Syntax & scope refusals.
+    syntax_cases = [
+        ("empty list", _with_lod(base, entries=[]), site_sink.EMPTY_REPRESENTATIONS),
+        (
+            "unknown law",
+            _with_lod(
+                base,
+                entries=[
+                    {
+                        "law": "cells.operator_representation.unknown_lod@1",
+                        "populations": ["r0"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    }
+                ],
+            ),
+            site_sink.UNKNOWN_REPRESENTATION_LAW,
+        ),
+        (
+            "extra entry key",
+            _with_lod(
+                base,
+                entries=[
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r0"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                        "extra": 1,
+                    }
+                ],
+            ),
+            site_sink.INVALID_REPRESENTATION_SCHEMA,
+        ),
+        (
+            "runtime switching key",
+            _with_lod(
+                base,
+                entries=[
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r0"],
+                        "switch_at": 0.1,
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    }
+                ],
+            ),
+            site_sink.RUNTIME_SWITCHING_UNSUPPORTED,
+        ),
+        ("max_epsilon > 0.05", _with_lod(base, max_epsilon=0.06), site_sink.INVALID_ENVELOPE_BOUNDS),
+        ("max_epsilon <= 0", _with_lod(base, max_epsilon=0.0), site_sink.INVALID_ENVELOPE_BOUNDS),
+        (
+            "min_horizon_relaxations < 10",
+            _with_lod(base, min_relax=5.0),
+            site_sink.INVALID_ENVELOPE_BOUNDS,
+        ),
+        ("empty provenance", _with_lod(base, provenance="   "), site_sink.INVALID_ENVELOPE_BOUNDS),
+        ("empty populations", _with_lod(base, populations=()), site_sink.EMPTY_OR_DUPLICATE_POPULATIONS),
+        (
+            "duplicate populations",
+            _with_lod(base, populations=("r0", "r0")),
+            site_sink.EMPTY_OR_DUPLICATE_POPULATIONS,
+        ),
+        (
+            "duplicate across entries",
+            _with_lod(
+                base,
+                entries=[
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r0"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r0"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                ],
+            ),
+            site_sink.EMPTY_OR_DUPLICATE_POPULATIONS,
+        ),
+    ]
+    for _label, raw, code in syntax_cases:
+        with pytest.raises(ConfigError, match=code):
+            parse_spec(raw)
+
+    # Entity & composition refusals.
+    with pytest.raises(ConfigError, match=site_sink.UNKNOWN_REDUCED_POPULATION):
+        parse_spec(_with_lod(base, populations=("missing_pop",)))
+
+    # Missing detailed operator altogether.
+    no_sites = copy.deepcopy(base)
+    no_sites["model"]["operators"] = []
+    del no_sites["experiment"]["site_controls"]
+    with pytest.raises(ConfigError, match=site_sink.UNKNOWN_REDUCED_POPULATION):
+        parse_spec(_with_lod(no_sites))
+
+    # Non-patch-outward owners: inward patch, contact, node surface.
+    inward = _lod_world([sfx.population("r0", patch="wall_cell_0", face="inside", k_int=None)])
+    with pytest.raises(ConfigError, match=site_sink.NON_PATCH_OUTWARD_OWNER):
+        parse_spec(_with_lod(inward))
+    contact_owned = two_cells([sfx.population("r0", contact="j0", side="first", k_int=None)])
+    with pytest.raises(ConfigError, match=site_sink.NON_PATCH_OUTWARD_OWNER):
+        parse_spec(_with_lod(contact_owned))
+    node_owned = _lod_world([sfx.population("r0", node="ecs_0", k_int=None)])
+    with pytest.raises(ConfigError, match=site_sink.NON_PATCH_OUTWARD_OWNER):
+        parse_spec(_with_lod(node_owned))
+
+    # Missing internalisation (None or k_int == 0).
+    for k_int in (None, 0.0):
+        no_int = _lod_world([sfx.population("r0", k_on=1e4, k_off=10.0, k_int=k_int)])
+        with pytest.raises(ConfigError, match=site_sink.MISSING_INTERNALISATION):
+            parse_spec(_with_lod(no_int))
+
+    # Shared site set (FR-45).
+    with pytest.raises(ConfigError, match=site_sink.SHARED_SITE_SET_REDUCED):
+        parse_spec(_with_lod(set_world(), populations=("m1",)))
+
+    # Compartment-facing reduced population.
+    comp_sites = cfx.with_compartments(base, [cfx.compartment()])
+    with pytest.raises(ConfigError, match=site_sink.COMPARTMENT_FACING_REDUCED):
+        parse_spec(_with_lod(comp_sites))
+
+    # Held-bath facing (refused at parse).
+    held_raw = _lod_world([sfx.population("r0", patch="wall_cell_0", face="outside", k_on=1e4, k_off=10.0, k_int=10.0)])
+    with pytest.raises(ConfigError, match="held bath"):
+        parse_spec(_with_lod(held_raw))
+
+    # Dynamic area provider (cells.operator.membrane_entity_state@1).
+    dyn = copy.deepcopy(base)
+    dyn["model"]["operators"].insert(
+        0,
+        dict(law=membrane_state.LAW_ID, populations=[]),
+    )
+    with pytest.raises(ConfigError, match=site_sink.DYNAMIC_AREA_UNSUPPORTED):
+        parse_spec(_with_lod(dyn))
+
+    # Replaced slot / cells.operator.site_occupant_replacement@1.
+    rep_slot_raw = sfx.replaced_sites(
+        [sfx.population("r1", patch="contact_1", copies=1e4, k_on=1e4, k_off=10.0, k_int=10.0)],
+        {"r1": (0.2, 1.0, 1.0)},
+        end=0.5,
+        dt=1e-3,
+    )
+    with pytest.raises(ConfigError, match=site_sink.REPLACED_SLOT_UNSUPPORTED):
+        parse_spec(_with_lod(rep_slot_raw, populations=("r1",)))
+
+    # Species identity mismatch with coexisting cells.operator.scheduled_species_exchange@1.
+    mismatch = copy.deepcopy(base)
+    mismatch["model"]["operators"].append(
+        dict(
+            law=species_exchange.LAW_ID,
+            species=fx.identity(dict(catalogue="cells-proteins@0", entry="OTHER"), "model"),
+            routes=[
+                dict(id="ex0", species=fx.SPECIES, patch="contact_0", direction="export", law="flux")
+            ],
+            templates=[],
+        )
+    )
+    mismatch["experiment"]["exchange_controls"] = [
+        dict(route_id="ex0", carrier_id="cell_0", schedule=[dict(time=0.0, rate=0.0)])
+    ]
+    with pytest.raises(ConfigError, match=site_sink.SPECIES_MISMATCH):
+        parse_spec(_with_lod(mismatch))
+
+    # Envelope E1: single population exceeding max_epsilon (0.05).
+    # S/V_o = 0.5*1*2e5 / 602214076 / 1.0 ~= 1.66e-4, K_M = 2e-3 -> eps_cap ~= 0.083 > 0.05.
+    theta_qss = 1e-3 / (2e-3 + 1e-3)
+    big_eps = _lod_world(
+        [sfx.population("r0", copies=2e5, k_on=1e4, k_off=10.0, k_int=10.0, theta0=theta_qss)]
+    )
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_EPSILON_EXCEEDED):
+        parse_spec(_with_lod(big_eps))
+
+    # Envelope E1 collective sum on shared outside node ecs_0 (each ~0.033 <= 0.05, sum ~0.066 > 0.05).
+    shared_base = fx.world(
+        cells=(("cell_0", 1.0), ("cell_1", 1.0)),
+        nodes=(("ecs_0", 1.0),),
+        contacts=(("contact_0", "cell_0", "ecs_0"), ("contact_1", "cell_1", "ecs_0")),
+        faces=(),
+        dt=1e-3,
+        end=0.5,
+        trace_mM=sfx.TRACE_mM,
+        concentrations_mM=dict(cell_0=1e-3, cell_1=1e-3, ecs_0=1e-3),
+    )
+    shared = sfx.with_site_occupancy(
+        shared_base,
+        [
+            sfx.population(
+                "r0", patch="contact_0", copies=8e4, k_on=1e4, k_off=10.0, k_int=10.0, theta0=theta_qss
+            ),
+            sfx.population(
+                "r1", patch="contact_1", copies=8e4, k_on=1e4, k_off=10.0, k_int=10.0, theta0=theta_qss
+            ),
+        ],
+    )
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_EPSILON_EXCEEDED):
+        parse_spec(_with_lod(shared, populations=("r0", "r1")))
+    # Collective sum also enforced when split across two representation entries!
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_EPSILON_EXCEEDED):
+        parse_spec(
+            _with_lod(
+                shared,
+                entries=[
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r0"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r1"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                ],
+            )
+        )
+
+    # Envelope E2: relaxation too slow (Lambda_min * dt_e < 10.0).
+    slow = _lod_world([sfx.population("r0", copies=1e4, k_on=1e4, k_off=10.0, k_int=10.0)], end=0.1)
+    # Lambda_min = 20 s^-1, end = 0.1 s -> Lambda_min * T = 2.0 < 10.0.
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_RELAXATION_TOO_SLOW):
+        parse_spec(_with_lod(slow))
+
+    # Envelope E3: pre-loaded start (theta0 = 1.0 at c0 << K_M) exceeds max_epsilon.
+    # S = 5e-5 fmol (copies=6.022e4, alpha=0.5), K_M = 2e-3 mM, c0 = 1e-4 mM (n0 = 1e-4 fmol).
+    # eps_cap = 5e-5 / 2e-3 = 0.025 <= 0.05, but |B0 - B_qss| / n0 ~= 5e-5 / 1e-4 = 0.5 >> 0.05.
+    preloaded = _lod_world(
+        [sfx.population("r0", copies=6e4, k_on=1e4, k_off=10.0, k_int=10.0, theta0=1.0)],
+        node_mM=1e-4,
+    )
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+        parse_spec(_with_lod(preloaded))
+
+    # Envelope E4: binding off with uptake on.
+    off_bind = _lod_world(
+        controls={("r0", "binding"): [(0.0, 1.0), (0.2, 0.0)], ("r0", "internalisation"): [(0.0, 1.0)]}
+    )
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_BINDING_OFF_WITH_UPTAKE):
+        parse_spec(_with_lod(off_bind))
+
+    # Unsupported readout: R3 cells.operator.species_regulated_availability@2 reading a reduced population.
+    from cells.registry.inventory_species import add_inventory_species
+    from validation.tissue import regulated_availability_fixtures as rafx
+
+    r3_base = _lod_world(
+        [
+            sfx.population("r0", patch="contact_0", copies=1e4, k_on=1e4, k_off=10.0, k_int=10.0),
+            sfx.population("r_keep", patch="wall_cell_0", face="inside", copies=1e4, k_on=1e4, k_off=10.0, k_int=None),
+        ]
+    )
+    r3_base = add_inventory_species(
+        r3_base, "X0", trace_mM=1e-9, diffusivity_m2_per_s=1e-10, floor_fmol=1e-20
+    )
+    r3_on_reduced = rafx.with_coupling(
+        r3_base,
+        species=(),
+        couplings=[
+            dict(
+                id="c0",
+                target=dict(
+                    operator=fx.TURNOVER,
+                    control="turnover_rate",
+                    ids=["make_x0"],
+                    evaluation="target_half_steps",
+                    operating_range=[0.0, 1.0],
+                ),
+                source=dict(site_population="r0", quantity="occupied_fraction"),
+                law="site_fraction",
+                basal=0.1,
+            )
+        ],
+    )
+    for op in r3_on_reduced["model"]["operators"]:
+        if op["law"] == rafx.LAW:
+            op["law"] = "cells.operator.species_regulated_availability@2"
+    r3_on_reduced["model"]["operators"].append(
+        dict(
+            law=fx.TURNOVER,
+            species=rafx.identities(["X0"]),
+            routes=[dict(id="make_x0", species="X0", node="cell_0", kind="production")],
+            templates=[],
+        )
+    )
+    r3_on_reduced["experiment"]["turnover_controls"] = [
+        dict(route_id="make_x0", carrier_id="cell_0", schedule=[dict(time=0.0, rate=1e-4)])
+    ]
+    with pytest.raises(ConfigError, match=site_sink.UNSUPPORTED_READOUT):
+        parse_spec(_with_lod(r3_on_reduced, populations=("r0",)))
+    # Control: reading the UNREDUCED population r_keep in a mixed-detail world is admitted!
+    r3_on_unreduced = copy.deepcopy(r3_on_reduced)
+    next(
+        op
+        for op in r3_on_unreduced["model"]["operators"]
+        if op["law"] == "cells.operator.species_regulated_availability@2"
+    )["couplings"][0]["source"]["site_population"] = "r_keep"
+    mixed_r3 = parse_spec(_with_lod(r3_on_unreduced, populations=("r0",)))
+    assert "cells.operator.site_occupancy@1" in cs.operator_laws(mixed_r3.model)
+    assert "cells.operator.scheduled_species_exchange@1" in cs.operator_laws(mixed_r3.model)
+
+    # Direct readout column check refuses site-internal columns on reduced scope.
+    with pytest.raises(ConfigError, match=site_sink.UNSUPPORTED_READOUT):
+        site_sink.check_readout_columns(["site_occupancy"], reduced_populations=("r0",))
