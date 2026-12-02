@@ -209,7 +209,7 @@ CODES = {
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
-    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a track with an entity that is no junction."),
+    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
     "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what); or a surface says whether it is flat other than as true or false."),
@@ -928,12 +928,14 @@ def check_quantity(report, track, at, file):
     good = good and ("components" not in quantity or (quantity["components"] == list(C.COMPONENT_AXES["xyz"]) and is_id(quantity.get("basis_frame_id")) and quantity["role"] != "categorical"))
     # A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
     good = good and not members_wrong(track)
-    # How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships).
-    good = good and ("directed" not in quantity or quantity["directed"] in C.DIRECTIONS)
+    # How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
+    # a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
+    # names, nor on a vector, whose components say its direction in its basis frame already.
+    good = good and ("directed" not in quantity or (quantity["directed"] in C.DIRECTIONS and quantity["role"] != "categorical" and "components" not in quantity))
     said = track.get("association", "entity")
     good = good and isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
     if not good:
-        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}.", file, f"{at}.quantity")
+        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}, on a quantity of numbers (not a category or a vector).", file, f"{at}.quantity")
     check_lies(report, track, at, file)
 
 

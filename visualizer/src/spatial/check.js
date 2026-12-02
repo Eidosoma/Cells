@@ -984,11 +984,13 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
       // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
       ok = ok && listed;
-      // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships).
-      ok = ok && (!own(quantity, "directed") || NAMES.directions.includes(quantity.directed));
+      // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
+      // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
+      // names, nor on a vector, whose components say its direction in its basis frame already.
+      ok = ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}.`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector).`, file, `${at}.quantity`);
     }
     // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
     // elements it shares).
