@@ -47,6 +47,8 @@
 //     junctions on a phone's window in the dark theme;
 //   - the legend's notes each on a line of its own: the first few, and the rest behind one disclosure that a real press
 //     opens and that stays open as the legend is drawn again;
+//   - a face's panel names a quantity's members, the one chosen first, and follows a choice made while it is open; the
+//     card charts one member of a quantity, chosen by its label;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -95,9 +97,10 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
 // "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
 // 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
-// packages have their events at one time in both runs, and lining two runs up at an event needs two); and "flat-sheet",
-// the tool's dividing sheet saying that it is flat, drawn as a slab.
-const OWN = ["lined-up", "flat-sheet"];
+// packages have their events at one time in both runs, and lining two runs up at an event needs two); "flat-sheet",
+// the tool's dividing sheet saying that it is flat, drawn as a slab; and "members-one", one body with a quantity of eight
+// members (no fixture has members on one part, whose chart is of one member).
+const OWN = ["lined-up", "flat-sheet", "members-one"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 const LISTED = [...PACKED, ...OWN].sort(); // what the server lists
 
@@ -887,6 +890,17 @@ try {
   await colourBy("face-amount");
   await memberBy("m0");
   check("on the flat body's faces, colour by a member colours each face by its value", alike(await faceLook(1, 3), await linear(await evaluate(`getComputedStyle(${VIEWER}).getPropertyValue("--seq-2").trim()`))), JSON.stringify((await faceLook(1, 3))[0]));
+  // The panel of that face, the fourth, names the quantity's members by their labels, the one chosen first: m0 ("First")
+  // 4.5 and m1 ("Second") 10 + 3 - 1.5 = 11.5. Chosen to colour by Second while the panel is open, the panel says it first.
+  await evaluate(`${VIEWER}.select("spatial-face:members-b:body-0-surface:e0:3")`);
+  await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel h2")?.textContent || "") === "Face 4"`, 10000);
+  const facePanel = (await panelWords()).facts["Two amounts on each face"];
+  await memberBy("m1");
+  await until(`(${VIEWER}.shadowRoot.querySelector("cells-panel")?.textContent || "").includes("Second: 11.5 amol · First")`, 5000);
+  const facePanelThen = (await panelWords()).facts["Two amounts on each face"];
+  check("a face's panel names a quantity's members by their labels, the one chosen first, and follows the member chosen while it is open", facePanel === "First: 4.5 amol · Second: 11.5 amol · simulated" && facePanelThen === "Second: 11.5 amol · First: 4.5 amol · simulated", JSON.stringify({ facePanel, facePanelThen }));
+  await picture("spatial-face-members");
+  await evaluate(`${VIEWER}.select(null)`);
   await evaluate(`${LENS}.seek(0.25)`);
   await atRest();
   // Colour by the flow, directed: on a scale centred on zero, from -2 to 2. At 0.25 s j-0-1's 0.5 stands at 0.625, three
@@ -925,6 +939,17 @@ try {
   check("the bath, which no shape draws, is chosen from the list of parts, and its panel says what its level is and that the run's setup holds it", bathWords.facts["Drawn as"] === "Not drawn: the run gives it no shape" && bathWords.facts["The bath's level"] === "4 amol · prescribed" && bathWords.facts["Where its values come from"] === "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value.", JSON.stringify(bathWords));
   await picture("spatial-bath-panel");
   await evaluate(`${VIEWER}.select(null)`);
+
+  // ---- the chart of one member (the check's own package members-one, by hand): one body with an amount of each of eight
+  // members, member k (labelled "Member k + 1") k + 4t amol, saved every 1/4 s from 0 to 1 s and linear between. The card
+  // charts it one member at a time, chosen by its label: Member 3 from 2 to 6 amol, its saved samples joined, at
+  // x = 4 + 212 t and y = 60 - 14 (v - 2) of the chart's 220 by 64.
+  await openAt("members-one", 0.5);
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Chart the member"]'); select.value = "m2"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-chart figcaption")?.textContent || "").startsWith("Eight amounts: Member 3 ·")`, 20000);
+  const charted = await evaluate(`(() => { const chart = ${VIEWER}.shadowRoot.querySelector(".sp-chart"); return { caption: chart?.querySelector("figcaption")?.textContent ?? null, lines: [...(chart?.querySelectorAll("path.sp-line") ?? [])].map((line) => line.getAttribute("d")), options: [...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Chart the member"] option')].map((option) => option.textContent) }; })()`);
+  check("the card charts one member of a quantity, chosen by its label: that member's own samples, on its own range", charted.caption === "Eight amounts: Member 3 · 2 to 6 amol" && same(charted.lines, ["M4.00 60.00L57.00 46.00L110.00 32.00L163.00 18.00L216.00 4.00"]) && charted.options.length === 8 && charted.options[2] === "Member 3", JSON.stringify(charted));
+  await picture("spatial-member-chart");
   // On a phone's window in the dark theme: the junctions coloured by the flow.
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });

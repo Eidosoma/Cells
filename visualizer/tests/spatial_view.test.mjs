@@ -25,7 +25,7 @@ import { OrbitRig } from "../src/core/controls.js";
 import { moves, presetPose, presetsOf } from "../src/lenses/spatial_presets.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
-import { BLANK } from "../src/lenses/spatial_finish.js";
+import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
@@ -57,9 +57,12 @@ assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtur
 // two-run packages have their runs' events at one time, and lining two runs up at an event needs two times); and
 // "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides); and
 // "members-one", one body with a quantity of eight members (no fixture has members on one part, or a list to cut);
-// and "two-cells", one junction drawn on an edge whose flow changes sign (none of the fixture's drawn junctions does).
+// and "two-cells", one junction drawn on an edge whose flow changes sign (none of the fixture's drawn junctions does);
+// and "sheet-cases", two cells three ways: flat with a corner masked and a state of each vertex, turned up at their edge,
+// and see-through, one of them listed clockwise (no fixture has any of these).
 const own = path.join(scratch, "own");
-writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells"], fixtures, own);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells", "sheet-cases"], fixtures, own);
+const cases = (run) => openPackage(folderResolver(path.join(own, "sheet-cases"))).then((pkg) => pkg.openRun(run));
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -663,6 +666,75 @@ test("a flat sheet of cells is drawn as a slab: each cell a prism under its reco
   const blank = none.surfaces[0].current;
   assert.ok(Array.from({ length: blank.total }, (_, g) => blank.look[g * 4 + 2]).every((flag) => flag === 1) && Array.from({ length: 2 * blank.wallSource.length }, (_, v) => blank.wallLook[v * 4 + 2]).every((flag) => flag === 1), "no value, top and walls");
   none.dispose();
+
+  // A test's own package (sheet-cases): two cells of side 2 at z = 0, cell-a (v0 v1 v2 v3) counter-clockwise from (0, 0) and
+  // cell-b (v1 v2 v4 v5) clockwise from (2, 0), a slab 2/8 = 0.25 deep. In masked-a v4 and v5 move outward to (4 + t, y)
+  // and v4 has no saved place at 0.5 s: its vertices may be missing, so walls stand on every edge of every face, 4 + 4 = 8,
+  // not on the rim's 6 alone, cell-a's first (wall 0, v0 to v1), then its next round, then cell-b's (wall 4, v1 to v2).
+  // Shown first where v4 is missing (0.5 s): cell-b is folded to one point, and its walls with it (each wall's two top
+  // corners at one place, its two bottom ones at another); cell-a's wall on their edge (wall 1), from (2, 0) to (2, 2) and
+  // 0.25 down, stands in sight, its corner at v1 turned outward from cell-a's middle, along (1, -1). At 0.75 s cell-b is
+  // drawn again: its outer wall (wall 6) from v4 (4.75, 2) to v5 (4.75, 0), its corner at v5 turned outward from cell-b's
+  // middle when it was first drawn, (3.375, 1), along (1.375, -1). Shown first at 0.25 s instead, that corner is turned from
+  // its middle then, (3.125, 1), along (1.125, -1); and at 0.5 s cell-a's wall on their edge stands as before.
+  const masked = await cases("masked-a");
+  await masked.prepare(0);
+  const wallAt = (slab, w) => {
+    const index = slab.current.walls.index.array;
+    return [index[w * 6], index[w * 6 + 1], index[w * 6 + 2], index[w * 6 + 5]].map((g) => drawnAt(slab, g, slab.walls));
+  };
+  const turnedAt = (slab, w, k) => Array.from(slab.current.walls.attributes.normal.array.subarray(slab.current.walls.index.array[w * 6 + k] * 3, slab.current.walls.index.array[w * 6 + k] * 3 + 3));
+  const outward = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y), 0];
+  const caseAt = async (scene, time) => {
+    await scene.run.prepare(time);
+    scene.place(time);
+    scene.surfaces[0].mesh.updateMatrixWorld(true);
+    return scene.surfaces[0].current;
+  };
+  const late = new ArmScene(masked, { scale: 1, colours: COLOURS }), lateSlab = late.surfaces[0];
+  let shownNow = await caseAt(late, 0.5);
+  assert.deepEqual([lateSlab.slab, lateSlab.depth, wallsOf(shownNow)], [true, 0.25, 8]);
+  near(wallAt(lateSlab, 1).flat(), [2, 0, 0, 2, 2, 0, 2, 2, -0.25, 2, 0, -0.25]);
+  for (const w of [4, 5, 6, 7]) {
+    const [a, b, c, d] = wallAt(lateSlab, w);
+    near([...a, ...d], [...b, ...c]);
+  }
+  near(turnedAt(lateSlab, 1, 0), outward(1, -1));
+  shownNow = await caseAt(late, 0.75);
+  near(wallAt(lateSlab, 6).flat(), [4.75, 2, 0, 4.75, 0, 0, 4.75, 0, -0.25, 4.75, 2, -0.25]);
+  near(turnedAt(lateSlab, 6, 1), outward(1.375, -1));
+  late.dispose();
+  const early = new ArmScene(masked, { scale: 1, colours: COLOURS }), earlySlab = early.surfaces[0];
+  shownNow = await caseAt(early, 0.25);
+  near(turnedAt(earlySlab, 6, 1), outward(1.125, -1));
+  shownNow = await caseAt(early, 0.5);
+  near(wallAt(earlySlab, 1).flat(), [2, 0, 0, 2, 2, 0, 2, 2, -0.25, 2, 0, -0.25]);
+  early.dispose();
+  // Coloured by the state of each vertex, a category (rim at v0 and v3, shared at v1 and v2, outer at v4 and v5: the tones
+  // #0072b2, #e69f00 and #c3003c), each corner's part of a face is in its vertex's tone, and so is each wall, two on each
+  // edge, 16 in all: cell-a's first from v0 (0, 0) to its edge's middle (1, 0) in rim's tone, the next from (1, 0) to v1
+  // (2, 0) in shared's.
+  const states = new ArmScene(masked, { scale: 1, colours: COLOURS, colouring: { trackId: "vertex-state", scale: scaleOf(masked.tracks.get("vertex-state"), [await rangeOf(masked, "vertex-state")], { arms: [{ run: masked, label: "a" }] }) } });
+  shownNow = await caseAt(states, 0.25);
+  assert.deepEqual([shownNow.layout, wallsOf(shownNow)], ["regions", 16]);
+  near([...wallAt(states.surfaces[0], 0), ...wallAt(states.surfaces[0], 1)].flat(), [0, 0, 0, 1, 0, 0, 1, 0, -0.25, 0, 0, -0.25, 1, 0, 0, 2, 0, 0, 2, 0, -0.25, 1, 0, -0.25]);
+  const toneOf = (w, k) => Array.from(shownNow.wallColour.subarray(shownNow.walls.index.array[w * 6 + k] * 3, shownNow.walls.index.array[w * 6 + k] * 3 + 3));
+  near([0, 2].flatMap((k) => [...toneOf(0, k), ...toneOf(1, k)]), [...linearOf(0, 114, 178), ...linearOf(230, 159, 0), ...linearOf(0, 114, 178), ...linearOf(230, 159, 0)]);
+  states.dispose();
+  // see-a: the same two cells, still, flat and see-through: its top, its bottom and its walls (the rim's 6) are each glass
+  // from both sides, outermost in the glass's order, the far side first; none casts a shadow, and each takes the shadows
+  // of what is round it (spatial_finish.js); a press from above takes the cell under it through the glass.
+  const seen = await cases("see-a");
+  await seen.prepare(0.25);
+  const glassy = new ArmScene(seen, { scale: 1, colours: COLOURS }), glass = glassy.surfaces[0];
+  glassy.place(0.25);
+  assert.deepEqual([glass.see, glass.slab, wallsOf(glass.current)], [true, true, 6]);
+  for (const [name, part] of [["top", glass.mesh], ["bottom", glass.bottom], ["walls", glass.walls]]) {
+    const back = part.userData.back;
+    assert.deepEqual([part.material.userData.see, back?.material.userData.see, part.renderOrder, back?.renderOrder, part.castShadow, back?.castShadow, part.receiveShadow, back?.receiveShadow, back?.geometry === part.geometry], ["front", "back", SEE_ORDER.outerFront, SEE_ORDER.outerBack, false, false, true, true, true], name);
+  }
+  assert.equal(pickAlong(glassy.group, [1, 1, 10], [0, 0, -1])?.id, "spatial:see-a:cell-a");
+  glassy.dispose();
 
   // On the view's lens: the picture is fitted to the slab from the start (x from -5 to 5, y from -6 to 6, z from -sqrt(12) / 8
   // to 0), and the legend says in one sentence that its thickness is the picture's own.
@@ -1672,6 +1744,17 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   const wayForm = scene.forms.get("dart:ink");
   near(Array.from(wayForm.mesh.instanceColor.array.subarray(0, 3)), TONES.way.toArray());
   scene.dispose();
+  // A difference that is to_minus_from (junction-difference, m0 at the second end less m0 at the first) counts positive the
+  // way a flow does, towards the second end; one that is from_minus_to (junction-drop) the other way, towards the first:
+  // j-0-1's dart along +x, its width along -y, then along -x, its width along +y (turned end for end, not mirrored); the
+  // segment's dart towards (3, 3), then towards (1, 1).
+  for (const [id, way] of [["junction-difference", 1], ["junction-drop", -1]]) {
+    const signedScene = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: id, scale: scaleOf(run.tracks.get(id), [await rangeOf(run, id)], { arms: [{ run, label: "a" }] }) } });
+    signedScene.place(0.25);
+    const signedEdges = signedScene.surfaces[0].edgesNow, dart = columnsOf(signedEdges.arrows, bandOf(signedEdges, "j-0-1"));
+    near([signedScene.surfaces[0].way, ...dart.x, ...dart.y, ...instances(signedScene)["j-0-3-seam:way"].up], [way, 0, (-way * 2) / 9, 0, (way * 2) / 9, 0, 0, way * Math.SQRT1_2, way * Math.SQRT1_2, 0]);
+    signedScene.dispose();
+  }
 
   // Coloured by a member of the cells' amounts: m1 ("Second", k + t in cell-k) runs from 0 to 4; at 0.25 s cell-1's 1.25
   // is at 0.3125, a quarter of the way from the ramp's second stop to its third (#3987e5 to #256abf). Then m2 ("Third",
@@ -1708,6 +1791,36 @@ test("junctions: on the edge two cells share, a segment's line where they share 
     near(Object.values(way).flat(), [0, 2 / 9, 0, -2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, -0.125]);
   }
   signed.dispose();
+  // sheet-cases, by hand (tools/lib/spatial_test_packages.py): the junction j-b-a from cell-b, its corners listed
+  // clockwise, to cell-a, its flow 1. In masked-a, flat, at 0.25 s: across their edge towards cell-a, -x, 2/14 wide; along
+  // it, up x across = z x -x = -y, so that the band is never mirrored, 2 - 1/7 long; 0.25 + 1/7 tall about (2, 1, -0.125).
+  // Its dart 2/9 long towards cell-a, 2/9 wide along across x up = +y, its plates 0.25 + 1/7 + 1/40 apart.
+  const handed = ({ x, y, z }) => x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]);
+  const flowOf = (caseRun) => rangeOf(caseRun, "flow").then((range) => ({ trackId: "flow", scale: scaleOf(caseRun.tracks.get("flow"), [range], { arms: [{ run: caseRun, label: "a" }] }) }));
+  const flatCase = await cases("masked-a");
+  await flatCase.prepare(0);
+  await flatCase.prepare(0.25);
+  const clockwise = new ArmScene(flatCase, { scale: 1, colours: TONES, colouring: await flowOf(flatCase) });
+  clockwise.place(0.25);
+  const flatJoin = clockwise.surfaces[0].edgesNow, flatBand = columnsOf(flatJoin.bands, 0), flatDart = columnsOf(flatJoin.arrows, 0);
+  near([...Object.values(flatBand).flat(), ...Object.values(flatDart).flat()], [-1 / 7, 0, 0, 0, -(2 - 1 / 7), 0, 0, 0, 0.25 + 1 / 7, 2, 1, -0.125, 0, 2 / 9, 0, -2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, -0.125]);
+  assert.ok(handed(flatBand) > 0 && handed(flatDart) > 0, "neither the band nor its dart is mirrored");
+  clockwise.dispose();
+  // folded-a: a sheet that does not say it is flat is a skin, cell-a at z = 0 and cell-b turned up about their edge by 45
+  // degrees, listed clockwise: its own normal (1, 0, -1) / sqrt 2, cell-a's (0, 0, 1). The band of j-b-a is up along the
+  // mean of the two, cell-a's turned to cell-b's side, (sin pi/8, 0, -cos pi/8), and stands about the sheet's own height,
+  // 2/28 on each side, 1/7 tall in all (no slab's depth below it), about the edge's middle (2, 1, 0); across, towards
+  // cell-a, (-cos pi/8, 0, -sin pi/8), 2/14 wide; along their edge, up x across = +y, 2 - 1/7 long. Its dart 2/9 long
+  // towards cell-a, 2/9 wide along across x up = -y, its plates 1/7 + 1/40 apart, about the same middle.
+  const c8 = Math.cos(Math.PI / 8), s8 = Math.sin(Math.PI / 8), foldedCase = await cases("folded-a");
+  await foldedCase.prepare(0.25);
+  const turnedUp = new ArmScene(foldedCase, { scale: 1, colours: TONES, colouring: await flowOf(foldedCase) });
+  turnedUp.place(0.25);
+  const skinJoin = turnedUp.surfaces[0].edgesNow;
+  assert.deepEqual([turnedUp.surfaces[0].slab, skinJoin.count], [false, 1]);
+  near(Object.values(columnsOf(skinJoin.bands, 0)).flat(), [-c8 / 7, 0, -s8 / 7, 0, 2 - 1 / 7, 0, s8 / 7, 0, -c8 / 7, 2, 1, 0]);
+  near(Object.values(columnsOf(skinJoin.arrows, 0)).flat(), [0, -2 / 9, 0, (-c8 * 2) / 9, 0, (-s8 * 2) / 9, s8 * (1 / 7 + 1 / 40), 0, -c8 * (1 / 7 + 1 / 40), 2, 1, 0]);
+  turnedUp.dispose();
 
   // The panels, on the view's lens, at 0.25 s: a junction's two ends, what a positive value means, and its values; one
   // not drawn says why; a cell lists its junctions, each with the part at its other end.

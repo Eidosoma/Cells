@@ -362,9 +362,13 @@ export class SpatialLens {
     return members.find((member) => member.member_id === chosen) ?? members[0];
   }
 
-  /** Choose a member of a quantity (its id): where that quantity colours the picture, the picture is coloured by the member. */
+  /**
+   * Choose a member of a quantity (its id): where that quantity colours the picture, the picture is coloured by the member;
+   * a panel open names it first, and is asked for again (the page's `onPanel`).
+   */
   setMember(trackId, memberId) {
     this.memberChoice.set(trackId, memberId);
+    this.onPanel?.();
     if (this.colourChoice === trackId) return this.setColour(trackId, memberId);
     this.onChrome?.();
     return Promise.resolve();

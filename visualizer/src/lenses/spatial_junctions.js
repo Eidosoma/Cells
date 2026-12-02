@@ -216,15 +216,17 @@ export class EdgeJunctions {
         qy = -qy;
         qz = -qz;
       }
-      // The band: a unit box across (x), along (y) and up (z), short of its edge's ends.
+      // The band: a unit box across (x), along (y) and up (z), short of its edge's ends. Along is up x across, the edge's
+      // own way or its reverse, so that the box is never mirrored (a first end's cell listed clockwise on a slab, whose up
+      // is the frame's +z, would make across x along point down): its faces then face out.
       const Lb = Math.max(L - 2 * this.short, L / 2);
       m[at] = qx * W;
       m[at + 1] = qy * W;
       m[at + 2] = qz * W;
       m[at + 3] = 0;
-      m[at + 4] = ex * Lb;
-      m[at + 5] = ey * Lb;
-      m[at + 6] = ez * Lb;
+      m[at + 4] = (py * qz - pz * qy) * Lb;
+      m[at + 5] = (pz * qx - px * qz) * Lb;
+      m[at + 6] = (px * qy - py * qx) * Lb;
       m[at + 7] = 0;
       m[at + 8] = px * H;
       m[at + 9] = py * H;

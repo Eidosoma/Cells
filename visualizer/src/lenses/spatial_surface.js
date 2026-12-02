@@ -251,6 +251,8 @@ export class EpochMesh {
         else if (per === 4) this.regions(vertices, start, end);
       }
     }
+    // A face that was not given when the epoch was first drawn is dressed the first time it is.
+    if (this.late?.length) this.dressLate(vertices, masked);
     // Its bounds: the box of the vertices given.
     let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
     for (let k = 0, p = 0, count = this.vertexCount; k < count; k += 1, p += 3) {
@@ -334,39 +336,29 @@ export class EpochMesh {
   /**
    * What is fixed on the faces where the epoch is first drawn: each face's normal (for the light's shadows; its shading is
    * its own plane's, flat), and the coordinate its finish's rings and the bands of no value run across, along the frame's
-   * x (or y) turned into the face's plane, at a spacing from the faces' own size.
+   * x (or y) turned into the face's plane, at a spacing from the faces' own size. A face with a corner not given then has
+   * no place to be dressed from: it is listed (`late`), and dressed the first time it is drawn (dressLate).
    */
   dress(vertices, valid) {
-    const { faceOffsets, faceVertices, position, normal, look, scale } = this, per = this.layout === "regions" ? 4 : 1;
-    const n = [0, 0, 0], d = [0, 0, 0];
+    const { faceOffsets, faceVertices, look, scale } = this, n = (this.scratch = [0, 0, 0]);
     let sizes = 0, counted = 0;
+    this.late = null; // the faces not given where the epoch is first drawn, and a flag for each face that is one of them
+    this.lateFlag = null;
     for (let f = 0; f < this.faceCount; f += 1) {
       let given = true;
       if (valid) for (let c = faceOffsets[f]; c < faceOffsets[f + 1] && given; c += 1) given = valid[faceVertices[c]] !== 0;
-      if (given) faceNormal(faceOffsets, faceVertices, vertices, f, n);
-      else n.fill(0); // a masked place is never read
+      if (!given) {
+        (this.late ??= []).push(f);
+        (this.lateFlag ??= new Uint8Array(this.faceCount))[f] = 1;
+        continue;
+      }
+      faceNormal(faceOffsets, faceVertices, vertices, f, n);
       const length = Math.hypot(n[0], n[1], n[2]);
       if (length > 0) {
         sizes += Math.sqrt(length / 2); // the square root of its area
         counted += 1;
       }
-      const nx = length > 0 ? n[0] / length : 0, ny = length > 0 ? n[1] / length : 0, nz = length > 0 ? n[2] / length : 1;
-      // The frame's x in the face's plane, or its y where x stands nearly across it.
-      d[0] = 1 - nx * nx;
-      d[1] = -nx * ny;
-      d[2] = -nx * nz;
-      if (Math.hypot(d[0], d[1], d[2]) < 0.3) {
-        d[0] = -ny * nx;
-        d[1] = 1 - ny * ny;
-        d[2] = -ny * nz;
-      }
-      const across = Math.hypot(d[0], d[1], d[2]) || 1;
-      for (let c = faceOffsets[f] * per; c < faceOffsets[f + 1] * per; c += 1) {
-        normal[c * 3] = nx;
-        normal[c * 3 + 1] = ny;
-        normal[c * 3 + 2] = nz;
-        look[c * 4] = (position[c * 3] * d[0] + position[c * 3 + 1] * d[1] + position[c * 3 + 2] * d[2]) / across;
-      }
+      this.dressFace(f, n);
     }
     const spacing = ringSpacing(counted ? (0.5 * sizes * scale) / counted : 0);
     for (let c = 0; c < this.count; c += 1) {
@@ -375,6 +367,51 @@ export class EpochMesh {
       look[c * 4 + 3] = spacing;
     }
     this.spacing = spacing;
+  }
+
+  /** One face's normal on each of its mesh's vertices, from `n` (its normal, unnormalized), and its rings' coordinate there. */
+  dressFace(f, n) {
+    const { faceOffsets, position, normal, look } = this, per = this.layout === "regions" ? 4 : 1, length = Math.hypot(n[0], n[1], n[2]);
+    const nx = length > 0 ? n[0] / length : 0, ny = length > 0 ? n[1] / length : 0, nz = length > 0 ? n[2] / length : 1;
+    // The frame's x in the face's plane, or its y where x stands nearly across it.
+    let dx = 1 - nx * nx, dy = -nx * ny, dz = -nx * nz;
+    if (Math.hypot(dx, dy, dz) < 0.3) {
+      dx = -ny * nx;
+      dy = 1 - ny * ny;
+      dz = -ny * nz;
+    }
+    const across = Math.hypot(dx, dy, dz) || 1;
+    for (let c = faceOffsets[f] * per; c < faceOffsets[f + 1] * per; c += 1) {
+      normal[c * 3] = nx;
+      normal[c * 3 + 1] = ny;
+      normal[c * 3 + 2] = nz;
+      look[c * 4] = (position[c * 3] * dx + position[c * 3 + 1] * dy + position[c * 3 + 2] * dz) / across;
+    }
+  }
+
+  /**
+   * Dress each face of `late` that is given now, as it would have been where the epoch was first drawn, from its places
+   * just written, and take it off the list (in place: nothing is made). Its spacing is the epoch's, found then.
+   */
+  dressLate(vertices, valid) {
+    const { late, lateFlag, faceOffsets, faceVertices } = this, n = this.scratch;
+    let kept = 0;
+    for (let k = 0; k < late.length; k += 1) {
+      const f = late[k];
+      let given = true;
+      if (valid) for (let c = faceOffsets[f]; c < faceOffsets[f + 1] && given; c += 1) given = valid[faceVertices[c]] !== 0;
+      if (!given) {
+        late[kept++] = f;
+        continue;
+      }
+      faceNormal(faceOffsets, faceVertices, vertices, f, n);
+      lateFlag[f] = 0;
+      this.dressFace(f, n);
+    }
+    if (kept === late.length) return;
+    late.length = kept;
+    this.geometry.attributes.normal.needsUpdate = true;
+    this.geometry.attributes.aSpLook.needsUpdate = true;
   }
 
   /** The scratch colour by value writes into: each face's and each vertex's colour (linear) and whether it has none. */
@@ -497,8 +534,11 @@ export class SlabMesh extends EpochMesh {
     const { faceOffsets, faceVertices, per, folds, count } = this, { twin } = edgeTwins(faceOffsets, faceVertices);
     const slot = new Int32Array(count).fill(-1), sources = [], pairs = [];
     const use = (g) => (slot[g] >= 0 ? slot[g] : (slot[g] = sources.push(g) - 1));
+    // Each face's wall vertices are its own corners', made in its turn: one run of `wallSource` for each face (wallStart).
+    this.wallStart = new Uint32Array(this.faceCount + 1);
     for (let f = 0; f < this.faceCount; f += 1) {
       const start = faceOffsets[f], end = faceOffsets[f + 1];
+      this.wallStart[f] = sources.length;
       for (let c = start; c < end; c += 1) {
         if (!folds && twin[c] >= 0) continue;
         const next = c + 1 < end ? c + 1 : start;
@@ -507,6 +547,7 @@ export class SlabMesh extends EpochMesh {
       }
     }
     const n = sources.length, vertices = 2 * n;
+    this.wallStart[this.faceCount] = n;
     this.wallSource = Uint32Array.from(sources);
     this.wallPosition = new Float32Array(vertices * 3);
     this.wallNormal = new Float32Array(vertices * 3);
@@ -558,34 +599,49 @@ export class SlabMesh extends EpochMesh {
     } else sphere.set(sphere.center.set(0, 0, 0), 0);
   }
 
-  /** The top's normals +z; each wall vertex's outward from its face's middle, across the frame's z; its looks its top vertex's. */
-  dress(vertices, valid) {
-    super.dress(vertices, valid);
-    const { normal, count } = this;
-    for (let k = 0; k < count; k += 1) {
-      normal[k * 3] = normal[k * 3 + 1] = 0;
-      normal[k * 3 + 2] = 1;
+  /**
+   * A face's top normals +z; and, where the face is dressed after its walls were made (dressLate: it was not given where
+   * the epoch was first drawn), its walls with it.
+   */
+  dressFace(f, n) {
+    super.dressFace(f, n);
+    const { normal, faceOffsets, per } = this;
+    for (let c = faceOffsets[f] * per; c < faceOffsets[f + 1] * per; c += 1) {
+      normal[c * 3] = normal[c * 3 + 1] = 0;
+      normal[c * 3 + 2] = 1;
     }
+    if (!this.walls) return;
+    this.dressFaceWalls(f);
+    this.walls.attributes.normal.needsUpdate = true;
+    this.walls.attributes.aSpLook.needsUpdate = true;
   }
 
+  /** The walls of every face dressed where the epoch is first drawn; a face not given then has its walls dressed with it, later. */
   dressWalls() {
-    const { wallSource, wallNormal, wallLook, position, look, faceOf, faceOffsets, per } = this;
-    for (let k = 0, n = wallSource.length; k < n; k += 1) {
-      const g = wallSource[k], f = faceOf[g], start = faceOffsets[f], end = faceOffsets[f + 1];
-      let mx = 0, my = 0;
-      for (let c = start; c < end; c += 1) {
-        mx += position[c * per * 3];
-        my += position[c * per * 3 + 1];
-      }
-      const dx = position[g * 3] - mx / (end - start), dy = position[g * 3 + 1] - my / (end - start), size = Math.hypot(dx, dy) || 1;
-      for (const v of [2 * k, 2 * k + 1]) {
+    for (let f = 0; f < this.faceCount; f += 1) if (!this.lateFlag?.[f]) this.dressFaceWalls(f);
+    this.walls.attributes.aSpLook.needsUpdate = true;
+  }
+
+  /** Each wall vertex of a face turned outward from the face's middle, across the frame's z; its looks its top vertex's. */
+  dressFaceWalls(f) {
+    const { wallSource, wallNormal, wallLook, wallStart, position, look, faceOffsets, per } = this, start = faceOffsets[f], end = faceOffsets[f + 1];
+    if (wallStart[f] === wallStart[f + 1]) return;
+    let mx = 0, my = 0;
+    for (let c = start; c < end; c += 1) {
+      mx += position[c * per * 3];
+      my += position[c * per * 3 + 1];
+    }
+    mx /= end - start;
+    my /= end - start;
+    for (let k = wallStart[f]; k < wallStart[f + 1]; k += 1) {
+      const g = wallSource[k], dx = position[g * 3] - mx, dy = position[g * 3 + 1] - my, size = Math.hypot(dx, dy) || 1;
+      for (let v = 2 * k; v <= 2 * k + 1; v += 1) {
         wallNormal[v * 3] = dx / size;
         wallNormal[v * 3 + 1] = dy / size;
         wallNormal[v * 3 + 2] = 0;
         for (let m = 0; m < 4; m += 1) wallLook[v * 4 + m] = look[g * 4 + m];
       }
     }
-    this.walls.attributes.aSpLook.needsUpdate = true;
   }
 
   /** The top coloured as the skin's is, and each wall vertex as its top vertex; its look of no value where that changed. */
@@ -712,7 +768,9 @@ export class SurfaceDrawing {
     if (this.slab) {
       for (const name of ["bottom", "walls"]) {
         const part = (this[name] = new T.Mesh(this.empty, this.mesh.material));
-        part.castShadow = part.receiveShadow = this.mesh.castShadow;
+        // As the top: see-through glass casts no shadow, and takes the shadows of what is round it.
+        part.castShadow = this.mesh.castShadow;
+        part.receiveShadow = this.mesh.receiveShadow;
         part.frustumCulled = false;
         part.userData.pick = (hit) => this.pick(scene, hit, name === "walls");
         if (this.see) scene.glaze(part, this.finish, false);
