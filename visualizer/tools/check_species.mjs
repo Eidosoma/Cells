@@ -890,16 +890,22 @@ try {
   s = await state();
   k = await list();
   check("Enter chooses the active row: the species changes, the list closes, and the focus stays on the pill", s.species === byS && k.open === false && (await focused()) === "pill" && s.pillLabel === `Species: ${scene.find((item) => item.id === byS).label}`, JSON.stringify([s.species, k.open, await focused(), s.pillLabel]));
+  // A letter on the closed pill goes to the next entry after the one in view whose name begins with it (src/ui/viewer.js,
+  // speciesKey: "one letter again goes to the next that begins with it"), found here by that rule as `byS` is. That was the
+  // human until Haloferax volcanii, a model system, came to stand after Syn3A (0850f2719, 27 November 2026, "Add the
+  // Haloferax organism view and molecular catalogues"); a model system chosen is the page's entry, not its species.
+  const byH = [...order.slice(order.indexOf(byS) + 1), ...order.slice(0, order.indexOf(byS) + 1)].find((id) => /^h/i.test(scene.find((item) => item.id === id).label));
+  const entry = () => evaluate(`${V}.state.model || ${V}.state.species`);
   await key("h");
   k = await list();
-  check("a letter typed on the closed pill opens the list at that species", k.open && k.active === "species-option-human", JSON.stringify([k.open, k.active]));
+  check("a letter typed on the closed pill opens the list at that species", k.open && k.active === `species-option-${byH}`, JSON.stringify([k.open, k.active, byH]));
   await key(" ");
-  s = await state();
-  check("the space bar chooses as Enter does", s.species === "human" && (await list()).open === false, JSON.stringify([s.species]));
+  let chosen = await entry();
+  check("the space bar chooses as Enter does", chosen === byH && (await list()).open === false, JSON.stringify([chosen, byH]));
   await key("Enter");
   await key("Tab");
-  s = await state();
-  check("Tab closes the list and chooses nothing", (await list()).open === false && s.species === "human", JSON.stringify([s.species]));
+  chosen = await entry();
+  check("Tab closes the list and chooses nothing", (await list()).open === false && chosen === byH, JSON.stringify([chosen, byH]));
 
   // A narrow window: the switch stands in the card.
   await size(400, 800);
