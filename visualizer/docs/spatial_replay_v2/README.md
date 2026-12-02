@@ -13,8 +13,9 @@ folder holds the specification and what has been decided about it.
   their tests, landed through the engine gate on 2 December 2026 (commit `7f0d36400`, tag
   `spatial-replay-m0-landed-2026-12-02`; D458 in `docs/DECISIONS.md` on main). The lead recorded a validated
   source package of the rotor's run with the landing.
-- **The viewer's side is on the branch `visualizer`, not on main:** the fixtures, the packager, the reader with
-  its own validator, and the view. `MILESTONE_0.md` says where each part stands.
+- **The viewer's side is built on the branch `visualizer`:** the fixtures, the packager, the reader with its own
+  validator, and the view. It reaches main when the lead merges that branch, so the branch is where its newest
+  state is. `MILESTONE_0.md` says where each part stands.
 - **Two proposals for after Milestone 1** are built on a local branch of the lane: more shapes (`SHAPES.md`) and
   surfaces, with a quantity's members and junctions (`SURFACES.md`). The lead has answered every question put on
   both. They stay outside the frozen contract until they are promoted.
