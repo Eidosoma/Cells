@@ -37,6 +37,7 @@ import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resol
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { createServer, listPackages } from "../tools/serve.mjs";
+import { barLength } from "../src/ui/dom.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -1987,6 +1988,12 @@ test("measuring on recorded geometry: the distance between two recorded places a
   const shaft = await opened(path.join(packages, "driven-shaft"));
   assert.equal(measure(shaft, "spatial:drag-1:shaft-0", "spatial:drag-2:shaft-0").text, "Nothing can be measured between Shaft and Shaft: they are in two runs, each in a world of its own.");
   shaft.dispose();
+  // The page's scale bar (src/ui/dom.js, barLength), by one rule at every zoom: the longest of 1, 2 or 5 times a power of
+  // ten micrometres no longer than its room, written in the largest of cm, mm, µm and nm in which it is at least 1, and
+  // below a nanometre in nanometres with its decimals. Close on a sheet in nanometres its room is 0.3 nm: the bar is
+  // 0.2 nm (it read "0 nm"); with room for 0.7 nm it is 0.5 nm (it read "1 nm" beside a bar half that long). From a
+  // nanometre up it reads as it did.
+  for (const [most, microns, words] of [[3e-4, 2e-4, "0.2 nm"], [7e-4, 5e-4, "0.5 nm"], [1.2e-3, 1e-3, "1 nm"], [0.15, 0.1, "100 nm"], [7, 5, "5 µm"], [2500, 2000, "2 mm"], [6e4, 5e4, "5 cm"]]) assert.deepEqual(barLength(most), { microns, words }, String(most));
 });
 
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
