@@ -560,7 +560,8 @@ browser check. `MILESTONE_0.md` says where each stands.
 ## The recorder's follow-up, drafted for the lead, 2 December 2026
 
 The answers a, b and c are built as one follow-up on the local branch `spatial-replay-recorder-curves`: five
-commits on main at `dc8316f1b`, head `81763aa23`. It is not pushed. The lead reviews it and lands it.
+commits on main at `dc8316f1b`, head `81763aa23`. It is not pushed. The lead reviews it and lands it:
+`git diff dc8316f1b spatial-replay-recorder-curves` shows all of it.
 
 It changes three files: `src/cells/records/spatial_replay.py`, `tests/unit/test_spatial_replay_recorder.py` and
 `validation/spatial_replay/m0_rotor.py`. The validator and the contract's module have no change.
@@ -572,11 +573,18 @@ It changes three files: `src/cells/records/spatial_replay.py`, `tests/unit/test_
 | `02a37d28f`, `a55272289` | **c.** `producer_source(name, revision, *, clean, patch_sha256=None, says=None)`, for a producer that ran no engine. `source=None` and `engine_source()` write what they wrote, byte for byte |
 | `81763aa23` | The two kinds of relationship that the surfaces proposal names for a junction's ends are refused by name too |
 
+Five commits and not three: the second of c mends a fault its review found (a producer's statement that left
+out `engine` was answered with the snapshot's words), and the last is a refusal the lane added on review. That
+last one stands alone and can be left out by itself. The other refusals by name are part of the first commit.
+
+**The helper's name.** The lead's example was `external_source`. That name is already a field of the rotor's
+own declaration in the driver, where it means something else, so the helper is `producer_source`.
+
 **What a producer's source is written as:** `{"engine": false, "name", "revision", "clean"}`, with `patch_sha256` and
 `says` where given, in the manifest's `provenance.source` and in each run's evidence. Its strings are short, on one
 line, and never a path of a machine: one is refused before anything is written, by the validator's own pattern.
 
-**Checked, by the builder and again by the lane:**
+**Checked, by the builder and again by the lane at the branch's head:**
 
 - Both test files pass, 24 tests, also from a copy of the tree with no `visualizer/` in it. No new test runs a
   world. The linter and the formatter pass at the repository's settings.
@@ -612,6 +620,9 @@ keep their ids. The whole file takes 1.6 s, and its sentence on its seconds is l
 1. **Refusing the proposals' names.** The lead asked for no feature of the two proposals. The validator of
    revision 1.6 passes over a field it does not know, so the recorder refuses these itself, or a package of 1.6
    could carry what a later reader requires a capability for. The lane recommends keeping the refusals as built.
+   One thing is not refused: a capability a producer states as optional may have any name, a proposal's too, as
+   revision 1.6 allows and as version 0.1.0 wrote it. A required one that revision 1.6 does not define is refused
+   by the validator.
 2. **The shape of a producer's source,** and its limits: 200 characters for the name and the revision, 1,000 for
    its words. A run that was not clean may leave its patch's digest out. The lane recommends these as built.
 3. **A producer that names the engine as its code.** The recorder does not check the name: the statement is the
