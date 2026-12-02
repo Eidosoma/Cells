@@ -175,6 +175,54 @@ On Milestone 0's package, on this machine: the time to the first picture, the ti
 and of one that does not, the frame time while playing, and the memory held after many seeks. The budgets are set
 from those numbers. Nothing is said of larger scenes from them.
 
+### Measured, 2 December 2026
+
+With `tools/measure_spatial.mjs`, which holds no bound and is no check. It packs the committed package
+(`tests/engine-packages/m0-free-rotor`), serves it as the browser check does, opens it in the browser the check
+opens it in, and takes every time inside the page, on the page's own clock. A picture counts as drawn when the
+graphics library has finished it.
+
+- **The package:** 11 files and 73,689 bytes as its source; 18 files and 86,712 bytes packed, 18,704 of them
+  arrays, in 4 resources a run. An opening fetches 17 files, 74,594 bytes.
+- **The page:** a window of 1440 by 900 at a pixel ratio of 1, one browser on one core (two processors), in the
+  stage's full look, which it kept throughout.
+- **The machine was not quiet.** Other work held each of its 32 processors about half busy during both runs (a
+  load average of 16 to 27). The numbers are what the page did beside that. No budget is set from them: they are
+  taken again on a quiet machine first.
+
+| | On the graphics card (an L4 through Vulkan) | In software (SwiftShader) |
+| --- | --- | --- |
+| Sample | 5 openings, 199 seeks in 5 rounds, 5 plays and 5 more with each frame's cost | 3 openings, 59 seeks in 3 rounds, 3 plays and 3 more with each frame's cost: fewer, to keep the run under ten minutes |
+| First picture, from the navigation's start: median (least to most) | 1.80 s (1.69 to 2.46) | 30.0 s (24.2 to 30.8) |
+| From the page holding the package's view to that picture, median | 0.46 s | 16.7 s |
+| One resource's fetch while opening, median | 22 ms | 54 ms |
+| A seek that needs no fetch: its state placed, median | 2.3 ms | 2.8 ms |
+| The same seek, to the end of the frame that draws it: median (95 in 100 under) | 20 ms (27 ms) | 22 ms (3.7 s) |
+| A seek that needs a fetch | None on this package | None on this package |
+| Between frames while playing: median (95 in 100 under) | 22 ms (37 ms) | 3.3 s (3.4 s) |
+| The page's own work in a frame, and its draw alone, median | 6.4 ms and 1.5 ms | 8.5 ms and 2.5 ms |
+| Plays that reached the run's end | 5 of 5, 3.5 s of the run in 3.53 s | 1 of 6, in 19.7 s; the other five were cut at 30 s, about 1 s into the run |
+| Held after the seeks | 0.78 MB more of the page's heap after 200 seeks (15.0 to 15.8 MB), in steps that shrink from 0.37 to 0.03 MB a round of 40 | 0.04 MB more after 20 seeks (9.20 to 9.24 MB), between the two readings that compare: before them the browser let go of an earlier page's document |
+
+What the numbers say, and what they do not:
+
+- **No seek on this package needs a fetch.** A run is four resources, and the view reads them all before its first
+  picture, when it reads where the shapes are at five times across the run to fit the camera. So the time of a seek
+  that fetches is not measured here. It waits for a package large enough to leave resources unread at opening.
+- **Nothing else grew.** Over the seeks the page's own nodes (331), the graphics library's geometries (7) and
+  textures (9), and the bytes the reader's stores hold (18,704) stayed as they were.
+- **Between frames on the card** the median is over the 16.7 ms of a 60 Hz screen, while the page's own work in a
+  frame is 6.4 ms. What takes the rest was not measured.
+- **In software the run does not play.** A frame comes about every 3.3 s while it plays (half of them between 3.24
+  and 3.32 s), though the page's own work in a frame is 8.5 ms and its draw, finished, 2.5 ms. Paused, a seek's
+  frame is drawn in 22 ms at the median, and one in twenty takes seconds. What holds a playing frame back was not
+  found, and the stage's look did not step down to answer it. Both are open, for the lane to look into. The
+  builder's run in software gave the same: 28.9 s to the first picture and 3.2 s between frames.
+- **A second run on the card,** by the tool's builder earlier the same day, with the tool as it is now, on a core
+  that was quiet when it started: the first picture at 1.63 s (1.49 to 2.21), a seek drawn in 19 ms, 19 ms between
+  frames (95 in 100 under 31 ms), and 0.78 MB more of heap after 200 seeks.
+- **Nothing is said of larger scenes.** The package is one rotor in two arms, 225 saved times each.
+
 ## 7. What was chosen
 
 The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
