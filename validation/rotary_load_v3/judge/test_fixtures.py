@@ -767,7 +767,7 @@ class MiniV3Suite:
             reg_ref: dict[str, Any] = {}
             checks: list[dict[str, Any]] = [
                 {"name": "8", "residual": "0", "bound": "0", "passes": True},
-                {"name": "11", "residual": "0", "bound": "0", "passes": True},
+                {"name": "11", "residual": "100", "bound": "10", "passes": True},
             ]
             plants: list[dict[str, Any]] = []
             plants_reported: list[dict[str, Any]] = []
@@ -815,10 +815,13 @@ class MiniV3Suite:
                     wr, wc = _build_arm4_world_ref(wb)
                     worlds_ref[w] = wr
                     cases_ref[w] = wc
-                    for n in (4, 9, 10, 12):
+                    for n in (4, 9, 10):
                         checks.append(
                             {"name": f"{n} {w}", "residual": "0", "bound": "1", "passes": True}
                         )
+                    checks.append(
+                        {"name": f"12 {w}", "residual": "0.99", "bound": "0.5", "passes": True}
+                    )
                 elif arm == 6:
                     reg_ref[w] = _build_arm6_world_ref(wb)
                     checks.append({"name": f"6 {w}", "residual": "0", "bound": "1", "passes": True})

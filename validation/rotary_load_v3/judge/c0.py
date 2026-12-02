@@ -983,10 +983,19 @@ def _check_checks_block(
         bnd_d = _parse_dec_safe(item.get("bound"), f"checks[{name!r}].bound", reasons)
         if res_d is None or bnd_d is None:
             continue
-        agrees = res_d <= bnd_d
+        check_num = name.split()[0]
+        if check_num in ("11", "12"):
+            # SPEC.md §8: check 11 (min plant margin >= 10) and check 12
+            # (min Arm 4 heat-rate ratio >= 0.5) are lower bounds.
+            agrees = res_d >= bnd_d
+            cmp_sym = ">="
+        else:
+            agrees = res_d <= bnd_d
+            cmp_sym = "<="
         if passes is not agrees:
             reasons.append(
-                f"checks[{name!r}].passes={passes} disagrees with residual={res_d} <= bound={bnd_d}"
+                f"checks[{name!r}].passes={passes} disagrees with "
+                f"residual={res_d} {cmp_sym} bound={bnd_d}"
             )
         if not passes:
             reasons.append(f"checks[{name!r}] failed (passes=false)")

@@ -1311,6 +1311,23 @@ class JudgeSelfTestsT1ToT21(unittest.TestCase):
             d["checks"][0]["passes"] = False
 
         check_c0(3, _fail_chk, expect_accept=False, label="check fails passes=false")
+
+        # 12b) SPEC.md §8 lower-bound checks 11 (>= 10) and 12 (>= 0.5):
+        # passes=true over residual < bound MUST be rejected by C0.
+        def _fail_chk11(d: dict[str, Any]) -> None:
+            c11 = next(c for c in d["checks"] if c["name"] == "11")
+            c11["residual"] = "9.9"
+            c11["bound"] = "10"
+            c11["passes"] = True
+
+        def _fail_chk12(d: dict[str, Any]) -> None:
+            c12 = next(c for c in d["checks"] if c["name"] == "12 W4a")
+            c12["residual"] = "0.49"
+            c12["bound"] = "0.5"
+            c12["passes"] = True
+
+        check_c0(3, _fail_chk11, expect_accept=False, label="check 11 residual < 10")
+        check_c0(4, _fail_chk12, expect_accept=False, label="check 12 residual < 0.5")
         # 13) Plant place removed, and P22 duplicated to 2 rows
         check_c0(
             3,
