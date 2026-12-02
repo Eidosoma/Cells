@@ -9,16 +9,19 @@
 //            families with no rows standing as cases; a real press on a piece's bar chooses it,
 //            and the panel says where the engine declares it and that no level is stated; ]
 //            steps to the next piece and Escape lets go; a press on a case chooses that model,
-//            the List's search finds the cases, and the List names the legacy model IDs as not
-//            shown; typing in the card's search field finds pieces and the field keeps its focus;
+//            the List's search finds the cases, and the List names the v58 catalogue's legacy
+//            models that have no active entry as historical bookmarks (counted from
+//            viewer-ids.json and the manifest); typing in the card's search field finds pieces and the field keeps its focus;
 //            the card's Family control goes to a family; the panel's link to the piece's Engine
 //            view box opens the Engine view on that box, and the box's door ("Show its N
 //            declared pieces in the Laws library") opens the library with them picked out, and
 //            the card's Close lets them go; a lost WebGL context, and a lost GPU process, leave
 //            the names written on the room as they were.
 //   address  select=laws:<id> with no lens opens the library on that piece, in either spelling;
-//            so does it from lens=engine. A legacy model ID opens a notice in the manifest's
-//            words; an ID the manifest does not list, one that says so; the fuel kind, its row.
+//            so does it from lens=engine. A v58 legacy model with no active entry opens a notice
+//            that calls it a historical bookmark; an ID the manifest does not list (an old model
+//            family, and an old piece's moved ID), one that says so and never calls it legacy; a
+//            model family with no rows, its own panel; the fuel kind, its row.
 //            A piece links where it is declared at the manifest's revision. A unit of the
 //            Protein atlas opens a declared law through its door, and says of an undeclared one
 //            that no active model declares it, with no door; a unit of each mark of the law-port

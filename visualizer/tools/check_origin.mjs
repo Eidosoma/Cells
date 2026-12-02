@@ -11,7 +11,8 @@
 //            packing answer; no select offers the two forms of the law (an example is never one of
 //            a pair); a real press on a lipid's head chooses its type, and ] steps a fission. The
 //            Laws library and back: the view plays again as it was, and nothing of it stays on the
-//            library. The Cell view opened after it is as the Cell view opened alone.
+//            library. The Cell view opened after it is as the Cell view opened alone, its bar's ground
+//            as drawn too (a view with no ground of its own, where nothing hides one the view left).
 //   physarum  the menu, 3D network and cutaway, and the linked Protein, Machines and Engine catalogues.
 //   haloferax  the Archaea menu, rod, plate and envelope, and the DS2 Protein and Machines catalogues.
 //   vesicle  the saved vesicle life, divided daughters, threshold crossing and released state, bilayer and molecular reference.
@@ -22,7 +23,9 @@
 //            folded and open; a molecule seeping in starts inside the frame; at the Lineages level
 //            the names that say what the parts are stand; and at 360 px the band under the bar and
 //            the mark at three levels hold. The bar's words stand on a fade of the page's ground
-//            while the view is shown, at every width, and not on the Laws library.
+//            while the view is shown, at every width; on the Laws library after it the bar has none
+//            of the view's ground, only the library's own (its star atlas's sky has one since
+//            8b1011448), the same as on the library opened alone at the case's end.
 //   address  entry=gard&scale=<level> opens the view at that level; still=1 holds it still;
 //            select=assembly:fission:<run>:<k> opens on that fission with its panel; play=1;
 //            lens=laws&entry=gard and back.
@@ -671,11 +674,16 @@ try {
       await evaluate(`${V}.setEntry("human", { user: true })`);
       await sleep(2500);
       const after = await look();
+      // The bar's ground as drawn on a view with none of its own: on the Laws library the library's own rule would hide a
+      // ground the view left behind, here nothing does.
+      const groundAfter = await ground();
       await shot(`${NAME}-cell-after`);
       await open("lens=cell&entry=human", false);
       await sleep(1500);
       const alone = await look();
+      const groundAlone = await ground();
       check("the Cell view opened after the view is as it is opened alone: light, shade, bloom, limits, insets, fog and what stands in the scene", JSON.stringify(after) === JSON.stringify(alone), JSON.stringify([alone, after]));
+      check("and its bar has the Cell view's own ground, none of the view's, as drawn", groundAfter.image === groundAlone.image && groundAfter.blur === groundAlone.blur, JSON.stringify([groundAlone, groundAfter]));
     } else {
       // A molecule seeping in starts inside the frame on a phone.
       await open("entry=gard");
@@ -715,8 +723,12 @@ try {
     }
     // What the Laws library draws under the bar of its own, on a page opened on it alone: since 8b1011448 (23 November
     // 2026, "Fly through recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own
-    // (laws_styles.js, .laws-space .bar, for every width). After the view the bar had none of the view's ground and exactly
-    // this. Opened last, so that the view's page stays the browser's first, as the checks above were written for.
+    // (laws_styles.js, .laws-space .bar). After the view the bar had none of the view's ground and exactly this. Opened
+    // last, so that the view's page stays the browser's first, as the checks above were written for; at the width and with
+    // the motion the case began with, at which the bar was read after the view (a phone's case went to 360 px and less
+    // motion since), so that a ground that depends on either cannot make it fail with no fault.
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: PHONE });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: process.env.THEME === "dark" ? "dark" : "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
     await open("lens=laws");
     const lawsGround = await ground();
     check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));

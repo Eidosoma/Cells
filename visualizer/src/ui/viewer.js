@@ -1393,8 +1393,9 @@ class CellsViewer extends HTMLElement {
     const sections = switchSections(switchRows(this.model.raw, species.options));
     const rows = sections.flatMap((section) => section.groups.flatMap((group) => group.rows));
     const current = rows.find((row) => row.id === (species.row || species.active)) || rows[0];
-    // Every name lies in the button, one over the other, so that its width does not change with the species.
-    const names = rows.map((row) => h("span", row.id === current.id ? {} : { "aria-hidden": "true" }, row.label));
+    // Every name lies in the button, one over the other, so that its width does not change with the species. The one shown
+    // has its whole name as its title: in a phone's card a long one is cut with an ellipsis (styles.js).
+    const names = rows.map((row) => h("span", row.id === current.id ? { title: row.label } : { "aria-hidden": "true" }, row.label));
     const button = h(
       "button",
       { class: "species-pick", type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-controls": "species-list", "aria-expanded": String(menu.open), "aria-label": `${current.kind === "model system" ? "Model system" : "Species"}: ${current.label}`, dataset: { speciesPick: current.id } },
