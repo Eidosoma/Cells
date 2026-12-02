@@ -115,6 +115,8 @@ export const tissueCss = `
    in the card's sources. */
 .label-tissue-credit { width: max-content; white-space: normal; background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; text-align: center; }
 .label-tissue-credit .experiment-paper { display: block; font-size: 10.5px; line-height: 1.25; text-wrap: balance; }
+.label-tissue-credit.is-short { padding: 1px 6px; border-radius: 5px; }
+.label-tissue-credit.is-short .experiment-paper { font-size: 10px; line-height: 12px; }
 .label-tissue-credit.is-short .experiment-credit-venue { display: none; }
 .label-tissue-credit .experiment-paper-label { font-size: inherit; }
 .label-tissue-credit .experiment-paper a { display: inline; font-weight: 600; }

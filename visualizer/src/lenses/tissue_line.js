@@ -651,11 +651,16 @@ export class TissueLineLens {
     // The largest scale at which everything fits the room. Whether it fits is not one way in the scale (a line's end words
     // stand beside its name only where the line is long enough), so the scales are tried from the largest down, then the
     // one found is refined between it and the next larger tried. Where none fits, the one that leaves the least over.
-    // The layout's size with the model's source where it stands: a line under the tissues ("under"), which stands in the
-    // band between them and the timeline that no other part uses (`spare`: the room's foot keeps 104 px on a wide window
-    // and 180 on a narrow one, over a timeline whose top stands about 83 and 153 px over the window's foot, see room(); and
-    // the half of the room's margin under the layout); a column at their top right ("beside"); or a line over them ("over").
-    const spare = (narrow ? 24 : 18) + (room.height - roomHeight) / 2, UNDER = 3, ONE_LINE = 24;
+    // The layout's size with the model's source where it stands: a line under the tissues ("under"), which may stand in the
+    // band between the room and the page's first card under it (the timeline) that no other part uses (`spare`, with the
+    // half of the room's margin under the layout); a column at their top right ("beside"); or a line over them ("over").
+    // The band is read from the page's cards as drawn when the layout is made (floorUnder); where none is drawn yet, the
+    // timeline is taken as it stands with its words on one row on a wide window (66 px, 16 over the foot) and on two on a
+    // narrow one (88 px, 80 over it). Not followed: a timeline whose words take a row more after that, as they do while it
+    // plays on a 360 px phone with the stand-in font, then reaches into the room and meets the line by a few pixels; laid
+    // out again for it, the line would have to stand in the room, which there costs the tissues three quarters of their scale.
+    const floor = this.floorUnder(room) ?? this.stage.height - (narrow ? 80 + 88 : 16 + 66);
+    const spare = Math.max(0, floor - (room.top + room.height) - 2) + (room.height - roomHeight) / 2, UNDER = narrow ? 1 : 3, ONE_LINE = 24;
     const withCredit = (size) => {
       if (!credit || !creditAt) return size;
       if (creditAt === "beside") return { width: size.width + SIDE + credit.width, height: Math.max(size.height, credit.height) };
@@ -725,6 +730,7 @@ export class TissueLineLens {
     // on a narrow window it may cost them a twentieth of their scale (the question's rule), and otherwise it stands where it
     // costs least; `creditCost` says what it cost.
     this.creditCost = 0;
+    this.creditAt = null;
     if (credit) {
       creditAt = null;
       const plain = layout(found.scale);
@@ -735,8 +741,9 @@ export class TissueLineLens {
         // As narrow a column as the room left over at the right holds (and no narrower than two words).
         if (at === "beside") return fit(credit, Math.max(110, roomWidth - plain.width - SIDE - 2));
         fit(credit, roomWidth);
-        // A line that would take two (a phone's) leaves its venue to the card's sources, and takes one.
-        if (credit.height > ONE_LINE) {
+        // A line that would take two, and every line on a narrow window, leaves its venue to the card's sources and is drawn
+        // small (16 px tall: the band a phone's room and its timeline leave is about 12 px, with the room's own margin).
+        if (narrow || credit.height > ONE_LINE) {
           credit.element.classList.add("is-short");
           fit(credit, roomWidth);
         }
@@ -748,6 +755,7 @@ export class TissueLineLens {
       const costing = (share) => (way) => way.fits && way.scale >= share * found.scale;
       const chosen = tried.find(costing(0.999)) || (narrow && tried.find(costing(0.95))) || [...tried].sort((a, b) => Number(b.fits) - Number(a.fits) || b.scale - a.scale)[0];
       shape(chosen.at);
+      this.creditAt = chosen.at;
       this.creditCost = Math.max(0, 1 - chosen.scale / found.scale);
       found = { ...found, scale: Math.min(found.scale, chosen.scale), fits: chosen.fits };
     }
@@ -1253,6 +1261,17 @@ export class TissueLineLens {
   }
 
   /** The room changed (a panel opened, the window turned): laid out again for it, and framed. */
+  /**
+   * The top of the page's first card at the room's foot (the timeline), in the stage's pixels, as drawn; null where none is.
+   * A card at the foot reaches below the room and starts in its lower half (a timeline that grew a row reaches into the
+   * room); a sheet that covers half the room or more (a phone's panel, which the room does not give way to) is not one.
+   */
+  floorUnder(room = this.room()) {
+    const bottom = room.top + room.height, left = room.left + room.margin, right = left + room.width;
+    const cards = (typeof this.labels?.blocked === "function" ? this.labels.blocked() : []).filter((card) => card.bottom > bottom && card.top >= room.top + room.height / 2 && card.bottom - card.top < room.height / 2 && card.left < right && card.right > left);
+    return cards.length ? Math.min(...cards.map((card) => card.top)) : null;
+  }
+
   roomChanged() {
     if (!this.active || !this.runs.length || !this.home) return;
     this.sized = { width: this.stage.width, height: this.stage.height, insets: JSON.stringify(this.stage.insets || {}) };
