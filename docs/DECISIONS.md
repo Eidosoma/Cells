@@ -2425,6 +2425,28 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Local checks: `ruff check` & `ruff format --check` clean; `tests/unit/test_spatial_replay_recorder.py` + `tests/unit/test_spatial_replay_m0.py` `24/24` passed (`12.42 s`, no new compiled world; recorder file `~1.6 s`); privacy scan `0/0/0/0`.
   - **Warm Lane A full `src/` landing gate (`/mnt/workspaces/Cells/gate-spatial-replay-recorder-020-20261202/out/gate/gate.log`):** **PASS (`done=0`, `28 min` total)** — `preflight` 0, `ruff` 0, IDs `11,955 → 11,966` (`+11`), pre-lock `8/8` (`169 s`, cold `0`), `crossrev` `11/11` sets identical (`154 s`, cold `0`), Tiers 1+2 `525/525` `0 changed` (`1,119 s`, cold `0`), warm G1 `113/113` worlds identical (`173 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D462: B3 Item 2 executable Static Level-of-Detail pair `cells.operator_representation.site_uptake_saturable_sink@1` landed (`7253576e5`, tag `static-lod-site-sink-landed-2026-12-02`)
+
+2026-12-02.
+
+- **Scope (`10e7ab04c`, merged at `7253576e5`, 19 files incl. folded `tests/test_tiers.json`; zero device kernel edits):**
+  - Implements [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) (D142, D175, D299 item 4, D301): static, opt-in, definition-time operator representation `cells.operator_representation.site_uptake_saturable_sink@1` lowering `cells.operator.site_occupancy@1` binding-and-internalisation populations into `cells.operator.scheduled_species_exchange@1` saturable sinks through one physical interface, with zero runtime switching and zero `site_*` state/layout/control/observation leaves or traced jaxpr references on full reduction.
+  - Adds `src/cells/registry/representations.py`, `src/cells/laws/representations/site_uptake_saturable_sink.py` (pure law-module surface via `cells.modules`), registry/declarations integration, always-on `REPRESENTATION_CONFLICT` dual-writer refusal (both with and without `model.representations`), collective per-node E1 capacity-to-affinity check across multi-entry declarations, E2/E3/E4 validity envelope refusals, R3 `UNSUPPORTED_READOUT` guard (`species_regulated_availability@2`), static mixed-detail support, and lossless `to_dict()` round-trip (`declared_operators` preserved when opted in; zero new keys/leaves when `model.representations` is omitted).
+- **Independent two-phase acceptance (`/mnt/workspaces/Cells/static-lod-acceptance-20261202/{REPORT.md,verdict.json}`):**
+  - **Phase 1 (code-blind outside references sealed in `REF-SHA256SUMS`):** pure stdlib + 60-digit `Decimal` (`R-qss`, semigroup err `2.50e-53`) + SciPy `Radau`/`DOP853` (`R-ode`, worst discrepancy `4.16e-12`, conservation `3.23e-15`), `cells_imports = []`, 17 cases across 6 benchmark suites (`B1`–`B6`).
+  - **Phase 2 (strictly cold on CPU `15`, `total_jax_cache_entries = 0`, `sha256sum -c REF-SHA256SUMS` OK before & after) — `VERDICT: PASS` (zero blockers):**
+    - `B1` ($\varepsilon$-ladder `5e-2`, `1e-2`, `1e-3`, plus empty start $\theta_0 = 0$): coarse vs 60-digit `R-qss` `5.42e-17`–`2.17e-16`; coarse vs fine within $2\varepsilon_{\text{node}}$ across all rungs; empirical OLS convergence orders `0.9941` ($n_o$), `0.9928` ($n_c$), `0.9935` (bound-in-transit), all inside `[0.85, 1.15]`; mass conservation $\le 2.17\times 10^{-16}$; coarse energy closure $\le 1.95\times 10^{-15}$.
+    - `B2` ($\alpha/\nu$ scaling invariance): all 4 iso-capacity triples bitwise identical (`0.0`); $\alpha = 0.5$ $2\times$ time-rescaling diff `1.08e-16`.
+    - `B3` (multi-epoch $(m_b, m_i)$ schedule): exact lowered `(V_max, K_M)` transitions, `0.0` idle drift, `3.47e-16` vs `R-qss`.
+    - `B4a` (shared outside node, 2 distinct-$K_M$ populations): single-entry vs split-entry coarse bitwise identical; mixed-detail unreduced pair `0.0` diff vs pure-fine control.
+    - `B6` (stiff fast-binding): fine refused at `dt = 1 ms` (`max_hL = 1.05 > 0.5` & `NumericalError`), coarse runs cleanly at `dt = 0.05 s` (`2.17e-16` vs `R-qss`), `to_dict()` lossless, `write_snapshot`/`load_snapshot` restart bit-for-bit identical.
+    - **`21/21` §4 named refusal codes PASS**, **`6/6` planted failures (`P1`–`P6`) CAUGHT** (`6.7×`–`22.0×` margins), and **cold D148 static-absence round (`dc8316f1b` vs `d06bf7f06`, `3/3` worlds)** 100% bitwise identical across `jaxpr`, `consts`, `initial_state`, `initial_layout`, `parameters`, `controls`, `history`, `to_dict`, `identity`, `batch_signature`, and `summarize`.
+    - Logged 3 non-blocking v1.1 hardening notes in `REPORT.md §6` (collective per-node E3 sum, passive-buffer `m_b > 0, m_i = 0` partner in collective E1, and wiring `check_readout_columns` into future observation filters).
+- **Tier measurement & warm Lane A full `src/` landing gate:**
+  - Two compiled Tier-2 tests measured strictly cold (`dirty: false`, `cap_seconds: 90.0`, `/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json`): `tests/unit/test_static_lod_site_sink_mixed.py` (`61.43 s`) and `tests/unit/test_static_lod_site_sink_runs.py` (`71.35 s`), folded into `tests/test_tiers.json`.
+  - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-static-lod-20261202/out-v2/gate/gate.log`):** **PASS (`done=0`)** — `preflight` 0, `ruff` 0 (`18` files), IDs `11,966 → 11,974` (`+8`), pre-lock `12/12` (`161.2 s`, cold `0`), `crossrev` `11/11` sets identical (`166 s`, cold `0`), Tiers 1+2 `527/527` `0 changed` (`1,168 s`, cold `0`), warm G1 `113/113` worlds identical (`191 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
 
 
 
