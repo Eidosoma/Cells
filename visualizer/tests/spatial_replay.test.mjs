@@ -1369,3 +1369,69 @@ test("a package the engine's recorder writes packs, passes the reader's validato
   await run.prepare(0.5);
   near(apply(run.frame("toy-frame", 0.5), [1, 0, 0]), [Math.cos(2), Math.sin(2), 0]);
 });
+
+// ---------------------------------------------------------------- the producer's guide, run as it is printed
+
+// The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
+// of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
+// one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
+// An example whose block uses what this tree's recorder has not (a domain: curves and surfaces are written by the
+// lane's recorder only) is not run, and is named. How many ran is held: the two on entities where the recorder has no
+// domains, all four where it has. Two things the guide tells a producer to look at are read by hand:
+//   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
+//     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
+//     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
+//   - the particle's heading, (1, 0, 0) while it moves and missing at 1 s, where it rests.
+// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 1.5 to 3 s
+// with all four (the recorder four times, the packager four times, on packages of a few hundred bytes).
+test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
+  const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
+  const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
+  assert.equal(examples.length, 4, "the guide prints a shared part and four examples");
+  const domains = /^class Domain\b/m.test(readFileSync(path.join(ROOT, "..", "src", "cells", "records", "spatial_replay.py"), "utf8"));
+  const folder = path.join(scratch, "guide"), opened = new Map(), left = [];
+  mkdirSync(folder, { recursive: true });
+  for (const [k, example] of examples.entries()) {
+    const name = /^package\(\s*sys\.argv\[1\],\s*"([a-z0-9-]+)"/m.exec(example)?.[1];
+    assert.ok(name, `the guide's example ${k + 1} names its package`);
+    if (/\brec\.Domain\(/.test(example) && !domains) {
+      left.push(name);
+      continue;
+    }
+    const program = path.join(folder, `${name}.py`), source = path.join(folder, "source", name), packed = path.join(folder, "packages", name);
+    writeFileSync(program, `${shared}\n\n${example}`);
+    const wrote = spawnSync(ENGINE_PYTHON, ["-B", program, source], { encoding: "utf8", env: { ...process.env, PYTHONPATH: path.join(ROOT, "..", "src") } });
+    assert.equal(wrote.status, 0, `${name}: ${wrote.stderr}`);
+    assert.match(wrote.stdout, /passes: True · level source/, name);
+    const pack = tool("pack_replay.py", source, packed);
+    assert.equal(pack.status, 0, pack.stdout + pack.stderr);
+    assert.deepEqual(await checkPackage(folderResolver(packed)), { readable: true, problems: [], notes: [] }, name);
+    const pkg = await openPackage(folderResolver(packed)), runs = new Map();
+    for (const entry of pkg.manifest.runs) {
+      const run = await pkg.openRun(entry.run_id);
+      assert.equal(run.blocked, null, `${name}: ${entry.run_id}`);
+      runs.set(entry.run_id, run);
+    }
+    opened.set(name, runs);
+  }
+  const entities = ["turning-part-example", "moving-body-example"], onDomains = ["growing-filament-example", "joined-cells-example"];
+  assert.deepEqual([[...opened.keys()], left], domains ? [[...entities, ...onDomains], []] : [entities, onDomains]);
+  // The turning part's cut, by hand.
+  const told = async (run, id, time, side) => {
+    await run.prepare(time, { side });
+    const found = run.sample(id, time, side);
+    return [found.status, found.value ?? null];
+  };
+  const set = opened.get("turning-part-example").get("as-set"), doubled = opened.get("turning-part-example").get("drag-doubled");
+  assert.deepEqual([await told(set, "speed", 0.25, "at"), await told(set, "speed", 0.5, "before"), await told(set, "speed", 0.5, "at"), await told(doubled, "speed", 0.25, "at")], [["saved", 32], ["unavailable", null], ["saved", -16], ["saved", 16]]);
+  assert.deepEqual([await told(set, "angle", 0.5, "before"), await told(set, "angle", 0.5, "at")], [["saved", 16], ["saved", 16]]);
+  assert.deepEqual(set.events.map((event) => [event.event_id, event.time]), [["setting-changed", 0.5]]);
+  // The particle's heading, by hand.
+  const moving = opened.get("moving-body-example").get("moving");
+  const heading = async (time) => {
+    await moving.prepare(time);
+    const found = moving.vector("particle-heading", time);
+    return [found.status, found.value ? Array.from(found.value) : null];
+  };
+  assert.deepEqual([await heading(0.75), await heading(1)], [["saved", [1, 0, 0]], ["unavailable", null]]);
+});

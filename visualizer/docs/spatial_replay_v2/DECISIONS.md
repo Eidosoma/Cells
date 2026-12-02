@@ -191,6 +191,13 @@ suggested. The lane reads that as two things, and the owner let the reading stan
 - **The lead's answers** (`SURFACES.md`, "The lead's answers"): the lane builds what they add on its branch, as
   it built surfaces (decision 10), with the same limits.
 
+## 13. The producer's guide is written now
+
+2 December 2026. The lane proposed a guide for producers, with examples, ahead of Milestone 1, which is a
+producer's own experiment. The owner asked for it now. It is `PRODUCER_GUIDE.md`. It decides nothing about the
+contract: it shows how a run is recorded with the recorder as it stands, and marks which parts are frozen and on
+main, which are frozen but written only by the lane's recorder, and which are proposals.
+
 ## Earlier decisions these change
 
 The owner's decisions of 19 November 2026 on the experiment package, and what the engine's lead settled on 20
