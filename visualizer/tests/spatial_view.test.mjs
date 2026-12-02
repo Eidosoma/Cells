@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { endSide } from "../src/lenses/spatial_card.js";
-import { lineupWords, valueWords } from "../src/lenses/spatial_words.js";
+import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
 import { Stage } from "../src/core/stage.js";
@@ -1719,6 +1719,39 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal(Object.fromEntries(two.describe("spatial:cells-a:j-b-a").facts)["A difference across the junction, counted positive"], "Cell A's value less Cell B's");
   two.dispose();
+});
+
+test("a sheet's totals on the card under its own name, and a bath and a node no shape draws: listed, chosen, and where their values come from", async () => {
+  // By hand (make_replay_fixtures.py, junctions): sheet-0, the sheet as a whole (instance kind context), holds the total of
+  // m0, 10 at every sample, and what does not close, 0; the bath is held at 4 (its origin prescribed); the node fills and
+  // empties (simulated), 1 + 2t until 0.5 s: 1.75 at 0.375 s, linear between its samples.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.375)));
+  lens.player.seek(0.375);
+  const run = lens.arms[0].run;
+  // On the card: the sheet's own quantities under its name, each charted as any quantity of one number of one part is.
+  const rows = lens.card.rows(), head = rows.findIndex((row) => row.group);
+  assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id, rows.filter((row) => row.group).length], ["A sheet of cells", "sheet-total", "sheet-residual", 1]);
+  assert.ok(rows.slice(0, head).every((row) => !row.inGroup) && rows[head + 1].inGroup && rows[head + 2].inGroup);
+  const words = (id) => valueWords(run, run.tracks.get(id), 0.375, "at").text;
+  assert.deepEqual(["sheet-total", "sheet-residual", "bath-level", "node-content"].map(words), ["10 amol", "0 amol", "4 amol", "1.75 amol"]);
+  assert.ok(["sheet-total", "sheet-residual"].every((id) => charts(run.tracks.get(id))));
+  // In the list of parts, each to be chosen: the sheet as a whole, which a press on the picture never reaches (a press
+  // there picks a cell or a junction), the bath, the node and the junctions to them.
+  const parts = lens.sections()[0].entities.map((panel) => panel.id);
+  assert.ok(["sheet-0", "bath-0", "node-0", "j-bath", "j-node"].every((id) => parts.includes(`spatial:junctions-a:${id}`) && lens.has(`spatial:junctions-a:${id}`)), JSON.stringify(parts));
+  assert.equal(Object.fromEntries(lens.describe("spatial:junctions-a:sheet-0").facts)["The total of m0"], "10 amol · simulated");
+  // The bath's panel and the node's: what each is, in the run's own words, and where each of its quantities comes from.
+  const bath = lens.describe("spatial:junctions-a:bath-0"), node = lens.describe("spatial:junctions-a:node-0");
+  const of = (panel) => Object.fromEntries(panel.facts);
+  assert.deepEqual(["Kind", "Drawn as", "The bath's level", "Where its values come from"].map((key) => of(bath)[key]), ["example.bath", "Not drawn: the run gives it no shape", "4 amol · prescribed", "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value."]);
+  assert.deepEqual(["Kind", "Drawn as", "The node's content", "Where its values come from"].map((key) => of(node)[key]), ["example.node", "Not drawn: the run gives it no shape", "1.75 amol · simulated", "The amount of m0 in the node, which fills and empties: simulated, the model worked it out."]);
+  assert.deepEqual([bath, node].map((panel) => panel.opens.find((group) => group.title === "Its junctions").items.map((item) => item.label)), [["Junction from bath-0 to cell-0, with Cell 0"], ["Junction from cell-3 to node-0, with Cell 3"]]);
+  // A part drawn says nothing more of where its values come from than its origin's word.
+  assert.ok(!("Where its values come from" in of(lens.describe("spatial:junctions-a:cell-0"))));
+  lens.dispose();
 });
 
 test("the colours of colour by value are told apart for every kind of sight, in both themes", () => {

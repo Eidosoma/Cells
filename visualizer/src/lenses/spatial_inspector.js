@@ -9,7 +9,7 @@
 // the picture, and the inspector measures between two; a face has no one recorded place, and is not measured.
 
 import { apply } from "../spatial/math.js";
-import { DETAIL, STATUS, holds, memberWords, number, positiveWords, seconds, stopped, valueWords } from "./spatial_words.js";
+import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords, seconds, stopped, valueWords } from "./spatial_words.js";
 import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 
@@ -293,6 +293,9 @@ class PickedEntity extends Picked {
         if (said.cut) this.keepList(track, said.lines());
         return [track.label, `${said.text} · ${track.declared.origin.kind}`];
       }),
+      // A part no shape draws (a bath held at its value, a node that fills and empties) says what each of its quantities
+      // is, in the run's own words, and where it comes from (ORIGIN_WORDS).
+      ...(!named.length && tracks.some((track) => track.kind === "quantity") ? [["Where its values come from", tracks.filter((track) => track.kind === "quantity").map(originWords).join(" ")]] : []),
     ];
     // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
     for (const track of tracks.filter((item) => holds(item) === "along")) {

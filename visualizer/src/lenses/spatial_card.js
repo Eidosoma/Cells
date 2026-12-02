@@ -170,20 +170,42 @@ export class SpatialCard {
   }
 
   /**
-   * The values at the playhead: one row for each track any arm records (the first arm's in its order, then any other's),
-   * one column for each arm. Its cells are kept, and filled by `readout`. A quantity's members are named by their labels,
-   * the one chosen first; a list cut short there has every member under the row, shown when opened.
+   * The rows of the values at the playhead, in order: each track any arm records (the first arm's in its order, then any
+   * other's), the tracks of an entity of instance kind context (a sheet as a whole, its totals) gathered under a row of
+   * its own name where the first of them comes: [{ track } | { group, entity }].
+   */
+  rows() {
+    const arms = this.view.arms, tracks = [], seen = new Set();
+    for (const arm of arms) for (const track of arm.run.tracks.values()) if (!seen.has(track.id) && seen.add(track.id)) tracks.push(track);
+    const whole = (track) => (track.entities.length === 1 ? (arms.map((arm) => arm.run.entities.get(track.entities[0])).find((entity) => entity?.instance_kind === "context") ?? null) : null);
+    const out = [], placed = new Set();
+    for (const track of tracks) {
+      if (placed.has(track.id)) continue;
+      const entity = whole(track);
+      if (!entity) out.push({ track });
+      else {
+        out.push({ group: entity.label, entity: entity.id });
+        for (const item of tracks) if (!placed.has(item.id) && whole(item)?.id === entity.id && placed.add(item.id)) out.push({ track: item, inGroup: true });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The values at the playhead: one row for each track any arm records (`rows`), one column for each arm, a context
+   * entity's under its own name. Its cells are kept, and filled by `readout`. A quantity's members are named by their
+   * labels, the one chosen first; a list cut short there has every member under the row, shown when opened.
    */
   table() {
-    const view = this.view, arms = view.arms, tracks = [], seen = new Set();
-    for (const arm of arms) for (const track of arm.run.tracks.values()) if (!seen.has(track.id) && seen.add(track.id)) tracks.push(track);
+    const view = this.view, arms = view.arms;
     this.cells = [];
     const head = arms.length > 1 ? h("div", { class: "sp-row sp-head" }, h("span", {}), ...arms.map((arm, k) => h("span", { class: `sp-arm-${k}` }, arm.label))) : null;
     return h(
       "div",
       { class: "sp-values", role: "table", "aria-label": "Values at the time shown", style: `--sp-arms:${arms.length}` },
       head,
-      ...tracks.flatMap((track) => {
+      ...this.rows().flatMap(({ track, group, inGroup }) => {
+        if (group) return [h("div", { class: "sp-group", role: "row" }, h("span", { role: "rowheader" }, group))];
         // A quantity's members of one part are said in a line of their own under its name, each arm's in its own tone.
         const listed = Boolean(track.members) && track.entities.length === 1;
         const cells = arms.map((arm, k) => h("strong", { class: listed && arms.length > 1 ? `sp-arm-${k}` : null }, ""));
@@ -193,7 +215,7 @@ export class SpatialCard {
         // A track of one number for one entity can be charted: its name is the control that charts it.
         const charted = charts(track);
         const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === view.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => view.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
-        return [h("div", { class: listed ? "sp-row sp-members" : "sp-row", role: "row" }, name, ...cells), all];
+        return [h("div", { class: `sp-row${listed ? " sp-members" : ""}${inGroup ? " sp-in-group" : ""}`, role: "row" }, name, ...cells), all];
       })
     );
   }
@@ -410,6 +432,8 @@ export const CARD_STYLES = `
 .sp-measure-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
 .sp-measured{margin:0;font-size:12px;line-height:1.4;border-left:2px solid var(--accent);padding-left:7px;font-variant-numeric:tabular-nums}
 .sp-measure button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer;justify-self:start}
+.sp-group{margin-top:3px;font-size:11px;font-weight:650;color:var(--fg);border-bottom:1px solid var(--line);padding-bottom:1px}
+.sp-in-group .sp-name{padding-left:8px}
 .sp-members strong{grid-column:1/-1;text-align:left;font-weight:550;line-height:1.35}
 .sp-members strong[class^="sp-arm-"]{border-left:2px solid currentColor;padding-left:6px}
 .sp-members .sp-arm-0{color:var(--sp-arm-0)}.sp-members .sp-arm-1{color:var(--sp-arm-1)}

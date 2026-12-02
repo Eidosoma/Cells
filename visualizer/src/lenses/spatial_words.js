@@ -17,6 +17,25 @@ export const stopped = (text) => String(text).replace(/\.?$/, ".");
 export const STATUS = { saved: "a saved sample", held: "held from the sample before", interpolated: "between two saved samples", loading: "being read" };
 /** The three declarations of detail a run makes of itself (specification, section 10.3), and the card's words for each. */
 export const DETAIL = [["physical_approximation", "How it is modelled"], ["recording_reduction", "How it was recorded"], ["rendering_representation", "How it is drawn"]];
+/**
+ * Where a quantity's values come from, by its origin (specification, section 10.2), in words that follow the origin's own
+ * word wherever the view says it ("· prescribed"): one table, so that an origin is said the same everywhere.
+ */
+export const ORIGIN_WORDS = Object.freeze({
+  simulated: "the model worked it out",
+  reconstructed: "worked out from the run's saved state by a stated mapping",
+  prescribed: "the run's setup holds it at this value",
+  empirical: "an empirical part of the model gives it",
+  observed: "measured outside the run",
+  illustrative: "drawn for context, with no state of the model behind it",
+});
+
+/** One quantity's origin in a sentence: its meaning in the run's own words, its origin's word, and what that means. */
+export const originWords = (track) => {
+  const kind = track.declared.origin.kind;
+  return stopped(`${track.declared.quantity?.meaning ?? track.label}: ${kind}${ORIGIN_WORDS[kind] ? `, ${ORIGIN_WORDS[kind]}` : ""}`);
+};
+
 /** The tone of a mark that turns with a recorded angle: told from both arms' colours and from the grey of an illustration. */
 export const MARK = "#c2478f";
 
