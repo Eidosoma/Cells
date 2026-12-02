@@ -110,9 +110,18 @@ export const tissueCss = `
 .label-tissue-state { font-size: 11px; font-weight: 600; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; pointer-events: none; }
 /* The part's caption over its tissues, in full on the first screen (src/lenses/tissue_line.js keeps the room above them for it). */
 .label-tissue-caption { font-size: 12.5px; line-height: 1.4; color: var(--fg); background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; white-space: normal; width: max-content; max-width: min(calc(100vw - 32px), 620px); text-align: center; text-wrap: balance; pointer-events: none; }
-.label-tissue-paper { width: max-content; white-space: normal; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; text-align: center; }
-.label-tissue-paper .experiment-paper { justify-items: center; text-wrap: balance; }
-.label-tissue-paper.is-off { visibility: hidden; }
+/* The model's source on the picture, in few words (experimentCredit): in a column at the tissues' top right, or in a line
+   under or over them, where src/lenses/tissue_line.js finds it room; its link is its authors, to the paper. Its full title is
+   in the card's sources. */
+.label-tissue-credit { width: max-content; white-space: normal; background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; text-align: center; }
+.label-tissue-credit .experiment-paper { display: block; font-size: 10.5px; line-height: 1.25; text-wrap: balance; }
+.label-tissue-credit.is-short .experiment-credit-venue { display: none; }
+.label-tissue-credit .experiment-paper-label { font-size: inherit; }
+.label-tissue-credit .experiment-paper a { display: inline; font-weight: 600; }
+.label-tissue-credit.is-column { padding: 3px 9px; border-radius: 8px; }
+.label-tissue-credit.is-column .experiment-paper { display: grid; gap: 1px; justify-items: center; font-size: 11.5px; line-height: 1.3; }
+.label-tissue-credit.is-column .experiment-credit-dot { display: none; }
+.label-tissue-credit.is-off { visibility: hidden; }
 .tissue-door-button { margin: 0; color: var(--bg-raised); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .label-tissue-group { font-weight: 600; font-size: 12.5px; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: 4px; padding: 1px 5px; white-space: normal; width: max-content; max-width: min(calc(100vw - 40px), 560px); pointer-events: none; }
 .key-tissue-threshold { height: 0; margin-top: 6px; border-top: 2px dashed var(--fg); }
