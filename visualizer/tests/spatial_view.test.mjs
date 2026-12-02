@@ -547,10 +547,29 @@ test("a surface is drawn face by face between its recorded vertices, in the epoc
   }
 });
 
-/** A mesh's vertex g as it is drawn: where it stands in the picture. */
-const drawnAt = (drawing, g) => new T.Vector3().fromBufferAttribute(drawing.current.geometry.attributes.position, g).applyMatrix4(drawing.mesh.matrixWorld).toArray();
-/** How many walls a slab's epoch has: its triangles less its top's and its bottom's, two for each wall. */
-const wallsOf = (mesh, top) => (mesh.geometry.index.count / 3 - 2 * top) / 2;
+/** Vertex g of one of a drawing's meshes (its top, a slab's `bottom` or its `walls`) as it is drawn: where it stands in the picture. */
+const drawnAt = (drawing, g, part = drawing.mesh) => {
+  let root = part;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  return new T.Vector3().fromBufferAttribute(part.geometry.attributes.position, g).applyMatrix4(part.matrixWorld).toArray();
+};
+/** How many walls a slab's epoch has: two triangles each. */
+const wallsOf = (mesh) => mesh.walls.index.count / 6;
+/** What a press along a ray picks among an object's meshes, as the stage picks: the first hit that names a part, through what is unpickable. */
+function pickAlong(object, origin, direction) {
+  object.updateMatrixWorld(true);
+  for (const hit of new T.Raycaster(new T.Vector3(...origin), new T.Vector3(...direction)).intersectObject(object, true)) {
+    let id = null, through = false, shown = true;
+    for (let node = hit.object; node; node = node.parent) {
+      if (!node.visible) shown = false;
+      if (node.userData.unpickable) through = true;
+      if (id === null && node.userData.pick) id = node.userData.pick(hit);
+    }
+    if (shown && !through && id) return { id, point: hit.point.toArray() };
+  }
+  return null;
+}
 
 test("a flat sheet of cells is drawn as a slab: each cell a prism under its recorded top, one thickness, walls at its rim", async () => {
   // The junctions fixture's sheet, by hand: four squares of side 2 at z = 0.5, cell-0 (v0 v1 v2 v3) at (0, 0), (2, 0), (2, 2),
@@ -565,21 +584,20 @@ test("a flat sheet of cells is drawn as a slab: each cell a prism under its reco
   scene.place(0.25);
   drawing.mesh.updateMatrixWorld(true);
   const mesh = drawing.current, count = mesh.count;
-  assert.ok(drawing.slab && mesh instanceof SlabMesh && mesh.total === 2 * count && count === 16, "a slab: a vertex for each corner on its top, and as many on its bottom");
+  assert.ok(drawing.slab && mesh instanceof SlabMesh && mesh.total === count && count === 16, "a slab's top: a vertex for each corner, as a skin's");
   near(cornersOf(drawing, 0).flatMap((corner) => corner.at), [0, 0, 0.5, 2, 0, 0.5, 2, 2, 0.5, 0, 2, 0.5]);
-  near([0, 1, 2, 3].flatMap((c) => drawnAt(drawing, count + c)), [0, 0, 0.25, 2, 0, 0.25, 2, 2, 0.25, 0, 2, 0.25]);
-  // Walls at the rim: the eight outer edges, two of each cell (cell-0's from v0 to v1, along y = 0, and from v3 to v0, along
-  // x = 0); none inside, where two cells share an edge and their tops cover it. Each square is two triangles, top and bottom.
-  assert.equal(wallsOf(mesh, 8), 8);
-  const index = mesh.geometry.index.array, first = 2 * 8 * 3; // the first wall's triangles follow the top's and the bottom's
-  near([index[first], index[first + 1], index[first + 2], index[first + 5]].flatMap((g) => drawnAt(drawing, g)), [0, 0, 0.5, 2, 0, 0.5, 2, 0, 0.25, 0, 0, 0.25]);
-  // The top's normals are +z and the bottom's -z, whichever way round the faces' corners go; a press from below picks the cell.
-  near([...mesh.normal.subarray(0, 3), ...mesh.normal.subarray(count * 3, count * 3 + 3)], [0, 0, 1, 0, 0, -1]);
-  const pressed = (origin, direction) => {
-    const [hit] = new T.Raycaster(new T.Vector3(...origin), new T.Vector3(...direction)).intersectObject(drawing.mesh, false);
-    return hit ? drawing.mesh.userData.pick(hit) : null;
-  };
-  assert.deepEqual([pressed([3, 1, 10], [0, 0, -1]), pressed([3, 1, -10], [0, 0, 1])], ["spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1"]);
+  // Its bottom is the top's own geometry drawn again, 0.25 below it: cell-0's bottom at z = 0.25.
+  assert.ok(drawing.bottom.geometry === mesh.geometry && drawing.bottom.parent === drawing.mesh, "the bottom draws the top's geometry");
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(drawing, c, drawing.bottom)), [0, 0, 0.25, 2, 0, 0.25, 2, 2, 0.25, 0, 2, 0.25]);
+  // Walls at the rim: the eight outer edges, two of each cell (cell-0's from v0 to v1, along y = 0, first, and from v3 to
+  // v0, along x = 0); none inside, where two cells share an edge and their tops cover it.
+  assert.ok(drawing.walls.geometry === mesh.walls && wallsOf(mesh) === 8);
+  const index = mesh.walls.index.array;
+  near([index[0], index[1], index[2], index[5]].flatMap((g) => drawnAt(drawing, g, drawing.walls)), [0, 0, 0.5, 2, 0, 0.5, 2, 0, 0.25, 0, 0, 0.25]);
+  // The top's normals are +z whichever way round the faces' corners go; a wall's, at v0, outward from its face's middle.
+  near([...mesh.normal.subarray(0, 3), ...mesh.walls.attributes.normal.array.subarray(index[0] * 3, index[0] * 3 + 3)], [0, 0, 1, -Math.SQRT1_2, -Math.SQRT1_2, 0]);
+  // A press from above or from below picks the cell; one onto the rim's wall from the side, its cell too.
+  assert.deepEqual([pickAlong(drawing.mesh, [3, 1, 10], [0, 0, -1])?.id, pickAlong(drawing.mesh, [3, 1, -10], [0, 0, 1])?.id, pickAlong(drawing.mesh, [10, 1, 0.4], [-1, 0, 0])?.id], ["spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1"]);
   // The opening view is fitted to the slab: x and y from 0 to 4, z from 0.25 to 0.5, so its middle is (2, 2, 0.375), and its
   // farthest corners, (0, 0, 0.5) and its like, are sqrt(4 + 4 + 1/64) from it.
   const bounds = boundsOf(run, 0.25);
@@ -609,29 +627,34 @@ test("a flat sheet of cells is drawn as a slab: each cell a prism under its reco
   await sheetRun.prepare(0);
   near([sheetDepth(sheetRun, "sheet-0-surface")], [deep]);
   let epoch = await shown(0.25);
-  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch, 28)], ["e0", 7, 18]);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch)], ["e0", 7, 18]);
   epoch = await shown(0.75);
-  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch, 28)], ["e1", 8, 18]);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch), slab.bottom.geometry === epoch.geometry, slab.walls.geometry === epoch.walls], ["e1", 8, 18, true, true]);
   // cell-7, face 6 of e1: its top at (-1, 2, 0), (-2, 4, 0), (-4, 4, 0) and (-5, 2, 0), its bottom sqrt(12) / 8 below.
   const start = epoch.faceOffsets[6];
-  near([0, 1, 2, 3].flatMap((c) => drawnAt(slab, epoch.count + start + c)), [-1, 2, -deep, -2, 4, -deep, -4, 4, -deep, -5, 2, -deep]);
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(slab, start + c, slab.bottom)), [-1, 2, -deep, -2, 4, -deep, -4, 4, -deep, -5, 2, -deep]);
   // A press on a wall of the rim picks its cell: along y = 2.5 at z = -0.2 from +x, onto cell-1's edge from (5, 2) to (4, 4).
-  const [side] = new T.Raycaster(new T.Vector3(20, 2.5, -0.2), new T.Vector3(-1, 0, 0)).intersectObject(slab.mesh, false);
-  assert.equal(side ? slab.mesh.userData.pick(side) : null, "spatial:sheet-a:cell-1");
-  near([side.point.x], [4.75]);
+  const side = pickAlong(slab.mesh, [20, 2.5, -0.2], [-1, 0, 0]);
+  assert.equal(side?.id, "spatial:sheet-a:cell-1");
+  near([side.point[0]], [4.75]);
   flat.dispose();
   // Coloured by the cells' value, k + t from 0 to 9: at 0.5 s cell-4, face 3 of e1, holds 4.5, the ramp's middle, on its
-  // top and its bottom alike; on a scale that has no value at all, every face is in the look of no value, its bottom too.
+  // top (which its bottom draws) and its walls alike; on a scale that has no value at all, every face is in the look of no
+  // value, its walls too.
   const cells = await rangeOf(sheetRun, "cell-value"), stops = sequenceStops(null, false);
   const coloured = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [cells], { arms: [{ run: sheetRun, label: "a" }] }) } });
   await sheetRun.prepare(0.5);
   coloured.place(0.5);
   const painted = coloured.surfaces[0].current, middle = new T.Color(stops[2]).toArray();
-  for (let c = painted.faceOffsets[3]; c < painted.faceOffsets[4]; c += 1) for (const g of [c, painted.count + c]) assert.ok(painted.look[g * 4 + 2] === 0 && [0, 1, 2].every((n) => Math.abs(painted.colour[g * 3 + n] - middle[n]) < 1e-6), `vertex ${g}`);
+  const ofFour = (array, g, size) => Array.from(array.subarray(g * size, g * size + 3));
+  for (let c = painted.faceOffsets[3]; c < painted.faceOffsets[4]; c += 1) assert.ok(painted.look[c * 4 + 2] === 0 && ofFour(painted.colour, c, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6), `corner ${c}`);
+  const fours = [...painted.wallSource.keys()].filter((k) => painted.faceOf[painted.wallSource[k]] === 3);
+  assert.ok(fours.length > 0 && fours.every((k) => [2 * k, 2 * k + 1].every((v) => painted.wallLook[v * 4 + 2] === 0 && ofFour(painted.wallColour, v, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6))), "cell-4's walls");
   coloured.dispose();
   const none = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [{ count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }], { arms: [] }) } });
   none.place(0.5);
-  assert.ok(Array.from({ length: none.surfaces[0].current.total }, (_, g) => none.surfaces[0].current.look[g * 4 + 2]).every((blank) => blank === 1), "no value, top and bottom");
+  const blank = none.surfaces[0].current;
+  assert.ok(Array.from({ length: blank.total }, (_, g) => blank.look[g * 4 + 2]).every((flag) => flag === 1) && Array.from({ length: 2 * blank.wallSource.length }, (_, v) => blank.wallLook[v * 4 + 2]).every((flag) => flag === 1), "no value, top and walls");
   none.dispose();
 
   // On the view's lens: the picture is fitted to the slab from the start (x from -5 to 5, y from -6 to 6, z from -sqrt(12) / 8
@@ -1576,20 +1599,8 @@ function columnsOf(mesh, k) {
   const e = m.premultiply(mesh.matrixWorld).elements, column = (n) => [e[n * 4], e[n * 4 + 1], e[n * 4 + 2]];
   return { x: column(0), y: column(1), z: column(2), at: column(3) };
 }
-/** What a press straight down at (x, y) picks among a scene's meshes, as the stage picks: the first hit that names a part, through what is unpickable. */
-function pickDown(scene, x, y) {
-  scene.group.updateMatrixWorld(true);
-  for (const hit of new T.Raycaster(new T.Vector3(x, y, 10), new T.Vector3(0, 0, -1)).intersectObject(scene.group, true)) {
-    let id = null, through = false, shown = true;
-    for (let node = hit.object; node; node = node.parent) {
-      if (!node.visible) shown = false;
-      if (node.userData.unpickable) through = true;
-      if (id === null && node.userData.pick) id = node.userData.pick(hit);
-    }
-    if (shown && !through && id) return id;
-  }
-  return null;
-}
+/** What a press straight down at (x, y) picks among a scene's meshes, as the stage picks (pickAlong). */
+const pickDown = (scene, x, y) => pickAlong(scene.group, [x, y, 10], [0, 0, -1])?.id ?? null;
 const TONES = { ...COLOURS, junction: new T.Color("#eef3f6"), way: new T.Color("#12283a") };
 
 test("junctions: on the edge two cells share, a segment's line where they share none, coloured by a flow with its way, and their panels", async () => {

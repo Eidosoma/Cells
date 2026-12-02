@@ -12,6 +12,8 @@
 //   pieces()              the round pieces its swept form is made of when its frame turns too fast to be followed
 //   swept(...)            that swept form (spatial_swept.js): a body of revolution, or a mark's ring
 //   covers(track, run)    whether a quantity colours it
+//   colours(track, run)   whether a quantity colours anything it draws: itself, or a sheet's junctions on its edges
+//   firstReads(run)       the times the view reads before it fits its picture (a slab's depth)
 //   mark, inside          whether it is a point of the run with no size of its own, and whether its form has an inside
 //   encloses              whether what lies inside it can be seen through it, where a package says it is see-through
 //

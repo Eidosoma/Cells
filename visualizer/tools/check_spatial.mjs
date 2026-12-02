@@ -810,7 +810,7 @@ try {
   // ---- a flat sheet drawn as a slab (the check's own package, the fixture tool's dividing sheet saying that it is flat):
   // seven hexagons at z = 0 of area 12, so the slab is sqrt(12) / 8 deep, the same in both epochs.
   await openAt("flat-sheet", 0.25);
-  const slabNow = async () => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.surfaces[0]; return { slab: drawing.slab, depth: drawing.depth, epoch: drawing.current?.epoch, walls: drawing.current ? (drawing.current.geometry.index.count / 3 - 2 * 28) / 2 : null }; })()`);
+  const slabNow = async () => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.surfaces[0]; return { slab: drawing.slab, depth: drawing.depth, epoch: drawing.current?.epoch, walls: drawing.current ? drawing.current.walls.index.count / 6 : null }; })()`);
   const slabOpened = await slabNow();
   await picture("spatial-slab");
   // Tilted, the camera's place stated: from the side and a little below, so that its rim's walls and its bottom show.

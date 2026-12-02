@@ -459,114 +459,170 @@ export class EpochMesh {
 /**
  * One epoch of a flat sheet of cells drawn as a thin slab (the lead's decision 12; docs/spatial_replay_v2/SURFACES.md, "How
  * a sheet is drawn"): each cell a prism. Its top is the skin's faces as they are (EpochMesh), where the recorded vertices
- * are; its bottom is a copy of the top, vertex for vertex, `depth` below it along the surface frame's -z (the frame in which
- * a flat sheet's vertices have one height), with the top's colours and looks; a wall is two triangles between an edge of
- * a face's top and the same edge of its bottom, on vertices the two already have, so that a wall costs no vertex of its
- * own. Walls stand on the sheet's rim (an edge no other face has, edgeTwins), and, where the epoch's vertices may be
- * missing (`folds`), on every edge of every face: a face with a corner not given is folded to one point, top, bottom and
- * walls, and its neighbours' walls on the edges it shared are then in sight. A wall inside the sheet, between two faces
- * drawn, stands where both faces' tops cover it. The top's normals are the frame's +z and the bottom's -z, whichever way
- * round a face's vertices go, for the light's shadows; its shading is each triangle's own plane's, flat, as a skin's is.
+ * are. Its bottom is the same geometry drawn again `depth` lower along the surface frame's -z (the frame in which a flat
+ * sheet's vertices have one height), by a mesh of its own in the drawing (SurfaceDrawing, `bottom`): it costs no vertex,
+ * no copy and no upload of its own, and its colours and looks are the top's. Its walls are a geometry of their own
+ * (`walls`): for each top vertex a wall stands on, that vertex and the one `depth` below it, and two triangles between
+ * an edge of a face's top and the same edge below it. Walls stand on the sheet's rim (an edge no other face has,
+ * edgeTwins), and, where the epoch's vertices may be missing (`folds`), on every edge of every face: a face with a corner
+ * not given is folded to one point, its walls with it, and its neighbours' walls on the edges it shared are then in
+ * sight. A wall inside the sheet, between two faces drawn, stands where both faces' tops cover it. The top's normals are
+ * the frame's +z, whichever way round a face's vertices go, and a wall's run outward from its face's middle, for the
+ * light's shadows; its shading is each triangle's own plane's, flat, as a skin's is.
  */
 export class SlabMesh extends EpochMesh {
   /** `depth` is the slab's depth in the run's unit (sheetDepth), `folds` whether a face of the epoch may not be drawn. */
   configure(options) {
     super.configure(options);
-    this.depth = options.depth * options.scale;
+    this.depth = options.depth * options.scale; // in the picture's units
     this.folds = Boolean(options.folds);
   }
 
-  /** Its top's vertices and its bottom's, as many again. */
-  vertexTotal() {
-    return 2 * this.count;
-  }
-
   constructor(found, options) {
-    super(found, options);
-    this.faceOf.copyWithin(this.count, 0, this.count); // a press on the bottom, or on a wall, picks its face
+    super(found, options); // its top, as a skin's
+    this.makeWalls();
+    this.writeWalls();
+    this.dressWalls();
+    this.applyWalls(true);
   }
 
   /**
-   * The top's triangles (EpochMesh), the same over the bottom's vertices, and each wall: from the top's segment (s, t) to
-   * the bottom's. A corner's wall is one segment, from it to the next corner; laid out by regions, two, each in its own
-   * corner's tone (from the corner to its edge's middle, and from the next corner's edge middle to that corner).
+   * The walls' geometry: each top vertex a wall stands on (`wallSource`), given two of its own, its place and the place
+   * `depth` below it; each wall two triangles from the top's segment (s, t) to the one below. A corner's wall is one
+   * segment, from it to the next corner; laid out by regions, two, each in its own corner's tone (from the corner to its
+   * edge's middle, and from the next corner's edge middle to that corner). Made once for the epoch.
    */
-  indices(found) {
-    const top = super.indices(found), count = this.count, n = top.length, { twin } = edgeTwins(this.faceOffsets, this.faceVertices);
-    const { faceOffsets, faceVertices, per, folds } = this, segments = per === 4 ? 2 : 1;
-    let walls = 0;
-    for (let c = 0; c < faceVertices.length; c += 1) if (folds || twin[c] < 0) walls += segments;
-    const index = new (this.total > 65535 ? Uint32Array : Uint16Array)(2 * n + walls * 6);
-    index.set(top, 0);
-    for (let k = 0; k < n; k += 1) index[n + k] = top[k] + count;
-    let at = 2 * n;
-    const wall = (s, t) => {
-      index[at] = s;
-      index[at + 1] = t;
-      index[at + 2] = t + count;
-      index[at + 3] = s;
-      index[at + 4] = t + count;
-      index[at + 5] = s + count;
-      at += 6;
-    };
+  makeWalls() {
+    const { faceOffsets, faceVertices, per, folds, count } = this, { twin } = edgeTwins(faceOffsets, faceVertices);
+    const slot = new Int32Array(count).fill(-1), sources = [], pairs = [];
+    const use = (g) => (slot[g] >= 0 ? slot[g] : (slot[g] = sources.push(g) - 1));
     for (let f = 0; f < this.faceCount; f += 1) {
       const start = faceOffsets[f], end = faceOffsets[f + 1];
       for (let c = start; c < end; c += 1) {
         if (!folds && twin[c] >= 0) continue;
         const next = c + 1 < end ? c + 1 : start;
-        if (per === 1) wall(c, next);
-        else {
-          wall(c * 4, c * 4 + 1);
-          wall(next * 4 + 3, next * 4);
-        }
+        if (per === 1) pairs.push(use(c), use(next));
+        else pairs.push(use(c * 4), use(c * 4 + 1), use(next * 4 + 3), use(next * 4));
       }
     }
-    return index;
+    const n = sources.length, vertices = 2 * n;
+    this.wallSource = Uint32Array.from(sources);
+    this.wallPosition = new Float32Array(vertices * 3);
+    this.wallNormal = new Float32Array(vertices * 3);
+    this.wallColour = new Float32Array(vertices * 3);
+    this.wallLook = new Float32Array(vertices * 4);
+    this.wallFaceOf = new Uint32Array(vertices);
+    for (let k = 0; k < n; k += 1) this.wallFaceOf[2 * k] = this.wallFaceOf[2 * k + 1] = this.faceOf[sources[k]];
+    const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(pairs.length * 3);
+    for (let w = 0, at = 0; w < pairs.length; w += 2, at += 6) {
+      const a = 2 * pairs[w], b = 2 * pairs[w + 1];
+      index[at] = a;
+      index[at + 1] = b;
+      index[at + 2] = b + 1;
+      index[at + 3] = a;
+      index[at + 4] = b + 1;
+      index[at + 5] = a + 1;
+    }
+    const dynamic = (array, size) => new T.BufferAttribute(array, size).setUsage(T.DynamicDrawUsage);
+    this.walls = new T.BufferGeometry();
+    this.walls.setAttribute("position", dynamic(this.wallPosition, 3));
+    this.walls.setAttribute("normal", new T.BufferAttribute(this.wallNormal, 3));
+    this.walls.setAttribute("color", dynamic(this.wallColour, 3));
+    this.walls.setAttribute("aSpLook", dynamic(this.wallLook, 4));
+    this.walls.setIndex(new T.BufferAttribute(index, 1));
+    this.walls.boundingSphere = new T.Sphere();
   }
 
-  /** The top as the skin writes it, and the bottom `depth` below each of its vertices: a folded face folds below too. */
+  /** The top as the skin writes it, and its walls from it: a folded face's walls fold with it. */
   write(vertices, valid) {
     super.write(vertices, valid);
-    const position = this.position, n = this.count * 3, depth = this.depth;
-    for (let k = 0; k < n; k += 3) {
-      position[n + k] = position[k];
-      position[n + k + 1] = position[k + 1];
-      position[n + k + 2] = position[k + 2] - depth;
+    if (this.walls) this.writeWalls();
+  }
+
+  /** Each wall vertex at its top vertex's place, and `depth` below it; the walls' bounds the top's box down to its bottom. */
+  writeWalls() {
+    const { wallSource, wallPosition, position, depth } = this;
+    for (let k = 0, n = wallSource.length; k < n; k += 1) {
+      const g = wallSource[k] * 3, at = k * 6;
+      wallPosition[at] = wallPosition[at + 3] = position[g];
+      wallPosition[at + 1] = wallPosition[at + 4] = position[g + 1];
+      wallPosition[at + 2] = position[g + 2];
+      wallPosition[at + 5] = position[g + 2] - depth;
     }
+    this.walls.attributes.position.needsUpdate = true;
+    const box = this.box, sphere = this.walls.boundingSphere;
+    if (box[0] <= box[3]) {
+      sphere.center.set((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] - depth + box[5]) / 2);
+      sphere.radius = Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2] + depth) / 2;
+    } else sphere.set(sphere.center.set(0, 0, 0), 0);
   }
 
-  /** Its bounds reach `depth` below its top. */
-  bound() {
-    this.box[2] -= this.depth;
-    super.bound();
-  }
-
-  /** The top's looks as the skin's (its rings across each face), the bottom's the same; the top's normals +z, the bottom's -z. */
+  /** The top's normals +z; each wall vertex's outward from its face's middle, across the frame's z; its looks its top vertex's. */
   dress(vertices, valid) {
     super.dress(vertices, valid);
-    const { normal, look, count } = this;
+    const { normal, count } = this;
     for (let k = 0; k < count; k += 1) {
       normal[k * 3] = normal[k * 3 + 1] = 0;
       normal[k * 3 + 2] = 1;
-      normal[(count + k) * 3] = normal[(count + k) * 3 + 1] = 0;
-      normal[(count + k) * 3 + 2] = -1;
     }
-    look.copyWithin(count * 4, 0, count * 4);
   }
 
-  /** The top coloured as the skin's is, and the bottom, vertex for vertex, as the top. */
+  dressWalls() {
+    const { wallSource, wallNormal, wallLook, position, look, faceOf, faceOffsets, per } = this;
+    for (let k = 0, n = wallSource.length; k < n; k += 1) {
+      const g = wallSource[k], f = faceOf[g], start = faceOffsets[f], end = faceOffsets[f + 1];
+      let mx = 0, my = 0;
+      for (let c = start; c < end; c += 1) {
+        mx += position[c * per * 3];
+        my += position[c * per * 3 + 1];
+      }
+      const dx = position[g * 3] - mx / (end - start), dy = position[g * 3 + 1] - my / (end - start), size = Math.hypot(dx, dy) || 1;
+      for (const v of [2 * k, 2 * k + 1]) {
+        wallNormal[v * 3] = dx / size;
+        wallNormal[v * 3 + 1] = dy / size;
+        wallNormal[v * 3 + 2] = 0;
+        for (let m = 0; m < 4; m += 1) wallLook[v * 4 + m] = look[g * 4 + m];
+      }
+    }
+    this.walls.attributes.aSpLook.needsUpdate = true;
+  }
+
+  /** The top coloured as the skin's is, and each wall vertex as its top vertex; its look of no value where that changed. */
   apply(by) {
-    const changed = super.apply(by), count = this.count;
-    this.colour.copyWithin(count * 3, 0, count * 3);
-    if (changed) this.look.copyWithin(count * 4, 0, count * 4);
+    const changed = super.apply(by);
+    if (this.walls) this.applyWalls(changed);
     return changed;
+  }
+
+  applyWalls(looks) {
+    const { wallSource, wallColour, wallLook, colour, look } = this;
+    for (let k = 0, n = wallSource.length; k < n; k += 1) {
+      const g = wallSource[k], at = k * 6;
+      wallColour[at] = wallColour[at + 3] = colour[g * 3];
+      wallColour[at + 1] = wallColour[at + 4] = colour[g * 3 + 1];
+      wallColour[at + 2] = wallColour[at + 5] = colour[g * 3 + 2];
+      if (looks) wallLook[k * 8 + 2] = wallLook[k * 8 + 6] = look[g * 4 + 2];
+    }
+    this.walls.attributes.color.needsUpdate = true;
+    if (looks) this.walls.attributes.aSpLook.needsUpdate = true;
+  }
+
+  /** Its tone where nothing colours it by value, every vertex's, its walls' too. */
+  tint(tone) {
+    super.tint(tone);
+    if (this.walls) this.applyWalls(false);
+  }
+
+  dispose() {
+    super.dispose();
+    this.walls.dispose();
   }
 }
 
 /**
  * A surface shape's drawing (spatial_kinds.js, SurfaceKind): one mesh, whose geometry is the epoch's in force at the time,
- * with the seams of a sheet's faces as its child, and the junctions drawn on its edges (spatial_junctions.js,
- * EdgeJunctions), each epoch's, as children too. `index` is the shape's place in its scene's list; `finish` the finish its
+ * with the seams of a sheet's faces as its child, a slab's bottom and its walls (SlabMesh) as two more, and the junctions
+ * drawn on its edges (spatial_junctions.js, EdgeJunctions), each epoch's, as children too. `index` is the shape's place in its scene's list; `finish` the finish its
  * faces are drawn in here (faint glass where colour carries a quantity that does not cover them), `own` its own finish.
  */
 export class SurfaceDrawing {
@@ -632,7 +688,7 @@ export class SurfaceDrawing {
     if (this.joins.length) {
       this.bandMaterial = scene.material(this.bandFinish, false, true);
       this.arrowMaterial = scene.material("ink", false, true);
-      this.units = { box: unitForm("box", 0), cone: unitForm("cone", 1) };
+      this.units = { box: unitForm("box", 0), cone: unitForm("cone", 0) }; // an arrow is small on the screen: the coarsest cone
     }
     this.layout = track?.axis === "vertex" && track.categories ? "regions" : "corners";
     this.mesh = new T.Mesh(new T.BufferGeometry(), scene.material(this.finish, true, false));
@@ -649,6 +705,19 @@ export class SurfaceDrawing {
     this.seams.frustumCulled = false;
     this.seams.visible = false;
     this.mesh.add(this.seams);
+    // A slab's bottom, the top's own geometry drawn again below it, and its walls (SlabMesh), each a mesh of its own in
+    // the faces' material, under the top's frame; a press on either picks the face it falls on.
+    this.bottom = this.walls = null;
+    if (this.slab) {
+      for (const name of ["bottom", "walls"]) {
+        const part = (this[name] = new T.Mesh(this.empty, this.mesh.material));
+        part.castShadow = part.receiveShadow = this.mesh.castShadow;
+        part.frustumCulled = false;
+        part.userData.pick = (hit) => this.pick(scene, hit, name === "walls");
+        if (this.see) scene.glaze(part, this.finish, false);
+        this.mesh.add(part);
+      }
+    }
     this.setTheme(scene.dark);
     return this.mesh;
   }
@@ -696,6 +765,14 @@ export class SurfaceDrawing {
       if (this.mesh.userData.back) this.mesh.userData.back.geometry = mesh.geometry;
       this.seams.geometry = mesh.seams ?? this.empty;
       this.seams.visible = Boolean(mesh.seams);
+      if (this.bottom) {
+        // The slab's bottom: the same geometry, its depth below the top along the frame's -z; its walls their own.
+        for (const [part, geometry] of [[this.bottom, mesh.geometry], [this.walls, mesh.walls]]) {
+          part.geometry = geometry;
+          if (part.userData.back) part.userData.back.geometry = geometry;
+        }
+        this.bottom.position.set(0, 0, -mesh.depth);
+      }
     }
     // The junctions of its epoch then, and no other epoch's.
     if (this.shownEdges !== this.edgesNow) {
@@ -771,10 +848,10 @@ export class SurfaceDrawing {
   }
 
   /** What a press on the mesh picks: the face it falls on, as its entity where it is one, else by its epoch and its place. */
-  pick(scene, hit) {
+  pick(scene, hit, wall = false) {
     const mesh = this.current;
     if (!mesh || !hit?.face) return scene.idOf(this.shape);
-    const f = mesh.faceOf[hit.face.a], entity = this.found.faceEntityIds?.[f];
+    const f = (wall ? mesh.wallFaceOf : mesh.faceOf)[hit.face.a], entity = this.found.faceEntityIds?.[f];
     return entity ? entityId(this.run.id, entity) : faceId(this.run.id, this.domainId, mesh.epoch, f);
   }
 

@@ -79,8 +79,9 @@ function holds(junction, time) {
 /**
  * One epoch's junctions drawn on its edges: `found` the surface when the epoch is first shown (the reader's), `joins` the
  * sheet's junctions drawn on edges (sheetJoins), `mesh` the epoch's mesh (its middle and scale, and a slab's depth), `slab`
- * whether it is one, and { run, size (the cells' size, in the run's unit), way (wayOf the quantity that colours them, 0 for none), band, arrow
- * (the materials), units ({ box, cone }: the unit forms) }. Its `group` holds its two meshes, and is the drawing's to show.
+ * whether it is one, and { run, size (the cells' size, in the run's unit), way (wayOf the quantity that colours them, 0
+ * for none), band, arrow (the materials), units ({ box, cone }: the unit forms) }. Its `group` holds its two meshes, and
+ * is the drawing's to show.
  */
 export class EdgeJunctions {
   constructor(found, joins, { mesh, slab, run, size, way, band, arrow, units }) {
