@@ -256,7 +256,7 @@ try {
     evaluate(`(() => { const root = ${V}.shadowRoot, shown = (el) => Boolean(el) && el.getClientRects().length > 0, t = root.querySelector(".view-toggle"), r = root.querySelector(".rail-toggle"), line = t?.firstChild, bar = root.querySelector(".bar"); const a = shown(t) ? t.getBoundingClientRect() : null, b = shown(r) ? r.getBoundingClientRect() : null, under = bar.getBoundingClientRect().bottom - 0.5; const kids = [...bar.children].filter(shown).map((el) => el.getBoundingClientRect()).filter((k) => k.width > 1); return { folded: Boolean(a) && !shown(root.querySelector("#cells-view")), words: line?.textContent ?? null, whole: Boolean(line) && line.scrollWidth <= line.clientWidth + 1, rail: Boolean(b), apart: !a || !b || a.right <= b.left - 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, belowBar: (!a || a.top >= under) && (!b || b.top >= under), oneRow: kids.every((p) => kids.every((q) => p.top < q.bottom - 1 && q.top < p.bottom - 1)), first: root.querySelector('.switch [data-lens="cell"]')?.innerText.trim() ?? null, railUnder: root.querySelector(".frame").classList.contains("rail-under") }; })()`);
   const bandHolds = (b) => b.folded && b.words === "GARD assembly" && b.whole && b.rail && b.apart && b.belowBar && b.oneRow;
   /** The bar's words on a ground of the page's own colour, while the view is shown (a fade in the bar's own box, no blur). */
-  const ground = () => evaluate(`(() => { const s = getComputedStyle(${V}.shadowRoot.querySelector(".bar")); return { image: s.backgroundImage.slice(0, 40), blur: s.backdropFilter || "none" }; })()`);
+  const ground = () => evaluate(`(() => { const s = getComputedStyle(${V}.shadowRoot.querySelector(".bar")); return { image: s.backgroundImage.slice(0, 40), blur: s.backdropFilter || "none", viewGround: ${V}.frame.classList.contains("bar-ground") }; })()`);
   /** The legend's note: there, and in the legend's visible box (not below its fold, nor under the timeline). */
   const noteShows = () =>
     evaluate(`(() => { const root = ${V}.shadowRoot, legend = root.querySelector("cells-legend"), note = legend?.querySelector(".legend-note, .legend-key-note"); if (!legend || legend.hidden || !note) return { there: false }; const box = legend.getBoundingClientRect(), n = note.getBoundingClientRect(), t = root.querySelector("cells-timeline"); const tl = t && !t.hidden ? t.getBoundingClientRect() : null; let clip = box; for (let el = note.parentElement; el && el !== legend.parentElement; el = el.parentElement) { const s = getComputedStyle(el); if (/(auto|scroll|hidden)/.test(s.overflowY)) { const r = el.getBoundingClientRect(); clip = { top: Math.max(clip.top, r.top), bottom: Math.min(clip.bottom, r.bottom) }; } } const top = root.elementFromPoint(n.left + n.width / 2, n.top + Math.min(n.height - 2, 8)), bottom = root.elementFromPoint(n.left + n.width / 2, n.bottom - 4); const inView = n.top >= clip.top - 1 && n.bottom <= clip.bottom + 1 && n.height > 0 && [top, bottom].every((el) => el && (el === note || note.contains(el))); return { there: true, inView, words: note.textContent.slice(0, 60), note: [Math.round(n.top), Math.round(n.bottom)], clip: [Math.round(clip.top), Math.round(clip.bottom)] }; })()`);
@@ -495,6 +495,11 @@ try {
     check("choosing a strength opens its coefficient and holds the assembly clock", await until(
       `${L}.selected?.startsWith("assembly:entry:") && !${L}.player.playing && ${V}.shadowRoot.querySelector("cells-panel")?.textContent.includes("Recorded log₁₀ β")`));
   } else if (CASE === "main" || CASE === "phone") {
+    // What the Laws library draws under the bar of its own, opened alone: since 8b1011448 (23 November 2026, "Fly through
+    // recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own (laws_styles.js,
+    // .laws-space .bar). The view's ground must not stay on the library: what is there then is this, and only this (below).
+    await open("lens=laws");
+    const lawsGround = await ground();
     // ---------------------------------------------------------- the view in the first tab's place, playing the marked example
     check("entry=gard opens the origin-of-life view in the first tab's place", await open("entry=gard"));
     let s = await state();
@@ -660,7 +665,7 @@ try {
     const left = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { timeline: !root.querySelector("cells-timeline").hidden, level: [...root.querySelectorAll(".rail")].some((r) => !r.hidden && /Level/.test(r.textContent)), water: v.stage.scene.children.some((c) => c === v.lenses.get("model:gard")?.water?.group), labels: [...root.querySelectorAll(".labels .label")].some((el) => el.textContent === ${JSON.stringify(EXAMPLE)}) }; })()`);
     check("on the Laws library nothing of the view stays: no timeline, no Level rail, no water, no mark", s.lens === "laws" && !left.timeline && !left.level && !left.water && !left.labels, JSON.stringify([s.lens, left]));
     const bare = await ground();
-    check("nor the bar's ground: the library draws nothing under the bar", bare.image === "none", JSON.stringify(bare));
+    check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));
     const first = await placeOf(`root.querySelector('.switch [data-lens="cell"]')`);
     if (first) await click(first.x, first.y, 2500);
     s = await state();
