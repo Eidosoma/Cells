@@ -2367,5 +2367,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Spatial replay v2 freeze & `SHAPES.md` (`3a61b8a75`):**
   - Lead answered `SHAPES.md` (post-freeze: all 6 forms + `see_through` + `camera_presets@1` + `helix.start` + interior-only `see_through` agreed as built, asking for explicit numeric tolerances in spec prose when promoted), confirmed revision 1.6 freeze marking, and took the visualizer lane's rev 1.6 + option `(b)` draft (`2429ebdba`) for clean `main`-based warm-gated landing.
 
+## D458: Spatial Replay v2 Milestone 0 landed (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`); `SURFACES.md` (`8b4480ee6`) Q6–Q11 answered
+
+2026-12-02.
+
+- **Spatial Replay v2 Milestone 0 landed on `main` (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`; D455–D457):**
+  - Integrates the 7 engine, validation, and unit-test files from `2429ebdba` (contract revision 1.6 cleanups + option `(b)` single compiled run for `test_spatial_replay_m0.py`) plus `9eb9769ed` (`norm_of()` sequential float sum matching JS) via clean `main`-based branch `spatial-replay-m0-land` (`abd21c06f`, zero `visualizer/` files; fresh `/usr/bin/python3 -I -B` zero NumPy/JAX loaded; cold timings folded in `tests/test_tiers.json`: `test_spatial_replay_recorder.py` `2.88 s` Tier 1, `test_spatial_replay_m0.py` `36.75 s` Tier 2).
+  - **Warm full Lane B `src/` landing gate (`/mnt/workspaces/Cells/gate-spatial-replay-m0-20261201/out-9eb9769ed/gate/gate.log`):** **PASS (`done=0`)**, `preflight` `0`, `ruff` `0`, IDs `11,941 → 11,954` (`+13`, additions only), pre-lock `9/9` (`9` reused), **`11/11` crossrev identical** (`458 s`), **`525/525` Tiers 1+2 `0 changed`** (`1,788 s`), **`113/113` warm G1 identical** (`292 s`), all `OUT` cold checks `0`.
+  - **Validated real M0 source replay package:** `/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/m0-source-package-9eb9769ed/package` (`73,689` bytes, rev 1.6, `readable: true`, `problems: []`, zero machine paths, `snapshot_manifest_sha256: 9c35db1dabe5d3d649632f787665f55c3d0a1050425ea17f1201713937e46d80`).
+- **Contract freeze marking & post-freeze `SURFACES.md` (`8b4480ee6`) Q6–Q11:**
+  - Confirmed freeze header wording for `visualizer/schema/SPATIAL_REPLAY.md` (`Status: frozen — revision 1.6 (2026-12-01, D456/D457/D458)` referencing landed commit `7f0d364004bc` and tag `spatial-replay-m0-landed-2026-12-02`).
+  - Answered `SURFACES.md` (`8b4480ee6`) Q6–Q11: agreed Q6–Q10 (`f`–`j`, noting Q7 single entity mask suffices for today's shared-lifetime species arrays with per-member missingness deferrable as an explicit later opt-in if ever needed; Q8 three `directed` modes plus undirected default; Q9 `segment` shape for non-shared-edge seams; Q10 strict capability declaration post-promotion); on **Q11** (8 MiB view cap reached near 10k cells with full junctions), kept the 8 MiB JSON cap intact for rev 1.6 and recommended compact typed-array epoch tables (`.npy` static arrays per epoch for bulk homogeneous cells and junctions) for large sheets post-M1 rather than inflating JSON caps to 100+ MiB.
+
+
 
 

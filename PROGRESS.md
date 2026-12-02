@@ -1,36 +1,41 @@
 # Progress
 
-Last updated: 2026-12-01 UTC (post-D457).
+Last updated: 2026-12-02 UTC (post-D458).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D457; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D458; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-01 (D457)
+## Active tracks as of 2026-12-02 (D458)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
-- **B1 — D453 landed; `rotary-load-v2` entering cold registered runs (D453, D455–D457):**
-  D453 landed separately attributable at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Failed `rotary-load-v1` (D439, D441) stays permanently on record. `rotary-load-v2` tagged criteria (`558ce483e`), code-blind references (`103db5192`), and independent judge (`92c6bb39e`, C0 `all_accepted: true`), and passed both Stage 1 (`124/124` honest, `0` clamps, `10/10` plants) and Stage 2 (`4,346/4,346` honest, `22/22` plants, `15/15` `§4` faults) cold rehearsals; tagging `rotary-load-v2-registered-2026-12-01` and launching the 62 cold registered runs now.
+- **B1 — D453 landed; `rotary-load-v2` judged (`FAIL` solely on `P h=0.0625` X2 step-1 root-solve residual), independent checker completing (D453, D455–D457):**
+  D453 landed separately attributable at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Failed `rotary-load-v1` (D439, D441) stays permanently on record. All 62 cold `rotary-load-v2` runs sealed (`done=0`, `cold_check=0`); tagged independent judge (`92c6bb39e`) scored **49/50 honest runs PASS, 16,438/16,438 produced readouts PASS, 0 clamp violations (`max_gap=4.56e-5`), 22/22 plants (`P1–P22`) CAUGHT, 0 retries owed**, and **`FR-61 = FAIL`, `FR-62 = FAIL`** solely because honest Arm 3 run `P h=0.0625` stopped at X2 step 1 (`|C| = 2.779e-22 pJ > 2.088e-22 pJ`, `ratio = 1.331`, root cause: rotor `t.solved` vs cycle `t.j` mismatch omitted from X2's step-1 floor). Fresh independent checker (`04c0ffe4`, sealed Phase 1 hash `c420b36e...`, also caught a 28-digit `TWO_PI` precision bug in references + judge C0) is awaiting approval to finish Phase 2 audit before recording D459.
 - **B2 — FR-59 Q2(a) true-zero Landing 2 LANDED (`028172347`, tag `fr59-landing-2-2026-12-01`; D436, D457):**
   `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` passed D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants, v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s` total, warm G1 `296 s`).
-- **B3 — Architecture, scaling and GPU policy (D299 untimed complete; timed quiet-gated; D299, D454–D457):**
-  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`), and `scripts/profile_world_cost.py` (`d9615afe0`) are on `main`; all D299 untimed twins & accuracy triples (`3a–3g`) passed (`exit 0`, `accuracy.json`); timed daytime queue (`cells-d299-cost-daytime-20261201.service`) is armed on `quiet_gate.py` waiting for CPUs `4,20` to clear external load → executable static LoD pair → profiling-led FR-43 scaling.
-- **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D457):**
+- **B3 — Architecture, scaling and GPU policy (D299 untimed complete; timed daytime wrapper bug caught; D299, D454–D457):**
+  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`), and `scripts/profile_world_cost.py` (`d9615afe0`) are on `main`; all D299 untimed twins & accuracy triples (`3a–3g`) passed (`exit 0`, `accuracy.json`); timed daytime queue cleared external load at `06:00 UTC` and hit a 1-line wrapper stray-arg typo (`unrecognized arguments: 1`), ready for immediate fix and re-launch → executable static LoD pair → profiling-led FR-43 scaling.
+- **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D458):**
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
-  - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); first two warm full gates measured `2,199 s` (`mt1b-step-row`, warm Tiers 1+2 `1,209 s` = `2.51×`) and `2,614 s` under host load (`fr59-landing2`, warm G1 `296 s` = `2.23×`) vs cold D453 (`4,292 s`).
+  - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `2,199 s` (`mt1b-step-row`), `2,614 s` (`fr59-landing2`), and `3,267 s` (`spatial-replay-m0`, warm G1 `292 s`).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay M0 (rev 1.6 frozen; landing engine draft `2429ebdba`; D455–D457):**
-  Contract revision 1.6 agreed for freeze; visualizer lane committed rev 1.6 cleanups + option `(b)` single-run passivity test (`2429ebdba`); refreshing `spatial-replay-m0-land` (7 engine/validation/test files only) for warm-gated landing onto `main`.
+- **Spatial replay M0 — LANDED (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`; D455–D458):**
+  Revision 1.6 engine/validation/test modules (`2429ebdba` + `9eb9769ed` `norm_of()` fix, zero `visualizer/` files) passed warm Lane B full gate (`done=0`, `11/11` crossrev, `525/525` Tiers 1+2 `0 changed`, `113/113` G1, cold `0`), real validated M0 source package archived (`/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/m0-source-package-9eb9769ed/package`), and `SURFACES.md` (`8b4480ee6`) Q6–Q11 answered.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 2 December 2026
+
+- **Spatial Replay v2 Milestone 0 landed (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`; D458):**
+  7 engine/validation/test files (`2429ebdba` rev 1.6 + `9eb9769ed` `norm_of()` sequential sum, 0 `visualizer/` files). Evidence: [warm Lane B full gate](/mnt/workspaces/Cells/gate-spatial-replay-m0-20261201/out-9eb9769ed/gate/gate.log) (`done=0`, `11/11` crossrev `458 s`, `525/525` Tiers 1+2 `0 changed` `1,788 s`, `113/113` warm G1 `292 s`, cold `OUT` checks `0`) and validated rev-1.6 M0 source package (`/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/m0-source-package-9eb9769ed/package`, `73,689` bytes, `readable: true`, `problems: []`).
 
 ## 1 December 2026
 
