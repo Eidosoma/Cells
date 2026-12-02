@@ -2399,6 +2399,21 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   2. **Correlated 28-digit `Decimal` truncation bug in references & judge C0:** Both `validation/rotary_load_v2/references/math_core.py` (`L40, L42, L135`) and `validation/rotary_load_v2/judge/math_v2.py` (`L35, L42`) evaluated `TWO_PI = Decimal(2) * PI` and `U = Decimal(1) / (2**53)` at module import time under Python's default 28-digit context (`+7.02e-29` / `-8.18e-29` rel error vs C0's `1e-30` tol). Replicating only those two truncated constants collapses all `8,177` strict 80-digit C0 errors across `invented, arm3, arm4, arm5` to `0/0/0/0/0` (`0` other reference defects; `0` impact on binary64 `10^-16` engine scoring or verdicts). Both must move inside `localcontext(prec=70)` before any future registration.
 - **This fail stands permanently on record beside `rotary-load-v1` (D439, D441).** All frozen `rotary-load-v2` tags and `/mnt/workspaces/Cells/rotary-load-v2-*` evidence remain untouched.
 
+## D460: Static-switched turned-rotor solve-share floor in X2 energy check landed (`5f8ed90a9`, tag `x2-rotor-solve-floor-landed-2026-12-02`)
+
+2026-12-02.
+
+- **Root cause addressed (D459 finding 1):**
+  - On turned-rotor worlds (`cycle_turning_mode = "turned"`), `src/cells/kinds/transporter.py` evaluates rotor `drag_heat` and `external_work` from the root-solved flux `t.solved` while cycle heat and work use `t.j = j^+(t.solved) - j^-(t.solved)`, leaving a constant-rate $O(\Delta t)$ residual bounded by `SOLVE_SHARE` in the `rotor_energy` ledger (`transporter.py:3083`) that cannot be subtracted by step-doubling and was omitted from X2 (`cells.execution.step_doubled_energy@1`).
+- **Host-side static-switched fix (`8fca87db8`, merged at `5f8ed90a9`):**
+  - `src/cells/execution/energy_check.py` adds `rotor_solve_floor(history, layout)` and `rotor_solve_floor_at(state, layout)` (`ROTOR_FLOOR_FIELD = "rotor_energy_scale_pJ"`), returning `None` statically for every non-rotor and free-rotor world (zero device program or kernel changes, zero extra ops on non-rotor worlds). On turned-rotor worlds, X2 adds `1e-3 * R * T * LOAD_BOUND * SOLVE_SHARE * turnover` (matching `transporter.py:3083` verbatim, refusing non-finite or negative values) to the `allowance` in `check_segment` and `end_pair`, with `runner.py` threading `layout` into `end_pair`.
+  - Preserves X2's misbooking discrimination across both regimes: constant-rate misbookings below the solve floor (e.g. `1e-12 * F`) are caught by X2's order condition (`median step ratio 1 outside [3.5, 4.6]`), while larger step jumps (`1e-10 * F`) are caught at step 1 by `|C| > allowance`.
+- **Verification & gate:**
+  - `tests/unit/test_step_doubled_energy_windows.py` (`7/7` PASS, new test row `3.71 s`); end-to-end compiled `runner.run(spec)` on the exact D459 `P h=0.0625` world completes all 16 steps (`max_step_doubled_energy_ratio = 1.174e-4`, `end_pairs` matching `rotor_energy`) with bitwise-identical snapshot restart at `t = 0.5 s`.
+  - **Cold D148 static-absence round (`/mnt/workspaces/Cells/x2-rotor-solve-floor-d148-20261202/x2_compare.json`):** `4/4` worlds bitwise identical (`exchange_x2`, `free_rotor_x2`, `heredity_n2_trapezoid`, `junctions_x2`, `jax_cache_entries: 0`, `567.1 s`).
+  - **Warm Lane A full `src/` landing gate (`/mnt/workspaces/Cells/gate-x2-rotor-solve-floor-20261202/out/gate/gate.log`):** **PASS (`done=0`, `27 min` total)** — `preflight` 0, `ruff` 0, IDs `11,954 → 11,955` (`+1`), pre-lock `8/8` (`145 s`, cold `0`), `crossrev` `11/11` sets identical (`155 s`, cold `0`), Tiers 1+2 `525/525` `0 changed` (`1,096 s`, cold `0`), warm G1 `113/113` worlds identical (`180 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
 
 
 
