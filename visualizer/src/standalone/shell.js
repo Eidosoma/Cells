@@ -150,7 +150,7 @@ export function mountView({ make, styles = "" }) {
       this.legendBox.replaceChildren(
         h("summary", {}, legend.title || "Legend"),
         h("ul", {}, ...(legend.items || []).map((item) => h("li", { title: item.description || "" }, statusSwatch(item.swatch), h("span", {}, item.label), item.count === undefined ? null : h("b", {}, String(item.count))))),
-        legend.note ? h("p", {}, legend.note.text) : null
+        legend.note ? [].concat(legend.note.text).map((text) => h("p", {}, text)) : null // one paragraph, or a list of notes (src/ui/legend.js)
       );
       this.legendBox.open = open;
     }

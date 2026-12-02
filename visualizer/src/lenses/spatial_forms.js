@@ -164,7 +164,7 @@ const UNITS = {
   box: () => new T.BoxGeometry(1, 1, 1),
   // A junction's mark of its way: two flat plates, at z = 0.5 and -0.5, the same at every level.
   dart: () => dartOf(),
-  ring:({ round, rings }, tube) => new T.TorusGeometry(1, Number(tube), Math.max(8, rings), round * 2).rotateX(Math.PI / 2),
+  ring: ({ round, rings }, tube) => new T.TorusGeometry(1, Number(tube), Math.max(8, rings), round * 2).rotateX(Math.PI / 2),
   helix: (level, hand, pitch, length, tube) => helixOf(hand, Number(pitch), Number(length), Number(tube), level),
 };
 
