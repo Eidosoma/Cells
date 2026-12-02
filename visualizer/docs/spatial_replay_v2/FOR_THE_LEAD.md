@@ -556,3 +556,69 @@ The lead also confirmed two things about where the work lives. The viewer's side
 The lead agreed, the same day, to the fix that lets a package play on a fresh checkout (the page offers its
 Experiments tab wherever its server keeps packages), and to the landed rotor's package becoming part of the
 browser check. `MILESTONE_0.md` says where each stands.
+
+## The recorder's follow-up, drafted for the lead, 2 December 2026
+
+The answers a, b and c are built as one follow-up on the local branch `spatial-replay-recorder-curves`: five
+commits on main at `dc8316f1b`, head `81763aa23`. It is not pushed. The lead reviews it and lands it.
+
+It changes three files: `src/cells/records/spatial_replay.py`, `tests/unit/test_spatial_replay_recorder.py` and
+`validation/spatial_replay/m0_rotor.py`. The validator and the contract's module have no change.
+
+| Commit | What it does |
+| --- | --- |
+| `49c6198ad` | **a.** The recorder writes a curve, its material frames and a quantity on its points, over topology epochs: `Domain(fields, ids=...)` and `Run(..., domains=...)`. At a change of epoch `at_boundary` has no default. What revision 1.6 does not have is refused by name before anything is written. The recorder's version is 0.2.0 |
+| `3e15eb800` | **b.** `visibility` is an argument `write()` requires, with no default. The rotor's driver states `public` |
+| `02a37d28f`, `a55272289` | **c.** `producer_source(name, revision, *, clean, patch_sha256=None, says=None)`, for a producer that ran no engine. `source=None` and `engine_source()` write what they wrote, byte for byte |
+| `81763aa23` | The two kinds of relationship that the surfaces proposal names for a junction's ends are refused by name too |
+
+**What a producer's source is written as:** `{"engine": false, "name", "revision", "clean"}`, with `patch_sha256` and
+`says` where given, in the manifest's `provenance.source` and in each run's evidence. Its strings are short, on one
+line, and never a path of a machine: one is refused before anything is written, by the validator's own pattern.
+
+**Checked, by the builder and again by the lane:**
+
+- Both test files pass, 24 tests, also from a copy of the tree with no `visualizer/` in it. No new test runs a
+  world. The linter and the formatter pass at the repository's settings.
+- The rotor's driver, run from the branch, writes every array, view, events file and index of the lead's archived
+  package byte for byte. The manifest and the evidence differ in the recorder's version and in the source statement
+  (a checkout here, a frozen snapshot there), and the evidence in the driver's digest of the engine's own run
+  manifest, which holds the time and the machine of the run.
+- The guide's examples: the two on entities are written as version 0.1.0 wrote them but for the version's word; the
+  curve's is written as the lane's own recorder writes it but for that word, and main's validator passes it; the
+  sheet's is refused by name with nothing left behind.
+
+**What changes for a caller of version 0.1.0:**
+
+- `visibility` must be given.
+- A view no longer gives `domains` itself: a run's domains go in `Run(..., domains=...)`.
+- Refused by name, where 0.1.0 wrote them and revision 1.6's validator passed over them: a shape's `see_through`,
+  a quantity's `members` and `directed`, a domain's `flat`, and a relationship of the kind `junction_from` or
+  `junction_to`. A domain of another kind than a curve, a quantity on anything but entities or a curve's points,
+  and a view section the contract has not (camera presets) are refused too.
+- Where a view gives no capabilities, `raw_binary@1` follows the run's arrays, not its tracks.
+
+**The version's number.** 0.2.0 is main's next. The lane's local branch called its own recorder 0.2.0 and 0.3.0;
+neither was on main, and the lane's recorder takes a later number when the two are merged.
+
+**For the tier baseline,** all in `tests/unit/test_spatial_replay_recorder.py`: two new tests,
+`test_a_curve_is_written_on_its_points_epoch_by_epoch` and
+`test_a_producer_that_ran_no_engine_states_its_own_source`, and nine new rows of
+`test_a_malformed_declaration_is_refused_with_nothing_written`, `plant4` to `plant12`. Rows `plant0` to `plant3`
+keep their ids. The whole file takes 1.6 s, and its sentence on its seconds is left for the lead to fold.
+
+**Questions for the lead,** each with what the lane recommends:
+
+1. **Refusing the proposals' names.** The lead asked for no feature of the two proposals. The validator of
+   revision 1.6 passes over a field it does not know, so the recorder refuses these itself, or a package of 1.6
+   could carry what a later reader requires a capability for. The lane recommends keeping the refusals as built.
+2. **The shape of a producer's source,** and its limits: 200 characters for the name and the revision, 1,000 for
+   its words. A run that was not clean may leave its patch's digest out. The lane recommends these as built.
+3. **A producer that names the engine as its code.** The recorder does not check the name: the statement is the
+   producer's, and a check of a word would stop no one. One option is to refuse `producer_source` where the
+   engine's modules are loaded in the process. The lane recommends no check.
+
+**After the landing, on the lane's side.** The guide and its examples are prepared for the new recorder on the
+local branch `visualizer-followup` (its examples call `producer_source`), and wait there: until the follow-up is
+on main, `PRODUCER_GUIDE.md` describes main's recorder as it is. The viewer's tests already hold with both
+recorders.
