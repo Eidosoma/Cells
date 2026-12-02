@@ -286,6 +286,8 @@ python3 -I visualizer/tools/pack_replay.py out/source/turning-part visualizer/ou
 cd visualizer && node tools/serve.mjs --packages out/packages
 ```
 
+The first three lines need nothing but the checkout. The fourth needs two things more, said under it.
+
 1. **Record.** The first line writes the source package and prints `turning-part passes: True · level source`.
    The folder must not be there yet: the recorder writes over nothing.
 2. **Check.** The validator is run by the recorder already. Run it by hand on a package you were given. It
@@ -293,7 +295,13 @@ cd visualizer && node tools/serve.mjs --packages out/packages
 3. **Pack.** The packager makes a play package: the same meaning, in resources a browser can seek. It computes
    nothing and fills in nothing.
 4. **Play.** The server prints its address. Open it and choose the package on the Experiments tab, or go
-   straight to `?lens=experiments&package=turning-part`.
+   straight to `?lens=experiments&package=turning-part`. Two things it needs:
+   - **The viewer's packages, once:** `npm ci` in `visualizer/`.
+   - **The first replay path's run files** under `visualizer/out/runs`. They are made from the engine's saved
+     experiments and never committed, so a fresh checkout has none, and the page then has no Experiments tab
+     and opens no package. This is a fault of the viewer, found by walking this guide on a fresh checkout on 2
+     December 2026, and it is the lane's to fix: the tab should be offered wherever the server has packages.
+     Until it is fixed, play a package from a checkout that has those files.
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
 lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
@@ -688,7 +696,7 @@ package(sys.argv[1], "joined-cells-example", "Two joined cells",
 - **A bath and a sheet's totals** need nothing new. The bath is a `context` entity whose level is `prescribed`.
   The total is a quantity of the sheet's own entity.
 - **How large.** Each cell and junction is declared in the view's JSON, which is capped at 8 MiB. That is reached
-  near 10,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
+  at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
   answer 11).
 
 ## More shapes, seeing inside, and camera presets
