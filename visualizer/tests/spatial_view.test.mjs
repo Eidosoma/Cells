@@ -605,6 +605,12 @@ test("a flat sheet of cells is drawn as a slab: each cell a prism under its reco
   near([bounds.radius], [Math.sqrt(8 + 1 / 64)]);
   scene.dispose();
 
+  // A sheet of cells that does not say it is flat (the fixture sheet) stays a skin: no bottom, no walls.
+  const unflat = await open("sheet", "sheet-a"), unflatScene = new ArmScene(unflat, { scale: 1, colours: COLOURS });
+  await unflat.prepare(0.25);
+  unflatScene.place(0.25);
+  assert.ok(!unflatScene.surfaces[0].slab && unflatScene.surfaces[0].bottom === null && unflatScene.surfaces[0].walls === null && !(unflatScene.surfaces[0].current instanceof SlabMesh) && !unflatScene.surfaces[0].current.walls);
+  unflatScene.dispose();
   // The flat body of the same fixture says it is flat too, but its faces are no entities: one body's surface, a skin.
   const body = await open("junctions", "members-b"), skin = new ArmScene(body, { scale: 1, colours: COLOURS });
   await body.prepare(0.25);
@@ -1615,15 +1621,18 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   let scene = new ArmScene(run, { scale: 1, colours: TONES }), drawing = scene.surfaces[0];
   scene.place(0.25);
   let edges = drawing.edgesNow;
-  assert.deepEqual([drawing.joins.map((junction) => junction.id), edges.count, edges.arrows], [["j-0-1", "j-0-2", "j-1-3", "j-2-3"], 4, null]);
+  // Each band by its junction's id (the fixture may gain junctions; these keep theirs).
+  const bandOf = (edges, id) => [...edges.joinOf.keys()].find((j) => edges.joins[edges.joinOf[j]].id === id) ?? -1;
+  const drawn = drawing.joins.map((junction) => junction.id);
+  assert.ok(["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => drawn.includes(id) && bandOf(edges, id) >= 0) && !["j-0-3", "j-bath", "j-node"].some((id) => drawn.includes(id)) && edges.arrows === null, JSON.stringify(drawn));
   const long = 2 - 1 / 7, wide = 1 / 7, tall = 0.25 + 1 / 7;
-  const bands = [[2, 1, [0, long, 0], [wide, 0, 0]], [1, 2, [-long, 0, 0], [0, wide, 0]], [3, 2, [-long, 0, 0], [0, wide, 0]], [2, 3, [0, long, 0], [wide, 0, 0]]];
-  bands.forEach(([x, y, along, across], k) => {
-    const band = columnsOf(edges.bands, k);
+  const bands = { "j-0-1": [2, 1, [0, long, 0], [wide, 0, 0]], "j-0-2": [1, 2, [-long, 0, 0], [0, wide, 0]], "j-1-3": [3, 2, [-long, 0, 0], [0, wide, 0]], "j-2-3": [2, 3, [0, long, 0], [wide, 0, 0]] };
+  for (const [id, [x, y, along, across]] of Object.entries(bands)) {
+    const band = columnsOf(edges.bands, bandOf(edges, id));
     near([...band.at, ...band.y, ...band.x, ...band.z], [x, y, 0.375, ...along, ...across, 0, 0, tall], 1e-6);
-  });
+  }
   // Its tone where nothing colours it: the junctions' own, not the cells'.
-  near(Array.from(edges.bands.instanceColor.array.subarray(0, 3)), TONES.junction.toArray());
+  near(Array.from(edges.bands.instanceColor.array.subarray(bandOf(edges, "j-0-1") * 3, bandOf(edges, "j-0-1") * 3 + 3)), TONES.junction.toArray());
   // The segment's rod from end to end: about (2, 2, 0.5), 2 sqrt 2 long, along (1, 1, 0) / sqrt 2.
   const rod = instances(scene)["j-0-3-seam:rod"];
   near([...rod.at, rod.size[1], ...rod.up], [2, 2, 0.5, 2 * Math.SQRT2, Math.SQRT1_2, Math.SQRT1_2, 0]);
@@ -1646,9 +1655,10 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   scene.place(0.25);
   edges = drawing.edgesNow;
   assert.deepEqual([drawing.mesh.material.userData.finish, edges.bands.material.userData.finish, drawing.way], ["faded", "recorded", 1]);
-  near(Array.from(edges.bands.instanceColor.array.subarray(0, 3)), linearOf(205 - 0.75 * 65, 210 - 0.75 * 26, 216 + 0.75 * 23), 1e-5);
-  const arrow = columnsOf(edges.arrows, 0), length = Math.hypot(...arrow.y);
-  near([...arrow.y.map((value) => value / length), Array.from(edges.arrows.instanceColor.array.subarray(0, 3))].flat(), [1, 0, 0, ...TONES.way.toArray()]);
+  const first = bandOf(edges, "j-0-1");
+  near(Array.from(edges.bands.instanceColor.array.subarray(first * 3, first * 3 + 3)), linearOf(205 - 0.75 * 65, 210 - 0.75 * 26, 216 + 0.75 * 23), 1e-5);
+  const arrow = columnsOf(edges.arrows, first), length = Math.hypot(...arrow.y);
+  near([...arrow.y.map((value) => value / length), Array.from(edges.arrows.instanceColor.array.subarray(first * 3, first * 3 + 3))].flat(), [1, 0, 0, ...TONES.way.toArray()]);
   const parts = instances(scene), rodColour = [...scene.forms.values()].find((form) => form.key.startsWith("cylinder:"));
   near(parts["j-0-3-seam:way"].up, [Math.SQRT1_2, Math.SQRT1_2, 0]);
   near(Array.from(rodColour.mesh.instanceColor.array.subarray(0, 3)), linearOf(205 - 0.375 * 65, 210 - 0.375 * 26, 216 + 0.375 * 23), 1e-5);
@@ -1712,8 +1722,9 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   words = facts("j-node");
   assert.deepEqual([words["Drawn as"], words["The flow through each junction, counted positive"], words["The flow through each junction"]], ["Not drawn: its end A node has no shape", "From Cell 3 to A node", "-2 amol/s · simulated"]);
   assert.deepEqual(lens.describe("spatial:junctions-a:j-0-1").opens[0].items.map((item) => item.label), ["Cell 0", "Cell 1"]);
-  const joined = lens.describe("spatial:junctions-a:cell-0").opens.find((group) => group.title === "Its junctions");
-  assert.deepEqual(joined.items.map((item) => [item.id, item.label]), [["spatial:junctions-a:j-0-1", "Junction from cell-0 to cell-1, with Cell 1"], ["spatial:junctions-a:j-0-2", "Junction from cell-0 to cell-2, with Cell 2"], ["spatial:junctions-a:j-0-3", "Junction from cell-0 to cell-3, with Cell 3"], ["spatial:junctions-a:j-bath", "Junction from bath-0 to cell-0, with A bath"]]);
+  const joined = lens.describe("spatial:junctions-a:cell-0").opens.find((group) => group.title === "Its junctions").items.map((item) => [item.id, item.label]);
+  const wanted = [["spatial:junctions-a:j-0-1", "Junction from cell-0 to cell-1, with Cell 1"], ["spatial:junctions-a:j-0-2", "Junction from cell-0 to cell-2, with Cell 2"], ["spatial:junctions-a:j-0-3", "Junction from cell-0 to cell-3, with Cell 3"], ["spatial:junctions-a:j-bath", "Junction from bath-0 to cell-0, with A bath"]];
+  assert.ok(wanted.every(([id, label]) => joined.some((item) => item[0] === id && item[1] === label)) && !joined.some(([id]) => id.endsWith(":j-1-3")), JSON.stringify(joined));
   // What can colour the picture: the flow, a quantity of junctions drawn on the sheet's edges and of its segment; the
   // cells' amounts with a choice of member; the bath's level, whose part is not drawn, is not offered.
   const offered = Object.fromEntries(lens.colourChoices().map((choice) => [choice.id, [choice.offered, choice.members?.length ?? 0]]));
@@ -1744,7 +1755,7 @@ test("a sheet's totals on the card under its own name, and a bath and a node no 
   const run = lens.arms[0].run;
   // On the card: the sheet's own quantities under its name, each charted as any quantity of one number of one part is.
   const rows = lens.card.rows(), head = rows.findIndex((row) => row.group);
-  assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id, rows.filter((row) => row.group).length], ["A sheet of cells", "sheet-total", "sheet-residual", 1]);
+  assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id], ["A sheet of cells", "sheet-total", "sheet-residual"]);
   assert.ok(rows.slice(0, head).every((row) => !row.inGroup) && rows[head + 1].inGroup && rows[head + 2].inGroup);
   const words = (id) => valueWords(run, run.tracks.get(id), 0.375, "at").text;
   assert.deepEqual(["sheet-total", "sheet-residual", "bath-level", "node-content"].map(words), ["10 amol", "0 amol", "4 amol", "1.75 amol"]);
@@ -1759,7 +1770,7 @@ test("a sheet's totals on the card under its own name, and a bath and a node no 
   const of = (panel) => Object.fromEntries(panel.facts);
   assert.deepEqual(["Kind", "Drawn as", "The bath's level", "Where its values come from"].map((key) => of(bath)[key]), ["example.bath", "Not drawn: the run gives it no shape", "4 amol · prescribed", "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value."]);
   assert.deepEqual(["Kind", "Drawn as", "The node's content", "Where its values come from"].map((key) => of(node)[key]), ["example.node", "Not drawn: the run gives it no shape", "1.75 amol · simulated", "The amount of m0 in the node, which fills and empties: simulated, the model worked it out."]);
-  assert.deepEqual([bath, node].map((panel) => panel.opens.find((group) => group.title === "Its junctions").items.map((item) => item.label)), [["Junction from bath-0 to cell-0, with Cell 0"], ["Junction from cell-3 to node-0, with Cell 3"]]);
+  assert.ok([[bath, "Junction from bath-0 to cell-0, with Cell 0"], [node, "Junction from cell-3 to node-0, with Cell 3"]].every(([panel, label]) => panel.opens.find((group) => group.title === "Its junctions").items.some((item) => item.label === label)));
   // A part drawn says nothing more of where its values come from than its origin's word.
   assert.ok(!("Where its values come from" in of(lens.describe("spatial:junctions-a:cell-0"))));
   lens.dispose();

@@ -133,7 +133,8 @@ export function cutFaces(faceOffsets, faceVertices, vertices) {
  * for a category on vertices); `seams` whether the faces' outlines are drawn; `scale` the picture's units for one of the
  * run's. Its places are held about `centre`, the middle of the epoch's vertices where it is built, in the surface's frame.
  * Drawn as it is, it is a skin: each face once, both of its sides. What a kind of mesh adds below its faces (SlabMesh) it
- * adds through `configure`, `vertexTotal`, `indices`, `write`, `bound`, `dress` and `apply`.
+ * adds through `configure`, `write`, `dress`, `apply`, `tint` and `dispose`; `vertexTotal`, `indices` and `bound` say how
+ * many vertices it has, its triangles, and its bounds.
  */
 export class EpochMesh {
   constructor(found, options) {
@@ -793,7 +794,7 @@ export class SurfaceDrawing {
   paint(scene, time, side) {
     const mesh = this.current;
     if (!mesh) return;
-    if (this.junctionTrack) this.edgesNow?.paint(this.run, scene.colouring, time, side);
+    if (this.junctionTrack) this.edgesNow?.paint(scene.colourRow(time, side), scene.colouring);
     if (!scene.covered[this.index]) return;
     if (this.by === "entity") this.paintEntities(scene, mesh, time, side);
     else this.paintElements(scene, mesh, time, side);
@@ -838,7 +839,7 @@ export class SurfaceDrawing {
       const place = new Map(track.entities.map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
       paints.slots = Int32Array.from({ length: mesh.faceCount }, (_, f) => (entities && place.has(entities[f]) ? place.get(entities[f]) : own));
     }
-    const found = this.run.entitiesAt(trackId, time, side), { values, valid, width } = found, slots = paints.slots;
+    const found = scene.colourRow(time, side), { values, valid, width } = found, slots = paints.slots; // read once for the scene
     for (let f = 0; f < mesh.faceCount; f += 1) {
       const k = slots[f];
       paints.faceBlank[f] = values && k >= 0 && valid[k] !== 0 && scale.linear(values[k * width + memberAt], paints.faceRGB, f * 3) ? 0 : 1;

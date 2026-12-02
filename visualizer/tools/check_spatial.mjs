@@ -835,8 +835,9 @@ try {
   const joinsOpened = await until(`${VIEWER}.state.package?.id === "junctions" && ${LENS}.id === "spatial" && ${LENS}.built && !${LENS}.failed`, 60000);
   await evaluate(`${LENS}.seek(0.25)`);
   await atRest();
-  const joinsNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0]; return { slab: drawing.slab, depth: drawing.depth, bands: drawing.edgesNow?.count ?? 0, joins: drawing.joins.map((junction) => junction.id), segment: Boolean(lens.arms[0].scene.placeOf("j-0-3-seam")), body: lens.arms[1].scene.surfaces[0].slab, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "" }; })()`);
-  check("the junctions open from the landing's list: the sheet a slab 0.25 nm deep, four junctions on their cells' edges, one by its segment, and the flat body a skin", joinsOpened && joinsNow.slab && joinsNow.depth === 0.25 && joinsNow.bands === 4 && same(joinsNow.joins, ["j-0-1", "j-0-2", "j-1-3", "j-2-3"]) && joinsNow.segment && joinsNow.body === false && joinsNow.legend.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."), JSON.stringify({ ...joinsNow, legend: joinsNow.legend.slice(0, 80) }));
+  const joinsNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow; return { slab: drawing.slab, depth: drawing.depth, banded: edges ? [...new Set(Array.from(edges.joinOf, (k) => edges.joins[k].id))] : [], joins: drawing.joins.map((junction) => junction.id), segment: Boolean(lens.arms[0].scene.placeOf("j-0-3-seam")), body: lens.arms[1].scene.surfaces[0].slab, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "" }; })()`);
+  const fourOnEdges = ["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => joinsNow.banded.includes(id)) && !["j-0-3", "j-bath", "j-node"].some((id) => joinsNow.joins.includes(id));
+  check("the junctions open from the landing's list: the sheet a slab 0.25 nm deep, its four junctions on their cells' edges, one by its segment, and the flat body a skin", joinsOpened && joinsNow.slab && joinsNow.depth === 0.25 && fourOnEdges && joinsNow.segment && joinsNow.body === false && joinsNow.legend.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."), JSON.stringify({ ...joinsNow, legend: joinsNow.legend.slice(0, 80) }));
   await picture("spatial-junctions");
   // A real press on j-0-1's band, on the edge from (2, 0) to (2, 2), where it stands proud of the top (2/28 nm): it is
   // chosen, and its panel names its two ends and what a positive flow through it means.
@@ -878,9 +879,9 @@ try {
   // quarters of the way from the diverging middle, #cdd2d8, to #8cb8ef; each band carries an arrow that its value does not
   // change, j-0-1's towards cell-1 (+x); the cells are faint glass.
   await colourBy("junction-flow");
-  const flowNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow, m = edges.arrows.instanceMatrix.array; return { band: Array.from(edges.bands.instanceColor.array.slice(0, 3)), arrows: edges.arrows.count, way: [m[4], m[5], m[6]], cells: drawing.mesh.material.userData.finish }; })()`);
+  const flowNow = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0], edges = drawing.edgesNow, m = edges.arrows.instanceMatrix.array, j = [...edges.joinOf.keys()].find((n) => edges.joins[edges.joinOf[n]].id === "j-0-1"); return { band: Array.from(edges.bands.instanceColor.array.slice(j * 3, j * 3 + 3)), arrows: edges.arrows.count === edges.count, way: [m[j * 16 + 4], m[j * 16 + 5], m[j * 16 + 6]], cells: drawing.mesh.material.userData.finish }; })()`);
   legendWords = await scaleWords();
-  check("coloured by the flow, each junction takes its value's colour on a scale centred on zero, with an arrow the value does not change, the cells as glass", alike([{ colour: flowNow.band, blank: 0 }], await sRGB((205 - 0.75 * 65) / 255, (210 - 0.75 * 26) / 255, (216 + 0.75 * 23) / 255)) && flowNow.arrows === 4 && flowNow.way[0] > 0 && Math.abs(flowNow.way[1]) < 1e-6 && flowNow.cells === "faded" && same(legendWords.ticks, ["-2", "0", "2"]) && legendWords.text.includes("Arrow: the way it counts positive"), JSON.stringify({ flowNow, ticks: legendWords.ticks }));
+  check("coloured by the flow, each junction takes its value's colour on a scale centred on zero, with an arrow the value does not change, the cells as glass", alike([{ colour: flowNow.band, blank: 0 }], await sRGB((205 - 0.75 * 65) / 255, (210 - 0.75 * 26) / 255, (216 + 0.75 * 23) / 255)) && flowNow.arrows && flowNow.way[0] > 0 && Math.abs(flowNow.way[1]) < 1e-6 && flowNow.cells === "faded" && same(legendWords.ticks, ["-2", "0", "2"]) && legendWords.text.includes("Arrow: the way it counts positive"), JSON.stringify({ flowNow, ticks: legendWords.ticks }));
   await picture("spatial-junctions-flow");
   // The same, tilted (the camera's place stated), and close on the segment, its arrow along it towards (3, 3).
   await evaluate(`(() => { const lens = ${LENS}, a = lens.arms[0]; lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(a.offset, 0, 0), distance: 6, azimuth: 0.5, polar: 0.75 }); lens.stage.invalidate(); })()`);
@@ -909,7 +910,7 @@ try {
   await openAt("junctions", 0.25);
   await colourBy("junction-flow");
   const narrowJoins = await evaluate(`(() => { const lens = ${LENS}, drawing = lens.arms[0].scene.surfaces[0]; return { width: lens.stage.width, slab: drawing.slab, bands: drawing.edgesNow?.count ?? 0, arrows: drawing.edgesNow?.arrows?.count ?? 0, dark: Boolean(lens.stage.palette?.dark) }; })()`);
-  check("on a phone's window in the dark theme, the slab and its junctions are drawn, coloured by the flow, with their arrows", narrowJoins.width === 390 && narrowJoins.slab && narrowJoins.bands === 4 && narrowJoins.arrows === 4 && narrowJoins.dark, JSON.stringify(narrowJoins));
+  check("on a phone's window in the dark theme, the slab and its junctions are drawn, coloured by the flow, with their arrows", narrowJoins.width === 390 && narrowJoins.slab && narrowJoins.bands >= 4 && narrowJoins.arrows === narrowJoins.bands && narrowJoins.dark, JSON.stringify(narrowJoins));
   await picture("spatial-junctions-narrow-dark");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });

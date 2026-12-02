@@ -544,7 +544,9 @@ export class CurveSweep {
    */
   paint(scene, time, side) {
     const { run, rgb } = scene, { trackId, scale, memberAt } = scene.colouring, i = this.index;
-    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, scene.colourAsked[i]).value;
+    // A quantity of the curve's entity is read from the scene's typed row of every entity (colourValue): nothing is made
+    // for a member not shown. One on its points is the reader's list of each point's values (run.along).
+    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : scene.colourValue(i, time, side);
     const count = Math.min(scene.curveAt[i].length, this.most), colour = scene.colour;
     for (let p = 0; p < count; p += 1) {
       const at = along && values ? values[p] : null, value = along ? (Array.isArray(at) ? at[memberAt] : at) : own; // a point's members are a list

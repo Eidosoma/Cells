@@ -127,7 +127,7 @@ export class EdgeJunctions {
     this.group = new T.Group();
     this.group.visible = false;
     this.bands = this.instanced(units.box, band, ringSpacing(this.width / 2));
-    this.bands.castShadow = this.bands.receiveShadow = true;
+    this.bands.castShadow = this.bands.receiveShadow = band.userData.finish !== "faded"; // glass casts no shadow
     this.group.add(this.bands);
     this.arrows = null;
     if (way) {
@@ -270,16 +270,17 @@ export class EdgeJunctions {
   }
 
   /**
-   * Colour each band by its junction's value of the quantity that colours them, at the time: every junction's at once,
-   * typed (RunView.entitiesAt), each band's from its junction's place in the quantity's list (found once) and the
-   * member's (`memberAt`). A band with no value is drawn in the look of no value. The arrows keep their own tone.
+   * Colour each band by its junction's value of the quantity that colours them, at the time: from `found`, every
+   * junction's at once, typed (RunView.entitiesAt, as the scene read it once for the time), each band's from its junction's
+   * place in the quantity's list (found once) and the member's (`memberAt`). A band with no value is drawn in the look of
+   * no value. The arrows keep their own tone.
    */
-  paint(run, { trackId, track, scale, memberAt }, time, side) {
+  paint(found, { track, scale, memberAt }) {
     if (!this.slots) {
       const places = new Map(track.entities.map((id, k) => [id, k]));
       this.slots = Int32Array.from(this.joins, (junction) => places.get(junction.id) ?? -1);
     }
-    const found = run.entitiesAt(trackId, time, side), values = found.values ?? null, valid = found.valid, width = found.width;
+    const values = found?.values ?? null, valid = found?.valid, width = found?.width;
     const colour = this.bands.instanceColor.array, look = this.bands.geometry.attributes.aSpLook;
     let changed = false;
     for (let j = 0; j < this.count; j += 1) {

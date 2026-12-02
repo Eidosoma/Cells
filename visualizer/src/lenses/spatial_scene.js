@@ -537,10 +537,10 @@ export class ArmScene {
    * (`colourSlots`) and, for a quantity of members, the member's (`memberAt`): nothing is read for a member not shown.
    */
   paint(time, side) {
-    const { run, rgb } = this, { trackId, scale, track, memberAt } = this.colouring;
-    const all = run.entitiesAt && track?.axis === "entity" ? run.entitiesAt(trackId, time, side) : null, values = all?.values ?? null;
+    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring;
     for (let i = 0; i < this.shapes.length; i += 1) {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
+      const all = this.colourRow(time, side), values = all?.values ?? null;
       let ok;
       if (all) {
         const k = this.colourSlots[i];
@@ -584,6 +584,28 @@ export class ArmScene {
       // A sheet's drawing is painted for the junctions on its edges too, where the quantity is theirs (alsoPainted).
       if ((this.covered[drawing.index] || drawing.alsoPainted) && this.shown[drawing.index]) drawing.paint(this, time, side);
     }
+  }
+
+  /**
+   * The row of the quantity that colours the picture at the time placed, every entity's at once, typed (RunView.entitiesAt):
+   * read once for each placing, the first time a shape or a drawing asks for it, and given to each; null where the
+   * quantity is not one of entities, or the reader has no typed read (a stand-in).
+   */
+  colourRow(time, side) {
+    const { run, colouring } = this;
+    if (!run.entitiesAt || colouring?.track?.axis !== "entity") return null;
+    if (this.rowStamp !== this.stamp) {
+      this.row = run.entitiesAt(colouring.trackId, time, side);
+      this.rowStamp = this.stamp;
+    }
+    return this.row;
+  }
+
+  /** The number of the quantity that colours the picture of shape `i`'s entity at the time placed (its member's), or undefined. */
+  colourValue(i, time, side) {
+    const all = this.colourRow(time, side), k = this.colourSlots[i];
+    if (!all) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
+    return all.values && k >= 0 && all.valid[k] !== 0 ? all.values[k * all.width + this.colouring.memberAt] : undefined;
   }
 
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
