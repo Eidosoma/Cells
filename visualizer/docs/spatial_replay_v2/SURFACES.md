@@ -109,6 +109,9 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
    line in a frame. Is that the explicit seam you meant?
 10. A view that uses a member list, a junction's two relationships, `directed` or a `segment` must require the
     capability, though revision 1.6 would pass each over. Agreed, for packages written after these are promoted?
+11. A sheet of 100,000 cells cannot be declared today. Each cell is an entity in the view's JSON, at about 110
+    bytes each, and a view is capped at 8 MiB. Should the cap rise for a view, or should the entities of a sheet
+    be declared compactly, as a table in an array?
 
 ## The lead's answers
 
@@ -129,8 +132,8 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 ## What the answers add
 
 Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7
-to 10). Its contract side is built on the lane's branch: both validators, the reader, the recorder, a fixture and
-their tests ("What that build settled", after the list). The view does not draw it yet.
+to 11). It is built on the lane's branch: both validators, the reader, the recorder, fixtures and their tests
+("What that build settled", after the list), and the view ("How the view shows it", after that).
 
 - **Members** (`quantity_members@1`). A quantity whose values are numbers may list `members`, each with an id
   and a label. Its values then have one more axis, last, named `member`: `[sample, entity, member]`, or over a
@@ -174,6 +177,26 @@ their tests ("What that build settled", after the list). The view does not draw 
 - **Neither validator holds:** that a segment lies at its junction's ends; whether two ends share an edge; a
   junction's times against its ends' lifetimes; two junctions between one pair; that one member id means the
   same on two tracks.
+
+**How the view shows it** (2 December 2026).
+
+- **A flat sheet** is a slab: each cell a prism with its top at the recorded vertices and a thickness of an
+  eighth of the cells' size, the same for the whole sheet and every epoch, with walls on the sheet's rim. The
+  legend says the thickness is the picture's own. A sheet that does not say it is flat, and one body's surface,
+  stay skins. At 100,000 cells the slab costs about what the skin does to place, and draws twice the triangles.
+- **A junction** between two cells that share an edge is a band on that edge, which can be pressed. One with a
+  `segment` is the straight line it states. One with an end that has no shape is listed and not drawn.
+- **A junction's sign.** A quantity that says `directed` is coloured on a scale centred on zero, and an arrow of
+  one size on each junction shows the way it counts positive. The arrow does not change with the value. A
+  junction's panel names its two ends and says in words what a positive value means.
+- **`directed` is refused on a category and on a vector,** where a sign along the junction has no one meaning; it
+  is kept on a quantity with members.
+- **Members.** "Colour by" offers such a quantity with a choice of member by its label; the scale is the chosen
+  member's alone. The card, a part's panel and the chart name members, and a long list is cut with a way to see
+  it all.
+- **A sheet's totals** stand on the card under the sheet's own name. **A bath and a node,** which no shape
+  draws, are in the list of parts, and their panels say of each value whether the run's setup holds it or the
+  model worked it out.
 
 ## As built on the lane's branch
 
