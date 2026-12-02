@@ -2124,3 +2124,281 @@ def test_static_lod_named_refusals_cover_schema_entity_envelope_and_readouts():
     # Direct readout column check refuses site-internal columns on reduced scope.
     with pytest.raises(ConfigError, match=site_sink.UNSUPPORTED_READOUT):
         site_sink.check_readout_columns(["site_occupancy"], reduced_populations=("r0",))
+
+
+def test_static_lod_collective_e3_and_passive_buffer_e1_contract():
+    """Post-D462 Static LoD envelope hardening (host-only, <0.2 s):
+    (a) adviser's 1-pop eps_node=0.001, theta_0=0.041 counterexample refused by E3;
+    (b) 4-pop collective E3 refused (single- and split-entry, plus n_o(0)=0 edge case);
+    (c) passive-buffer (m_b > 0, m_i = 0) reduced partner included in collective E1 while
+        idle (m_b = m_i = 0) and unreduced fine partners stay admitted;
+    (d) single- & multi-pop empty starts (theta_0 = 0) and QSS starts admitted;
+    (e) boundary pre-loaded start (delta_init = 0.8 * eps_node) admitted and 1.05 * eps_node refused.
+    """
+    from dataclasses import replace
+
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+
+    # (a) Adviser's exact 1-population counterexample:
+    # V_o = 1 pL, c_0 = 1e-5 mM, S = 1e-5 fmol, k_on = 1000, k_off = 5, k_int = 5 -> K_M = 0.01 mM,
+    # eps_node = 0.001 <= 0.05, theta_qss = 1/1001, theta_0 = 0.041 -> delta_init ~= 0.040001 > 0.001.
+    s_adv = 1e-5
+    copies_adv = 2.0 * s_adv * site_sink.SITES_PER_FMOL
+    km_adv = (5.0 + 5.0) / 1000.0
+    theta_qss_adv = 1e-5 / (km_adv + 1e-5)
+
+    def _adv_world(theta0, *, node_mM=1e-5):
+        return _lod_world(
+            [
+                sfx.population(
+                    "r0",
+                    copies=copies_adv,
+                    sites_per_copy=1,
+                    alpha=0.5,
+                    k_on=1000.0,
+                    k_off=5.0,
+                    k_int=5.0,
+                    theta0=theta0,
+                )
+            ],
+            node_mM=node_mM,
+            cell_mM=node_mM,
+            dt=5e-3,
+            end=2.0,
+        )
+
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+        parse_spec(_with_lod(_adv_world(0.041), max_epsilon=0.05, min_relax=10.0))
+
+    # (d) Single-population QSS start and empty starts (including ultra-low c_0 IEEE-754 edge) admitted.
+    qss_spec = parse_spec(_with_lod(_adv_world(theta_qss_adv), max_epsilon=0.05, min_relax=10.0))
+    assert qss_spec.model.representation_summaries[0].max_initial_mismatch == pytest.approx(0.0, abs=1e-15)
+    for c_empty in (1e-5, 1e-12):
+        empty_spec = parse_spec(
+            _with_lod(_adv_world(0.0, node_mM=c_empty), max_epsilon=0.05, min_relax=10.0)
+        )
+        summary = empty_spec.model.representation_summaries[0]
+        assert summary.epsilon_cap == pytest.approx(0.001, rel=1e-14)
+        assert summary.max_initial_mismatch <= summary.epsilon_cap
+
+    # (e) Admitted non-QSS boundary (0.8 * eps_node) vs refused just-above boundary (1.05 * eps_node).
+    admitted_boundary = parse_spec(
+        _with_lod(_adv_world(theta_qss_adv + 0.8 * 0.001), max_epsilon=0.05, min_relax=10.0)
+    )
+    b_summary = admitted_boundary.model.representation_summaries[0]
+    assert b_summary.max_initial_mismatch == pytest.approx(0.0008, rel=1e-12)
+    assert b_summary.per_node[0].initial_mismatch == pytest.approx(0.0008, rel=1e-12)
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+        parse_spec(
+            _with_lod(_adv_world(theta_qss_adv + 1.05 * 0.001), max_epsilon=0.05, min_relax=10.0)
+        )
+
+    # (b) 4-population shared outside node: each eps_k = 0.01 (eps_node = 0.04 <= 0.05), K_M = 2e-3 mM,
+    # c_0 = 0.25 * K_M = 5e-4 mM -> theta_qss = 0.2.
+    # Each theta_0 = 1.0 gives individual delta_k = 0.032 <= 0.05, collective 0.128 > 0.04 (refused).
+    # Each theta_0 = 0.46 gives individual delta_k = 0.0104 <= 0.04, collective 0.0416 > 0.04 (refused).
+    copies_01 = 2.0 * (0.01 * 2e-3) * site_sink.SITES_PER_FMOL  # S = 2e-5 fmol -> (S/V_o)/K_M = 0.01.
+
+    def _four_pop_shared(theta0):
+        base_4 = fx.world(
+            cells=tuple((f"cell_{i}", 1.0) for i in range(4)),
+            nodes=(("ecs_0", 1.0),),
+            contacts=tuple((f"contact_{i}", f"cell_{i}", "ecs_0") for i in range(4)),
+            faces=(),
+            dt=1e-3,
+            end=0.5,
+            trace_mM=sfx.TRACE_mM,
+            concentrations_mM={**{f"cell_{i}": 5e-4 for i in range(4)}, "ecs_0": 5e-4},
+        )
+        pops_4 = [
+            sfx.population(
+                f"r{i}",
+                patch=f"contact_{i}",
+                copies=copies_01,
+                sites_per_copy=1,
+                alpha=0.5,
+                k_on=1e4,
+                k_off=10.0,
+                k_int=10.0,
+                theta0=theta0,
+            )
+            for i in range(4)
+        ]
+        return sfx.with_site_occupancy(base_4, pops_4)
+
+    for bad_theta in (1.0, 0.46):
+        raw_4 = _four_pop_shared(bad_theta)
+        with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+            parse_spec(_with_lod(raw_4, populations=("r0", "r1", "r2", "r3")))
+        # Also refused when split across 4 separate representation entries.
+        split_entries = [
+            {
+                "law": site_sink.LAW_ID,
+                "populations": [f"r{i}"],
+                "envelope": {
+                    "max_epsilon": 0.05,
+                    "min_horizon_relaxations": 10.0,
+                    "provenance": "p",
+                },
+            }
+            for i in range(4)
+        ]
+        with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+            parse_spec(_with_lod(raw_4, entries=split_entries))
+
+    # Multi-population empty start (theta_0 = 0) and admitted collective boundary (0.8 * eps_node).
+    empty_4 = parse_spec(_with_lod(_four_pop_shared(0.0), populations=("r0", "r1", "r2", "r3")))
+    s4 = empty_4.model.representation_summaries[0]
+    assert s4.epsilon_cap == pytest.approx(0.04, rel=1e-12)
+    assert s4.per_node[0].initial_mismatch == pytest.approx(0.032, rel=1e-12)
+    assert s4.max_initial_mismatch <= s4.epsilon_cap
+
+    # theta_0 = 0.2 + 0.2 = 0.4 -> each delta_k = 0.008, collective = 0.032 = 0.8 * 0.04 <= 0.04.
+    ok_4 = parse_spec(_with_lod(_four_pop_shared(0.4), populations=("r0", "r1", "r2", "r3")))
+    assert ok_4.model.representation_summaries[0].max_initial_mismatch == pytest.approx(0.032, rel=1e-12)
+
+    # Edge case n_o(0) == 0 handled cleanly without ZeroDivisionError:
+    # theta_0 > 0 refuses ENVELOPE_INITIAL_MISMATCH, theta_0 == 0 admits cleanly.
+    for th_zero, should_refuse in ((0.01, True), (0.0, False)):
+        fine_spec = parse_spec(_adv_world(th_zero))
+        row_s = list(fine_spec.model.species_ids).index(sfx.LIGAND)
+        zero_ecs = tuple(
+            replace(
+                o,
+                initial_amount_fmol=tuple(
+                    0.0 if idx == row_s else v for idx, v in enumerate(o.initial_amount_fmol)
+                ),
+            )
+            if o.id == "ecs_0"
+            else o
+            for o in fine_spec.model.extracellular
+        )
+        zero_base = replace(fine_spec, model=replace(fine_spec.model, extracellular=zero_ecs))
+        # Bypass _check_trace_regime by calling lower_site_uptake on a trace=0 ligand declaration.
+        site_idx = next(
+            i for i, d in enumerate(fine_spec.model.operators) if d.law == so.LAW_ID
+        )
+        site_decl = fine_spec.model.operators[site_idx]
+        zero_lig = replace(site_decl.species[0], trace_mM=0.0)
+        patched_decl = replace(site_decl, species=(zero_lig,))
+        declared = [(so.LAW_ID, patched_decl, fine_spec.experiment.operators[site_idx].data)]
+        rep_decl = site_sink.parse_entry(
+            {
+                "law": site_sink.LAW_ID,
+                "populations": ["r0"],
+                "envelope": {
+                    "max_epsilon": 0.05,
+                    "min_horizon_relaxations": 10.0,
+                    "provenance": "n_0=0 edge check",
+                },
+            }
+        )
+        if should_refuse:
+            with pytest.raises(ConfigError, match=site_sink.ENVELOPE_INITIAL_MISMATCH):
+                site_sink.lower_site_uptake(zero_base, declared, [rep_decl])
+        else:
+            plan = site_sink.lower_site_uptake(zero_base, declared, [rep_decl])
+            assert plan.summaries[0].max_initial_mismatch == 0.0
+
+    # (c) Passive-buffer (m_b > 0, m_i = 0) reduced partner counted in collective E1.
+    # Two populations on ecs_0 (V_o = 1 pL, c_0 = 1e-3 mM), k_on = 1e4, k_off = 10, k_int = 10:
+    # K_d = 1e-3 mM, K_M(m_b=1, m_i=1) = 2e-3 mM.
+    # Each S = 4e-5 fmol -> (S/V_o)/K_M = 0.02 when uptake active, (S/V_o)/K_d = 0.04 when passive buffer!
+    # r_act (m_b=1, m_i=1) contributes 0.02; r_buf (m_b=1, m_i=0 on [0, 0.6)) contributes 0.04 ->
+    # collective 0.06 > 0.05 -> REFUSED by ENVELOPE_EPSILON_EXCEEDED!
+    copies_02 = 2.0 * (0.02 * 2e-3) * site_sink.SITES_PER_FMOL
+    two_base = fx.world(
+        cells=(("cell_0", 1.0), ("cell_1", 1.0)),
+        nodes=(("ecs_0", 1.0),),
+        contacts=(("contact_0", "cell_0", "ecs_0"), ("contact_1", "cell_1", "ecs_0")),
+        faces=(),
+        dt=1e-3,
+        end=1.2,
+        trace_mM=sfx.TRACE_mM,
+        concentrations_mM=dict(cell_0=1e-3, cell_1=1e-3, ecs_0=1e-3),
+    )
+    buf_pops = [
+        sfx.population(
+            "r_act", patch="contact_0", copies=copies_02, k_on=1e4, k_off=10.0, k_int=10.0, theta0=0.0
+        ),
+        sfx.population(
+            "r_buf", patch="contact_1", copies=copies_02, k_on=1e4, k_off=10.0, k_int=10.0, theta0=0.0
+        ),
+    ]
+    passive_buf_raw = sfx.with_site_occupancy(
+        two_base,
+        buf_pops,
+        controls={
+            ("r_act", "binding"): [(0.0, 1.0)],
+            ("r_act", "internalisation"): [(0.0, 1.0)],
+            ("r_buf", "binding"): [(0.0, 1.0)],
+            ("r_buf", "internalisation"): [(0.0, 0.0), (0.6, 1.0)],
+        },
+    )
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_EPSILON_EXCEEDED):
+        parse_spec(_with_lod(passive_buf_raw, populations=("r_act", "r_buf")))
+    # Also refused across split representation entries.
+    with pytest.raises(ConfigError, match=site_sink.ENVELOPE_EPSILON_EXCEEDED):
+        parse_spec(
+            _with_lod(
+                passive_buf_raw,
+                entries=[
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r_act"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                    {
+                        "law": site_sink.LAW_ID,
+                        "populations": ["r_buf"],
+                        "envelope": {
+                            "max_epsilon": 0.05,
+                            "min_horizon_relaxations": 10.0,
+                            "provenance": "p",
+                        },
+                    },
+                ],
+            )
+        )
+
+    # Control 1: idle epoch (m_b = 0, m_i = 0) on [0, 0.6) contributes 0, then uptake-active
+    # (0.02 + 0.02 = 0.04 <= 0.05, Lambda_min * 0.6 = 12 >= 10) on [0.6, 1.2) -> admitted!
+    idle_partner_raw = sfx.with_site_occupancy(
+        two_base,
+        buf_pops,
+        controls={
+            ("r_act", "binding"): [(0.0, 1.0)],
+            ("r_act", "internalisation"): [(0.0, 1.0)],
+            ("r_buf", "binding"): [(0.0, 0.0), (0.6, 1.0)],
+            ("r_buf", "internalisation"): [(0.0, 0.0), (0.6, 1.0)],
+        },
+    )
+    idle_spec = parse_spec(_with_lod(idle_partner_raw, populations=("r_act", "r_buf")))
+    assert idle_spec.model.representation_summaries[0].epsilon_cap == pytest.approx(0.04, rel=1e-12)
+
+    # Control 2: an UNREDUCED fine passive-buffer population on the same outside node keeps its
+    # own explicit bound state in both fine and coarse worlds and is outside the reduced E1 sum.
+    unreduced_buf_raw = sfx.with_site_occupancy(
+        two_base,
+        [
+            sfx.population(
+                "r_act", patch="contact_0", copies=copies_02, k_on=1e4, k_off=10.0, k_int=10.0, theta0=0.0
+            ),
+            sfx.population(
+                "r_fine_buf",
+                patch="contact_1",
+                copies=10.0 * copies_02,
+                k_on=1e4,
+                k_off=10.0,
+                k_int=None,
+                theta0=0.0,
+            ),
+        ],
+    )
+    mixed_buf_spec = parse_spec(_with_lod(unreduced_buf_raw, populations=("r_act",)))
+    assert mixed_buf_spec.model.representation_summaries[0].mode == "mixed"
+    assert mixed_buf_spec.model.representation_summaries[0].epsilon_cap == pytest.approx(0.02, rel=1e-12)

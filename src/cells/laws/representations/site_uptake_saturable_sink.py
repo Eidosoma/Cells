@@ -1,6 +1,6 @@
 """cells.operator_representation.site_uptake_saturable_sink@1: static QSS reduction of site binding
 and internalisation to saturable patch uptake (docs/STATIC_LOD_CONTRACT_DESIGN.md, D142, D175,
-D299 item 4, D301, D454 B3 item 2).
+D299 item 4, D301, D454 B3 item 2, D462).
 
 Pairs ``cells.operator.site_occupancy@1`` (detailed single-occupancy site binding plus
 site-conserving internalisation) with ``cells.operator.scheduled_species_exchange@1``
@@ -125,7 +125,7 @@ READOUTS = (
     "outside and cell free-ligand amounts n_o(t), n_c(t) [fmol] and concentrations [mM]",
     "cumulative saturable import moved amount (exchange_moved_fmol) [fmol]",
     "coarse signed exchange work (exchange_work_pJ) closing Delta G_nodes - W_ex = 0",
-    "envelope summary metrics epsilon_0 and epsilon_cap per node and per population",
+    "envelope summary metrics epsilon_0, epsilon_cap, and initial_mismatch per node and per population",
 )
 REFUSED_READOUTS = (
     "site-internal pools (R, B) and site_free_increment_fmol / site_bound_increment_fmol",
@@ -162,15 +162,18 @@ FORMULAS = {
         "and (k_off + k_int) / k_on with V_{max,e} = 0 on idle epochs (m_{b,e} = m_{i,e} = 0)"
     ),
     "e1_collective_epsilon": (
-        "sum_{k active on (L, o)} (S_k / V_o) / K_{M,k,e} <= max_epsilon <= 0.05"
+        "epsilon_{node,e} = sum_{k reduced on (L, o), m_{b,k,e} > 0} (S_k / V_o) / K_{M,k,e} "
+        "<= max_epsilon <= 0.05 (includes passive-buffer epochs m_{b,k,e} > 0, m_{i,k,e} = 0 "
+        "with K_{M,k,e} = K_{d,k}; idle epochs m_b = m_i = 0 contribute 0)"
     ),
     "e2_relaxation": (
         "Lambda_{min,k,e} * dt_e = (m_{b,e} k_off + m_{i,e} k_int) * dt_e "
         ">= min_horizon_relaxations >= 10.0"
     ),
     "e3_initial_qss": (
-        "|B_{0,k} - B_{qss,k}(c_{0,o})| / n_{0,o} = S_k |theta_{0,k} - c_{0,o} / "
-        "(K_{M,k,0} + c_{0,o})| / (V_o c_{0,o}) <= max_epsilon"
+        "delta_{init,node} = sum_{k reduced on (L, o)} |B_{0,k} - B_{qss,k}(c_{0,o})| / n_{0,o} "
+        "<= epsilon_node = max_e epsilon_{node,e} (refused if n_{0,o} = 0 and any "
+        "|B_{0,k} - B_{qss,k}(0)| > 0)"
     ),
     "e4_activity_and_trace": (
         "m_{b,e} > 0 whenever m_{i,e} > 0; neutral impermeant ligand; "
@@ -285,6 +288,7 @@ class NodeMetrics:
     outside: str
     epsilon_0: float
     epsilon_cap: float
+    initial_mismatch: float
     populations: tuple[str, ...]
 
     def to_dict(self):
@@ -293,6 +297,7 @@ class NodeMetrics:
             "outside": self.outside,
             "epsilon_0": self.epsilon_0,
             "epsilon_cap": self.epsilon_cap,
+            "initial_mismatch": self.initial_mismatch,
             "populations": list(self.populations),
         }
 
@@ -788,10 +793,35 @@ def lower_site_uptake(
         row = species_index[pop.ligand]
         n_0 = float(outside_node.initial_amount_fmol[row])
         v_o = float(outside_node.volume_pL)
-        c_0 = n_0 / v_o
-        km_0 = epochs[0].k_m
-        theta_qss = c_0 / (km_0 + c_0)
-        initial_mismatch = s_fmol * abs(pop.initial_occupancy - theta_qss) / n_0
+        c_0 = n_0 / v_o if n_0 > 0.0 else 0.0
+        first_binding_ep = next((ep for ep in epochs if ep.m_b > 0.0 and ep.dt_epoch > 0.0), None)
+        if epochs[0].m_b > 0.0 and epochs[0].dt_epoch > 0.0:
+            km_0 = epochs[0].k_m
+            if n_0 > 0.0:
+                theta_qss = c_0 / (km_0 + c_0)
+                if pop.initial_occupancy == 0.0:
+                    # Exact cancellation of c_0 guarantees IEEE-754 monotonicity
+                    # (S / V_o) / (K_M + c_0) <= (S / V_o) / K_M for empty starts.
+                    initial_mismatch = (s_fmol / v_o) / (km_0 + c_0)
+                else:
+                    initial_mismatch = s_fmol * abs(pop.initial_occupancy - theta_qss) / n_0
+            else:
+                theta_qss = 0.0
+                abs_b_diff = s_fmol * abs(pop.initial_occupancy - theta_qss)
+                initial_mismatch = math.inf if abs_b_diff > 0.0 else 0.0
+        elif first_binding_ep is None:
+            # Idle across the entire horizon (m_b = m_i = 0): exact zero dynamics in both forms.
+            theta_qss = pop.initial_occupancy
+            initial_mismatch = 0.0
+        else:
+            # Idle at t = 0, activates later: empty sites contribute 0 at t = 0 (E1 bounds later
+            # binding), while any pre-loaded bound pool can dump once binding activates.
+            theta_qss = 0.0
+            abs_b_diff = s_fmol * pop.initial_occupancy
+            if abs_b_diff == 0.0:
+                initial_mismatch = 0.0
+            else:
+                initial_mismatch = abs_b_diff / n_0 if n_0 > 0.0 else math.inf
 
         # Deterministic, collision-free route ID for the lowered saturable import route.
         base_route_id = f"lod_site_uptake_{pid}"
@@ -816,7 +846,10 @@ def lower_site_uptake(
         )
 
     # E1: Collective & per-population capacity-to-affinity bound per (ligand, outside_node),
-    # evaluated over the union of active epochs across all reduced populations sharing (L, o).
+    # evaluated over the union of binding-active (m_b > 0) epochs across all reduced populations
+    # sharing (L, o), including passive-buffer epochs (m_b > 0, m_i = 0, K_M = K_d). Unreduced
+    # fine populations on the same node retain their explicit bound state in both fine and coarse
+    # worlds and are outside the reduced E1 sum.
     node_groups = {}  # {(ligand, outside_id): [pid, ...]}
     for pid in reduced_order:
         pop, patch, *_ = pop_epochs[pid]
@@ -829,17 +862,24 @@ def lower_site_uptake(
         outside_node = outside_nodes[outside_id]
         v_o = float(outside_node.volume_pL)
         row = species_index[ligand_id]
-        c_0 = float(outside_node.initial_amount_fmol[row]) / v_o
+        n_0 = float(outside_node.initial_amount_fmol[row])
+        c_0 = n_0 / v_o if n_0 > 0.0 else 0.0
 
-        # Per-population epsilon_0 and active-epoch epsilon_cap.
+        # Per-population epsilon_0 and binding-active (m_b > 0) epoch epsilon_cap.
         eps_0_sum = 0.0
         union_times = set()
         for pid in group_pids:
             _, _, _, _, s_fmol, epochs, _, _, _, _ = pop_epochs[pid]
-            e0 = (s_fmol / v_o) / (epochs[0].k_m + c_0)
+            e0 = (
+                (s_fmol / v_o) / (epochs[0].k_m + c_0)
+                if epochs[0].m_b > 0.0 and epochs[0].dt_epoch > 0.0
+                else 0.0
+            )
             pop_eps_0[pid] = e0
             eps_0_sum += e0
-            active_caps = [(s_fmol / v_o) / ep.k_m for ep in epochs if ep.m_i > 0.0 and ep.dt_epoch > 0.0]
+            active_caps = [
+                (s_fmol / v_o) / ep.k_m for ep in epochs if ep.m_b > 0.0 and ep.dt_epoch > 0.0
+            ]
             pop_eps_cap[pid] = max(active_caps, default=0.0)
             for ep in epochs:
                 if ep.time < end_time:
@@ -854,7 +894,7 @@ def lower_site_uptake(
                 _, _, _, _, s_fmol, epochs, _, _, _, _ = pop_epochs[pid]
                 ep_times = [ep.time for ep in epochs]
                 ep = epochs[max(bisect_right(ep_times, t_u) - 1, 0)]
-                if ep.m_i > 0.0:
+                if ep.m_b > 0.0:
                     term = (s_fmol / v_o) / ep.k_m
                     collective += term
                     active_pids.append(pid)
@@ -866,19 +906,21 @@ def lower_site_uptake(
                         ENVELOPE_EPSILON_EXCEEDED,
                         f"collective epsilon_node on ({ligand_id!r}, {outside_id!r}) at "
                         f"t={t_u:g} s is {collective:.6g} > max_epsilon={limit:g} "
-                        f"(active reduced populations: {active_pids})",
+                        f"(binding-active reduced populations: {active_pids})",
                     )
+        node_init_mismatch = sum(pop_epochs[pid][7] for pid in group_pids)
         node_metrics_map[(ligand_id, outside_id)] = NodeMetrics(
             species=ligand_id,
             outside=outside_id,
             epsilon_0=eps_0_sum,
             epsilon_cap=node_eps_cap,
+            initial_mismatch=node_init_mismatch,
             populations=tuple(group_pids),
         )
 
-    # E2 & E3: Fast relaxation per active epoch and initial-state QSS consistency at t = 0.
+    # E2: Fast relaxation per uptake-active epoch.
     for pid in reduced_order:
-        pop, _, _, _, _, epochs, _, initial_mismatch, _, theta_qss = pop_epochs[pid]
+        _, _, _, _, _, epochs, _, _, _, _ = pop_epochs[pid]
         rep = entry_of_pop[pid]
         for ep in epochs:
             if ep.m_i > 0.0 and ep.dt_epoch > 0.0:
@@ -891,12 +933,25 @@ def lower_site_uptake(
                         f"{rep.envelope.min_horizon_relaxations:g} "
                         f"(Lambda_min={ep.lambda_min:.6g} 1/s, dt_e={ep.dt_epoch:.6g} s)",
                     )
-        if initial_mismatch > rep.envelope.max_epsilon:
+
+    # E3: Collective initial-state QSS consistency per (ligand, outside_node), tied to the actual
+    # node-level bound epsilon_node = max_e epsilon_{node,e} promised in the 2 * epsilon_node
+    # error budget (not the looser ceiling max_epsilon).
+    for (ligand_id, outside_id), group_pids in node_groups.items():
+        node_metrics = node_metrics_map[(ligand_id, outside_id)]
+        node_init = node_metrics.initial_mismatch
+        node_eps = node_metrics.epsilon_cap
+        if node_init > node_eps:
+            details = ", ".join(
+                f"{pid}: theta_0={pop_epochs[pid][0].initial_occupancy:g}, "
+                f"theta_qss={pop_epochs[pid][9]:.6g}, delta={pop_epochs[pid][7]:.6g}"
+                for pid in group_pids
+            )
             raise refusal(
                 ENVELOPE_INITIAL_MISMATCH,
-                f"population {pid!r} initial QSS mismatch |B_0 - B_qss(c_0)| / n_0 = "
-                f"{initial_mismatch:.6g} > max_epsilon = {rep.envelope.max_epsilon:g} "
-                f"(theta_0={pop.initial_occupancy:g}, theta_qss={theta_qss:.6g})",
+                f"collective initial QSS mismatch sum_k |B_{{0,k}} - B_{{qss,k}}(c_0)| / n_0 on "
+                f"({ligand_id!r}, {outside_id!r}) is {node_init:.6g} > epsilon_node = "
+                f"{node_eps:.6g} ({details})",
             )
 
     # Build lowered routes and per-entry immutable summary records.
@@ -950,7 +1005,7 @@ def lower_site_uptake(
                 epsilon_0=max((n.epsilon_0 for n in n_metrics), default=0.0),
                 epsilon_cap=max((n.epsilon_cap for n in n_metrics), default=0.0),
                 min_relaxations=min(rel_values) if rel_values else None,
-                max_initial_mismatch=max((m_item.initial_mismatch for m_item in p_metrics), default=0.0),
+                max_initial_mismatch=max((n.initial_mismatch for n in n_metrics), default=0.0),
                 per_population=p_metrics,
                 per_node=n_metrics,
             )
@@ -986,7 +1041,9 @@ LAW = OperatorRepresentation(
         "with site-conserving internalisation",
         "no numbers taken: the reduction is an exact algebraic map of declared parameters",
         (
-            "uniform-in-c collective node bound sum_k (S_k/V_o)/K_{M,k,e} <= max_epsilon <= 0.05",
+            "uniform-in-c collective node bound sum_{k: m_{b,k,e} > 0} (S_k/V_o)/K_{M,k,e} "
+            "<= max_epsilon <= 0.05 (including passive-buffer epochs m_b > 0, m_i = 0)",
+            "collective initial-state bound sum_k |B_{0,k} - B_{qss,k}(c_0)| / n_0 <= epsilon_node",
             "piecewise-constant breakpoint union across binding and internalisation schedules",
             "static definition-time lowering only; runtime switching refused by schema",
         ),
@@ -1030,13 +1087,21 @@ LAW = OperatorRepresentation(
     supports={"readouts": READOUTS, "refused": REFUSED_READOUTS},
     qualified={
         "envelope": (
-            "E1 collective (S_k/V_o)/K_{M,k,e} <= max_epsilon <= 0.05; "
+            "E1 collective sum_{k: m_{b,k,e} > 0} (S_k/V_o)/K_{M,k,e} <= max_epsilon <= 0.05 "
+            "(including passive-buffer epochs m_b > 0, m_i = 0 with K_M = K_d); "
             "E2 Lambda_min * dt_e >= min_horizon_relaxations >= 10.0; "
-            "E3 |B_0 - B_qss(c_0)| / n_0 <= max_epsilon; "
+            "E3 collective sum_k |B_{0,k} - B_{qss,k}(c_0)| / n_0 <= epsilon_node; "
             "E4 m_b > 0 whenever m_i > 0 and neutral impermeant trace regime"
         ),
-        "error_budget": "2.0 * epsilon_node on outside and cell free-ligand trajectories",
-        "status": "development: awaiting independent acceptance verification (D430, D454 B3 item 2)",
+        "error_budget": (
+            "2.0 * epsilon_node on outside, cell, and combined free-ligand trajectories "
+            "after t >= 5/Lambda_0"
+        ),
+        "status": (
+            "qualified (D462, D430, D454 B3 item 2): independent two-phase acceptance PASS, "
+            "D148 static-absence verified; collective E3 (<= epsilon_node) and passive-buffer "
+            "E1 (m_b > 0) enforced"
+        ),
     },
 )
 assert LAW.law_id == LAW_ID

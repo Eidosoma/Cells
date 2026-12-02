@@ -1,6 +1,6 @@
 # Static level-of-detail contract: site binding and saturable uptake (`site_occupancy@1` ↔ `scheduled_species_exchange@1`)
 
-Status: **pre-code design note (2026-12-01, D142, D299 item 4, D301, [D454](DECISIONS.md) B3 item 2). Nothing is built.**
+Status: **implemented and qualified ([D462](DECISIONS.md), 2026-12-02; D142, D299 item 4, D301, D430, [D454](DECISIONS.md) B3 item 2), with collective E3 and passive-buffer E1 hardening.**
 
 This note defines the first executable static level-of-detail (LoD) pair on
 `cells.model.resolved_pump_composite@1`, binding the detailed binding-and-internalisation model
@@ -89,26 +89,44 @@ refuses any `membrane_area` provider beside a reduced site-uptake representation
 
 ## 3. Definition-time validity envelope and error budgets
 
-### 3.1 Validity envelope (evaluated at parse time on active epochs $m_{i,e} > 0$)
+### 3.1 Validity envelope (evaluated at parse time)
 
 Every reduced population $k$ and every finite outside node $o$ faced by reduced populations on
 ligand $L$ must satisfy all four physical conditions (with no step-size clause in the physical
 envelope):
 
 1. **E1 — Collective & per-population capacity-to-affinity bound (uniform in $c \ge 0$):**
-   $$\varepsilon_{\text{node}, L, o, e} = \sum_{k \text{ reduced on } (L, o)} \frac{S_k / V_o}{K_{M,k,e}} \le \varepsilon_{\max} \le \text{QUALIFIED\_MAX\_EPSILON} = 0.05.$$
+   On every epoch $e$ of the union breakpoint schedule for `(L, o)`, sum over all reduced
+   populations sharing `(L, o)` (even across multiple `model.representations` entries) whose
+   binding is active ($m_{b,k,e} > 0$), including passive-buffer epochs ($m_{b,k,e} > 0, m_{i,k,e} = 0$,
+   where $K_{M,k,e} = K_{d,k} = k_{\text{off},k}/k_{\text{on},k}$); idle epochs ($m_{b,k,e} = m_{i,k,e} = 0$)
+   contribute $0$:
+   $$\varepsilon_{\text{node}, L, o, e} = \sum_{\substack{k \text{ reduced on } (L, o) \\ m_{b,k,e} > 0}} \frac{S_k / V_o}{K_{M,k,e}} \le \varepsilon_{\max} \le \text{QUALIFIED\_MAX\_EPSILON} = 0.05, \qquad \varepsilon_{\text{node}, L, o} = \max_e \varepsilon_{\text{node}, L, o, e}.$$
    Using $K_{M,k,e}$ (rather than $K_{M,k,e} + c_{0,o}$) bounds $\varepsilon(c(t))$ uniformly as
-   $c(t) \to 0$ during depletion, and summing over $(L, o)$ prevents collective depletion by many
-   small-$\varepsilon$ cells sharing one outside node. Both $\varepsilon_0$ and $\varepsilon_{\text{cap}}$
-   are recorded in run summaries.
-2. **E2 — Fast binding relaxation vs epoch duration:**
+   $c(t) \to 0$ during depletion; summing over all binding-active reduced populations on `(L, o)`
+   prevents collective depletion or passive-buffer sequestration by reduced partners sharing one
+   outside node. An *unreduced* `site_occupancy@1` population on the same outside node keeps its own
+   explicit bound state in both the fine and mixed-detail coarse worlds and is outside the reduced
+   E1 sum. $\varepsilon_0$, $\varepsilon_{\text{cap}}$, and initial mismatch are recorded per node
+   and per population in run summaries.
+2. **E2 — Fast binding relaxation vs epoch duration (uptake-active epochs $m_{i,e} > 0, \Delta t_e > 0$):**
    With worst-case ($c \to 0$) relaxation rate $\Lambda_{\min,k,e} = m_{b,e} k_{\text{off},k} + m_{i,e} k_{\text{int},k}$,
    $$\Lambda_{\min,k,e}\,\Delta t_e \ge N_{\text{relax}} \ge \text{QUALIFIED\_MIN\_RELAXATIONS} = 10.0.$$
-3. **E3 — Initial-state QSS consistency:**
-   With $\theta_{\text{qss},k}(c_{0,o}) = c_{0,o} / (K_{M,k,0} + c_{0,o})$ (or $K_{d,k}$ if $m_{i,0} = 0, m_{b,0} > 0$),
-   $$\frac{|B_{0,k} - B_{\text{qss},k}(c_{0,o})|}{n_{0,o}} = \frac{S_k\,|\theta_{0,k} - \theta_{\text{qss},k}(c_{0,o})|}{V_o\,c_{0,o}} \le \varepsilon_{\max}.$$
-   Admits exact QSS start ($\theta_0 = \theta_{\text{qss}}$) and empty start ($\theta_0 = 0$) while
-   refusing pre-loaded starts ($\theta_0 = 1$ at $c_0 \ll K_M$) that dump $B_0 \gg \varepsilon n_0$.
+3. **E3 — Collective initial-state QSS consistency tied to $\varepsilon_{\text{node}}$:**
+   With $\theta_{\text{qss},k}(c_{0,o}) = c_{0,o} / (K_{M,k,0} + c_{0,o})$ (where $K_{M,k,0} = K_{d,k}$
+   if $m_{i,0} = 0, m_{b,0} > 0$), sum over all reduced populations sharing `(L, o)` (even across
+   multiple `model.representations` entries) and bound against that node's actual peak
+   $\varepsilon_{\text{node}, L, o} = \max_e \varepsilon_{\text{node}, L, o, e}$ (not the looser
+   user ceiling $\varepsilon_{\max}$):
+   $$\delta_{\text{init,node}, L, o} = \sum_{k \text{ reduced on } (L, o)} \frac{|B_{0,k} - B_{\text{qss},k}(c_{0,o})|}{n_{0,o}} = \sum_{k \text{ reduced on } (L, o)} \frac{S_k\,|\theta_{0,k} - \theta_{\text{qss},k}(c_{0,o})|}{V_o\,c_{0,o}} \le \varepsilon_{\text{node}, L, o}.$$
+   If $n_{0,o} = 0$, E3 refuses (`ENVELOPE_INITIAL_MISMATCH`) whenever any
+   $|B_{0,k} - B_{\text{qss},k}(0)| > 0$. Because exact QSS start has $\delta_{\text{init,node}} = 0$
+   and empty start ($\theta_{0,k} = 0$) satisfies
+   $\sum_k \frac{S_k / V_o}{K_{M,k,0} + c_{0,o}} < \sum_k \frac{S_k / V_o}{K_{M,k,0}} = \varepsilon_{\text{node},0} \le \varepsilon_{\text{node}}$,
+   both QSS and empty starts are always admitted (single- or multi-population), while pre-loaded
+   starts that would dump more than $\varepsilon_{\text{node}}\,n_{0,o}$ — individually or
+   collectively — are refused so the advertised $2\,\varepsilon_{\text{node}}$ bound on $n_o$, $n_c$,
+   and $n_o + n_c$ holds across the entire admitted envelope.
 4. **E4 — Control activity and trace regime:**
    $m_{b,e} > 0$ on every epoch with $m_{i,e} > 0$, plus standard `site_occupancy@1` trace
    inequalities ($c_{\text{declared}} \ge \text{trace\_mM}(1 - 10^{-12})$ and
@@ -170,31 +188,32 @@ Opt-in declaration under `model.representations` on `cells.model.resolved_pump_c
 
 ---
 
-## 5. Planned implementation and verification
+## 5. Implementation, acceptance, and test coverage ([D462](DECISIONS.md))
 
 - **Engine modules (host-side / definition-time only; zero device kernel edits):**
-  - New: `src/cells/registry/representations.py` (`OperatorRepresentation` with
-    `LEVEL_OF_DETAIL = True`), `src/cells/laws/representations/site_uptake_saturable_sink.py`
+  - Representation contract & law: `src/cells/registry/representations.py` (`OperatorRepresentation`
+    with `LEVEL_OF_DETAIL = True`) and `src/cells/laws/representations/site_uptake_saturable_sink.py`
     (`cells.operator_representation.site_uptake_saturable_sink@1`).
-  - Updated: `src/cells/registry/{ids,model_table,declarations}.py`,
+  - Registry, operator scopes, and composite lowering: `src/cells/registry/{ids,model_table,declarations}.py`,
     `src/cells/operators/{contract,site_occupancy,species_exchange}.py` (`represented_scopes`),
     `src/cells/definitions/pump_composite_spec.py` (static lowering + lossless `to_dict` round-trip),
-    `src/cells/models/pump_composite.py` (`representation_scope_errors`, `batch_signature`,
+    and `src/cells/models/pump_composite.py` (`representation_scope_errors`, `batch_signature`,
     `summarize`).
-- **Independent acceptance (D430 / D454 A4):**
-  - Outside-process code-blind reference (`validation/static_lod/references/`, SciPy Radau/DOP853
-    `R-ode` + 50-digit Decimal `R-qss`, zero `cells` imports).
-  - Inside-envelope $\varepsilon$-convergence ladder ($5\times 10^{-2}, 10^{-2}, 10^{-3}$),
-    $\alpha/\nu$ scaling, $(m_b, m_i)$ schedule changes, shared-node collective check, static
-    mixed-detail world, stiff coarse-`dt` relief, checkpoint restart, and outside-envelope failure
-    demonstration.
-  - Six planted failures (must all be caught): **P1** out-of-envelope / dropped collective sum,
-    **P2** dual-writer double counting, **P3** $K_M \leftarrow K_d$ mapping error, **P4** dropped
-    $\alpha/\nu/A_p$, **P5** unsupported readout leak, **P6** fake runtime flag leaving `site_*`
-    state behind.
-  - D148 static-absence round (`composite_crossrev.py`, `secreted_species_crossrev.py`,
-    `pair_check.py`) verifying 0 new state/layout leaves and bitwise identity on every non-opt-in
-    world.
-- **Tests (D224):** extend `test_declarations.py`, `test_pump_composite_contract.py`, and
-  `test_site_occupancy.py` for host checks (<2 s added), plus one compiled
-  `tests/unit/test_static_lod_site_sink_runs.py` (~15–25 s CPU), gated with full Tiers 1+2.
+- **Independent acceptance ([D462](DECISIONS.md), D430, D454 A4):**
+  - Qualified by independent two-phase acceptance (`VERDICT: PASS`) against sealed outside-process
+    references (60-digit `Decimal` `R-qss` and SciPy `Radau`/`DOP853` `R-ode`, zero `cells`
+    imports): $\varepsilon$-convergence ladder ($5\times 10^{-2}, 10^{-2}, 10^{-3}$, empirical OLS
+    orders `0.993`–`0.994` inside `[0.85, 1.15]`), $\alpha/\nu$ scaling invariance, multi-epoch
+    $(m_b, m_i)$ schedule transitions, shared-node collective bounds, static mixed-detail world,
+    stiff coarse-`dt` relief, lossless `to_dict()` / checkpoint restart, `21/21` §4 named refusal
+    codes, `6/6` planted failures **P1–P6** caught, and cold D148 static-absence verification
+    (zero new state/layout leaves, 100% bitwise identity when `model.representations` is omitted).
+  - Post-D462 contract hardening tightens E3 to collective per-node
+    $\delta_{\text{init,node}} \le \varepsilon_{\text{node}}$ and includes passive-buffer reduced
+    epochs ($m_b > 0, m_i = 0$) in collective E1.
+- **Test coverage (D224):** host-side contract, registry, refusal, and E1–E4 regression tests in
+  `tests/unit/test_declarations.py`, `tests/unit/test_pump_composite_contract.py`, and
+  `tests/unit/test_site_occupancy.py`, plus two compiled tier-2 tests
+  `tests/unit/test_static_lod_site_sink_runs.py` (full reduction, stiff coarse-`dt` relief,
+  checkpoint restart) and `tests/unit/test_static_lod_site_sink_mixed.py` (mixed-detail agreement,
+  conservation, D148 absence, `REPRESENTATION_CONFLICT`).
