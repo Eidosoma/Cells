@@ -187,8 +187,10 @@ to 11). It is built on the lane's branch: both validators, the reader, the recor
 - **A junction** between two cells that share an edge is a band on that edge, which can be pressed. One with a
   `segment` is the straight line it states. One with an end that has no shape is listed and not drawn.
 - **A junction's sign.** A quantity that says `directed` is coloured on a scale centred on zero, and an arrow of
-  one size on each junction shows the way it counts positive. The arrow does not change with the value. A
-  junction's panel names its two ends and says in words what a positive value means.
+  one size on each junction shows the way it counts positive. The arrow does not change with the value. It is a
+  small flat dart on the band's top and under its bottom, a ninth of a cell long, so that the band's colour is
+  read first and the dart from either side of the sheet. A junction's panel names its two ends and says in words
+  what a positive value means.
 - **`directed` is refused on a category and on a vector,** where a sign along the junction has no one meaning; it
   is kept on a quantity with members.
 - **Members.** "Colour by" offers such a quantity with a choice of member by its label; the scale is the chosen
@@ -197,6 +199,11 @@ to 11). It is built on the lane's branch: both validators, the reader, the recor
 - **A sheet's totals** stand on the card under the sheet's own name. **A bath and a node,** which no shape
   draws, are in the list of parts, and their panels say of each value whether the run's setup holds it or the
   model worked it out.
+- **The list of parts** of a large sheet shows a run's first 300 parts, and typing a name or an id searches all
+  of them. On a package of 10,000 cells and 9,900 junctions, opening the list took about 5 s before and takes
+  about 30 ms now (one bench, on synthetic data).
+- **The legend's notes** are short lines, the ones that keep the picture honest first. Past five, the first
+  four show and the rest open on a press.
 
 ## As built on the lane's branch
 
