@@ -516,10 +516,7 @@ def plain(value, where="a document"):
         if not math.isfinite(value):
             raise RecordingRefused(f"{where}: {value!r} is not a number of JSON")
         return value
-    raise RecordingRefused(
-        f"{where}: a {type(value).__name__} is not JSON (arrays go beside the declarations: in a "
-        "Track's values, a Domain's arrays)"
-    )
+    raise RecordingRefused(f"{where}: a {type(value).__name__} is not JSON (arrays go in tracks)")
 
 
 def document(data):
