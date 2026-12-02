@@ -2238,7 +2238,9 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
 // An example whose block uses what this tree's recorder has not (a domain: curves and surfaces are written by the
 // lane's recorder only) is not run, and is named. How many ran is held: the two on entities where the recorder has no
-// domains, all four where it has. Two things the guide tells a producer to look at are read by hand:
+// domains, all four where it has. (The rule knows those two recorders only: one that had domains for curves and not for
+// surfaces would be asked for the sheet's example too, and this rule is then to name what each example needs.) Two
+// things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;

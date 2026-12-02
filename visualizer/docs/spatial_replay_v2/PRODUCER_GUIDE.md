@@ -286,6 +286,8 @@ python3 -I visualizer/tools/pack_replay.py out/source/turning-part visualizer/ou
 cd visualizer && node tools/serve.mjs --packages out/packages
 ```
 
+The first three lines need nothing but the checkout. The fourth needs one thing more, said under it.
+
 1. **Record.** The first line writes the source package and prints `turning-part passes: True · level source`.
    The folder must not be there yet: the recorder writes over nothing.
 2. **Check.** The validator is run by the recorder already. Run it by hand on a package you were given. It
@@ -294,6 +296,11 @@ cd visualizer && node tools/serve.mjs --packages out/packages
    nothing and fills in nothing.
 4. **Play.** The server prints its address. Open it and choose the package on the Experiments tab, or go
    straight to `?lens=experiments&package=turning-part`.
+   - **It needs the viewer's packages, once:** `npm ci` in `visualizer/`.
+   - **It does not need the first replay path's run files** under `visualizer/out/runs`. They are made from the
+     engine's saved experiments and never committed, so a fresh checkout has none. The page offers its
+     Experiments tab wherever its server has packages. Without those files the tab lists the packages and no
+     other experiment.
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
 lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
@@ -688,7 +695,7 @@ package(sys.argv[1], "joined-cells-example", "Two joined cells",
 - **A bath and a sheet's totals** need nothing new. The bath is a `context` entity whose level is `prescribed`.
   The total is a quantity of the sheet's own entity.
 - **How large.** Each cell and junction is declared in the view's JSON, which is capped at 8 MiB. That is reached
-  near 10,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
+  at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
   answer 11).
 
 ## More shapes, seeing inside, and camera presets

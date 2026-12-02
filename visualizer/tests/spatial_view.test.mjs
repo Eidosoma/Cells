@@ -2167,6 +2167,21 @@ test("the local server gives a page its packages and their files, and nothing th
   } finally {
     server.close();
   }
+  // As on a fresh checkout, with no runs folder (out/runs is never committed): the page is told of the packages all the
+  // same, and its scene carries no runs of the first path; tools/check_spatial.mjs holds what the page then offers. (The
+  // page is built once more here: under half a second.)
+  const fresh = createServer({ packages, runs: path.join(scratch, "no-runs"), log: () => {} });
+  await new Promise((resolve) => fresh.listen(0, "127.0.0.1", resolve));
+  const freshBase = `http://127.0.0.1:${fresh.address().port}`;
+  try {
+    const page = await (await fetch(`${freshBase}/`)).text();
+    assert.ok(page.includes('<meta name="cells-packages" content="/packages/">'), "without runs, the page is told where its server keeps packages");
+    const scene = JSON.parse(/<cells-viewer[^>]*>[\s\S]*?<script type="application\/json">([\s\S]*?)<\/script>/.exec(page)[1]);
+    assert.equal(scene.replays, undefined, "without runs, the scene carries none");
+    assert.deepEqual((await (await fetch(`${freshBase}/packages/index.json`)).json()).packages.map((item) => item.id), PACKED);
+  } finally {
+    fresh.close();
+  }
 });
 
 test("a folder the visitor chose is read as the same package, from the folder that holds its manifest", async () => {

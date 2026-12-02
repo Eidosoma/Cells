@@ -112,9 +112,10 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
     capability, though revision 1.6 would pass each over. Agreed, for packages written after these are promoted?
 11. A large sheet cannot be declared today. Each cell is an entity in the view's JSON, at 110 to 140 bytes, and
     each junction is an entity and two relationships, about 350 bytes; a view is capped at 8 MiB. So a sheet of
-    100,000 cells does not fit, and with a junction on every shared edge the cap is reached near 10,000 cells.
-    In the lane's bench (invented data, square cells) the view of 10,000 cells and 9,900 junctions is 6.9 MB,
-    and with all 19,800 junctions it is over the cap. Should the cap rise for a view, or should the entities
+    100,000 cells does not fit, and with a junction on every shared edge the cap is reached at about 8,000
+    cells. In the lane's bench (invented data, square cells) the view of 10,000 cells and 9,900 junctions is
+    6.9 MB; with all 19,800 junctions it works out at about 10.5 MB, over the cap. (The question first said
+    "near 10,000 cells", and the lead answered it so; the bench's own file gives the lower figure.) Should the cap rise for a view, or should the entities
     and relationships of a sheet be declared compactly, as tables in arrays?
 
 ## The lead's answers
