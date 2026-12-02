@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Checks the spatial replay's view (src/lenses/spatial.js) in a real browser, with real presses through the DevTools
 // protocol, on the page as the local server builds it. The packages are the conformance fixtures, whose numbers are
-// invented (tools/make_replay_fixtures.py), written and packed here in a scratch folder under out/; what the page must
-// show of them is written below by hand from the fixtures' own rule (speed = torque / drag), never read back from the
-// page's reader. The pictures it takes go into OUT_DIR (out/check-spatial unless given).
+// invented (tools/make_replay_fixtures.py), and the engine's real run of Milestone 0, whose source package is committed
+// (tests/engine-packages/m0-free-rotor), all written and packed here in a scratch folder under out/; what the page must
+// show of them is written below by hand from the fixtures' own rule and the run's own parameters (speed = torque /
+// drag), never read back from the page's reader. The pictures it takes go into OUT_DIR (out/check-spatial unless given).
 //
 //   node tools/check_spatial.mjs [OUT_DIR]
 //
@@ -26,6 +27,11 @@
 //   - two clocks are each read on their own, a vector is three numbers, a category is its word, and an event known only
 //     within an interval is said as the stretch it lies in, with no stop on the timeline;
 //   - the words that the numbers are invented stand on the picture and in the legend;
+//   - the engine's real run is listed by its title and opens by a press and by its address, on a server with no runs of
+//     the first path; its two arms show its own numbers at a time, at a change of the torque and just before it (where
+//     the speed is unavailable), draw each mark at its recorded angle, play and pause, and fetch nothing more as they
+//     are sought through; it carries no mark of invented numbers, while its shapes are still said to be an
+//     illustration and its standing says it is for development and not judged;
 //   - two runs lined up at an event are each read at their own time, with their offsets stated, and nothing stretched;
 //   - two parts pressed in turn are measured between at the playhead, from their recorded places, in the run's unit;
 //   - a run that stopped is gone to at the start and the end of the stretch it has state for;
@@ -95,7 +101,11 @@ for run_id, at in (("early", 0.25), ("late", 0.5)):
 F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
 `;
 if (python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(packages, "lined-up")).status !== 0) throw new Error("the check's own package could not be written");
-const LISTED = [...PACKED, "lined-up"].sort(); // what the server lists
+// The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
+// numbers, and nothing of it read from out/ but what this check packs there.
+const ROTOR = "m0-free-rotor";
+if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+const LISTED = [...PACKED, "lined-up", ROTOR].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -566,6 +576,115 @@ try {
   await atRest();
   shown = await values();
   check("a press on the event goes to it in both runs at once, each at its own recorded time", same(shown["A value"], ["0", "0"]) && same(await evaluate(`${LENS}.arms.map((arm) => ${LENS}.timeOf(arm))`), [0.25, 0.5]), JSON.stringify(shown));
+
+  // ---- the engine's real run: Milestone 0's package (tests/engine-packages/m0-free-rotor), on the server with packages
+  // and no runs of the first path, as on a fresh checkout. Its numbers are the engine's. What the page must show of them
+  // is written here by hand from the package's parameters, as tests/spatial_replay.test.mjs derives them: a torque of
+  // 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s, on a drag of 0.25 and of 0.5 pN nm s/rad; speed = torque / drag, so
+  // 32 and 16 rad/s to 2 s, -32 and -16 to 3 s, then 0; the angle 32 t and 16 t to 2 s (64 and 32 rad there), back to
+  // 32 and 16 rad at 3 s, where it stays; the work and the heat 256 t and 128 t pN nm to 2 s, in pJ (1e-9 pJ a pN nm).
+  const ROTOR_TITLE = "A free rotor under a torque set, reversed and taken away";
+  const angleAt = (speed, t) => (t <= 2 ? speed * t : t <= 3 ? 2 * speed - speed * (t - 2) : speed);
+  // The recorded place of each arm's mark (4 nm out along +x of the turning frame, on the drawn axis +z through the
+  // origin), in the run's nanometres, read from the picture as the shaft's mark is read above.
+  const rotorMarks = () => evaluate(`${LENS}.arms.map((arm) => { const at = arm.scene.placeOf("rotor-mark"); return at ? [at.x / ${LENS}.scale + arm.centre[0], at.y / ${LENS}.scale + arm.centre[1], at.z / ${LENS}.scale + arm.centre[2]] : null; })`);
+  const marksAt = (angles) => angles.map((angle) => [4 * Math.cos(angle), 4 * Math.sin(angle), 0]);
+  const marksClose = (found, wanted) => found.length === wanted.length && found.every((place, k) => close(place, wanted[k]));
+  await open(`${alone}?lens=experiments&still=1`);
+  const rotorListed = await until(listedAll, 30000);
+  if (rotorListed) await settled();
+  const entry = await evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector('.landing-local-open[data-package="${ROTOR}"]'); return found ? { text: found.textContent, says: Boolean(found.querySelector(".landing-local-says")), disabled: found.disabled } : null; })()`);
+  check("the engine's run is listed on the Experiments landing by its own title, with no word that its numbers are invented", rotorListed && entry?.text === ROTOR_TITLE && !entry.says && !entry.disabled, JSON.stringify(entry));
+  const rotorOpened = (await pressIf(`.landing-local-open[data-package="${ROTOR}"]`)) && (await until(`${VIEWER}.state.package?.id === "${ROTOR}" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000));
+  if (rotorOpened) await atRest();
+  const rotorArms = rotorOpened ? await evaluate(`({ lens: ${VIEWER}.state.lens, runs: ${LENS}.arms.map((arm) => arm.run.id), names: [...${VIEWER}.shadowRoot.querySelectorAll(".label")].map((label) => label.textContent), drawn: ${LENS}.arms.map((arm) => [...arm.scene.placed.keys()].sort()) })`) : {};
+  check("a press opens it in the tab's place: two arms side by side, each named over its picture, each with its rotor drawn", rotorOpened && rotorArms.lens === "experiments" && same(rotorArms.runs, ["drag-1x", "drag-2x"]) && ["Drag 0.25 pN nm s/rad", "Drag 0.5 pN nm s/rad"].every((name) => rotorArms.names.includes(name)) && same(rotorArms.drawn, [["rotor-mark", "rotor-shaft"], ["rotor-mark", "rotor-shaft"]]), JSON.stringify(rotorArms));
+  if (rotorOpened) {
+    await evaluate(`${LENS}.seek(1)`);
+    await atRest();
+  }
+  shown = rotorOpened ? await values() : {};
+  const rotorTable = (angle, speed, torque) => ({ "Rotor angle": angle.map((v) => `${v} rad`), "Angular speed": speed.map((v) => (v === null ? "No value" : `${v} rad/s`)), "Outside torque": torque.map((v) => `${v} pN nm`) });
+  const rotorShown = (found) => ({ "Rotor angle": found["Rotor angle"], "Angular speed": found["Angular speed"], "Outside torque": found["Outside torque"] });
+  // The totals at 1 s, 256 and 128 pN nm, written as the card writes a number under a thousandth: to four figures.
+  check("at 1 s both arms show the run's own numbers: the angle 32 and 16 rad, the speed 32 and 16 rad/s, the torque 8 pN nm, and the work and the heat in pJ", same(rotorShown(shown), rotorTable([32, 16], [32, 16], [8, 8])) && same(shown["Work of the outside torque"], ["2.560e-7 pJ", "1.280e-7 pJ"]) && same(shown["Heat of the drag"], ["2.560e-7 pJ", "1.280e-7 pJ"]), JSON.stringify(shown));
+  found = rotorOpened ? await rotorMarks() : [];
+  check("at 1 s each arm's mark is drawn where its recorded angle puts it, 32 and 16 rad round the drawn axis", marksClose(found, marksAt([32, 16])), `${JSON.stringify(found)} for ${JSON.stringify(marksAt([32, 16]))}`);
+  // The event at 2 s, the reversal, and just before it: the speed's row just before a change is masked in the run.
+  // What the card says of the speed where it has no value: each arm's cell's title.
+  const speedWhy = () => evaluate(`[...([...${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)")].find((row) => row.querySelector(".sp-name").textContent === "Angular speed")?.querySelectorAll("strong") ?? [])].map((cell) => cell.title)`);
+  const rotorEvents = rotorOpened ? await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-event-go")].map((button) => button.textContent)`) : [];
+  check("the card lists the run's two changes of the torque, at 2 s and at 3 s", same(rotorEvents, ["2 s · The torque is reversed", "3 s · The torque is taken away"]), JSON.stringify(rotorEvents));
+  if (rotorOpened) {
+    await press(".sp-event-before");
+    await until(`${LENS}.player.side === "before" && ${LENS}.player.time === 2`, 10000);
+    await atRest();
+  }
+  shown = rotorOpened ? await values() : {};
+  head = rotorOpened ? await playhead() : {};
+  const why = rotorOpened ? await speedWhy() : [];
+  const sideSaid = rotorOpened && (await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-side").hidden === false`));
+  check("just before the reversal at 2 s: the angle 64 and 32 rad, the torque still 8, and the speed said to be unavailable, the sample missing from the run", head.time === 2 && head.side === "before" && sideSaid && same(rotorShown(shown), rotorTable([64, 32], [null, null], [8, 8])) && same(why, ["This sample is missing from the run.", "This sample is missing from the run."]), `${JSON.stringify(shown)} ${JSON.stringify(why)}`);
+  if (rotorOpened) {
+    await press(".sp-event-go");
+    await until(`${LENS}.player.side === "at" && ${LENS}.player.time === 2`, 10000);
+    await atRest();
+  }
+  shown = rotorOpened ? await values() : {};
+  head = rotorOpened ? await playhead() : {};
+  found = rotorOpened ? await rotorMarks() : [];
+  check("at the reversal: the angle as it was, 64 and 32 rad, the speed -32 and -16 rad/s, the torque -8, and each mark where its angle puts it", head.time === 2 && head.side === "at" && same(rotorShown(shown), rotorTable([64, 32], [-32, -16], [-8, -8])) && marksClose(found, marksAt([64, 32])), `${JSON.stringify(shown)} ${JSON.stringify(found)}`);
+  // Playing at the player's speed, true speed, the first arm turns 32 rad/s: about 0.085 of a turn in a drawn frame of
+  // 1/60 s, more in a loaded machine's longer frames, so between a sixteenth and an eighth of a turn its mark is drawn
+  // partly swept by an amount a frame's length sets: no row here reads that. The rows wait on the playhead in real
+  // time, and the run is 3.5 s long: played from 0 s and paused at once once it has moved, so that it never ends itself.
+  if (rotorOpened) {
+    await evaluate(`${LENS}.seek(0)`);
+    await atRest();
+    await press("cells-timeline .tl-play");
+  }
+  const rotorPlayed = rotorOpened && (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 0.1 && ${LENS}.shown.time > 0.1`, 20000));
+  if (rotorOpened) await press("cells-timeline .tl-play");
+  const rotorPaused = rotorOpened && (await until(`!${LENS}.player.playing`, 10000));
+  if (rotorPaused) await atRest();
+  const rotorHeld = rotorOpened ? await playhead() : {};
+  if (rotorPaused) await sleep(600);
+  const rotorStill = rotorPaused && (await playhead()).time === rotorHeld.time && (await evaluate(`${LENS}.shown.time`)) === rotorHeld.time;
+  check("the engine's run plays: the playhead and the picture move; a press pauses it, and both hold", rotorPlayed && rotorPaused && rotorStill && rotorHeld.time > 0.1 && rotorHeld.time < 3.5, JSON.stringify(rotorHeld));
+  found = rotorPaused ? await rotorMarks() : [];
+  check("paused, each arm's mark is drawn where its recorded angle at that time puts it", rotorPaused && marksClose(found, marksAt([angleAt(32, rotorHeld.time), angleAt(16, rotorHeld.time)])), `${JSON.stringify(found)} at ${rotorHeld.time} s`);
+  // How the page tells this run from the fixtures: no mark of invented numbers anywhere it speaks of the run (the
+  // picture's words, the legend, the card, the bar); its shapes still an illustration, the model having no geometry; and
+  // its standing, for development and not judged, on the card and in the bar.
+  const rotorWords = rotorOpened
+    ? await evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, lens = v.current, meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object)); return { labels: [...root.querySelectorAll(".label, .label-example")].map((label) => label.textContent), example: root.querySelectorAll(".label-example").length, legend: root.querySelector("cells-legend")?.textContent || "", card: v.viewCard?.textContent || "", stamp: root.querySelector(".stamp")?.textContent || "", standing: root.querySelector(".sp-standing")?.textContent || "", finishes: [...new Set(meshes.map((mesh) => mesh.material.userData.finish).filter((finish) => finish && finish !== "mark"))] }; })()`)
+    : {};
+  check("the engine's run carries no mark of invented numbers: not on the picture, in the legend, on the card or in the bar", rotorOpened && rotorWords.example === 0 && ![...rotorWords.labels, rotorWords.legend, rotorWords.card, rotorWords.stamp].some((text) => /invented/i.test(text)), JSON.stringify({ ...rotorWords, legend: rotorWords.legend?.slice(0, 160), card: rotorWords.card?.slice(0, 160) }));
+  await evaluate(`${VIEWER}.select("spatial:drag-1x:rotor")`);
+  await atRest();
+  const rotorPanel = await evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll("cells-panel .facts dt")], fact = (name) => terms.find((term) => term.textContent === name)?.nextElementSibling?.textContent || ""; return { drawn: fact("Drawn as"), where: fact("Where it is drawn"), how: fact("How it is drawn"), text: ${VIEWER}.shadowRoot.querySelector("cells-panel")?.textContent || "" }; })()`);
+  check("its shapes are still said to be an illustration: drawn in the illustration's finish, keyed so in the legend, and the rotor's panel says the model has no geometry", same(rotorWords.finishes, ["illustrated"]) && rotorWords.legend.includes("Illustration: not a run") && rotorWords.legend.includes("A shape marked as an illustration is drawn for context. The run records its motion and its quantities, not its form.") && rotorPanel.drawn === "capsule (an illustration), marker (an illustration)" && rotorPanel.where.includes("has no geometry") && rotorPanel.how.includes("the model has no geometry") && rotorPanel.text.includes("Its shape is an illustration"), JSON.stringify({ finishes: rotorWords.finishes, ...rotorPanel, text: rotorPanel.text.slice(0, 120) }));
+  await evaluate(`${VIEWER}.select(null)`);
+  const STANDING = "Development run of spatial replay v2, Milestone 0: for development only, not judged";
+  check("its standing says it is for development and not judged, on the card and in the bar", rotorWords.standing === `${STANDING} · Not judged` && rotorWords.stamp === STANDING, JSON.stringify([rotorWords.standing, rotorWords.stamp]));
+  await picture("spatial-engine-run");
+  // Thirty seeks over the run, once it is open, fetch nothing more (each run's few resources were read as it opened) and
+  // make no new graphics objects.
+  const rotorStore = () => evaluate(`({ fetched: ${LENS}.arms.map((arm) => arm.run.store.held().fetched), memory: (({ geometries, textures }) => ({ geometries, textures }))(${VIEWER}.stage.renderer.info.memory) })`);
+  const rotorBefore = rotorOpened ? await rotorStore() : null;
+  for (let k = 0; rotorOpened && k < 30; k += 1) {
+    await evaluate(`${LENS}.seek(${((k * 487) % 3500) / 1000})`);
+    await until(`!${LENS}.waiting && ${LENS}.shown.time === ${LENS}.player.time`, 10000);
+  }
+  if (rotorOpened) await atRest();
+  const rotorAfter = rotorOpened ? await rotorStore() : null;
+  check("thirty seeks over the engine's run fetch nothing more once it is open, and leave the picture's graphics objects as they were", rotorOpened && same(rotorBefore, rotorAfter), `${JSON.stringify(rotorBefore)} then ${JSON.stringify(rotorAfter)}`);
+  // By its address, at a time: at 3.25 s the torque has been taken away, and both rotors stand at 32 and 16 rad.
+  await open(`${alone}?lens=experiments&package=${ROTOR}&time=3.25&still=1`);
+  const rotorByAddress = await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  if (rotorByAddress) await atRest();
+  shown = rotorByAddress ? await values() : {};
+  check("the engine's run opens by its address at a time: at 3.25 s both rotors at rest at 32 and 16 rad, the torque nought, the work and the heat 768 and 384 pN nm in pJ", rotorByAddress && same(rotorShown(shown), rotorTable([32, 16], [0, 0], [0, 0])) && same(shown["Work of the outside torque"], ["7.680e-7 pJ", "3.840e-7 pJ"]) && same(shown["Heat of the drag"], ["7.680e-7 pJ", "3.840e-7 pJ"]), JSON.stringify(shown));
 
   // ---- marks on a narrow window, a phone's 390 by 844: there the opening view draws the shaft about 2.4 pixels round,
   // and a mark of the picture's 6 would outweigh it. A mark is drawn no wider than the part it marks, nor under 2
