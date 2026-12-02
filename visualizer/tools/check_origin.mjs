@@ -11,7 +11,8 @@
 //            packing answer; no select offers the two forms of the law (an example is never one of
 //            a pair); a real press on a lipid's head chooses its type, and ] steps a fission. The
 //            Laws library and back: the view plays again as it was, and nothing of it stays on the
-//            library. The Cell view opened after it is as the Cell view opened alone.
+//            library. The Cell view opened after it is as the Cell view opened alone, its bar's ground
+//            as drawn too (a view with no ground of its own, where nothing hides one the view left).
 //   physarum  the menu, 3D network and cutaway, and the linked Protein, Machines and Engine catalogues.
 //   haloferax  the Archaea menu, rod, plate and envelope, and the DS2 Protein and Machines catalogues.
 //   vesicle  the saved vesicle life, divided daughters, threshold crossing and released state, bilayer and molecular reference.
@@ -673,11 +674,16 @@ try {
       await evaluate(`${V}.setEntry("human", { user: true })`);
       await sleep(2500);
       const after = await look();
+      // The bar's ground as drawn on a view with none of its own: on the Laws library the library's own rule would hide a
+      // ground the view left behind, here nothing does.
+      const groundAfter = await ground();
       await shot(`${NAME}-cell-after`);
       await open("lens=cell&entry=human", false);
       await sleep(1500);
       const alone = await look();
+      const groundAlone = await ground();
       check("the Cell view opened after the view is as it is opened alone: light, shade, bloom, limits, insets, fog and what stands in the scene", JSON.stringify(after) === JSON.stringify(alone), JSON.stringify([alone, after]));
+      check("and its bar has the Cell view's own ground, none of the view's, as drawn", groundAfter.image === groundAlone.image && groundAfter.blur === groundAlone.blur, JSON.stringify([groundAlone, groundAfter]));
     } else {
       // A molecule seeping in starts inside the frame on a phone.
       await open("entry=gard");
