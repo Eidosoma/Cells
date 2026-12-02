@@ -1,12 +1,13 @@
 # Spatial replay v2: surfaces, a proposal
 
-From the visualizer lane, 1 December 2026. **A proposal, not part of the contract that is being frozen.** The first
+From the visualizer lane, 1 December 2026. **A proposal, not part of the frozen contract.** The first
 release draws bodies, shafts, headings and curves. This is the capability that comes after it (specification
 §4.2, first row; `DECISIONS.md`, decision 1).
 
 **Where it stands.** The owner read this draft and approved it on 1 December 2026 (`DECISIONS.md`, decision 10).
-The engine's lead answered its first five questions on 1 December 2026 ("The lead's answers", below); the sixth
-is open. The visualizer lane builds its own side on a branch meanwhile ("As built on the lane's branch", below).
+The engine's lead answered its first five questions on 1 December 2026 and questions 6 to 11 on 2 December ("The
+lead's answers", below). The visualizer lane builds its own side on a branch meanwhile ("As built on the lane's
+branch", below).
 It enters the contract's text and main after Milestone 1, as the lead decided.
 
 ## Why one capability
@@ -118,7 +119,7 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 
 ## The lead's answers
 
-1 December 2026, on questions 1 to 5 (question 6 was put later and is open).
+1 December 2026, on questions 1 to 5.
 
 1. **One capability for a sheet of cells and for one body's surface:** yes, as proposed.
 2. **A record over every species:** a quantity with one more named axis, of members, as a general addition to
@@ -131,6 +132,29 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 5. **Missing from the table:** three things, now in it. Which way a junction runs, with the ends of its seam
    stated where the two it joins share no edge of the mesh. A bath held at its values against an outside node
    that fills and empties. Totals over the whole sheet as quantities on the sheet's own entity.
+
+2 December 2026, on questions 6 to 11 (D458 in `docs/DECISIONS.md` on main).
+
+6. **Every vertex on a face, and a static array as one chunk:** agreed. No count stands that the data read does
+   not back, and one chunk is what the recorder writes for a surface and for a curve's material coordinates.
+7. **One place in the mask for all of an entity's members:** agreed. An entity's members share its life and its
+   samples. A mask for each member can be added later, if an experiment needs one.
+8. **`directed` with its three words:** agreed as built: a quantity that does not say it has no direction, and
+   the field is refused on a category and on a vector and kept on a number and on a quantity with members.
+9. **A `segment` for a junction whose two ends share no edge:** agreed. Two different places in a frame, and no
+   `position`.
+10. **The capability wherever the field's key stands:** agreed, so that a reader of revision 1.6 never passes
+    over a sign, a member or a seam.
+11. **A large sheet:** the cap on a view's JSON stays at 8 MiB. The cells and junctions of a large sheet are to
+    be declared compactly, as typed arrays for each epoch: the entities of the sheet's faces, each junction's two
+    ends as a pair of rows, a seam's two places where it has one, and a quantity of junctions lying on the
+    junctions' rows as a quantity on faces lies on the faces'. Declaring each entity in JSON stays for small
+    sheets and for entities that differ from one another. This is for after Milestone 1 and does not hold it up.
+
+**What the answers of 2 December change.** Nothing that is built: questions 6 to 10 are agreed as built. The
+compact tables of answer 11 are a new part of this proposal. They are not designed in detail and not built. They
+are designed when surfaces are promoted into the contract, or sooner if a producer has a sheet near 10,000
+cells.
 
 ## What the answers add
 
@@ -210,7 +234,8 @@ to 11). It is built on the lane's branch: both validators, the reader, the recor
 
 ## As built on the lane's branch
 
-1 December 2026. The contract's side is built on a local branch that sits on the engine draft: the names, both
+1 December 2026. The contract's side is built on a local branch that sits on the engine draft (which landed on
+main on 2 December 2026): the names, both
 validators, the reader, the packager, two fixtures (a sheet of cells in which one divides, and one body's surface
 with values on it, at rest and moving) and their tests. Since then the view draws a surface and the recorder
 writes one ("The view and the recorder", below). The contract's prose is not changed. What the build settled

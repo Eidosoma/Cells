@@ -504,5 +504,32 @@ on `SHAPES.md`.
    which; after Milestone 1; and three things added to the table for the first path's retirement. Question 6 was
    put after the answers and is open.
 
-Open on the lane's side: how the freeze is marked in the contract's own text, whose head still says it is not
-frozen (the lane has not edited the agreed file).
+Open on the lane's side then: how the freeze is marked in the contract's own text. The lead answered on 2 December
+(the next section).
+
+## The lead on the landing, the freeze line and the surfaces questions, 2 December 2026
+
+From D458 in `docs/DECISIONS.md` on main.
+
+1. **Milestone 0's engine files are on main:** commit `7f0d36400`, tag `spatial-replay-m0-landed-2026-12-02`. They
+   are the seven files of the lane's draft at `2429ebdba`, with the norm of a unit vector summed one term at a time
+   so that the two validators add in the same order, and no file under `visualizer/`. They passed the engine's full
+   gate. The lead recorded a validated source package of the rotor's run with the landing.
+2. **The freeze line.** The lead gave the status line for the head of `visualizer/schema/SPATIAL_REPLAY.md`, and
+   it stands there in the lead's words: frozen at revision 1.6; a change to the frozen core needs a new dated
+   decision and a new revision; the proposals of `SHAPES.md` and `SURFACES.md` stay outside until promoted.
+3. **Surfaces, questions 6 to 11:** all answered, and the answers are in `SURFACES.md`. Questions 6 to 10 are
+   agreed as built. On question 11 the cap on a view's JSON stays, and a large sheet's cells and junctions are to
+   be declared compactly as typed arrays, after Milestone 1.
+
+Put to the lead from the producer's guide (`PRODUCER_GUIDE.md`), and open:
+
+- **a. A curve in Milestone 1.** The milestone names a curve among the cases to aim for. The recorder on main
+  refuses a track on a curve's points. The lane's recorder writes curves, in the same branch as the proposals.
+  Should the lane draft the curves alone, for landing ahead of the proposals?
+- **b. `visibility` left out is `public`.** A producer who forgets the argument writes a public package. Should the
+  recorder ask for it?
+- **c. A producer whose models are not the engine's.** `source` takes the engine's snapshot and nothing else.
+  Without it the package says that the engine's source was not named by a snapshot and that the run is for
+  development only, which is not what such a producer means. Its own revisions go in `provenance` and `evidence`
+  in its own words, as section 14 has it. Should the recorder's words differ where no engine ran?
