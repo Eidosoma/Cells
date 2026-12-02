@@ -412,10 +412,7 @@ if (process.env.CASE === "model") {
     const species = await evaluate(`${V}.model.raw.species.map((item) => ({ id: item.id, group: item.group || "", state: item.modelled.state }))`);
     const syn3aState = species.find((item) => item.id === "syn3a")?.state;
     check("the scene carries a model system beside its species", models.length >= 1 && species.length >= 1, JSON.stringify(models.map((item) => item.id)));
-    // The model system this case walks through is GARD's assembly, the one it was written for (17 November 2026). It was
-    // the scene's first until the Cells vesicles came before it (7049da98a, 22 November 2026, "order": 99); their view
-    // has checks of its own (check_origin.mjs, CASE=vesicle). Another scene, with no GARD, gives its first.
-    gard = models.find((item) => item.id === "gard") || models[0];
+    gard = models[0];
     const first = species.find((item) => item.id === "planarian") ? "planarian" : (await state()).species;
     await openList();
     let l = await list();
