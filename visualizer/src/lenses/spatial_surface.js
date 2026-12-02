@@ -39,8 +39,9 @@
 import * as T from "../three.js";
 import { cellSize, edgeTwins, faceNormal } from "./spatial_edges.js";
 import { ringSpacing } from "./spatial_finish.js";
-import { toPicture } from "./spatial_forms.js";
+import { toPicture, unitForm } from "./spatial_forms.js";
 import { entityId, faceId } from "./spatial_ids.js";
+import { EdgeJunctions, sheetJoins, wayOf } from "./spatial_junctions.js";
 
 /** The seams' tone and how strongly they are drawn, in each theme: a thin line a little darker than any face. */
 const SEAM = { light: { colour: "#1f262d", opacity: 0.55 }, dark: { colour: "#020405", opacity: 0.7 } };
@@ -57,26 +58,33 @@ export const slabbed = (domain) => domain?.flat === true && (domain.epochs ?? []
 /** When a sheet's depth is read: the start of its first epoch. */
 export const firstStart = (domain) => Math.min(...(domain?.epochs ?? []).map((epoch) => epoch.start_s));
 
-const DEPTHS = new WeakMap(); // a run -> Map(domain id -> its slab's depth)
+const SIZES = new WeakMap(); // a run -> Map(domain id -> the size of its cells)
 
 /**
- * How deep a flat sheet's slab is drawn, in the run's length unit: SLAB of the size of its cells (spatial_edges.js,
- * cellSize: the square root of their mean area) in its first epoch, at that epoch's start; one number for the sheet,
- * whatever time is shown first, found once for each run and held. Null while the surface at that time is not read: the
- * view reads it before it fits its picture (spatial_kinds.js, `firstReads`). `found`, where given, is the surface at a
- * time a scene shows before then (a check without the view): the depth is then taken from it, and held.
+ * The size of a sheet's cells, in the run's length unit, as the picture's own sizes are reckoned from it (a slab's depth;
+ * a junction's band, spatial_junctions.js): the square root of their mean area (spatial_edges.js, cellSize) in its first
+ * epoch, at that epoch's start; one number for the sheet, whatever time is shown first, found once for each run and
+ * held. Null while the surface at that time is not read: the view reads it before it fits its picture (spatial_kinds.js,
+ * `firstReads`). `found`, where given, is the surface at a time a scene shows before then (a check without the view): the
+ * size is then taken from it, and held.
  */
-export function sheetDepth(run, domainId, found = null) {
-  let held = DEPTHS.get(run);
-  if (!held) DEPTHS.set(run, (held = new Map()));
+export function sheetSize(run, domainId, found = null) {
+  let held = SIZES.get(run);
+  if (!held) SIZES.set(run, (held = new Map()));
   if (held.has(domainId)) return held.get(domainId);
   const domain = (run.view?.domains ?? []).find((item) => item.domain_id === domainId);
   const first = domain ? run.surface(domainId, firstStart(domain)) : null;
   const from = first?.vertices ? first : found?.vertices ? found : null;
   if (!from) return null;
-  const depth = SLAB * cellSize(from);
-  held.set(domainId, depth);
-  return depth;
+  const size = cellSize(from);
+  held.set(domainId, size);
+  return size;
+}
+
+/** How deep a flat sheet's slab is drawn, in the run's length unit: SLAB of the size of its cells (sheetSize); null until that is known. */
+export function sheetDepth(run, domainId, found = null) {
+  const size = sheetSize(run, domainId, found);
+  return size === null ? null : SLAB * size;
 }
 
 /**
@@ -557,13 +565,16 @@ export class SlabMesh extends EpochMesh {
 
 /**
  * A surface shape's drawing (spatial_kinds.js, SurfaceKind): one mesh, whose geometry is the epoch's in force at the time,
- * with the seams of a sheet's faces as its child. `index` is the shape's place in its scene's list.
+ * with the seams of a sheet's faces as its child, and the junctions drawn on its edges (spatial_junctions.js,
+ * EdgeJunctions), each epoch's, as children too. `index` is the shape's place in its scene's list; `finish` the finish its
+ * faces are drawn in here (faint glass where colour carries a quantity that does not cover them), `own` its own finish.
  */
 export class SurfaceDrawing {
-  constructor(shape, index, { finish, scale, run, see = false }) {
+  constructor(shape, index, { finish, own = finish, scale, run, see = false }) {
     this.shape = shape;
     this.index = index;
     this.finish = finish;
+    this.own = own;
     this.see = see; // drawn see-through: its glass's near side is its mesh, and its far side a child of the mesh
     this.scale = scale;
     this.run = run;
@@ -581,6 +592,15 @@ export class SurfaceDrawing {
     this.slab = slabbed(domain);
     this.Mesh = this.slab ? SlabMesh : EpochMesh;
     this.depth = this.slab ? sheetDepth(run, shape.domain_id) : 0;
+    // The junctions it draws on its edges: those whose two ends are its cells and that have no shape of their own; each
+    // epoch's, once it is shown.
+    this.joins = this.seamed ? sheetJoins(run, new Set((domain?.epochs ?? []).flatMap((epoch) => epoch.face_entity_ids ?? []))) : [];
+    this.edges = new Map();
+    this.edgesNow = null;
+    this.units = null; // the unit forms its junctions are drawn with: { box, cone }
+    this.size = null; // its cells' size (sheetSize), for its junctions' sizes
+    this.bandTone = new T.Color(1, 1, 1); // its junctions' bands' tone where nothing colours them, and their arrows' (tint)
+    this.wayTone = new T.Color(0, 0, 0);
   }
 
   /**
@@ -600,6 +620,20 @@ export class SurfaceDrawing {
   make(scene) {
     const track = scene.colouring && scene.covered[this.index] ? scene.colouring.track : null;
     this.by = track ? track.axis : null; // "face", "vertex", "entity", or null where nothing colours it
+    // A quantity of junctions colours the junctions drawn on its edges, which its faces are not: it is painted for them
+    // (`alsoPainted`), its faces drawn as faint glass. Their bands are in its own finish where they are coloured or nothing
+    // is, faint glass where another quantity colours the picture; a quantity that is directed gives each an arrow.
+    const colouring = scene.colouring, ofJunctions = colouring && colouring.memberAt >= 0 && colouring.track?.axis === "entity" ? colouring.track : null;
+    const recorded = ofJunctions ? new Set(ofJunctions.entities) : null;
+    this.junctionTrack = recorded && this.joins.some((junction) => recorded.has(junction.id)) ? ofJunctions : null;
+    this.alsoPainted = Boolean(this.junctionTrack);
+    this.bandFinish = colouring && !this.junctionTrack ? "faded" : this.own;
+    this.way = wayOf(this.junctionTrack);
+    if (this.joins.length) {
+      this.bandMaterial = scene.material(this.bandFinish, false, true);
+      this.arrowMaterial = scene.material("ink", false, true);
+      this.units = { box: unitForm("box", 0), cone: unitForm("cone", 1) };
+    }
     this.layout = track?.axis === "vertex" && track.categories ? "regions" : "corners";
     this.mesh = new T.Mesh(new T.BufferGeometry(), scene.material(this.finish, true, false));
     this.empty = this.mesh.geometry;
@@ -630,12 +664,23 @@ export class SurfaceDrawing {
       this.current = null;
       return false;
     }
-    let mesh = this.meshes.get(found.epoch);
+    let mesh = this.meshes.get(found.epoch), edges = this.edges.get(found.epoch);
     if (!mesh) {
       if (this.slab) this.depth ??= sheetDepth(this.run, this.domainId, found); // a scene made before the sheet's first epoch was read
       this.meshes.set(found.epoch, (mesh = new this.Mesh(found, { layout: this.layout, seams: Boolean(found.faceEntityIds), scale: this.scale, tone: this.tone, depth: this.depth, folds: this.slab && this.folds(found) })));
-    } else if (found.status !== "static") mesh.write(found.vertices, found.valid);
+      if (this.joins.length) {
+        this.size ??= sheetSize(this.run, this.domainId, found);
+        this.edges.set(found.epoch, (edges = new EdgeJunctions(found, this.joins, { mesh, slab: this.slab, run: this.run, size: this.size, way: this.way, band: this.bandMaterial, arrow: this.arrowMaterial, units: this.units })));
+        edges.tint(this.bandTone, this.wayTone);
+        this.mesh.add(edges.group);
+        edges.place(found, time, side);
+      }
+    } else if (found.status !== "static") {
+      mesh.write(found.vertices, found.valid);
+      edges?.place(found, time, side);
+    } else if (edges && !edges.fixed) edges.place(found, time, side); // a junction that holds at some times only
     this.current = mesh;
+    this.edgesNow = edges ?? null;
     return true;
   }
 
@@ -652,16 +697,27 @@ export class SurfaceDrawing {
       this.seams.geometry = mesh.seams ?? this.empty;
       this.seams.visible = Boolean(mesh.seams);
     }
+    // The junctions of its epoch then, and no other epoch's.
+    if (this.shownEdges !== this.edgesNow) {
+      if (this.shownEdges) this.shownEdges.group.visible = false;
+      if (this.edgesNow) this.edgesNow.group.visible = true;
+      this.shownEdges = this.edgesNow;
+    }
     const frame = scene.frameAt[i], c = mesh.centre, q = frame.orientation;
     toPicture(frame, c[0], c[1], c[2], origin, this.scale, this.mesh.position);
     this.mesh.quaternion.set(q[0], q[1], q[2], q[3]);
     this.mesh.visible = true;
   }
 
-  /** Colour it by the quantity that colours the scene, at the time (the reader's answer is read here, as the card reads it). */
+  /**
+   * Colour it by the quantity that colours the scene, at the time (the reader's answer is read here, as the card reads it):
+   * its faces where the quantity covers them, and the junctions drawn on its edges where it is theirs.
+   */
   paint(scene, time, side) {
     const mesh = this.current;
     if (!mesh) return;
+    if (this.junctionTrack) this.edgesNow?.paint(this.run, scene.colouring, time, side);
+    if (!scene.covered[this.index]) return;
     if (this.by === "entity") this.paintEntities(scene, mesh, time, side);
     else this.paintElements(scene, mesh, time, side);
   }
@@ -722,10 +778,17 @@ export class SurfaceDrawing {
     return entity ? entityId(this.run.id, entity) : faceId(this.run.id, this.domainId, mesh.epoch, f);
   }
 
-  /** Its tone where nothing colours it by value: every epoch's, now and when it is built. */
-  tint(tone) {
+  /**
+   * Its tone where nothing colours it by value: every epoch's, now and when it is built; and, from the scene's tones
+   * (`colours`), its junctions' bands' and their arrows'.
+   */
+  tint(tone, colours = null) {
     this.tone.copy(tone);
     for (const mesh of this.meshes.values()) mesh.tint(tone);
+    if (!colours || !this.joins.length) return;
+    this.bandTone.copy(colours.junction ?? colours.context);
+    this.wayTone.copy(colours.way ?? colours.mark);
+    for (const edges of this.edges.values()) edges.tint(this.bandTone, this.wayTone);
   }
 
   /** A surface has no tessellation of its own to choose: its faces are as they were recorded. */
@@ -742,6 +805,8 @@ export class SurfaceDrawing {
 
   dispose() {
     for (const mesh of this.meshes.values()) mesh.dispose();
+    for (const edges of this.edges.values()) edges.dispose();
+    if (this.units) for (const unit of Object.values(this.units)) unit.dispose();
     this.empty.dispose();
     this.seamMaterial.dispose();
   }

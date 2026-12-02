@@ -59,6 +59,18 @@ export function memberWords(track, values, at, chosen = null) {
   return { text: `${words.join(" · ")}${cut ? ` · and ${members.length - shown} more` : ""}`, cut, lines: () => Array.from(members, (_, n) => said(n)) };
 }
 
+/**
+ * What a positive value of a junction's quantity means, by how it is `directed` (junctions@1), in words: for a flow
+ * (from_to), from its first end to its second; for a difference, which end's value less which. `first` and `second` are
+ * the two ends' names; null for a quantity with no direction.
+ */
+export function positiveWords(directed, first, second) {
+  if (directed === "from_to") return `From ${first} to ${second}`;
+  if (directed === "to_minus_from") return `${second}'s value less ${first}'s`;
+  if (directed === "from_minus_to") return `${first}'s value less ${second}'s`;
+  return null;
+}
+
 /** An event's name in words: its label, or its kind where it has none. */
 export const eventName = (event) => event.label || event.kind;
 

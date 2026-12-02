@@ -55,6 +55,7 @@ import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
 import { CurveSweep, MARKER_SIZE, kindOf, markPixels } from "./spatial_kinds.js";
+import { wayOf } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
@@ -185,8 +186,10 @@ export class ArmScene {
     // part is drawn wider.
     const thinnest = new Map();
     this.kinds.forEach((kind, i) => !kind.mark && kind.inside && thinnest.set(this.shapes[i].entity_id, Math.min(thinnest.get(this.shapes[i].entity_id) ?? Infinity, kind.thickness(scale))));
+    // `own` is a shape's own finish, faint glass or not; `way` the sign of the arrow a quantity that is directed and
+    // colours it puts on it (spatial_junctions.js, wayOf), 0 where none.
     this.shapes.forEach((shape, i) => {
-      const kind = this.kinds[i], finish = this.finishHere(i), context = { finish, scale, run, thinnest, see: this.seeHere(i, finish) };
+      const kind = this.kinds[i], finish = this.finishHere(i), context = { finish, own: finishOf(shape), scale, run, thinnest, see: this.seeHere(i, finish), way: this.covered[i] ? wayOf(track) : 0 };
       kind.parts(add, context);
       const drawing = kind.drawing(i, context);
       if (!drawing) return;
@@ -493,8 +496,9 @@ export class ArmScene {
     return k >= 0 && ids && ids[k] !== null && ids[k] !== undefined ? pointId(this.run.id, shape.curve_track_id, ids[k]) : null;
   }
 
-  /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value. */
+  /** The tone of a shape's finish: the colour it is drawn in where nothing colours it by value; an arrow's, its own. */
   toneOf(shape, part = null) {
+    if (part === "way") return this.colours.way ?? this.colours.mark;
     const finish = part === "tick" ? "mark" : finishOf(shape); // a faded part keeps the tone of its own finish
     return finish === "mark" ? this.colours.mark : finish === "illustrated" ? this.colours.context : this.colours.simulated;
   }
@@ -508,7 +512,7 @@ export class ArmScene {
     for (const mark of this.rings) mark.tint(colours.mark);
     for (const body of this.bodies) body.tint(this.toneOf(body.shape));
     if (this.ghost) this.ghost.instanceColor = this.forms.get("sphere:mark").mesh.instanceColor;
-    for (const drawing of this.drawings) drawing.tint(this.toneOf(drawing.shape));
+    for (const drawing of this.drawings) drawing.tint(this.toneOf(drawing.shape), colours);
   }
 
   /** The page's theme: how the finishes draw their edges, and the look of no value. */
@@ -553,7 +557,7 @@ export class ArmScene {
       let painted = false, looked = false;
       for (let k = 0; k < form.parts.length; k += 1) {
         const item = form.parts[k], i = item.si;
-        if (!this.covered[i] || item.part === "tick" || !this.shown[i]) continue;
+        if (!this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
         const blank = this.blankAt[i];
         if (form.look.getZ(k) !== blank) {
           form.look.setZ(k, blank);
@@ -577,7 +581,8 @@ export class ArmScene {
     }
     for (let k = 0; k < this.drawings.length; k += 1) {
       const drawing = this.drawings[k];
-      if (this.covered[drawing.index] && this.shown[drawing.index]) drawing.paint(this, time, side);
+      // A sheet's drawing is painted for the junctions on its edges too, where the quantity is theirs (alsoPainted).
+      if ((this.covered[drawing.index] || drawing.alsoPainted) && this.shown[drawing.index]) drawing.paint(this, time, side);
     }
   }
 

@@ -42,6 +42,8 @@ const NOTES = [
   { when: (p) => p.all.some((shape) => shape.kind === "helix"), says: "A helix is a declared form, never a recorded curve.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.seamed)), says: "The seams between a sheet's faces are the picture's own lines.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.slab)), says: "A flat sheet is drawn as a slab whose thickness is the picture's own.", plain: true },
+  { when: (p) => p.junctions, says: "A junction is drawn as a band on the edge its two cells share, or as the line the run states; one with an end that has no shape is listed, not drawn.", plain: true },
+  { when: (p) => p.arrows, says: "Each junction's arrow points the way its quantity counts positive; it does not change with the value.", plain: true, coloured: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
@@ -58,6 +60,10 @@ export function legendOf(view) {
   const colouring = view.colouring, form = colouring ? "-form" : "";
   // A shape drawn see-through in some arm's picture (spatial_scene.js: a mark never is).
   const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
+  // Junctions drawn: on a sheet's edges (spatial_junctions.js), or as a segment; and, coloured by a quantity that is
+  // directed, the arrows that say which way it counts positive.
+  const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.joins.length)) || all.some((shape) => shape.kind === "segment");
+  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("cone:ink"));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i]));
   const markForm = colouring && !kept ? "-form" : "";
@@ -67,6 +73,8 @@ export function legendOf(view) {
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
     ...(seeThrough ? [{ label: colouring ? "See-through: glass" : "See-through: glass, to show what lies inside", swatch: "sp-see", passive: true }] : []),
+    ...(junctions ? [{ label: colouring ? "A junction: a band" : "A junction: a band on the edge two cells share", swatch: `sp-junction${form}`, passive: true }] : []),
+    ...(arrows ? [{ label: "Arrow: the way it counts positive", swatch: "sp-way", passive: true }] : []),
     // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
     ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
@@ -84,6 +92,8 @@ export function legendOf(view) {
     colouring,
     colouredShapes: colouring ? scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i])) : [],
     seeThrough,
+    junctions,
+    arrows,
     example: pkg.example ? pkg.example.says : null,
     // Runs lined up at an event say their offsets wherever the legend says anything (section 13.3).
     lined: lineupNote(view.lining, arms),
@@ -108,5 +118,8 @@ export const LEGEND_STYLES = `
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
+.swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
+.swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
+.swatch-sp-way{background:var(--fg);clip-path:polygon(0 30%,55% 30%,55% 8%,100% 50%,55% 92%,55% 70%,0 70%)}
 .swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;

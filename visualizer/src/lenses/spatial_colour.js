@@ -176,9 +176,10 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
     return { kind: "category", label, unit: "", at, linear, colourAll: oneByOne(linear), legend: { label, unit: "", steps, said: ["Each tone stands for its word.", behind, ...lacking].filter(Boolean).join(" ") } };
   }
   const span = `${number(low)}${unit ? ` ${unit}` : ""} to ${number(high)}${unit ? ` ${unit}` : ""}`;
-  if (low < 0 && high > 0) {
-    // Of both signs: two hues about a neutral middle at zero, as far each way as the larger end.
-    const most = Math.max(-low, high), ramp = rgb(divergingStops(dark));
+  if (track.directed || (low < 0 && high > 0)) {
+    // Of both signs, or signed by its junctions' direction (junctions@1, `directed`) whatever signs its samples have: two
+    // hues about a neutral middle at zero, as far each way as the larger end.
+    const most = Math.max(-low, high, 0) || 1, ramp = rgb(divergingStops(dark));
     const at = (value, out) => ramp.at(0.5 + value / (2 * most), out);
     return {
       kind: "diverging",
@@ -188,7 +189,7 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
       unit,
       at,
       ...continuous(ramp, 1 / (2 * most), 0.5),
-      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero. Saved samples of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
+      legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero${track.directed ? ": positive is the way each junction's arrow points" : ""}. Saved samples of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
     };
   }
   const ramp = rgb(sequenceStops(palette, dark)), flat = high === low;

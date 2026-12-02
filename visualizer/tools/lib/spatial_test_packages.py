@@ -2,7 +2,8 @@
 through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, with the fixture tool's own functions
 (tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
 "flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab;
-"members-one" a body with a quantity of eight members, a list long enough to be cut.
+"members-one" a body with a quantity of eight members, a list long enough to be cut; "two-cells" a junction drawn
+on an edge whose flow changes sign.
 "many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
 of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
 serve theirs).
@@ -126,6 +127,54 @@ def members_one(out):
     return folder
 
 
+def two_cells(out):
+    """A flat sheet of two square cells of side 2 at z = 0, cell-a from (0, 0) to (2, 2) and cell-b from (2, 0) to (4, 2),
+    sharing the edge from (2, 0) to (2, 2), and one junction between them, j-b-a, whose first end is cell-b (on the right)
+    and whose second is cell-a; from 0 to 1 s, samples every 1/4 s, linear between. Its flow (directed from_to) is -1 + 2t,
+    negative until 0.5 s and positive from then; a difference (directed to_minus_from, cell-a's less cell-b's) is 1 - 2t.
+    No fixture has a junction drawn on an edge whose quantity is ever negative."""
+    folder, run_id, dt = out / "two-cells", "cells-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    cells = {"cell-a": (0, 0), "cell-b": (2, 0)}
+    vertices, joins = F.add_faces(arrays, "e0", [tuple((x0 + x, y0 + y) for x, y in F.SQUARE) for x0, y0 in cells.values()])
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": 2, "face_entity_ids": list(cells), "arrays": joins}]
+    arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+    linear = {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+
+    def junction_track(track_id, label, values, quantity):
+        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["j-b-a"]}, times=times)
+        return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "arrays": {"value": key}, "interpolation": linear}], "origin": F.INVENTED}
+
+    tracks = [
+        junction_track("flow", "The flow through the junction", [-1.0 + 2.0 * t for t in times], {"meaning": "An invented flow from the junction's first end to its second, -1 + 2t", "unit": "amol/s", "role": "rate", "directed": "from_to"}),
+        junction_track("difference", "A difference across the junction", [1.0 - 2.0 * t for t in times], {"meaning": "An invented difference, its second end's less its first's, 1 - 2t", "unit": "amol", "role": "state", "directed": "to_minus_from"}),
+    ]
+    entity = lambda name, label, kind, instance="individual": {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": instance, "lifetime": F.ALWAYS}  # noqa: E731
+    entities = [entity("sheet-0", "A sheet of two cells", "sheet", "context"), entity("cell-a", "Cell A", "cell"), entity("cell-b", "Cell B", "cell"), entity("j-b-a", "Junction from cell-b to cell-a", "junction")]
+    always = [{"start_s": 0.0, "end_s": None}]
+    first_kind, second_kind = F.C.JUNCTION_KINDS
+    relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in cells] + [{"kind": first_kind, "from": "j-b-a", "to": "cell-b", "intervals": always}, {"kind": second_kind, "from": "j-b-a", "to": "cell-a", "intervals": always}]
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "junctions@1"]
+    drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("Two square cells lie flat and still; the flow through their junction is -1 + 2t, from cell-b to cell-a.", rendering=[drawn]),
+        entities=entities,
+        relationships=relationships,
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "flat": True, "epochs": epochs}],
+        shapes=[{"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": F.SURFACE_SHAPE}],
+        streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "sheet-time"}]}],
+        tracks=tracks,
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-two-cells", "title": "Two cells and a junction (a test's own package)", "question": "Does a junction keep its sign, and which way it counts positive?", "description": "Two invented square cells and the junction between them, with a flow that changes sign. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented sheet of cells"}], [F.run_entry(run_id, "a", "Two cells joined", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
 FORMS = (
     ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
     ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
@@ -172,7 +221,7 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):

@@ -32,6 +32,9 @@
 //                                           a flat sheet of cells a thin slab (SlabMesh), its depth the picture's own
 //   edges           spatial_edges.js        what joins what in an epoch, found once: each edge's twin across it, each face
 //                                           entity's face, the size of a sheet's cells
+//   EdgeJunctions   spatial_junctions.js    the junctions drawn on a sheet's edges, each epoch's (a band on the edge two
+//                                           cells share, an arrow where a directed quantity colours them); a junction
+//                                           whose cells share no edge is drawn by its segment (SegmentKind)
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels (a ring's and a helix's by
@@ -95,11 +98,14 @@ const TURN = 2 * Math.PI;
 const FLIGHT = 700; // milliseconds the camera flies to a preset chosen, where the page does not ask for reduced motion
 const UP_EASE = 400; // and turns back to the page's up once a preset is left
 const PAGE_UP = Object.freeze(new T.Vector3(0, 1, 0));
+/** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
+const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
+const WAY = { light: "#12283a", dark: "#e6edf3" };
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "camera_presets@1", "quantity_members@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "camera_presets@1", "quantity_members@1", "junctions@1"]);
 
 export class SpatialLens {
   /**
@@ -293,9 +299,13 @@ export class SpatialLens {
     this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
   }
 
+  /**
+   * The picture's own tones: a shape the run records, an illustration, a mark; a junction's band where nothing colours it,
+   * and the arrow that says which way a junction's quantity counts positive (spatial_junctions.js), the page's ink.
+   */
   colours() {
-    const palette = this.stage?.palette ?? {};
-    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
+    const palette = this.stage?.palette ?? {}, dark = Boolean(palette.dark);
+    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK), junction: new T.Color(JUNCTION[dark ? "dark" : "light"]), way: new T.Color(WAY[dark ? "dark" : "light"]) };
   }
 
   /**

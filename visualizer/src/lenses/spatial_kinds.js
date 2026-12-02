@@ -28,6 +28,7 @@ import { apply, rotate } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture, unitTriangles } from "./spatial_forms.js";
 import { SEE_ORDER, finishMaterial, ringSpacing } from "./spatial_finish.js";
 import { SurfaceDrawing, firstStart, sheetDepth, slabbed } from "./spatial_surface.js";
+import { sheetJoins } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
@@ -649,6 +650,82 @@ class SurfaceKind extends ShapeKind {
     const faces = this.faceEntities(run);
     return track.entities.includes(this.shape.entity_id) || track.entities.some((id) => faces.has(id));
   }
+
+  /** Its faces, or the junctions drawn on its edges (spatial_junctions.js, sheetJoins), which a quantity of them colours. */
+  colours(track, run) {
+    if (this.covers(track, run)) return true;
+    if (track.axis !== "entity") return false;
+    this.joins ??= new Set(sheetJoins(run, this.faceEntities(run)).map((junction) => junction.id));
+    return track.entities.some((id) => this.joins.has(id));
+  }
+}
+
+/** A segment's rod in the picture's units, as a polyline's line is (LINE), and its arrow's radius and length in rods. */
+const ROD = LINE * 1.5;
+const ROD_ARROW = Object.freeze({ radius: 2.6, length: 8 });
+
+/**
+ * A segment (junctions@1): a straight line from its first end to its second, in its frame, drawn as a thin rod between
+ * them: the seam a run states for a junction whose two ends share no edge. A line has no width in the run: the rod's is
+ * the picture's own, as a polyline's is, and it has no inside. Coloured by a quantity that is `directed` and covers it, an
+ * arrow at its middle, along it, points the way the quantity counts positive (spatial_junctions.js, wayOf): towards its
+ * second end for a flow from the junction's first end to its second and for the second's value less the first's, towards
+ * its first for the first's less the second's, in a tone of its own that no value changes. The segment's first end is
+ * taken for the junction's first: the validators do not hold that a segment lies at its junction's ends.
+ */
+class SegmentKind extends ShapeKind {
+  get inside() {
+    return false;
+  }
+
+  get encloses() {
+    return false;
+  }
+
+  /** From its frame's origin, which is where it is placed from (it has no position of its own): to the further end. */
+  reach() {
+    const ends = this.shape.ends, a = ends[0], b = ends[1];
+    return Math.max(Math.hypot(a[0], a[1], a[2]), Math.hypot(b[0], b[1], b[2]));
+  }
+
+  /** As far as each of its two ends. */
+  spots(run, frame, anchor, time, out) {
+    for (const end of this.shape.ends) {
+      const at = apply(frame, end);
+      out.push(at[0], at[1], at[2], 0);
+    }
+  }
+
+  thickness() {
+    return ROD;
+  }
+
+  parts(add, { finish, way }) {
+    add("cylinder", finish, { shape: this.shape, part: "rod", axial: 0, way: 1 }, ROD);
+    if (way) add("cone", "ink", { shape: this.shape, part: "way", own: true, sign: way, axial: 0, way: 1 }, ROD * ROD_ARROW.radius);
+  }
+
+  /** It stands at its middle, turned from a unit form's +y onto the way from its first end to its second, in its frame. */
+  locate(scene, i, frame, origin) {
+    const ends = this.shape.ends, a = ends[0], b = ends[1], q = frame.orientation;
+    toPicture(frame, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, origin, scene.scale, scene.at[i]);
+    scene.along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    scene.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(scene.align.setFromUnitVectors(UP, scene.along));
+    return true;
+  }
+
+  /** Its rod, from end to end; its arrow at its middle, its tip towards the end its quantity counts positive to. */
+  placePart(scene, item) {
+    const ends = this.shape.ends, a = ends[0], b = ends[1];
+    scene.turn.copy(scene.turnAt[item.si]);
+    if (item.part === "rod") scene.size.set(ROD, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * scene.scale, ROD);
+    else {
+      if (item.sign < 0) scene.turn.multiply(scene.flip);
+      scene.size.set(ROD * ROD_ARROW.radius, ROD * ROD_ARROW.length, ROD * ROD_ARROW.radius);
+    }
+    scene.matrix.compose(scene.at[item.si], scene.turn, scene.size);
+    return true;
+  }
 }
 
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -947,6 +1024,7 @@ export const KINDS = Object.freeze({
   cone: ConeKind,
   box: BoxKind,
   helix: HelixKind,
+  segment: SegmentKind,
 });
 
 const KNOWN = new WeakMap(); // each shape's kind, made once
