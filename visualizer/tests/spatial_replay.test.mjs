@@ -1399,7 +1399,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // Confirmed once, by the builder, against the engine's own arrays of these runs (their trajectory.npz, read with NumPy):
 // the package's angle, work and heat are those arrays' bytes, its times are their accepted steps, and its speed their
 // observed speed, with the row at each change moved to the later segment.
-// Its seconds: about half a second (two packs and three validations of 74 KB; no world, no browser). Its reason: the
+// Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
 const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor");
 
