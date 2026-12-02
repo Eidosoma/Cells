@@ -10,6 +10,9 @@
 // What it holds:
 //   - a page whose server keeps packages lists them on the Experiments landing, and a press opens one in the tab's place;
 //     a page whose server keeps none is told of none: no list, and `package=` in its address opens nothing;
+//   - a server with packages and no runs of the first path (a fresh checkout's, which has no out/runs) offers the tab all
+//     the same: its landing lists the packages and no card, a package opens by a press and by its address, plays, and the
+//     way back gives the landing again; a server with neither offers no tab; one with both shows the cards as before;
 //   - the values at the playhead are the fixture's own, for both arms, at a time, at an event and just before it;
 //   - the mark on the shaft is drawn where the recorded angle puts it (the drawn angle is read from the picture);
 //   - the view takes the stage's rich look, its parts cast shadows on one another with nothing drawn under them, each
@@ -54,6 +57,7 @@ const check = (name, ok, detail = "") => {
   results.push(Boolean(ok));
   console.log(`${ok ? "pass" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---------------------------------------------------------------- the packages
 mkdirSync(out, { recursive: true });
@@ -97,9 +101,16 @@ const pageLog = [], asked = [];
 const release = await acquireBrowser();
 const withPackages = createServer({ offline: true, packages, log: (line) => pageLog.push(line) });
 const without = createServer({ offline: true, log: (line) => pageLog.push(line) });
-for (const server of [withPackages, without]) await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+// And as on a fresh checkout, where no runs of the first path are (out/runs is never committed): with packages, and with neither.
+const noRuns = path.join(scratch, "no-runs"); // never made
+const packagesOnly = createServer({ offline: true, packages, runs: noRuns, log: (line) => pageLog.push(line) });
+const neither = createServer({ offline: true, runs: noRuns, log: (line) => pageLog.push(line) });
+for (const server of [withPackages, without, packagesOnly, neither]) await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 withPackages.on("request", (request) => asked.push(request.url));
+const askedAlone = []; // what the page of the server with packages alone asked it for
+packagesOnly.on("request", (request) => askedAlone.push(new URL(request.url, "http://localhost").pathname));
 const base = `http://127.0.0.1:${withPackages.address().port}/`, plain = `http://127.0.0.1:${without.address().port}/`;
+const alone = `http://127.0.0.1:${packagesOnly.address().port}/`, bare = `http://127.0.0.1:${neither.address().port}/`;
 
 const chrome = spawn(chromeBinary, ["--headless=new", "--no-sandbox", "--mute-audio", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--window-size=${WIDTH},${HEIGHT}`, `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const endpoint = await new Promise((resolve, reject) => {
@@ -180,9 +191,55 @@ try {
   check("a server that keeps no packages: the landing has no list of them", await evaluate(`!${VIEWER}.shadowRoot.querySelector(".landing-local") && ${VIEWER}.packagesBase() === null`));
   check("a server that keeps no packages: `package=` in the address opens nothing", await evaluate(`${VIEWER}.state.landing === true && !${VIEWER}.state.package`));
 
+  // ---- a server that keeps packages and has no runs of the first path, as on a fresh checkout. The page opens on its
+  // first tab; the Experiments tab is pressed as a producer would.
+  const TAB = `${VIEWER}.shadowRoot.querySelector('.switch [data-lens="experiments"]')`;
+  const listedAll = `${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`;
+  // Here a control that is not there fails its row, and the rows after it are still run (a press elsewhere stops the check).
+  const pressIf = async (selector) => Boolean(await middle(selector)) && (await press(selector), true);
+  await open(`${alone}?still=1`);
+  check("packages and no runs: the page offers the Experiments tab", await evaluate(`Boolean(${TAB}) && ${VIEWER}.state.lens === "cell"`));
+  const listedAlone = (await pressIf('.switch [data-lens="experiments"]')) && (await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.landing === true && ${listedAll}`, 30000));
+  if (listedAlone) await settled();
+  const landingAlone = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot; return { cards: root.querySelectorAll(".landing-card, .landing-band").length, status: Boolean(root.querySelector(".landing-status")?.hidden), words: root.querySelector(".landing")?.textContent || "" }; })()`);
+  // Nothing on it speaks of cards: its words are the list's ("On this machine", the packages, "Open a folder…").
+  check("packages and no runs: the landing lists the server's packages and no card of the first path, and never asks for the cards' file", listedAlone && landingAlone.cards === 0 && landingAlone.status && !/card/i.test(landingAlone.words) && !askedAlone.some((one) => one.startsWith("/cards")), JSON.stringify({ ...landingAlone, words: landingAlone.words.slice(0, 160), asked: askedAlone.filter((one) => one.startsWith("/cards")) }));
+  await picture("spatial-landing-no-runs");
+  const openedAlone = (await pressIf('.landing-local-open[data-package="driven-shaft"]')) && (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments";
+  let playedAlone = {}, movedAlone = false;
+  if (openedAlone) {
+    await atRest();
+    await evaluate(`${LENS}.seek(1.25)`);
+    await atRest();
+    playedAlone = await values();
+  }
+  // At 1.25 s, by the fixture's rule (torque 64 pN nm, speed = torque / drag, drag 1 and 2): 64 and 32 rad/s, 80 and 40 rad.
+  check("packages and no runs: a press opens a package in the tab's place, with the fixture's own numbers", openedAlone && same(playedAlone["Angular speed"], ["64 rad/s", "32 rad/s"]) && same(playedAlone["Shaft angle"], ["80 rad", "40 rad"]), JSON.stringify(playedAlone));
+  await picture("spatial-opened-no-runs");
+  if (openedAlone && (await pressIf("cells-timeline .tl-play"))) {
+    movedAlone = (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 1.45`, 20000));
+    movedAlone = (await pressIf("cells-timeline .tl-play")) && movedAlone && (await until(`!${LENS}.player.playing`, 10000));
+  }
+  check("packages and no runs: the package plays, and pauses", movedAlone, openedAlone ? JSON.stringify(await evaluate(`({ time: ${LENS}.player.time, playing: ${LENS}.player.playing })`)) : "not opened");
+  check("packages and no runs: the way back gives the landing again, its packages listed and no card", (await pressIf(".exp-back")) && (await until(`${VIEWER}.state.landing === true && !${VIEWER}.state.package && ${LENS} === ${VIEWER}.landingView && ${listedAll} && !${VIEWER}.shadowRoot.querySelector(".landing-card")`, 20000)));
+  await open(`${alone}?lens=experiments&package=many-turns&time=0.25&still=1`);
+  const byAddress = await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  if (byAddress) await atRest();
+  const atQuarter = byAddress ? await values() : {};
+  check("packages and no runs: a package opens by its address: 256 quarter turns at 0.25 s", byAddress && atQuarter["Shaft angle"]?.[0] === "402.12 rad", JSON.stringify(atQuarter)); // 256 * pi / 2 = 402.12
+  // An address of the first path's own view (a run) has no view to open on this page: the tab opens on its landing.
+  await open(`${alone}?lens=experiments&run=a-run&still=1`);
+  check("packages and no runs: an address of a first-path run opens the tab's landing", await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.landing === true && ${LENS} === ${VIEWER}.landingView && ${listedAll}`, 30000));
+
+  // ---- a server with no packages and no runs of the first path: no Experiments tab, and the address opens the first tab
+  await open(`${bare}?lens=experiments&package=driven-shaft&still=1`);
+  check("no packages and no runs: no Experiments tab, and its address opens the first tab", await evaluate(`!${TAB} && ${VIEWER}.state.lens === "cell" && !${VIEWER}.state.package && !${VIEWER}.landingView`));
+
   // ---- the landing's list, and a press that opens a package in the tab's place
   await open(`${base}?lens=experiments&still=1`);
   check("the landing lists the server's packages", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000), await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open")].map((b) => b.dataset.package).join(", ")`));
+  // This server has the first path's runs too (out/runs, which tools/check_all.mjs needs): its cards stand there as before.
+  check("packages and runs: the first path's cards stand on the landing below the packages, as before", await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-band .landing-card").length > 0 && Boolean(${TAB})`, 30000));
   await press('.landing-local-open[data-package="driven-shaft"]');
   check("a press opens the package in the Experiments tab's place", (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments");
   await atRest();
@@ -195,7 +252,6 @@ try {
   // ---- the values at a time, at an event and just before it: the fixture's own rule, by hand.
   // Torque 64 pN nm until 2 s, then -64 until 3 s, then 0; speed = torque / drag; work = heat = torque * speed * time.
   const table = (angle, speed, work, torque) => ({ "Shaft angle": angle.map((v) => `${v} rad`), "Angular speed": speed.map((v) => `${v} rad/s`), "Work done on the shaft": work.map((v) => `${v} pN nm`), "Heat given to the surroundings": work.map((v) => `${v} pN nm`), "Torque set": torque.map((v) => `${v} pN nm`) });
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await evaluate(`${LENS}.seek(1.25)`);
   await atRest();
   let shown = await values();
@@ -553,6 +609,15 @@ try {
   })()`);
   check("on a narrow window a mark is drawn no wider than the shaft it marks, and the legend says so", narrow.width === 390 && narrow.shaft < MARKER_PIXELS && Math.abs(narrow.mark - markPixels(narrow.shaft)) < 0.05 && narrow.mark <= Math.max(narrow.shaft, MARK_FLOOR) + 0.01 && narrow.legend.includes("never wider than the part it marks nor smaller than two pixels"), JSON.stringify({ ...narrow, legend: narrow.legend.slice(0, 80) }));
   await picture("spatial-narrow-marks");
+  // The landing with packages and no runs of the first path, and a package opened from it, on the phone's window.
+  await open(`${alone}?lens=experiments&still=1`);
+  const narrowListed = await until(`${listedAll} && !${VIEWER}.shadowRoot.querySelector(".landing-card")`, 30000);
+  if (narrowListed) await settled();
+  await picture("spatial-landing-no-runs-narrow");
+  const narrowOpened = (await pressIf('.landing-local-open[data-package="driven-shaft"]')) && (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000));
+  if (narrowOpened) await atRest();
+  await picture("spatial-opened-no-runs-narrow");
+  check("on a phone's window, packages and no runs: the landing lists the packages and no card, and a press opens one", narrowListed && narrowOpened);
   // ---- the trace view, the lining up and the measuring on the phone's window, in the dark theme. There the card folds
   // to one line; opened, it shows them.
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
@@ -591,8 +656,7 @@ try {
 } finally {
   socket.close();
   chrome.kill();
-  withPackages.close();
-  without.close();
+  for (const server of [withPackages, without, packagesOnly, neither]) server.close();
   rmSync(scratch, { recursive: true, force: true });
   await release();
 }
