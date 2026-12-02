@@ -205,9 +205,16 @@ try {
     await page("HeapProfiler.collectGarbage");
     const heap = await page("Runtime.getHeapUsage"), dom = await page("Memory.getDOMCounters").catch(() => null);
     const inPage = await evaluate(`(() => { const lens = ${LENS}, memory = ${VIEWER}.stage.renderer.info.memory; return { geometries: memory.geometries, textures: memory.textures, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), store_resources: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().resources, 0) }; })()`);
-    return { heap_used_bytes: heap.usedSize, heap_total_bytes: heap.totalSize, dom_nodes: dom?.nodes ?? null, event_listeners: dom?.jsEventListeners ?? null, ...inPage };
+    return { heap_used_bytes: heap.usedSize, heap_total_bytes: heap.totalSize, documents: dom?.documents ?? null, dom_nodes: dom?.nodes ?? null, event_listeners: dom?.jsEventListeners ?? null, ...inPage };
   };
-  const memory = [await held()];
+  // The pages of the openings before this one are still held a while after they are left (the counts of the document's
+  // nodes and the heap are of every document the page's process holds): round 0 waits until only this page's is.
+  let first = await held();
+  for (let k = 0; k < 40 && first.documents !== null && first.documents > 1; k += 1) {
+    await sleep(500);
+    first = await held();
+  }
+  const memory = [first];
   const seeks = [];
   for (let round = 0; round < REPEATS; round += 1) {
     const list = Array.from({ length: SEEKS_A_ROUND }, (_, k) => {
@@ -270,7 +277,7 @@ try {
           },
     },
     frame_while_playing: {
-      how: `The run played from 0 s to its end at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain and ${REPEATS} times with each frame's cost read; only frames drawn while it played. interval_ms: from one drawn frame to the next, plain plays. frame_ms: the stage's whole frame (every view's tick and the draw); draw_ms: the draw alone, finished with gl.finish (both from the plays with the cost read, whose frames are slower for the finish).`,
+      how: `The run played from 0 s to its end at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain and ${REPEATS} times with each frame's cost read; only frames drawn while it played. A play not at its end after 60 s is cut there (plays_ended says whether every play ended): a frame longer than 2 s moves the playhead 0.1 s only, so a run played at such frames lasts far longer than 3.5 s. interval_ms: from one drawn frame to the next, plain plays. frame_ms: the stage's whole frame (every view's tick and the draw); draw_ms: the draw alone, finished with gl.finish (both from the plays with the cost read, whose frames are slower for the finish).`,
       plays_ended: [...plain, ...costed].every((item) => item.done),
       frames_a_play: spread(plain.map((item) => item.frames)),
       interval_ms: spread(plain.flatMap((item) => item.intervals)),
@@ -279,7 +286,7 @@ try {
       draw_ms: spread(costed.flatMap((item) => item.drawMs)),
     },
     memory_after_seeks: {
-      how: `What the page holds once its garbage is collected: after opening (round 0), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap, the document's nodes and listeners, the graphics library's geometries and textures, and the bytes and resources the reader's stores hold.`,
+      how: `What the page holds once its garbage is collected: after opening (round 0, once the pages of the earlier openings are let go, so that one document is held: documents ${first.documents}), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents' nodes and listeners (of every document the page's process holds), the graphics library's geometries and textures, and the bytes and resources the reader's stores hold.`,
       rounds: memory.map((item, round) => ({ round, seeks: round * SEEKS_A_ROUND, ...item })),
       heap_used_bytes_after_rounds: spread(memory.slice(1).map((item) => item.heap_used_bytes)),
       heap_growth_bytes: memory.at(-1).heap_used_bytes - memory[0].heap_used_bytes,
