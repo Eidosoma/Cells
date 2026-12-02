@@ -6,23 +6,25 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [56 of 63 laws](COVERAGE.md#registered-laws) and [35 of 35 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [61 of 68 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
-| [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 6 of 6 | 11 of 11 | 11 checked | 10 |
+| [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 13 of 17 | 9 of 9 | 8 checked · 1 open | 9 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 15 of 19 | 11 of 11 | 10 checked · 1 open | 11 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 3 of 4 | 18 of 18 | 16 checked · 1 failed · 1 open | 14 |
-| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 16 of 17 | 46 of 46 | 44 checked · 1 failed · 1 open | 28 |
+| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 49 of 49 | 47 checked · 1 failed · 1 open | 30 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 49 of 134 claims. Across 74 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling on main](https://github.com/Eidosoma/Cells/blob/main/docs/DECISIONS.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 50 of 140 claims. Across 75 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column counts claims with a recorded measurement or literature finding, including partial evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+The loaded-rotor proof bounds the error in a trial rate using the exact equation residual. The pump proof covers entry into an initially empty potassium pool. For vesicle pores, two experiments link a visible opening to dye escape. A quantitative cargo-loss comparison still needs the pore state, vesicle volume and calibrated cargo amount for the same event. [Rotor rate](claims/loaded-rotor-rate.md) · [Empty-pool pump](claims/empty-pool-pump-rates.md) · [Paired pore evidence](WET_LAB_EVIDENCE.md#pair-vesicle-pore-dissolved-cargo)
 
 The registered FR-51 channel blocker has proofs for changing voltage and for changing ion concentration on either side of a membrane. The compiled engine passed all 6,546 endpoint concentration checks. Two independent nerve studies support the direction of voltage-dependent proton block. The separate Kir2.1 registration stopped under §3 when the 10 mM trace could not be identified. Both the 10 and 20 mM curves remain unread and unscored. [Blocker proof and evidence](claims/fr51-weighted-channel-block.md) · [Concentration replay and fault controls](PROGRESS.md#fr51-concentration-bounds) · [Panama registration stop](PROGRESS.md#fr51-panama-holdouts)
 
@@ -32,7 +34,7 @@ The original reversible GARD v1 law can refuse an extreme catalyst ratio, and th
 
 FR-42’s neutral arrival-time labels now have a proof and a compiled comparison. With constant loss and arrivals, every positive final amount up to the available supply determines a unique loss exponent. The label amounts sum to the physical pool. Enabling labels preserved all 42 shared history fields and 76 shared observations bit for bit in the tested tissue. With quadratic loss, the new cohort held 0.24999987 fmol at one second, against the exact ¼ fmol. [Finite-step proof and checks](claims/fr42-survival-exponent.md) · [Quadratic cohort and blank](claims/fr42-cohort-shares.md)
 
-FR-38 follows a producer’s RNA from template release through cell replacement. Lean bounds the old producer’s RNA inside a replacement cell by cumulative return. The public development fixture passed all 14 checks. The independent registered comparison **failed R1** and found **R2 inconclusive**. The follow-up traced route 1 to a gross-versus-net loss comparison. [Producer balance and restart](PROGRESS.md#fr38-extracellular-producer) · [Registered verdict D313](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [Route-1 diagnosis D316](https://github.com/Eidosoma/Cells/blob/a8f9810c791986a25a38f8ecb718cbfdf7479fec/docs/DECISIONS.md#L9972)
+FR-38 follows a producer’s RNA through cell replacement. Lean bounds the original producer’s RNA inside a replacement cell by the amount that returned. In registered v1, R1 failed and R2 was inconclusive. A follow-up traced R1 to a difference between gross and net loss. Registered v2 and v3 subsequently passed. In v3 the independent checker confirmed all nine runs, all three readout controls and detection of all 15 planted faults. [Producer balance and restart](claims/producer-replacement-rna.md) · [v1 verdict](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [v2 verdict](../docs/history/DECISIONS_D001_D400.md#d381-fr-38s-second-registered-comparison-passes-and-its-independent-checker-agrees-the-pre-rename-stack-lands-fr-54-and-fr-57s-protocol-is-tagged) · [Independent v3 verdict](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968)
 
 ## Biological evidence
 

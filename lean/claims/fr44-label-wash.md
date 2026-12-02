@@ -21,7 +21,7 @@ A well-mixed withdrawal of amount $r$ from a pool of amount $n$ collects $rs$ of
 - [CellsProofs.Tissue.CompartmentWash.unchanged_label_share](../CellsProofs/Tissue/CompartmentWash.lean#L116)
 - [CellsProofs.Tissue.CompartmentWash.dilution_of_nonbase](../CellsProofs/Tissue/CompartmentWash.lean#L124)
 
-Direct proof subject `cells.operator.scheduled_compartment_wash@1`, `cells.operator.neutral_arrival_labels@1`
+Direct proof subject `cells.operator.scheduled_compartment_wash@1`, `cells.operator.neutral_arrival_labels@1`, `cells.operator.liquid_routing@1`
 
 Proof sources [Mathlib finite sum of scaled shares, imported and specialized](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51-L52) · [Mathlib single-index sum, imported to allocate the refill to the base](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Piecewise.lean#L150-L157) · [Mathlib sum of quotients, imported to normalize the shares](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Field.lean#L22-L24) · [Cells wash and label convention](https://github.com/Eidosoma/Cells/blob/3552e6cd19ddd1b3c12f709dd48df24b7a9aba6b/docs/library/cells/operators/neutral_arrival_labels@1.md#L84-L100)
 
@@ -29,7 +29,15 @@ Uses [A partial wash dilutes free tracer and preserves its inventory](compartmen
 
 ## Numerical comparison
 
-**Checked.** One compiled CPU float64 run on 3552e6cd applied twelve exchanges across four isolated wells. Each started with 1 fmol of tagged carrier. The largest absolute per-label balance residual was 4.44 × 10⁻¹⁶ fmol. The nine exchange controls and the compiled labelled/unlabelled twin regression also passed, including exact clearance of every non-base share on a whole wash with positive supply.
+**Checked.** One compiled CPU float64 run on 3552e6cd applied twelve exchanges across four isolated wells. Each started with 1 fmol of tagged carrier. The largest absolute per-label balance residual was 4.44 × 10⁻¹⁶ fmol. The nine exchange controls and the compiled labelled/unlabelled twin regression also passed, including exact clearance of every non-base share on a whole wash with positive supply. The current router also closed each label balance over twelve exchanges in four wells.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
+
+**Operators** `cells.operator.liquid_routing@1`, `cells.operator.neutral_arrival_labels@1`
+
+[Equal-volume routing and material books](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/src/cells/operators/liquid_routing.py#L1745) · [Re-declaration of the original fixtures](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/validation/liquid_routing/takeover.py#L197) · [Neutral label owner](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/src/cells/operators/species_labels.py) · [Well fluorescence](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/data/stubbington2018_wash.json) · [Split-and-dilute measurements](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/data/vloemans2024_dilution.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/label_wash.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/PROGRESS.md#routed-wash-replays)
+
+[Tested engine 2578756de181](https://github.com/Eidosoma/Cells/commit/2578756de181936b9d66f886feb79509523bef39) · [Evidence checkpoint 9c54a0b133de](https://github.com/Eidosoma/Cells/commit/9c54a0b133de337a2f71c2422050b770b8e46dbb)
 
 **Engine** `resolved_pump_composite@1`, `resolved_pump_tissue@3`
 
