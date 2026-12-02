@@ -155,6 +155,11 @@ export class ShapeKind {
     return track.axis === "entity" && track.entities.includes(this.shape.entity_id);
   }
 
+  /** Whether a quantity colours anything it draws: its own form, where it covers it. */
+  colours(track, run) {
+    return this.covers(track, run);
+  }
+
   /** The times the view reads before it fits its picture, beyond those it looks at anyway (spatial.js, the survey): none. */
   firstReads() {
     return [];
@@ -535,11 +540,11 @@ export class CurveSweep {
    * own value, one of the curve's entity the whole tube one. A point with no value is drawn in the look of no value.
    */
   paint(scene, time, side) {
-    const { run, rgb } = scene, { trackId, scale } = scene.colouring, i = this.index;
-    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, scene.asked[i]).value;
+    const { run, rgb } = scene, { trackId, scale, memberAt } = scene.colouring, i = this.index;
+    const along = scene.colouring.along, values = along ? (run.along(trackId, time, side).values ?? null) : null, own = along ? null : run.sample(trackId, time, side, scene.colourAsked[i]).value;
     const count = Math.min(scene.curveAt[i].length, this.most), colour = scene.colour;
     for (let p = 0; p < count; p += 1) {
-      const value = along ? (values ? values[p] : null) : own;
+      const at = along && values ? values[p] : null, value = along ? (Array.isArray(at) ? at[memberAt] : at) : own; // a point's members are a list
       const ok = value !== null && value !== undefined && scale.at(value, rgb) !== null;
       this.blank[p] = ok ? 0 : 1;
       if (!ok) continue;

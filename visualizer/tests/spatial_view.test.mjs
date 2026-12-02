@@ -54,9 +54,10 @@ assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtur
 // server lists: "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second,
 // sampled every 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one and at 0.5 s in the other (the tool's
 // two-run packages have their runs' events at one time, and lining two runs up at an event needs two times); and
-// "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides).
+// "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides); and
+// "members-one", one body with a quantity of eight members (no fixture has members on one part, or a list to cut).
 const own = path.join(scratch, "own");
-writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet"], fixtures, own);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one"], fixtures, own);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -1463,6 +1464,72 @@ test("a press on a face picks it: a cell of a sheet as its entity, a face of a b
   legend = cellsLens.chrome().legend;
   assert.ok(legend.note.text.includes("The seams between a sheet's faces are the picture's own lines."));
   cellsLens.dispose();
+});
+
+test("a quantity's members: offered with a choice of member, each member's own range and colour, its words by label, a long list cut", async () => {
+  // The junctions fixture's flat body (members-b), by hand: on face f, m0 ("First") is f + 4t and m1 ("Second") 10 + f - 4t,
+  // every 1/4 s from 0 to 1 s, linear; face 2 is masked at 0.5 s, both members at once. Over the 6 x 5 - 1 = 29 saved
+  // samples, m0 runs from 0 (face 0 at 0 s) to 9 (face 5 at 1 s), and m1 from 6 (face 0 at 1 s) to 15 (face 5 at 0 s).
+  const body = await open("junctions", "members-b");
+  const choice = colourChoices([body]).find((item) => item.id === "face-amount");
+  assert.deepEqual([choice.offered, choice.members.map((member) => [member.member_id, member.label])], [true, [["m0", "First"], ["m1", "Second"]]]);
+  const ranges = [await rangeOf(body, "face-amount", { member: 0 }), await rangeOf(body, "face-amount", { member: 1 })];
+  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 29], [6, 15, 29]]);
+  const [first, second] = body.tracks.get("face-amount").members, arms = [{ run: body, label: "Flat body" }];
+  const scales = [scaleOf(body.tracks.get("face-amount"), [ranges[0]], { arms, member: first }), scaleOf(body.tracks.get("face-amount"), [ranges[1]], { arms, member: second })];
+  assert.deepEqual(scales.map((scale) => [scale.kind, scale.low, scale.high, scale.legend.label]), [["sequential", 0, 9, "Two amounts on each face: First"], ["sequential", 6, 15, "Two amounts on each face: Second"]]);
+  // At 0.375 s, half way between two samples, face 3 holds m0 = 3 + 1.5 = 4.5, the middle of its scale, the ramp's third
+  // stop; and m1 = 13 - 1.5 = 11.5, (11.5 - 6) / 9 of the way up its own: 4/9 of the way from the third stop to the fourth
+  // (#256abf to #184f95). Face 2 has no value then (its sample at 0.5 s is masked), by either member.
+  const stops = sequenceStops(null, false);
+  await body.prepare(0.375);
+  const faceOf = async (member, scale) => {
+    const scene = new ArmScene(body, { scale: 1, colours: COLOURS, colouring: { trackId: "face-amount", scale, member } });
+    scene.place(0.375);
+    const out = { at: scene.colouring.memberAt, three: cornersOf(scene.surfaces[0], 3), two: cornersOf(scene.surfaces[0], 2) };
+    scene.dispose();
+    return out;
+  };
+  let painted = await faceOf(first, scales[0]);
+  assert.ok(painted.at === 0 && tone(painted.three, new T.Color(stops[2]).toArray()) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+  painted = await faceOf(second, scales[1]);
+  assert.ok(painted.at === 1 && tone(painted.three, linearOf(37 - (13 * 4) / 9, 106 - (27 * 4) / 9, 191 - (42 * 4) / 9)) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+
+  // A test's own package: one body with eight members of its own, member k (Member k + 1) k + 4t. At 0.25 s member k is
+  // k + 1. Its members are said by their labels, the one chosen first; eight are more than five, so four are said and
+  // the rest counted, and every one is given where all are asked for.
+  const one = await (await openPackage(folderResolver(path.join(own, "members-one")))).openRun("members-a"), amounts = one.tracks.get("body-amounts");
+  await one.prepare(0.25);
+  let words = valueWords(one, amounts, 0.25, "at");
+  assert.equal(words.text, "Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · Member 4: 4 amol · and 4 more");
+  words = valueWords(one, amounts, 0.25, "at", 0, "m5");
+  assert.equal(words.text, "Member 6: 6 amol · Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · and 4 more");
+  assert.deepEqual([words.cut, words.lines()], [true, ["Member 6: 6 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 3: 3 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 7: 7 amol", "Member 8: 8 amol"]]);
+  // Coloured by Member 6, 5 + 4t, on its own range from 5 to 9: at 0.25 s 6, a quarter of the way, the ramp's second stop.
+  const six = await rangeOf(one, "body-amounts", { member: 5 });
+  assert.deepEqual([six.low, six.high, six.count], [5, 9, 5]);
+  const member = amounts.members[5], sphere = new ArmScene(one, { scale: 1, colours: COLOURS, colouring: { trackId: "body-amounts", scale: scaleOf(amounts, [six], { arms: [{ run: one, label: "a" }], member }), member } });
+  sphere.place(0.25);
+  const ball = [...sphere.forms.values()].find((form) => form.parts.some((item) => item.shape.representation_id === "body-shape"));
+  assert.ok(ball.look.getZ(0) === 0 && [0, 1, 2].every((n) => Math.abs(ball.mesh.instanceColor.array[n] - new T.Color(stops[1]).toArray()[n]) < 1e-6));
+  sphere.dispose();
+  // On the view's lens: colour by a member, the card's chart of one member, and the panel's words with its whole list.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "members-one")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.25)));
+  lens.player.seek(0.25);
+  assert.deepEqual([lens.memberOf("body-amounts").member_id, lens.colourChoices().find((item) => item.id === "body-amounts").members.length], ["m0", 8]);
+  await lens.setColour("body-amounts", "m5");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.legend.label, lens.colouring.scale.low, lens.colouring.scale.high, lens.chrome().legend.scale.label], ["m5", "Eight amounts: Member 6", 5, 9, "Eight amounts: Member 6"]);
+  await lens.setMember("body-amounts", "m2");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.low, lens.colouring.scale.high], ["m2", 2, 6]);
+  const series = await lens.series.read(lens.arms[0].run, "body-amounts", "m2");
+  assert.deepEqual(series.points, [[0, 2], [0.25, 3], [0.5, 4], [0.75, 5], [1, 6]]);
+  const panel = lens.describe("spatial:members-a:body-0"), facts = Object.fromEntries(panel.facts);
+  assert.equal(facts["Eight amounts"], "Member 3: 3 amol · Member 1: 1 amol · Member 2: 2 amol · Member 4: 4 amol · and 4 more · simulated");
+  assert.deepEqual(panel.disclosures, [{ title: "Eight amounts: all 8 members", lines: ["Member 3: 3 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 6: 6 amol", "Member 7: 7 amol", "Member 8: 8 amol"] }]);
+  lens.dispose();
 });
 
 test("the colours of colour by value are told apart for every kind of sight, in both themes", () => {

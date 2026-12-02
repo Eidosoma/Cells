@@ -9,7 +9,7 @@
 // the picture, and the inspector measures between two; a face has no one recorded place, and is not measured.
 
 import { apply } from "../spatial/math.js";
-import { DETAIL, STATUS, holds, number, seconds, stopped, valueWords } from "./spatial_words.js";
+import { DETAIL, STATUS, holds, memberWords, number, seconds, stopped, valueWords } from "./spatial_words.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
@@ -60,10 +60,19 @@ const sheetsOf = (run, entityId) => [...facesOfShapes(run)].filter(([, cells]) =
 /** The tracks of a run on one surface's faces (`axis` "face") or vertices ("vertex"). */
 const onSurface = (run, domainId, axis) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && track.domain?.id === domainId && track.axis === axis);
 
-/** One element's value of a quantity on a surface, as the reader gives it (RunView.onSurface), in words; null where it has none. */
-function elementWords(found, k, track) {
+/**
+ * One element's value of a quantity on a surface, as the reader gives it (RunView.onSurface), in words; null where it
+ * has none. A quantity's members are named by their labels, `chosen` (a member's id) first, a long list cut
+ * (memberWords); `whole`, where given, is told every member's words of a list cut short.
+ */
+function elementWords(found, k, track, chosen = null, whole = null) {
   if (!found.values || k < 0 || k >= found.count || found.valid[k] === 0) return null;
   const unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
+  if (track.members) {
+    const words = memberWords(track, found.values, k * found.width, chosen);
+    if (words.cut) whole?.(words.lines());
+    return words.text;
+  }
   if (found.width > 1) return `(${Array.from(found.values.subarray(k * found.width, (k + 1) * found.width), number).join(", ")})${unit}`;
   const value = found.values[k];
   return found.categories ? (found.categories[String(value)] ?? `Category ${value}`) : `${number(value)}${unit}`;
@@ -147,8 +156,9 @@ class Picked {
     return { none: "the run records no place for it" };
   }
 
-  /** What every panel says first: the run, and the time it is read at. */
+  /** What every panel says first: the run, and the time it is read at. Its disclosures are begun anew with it. */
   head(time, side) {
+    this.lists = [];
     return [
       ["Run", this.arm.label],
       ["Run time", `${seconds(time)}${side === "before" ? ", just before the event" : ""}`],
@@ -158,7 +168,18 @@ class Picked {
   /** The panel the page shows (src/ui/panel.js), with the package's own words that its numbers are invented. */
   panel(label, facts, plain, more = {}) {
     const view = this.view;
-    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain, facts, sources: [], ...more };
+    const disclosures = this.lists?.length ? { disclosures: this.lists } : {};
+    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain, facts, sources: [], ...disclosures, ...more };
+  }
+
+  /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
+  chosen(track) {
+    return track.members ? (this.view.memberOf?.(track.id)?.member_id ?? null) : null;
+  }
+
+  /** A quantity's every member, where its list in a fact is cut short: a disclosure of the panel, opened to see it all. */
+  keepList(track, lines) {
+    (this.lists ??= []).push({ title: `${track.label}: all ${lines.length} members`, lines });
   }
 
   /** An entity's life in the run, where it is born or retired in it. */
@@ -239,13 +260,19 @@ class PickedEntity extends Picked {
       ["Drawn as", drawn],
       // Each shape that is an illustration, said plainly, with what of it the run records.
       ...illustrationFacts(run, shapes),
-      ...tracks.map((track) => [track.label, `${valueWords(run, track, time, side, id).text} · ${track.declared.origin.kind}`]),
+      // Its values: a quantity's members by their labels, the one chosen first, and a long list whole in a disclosure.
+      ...tracks.map((track) => {
+        const said = valueWords(run, track, time, side, id, this.chosen(track));
+        if (said.cut) this.keepList(track, said.lines());
+        return [track.label, `${said.text} · ${track.declared.origin.kind}`];
+      }),
     ];
     // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
     for (const track of tracks.filter((item) => holds(item) === "along")) {
       const along = run.along(track.id, time, side);
       if (!along.values) continue;
-      const shown = along.ids.slice(0, 12).map((point, k) => `${point}: ${along.values[k] === null ? "missing" : (along.labels?.[k] ?? (Array.isArray(along.values[k]) ? `(${along.values[k].map(number).join(", ")})` : number(along.values[k])))}`);
+      const listed = (value) => (track.members ? memberWords(track, value, 0, this.chosen(track)).text : `(${value.map(number).join(", ")})`);
+      const shown = along.ids.slice(0, 12).map((point, k) => `${point}: ${along.values[k] === null ? "missing" : (along.labels?.[k] ?? (Array.isArray(along.values[k]) ? listed(along.values[k]) : number(along.values[k])))}`);
       facts.push([`${track.label}, point by point`, `${shown.join(" · ")}${along.ids.length > 12 ? ` · and ${along.ids.length - 12} more` : ""}`]);
     }
     facts.push(...this.life(id, time, side));
@@ -325,7 +352,7 @@ class PickedPoint extends Picked {
         const at = found.ids ? found.ids.indexOf(point) : -1;
         const value = at < 0 ? null : item.kind === "material_frames" ? found.orientations?.[at] : found.values?.[at];
         const itemUnit = item.unit && item.unit !== "1" ? ` ${item.unit}` : "";
-        const text = value === null || value === undefined ? "No value" : item.kind === "material_frames" ? `(${value.map(number).join(", ")}) as x, y, z, w` : found.labels?.[at] ?? (Array.isArray(value) ? `(${value.map(number).join(", ")})${itemUnit}` : `${number(value)}${itemUnit}`);
+        const text = value === null || value === undefined ? "No value" : item.kind === "material_frames" ? `(${value.map(number).join(", ")}) as x, y, z, w` : found.labels?.[at] ?? (item.members ? memberWords(item, value, 0, this.chosen(item)).text : Array.isArray(value) ? `(${value.map(number).join(", ")})${itemUnit}` : `${number(value)}${itemUnit}`);
         facts.push([item.label, `${text} · ${item.declared.origin.kind}`]);
       }
       // How the values were got from what was saved (section 13.5): the curve's, which the points of one epoch share.
@@ -382,12 +409,12 @@ class PickedFace extends Picked {
       if (surface.status !== "static" && gotWords(surface)) got.push([run.tracks.get(surface.track)?.label ?? "Its corners", gotWords(surface)]);
       for (const track of onFaces) {
         const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
-        facts.push([track.label, `${elementWords(mine, face, track) ?? "No value"} · ${track.declared.origin.kind}`]);
+        facts.push([track.label, `${elementWords(mine, face, track, this.chosen(track), (lines) => this.keepList(track, lines)) ?? "No value"} · ${track.declared.origin.kind}`]);
         if (gotWords(found)) got.push([track.label, gotWords(found)]);
       }
       for (const track of onVertices) {
         const found = run.onSurface(track.id, time, side), mine = found.epoch === epoch.epoch_id ? found : {};
-        const words = corners.map((v) => `${surface.vertexIds ? surface.vertexIds[v] : `vertex ${v + 1}`}: ${elementWords(mine, v, track) ?? "no value"}`);
+        const words = corners.map((v) => `${surface.vertexIds ? surface.vertexIds[v] : `vertex ${v + 1}`}: ${elementWords(mine, v, track, this.chosen(track)) ?? "no value"}`);
         facts.push([`${track.label}, at its corners`, `${words.join(" · ")} · ${track.declared.origin.kind}`]);
         if (gotWords(found)) got.push([track.label, gotWords(found)]);
       }

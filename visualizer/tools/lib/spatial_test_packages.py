@@ -1,7 +1,8 @@
 """The packages the spatial view's own checks write for themselves (tests/spatial_view.test.mjs and tools/check_spatial.mjs,
 through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, with the fixture tool's own functions
 (tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
-"flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab.
+"flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab;
+"members-one" a body with a quantity of eight members, a list long enough to be cut.
 "many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
 of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
 serve theirs).
@@ -98,6 +99,33 @@ def flat_sheet(out):
     return folder
 
 
+def members_one(out):
+    """One body, a sphere of radius 1 at the origin, with a quantity of eight members of its own, recorded every 1/4 s
+    from 0 to 1 s and linear between: member k (its id mk, its label "Member k + 1") is k + 4t. No fixture has a quantity
+    of members on one part, or a list of members long enough to be cut."""
+    folder, run_id, dt = out / "members-one", "members-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    members = [{"member_id": f"m{k}", "label": f"Member {k + 1}"} for k in range(8)]
+    arrays.add("value-time", "float64", ["sample"], [len(times)], times, times=times)
+    values = arrays.add("amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [k + 4.0 * t for t in times for k in range(len(members))], index_maps={"entity": ["body-0"]}, times=times)
+    track = {"track_id": "body-amounts", "kind": "quantity", "label": "Eight amounts", "entity_ids": ["body-0"], "stream_id": "values", "quantity": {"meaning": "An invented amount of each of eight members, k + 4t", "unit": "amol", "role": "state", "members": members}, "segments": [{"segment_id": "s0", "arrays": {"value": values}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED}
+    capabilities = ["raw_binary@1", "entity_quantity@1", "quantity_members@1"]
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("Member k of the body's amounts is k + 4t."),
+        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 1.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[track],
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-members-one", "title": "Eight members of one part (a test's own package)", "question": "Is a long list of members said in part, with a way to see it all?", "description": "An invented body with an amount of each of eight members. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], [F.run_entry(run_id, "a", "Eight members", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
 FORMS = (
     ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
     ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
@@ -144,7 +172,7 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):

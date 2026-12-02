@@ -668,12 +668,13 @@ export class SurfaceDrawing {
 
   /** A quantity on the faces or the vertices: every element at once, from the reader's typed answer. */
   paintElements(scene, mesh, time, side) {
-    const { trackId, scale } = scene.colouring, found = this.run.onSurface(trackId, time, side), paints = mesh.paints;
+    const { trackId, scale, memberAt } = scene.colouring, found = this.run.onSurface(trackId, time, side), paints = mesh.paints;
     // The same saved or held row as was painted last, on the same scale: nothing to paint again.
     if (mesh.paintedTrack === trackId && mesh.paintedScale === scale && found.status !== "interpolated" && found.status === mesh.paintedStatus && found.row === mesh.paintedRow && found.segment === mesh.paintedSegment) return;
     const given = found.values && found.epoch === mesh.epoch ? found : null, onFaces = this.by === "face";
     const rgbOut = onFaces ? paints.faceRGB : paints.vertexRGB, blankOut = onFaces ? paints.faceBlank : paints.vertexBlank, count = onFaces ? mesh.faceCount : mesh.vertexCount;
-    if (given) scale.colourAll(given.values, given.width, given.valid, count, rgbOut, blankOut);
+    // For a quantity of members, the chosen member's number of each element (memberAt among its `width`).
+    if (given) scale.colourAll(given.values, given.width, given.valid, count, rgbOut, blankOut, memberAt);
     else blankOut.fill(1);
     if (!onFaces && mesh.layout === "corners") {
       // A value on vertices is blended across each face: a face with a corner that has none cannot be, and has no value.
@@ -699,7 +700,7 @@ export class SurfaceDrawing {
    * for each epoch's mesh: nothing is made for a face at a time.
    */
   paintEntities(scene, mesh, time, side) {
-    const { trackId, scale, track } = scene.colouring, paints = mesh.paints;
+    const { trackId, scale, track, memberAt } = scene.colouring, paints = mesh.paints;
     if (!paints.slots) {
       const place = new Map(track.entities.map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
       paints.slots = Int32Array.from({ length: mesh.faceCount }, (_, f) => (entities && place.has(entities[f]) ? place.get(entities[f]) : own));
@@ -707,7 +708,7 @@ export class SurfaceDrawing {
     const found = this.run.entitiesAt(trackId, time, side), { values, valid, width } = found, slots = paints.slots;
     for (let f = 0; f < mesh.faceCount; f += 1) {
       const k = slots[f];
-      paints.faceBlank[f] = values && k >= 0 && valid[k] !== 0 && scale.linear(values[k * width], paints.faceRGB, f * 3) ? 0 : 1;
+      paints.faceBlank[f] = values && k >= 0 && valid[k] !== 0 && scale.linear(values[k * width + memberAt], paints.faceRGB, f * 3) ? 0 : 1;
     }
     mesh.apply("face");
     mesh.paintedTrack = null;

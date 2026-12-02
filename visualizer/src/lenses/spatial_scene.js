@@ -137,9 +137,18 @@ export class ArmScene {
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
     // its values lie on (its kind says). A mark keeps its finish, a mark's look, whether it is coloured or not.
     const track = colouring ? run.tracks.get(colouring.trackId) : null;
-    this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
+    // For a quantity that lists members, the place of the member chosen (`member`, { member_id, label }) among each
+    // element's numbers, as this run's quantity lists them; 0 for a quantity of one number; -1 where this run's quantity
+    // does not list it, and it then colours nothing here.
+    const memberAt = !track ? -1 : !track.members ? 0 : track.members.findIndex((item) => item.member_id === colouring.member?.member_id);
+    this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints), memberAt } : null;
     this.covered = new Uint8Array(this.shapes.length);
-    this.kinds.forEach((kind, i) => (this.covered[i] = track && kind.covers(track, run) ? 1 : 0));
+    this.kinds.forEach((kind, i) => (this.covered[i] = track && memberAt >= 0 && kind.covers(track, run) ? 1 : 0));
+    // Each shape's entity's place in the list of the quantity that colours the picture, found once, for reading every
+    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone.
+    const places = track ? new Map(track.entities.map((id, k) => [id, k])) : null;
+    this.colourSlots = Int32Array.from(this.shapes, (shape) => places?.get(shape.entity_id) ?? -1);
+    this.colourAsked = this.shapes.map((shape) => (track?.members ? { entity: shape.entity_id, member: memberAt } : { entity: shape.entity_id }));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
     const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && !this.kinds[i].mark).map((shape) => shape.entity_id));
@@ -520,13 +529,22 @@ export class ArmScene {
    * Colour each shape the quantity covers by its value at the time, read through the reader as the card reads it: the
    * same time, the same side, the same masks. A shape whose entity has no value then (missing, masked, outside what was
    * recorded) is drawn in the look of no value; along a tube, each point's value colours the half of each link beside it.
+   * Every entity's value is read at once, typed (RunView.entitiesAt), and each shape takes its own from its entity's place
+   * (`colourSlots`) and, for a quantity of members, the member's (`memberAt`): nothing is read for a member not shown.
    */
   paint(time, side) {
-    const { run, rgb } = this, { trackId, scale } = this.colouring;
+    const { run, rgb } = this, { trackId, scale, track, memberAt } = this.colouring;
+    const all = run.entitiesAt && track?.axis === "entity" ? run.entitiesAt(trackId, time, side) : null, values = all?.values ?? null;
     for (let i = 0; i < this.shapes.length; i += 1) {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
-      const found = run.sample(trackId, time, side, this.asked[i]);
-      const ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      let ok;
+      if (all) {
+        const k = this.colourSlots[i];
+        ok = values !== null && k >= 0 && all.valid[k] !== 0 && scale.at(values[k * all.width + memberAt], rgb) !== null;
+      } else {
+        const found = run.sample(trackId, time, side, this.colourAsked[i]); // a reader with no typed read (a stand-in)
+        ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      }
       this.blankAt[i] = ok ? 0 : 1;
       if (ok) this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
     }

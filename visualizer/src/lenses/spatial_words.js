@@ -22,9 +22,10 @@ export const MARK = "#c2478f";
 
 /**
  * What a track holds for each entity, read from its own arrays and never from its kind alone: "number" (a phase, a
- * quantity of one number), "vector" (a position, a direction, a quantity of three components), "pose", "curve",
- * "frames" (a curve's material frames), "along" (a quantity on a curve's points), "surface" (a surface's moving
- * vertices), "faces" (a quantity on a surface's faces or vertices), or "other" (what the card gives no one value for).
+ * quantity of one number), "members" (a quantity of one number for each of its members, quantity_members@1), "vector" (a
+ * position, a direction, a quantity of three components), "pose", "curve", "frames" (a curve's material frames), "along"
+ * (a quantity on a curve's points), "surface" (a surface's moving vertices), "faces" (a quantity on a surface's faces or
+ * vertices), or "other" (what the card gives no one value for).
  */
 export function holds(track) {
   const layout = track.layout ?? { value: 1 }, roles = Object.keys(layout);
@@ -34,8 +35,28 @@ export function holds(track) {
   if (track.kind === "surface") return "surface";
   if (track.axis === "face" || track.axis === "vertex") return "faces";
   if (track.onPoints || track.declared.association === "material_point") return "along";
+  if (track.members) return "members"; // whatever its number of members: three members are no vector
   if (!("value" in layout) || roles.length !== 1) return "other";
   return layout.value === 1 ? "number" : layout.value === 3 ? "vector" : "other";
+}
+
+/** A list of members longer than this is cut on the card and in a panel to its first MEMBERS_SHOWN, with a way to see it all. */
+export const MEMBERS_LONG = 5;
+export const MEMBERS_SHOWN = 4;
+
+/**
+ * One element's members in words, from a typed row: `values` from `at`, one number for each member in the track's
+ * order; the member chosen (its id, or null) first, then the rest in the track's order. { text, cut, lines }: `text`
+ * names the first MEMBERS_SHOWN where there are more than MEMBERS_LONG, and says how many more; `lines()` gives every
+ * member's words, one for each, for the way to see them all. Only the members named are read.
+ */
+export function memberWords(track, values, at, chosen = null) {
+  const members = track.members, unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "", first = Math.max(0, members.findIndex((member) => member.member_id === chosen));
+  const nth = (n) => (n === 0 ? first : n <= first ? n - 1 : n); // the n-th member said: the chosen one, then the others in order
+  const said = (n) => `${members[nth(n)].label}: ${number(values[at + nth(n)])}${unit}`;
+  const cut = members.length > MEMBERS_LONG, shown = cut ? MEMBERS_SHOWN : members.length, words = [];
+  for (let n = 0; n < shown; n += 1) words.push(said(n));
+  return { text: `${words.join(" · ")}${cut ? ` · and ${members.length - shown} more` : ""}`, cut, lines: () => Array.from(members, (_, n) => said(n)) };
 }
 
 /** An event's name in words: its label, or its kind where it has none. */
@@ -68,19 +89,28 @@ export function lineupNote(lining, arms) {
   return `Lined up at ${name}: ${each.join(", ")}. Nothing is stretched.`;
 }
 
-/** Whether the card can chart a track: one number, of one entity. */
-export const charts = (track) => holds(track) === "number" && track.entities.length === 1;
+/** Whether the card can chart a track: one number (of one of its members, where it lists members), of one entity. */
+export const charts = (track) => (holds(track) === "number" || holds(track) === "members") && track.entities.length === 1;
 
 /**
  * What a track says at a time and on a side of one of its entities (its place in the track's list, or its id), in
  * words: { text, title }, its value with its unit and how it was got, or why there is none. A position, a heading and a
- * pose's place are given as (x, y, z).
+ * pose's place are given as (x, y, z). A quantity's members are said by their labels, `chosen` (a member's id) first,
+ * and a long list is cut (memberWords): then `lines()` gives them all.
  */
-export function valueWords(run, track, time, side, entity = 0) {
+export function valueWords(run, track, time, side, entity = 0, chosen = null) {
   const unit = track.unit && track.unit !== "1" ? ` ${track.unit}` : "";
   const triple = (values, suffix = "") => `(${values.map(number).join(", ")})${suffix}`;
   const what = holds(track);
   let sample, text;
+  if (what === "members") {
+    // Every entity's members at once, typed (RunView.entitiesAt), and this one's read from its place: only those said.
+    const found = run.entitiesAt(track.id, time, side), k = typeof entity === "number" ? entity : track.entities.indexOf(entity);
+    if (found.status === "loading") return { text: "…", title: "Being read" };
+    if (!found.values || k < 0 || found.valid[k] === 0) return { text: "No value", title: found.reason ?? "It has no value at this time." };
+    const words = memberWords(track, found.values, k * found.width, chosen);
+    return { text: words.text, title: `${STATUS[found.status]}${found.sampleTime !== undefined ? `, saved at ${seconds(found.sampleTime)}` : ""}`, cut: words.cut, lines: words.lines };
+  }
   if (what === "pose") {
     sample = run.pose(track.id, time, side, { entity });
     text = sample.position ? triple(sample.position, ` ${run.view.coordinates.length_unit}`) : null;

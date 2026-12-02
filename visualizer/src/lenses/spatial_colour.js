@@ -41,8 +41,10 @@ export function sequenceStops(palette, dark) {
 const unitOf = (track) => (track.unit && track.unit !== "1" ? track.unit : "");
 
 /**
- * What the runs shown can be coloured by: [{ id, label, unit, kind: "scalar" | "category", along, offered, why }], one
- * for each quantity any arm records, by its track's id. `along` is true for a quantity on a curve's points.
+ * What the runs shown can be coloured by: [{ id, label, unit, kind: "scalar" | "category", along, members, offered,
+ * why }], one for each quantity any arm records, by its track's id. `along` is true for a quantity on a curve's points;
+ * `members` is a quantity's list of members ({ member_id, label }, quantity_members@1), of which one at a time colours
+ * the picture, or null for a quantity of one number.
  */
 export function colourChoices(runs) {
   const found = new Map();
@@ -50,11 +52,11 @@ export function colourChoices(runs) {
     const kinds = [...run.shapes.values()].map(kindOf); // what each shape drawn says it is coloured by (spatial_kinds.js)
     for (const track of run.tracks.values()) {
       if (track.kind !== "quantity" || found.has(track.id)) continue;
-      const along = Boolean(track.onPoints), scalar = track.layout?.value === 1 && Object.keys(track.layout).length === 1;
+      const along = Boolean(track.onPoints), scalar = Boolean(track.members) || (track.layout?.value === 1 && Object.keys(track.layout).length === 1);
       const category = Boolean(track.categories), count = category ? Object.keys(track.categories).length : 0;
-      const shown = kinds.some((kind) => kind.covers(track, run)), onSurface = track.axis === "face" || track.axis === "vertex";
+      const shown = kinds.some((kind) => kind.colours(track, run)), onSurface = track.axis === "face" || track.axis === "vertex";
       const why = !scalar ? "three numbers, not one: not offered" : !shown ? (along ? "its curve is not drawn" : onSurface ? "its surface is not drawn" : "none of its parts is drawn") : count > CATEGORY.light.length ? `${count} categories: more than the ${CATEGORY.light.length} told apart by colour` : null;
-      found.set(track.id, { id: track.id, label: track.label, unit: unitOf(track), kind: category ? "category" : "scalar", along, offered: !why, why });
+      found.set(track.id, { id: track.id, label: track.label, unit: unitOf(track), kind: category ? "category" : "scalar", along, members: track.members ?? null, offered: !why, why });
     }
   }
   return [...found.values()];
@@ -84,10 +86,10 @@ function linearTable(ramp) {
 /**
  * The typed fast path of a continuous scale, for a form with many elements (a surface's faces): where a value stands
  * from 0 to 1 is `a value + b`, and its colour, linear, is read from the ramp's table. `linear(value, out, at)` writes one
- * value's colour into `out` from `at` and returns whether it has one; `colourAll(values, width, valid, count, out, blank)`
- * writes the colour of each of `count` elements (the first of each `width` numbers), or marks it in `blank` where `valid`
- * (null: all) says it is not given. The colour is the scale's own to within its table's straight steps (under 1e-6 of a
- * channel), and exactly at each stop.
+ * value's colour into `out` from `at` and returns whether it has one; `colourAll(values, width, valid, count, out, blank,
+ * member)` writes the colour of each of `count` elements (the number at `member`, 0 unless given, of each `width`), or
+ * marks it in `blank` where `valid` (null: all) says it is not given. The colour is the scale's own to within its table's
+ * straight steps (under 1e-6 of a channel), and exactly at each stop.
  */
 function continuous(ramp, a, b) {
   let table = null;
@@ -102,14 +104,14 @@ function continuous(ramp, a, b) {
     out[at + 2] = table[i + 2] + (table[i + 5] - table[i + 2]) * u;
     return true;
   };
-  const colourAll = (values, width, valid, count, out, blank) => {
+  const colourAll = (values, width, valid, count, out, blank, member = 0) => {
     table ??= linearTable(ramp);
     for (let k = 0, at = 0; k < count; k += 1, at += 3) {
       if (valid !== null && valid[k] === 0) {
         blank[k] = 1;
         continue;
       }
-      let t = a * values[k * width] + b;
+      let t = a * values[k * width + member] + b;
       if (!(t >= 0)) t = 0;
       else if (t > 1) t = 1;
       const x = t * TABLE, n = x >= TABLE ? TABLE - 1 : Math.floor(x), u = x - n, i = n * 3;
@@ -123,8 +125,8 @@ function continuous(ramp, a, b) {
 }
 
 /** `colourAll` of a scale from its `linear`: one value at a time (a category, or no value at all). */
-const oneByOne = (linear) => (values, width, valid, count, out, blank) => {
-  for (let k = 0; k < count; k += 1) blank[k] = (valid === null || valid[k] !== 0) && linear(values[k * width], out, k * 3) ? 0 : 1;
+const oneByOne = (linear) => (values, width, valid, count, out, blank, member = 0) => {
+  for (let k = 0; k < count; k += 1) blank[k] = (valid === null || valid[k] !== 0) && linear(values[k * width + member], out, k * 3) ? 0 : 1;
 };
 
 /**
@@ -132,17 +134,20 @@ const oneByOne = (linear) => (values, width, valid, count, out, blank) => {
  * track's declaration: { kind: "sequential" | "diverging" | "category" | "none", low, high, at(value, out) -> out
  * (sRGB, 0 to 1) or null where the value has no colour, linear(value, out, at) -> whether it has one (its colour linear,
  * written into a typed array) and colourAll(values, width, valid, count, out, blank) (the colours of many elements at
- * once): the fast path of a form with many elements (continuous), legend }. `dark` and `palette` are the page's.
+ * once): the fast path of a form with many elements (continuous), legend }. `dark` and `palette` are the page's. For a
+ * quantity that lists members, `member` is the one chosen ({ member_id, label }): the ranges are its own, and the legend
+ * names it.
  */
-export function scaleOf(track, ranges, { dark = false, palette = null, arms = [] } = {}) {
+export function scaleOf(track, ranges, { dark = false, palette = null, arms = [], member = null } = {}) {
   const counted = ranges.filter((range) => range.count > 0);
   const low = Math.min(...counted.map((range) => range.low)), high = Math.max(...counted.map((range) => range.high));
-  const unit = unitOf(track), label = track.label;
+  const unit = unitOf(track), label = member ? `${track.label}: ${member.label}` : track.label;
   const origin = track.declared?.origin ?? {};
   // What stands behind it (rule 4): its origin and who provides it, in the run's own words; the panel says the rest.
   const behind = origin.kind ? `Origin: ${origin.kind}${origin.provider_ref ? ` (${origin.provider_ref})` : ""}.` : "";
-  // An arm that did not save the quantity, or whose range could not be read, says so (rule 5).
-  const lacking = arms.map((arm, k) => (!arm.run.tracks.has(track.id) ? `${arm.label}: this run did not save it.` : ranges[k]?.note ? `${arm.label}: ${ranges[k].note}` : null)).filter(Boolean);
+  // An arm that did not save the quantity, or its member, or whose range could not be read, says so (rule 5).
+  const lists = (arm) => !member || Boolean(arm.run.tracks.get(track.id).members?.some((item) => item.member_id === member.member_id));
+  const lacking = arms.map((arm, k) => (!arm.run.tracks.has(track.id) ? `${arm.label}: this run did not save it.` : !lists(arm) ? `${arm.label}: its quantity lists no member “${member.label}”.` : ranges[k]?.note ? `${arm.label}: ${ranges[k].note}` : null)).filter(Boolean);
   const many = arms.length > 1 ? "both runs" : "the run";
   if (!counted.length) return { kind: "none", label, unit, at: () => null, linear: () => false, colourAll: (values, width, valid, count, out, blank) => blank.fill(1, 0, count), legend: { label, unit, gradient: "transparent", ticks: [], marks: [], said: [`No saved sample of ${many} has a value: every part it covers is drawn in the look of no value.`, ...lacking].join(" ") } };
   const rgb = (stops) => new Ramp(stops);
