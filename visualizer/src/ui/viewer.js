@@ -50,9 +50,13 @@ import { AboutPart, ABOUT_CSS } from "./about.js";
 // stated here and nowhere else (the checks and tests read them from this list). A view keeps its own name in prose
 // (the Cell view, the Protein atlas, the Laws library); only its tab is titled here. The titles and their order were
 // decided on 17 November 2026.
-// "needs" says what the scene must hold for the view to be offered.
+// "needs" says what the scene must hold for the view to be offered (it is given the page too: see the Experiments tab's).
 // From this width up the species switch stands in the bar; below it, in the view's card.
 const SPECIES_IN_BAR = 1000;
+
+// Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
+// exported without that view keeps its runs, hidden, for the cell view's flux.
+const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
 
 const LENSES = [
   { id: "cell", label: "Scope", short: "Scope", make: (stage, model, labels) => new CellLens(stage, model, labels) },
@@ -65,8 +69,9 @@ const LENSES = [
   // its list and panel where no 3D can be drawn; "styles": its legend's swatches.
   { id: "laws", label: "Laws", short: "Laws", needs: (scene) => scene.laws?.pieces?.length, owns: (id) => id.startsWith("laws:"), doorsFor: lawsDoors, textSections: lawsSections, textDescribe: lawsDescribe, styles: LAWS_CSS, make: makeLawsView },
   // "hidden": a page exported without the Experiments view keeps its replays, since the cell view's flux reads a species' looping run from them.
-  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings.
-  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene) => scene.replays?.runs?.length && !scene.replays.hidden, styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
+  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings. It is offered too where the page's
+  // own server keeps play packages of the spatial replay (packagesBase), which its landing lists, with or without those runs.
+  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene, page) => firstPath(scene) || Boolean(page.packagesBase()), styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
 ];
 
 class CellsViewer extends HTMLElement {
@@ -234,8 +239,8 @@ class CellsViewer extends HTMLElement {
     }
     const meta = this.model.meta;
     this.mapStamp = [meta.as_of ? `As of ${formatDate(meta.as_of)}` : "", meta.revision ? `main ${meta.revision}` : ""].filter(Boolean).join(" · ");
-    // A view is offered only if the scene holds what it draws.
-    this.views = LENSES.filter((lens) => !lens.needs || lens.needs(this.model.raw));
+    // A view is offered only if the scene holds what it draws (the Experiments tab: or the page's server keeps packages).
+    this.views = LENSES.filter((lens) => !lens.needs || lens.needs(this.model.raw, this));
     // The runs that can be replayed, read without the 3D stage so the list works without it.
     this.replays = new Catalogue(this.model.raw.replays);
     // The page opens on the species whose file says so; a scene that names no species opens the
@@ -329,10 +334,11 @@ class CellsViewer extends HTMLElement {
     // The Experiments tab opens on its landing, a page of cards (decided on 18 November 2026), unless the address names
     // something of a view of its own: a run, a record, layers or their strength (the runs' view); a time, play, or a cell of
     // the tumour tissue (its part, as before); or, in this tab, anything else to choose than a card's detail (`card:`).
+    // A page that carries no runs of the first path has no such view: there the tab opens on its landing all the same.
     else {
       const own = ["run", "record", "layers", "strength"].some((key) => query.get(key)), select = query.get("select") || "";
       const named = wanted === "experiments" && ((select && !select.startsWith(CARD)) || query.get("time") || query.get("play"));
-      if (!own && !named) this.state.landing = true;
+      if ((!own && !named) || !firstPath(this.model.raw)) this.state.landing = true;
       else if (!own && !(wanted === "experiments" && select && !select.startsWith("tissue:"))) this.state.part = openingPart(this.model.raw.replays);
     }
     this.setLens(this.views.some((lens) => lens.id === wanted) ? wanted : this.views[0].id);
@@ -797,6 +803,8 @@ class CellsViewer extends HTMLElement {
     const raw = this.model.raw;
     const view = new LandingLens({
       replays: raw.replays,
+      // The cards are of the first path's experiments: a page that carries none of its runs fetches and shows no card.
+      cards: firstPath(raw),
       open: (opened, card) => this.openCard(opened, card),
       choose: (id) => this.select(id),
       openLens: (lens) => {

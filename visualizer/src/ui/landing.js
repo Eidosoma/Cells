@@ -35,9 +35,12 @@ export class LandingLens {
    * `sourceUrl(source)` and `door(part)` are the scene's, for the detail; `statuses` the map's status ids.
    * `local` is given only on a page its own server serves, never on a published one: the spatial replay's play
    * packages that server keeps (`list()`, `open(item)`) and a folder of this machine (`folder(files)`, `show(pack)`).
+   * `cards` false: the page carries none of the experiments the cards are of, so none is fetched or drawn (a local page
+   * whose server keeps packages offers the landing for them alone).
    */
-  constructor({ replays = null, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, local = null, loader = loadBeside, document = globalThis.document } = {}) {
+  constructor({ replays = null, cards = true, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, local = null, loader = loadBeside, document = globalThis.document } = {}) {
     this.id = "landing";
+    this.cards = cards;
     this.local = local;
     this.replays = replays;
     this.open = open;
@@ -61,7 +64,7 @@ export class LandingLens {
     this.selected = null;
     this.dark = false;
     this.box = h("section", { class: "landing", "aria-label": "All experiments", hidden: true });
-    this.status = h("div", { class: "landing-status" });
+    this.status = h("div", { class: "landing-status", hidden: !cards });
     this.localBox = local ? this.localSection() : null;
     this.inner = h("div", { class: "landing-inner" }, this.status, this.localBox);
     this.box.append(this.inner);
@@ -76,9 +79,9 @@ export class LandingLens {
 
   // ------------------------------------------------------------ the cards, fetched once
 
-  /** Fetch the cards (once; again after a failure, when asked). Resolves when they are drawn or have failed. */
+  /** Fetch the cards (once; again after a failure, when asked; never where there are none to fetch). Resolves when they are drawn or have failed. */
   load() {
-    if (this.data) return Promise.resolve();
+    if (this.data || !this.cards) return Promise.resolve();
     if (this.fetching) return this.fetching;
     this.error = null;
     this.drawStatus();

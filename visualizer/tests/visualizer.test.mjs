@@ -428,7 +428,9 @@ test("the page carries the replay catalogue, and the runs themselves only when a
     assert.equal(sceneOf(hidden).replays.hidden, true);
     assert.equal(sceneOf(hidden).replays.runs[0].id, "x--arm--seed1", "the replays stay with the page");
     const viewer = await readFile(path.join(ROOT, "src", "ui", "viewer.js"), "utf8");
-    assert.match(viewer, /id: "experiments"[^\n]*needs: \(scene\) => scene\.replays\?\.runs\?\.length && !scene\.replays\.hidden/, "the view is offered only where the scene does not hide it");
+    // Or where the page's own server keeps play packages: tools/check_spatial.mjs holds that in a browser.
+    assert.match(viewer, /const firstPath = \(scene\) => Boolean\(scene\.replays\?\.runs\?\.length && !scene\.replays\.hidden\);/, "the first path's runs count only where the scene does not hide them");
+    assert.match(viewer, /id: "experiments"[^\n]*needs: \(scene, page\) => firstPath\(scene\) \|\| Boolean\(page\.packagesBase\(\)\)/, "the view is offered only where the scene does not hide it, or where the page's server keeps packages");
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
