@@ -1,12 +1,13 @@
 """Spatial replay source packages (``cells.experiment_package@2``, level ``source``) of runs.
 
 The recorder of the spatial replay contract, v2 (visualizer/docs/spatial_replay_v2/SPECIFICATION.md,
-sections 3.2, 5, 9, 11 and 17). A producer hands it a finished run's arrays, on the host, with the
-contract's own declarations as plain dictionaries: entities, frames, shapes, the fields of each
-track without its segments, events, the three declarations of detail and the words of provenance.
-It adds only what is mechanical, and refuses to finalize a package the contract's validator
-(``cells.records.spatial_replay_validate``) refuses. One vocabulary: the contract's own JSON; the
-classes below carry arrays beside it and mirror nothing of it.
+sections 3.2, 5, 8, 9, 11 and 17). A producer hands it a finished run's arrays, on the host, with
+the contract's own declarations as plain dictionaries: entities, frames, shapes, domains without
+their epochs' arrays, the fields of each track without its segments, events, the three
+declarations of detail and the words of provenance. It adds only what is mechanical, and refuses
+to finalize a package the contract's validator (``cells.records.spatial_replay_validate``)
+refuses. One vocabulary: the contract's own JSON; the classes below carry arrays beside it and
+mirror nothing of it.
 
 **Passive.** It is called after a run, with arrays already on the host. It reads nothing back into
 a run, draws no random number and chooses no step. It imports no model, kind, operator, registry or
@@ -21,29 +22,74 @@ one segment and the first of the next, the same float64 number in both; a segmen
 cut excludes its end and ends in a left-limit sample. The ids are ``s0``, ``s1``, ... in order.
 
 **Rows at a cut.** A run saved one row at a cut time and the package has two. Each track says which
-of the two the saved row is (``at_boundary``):
+of the two the saved row is (``at_boundary``; ``same`` where it is not given, but at a change of
+epoch, below):
 - ``same``, a track continuous there: the saved value in both rows, unmasked;
 - ``after``: the saved row is the later segment's first; the earlier segment's last row, its limit
   from the left, is masked and never filled in (it stores 0);
 - ``before``, the mirror: the later segment's first row is masked.
 A masked row of an array whose rows the contract holds to unit norm even where masked (a pose's
-orientation) stores the identity quaternion instead of 0. A mask is written only for a segment
-that needs one, and a producer's own mask over the stream's rows (``validity``) is cut with it.
+orientation, a material frame) stores the identity quaternion instead of 0. A mask is written
+only for a segment that needs one, and a producer's own mask (``validity``) is cut with it.
+
+**Curves and their epochs** (sections 8.2, 8.3 and 8.5). A domain (``Domain``) is the contract's
+declaration, of the one kind revision 1.6 reads, ``material_curve``, with the ids of each epoch's
+points beside it (``ids``), which the curve, its material frames and a quantity on its points all
+list. A curve's epochs have no static arrays of their own: its material coordinates are its
+track's.
+
+**Tracks on a curve's points**: a curve, its material frames, a quantity on its points. The number
+of points is fixed only within an epoch, so each array comes as one for each epoch the track has
+values in, by the epoch's id: ``{"e0": [rows, point, ...], ...}``, and a curve's material
+coordinates so too (``material``, ``[point]``, written once for each entry, as an array belongs to
+one entry). An epoch's array has a row for each time of its stream's segments that lie in it. A
+cut inside the epoch is one row, as on entities. At a change of epoch each side has its own row at
+the cut's time, the earlier epoch's last and the later's first, and a run that saved one row there
+has nothing for the other: so a track with values beside a change of epoch states
+``at_boundary``, which has no default there, and is refused where it does not. ``same``: it holds
+both rows, each epoch's own; ``after``: the saved row is the later epoch's first, and the earlier
+epoch's last is masked; ``before``, the mirror. The masked row may be left out of the array handed
+in (the earlier epoch's ends a row short, or the later's begins a row short), and the recorder
+writes it as it writes every masked row. Each entry names the epoch its segment lies in
+(``topology_epoch``), found by the validator's own rule. An entry lies inside one epoch, so the
+producer cuts the stream wherever an epoch of the domain starts or ends inside it, and a stream
+that is not cut there is refused with the time: a cut changes every track on its stream, and
+which row each saves there is its producer's to say.
+
+**Only revision 1.6.** Its validator passes over a field it does not know, so the recorder refuses
+by name, before anything is written, what revision 1.6 does not have: a domain of another kind, a
+track that lies on anything but its entities or a curve's points, a view section the contract has
+not, the fields in ``UNREAD``, which a reader of revision 1.6 would pass over in silence, and a
+relationship of a kind in ``UNREAD_RELATIONSHIPS``, a later proposal's name, which a reader of
+revision 1.6 would read as plain words and a later reader would require a capability for.
 
 **Files** (sections 5.2, 5.5 and 11), for each run: ``runs/<run_id>/view.json``,
 ``source_arrays.json``, ``evidence.json``, ``events.json`` where there are events, and one raw
 data file, ``data/arrays.bin``: every array little-endian in C order, each at an 8-byte boundary,
 located by ``{kind: "raw", resource, byte_offset, byte_length}``, with the file's length and SHA-256
-in the index's ``resources``. Axes and index maps come from the validator's own table of track kinds
-(``TRACKS[kind]["arrays"]``), the entity axis mapped to the track's ``entity_ids``. The manifest,
+in the index's ``resources``. Axes come from the validator's own table of track kinds
+(``TRACKS[kind]["arrays"]``) and index maps by axis: an entity axis to the track's ``entity_ids``,
+a component axis to its components, a curve's points to their ids. The manifest,
 ``experiment_package.json``, is written for one run or several. Documents are canonical JSON (the
 contract's ``json_bytes``) and ``created_utc`` is the caller's, so the same input gives the same
-bytes. Tracks on a curve's points are not written yet: no producer needs them.
+bytes.
 
-**Provenance** (section 14). A run of the engine names its frozen snapshot by identity
-(``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``, ``snapshot_manifest_sha256``,
-``snapshot_name``), never by its path; from a checkout the package says in words that no frozen
-snapshot was used. The evidence document is the recorder's: identities only, no path, no argv.
+**Capabilities**, where a view gives none, are worked out from what the run holds, by the
+validator's own entries: each track's (its kind, and where a quantity's values lie), an entity
+born or retired within the run, events, and arrays. Relationships and shapes pass as declared.
+
+**Provenance** (section 14). A package says where it comes from in ``provenance.source`` and in
+each run's evidence, in one of three forms (``source_statement``). A run of the engine names its
+frozen snapshot by identity (``engine_source``: ``git_revision``, ``clean``, ``patch_sha256``,
+``snapshot_manifest_sha256``, ``snapshot_name``), never by its path; from a checkout
+(``source=None``) the package says in words that no frozen snapshot was used and that the run is
+for development only. A producer that ran no Cells engine states its own source
+(``producer_source``: its code's name, the revision it ran at, whether it ran from exactly that
+revision, its patch's SHA-256 where it did not, and its own words), with no words of development
+and no path. A run of the engine that also uses modules from outside the checkout names the
+engine's source, and those modules' identities in ``provenance``, in the producer's words:
+``producer_source`` is for a run in which no Cells engine ran. The evidence document is the
+recorder's: identities only, no path, no argv.
 
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
@@ -52,7 +98,9 @@ is touched: ``RecordingRefused`` before anything is written, ``PackageInvalid`` 
 validator's problems) after.
 
 Usage: ``write(directory, experiment={...}, subjects=[...], runs=[Run(...)], provenance={...},
-created_utc="2026-12-01T00:00:00Z", licence="MIT", source=engine_source())``.
+created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", source=engine_source())``;
+a producer that ran no Cells engine gives ``source=producer_source(name, revision, clean=...)``,
+and a run's domains go in ``Run(..., domains=(Domain(...),))``.
 """
 
 import hashlib
@@ -68,7 +116,9 @@ import numpy as np
 from cells.records import spatial_replay_contract as C
 from cells.records import spatial_replay_validate as V
 
-RECORDER = {"module": "cells.records.spatial_replay", "version": "0.1.0"}
+# 0.2.0: curves, their material frames and quantities on their points, over topology epochs. A run
+# on entities alone is written as 0.1.0 wrote it, but for this version in its provenance.
+RECORDER = {"module": "cells.records.spatial_replay", "version": "0.2.0"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
 AT_BOUNDARY = ("same", "after", "before")
@@ -77,8 +127,9 @@ NO_SNAPSHOT = (
     "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a "
     "snapshot's identity, and the run is for development only."
 )
-# The view's sections a producer gives; the recorder writes format, run_id, streams, tracks and
-# events itself, and the provenance's reference to the evidence.
+# The view's sections in the order they are written, after its format and run_id. A producer gives
+# each of them but those the recorder writes from the run's carriers (RECORDED); the recorder adds
+# the provenance's reference to the evidence, and the capabilities where the view gives none.
 VIEW_SECTIONS = (
     "time",
     "completion",
@@ -88,13 +139,34 @@ VIEW_SECTIONS = (
     "relationships",
     "representations",
     "domains",
+    "streams",
+    "tracks",
+    "events",
     "provenance",
     "unavailable",
     "required_capabilities",
     "optional_capabilities",
     "detail",
 )
+RECORDED = ("domains", "streams", "tracks", "events")
 VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn from by none.
+# Fields revision 1.6 does not have, which its reader would pass over in silence, by what gives
+# them: a domain said to be flat, a quantity's members (one more axis of its values) and how it is
+# signed, and a shape drawn so that what lies inside it shows. Refused by name.
+UNREAD = {"domain": ("flat",), "quantity": ("members", "directed"), "shape": ("see_through",)}
+# Kinds of relationship a later proposal gives a meaning to (a junction's two ends), and a later
+# reader requires a capability for wherever they are present. Revision 1.6 reads a relationship's
+# kind as plain words, so its validator would pass them: refused by name, as UNREAD's fields are.
+UNREAD_RELATIONSHIPS = ("junction_from", "junction_to")
+# The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
+# material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
+# coordinate is the point's index. The validator holds them in material_ids, in no table, so this
+# is the one entry the recorder keeps of a kind.
+ENTRY_STATICS = {"curve": {"material": ("float64", ("point",))}}
+# The element axis of the one kind of domain revision 1.6 reads, a material curve (section 8.3):
+# its points, the field of an epoch that counts them, and their words. The arrays over them list
+# their ids.
+ELEMENTS = {"point": {"count": "point_count", "words": "a curve's points"}}
 SNAPSHOT_KEYS = (
     "git_revision",
     "clean",
@@ -102,6 +174,10 @@ SNAPSHOT_KEYS = (
     "snapshot_manifest_sha256",
     "snapshot_name",
 )
+# A producer's statement of its own source (producer_source): its keys in the order they are
+# written, and the most characters of its name or its revision, and of its words.
+PRODUCER_KEYS = ("engine", "name", "revision", "clean", "patch_sha256", "says")
+SHORT, SENTENCE = 200, 1000
 NUMPY_DTYPES = {name: np.dtype(f"<{code}") for name, (code, _) in C.DTYPES.items()}
 
 
@@ -136,22 +212,40 @@ class Stream:
 
 @dataclass(frozen=True)
 class Track:
-    """A track: the contract's fields without ``segments`` (``fields``), its arrays over its
-    stream's times by role (``values``, e.g. ``{"value": [T, entity]}``, and optionally the
-    producer's own ``validity`` mask [T, entity] of 0 and 1), the interpolation of every segment,
-    and which row a cut's saved value is (``at_boundary``)."""
+    """A track: the contract's fields without ``segments`` (``fields``), its arrays by role
+    (``values``, and optionally the producer's own ``validity`` mask of 0 and 1), the
+    interpolation of every segment, and which row a cut's saved value is (``at_boundary``). On
+    entities each array runs over its stream's times (``{"value": [T, entity]}``, a mask
+    [T, entity]); on a curve's points it is one array for each epoch the track has values in, by
+    the epoch's id (``{"points": {"e0": [rows, point, xyz], ...}}``, a mask [rows, point]), with a
+    curve's material coordinates beside them (``"material": {"e0": [point], ...}``).
+    ``at_boundary`` not given (None) is ``same`` at every cut but a change of epoch beside which
+    a track on a curve's points has values: there it is stated, or refused."""
 
     fields: dict
     values: dict
     interpolation: dict
-    at_boundary: str = "same"
+    at_boundary: str | None = None
+
+
+@dataclass(frozen=True)
+class Domain:
+    """A domain: the contract's fields, its epochs without ``arrays`` (``fields``), of the kind
+    ``material_curve``; each epoch's static arrays by role (``arrays``), which a curve's epochs do
+    not have, so it is left empty; and the ids of each epoch's points (``ids``,
+    ``{epoch_id: {"point": [id, ...]}}``), which its curve, its material frames and a quantity on
+    them all list."""
+
+    fields: dict
+    arrays: dict = field(default_factory=dict)
+    ids: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Run:
-    """One run: its entry's words, the view's own sections (``view``, without streams, tracks and
-    events), its streams and tracks, its events (the contract's dictionaries) and the producer's
-    identities for its evidence (``evidence``; no path)."""
+    """One run: its entry's words, the view's own sections (``view``, without domains, streams,
+    tracks and events), its streams and tracks, its events (the contract's dictionaries), the
+    producer's identities for its evidence (``evidence``; no path) and its domains."""
 
     run_id: str
     case_id: str
@@ -162,6 +256,7 @@ class Run:
     events: tuple = ()
     evidence: dict = field(default_factory=dict)
     parameters: dict | None = None
+    domains: tuple = ()
 
 
 # ------------------------------------------------------------------ streams, segments and rows
@@ -203,12 +298,15 @@ def cut(times, boundaries=()):
     return rows
 
 
-def segment_rows(values, spans, at_boundary="same", validity=None, *, fill=0.0):
+def segment_rows(
+    values, spans, at_boundary="same", validity=None, *, fill=0.0, cut_before=False, cut_after=False
+):
     """[(rows, mask)] for each segment (first, last) of `spans`: the rows of `values` ([T, ...])
     in that segment, and its mask ([rows, element], uint8) or None where it needs none. A cut's
     saved row is placed by `at_boundary` (the module docstring); a masked cut row stores `fill`.
-    `validity`, the producer's own mask over the stream's rows ([T, element], 0 or 1), is cut
-    with the values."""
+    `validity`, the producer's own mask over the rows of `values` ([T, element], 0 or 1), is cut
+    with the values. `cut_before` and `cut_after`: whether the first segment starts at a cut of
+    its stream and the last ends at one (an epoch's rows, between the epochs before and after)."""
     if at_boundary not in AT_BOUNDARY:
         raise RecordingRefused(f"at_boundary is one of {', '.join(AT_BOUNDARY)}")
     values = np.asarray(values)
@@ -228,15 +326,15 @@ def segment_rows(values, spans, at_boundary="same", validity=None, *, fill=0.0):
         mask = np.ones(rows.shape[:2], dtype=np.uint8)
         if validity is not None:
             mask &= validity[first : last + 1].astype(np.uint8)
-        if at_boundary == "after" and g < len(spans) - 1:
+        if at_boundary == "after" and (g < len(spans) - 1 or cut_after):
             mask[-1], rows[-1] = 0, fill
-        if at_boundary == "before" and g > 0:
+        if at_boundary == "before" and (g > 0 or cut_before):
             mask[0], rows[0] = 0, fill
         out.append((rows, None if mask.all() else mask))
     return out
 
 
-# ------------------------------------------------------------------ the snapshot's identity
+# ------------------------------------------------------------------ the source of a package
 
 
 def engine_source(root=None):
@@ -292,13 +390,83 @@ def source_identity(identity):
     return {key: identity[key] for key in SNAPSHOT_KEYS}
 
 
-def source_statement(identity):
-    """What a package says of the engine's source: the snapshot's identity, or the words that no
-    frozen snapshot was used."""
-    identity = source_identity(identity)
-    if identity is None:
+def producer_source(name, revision, *, clean, patch_sha256=None, says=None):
+    """The source of a producer that ran no Cells engine, as it states it, for ``write(source=
+    ...)``: `name`, the plain name of its code; `revision`, the revision it ran at, in its own
+    form (a commit, a version); `clean`, whether it ran from exactly that revision (True or
+    False); `patch_sha256`, the SHA-256 of its patch where it did not (where it did, none or the
+    empty patch's, as for the engine's snapshot); `says`, its own words. Short plain strings, and
+    never a path of a machine (the validator's own pattern says what one is). Written as
+    ``{"engine": false, "name", "revision", "clean"[, "patch_sha256"][, "says"]}``, with no words
+    of development. It is for a run in which no Cells engine ran: a run of the engine that also
+    uses modules from outside the checkout names the engine's source (``engine_source()``, or
+    None from a checkout) and gives those modules' identities in ``provenance``, in the
+    producer's words."""
+    source = {"engine": False, "name": name, "revision": revision, "clean": clean}
+    if patch_sha256 is not None:
+        source["patch_sha256"] = patch_sha256
+    if says is not None:
+        source["says"] = says
+    return producer_identity(source)
+
+
+def short(value, limit):
+    """Whether a value is a short plain string: words on one line of printable characters."""
+    return isinstance(value, str) and C.words(value) and len(value) <= limit and value.isprintable()
+
+
+def producer_identity(source):
+    """A producer's statement of its source held to its form (producer_source), before anything
+    is written."""
+    keys = set(source) if isinstance(source, dict) else set()
+    good = keys <= set(PRODUCER_KEYS) and {"engine", "name", "revision", "clean"} <= keys
+    good = good and source["engine"] is False and isinstance(source["clean"], bool)
+    good = good and short(source["name"], SHORT) and short(source["revision"], SHORT)
+    good = good and ("says" not in source or short(source["says"], SENTENCE))
+    patch = source.get("patch_sha256") if good else None
+    good = good and (
+        "patch_sha256" not in source
+        or (isinstance(patch, str) and re.fullmatch(C.SHA256_PATTERN, patch) is not None)
+    )
+    good = good and (not source["clean"] or patch in (None, EMPTY_SHA256))
+    if not good:
+        raise RecordingRefused(
+            "a producer that ran no Cells engine names its source by engine (false), name and "
+            f"revision (plain words on one line, at most {SHORT} characters each), clean (true or "
+            "false) and, where it gives them, patch_sha256 (64 hex digits, the empty patch's or "
+            f"none where clean) and says (plain words, at most {SENTENCE} characters), and "
+            "nothing else"
+        )
+    found = V.machine_paths(source)
+    if found:
+        raise RecordingRefused(
+            f"the producer's source holds a path of a machine at {', '.join(found)}: its code is "
+            "named by its name and revision, never by where it lies"
+        )
+    return {key: source[key] for key in PRODUCER_KEYS if key in source}
+
+
+def source_statement(source):
+    """What a package says of its source, in one of three forms, each held to its form: None, a
+    run of the engine from a checkout, said in words that no frozen snapshot was used and that
+    the run is for development only; ``engine_source()``, a run of the engine from a frozen
+    snapshot, by the snapshot's identity; ``producer_source(...)``, a producer that ran no Cells
+    engine, as it states its own source. Anything else is refused."""
+    if source is None:
         return {"frozen_snapshot": False, "says": NO_SNAPSHOT}
-    return {"frozen_snapshot": True, **identity}
+    if isinstance(source, dict) and source.get("engine") is False:
+        return producer_identity(source)
+    # A snapshot by a key only a snapshot has: a producer's statement that leaves out its
+    # `engine` shares clean and patch_sha256 with it, and is of neither form.
+    own = set(SNAPSHOT_KEYS) - set(PRODUCER_KEYS)
+    if isinstance(source, dict) and "engine" not in source and set(source) & own:
+        return {"frozen_snapshot": True, **source_identity(source)}
+    raise RecordingRefused(
+        "a package's source is one of three: None (a run of the engine from a checkout, for "
+        "development only), engine_source() (a run of the engine from a frozen snapshot, by its "
+        "identity) or producer_source(...) (a producer that ran no Cells engine, by its code's "
+        "name and revision), and nothing else"
+    )
 
 
 # ------------------------------------------------------------------ documents and arrays
@@ -326,6 +494,17 @@ def plain(value, where="a document"):
 
 def document(data):
     return C.json_bytes(plain(data))
+
+
+def unread(fields, what, name):
+    """Refuse, by name, any field of UNREAD[what] that `fields` gives: revision 1.6 does not have
+    it, and its reader would pass it over in silence."""
+    given = [key for key in UNREAD[what] if isinstance(fields, dict) and key in fields]
+    if given:
+        raise RecordingRefused(
+            f"{name} gives {', '.join(given)}, which revision 1.6 of the contract does not have "
+            "and its reader would pass over in silence: it is not written"
+        )
 
 
 class Arrays:
@@ -402,87 +581,390 @@ def roles_of(fields):
     """The track's roles from the validator's table: {role: (axes after sample, dtypes)}, the
     unit-norm role exempt from no mask (or None)."""
     kind = fields.get("kind")
-    if kind not in V.TRACKS:
+    if not isinstance(kind, str) or kind not in V.TRACKS:
         raise RecordingRefused(
             f"the track {fields.get('track_id')!r} is of no kind the contract reads"
         )
     roles, _ = V.TRACKS[kind]["arrays"](fields)
-    if V.element_axis(fields) != "entity":
-        raise RecordingRefused(
-            f"the track {fields.get('track_id')!r} lies on a curve's points, which this recorder "
-            "does not write yet"
-        )
     unit = V.TRACKS[kind].get("unit")
     return roles, unit[0] if unit and not unit[1] else None
 
 
-def track_arrays(arrays, track, spans, times):
-    """Cut one track's arrays at its stream's segments and add them; returns its segment entries."""
+def maps_of(axes, element, ids):
+    """The index maps of an array over `axes`: each component axis to its components, and the
+    element axis to its elements' ids where they are listed (`ids`; None: it is not mapped)."""
+    maps = {}
+    for axis in axes:
+        if axis in C.COMPONENT_AXES:
+            maps[axis] = list(C.COMPONENT_AXES[axis])
+        elif axis == element and ids is not None:
+            maps[axis] = list(ids)
+    return maps
+
+
+def fitted(values, dtypes, want, what, why=""):
+    """`values` as handed in, held to one of `dtypes` (never converted) and to the shape `want`
+    (None: any number of at least one); refused, saying what it is and why it is so."""
+    values = np.asarray(values)
+    shape = list(values.shape)
+    fits = values.dtype.name in dtypes and len(shape) == len(want)
+    fits = fits and all(n >= 1 if w is None else n == w for w, n in zip(want, shape, strict=True))
+    if not fits:
+        raise RecordingRefused(
+            f"{what}: {values.dtype.name} {shape} handed in, and {' or '.join(dtypes)} {want} "
+            f"wanted{why}, never converted"
+        )
+    return values
+
+
+def padded(values, rows, short):
+    """`values` with the row a change of epoch masks added where they are handed in without it:
+    one row short of `rows`, at the end of the earlier epoch's array (`short` "end", under
+    ``after``) or at the start of the later's ("start", under ``before``). It stores 0 until it
+    is masked, as every masked row is."""
+    values = np.asarray(values)
+    if short is None or values.ndim < 1 or len(values) != rows - 1:
+        return values
+    row = np.zeros((1, *values.shape[1:]), dtype=values.dtype)
+    return np.concatenate([values, row] if short == "end" else [row, values])
+
+
+# ------------------------------------------------------------------ curves and their epochs
+
+
+@dataclass(frozen=True)
+class Epochs:
+    """A domain as the tracks on it are laid: its id, its epochs in order (their counts as the
+    integers they are) and, by epoch, the ids its arrays list."""
+
+    domain_id: str
+    epochs: tuple
+    ids: dict
+
+    def lying(self, stream, track_id):
+        """The id of the epoch each segment of `stream` lies in, by the validator's own rule
+        (inside_epoch), or None where it lies in none and reaches into none. Refused, with the
+        time the stream is to be cut at, where a segment reaches across an epoch's start or end."""
+        found, ends = [], {e[key] for e in self.epochs for key in ("start_s", "end_s")} - {None}
+        for support in stream["supports"]:
+            inside = [e["epoch_id"] for e in self.epochs if V.inside_epoch(support, e)]
+            start, end, closed = (support[key] for key in ("start_s", "end_s", "end_inclusive"))
+            across = sorted(t for t in ends if start < t and (t < end or (closed and t == end)))
+            if inside or not across:
+                found.append(inside[0] if inside else None)
+                continue
+            at, times, sid = float(across[0]), stream["times"], stream["id"]
+            if at < times[-1]:
+                how = "is not cut" if np.any(times == at) else "has no sample"
+                raise RecordingRefused(
+                    f"the stream {sid!r} {how} at {at!r}, where an epoch of the domain "
+                    f"{self.domain_id!r} starts or ends: each entry of a track on its elements "
+                    f"({track_id!r}) lies inside one epoch, so the stream is cut there, at one of "
+                    "its own times (Stream.boundaries)"
+                )
+            raise RecordingRefused(
+                f"the stream {sid!r} ends at {at!r}, where an epoch of the domain "
+                f"{self.domain_id!r} starts or ends: its last segment reaches into two epochs, and "
+                "no cut can part them (a cut is inside its stream)"
+            )
+        return found
+
+    def groups(self, name, lying, given, validity, statics, axis):
+        """A track's arrays on the domain's elements as one group for each epoch it gives values
+        in, in the epochs' order: each role, its mask and its static arrays by the epoch's id, an
+        epoch its stream's segments lie in (`lying`, from ``lying``), the same for every role."""
+        named = {**given, **statics}
+        keys = {key for values in named.values() if isinstance(values, dict) for key in values}
+        if not all(isinstance(values, dict) and set(values) == keys for values in named.values()):
+            raise RecordingRefused(
+                f"each array of the track {name!r}, on {ELEMENTS[axis]['words']}, is one array for "
+                "each epoch it has values in, by the epoch's id, the same epochs for every array"
+            )
+        if validity is not None and not (isinstance(validity, dict) and set(validity) <= keys):
+            raise RecordingRefused(
+                f"the mask of the track {name!r} is one array for each epoch it has values in, "
+                f"by the epoch's id, of the epochs its arrays give ({sorted(keys, key=str)})"
+            )
+        reached = [key for key in dict.fromkeys(lying) if key is not None]
+        if not keys <= set(reached):
+            raise RecordingRefused(
+                f"the track {name!r} gives arrays for the epochs {sorted(keys, key=str)} of the "
+                f"domain {self.domain_id!r}, and its stream's segments lie in {reached}"
+            )
+        spec = ELEMENTS[axis]
+        return [
+            {
+                "epoch": eid,
+                "segments": [g for g, key in enumerate(lying) if key == eid],
+                "values": {role: given[role][eid] for role in given},
+                "validity": (validity or {}).get(eid),
+                "statics": {role: statics[role][eid] for role in statics},
+                "ids": self.ids[eid].get(axis),
+                "count": epoch[spec["count"]],
+                "why": f", from its {spec['count']} of {epoch[spec['count']]}",
+            }
+            for epoch in self.epochs
+            if (eid := epoch["epoch_id"]) in keys
+        ]
+
+
+def declared(view):
+    """What a domain's rule reads of its view: the ids of its entities and frames, and its time
+    (None, None where it cannot be read)."""
+    entities = {
+        item["id"]
+        for item in V.section(view, "entities")
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    frames = {
+        item["frame_id"]
+        for item in V.section(view, "frames")
+        if isinstance(item, dict) and isinstance(item.get("frame_id"), str)
+    }
+    time = view.get("time") if isinstance(view.get("time"), dict) else {}
+    start, end = time.get("start_s"), time.get("end_s")
+    timed = C.number(start) and C.number(end) and start <= end
+    return entities, frames, start if timed else None, end if timed else None
+
+
+def domain_written(domain, view):
+    """One domain as its view writes it, and as the tracks on it are laid (``Epochs``). The
+    declaration is held first by the validator's own rule (check_domains), so that its epochs can
+    be read; then the ids of each epoch's points against its count."""
+    if not (isinstance(domain, Domain) and isinstance(domain.fields, dict)):
+        raise RecordingRefused("a run's domains are Domain carriers of the contract's fields")
+    fields = plain(domain.fields, "a domain")
+    name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
+    if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
+        raise RecordingRefused(
+            f"the domain {name!r} is of the kind {said!r}, which revision 1.6 of the contract does "
+            f"not read: a domain is of the kind {', '.join(C.DOMAIN_KINDS)}"
+        )
+    good = isinstance(name, str) and re.fullmatch(C.ID_PATTERN, name) and isinstance(epochs, list)
+    good = good and all(isinstance(e, dict) and isinstance(e.get("epoch_id"), str) for e in epochs)
+    if not good:
+        raise RecordingRefused(
+            f"the domain {name!r} gives an id, a kind of {', '.join(C.DOMAIN_KINDS)} and its "
+            "epochs, each with an id"
+        )
+    unread(fields, "domain", f"the domain {name!r}")
+    if domain.arrays or any("arrays" in epoch for epoch in epochs):
+        raise RecordingRefused(
+            f"the domain {name!r} gives static arrays for its epochs, and a curve's epochs have "
+            "none: its material coordinates are its curve track's"
+        )
+    stray = set(domain.ids) - {epoch["epoch_id"] for epoch in epochs}
+    if stray:
+        raise RecordingRefused(
+            f"the domain {name!r} gives ids for its own epochs only, not {sorted(stray, key=str)}"
+        )
+    entities, frames, start, end = declared(view)
+    sound = V.check_domains(V.Report(""), {"domains": [fields]}, entities, frames, "", start, end)
+    if name not in sound:
+        raise RecordingRefused(
+            f"the domain {name!r} needs a declared entity and frame, and its epochs in time order "
+            "inside the run with no gap and no overlap, each with an id of its own, start_s, end_s "
+            "(None: the run's end, the last only) and a point_count of at least 2"
+        )
+    counted = [
+        {**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in ELEMENTS.values()}}
+        for epoch in epochs
+    ]
+    listed = {}
+    for epoch in counted:
+        what = f"the epoch {epoch['epoch_id']!r} of the {said} {name!r}"
+        listed[epoch["epoch_id"]] = epoch_ids(epoch, domain.ids.get(epoch["epoch_id"]), what)
+    return fields, Epochs(name, tuple(counted), listed)
+
+
+def epoch_ids(epoch, given, what):
+    """{axis: ids} of an epoch, for each element axis (a curve's points), held to the epoch's
+    count: given beside the epoch for those axes, for no other."""
+    given, listed = dict(given or {}), {}
+    for axis, spec in ELEMENTS.items():
+        ids, count = given.pop(axis, None), epoch[spec["count"]]
+        if not (isinstance(ids, (list, tuple)) and len(ids) == count):
+            raise RecordingRefused(
+                f"{what} gives one id for each of its {count} of {spec['words']} "
+                f"(Domain.ids[{epoch['epoch_id']!r}][{axis!r}]): the arrays over them list them"
+            )
+        listed[axis] = list(ids)
+    if given:
+        raise RecordingRefused(f"{what} gives ids of {sorted(given)}, none its kind's elements")
+    return listed
+
+
+def lies_on(fields):
+    """Where a track's values lie: on its entities ({"axis": "entity"}), or on a curve's points,
+    with the field that says where (``by``): a curve its domain, and its material frames and a
+    quantity on its points the curve whose points they share (``follows``). A quantity that says
+    it lies on anything else is refused: revision 1.6 has no other place."""
+    said = fields.get("association", "entity") if fields.get("kind") == "quantity" else "entity"
+    if not (isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS):
+        raise RecordingRefused(
+            f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 1.6 "
+            "of the contract does not have: a track lies on its entities or on a curve's points "
+            f"(association {' or '.join(C.QUANTITY_ASSOCIATIONS)})"
+        )
+    if V.element_axis(fields) == "entity":
+        return {"axis": "entity"}
+    if fields.get("kind") == "curve":
+        return {"axis": "point", "by": "domain_id"}
+    return {"axis": "point", "by": "curve_track_id", "follows": "curve"}
+
+
+def domain_of(fields, tracks, domains):
+    """Where a track on a curve's points lies (lies_on): its domain_id, or the domain of the curve
+    whose points it shares (for its material frames and a quantity on its points). None for a
+    track on its entities."""
+    on = lies_on(fields)
+    by = on.get("by")
+    if by is None:
+        return None
+    kind, name, named = fields.get("kind"), fields.get("track_id"), fields.get(by)
+    if by != "domain_id":
+        other = tracks.get(named) if isinstance(named, str) else None
+        if not (isinstance(other, dict) and other.get("kind") == on["follows"]):
+            raise RecordingRefused(
+                f"the {kind} track {name!r} lies on the {on['follows']} track {named!r} ({by}), "
+                "which the run does not have"
+            )
+        named = other.get("domain_id")
+    epochs = domains.get(named) if isinstance(named, str) else None
+    if epochs is None:
+        raise RecordingRefused(
+            f"the {kind} track {name!r} lies on {ELEMENTS[on['axis']]['words']} in the domain "
+            f"{named!r}, which the run does not have"
+        )
+    return epochs
+
+
+# ------------------------------------------------------------------ tracks
+
+
+def track_arrays(arrays, track, stream, epochs=None):
+    """Cut one track's arrays at its stream's segments and add them; returns its entries.
+    `stream`: its id, times, the rows and supports of its segments. `epochs`: the domain a track
+    on a curve's points lies in (``domain_of``), else None."""
     fields = track.fields
     name = fields.get("track_id")
     if "segments" in fields:
         raise RecordingRefused(f"the track {name!r} gives its fields without segments")
     roles, unit_role = roles_of(fields)
+    if fields["kind"] == "quantity":
+        unread(fields.get("quantity"), "quantity", f"the quantity of the track {name!r}")
     ids = fields.get("entity_ids")
     if not (isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids)):
         raise RecordingRefused(f"the track {name!r} names its entities (entity_ids)")
+    statics = ENTRY_STATICS.get(fields["kind"], {})
     given = dict(track.values)
     validity = given.pop("validity", None)
+    fixed = {role: given.pop(role) for role in statics if role in given}
     if set(given) != set(roles):
         raise RecordingRefused(
             f"the track {name!r} gives the arrays {sorted(roles)}, not {sorted(given)}"
         )
-    cuts = {}
-    for role, (axes, dtypes) in roles.items():
-        values = np.asarray(given[role])
-        want = [len(times)] + [
-            len(ids) if axis == "entity" else len(C.COMPONENT_AXES[axis]) for axis in axes
+    at = track.at_boundary
+    if at is not None and at not in AT_BOUNDARY:
+        raise RecordingRefused(f"at_boundary is one of {', '.join(AT_BOUNDARY)}, or not given")
+    spans, times = stream["spans"], stream["times"]
+    axis = V.element_axis(fields)
+    if epochs is None:  # On its entities: one array over its stream's times, for every segment.
+        everything = {"epoch": None, "segments": list(range(len(spans))), "values": given}
+        everything.update(validity=validity, statics=fixed, ids=ids, count=len(ids), why="")
+        groups = [everything]
+    else:
+        lying = epochs.lying(stream, name)
+        groups = epochs.groups(name, lying, given, validity, fixed, axis)
+        mine = {group["epoch"] for group in groups}
+        changes = [
+            g
+            for g in range(len(spans) - 1)
+            if lying[g] != lying[g + 1] and {lying[g], lying[g + 1]} & mine
         ]
-        if list(values.shape) != want or values.dtype.name not in dtypes:
+        if at is None and changes:
+            time = float(times[spans[changes[0]][1]])
             raise RecordingRefused(
-                f"the {role} of the track {name!r} is {values.dtype.name} {list(values.shape)}; "
-                f"it is {' or '.join(dtypes)} {want}, never converted"
+                f"the {fields['kind']} track {name!r} has values beside a change of epoch of the "
+                f"domain {epochs.domain_id!r} at {time!r}, where each side gives its own row: it "
+                "states which of them its run saved (at_boundary): 'same', both, each epoch's "
+                "own; 'after', the later epoch's first, the earlier epoch's last masked (its "
+                "array may end a row short); 'before', the earlier epoch's last, the later "
+                "epoch's first masked (its array may begin a row short)"
             )
-        fill = 0.0
-        if role == unit_role:
-            fill = np.array([0.0, 0.0, 0.0, 1.0])
-        cuts[role] = segment_rows(values, spans, track.at_boundary, validity, fill=fill)
+    at = at or "same"
     entries = []
-    for g, (first, last) in enumerate(spans):
-        segment = f"s{g}"
-        named, mask = {}, None
-        for role, (axes, _) in roles.items():
-            rows, mask = cuts[role][g]
-            maps = {"entity": list(ids)}
-            maps.update(
-                {axis: list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES}
-            )
-            named[role] = arrays.add(
-                f"{name}-{role}-{segment}",
-                rows,
-                ["sample", *axes],
-                maps,
-                times=times[first : last + 1],
-            )
-        if mask is not None:
-            named["validity"] = arrays.add(
-                f"{name}-validity-{segment}",
-                mask,
-                ["sample", "entity"],
-                {"entity": list(ids)},
-                times=times[first : last + 1],
-            )
-        entries.append(
-            {"segment_id": segment, "arrays": named, "interpolation": dict(track.interpolation)}
-        )
+    for group in groups:
+        segments, listed, count = group["segments"], group["ids"], group["count"]
+        base = spans[segments[0]][0]
+        local = [(spans[g][0] - base, spans[g][1] - base) for g in segments]
+        rows = local[-1][1] + 1
+        where = "" if group["epoch"] is None else f" in the epoch {group['epoch']!r}"
+        ends = {"cut_before": segments[0] > 0, "cut_after": segments[-1] < len(spans) - 1}
+        # At a change of epoch (an end of an epoch's segments that is a cut), the masked row may be
+        # left out; on entities neither end is a cut.
+        short = "end" if at == "after" and ends["cut_after"] else None
+        short = "start" if at == "before" and ends["cut_before"] else short
+        left = ""
+        if short:
+            masked = float(times[spans[segments[-1]][1] if short == "end" else base])
+            left = f" (or {rows - 1}, without the row at {masked!r} that {at!r} masks)"
+        why = group["why"] and f": a row for each of its stream's {rows} times in it{left}"
+        why += group["why"]
+        own = None if group["validity"] is None else padded(group["validity"], rows, short)
+        cuts = {}
+        for role, (axes, dtypes) in roles.items():
+            # The element axis this group's count (its entities, or its epoch's points), and a
+            # component axis its components'.
+            want = [rows] + [count if a == axis else len(C.COMPONENT_AXES[a]) for a in axes]
+            what = f"the {role} of the track {name!r}{where}"
+            values = fitted(padded(group["values"][role], rows, short), dtypes, want, what, why)
+            fill = np.array([0.0, 0.0, 0.0, 1.0]) if role == unit_role else 0.0
+            cuts[role] = segment_rows(values, local, at, own, fill=fill, **ends)
+        static = {}
+        for role, (dtype, axes) in statics.items():
+            if role in group["statics"]:
+                want = [count if a == axis else len(C.COMPONENT_AXES[a]) for a in axes]
+                what = f"the {role} of the track {name!r}{where}"
+                static[role] = (fitted(group["statics"][role], (dtype,), want, what), axes)
+        for k, g in enumerate(segments):
+            segment, (first, last) = f"s{g}", spans[g]
+            named, mask = {}, None
+            for role, (axes, _) in roles.items():
+                rows_of, mask = cuts[role][k]
+                named[role] = arrays.add(
+                    f"{name}-{role}-{segment}",
+                    rows_of,
+                    ["sample", *axes],
+                    maps_of(axes, axis, listed),
+                    times=times[first : last + 1],
+                )
+            if mask is not None:
+                named["validity"] = arrays.add(
+                    f"{name}-validity-{segment}",
+                    mask,
+                    ["sample", axis],
+                    maps_of((axis,), axis, listed),
+                    times=times[first : last + 1],
+                )
+            for role, (values, axes) in static.items():
+                named[role] = arrays.add(
+                    f"{name}-{role}-{segment}", values, list(axes), maps_of(axes, axis, listed)
+                )
+            entry = {"segment_id": segment}
+            if group["epoch"] is not None:
+                entry["topology_epoch"] = group["epoch"]
+            entry.update(arrays=named, interpolation=dict(track.interpolation))
+            entries.append(entry)
     return entries
 
 
-def capabilities_of(view, tracks, events):
-    """The capabilities a run needs of its reader, from what it holds (if its view gives none)."""
+def capabilities_of(view, tracks, events, arrays):
+    """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
+    the validator's own entries. A curve's domain needs none of its own: its curve track does."""
     needed = {V.capability_of(track) for track in tracks}
-    needed |= {"raw_binary@1"} if tracks else set()
-    needed |= {"events@1"} if events else set()
+    needed |= {C.ARRAYS_CAPABILITY} if arrays.items else set()
+    needed |= {C.EVENTS_CAPABILITY} if events else set()
     lives = [
         entity.get("lifetime") or {}
         for entity in view.get("entities") or []
@@ -494,19 +976,39 @@ def capabilities_of(view, tracks, events):
 
 
 def run_files(run):
-    """{path in the run's folder: bytes} of one run's documents, and its arrays to write."""
+    """{path in the run's folder: bytes} of one run's documents, its arrays to write, and the
+    capabilities it requires."""
     if not (isinstance(run.run_id, str) and re.fullmatch(C.ID_PATTERN, run.run_id)):
         raise RecordingRefused(f"the run id {run.run_id!r} is not an id of the contract")
     view = dict(run.view)
-    stray = set(view) - set(VIEW_SECTIONS) - set(VIEW_OPTIONAL)
+    stray = set(view) - (set(VIEW_SECTIONS) - set(RECORDED)) - set(VIEW_OPTIONAL)
     if stray:
         raise RecordingRefused(
             f"the view of {run.run_id!r} gives {sorted(stray)}: the recorder writes them, or the "
             "contract has no such section"
         )
-    arrays, streams, spans_of, times_of = Arrays(), [], {}, {}
+    for shape in V.section(view, "representations"):
+        if isinstance(shape, dict):
+            unread(shape, "shape", f"the shape {shape.get('representation_id')!r}")
+    for r, relation in enumerate(V.section(view, "relationships")):
+        kind = relation.get("kind") if isinstance(relation, dict) else None
+        if isinstance(kind, str) and kind in UNREAD_RELATIONSHIPS:
+            raise RecordingRefused(
+                f"the relationship relationships[{r}], from {relation.get('from')!r} to "
+                f"{relation.get('to')!r}, is of the kind {kind!r}, which revision 1.6 of the "
+                "contract does not have (its reader would read it as plain words, and a later "
+                "reader requires a capability for it): it is not written"
+            )
+    arrays, domains, laid = Arrays(), [], {}
+    for domain in run.domains:
+        data, epochs = domain_written(domain, view)
+        if epochs.domain_id in laid:
+            raise RecordingRefused(f"the domain {epochs.domain_id!r} is given twice")
+        domains.append(data)
+        laid[epochs.domain_id] = epochs
+    streams, of_stream = [], {}
     for stream in run.streams:
-        if stream.stream_id in spans_of:
+        if stream.stream_id in of_stream:
             raise RecordingRefused(f"the stream {stream.stream_id!r} is given twice")
         times = stream_times(stream.times, f"the stream {stream.stream_id!r}")
         spans = cut(times, stream.boundaries)
@@ -527,31 +1029,49 @@ def run_files(run):
                 segment["terminal_sample_role"] = "left_limit"
             segments.append(segment)
         streams.append({"stream_id": stream.stream_id, "label": stream.label, "segments": segments})
-        spans_of[stream.stream_id], times_of[stream.stream_id] = spans, times
+        supports = [segment["support"] for segment in segments]
+        of_stream[stream.stream_id] = {
+            "id": stream.stream_id,
+            "times": times,
+            "spans": spans,
+            "supports": supports,
+        }
+    fields_of = {
+        track.fields["track_id"]: track.fields
+        for track in run.tracks
+        if isinstance(track.fields, dict) and isinstance(track.fields.get("track_id"), str)
+    }
     tracks = []
     for track in run.tracks:
         stream_id = track.fields.get("stream_id") if isinstance(track.fields, dict) else None
-        if stream_id not in spans_of:
+        if not isinstance(stream_id, str) or stream_id not in of_stream:
             raise RecordingRefused(f"the track {track.fields!r:.80} is on no stream of the run")
-        entries = track_arrays(arrays, track, spans_of[stream_id], times_of[stream_id])
+        epochs = domain_of(track.fields, fields_of, laid)
+        entries = track_arrays(arrays, track, of_stream[stream_id], epochs)
         tracks.append({**plain(track.fields, "a track"), "segments": entries})
     events = plain(list(run.events), "the events")
+    recorded = {
+        "domains": domains,
+        "streams": streams,
+        "tracks": tracks,
+        "events": "events.json" if events else [],
+    }
     written = {
         "format": C.VIEW_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
         "run_id": run.run_id,
     }
     for key in VIEW_SECTIONS:
-        if key == "provenance":
-            written["streams"], written["tracks"] = streams, tracks
-            written["events"] = "events.json" if events else []
-            written["provenance"] = {**view.get("provenance", {}), "reference": "evidence.json"}
-        elif key == "required_capabilities" and key not in view:
-            written[key] = capabilities_of(view, tracks, events)
-        elif key in ("domains", "optional_capabilities") and key not in view:
-            written[key] = []  # No curve is written yet, and nothing optional unless it is said.
+        if key in recorded:
+            written[key] = recorded[key]
+        elif key == "provenance":
+            written[key] = {**view.get("provenance", {}), "reference": "evidence.json"}
         elif key in view:
             written[key] = view[key]
+        elif key == "required_capabilities":
+            written[key] = capabilities_of(view, tracks, events, arrays)
+        elif key == "optional_capabilities":
+            written[key] = []  # Nothing optional unless it is said.
     written.update({key: view[key] for key in VIEW_OPTIONAL if key in view})
     files = {"view.json": document(written)}
     if events:
@@ -571,16 +1091,19 @@ def write(
     provenance,
     created_utc,
     licence,
-    visibility="public",
+    visibility,
     source=None,
     example=None,
     required_capabilities=None,
     optional_capabilities=(),
 ):
     """Write a source package of `runs` at `directory`, which must not exist, and return the
-    validator's report of it. `source`: ``engine_source()`` for a run of the engine (None: a
-    checkout, said in words). `example`: ``{says, made_by}`` for invented numbers only. The
-    experiment's required capabilities are, where none are given, those every run requires."""
+    validator's report of it. `visibility` (public or private), like `licence` and `created_utc`,
+    has no default: it is always said, so that a private run is never published by leaving it
+    out. `source`: ``engine_source()`` for a run of the engine (None: a checkout, said in words),
+    or ``producer_source(...)`` for a producer that ran no Cells engine. `example`:
+    ``{says, made_by}`` for invented numbers only. The experiment's required capabilities are,
+    where none are given, those every run requires."""
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise RecordingRefused(f"{directory.name} is there already: nothing is written over")
