@@ -16,23 +16,27 @@ import { lineupNote } from "./spatial_words.js";
 const curved = (shape) => shape.kind === "tube" || shape.kind === "polyline";
 
 /**
- * The notes, in the order they are said: `when(p)` whether what it speaks of is in the picture, `says` its words (or a
- * function of the picture), `coloured` whether it is still said while colour carries a quantity (the scale then takes
- * the legend's room, and the notes keep to what the colour needs), `plain` whether it is said when it does not.
+ * The notes, in the order they are said, each on a line of its own in the page's legend (src/ui/legend.js: where there
+ * are many, the first few are shown and the rest stand behind one disclosure). So those that keep the picture honest
+ * come first: that the numbers are invented, what is an illustration, that no shape is recorded, how two runs are read
+ * and what is not drawn; then how colour lies on a shape; then how each kind of shape is drawn. `when(p)` whether what it
+ * speaks of is in the picture, `says` its words (or a function of the picture), `coloured` whether it is still said
+ * while colour carries a quantity (the scale then takes the legend's room, and the notes keep to what the colour needs),
+ * `plain` whether it is said when it does not.
  */
 const NOTES = [
   { when: (p) => p.example, says: (p) => `${p.example}.`, plain: true, coloured: true },
   { when: (p) => p.view.reading, says: "Reading the range of the quantity chosen.", plain: true },
   { when: (p) => p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
+  { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
+  { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
+  { when: (p) => p.lined, says: (p) => p.lined, plain: true, coloured: true },
+  { when: (p) => p.arms.length > 1 && !p.lined, says: "The runs are side by side at equal time from each run's start.", plain: true },
+  { when: (p) => p.unplaced, says: "A part with no recorded state at this time is not drawn.", plain: true, coloured: true },
   { when: (p) => p.colouring?.track.onPoints && p.colouredShapes.some(curved), says: "Along a tube, each point's value colours the half of each link beside it.", coloured: true },
   { when: (p) => p.colouring?.track.axis === "vertex" && !p.colouring.track.categories, says: "A value at a surface's vertices blends across each face; a face with a corner that has none has no value.", coloured: true },
   { when: (p) => p.colouring?.track.axis === "vertex" && p.colouring.track.categories, says: "Each vertex's word colours the part of each face nearest it.", coloured: true },
   { when: (p) => p.colouring?.track.axis === "entity" && p.colouredShapes.some((shape) => shape.kind === "surface"), says: "Each face of a sheet takes its own part's value.", coloured: true },
-  { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
-  { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
-  { when: (p) => p.arms.length > 1 && !p.lined, says: "The runs are side by side at equal time from each run's start.", plain: true },
-  { when: (p) => p.lined, says: (p) => p.lined, plain: true, coloured: true },
-  { when: (p) => p.unplaced, says: "A part with no recorded state at this time is not drawn.", plain: true, coloured: true },
   { when: (p) => p.all.some(curved), says: "A curve is straight between its recorded points, never drawn to a missing one.", plain: true },
   { when: (p) => p.all.some((shape) => shape.kind === "heading_glyph"), says: "A heading shows where a part points, not how it turns about that line.", plain: true },
   { when: (p) => p.all.some((shape) => shape.kind === "marker"), says: "A mark's size is the picture's own; it shows faintly through what stands in front.", plain: true },
@@ -61,9 +65,9 @@ export function legendOf(view) {
   // A shape drawn see-through in some arm's picture (spatial_scene.js: a mark never is).
   const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
   // Junctions drawn: on a sheet's edges (spatial_junctions.js), or as a segment; and, coloured by a quantity that is
-  // directed, the arrows that say which way it counts positive.
+  // directed, the darts that say which way it counts positive (a band's, or a segment's, the scene's form "dart:ink").
   const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.joins.length)) || all.some((shape) => shape.kind === "segment");
-  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("cone:ink"));
+  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("dart:ink"));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i]));
   const markForm = colouring && !kept ? "-form" : "";
@@ -102,8 +106,8 @@ export function legendOf(view) {
   };
   const said = NOTES.filter((note) => (colouring ? note.coloured : note.plain) && note.when(picture)).map((note) => (typeof note.says === "function" ? note.says(picture) : note.says));
   // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `example` gives
-  // the same words to the card where a narrow window folds the legend away.
-  const legend = { title: "Reading the picture", items, note: { text: said.join(" ") }, example: picture.example };
+  // the same words to the card where a narrow window folds the legend away. The notes are a list: each on its own line.
+  const legend = { title: "Reading the picture", items, note: { text: said }, example: picture.example };
   return colouring ? { ...legend, scale: colouring.scale.legend } : legend;
 }
 
@@ -120,6 +124,6 @@ export const LEGEND_STYLES = `
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
-.swatch-sp-way{background:var(--fg);clip-path:polygon(0 30%,55% 30%,55% 8%,100% 50%,55% 92%,55% 70%,0 70%)}
+.swatch-sp-way{background:var(--fg);clip-path:polygon(8% 6%,96% 50%,8% 94%,34% 50%)}
 .swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;

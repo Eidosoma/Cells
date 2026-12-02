@@ -212,9 +212,10 @@ export class ArmScene {
       form.mesh.count = form.parts.length;
       form.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       form.mesh.frustumCulled = false; // instances move every frame; the bounds of the first frame would cull them wrongly
-      // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none; glass
-      // casts none, and a see-through shape's glass takes the shadows of what is inside it and round it.
-      form.mesh.castShadow = form.finish !== "mark" && form.finish !== "faded" && !form.side;
+      // Shapes cast shadows on one another; a mark is a point or a tick of the run's own frames, and casts none, nor does
+      // the flat mark of a junction's way; glass casts none, and a see-through shape's glass takes the shadows of what is
+      // inside it and round it.
+      form.mesh.castShadow = form.finish !== "mark" && form.finish !== "ink" && form.finish !== "faded" && !form.side;
       form.mesh.receiveShadow = form.finish !== "mark" && form.finish !== "faded";
       // A press chooses the shape's entity; a press on a material frame's tick, the point it stands on.
       form.mesh.userData.pick = (hit) => {

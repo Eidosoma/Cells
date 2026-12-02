@@ -3,7 +3,8 @@ through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, w
 (tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
 "flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab;
 "members-one" a body with a quantity of eight members, a list long enough to be cut; "two-cells" a junction drawn
-on an edge whose flow changes sign.
+on an edge whose flow changes sign; "sheet-cases" two cells three ways: flat with a corner masked and a state of each
+vertex, turned up at their edge (a sheet that is not flat), and see-through.
 "many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
 of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
 serve theirs).
@@ -175,6 +176,96 @@ def two_cells(out):
     return folder
 
 
+def sheet_cases(out):
+    """Three runs of two square cells of side 2, cell-a from (0, 0) to (2, 2) and cell-b from (2, 0) to (4, 2), sharing
+    the edge from (2, 0) to (2, 2), from 0 to 1 s, samples every 1/4 s: cell-a's corners counter-clockwise from (0, 0),
+    cell-b's clockwise from (2, 0), which no validator bars (SURFACES.md). Their vertices are v0 (0, 0), v1 (2, 0),
+    v2 (2, 2) and v3 (0, 2), then cell-b's v4 (4, 2) and v5 (4, 0).
+
+    masked-a: the sheet at z = 0 says it is flat; v4 and v5 move outward in its plane, to (4 + t, y, 0) at t, linear (a
+    track of kind surface), and v4 has no saved place at 0.5 s (masked, its stored place (0, 0, 0)); a state of each
+    vertex, held: v0 and v3 "rim", v1 and v2 "shared", v4 and v5 "outer"; and a junction j-b-a from cell-b to cell-a, its
+    flow 1 (directed from_to), held.
+    folded-a: the same cells, still, cell-b turned up about their edge by 45 degrees, v4 at (2 + sqrt 2, 2, sqrt 2) and v5
+    at (2 + sqrt 2, 0, sqrt 2); the sheet does not say it is flat; the junction and its flow as in masked-a.
+    see-a: the two cells still at z = 0, flat, the sheet's shape see-through, with a value of each cell, k + t for the
+    k-th, linear.
+    No fixture has a flat sheet with a vertex masked, a category on a flat sheet's vertices, a cell listed clockwise, a
+    junction on a sheet that is not flat, or a see-through slab."""
+    folder, dt, runs, requires = out / "sheet-cases", 0.25, [], []
+    times = [n * dt for n in range(5)]
+    corners = [((0, 0), (2, 0), (2, 2), (0, 2)), ((2, 0), (2, 2), (4, 2), (4, 0))]
+    root2 = math.sqrt(2.0)
+    whole = {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}
+    held = {"value": "hold", "basis": "Invented: set at each sample and held to the next"}
+    always = [{"start_s": 0.0, "end_s": None}]
+    first_kind, second_kind = F.C.JUNCTION_KINDS
+    xyz = {"xyz": list(F.C.COMPONENT_AXES["xyz"])}
+
+    def one(run_id, label, says, *, flat, moving=False, folded=False, joined=False, states=False, see=False):
+        arrays = F.Arrays(run_id)
+        vertices, joins = F.add_faces(arrays, "e0", corners)
+        arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+
+        def place(x, y, t):
+            """Where the vertex laid out at (x, y) stands at t."""
+            if folded and x > 2:
+                return (2.0 + (x - 2.0) / root2, float(y), (x - 2.0) / root2)
+            return (x + t if moving and x > 2 else float(x), float(y), 0.0)
+
+        on = {"entity_ids": ["sheet-0"], "domain_id": "sheet-0-surface", "stream_id": "sheet", "origin": F.INVENTED}
+        tracks, capabilities = [], ["raw_binary@1", "sheet_geometry@1"]
+        if moving:
+            masked = (0.5, 4)
+            places = [v for t in times for j, (x, y) in enumerate(vertices) for v in ((0.0, 0.0, 0.0) if (t, j) == masked else place(x, y, t))]
+            moved = {"vertices": arrays.add("sheet-vertices", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], places, index_maps=xyz, times=times)}
+            moved["validity"] = arrays.add("sheet-vertices-valid", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if (t, j) == masked else 1 for t in times for j in range(len(vertices))], times=times)
+            tracks.append({"track_id": "sheet-vertices", "kind": "surface", "label": "The sheet's vertices", **on, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": moved, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity in the sheet's plane"}}]})
+        else:
+            joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [v for x, y in vertices for v in place(x, y, 0.0)], index_maps=xyz)
+        if states:
+            state = arrays.add("vertex-state-values", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if x == 0 else 1 if x == 2 else 2 for _ in times for x, _y in vertices], times=times)
+            tracks.append({"track_id": "vertex-state", "kind": "quantity", "label": "A state of each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented state of each vertex, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "rim", "1": "shared", "2": "outer"}}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": state}, "interpolation": {"value": "hold"}}]})
+            capabilities.append("surface_quantity@1")
+        entities = [{"id": "sheet-0", "label": "A sheet of two cells", "type": "example.sheet", "instance_kind": "context", "lifetime": F.ALWAYS}] + [{"id": cell, "label": f"Cell {cell[-1].upper()}", "type": "example.cell", "instance_kind": "individual", "lifetime": F.ALWAYS} for cell in ("cell-a", "cell-b")]
+        relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in ("cell-a", "cell-b")]
+        if joined:
+            flow = arrays.add("flow-values", "float64", ["sample", "entity"], [len(times), 1], [1.0] * len(times), index_maps={"entity": ["j-b-a"]}, times=times)
+            tracks.append({"track_id": "flow", "kind": "quantity", "label": "The flow through the junction", "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": {"meaning": "An invented flow from the junction's first end to its second, 1", "unit": "amol/s", "role": "rate", "directed": "from_to"}, "segments": [{"segment_id": "s0", "arrays": {"value": flow}, "interpolation": held}], "origin": F.INVENTED})
+            entities.append({"id": "j-b-a", "label": "Junction from cell-b to cell-a", "type": "example.junction", "instance_kind": "individual", "lifetime": F.ALWAYS})
+            relationships += [{"kind": first_kind, "from": "j-b-a", "to": "cell-b", "intervals": always}, {"kind": second_kind, "from": "j-b-a", "to": "cell-a", "intervals": always}]
+            capabilities += ["entity_quantity@1", "junctions@1"]
+        if see:
+            value = arrays.add("cell-value-values", "float64", ["sample", "entity"], [len(times), 2], [k + t for t in times for k in range(2)], index_maps={"entity": ["cell-a", "cell-b"]}, times=times)
+            tracks.append({"track_id": "cell-value", "kind": "quantity", "label": "A value of each cell", "entity_ids": ["cell-a", "cell-b"], "stream_id": "sheet", "quantity": {"meaning": "An invented value of each cell, k + t for the k-th", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": value}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED})
+            capabilities += ["entity_quantity@1", "shape_forms@1"]
+        drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+        epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": 2, "face_entity_ids": ["cell-a", "cell-b"], "arrays": joins}]
+        shape = {"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": F.SURFACE_SHAPE, **({"see_through": True} if see else {})}
+        view = F.view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=capabilities,
+            detail=F.invented(says, rendering=[drawn]),
+            entities=entities,
+            relationships=relationships,
+            domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", **({"flat": True} if flat else {}), "epochs": epochs}],
+            shapes=[shape],
+            streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "sheet-time"}]}],
+            tracks=tracks,
+        )
+        F.write_run(folder, run_id, view, arrays)
+        runs.append(F.run_entry(run_id, run_id, label, {"sample_interval_s": dt}))
+        requires.append(capabilities)
+
+    one("masked-a", "A corner masked", "Two square cells lie flat; cell-b's outer corners move outward, one of them unsaved at 0.5 s; a state of each vertex is held, and a flow of 1 through their junction.", flat=True, moving=True, joined=True, states=True)
+    one("folded-a", "Turned up at their edge", "Two square cells still, the second turned up by 45 degrees about their edge; a flow of 1 through their junction.", flat=False, folded=True, joined=True)
+    one("see-a", "See-through", "Two square cells lie flat and still, drawn see-through; the k-th has the value k + t.", flat=True, see=True)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-sheet-cases", "title": "Two cells three ways (a test's own package)", "question": "Is a sheet of two cells drawn right with a corner masked, turned up at their edge, and see-through?", "description": "Two invented square cells: flat with a corner unsaved at one sample, turned up at their edge, and see-through. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented sheet of cells"}], runs, [name for name in requires[0] if all(name in each for each in requires)]))
+    return folder
+
+
 FORMS = (
     ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
     ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
@@ -221,7 +312,7 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):
