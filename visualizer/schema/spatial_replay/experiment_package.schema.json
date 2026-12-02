@@ -356,7 +356,9 @@
      "surface_quantity@1",
      "lifetimes@1",
      "shape_forms@1",
-     "camera_presets@1"
+     "camera_presets@1",
+     "quantity_members@1",
+     "junctions@1"
     ]
    }
   },

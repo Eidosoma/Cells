@@ -48,13 +48,20 @@ claim is tested once, with a planted error it must catch (D187):
    none, are the ones written down by hand: from a curve's, its frames' and a surface's kinds,
    from where a quantity lies, from a domain alone, a shape's form and see_through, a preset,
    lives and an event; the manifest's, those every run requires.
+11. A quantity with members (quantity_members@1) is written [rows, entity, member], its member
+   axis not mapped, read back by hand, and so on a surface's faces epoch by epoch; junctions
+   (junctions@1) pass as declared, their relationships, a quantity signed from_to and a segment;
+   each capability is worked out from each of the four that need one alone (members, the
+   relationships, the sign, the segment) and from none of them, and a member count that does not
+   fit is refused with nothing written (a row of claim 2).
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 1.83 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 1.23 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure of the ten tests that land with Milestone 0. The tests added
-since (claims 7 to 10, with their rows) take 0.02 to 0.04 s each and a row under 0.005 s: the
-whole file, 19 tests, 1.3 to 2.4 s by pytest's own count on a shared, loaded machine.
+since (claims 7 to 11, with their rows) take 0.02 to 0.04 s each and a row under 0.005 s: the
+whole file, 21 tests, 1.3 to 2.4 s by pytest's own count on a shared, loaded machine (claim 11's
+test 0.03 s, 1 December 2026).
 """
 
 import ast
@@ -457,6 +464,74 @@ def body():
     return on_domains("body", entities, (domain,), tracks, **sections)
 
 
+MEMBERS = [
+    {"member_id": f"m{k}", "label": label} for k, label in enumerate(("First", "Second", "Third"))
+]
+SEAM = {
+    "representation_id": "j1-seam",
+    "entity_id": "j1",
+    "frame_id": "world",
+    "kind": "segment",
+    "ends": [[-1.0, 0.5, 0.0], [0.5, 0.5, 0.0]],
+    "origin": DRAWN,
+}
+ALWAYS = [{"start_s": 0.0, "end_s": None}]
+
+
+def joined(*, members=3, keep=("members", "relationships", "directed", "segment")):
+    """Two cells, c0 and c1, joined by the junction j0 (from c0 to c1), and a bath b0 joined to c0
+    by j1 (from b0 to c0): each junction an entity with its two relationships, junction_from to its
+    first end and junction_to to its second. On the stream `shape` (cut at 0.5 s), member m of
+    cell k holds k + m/4 + t, linear, its row at 0.5 s the same in both segments; the flow through
+    the n-th junction, from its first end to its second (directed from_to), is n + 1, held; the
+    seam of j1 is a segment from (-1, 0.5, 0) to (0.5, 0.5, 0). `members`: how many members the
+    amount's array is handed in with (three are listed). `keep`: which of the members, the
+    junctions' relationships, the sign and the segment the run gives."""
+    t, k, m = TIMES[:, None, None], np.arange(2.0)[None, :, None], np.arange(members)[None, None, :]
+    quantity = {"meaning": "An invented amount of each member", "unit": "amol", "role": "state"}
+    if "members" in keep:
+        amount = {"value": k + m / 4 + t}
+        quantity["members"] = MEMBERS
+    else:
+        amount = {"value": np.arange(2.0) + TIMES[:, None]}
+    flow = {"meaning": "An invented flow through each junction", "unit": "amol/s", "role": "rate"}
+    if "directed" in keep:
+        flow["directed"] = "from_to"
+    held = {"value": "hold", "basis": "Invented: set at each sample"}
+    tracks = (
+        on(
+            "amount",
+            "quantity",
+            amount,
+            {"value": "linear", **LINEAR},
+            entity_ids=["c0", "c1"],
+            quantity=quantity,
+        ),
+        on(
+            "flow",
+            "quantity",
+            {"value": np.tile([1.0, 2.0], (5, 1))},
+            held,
+            entity_ids=["j0", "j1"],
+            quantity=flow,
+        ),
+    )
+    ends = (("j0", "c0", "c1"), ("j1", "b0", "c0"))
+    relationships = [
+        {"kind": kind, "from": junction, "to": end, "intervals": ALWAYS}
+        for junction, first, second in ends
+        for kind, end in (("junction_from", first), ("junction_to", second))
+    ]
+    sections = {
+        "relationships": relationships if "relationships" in keep else [],
+        "representations": [SEAM] if "segment" in keep else [],
+    }
+    entities = [("c0", "example.cell", None, None), ("c1", "example.cell", None, None)]
+    entities += [("b0", "example.bath", None, None)]
+    entities += [(name, "example.junction", None, None) for name in ("j0", "j1")]
+    return on_domains("joined", entities, (), tracks, **sections)
+
+
 def write(folder, run=None, **changes):
     words = {
         "id": "toy",
@@ -583,6 +658,8 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
+        # Three members listed, and an array of two handed in.
+        (dict(run=joined(members=2)), r"float64 \[5, 2, 2\] .* its quantity lists 3 members"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1018,3 +1095,86 @@ def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
     assert entries(folder, "body")[1]["camera_presets"] == [PRESET]
     manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
     assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
+
+
+# ------------------------------------------------------------------ 11. members and junctions
+
+
+def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp_path):
+    folder = tmp_path / "joined"
+    assert write(folder, joined())["problems"] == []
+    tracks, view = entries(folder, "joined")
+    index = descriptors(folder, "joined")
+    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing).
+    s0, s1 = (entry["arrays"] for entry in tracks["amount"])
+    d = index[s0["value"]]
+    assert (d["axes"], d["shape"], d["index_maps"]) == (
+        ["sample", "entity", "member"],
+        [3, 2, 3],
+        {"entity": ["c0", "c1"]},
+    )
+    assert "validity" not in s0 and "validity" not in s1
+    # By hand: member m of cell k holds k + m/4 + t; the row at 0.5 s is in both segments.
+    assert stored(folder, s0["value"], "joined")[1].tolist() == [
+        [0.25, 0.5, 0.75],
+        [1.25, 1.5, 1.75],
+    ]
+    assert stored(folder, s1["value"], "joined")[0].tolist() == [[0.5, 0.75, 1.0], [1.5, 1.75, 2.0]]
+    # The junctions as declared: their relationships, the signed flow, the segment.
+    assert view["relationships"][:2] == [
+        {"kind": "junction_from", "from": "j0", "to": "c0", "intervals": ALWAYS},
+        {"kind": "junction_to", "from": "j0", "to": "c1", "intervals": ALWAYS},
+    ]
+    assert view["representations"] == [SEAM]
+    flow = [field for field in view["tracks"] if field["track_id"] == "flow"][0]
+    assert flow["quantity"]["directed"] == "from_to"
+    assert (
+        stored(folder, tracks["flow"][1]["arrays"]["value"], "joined").tolist() == [[1.0, 2.0]] * 3
+    )
+    assert view["required_capabilities"] == [
+        "entity_quantity@1",
+        "junctions@1",
+        "quantity_members@1",
+        "raw_binary@1",
+    ]
+    # Each capability from each of the five alone, worked out from the run's files (a sign alone,
+    # on junctions none of whose relationships is given, the validator refuses after).
+    base = ["entity_quantity@1", "raw_binary@1"]
+    for keep, more in (
+        ((), []),
+        (("members",), ["quantity_members@1"]),
+        (("relationships",), ["junctions@1"]),
+        (("directed",), ["junctions@1"]),
+        (("segment",), ["junctions@1"]),
+    ):
+        assert rec.run_files(joined(keep=keep))[2] == sorted(base + more), keep
+    # Members on a surface's faces, epoch by epoch: the body's value on face f, f + 10t, given as
+    # two members, f + 10t and its negative, [rows, face, member].
+    base = body()
+    two = {
+        **base.tracks[1].fields,
+        "quantity": {**base.tracks[1].fields["quantity"], "members": MEMBERS[:2]},
+    }
+    value = {e: np.stack([v, -v], axis=-1) for e, v in base.tracks[1].values["value"].items()}
+    tracks = (
+        base.tracks[0],
+        rec.Track(two, {"value": value}, base.tracks[1].interpolation, "after"),
+        base.tracks[2],
+    )
+    folder = tmp_path / "body"
+    assert write(folder, rec.Run(**{**vars(base), "tracks": tracks}))["problems"] == []
+    face0, face1 = (entry["arrays"] for entry in entries(folder, "body")[0]["b0-face"])
+    assert index_of(folder, "body", face1["value"]) == (["sample", "face", "member"], [3, 4, 2], {})
+    assert stored(folder, face1["value"], "body")[0].tolist() == [
+        [5, -5],
+        [6, -6],
+        [7, -7],
+        [8, -8],
+    ]
+    assert stored(folder, face0["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
+    assert "quantity_members@1" in entries(folder, "body")[1]["required_capabilities"]
+
+
+def index_of(folder, run, array_id):
+    d = descriptors(folder, run)[array_id]
+    return d["axes"], d["shape"], d["index_maps"]

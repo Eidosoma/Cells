@@ -53,15 +53,30 @@ CAPABILITIES = {
     "lifetimes@1": "Entities that are born or retired within the run",
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
+    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
+    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
 
+# ---------------------------------------------------------------- junctions (junctions@1, a proposal of the viewer's lane)
+
+# A junction is an entity with two relationships, from it to its two ends: of the first kind to its first end, of the
+# second to its second, so that which end is which is never in doubt. A quantity every one of whose entities is a
+# junction may say how it is signed (`directed`): a flow counted positive from the first end to the second, or a
+# difference between the two ends. A quantity that does not say has no direction.
+JUNCTIONS_CAPABILITY = "junctions@1"
+JUNCTION_KINDS = ("junction_from", "junction_to")
+DIRECTIONS = ("from_to", "to_minus_from", "from_minus_to")
+# What a run requires where any of its relationships is of one of these kinds, whatever else it gives.
+RELATIONSHIP_CAPABILITY = {kind: JUNCTIONS_CAPABILITY for kind in JUNCTION_KINDS}
+
 # ---------------------------------------------------------------- shapes and views of a run (sections 8.1 and 13)
 
 # The capability a shape of each kind needs of its reader, for the kinds that need one: a later form is one entry here
-# (and its dimensions one entry of SHAPES in each validator). A shape of another kind needs none of its own.
-SHAPE_CAPABILITY = {kind: "shape_forms@1" for kind in ("ellipsoid", "cylinder", "ring", "cone", "box", "helix")}
+# (and its dimensions one entry of SHAPES in each validator). A shape of another kind needs none of its own. A segment,
+# the straight seam of a junction whose two ends share no edge, is the junctions'.
+SHAPE_CAPABILITY = {kind: "shape_forms@1" for kind in ("ellipsoid", "cylinder", "ring", "cone", "box", "helix")} | {"segment": JUNCTIONS_CAPABILITY}
 # What a run requires where any of its shapes says `see_through`, and where its view lists any camera preset.
 SEE_THROUGH_CAPABILITY = "shape_forms@1"
 CAMERA_CAPABILITY = "camera_presets@1"
@@ -95,6 +110,10 @@ TRACK_CAPABILITY = {
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
+# What a run requires where any of its quantities gives one of these fields, wherever it gives it and whatever it gives
+# (a reader of revision 1.6 would pass the field over): `members`, the named members of a quantity of numbers, whose
+# values then have one more axis, last, named `member`; `directed`, how a quantity of junctions is signed.
+QUANTITY_FIELD_CAPABILITY = {"members": "quantity_members@1", "directed": JUNCTIONS_CAPABILITY}
 # Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
 # points of a curve is read with the curve, and one on the faces or the vertices of a surface with the surface, not as
 # one value for each entity.
@@ -287,4 +306,8 @@ def names():
         "shape_capability": SHAPE_CAPABILITY,
         "see_through_capability": SEE_THROUGH_CAPABILITY,
         "camera_capability": CAMERA_CAPABILITY,
+        "quantity_field_capability": QUANTITY_FIELD_CAPABILITY,
+        "junction_kinds": list(JUNCTION_KINDS),
+        "directions": list(DIRECTIONS),
+        "relationship_capability": RELATIONSHIP_CAPABILITY,
     }
