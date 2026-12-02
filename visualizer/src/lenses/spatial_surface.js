@@ -133,7 +133,7 @@ export function cutFaces(faceOffsets, faceVertices, vertices) {
  * for a category on vertices); `seams` whether the faces' outlines are drawn; `scale` the picture's units for one of the
  * run's. Its places are held about `centre`, the middle of the epoch's vertices where it is built, in the surface's frame.
  * Drawn as it is, it is a skin: each face once, both of its sides. What a kind of mesh adds below its faces (SlabMesh) it
- * adds through `configure`, `write`, `dress`, `apply`, `tint` and `dispose`; `vertexTotal`, `indices` and `bound` say how
+ * adds through `configure`, `write`, `dressFace`, `apply`, `tint` and `dispose`; `vertexTotal`, `indices` and `bound` say how
  * many vertices it has, its triangles, and its bounds.
  */
 export class EpochMesh {

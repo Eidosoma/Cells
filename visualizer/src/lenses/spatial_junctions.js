@@ -14,7 +14,7 @@
 //     first end to its second, for a flow (from_to) and for the second end's value less the first's (to_minus_from), and
 //     back for the first's less the second's (from_minus_to). It is a dart, a flat arrowhead notched at its back
 //     (spatial_forms.js), lying on the band's top and under its bottom, so that it is read from either side of the sheet
-//     and from any angle the sheet can be seen at; small against its band (BAND.dart of a cell, two bands wide) and flat,
+//     and from any angle the sheet can be seen at; small against its band (BAND.dart of a cell, a band and a half) and flat,
 //     so that the band's colour stays what the eye reads first; in a tone of its own that no value changes; of one size.
 //   - One epoch's bands are two instanced meshes, its bands and its darts, made the first time the epoch is shown, written
 //     once where the sheet stands still and again at each time where it moves, from its vertices, in one loop over typed
