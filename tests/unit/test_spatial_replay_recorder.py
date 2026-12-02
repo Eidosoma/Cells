@@ -15,7 +15,8 @@ claim is tested once, with a planted error it must catch (D187):
    at_boundary at a change of epoch (each side gives its own row there, so there is no default),
    and a stream not cut where an epoch of the curve's domain starts; and by name, what revision
    1.6 does not have: a domain of another kind, a quantity on anything but entities or a curve's
-   points, a view section the contract has not, a quantity's members and a shape's see_through.
+   points, a view section the contract has not, a quantity's members and a shape's see_through,
+   and a relationship of a kind a later proposal gives a meaning to (junction_from).
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
@@ -325,9 +326,12 @@ def amended(run, *, track=None, domain=None, **view):
     return replace(run, view={**run.view, **view}, tracks=tracks, domains=domains)
 
 
-# The toy's speed with members, and the filament's tube drawn see-through: neither is in 1.6.
+# The toy's speed with members, the filament's tube drawn see-through, and a relationship of a
+# kind a later proposal names: none is in 1.6.
 WITH_MEMBERS = {**toy().tracks[1].fields["quantity"], "members": [{"member_id": "m", "label": "M"}]}
 SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
+ALWAYS = [{"start_s": 0.0, "end_s": None}]
+JOINED = [{"kind": "junction_from", "from": "e0", "to": "e1", "intervals": ALWAYS}]
 
 
 def write(folder, run=None, *, leave_out=(), **changes):
@@ -433,7 +437,8 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
         # By name, what revision 1.6 does not have: another kind of domain, a quantity on faces, a
-        # section the contract has not, a quantity's members, a shape drawn see-through.
+        # section the contract has not, a quantity's members, a shape drawn see-through, a
+        # relationship of a later proposal's kind.
         (
             dict(run=amended(filament(), domain={"kind": "surface"})),
             "the domain 'f0-domain' is of the kind 'surface', which revision 1.6",
@@ -450,6 +455,10 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (
             dict(run=amended(filament(), representations=SEE_THROUGH)),
             "the shape 'f0-tube' gives see_through, which revision 1.6",
+        ),
+        (
+            dict(run=amended(toy(), relationships=JOINED)),
+            "from 'e0' to 'e1', is of the kind 'junction_from', which revision 1.6",
         ),
     ],
 )

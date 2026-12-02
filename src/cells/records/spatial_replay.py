@@ -59,7 +59,9 @@ which row each saves there is its producer's to say.
 **Only revision 1.6.** Its validator passes over a field it does not know, so the recorder refuses
 by name, before anything is written, what revision 1.6 does not have: a domain of another kind, a
 track that lies on anything but its entities or a curve's points, a view section the contract has
-not, and the fields in ``UNREAD``, which a reader of revision 1.6 would pass over in silence.
+not, the fields in ``UNREAD``, which a reader of revision 1.6 would pass over in silence, and a
+relationship of a kind in ``UNREAD_RELATIONSHIPS``, a later proposal's name, which a reader of
+revision 1.6 would read as plain words and a later reader would require a capability for.
 
 **Files** (sections 5.2, 5.5 and 11), for each run: ``runs/<run_id>/view.json``,
 ``source_arrays.json``, ``evidence.json``, ``events.json`` where there are events, and one raw
@@ -152,6 +154,10 @@ VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn fr
 # them: a domain said to be flat, a quantity's members (one more axis of its values) and how it is
 # signed, and a shape drawn so that what lies inside it shows. Refused by name.
 UNREAD = {"domain": ("flat",), "quantity": ("members", "directed"), "shape": ("see_through",)}
+# Kinds of relationship a later proposal gives a meaning to (a junction's two ends), and a later
+# reader requires a capability for wherever they are present. Revision 1.6 reads a relationship's
+# kind as plain words, so its validator would pass them: refused by name, as UNREAD's fields are.
+UNREAD_RELATIONSHIPS = ("junction_from", "junction_to")
 # The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
 # material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
 # coordinate is the point's index. The validator holds them in material_ids, in no table, so this
@@ -984,6 +990,15 @@ def run_files(run):
     for shape in V.section(view, "representations"):
         if isinstance(shape, dict):
             unread(shape, "shape", f"the shape {shape.get('representation_id')!r}")
+    for r, relation in enumerate(V.section(view, "relationships")):
+        kind = relation.get("kind") if isinstance(relation, dict) else None
+        if isinstance(kind, str) and kind in UNREAD_RELATIONSHIPS:
+            raise RecordingRefused(
+                f"the relationship relationships[{r}], from {relation.get('from')!r} to "
+                f"{relation.get('to')!r}, is of the kind {kind!r}, which revision 1.6 of the "
+                "contract does not have (its reader would read it as plain words, and a later "
+                "reader requires a capability for it): it is not written"
+            )
     arrays, domains, laid = Arrays(), [], {}
     for domain in run.domains:
         data, epochs = domain_written(domain, view)
