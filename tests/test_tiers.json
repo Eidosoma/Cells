@@ -444,7 +444,13 @@
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-2e9a2e1f/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/twin-cap90/measured.json",
   "/mnt/workspaces/Cells/fr58-l2-build-20261130/measure/l2-7a40c308/measured.json",
-  "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json"
+  "/mnt/workspaces/Cells/quiet-remeasure-20261130/meas/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/speedup-r4/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/a2-gate-speed-v2/measured.json",
+  "/mnt/workspaces/Cells/tier-measures-20261130/mt1b/measured.json",
+  "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured/measured.json",
+  "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured-v2-clean/measured.json",
+  "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3800,6 +3806,48 @@
    "root": "/mnt/workspaces/Cells/quiet-remeasure-20261130/wt",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-11-30T08:46:38+00:00"
+  },
+  {
+   "git_revision": "6aba5cbe4bfa601a8a626c103e664c1aedf42827",
+   "dirty": false,
+   "root": ".claude/worktrees/speedup-r4",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:13:45+00:00"
+  },
+  {
+   "git_revision": "0d41f7f62f1aab7b18fabf7c2f069522af8247cb",
+   "dirty": false,
+   "root": ".claude/worktrees/a2-gate-speed",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:53:10+00:00"
+  },
+  {
+   "git_revision": "f09aa7a64cf78c93a722c38ce56c4b1920d4c704",
+   "dirty": false,
+   "root": ".claude/worktrees/mt1b-step-row",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-11-30T23:13:24+00:00"
+  },
+  {
+   "git_revision": "11d20cbc6c0816cf0d673611d9b9d7f6a6b84e7e",
+   "dirty": false,
+   "root": ".claude/worktrees/fr59-landing2",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-01T15:40:55+00:00"
+  },
+  {
+   "git_revision": "8a2c85f5af5e77fee0ec12079ae52ca229f1110c",
+   "dirty": false,
+   "root": ".claude/worktrees/fr59-landing2",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-01T18:20:02+00:00"
+  },
+  {
+   "git_revision": "bda58259b739662d081705163275e41b15f1e814",
+   "dirty": false,
+   "root": ".claude/worktrees/spatial-replay-m0-land",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-01T22:20:34+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4353,7 +4401,7 @@
    },
    {
     "file": "tests/unit/test_continuity_bypass.py",
-    "seconds": 10.54,
+    "seconds": 2.92,
     "exit_code": 0,
     "counts": {
      "passed": 17
@@ -4521,7 +4569,7 @@
    },
    {
     "file": "tests/unit/test_engine_betse_boundary.py",
-    "seconds": 10.85,
+    "seconds": 3.48,
     "exit_code": 0,
     "counts": {
      "passed": 5
@@ -4529,10 +4577,10 @@
    },
    {
     "file": "tests/unit/test_ensemble.py",
-    "seconds": 0.78,
+    "seconds": 1.12,
     "exit_code": 0,
     "counts": {
-     "passed": 16
+     "passed": 23
     }
    },
    {
@@ -4969,7 +5017,7 @@
    },
    {
     "file": "tests/unit/test_gates_fingerprints.py",
-    "seconds": 2.57,
+    "seconds": 3.12,
     "exit_code": 0,
     "counts": {
      "passed": 41
@@ -4985,10 +5033,10 @@
    },
    {
     "file": "tests/unit/test_gates_lane_busy.py",
-    "seconds": 1.33,
+    "seconds": 1.37,
     "exit_code": 0,
     "counts": {
-     "passed": 15
+     "passed": 17
     }
    },
    {
@@ -5029,14 +5077,6 @@
     "exit_code": 0,
     "counts": {
      "passed": 65
-    }
-   },
-   {
-    "file": "tests/unit/test_heat_bookings.py",
-    "seconds": 4.12,
-    "exit_code": 0,
-    "counts": {
-     "passed": 24
     }
    },
    {
@@ -5097,7 +5137,7 @@
    },
    {
     "file": "tests/unit/test_j2_bright_line.py",
-    "seconds": 16.61,
+    "seconds": 18.22,
     "exit_code": 0,
     "counts": {
      "passed": 27
@@ -5105,10 +5145,10 @@
    },
    {
     "file": "tests/unit/test_jax_cache.py",
-    "seconds": 1.07,
+    "seconds": 15.8,
     "exit_code": 0,
     "counts": {
-     "passed": 5
+     "passed": 7
     }
    },
    {
@@ -5265,10 +5305,10 @@
    },
    {
     "file": "tests/unit/test_kinetic_pump.py",
-    "seconds": 3.88,
+    "seconds": 9.59,
     "exit_code": 0,
     "counts": {
-     "passed": 32
+     "passed": 41
     }
    },
    {
@@ -5281,7 +5321,7 @@
    },
    {
     "file": "tests/unit/test_law_modules.py",
-    "seconds": 1.67,
+    "seconds": 1.87,
     "exit_code": 0,
     "counts": {
      "passed": 3
@@ -5426,14 +5466,6 @@
    {
     "file": "tests/unit/test_mito_component_references.py",
     "seconds": 1.07,
-    "exit_code": 0,
-    "counts": {
-     "passed": 5
-    }
-   },
-   {
-    "file": "tests/unit/test_mito_cycle_laws.py",
-    "seconds": 10.75,
     "exit_code": 0,
     "counts": {
      "passed": 5
@@ -6065,6 +6097,14 @@
     }
    },
    {
+    "file": "tests/unit/test_spatial_replay_recorder.py",
+    "seconds": 2.88,
+    "exit_code": 0,
+    "counts": {
+     "passed": 10
+    }
+   },
+   {
     "file": "tests/unit/test_species_cap.py",
     "seconds": 4.48,
     "exit_code": 0,
@@ -6314,10 +6354,10 @@
    },
    {
     "file": "tests/unit/test_tier_gate.py",
-    "seconds": 0.67,
+    "seconds": 0.47,
     "exit_code": 0,
     "counts": {
-     "passed": 8
+     "passed": 10
     }
    },
    {
@@ -7031,18 +7071,26 @@
    },
    {
     "file": "tests/unit/test_gates_gate.py",
-    "seconds": 62.97,
+    "seconds": 88.81,
     "exit_code": 0,
     "counts": {
-     "passed": 202
+     "passed": 206
+    }
+   },
+   {
+    "file": "tests/unit/test_heat_bookings.py",
+    "seconds": 51.51,
+    "exit_code": 0,
+    "counts": {
+     "passed": 41
     }
    },
    {
     "file": "tests/unit/test_heat_bookings_formula.py",
-    "seconds": 33.13,
+    "seconds": 53.04,
     "exit_code": 0,
     "counts": {
-     "passed": 25
+     "passed": 29
     }
    },
    {
@@ -7051,6 +7099,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_initially_empty_rows.py",
+    "seconds": 32.9,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
     }
    },
    {
@@ -7167,7 +7223,7 @@
    },
    {
     "file": "tests/unit/test_law_registry.py",
-    "seconds": 23.97,
+    "seconds": 23.92,
     "exit_code": 0,
     "counts": {
      "passed": 29
@@ -7283,6 +7339,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 113
+    }
+   },
+   {
+    "file": "tests/unit/test_mito_cycle_laws.py",
+    "seconds": 20.83,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
     }
    },
    {
@@ -7726,6 +7790,14 @@
     }
    },
    {
+    "file": "tests/unit/test_spatial_replay_m0.py",
+    "seconds": 36.75,
+    "exit_code": 0,
+    "counts": {
+     "passed": 3
+    }
+   },
+   {
     "file": "tests/unit/test_species_cap_runs.py",
     "seconds": 70.48,
     "exit_code": 0,
@@ -7855,10 +7927,10 @@
    },
    {
     "file": "tests/unit/test_surface_pump_v3_definitions.py",
-    "seconds": 27.15,
+    "seconds": 66.24,
     "exit_code": 0,
     "counts": {
-     "passed": 40
+     "passed": 53
     }
    },
    {

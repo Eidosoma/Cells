@@ -123,3 +123,93 @@ def test_run_writes_both_lists_and_fails_only_on_changes(tool, tmp_path, monkeyp
     assert code == 0
     assert summary["changed_vs_record"] == []
     assert [c["file"] for c in summary["count_increases"]] == ["tests/unit/more.py"]
+
+
+def test_run_schedules_longest_first_and_writes_deterministic_order(tool, tmp_path, monkeypatch):
+    """LPT scheduling dispatches heavy tier-2 files first while run.json keeps wanted order."""
+    rows1 = [
+        {**row("a", passed=1), "seconds": 1.0},
+        {**row("b", passed=1), "seconds": 15.0},
+    ]
+    rows2 = [
+        {**row("c", passed=1), "seconds": 80.0},
+        {**row("d", passed=1), "seconds": 30.0},
+    ]
+    record = tmp_path / "test_tiers.json"
+    record.write_text(json.dumps({"tiers": {"1": rows1, "2": rows2, "3": []}}))
+    seen = []
+    monkeypatch.setattr(tool, "_provenance", lambda: {})
+
+    def fake_run_file(path, cpu, cap, log_dir, scope=None, jax_cache=None, trace=None):
+        seen.append((path, cpu))
+        return {
+            "file": path,
+            "seconds": 0.1,
+            "exit_code": 0,
+            "timed_out": False,
+            "counts": {"passed": 1},
+            "log": str(log_dir / "x.log"),
+        }
+
+    monkeypatch.setattr(tool, "_run_file", fake_run_file)
+    out = tmp_path / "lpt"
+    args = SimpleNamespace(tiers=str(record), tier=[1, 2], out=str(out), cpus=[0], cap=300.0)
+    assert tool.run(args) == 0
+    assert [f for f, _ in seen] == [
+        "tests/unit/c.py",
+        "tests/unit/d.py",
+        "tests/unit/b.py",
+        "tests/unit/a.py",
+    ]
+    doc = json.loads((out / "run.json").read_text())
+    assert [r["file"] for r in doc["files"]] == [
+        "tests/unit/a.py",
+        "tests/unit/b.py",
+        "tests/unit/c.py",
+        "tests/unit/d.py",
+    ]
+    assert "skipped_files" not in doc
+
+    # --skip-files skips listed files cleanly without breaking schema or empty-run handling.
+    skip = tmp_path / "skip.txt"
+    skip.write_text("tests/unit/b.py\ntests/unit/c.py\n\n")
+    seen.clear()
+    out_skip = tmp_path / "skip"
+    args_skip = SimpleNamespace(
+        tiers=str(record), tier=[1, 2], out=str(out_skip), cpus=[0, 1], cap=300.0, skip_files=str(skip)
+    )
+    assert tool.run(args_skip) == 0
+    assert sorted(f for f, _ in seen) == ["tests/unit/a.py", "tests/unit/d.py"]
+    doc_skip = json.loads((out_skip / "run.json").read_text())
+    assert [r["file"] for r in doc_skip["files"]] == ["tests/unit/a.py", "tests/unit/d.py"]
+    assert doc_skip["skipped_files"] == ["tests/unit/b.py", "tests/unit/c.py"]
+    assert json.loads((out_skip / "summary.json").read_text())["skipped_files"] == 2
+
+
+def test_parallel_writes_progress_every_ten_and_at_completion(tool, tmp_path, monkeypatch):
+    """_parallel uses a thread-safe CPU queue and batches atomic JSON writes every 10 files."""
+    files = [f"tests/unit/f{i:02d}.py" for i in range(12)]
+    writes = []
+    real_write = tool._write_json_atomic
+
+    def spy_write(path, doc):
+        writes.append(len(doc["files"]))
+        real_write(path, doc)
+
+    monkeypatch.setattr(tool, "_write_json_atomic", spy_write)
+    monkeypatch.setattr(
+        tool,
+        "_run_file",
+        lambda path, cpu, cap, log_dir, *a: {
+            "file": path,
+            "seconds": 0.01,
+            "exit_code": 0,
+            "timed_out": False,
+            "counts": {"passed": 1},
+            "log": "",
+        },
+    )
+    out = tmp_path / "batch"
+    results = tool._parallel(files, [0, 1], 10.0, out, out / "run.json", {"kind": "k"})
+    assert [r["file"] for r in results] == files
+    assert writes == [10, 12]  # One periodic write at 10, one final write at 12.

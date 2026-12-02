@@ -64,6 +64,7 @@ cells or JAX.
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -78,7 +79,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate_steps  # noqa: E402
 
 KIND = "cells.scope_map@3"
+SHADOW_KIND = "cells.shadow_selection@1"
+SHADOW_AUDIT_KIND = "cells.shadow_audit@1"
 REFUSED = 3
+# Strict leaf allowlist for A3 shadow-mode observation when src/ changes (never alters what a gate
+# runs). Only modified-in-place .py files under these prefixes — excluding every core package,
+# shared contract/composite module, __init__.py/__main__.py, and any file with uncertain or
+# unobserved dependencies — are eligible for shadow selection.
+SHADOW_LEAF_PREFIXES = (
+    "src/cells/laws/",
+    "src/cells/operators/",
+    "src/cells/models/",
+    "src/cells/assays/",
+    "src/cells/analysis/",
+    "src/cells/assembly/",
+    "src/cells/assembly_pool/",
+    "src/cells/ensemble/",
+)
+SHADOW_EXCLUDED_PREFIXES = (
+    "src/cells/execution/",
+    "src/cells/registry/",
+    "src/cells/definitions/",
+    "src/cells/records/",
+    "src/cells/numerics/",
+    "src/cells/kinds/",
+    "src/cells/modules/",
+)
+SHADOW_EXCLUDED_FILES = frozenset((
+    "src/cells/operators/contract.py",
+    "src/cells/models/surface_pump_v3.py",
+    "src/cells/models/pump_composite.py",
+    "src/cells/models/inner_laws.py",
+))
+SHADOW_EXCLUDED_BASENAMES = frozenset(("__init__.py", "__main__.py"))
+SHADOW_DYNAMIC_CALLS = frozenset(("import_module", "__import__", "exec", "eval"))
 # What every file's run, the frozen copy it runs in, or the map and the selection pass through, and no
 # test's own record shows (D358): a change to one reaches every file, so it refuses the selection.
 RUNNER = (
@@ -91,7 +125,8 @@ RUNNER = (
     "validation/source_snapshot.py",  # SNAPSHOT.json whose states the map and the selection compare.
     "scripts/gates/scope_inject/sitecustomize.py",  # What the map records,
     "scripts/gates/scope.py",  # how it is built, checked and read,
-    "scripts/gates/gate_steps.py",  # and the guard set, the src/ rule and the interpreter it goes by.
+    "scripts/gates/gate_steps.py",  # the guard set, the src/ rule and the interpreter it goes by,
+    "scripts/jax_cache.py",  # and the shared CPU compilation cache folder that gate.sh resolves (D321 Step 2).
 )
 SKIP = ("__pycache__",)
 RECORDER = "scripts/gates/scope_inject"  # In every recorded process; none of its code asked for it.
@@ -540,7 +575,8 @@ def build(run_dir, snapshot, python, prune=False):
 # ------------------------------------------------------------------------------------- select
 
 
-def refusal(head, base, doc, stopped, python, max_age_hours):
+def _map_and_snapshot_refusal(head, base, doc, stopped, python, max_age_hours, *,
+                              allow_src_change=False):
     if stopped and Path(stopped).exists():
         return f"selection stopped: {stopped} (a nightly failure not yet explained)"
     if doc is None or not str(doc.get("kind")).startswith(KIND.partition("@")[0] + "@"):
@@ -557,9 +593,10 @@ def refusal(head, base, doc, stopped, python, max_age_hours):
         _, problems = gate_steps.snapshot(tree)
         if problems:
             return f"snapshot problems: {problems}"
-    changed = gate_steps.src_changed(head, base)
-    if changed:
-        return f"src/ changed ({changed[:3]}): a src/ change keeps the full gate"
+    if not allow_src_change:
+        changed = gate_steps.src_changed(head, base)
+        if changed:
+            return f"src/ changed ({changed[:3]}): a src/ change keeps the full gate"
     now, was, at_map = Tree(head), Tree(base), doc.get("runner", {})
     changed = [p for p in RUNNER if now.state(p) != was.state(p)]
     if changed:
@@ -571,6 +608,11 @@ def refusal(head, base, doc, stopped, python, max_age_hours):
     if python and gate_steps.interpreter(python) != doc.get("interpreter"):
         return "the interpreter is not the map's"
     return None
+
+
+def refusal(head, base, doc, stopped, python, max_age_hours):
+    return _map_and_snapshot_refusal(head, base, doc, stopped, python, max_age_hours,
+                                     allow_src_change=False)
 
 
 def select(head, base, doc, tiers_rel, always="untraced"):
@@ -657,6 +699,142 @@ def select(head, base, doc, tiers_rel, always="untraced"):
     return out, report
 
 
+# ------------------------------------------------------------------------ A3 shadow-mode pilot
+
+
+def _has_dynamic_import_or_exec(path):
+    """True when a changed src/ file makes dynamic import/exec/eval calls or cannot be parsed."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return True
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = (func.id if isinstance(func, ast.Name) else
+                    func.attr if isinstance(func, ast.Attribute) else None)
+            if name in SHADOW_DYNAMIC_CALLS:
+                return True
+    return False
+
+
+def shadow_file_reason(path, head_root, head_files, base_files, map_paths):
+    """Reason a changed src/ file is ineligible for A3 shadow selection, or None when eligible."""
+    if not path.endswith(".py"):
+        return "non-Python file under src/"
+    if Path(path).name in SHADOW_EXCLUDED_BASENAMES:
+        return "excluded package init or entrypoint"
+    if path in SHADOW_EXCLUDED_FILES:
+        return "excluded core/shared engine file"
+    if any(path.startswith(pref) for pref in SHADOW_EXCLUDED_PREFIXES):
+        return "excluded core engine package"
+    if not any(path.startswith(pref) for pref in SHADOW_LEAF_PREFIXES):
+        return "outside strict leaf allowlist"
+    if path not in base_files:
+        return "newly added src/ file (uncertain dependencies)"
+    if path not in head_files:
+        return "removed src/ file (uncertain dependencies)"
+    if path not in map_paths:
+        return "unobserved in scope map (uncertain dependencies)"
+    if _has_dynamic_import_or_exec(Path(head_root) / path):
+        return "dynamic import/exec or unreadable AST (uncertain dependencies)"
+    return None
+
+
+def shadow_select(head, base, doc, tiers_rel, stopped=None, python=None, max_age_hours=36.0,
+                  always="untraced"):
+    """A3 shadow-mode selection (observation only — never changes what gate.sh runs).
+
+    Checks whether every changed src/ file belongs to the strict leaf allowlist and is observed in
+    the scope map; when eligible, computes what scope.py WOULD select and the CPU-seconds saved.
+    """
+    head_rev, head_problems = gate_steps.snapshot(head)
+    base_rev, base_problems = gate_steps.snapshot(base)
+    changed_src = ([] if head_problems or base_problems else gate_steps.src_changed(head, base))
+    report = {
+        "kind": SHADOW_KIND,
+        "written": gate_steps.utc(),
+        "head_revision": head_rev,
+        "base_revision": base_rev,
+        "map_revision": doc.get("revision") if isinstance(doc, dict) else None,
+        "map_built": doc.get("built") if isinstance(doc, dict) else None,
+        "src_changed": changed_src,
+        "eligible": False,
+        "ineligible_reasons": [],
+        "ineligible_files": {},
+        "always": always,
+        "selected_count": None,
+        "of": None,
+        "selected_files": [],
+        "seconds_selected": None,
+        "seconds_all": None,
+        "saved_cpu_seconds": 0.0,
+    }
+    why = _map_and_snapshot_refusal(head, base, doc, stopped, python, max_age_hours,
+                                    allow_src_change=True)
+    if why:
+        report["ineligible_reasons"].append(why)
+        return report
+    if not changed_src:
+        report["ineligible_reasons"].append("no src/ changes (use normal select)")
+        return report
+    head_files, base_files = gate_steps.snapshot_files(head), gate_steps.snapshot_files(base)
+    map_paths = set(doc.get("paths", ()))
+    ineligible = {}
+    for path in changed_src:
+        reason = shadow_file_reason(path, head, head_files, base_files, map_paths)
+        if reason:
+            ineligible[path] = reason
+    if ineligible:
+        report["ineligible_files"] = ineligible
+        report["ineligible_reasons"].append(
+            f"{len(ineligible)} changed src/ file(s) outside strict leaf allowlist"
+        )
+        return report
+    _, sel = select(head, base, doc, tiers_rel, always)
+    saved = round(sel["seconds_all"] - sel["seconds_selected"], 1)
+    report.update({
+        "eligible": True,
+        "selected_count": sel["selected"],
+        "of": sel["of"],
+        "selected_files": sorted(sel["files"]),
+        "seconds_selected": sel["seconds_selected"],
+        "seconds_all": sel["seconds_all"],
+        "saved_cpu_seconds": saved,
+        "reasons_counted": sel["reasons_counted"],
+        "files": sel["files"],
+    })
+    return report
+
+
+def shadow_audit(shadow_doc, summary_doc):
+    """Compare actual Stage-4 tier failures against a shadow selection to measure false negatives."""
+    actual_failures = sorted({e["file"] for e in summary_doc.get("changed_vs_record", [])})
+    eligible = bool(shadow_doc.get("eligible"))
+    if eligible:
+        selected = set(shadow_doc.get("selected_files", ()))
+        caught = sorted(f for f in actual_failures if f in selected)
+        false_negatives = sorted(f for f in actual_failures if f not in selected)
+        verdict = ("FALSE_NEGATIVE" if false_negatives else
+                   "caught_all_failures" if actual_failures else "clean_pass")
+    else:
+        caught, false_negatives, verdict = [], [], "ineligible"
+    return {
+        "kind": SHADOW_AUDIT_KIND,
+        "written": gate_steps.utc(),
+        "eligible": eligible,
+        "verdict": verdict,
+        "src_changed": shadow_doc.get("src_changed", []),
+        "actual_failures": actual_failures,
+        "caught": caught,
+        "false_negatives": false_negatives,
+        "false_negative_count": len(false_negatives),
+        "selected_count": shadow_doc.get("selected_count"),
+        "of": shadow_doc.get("of"),
+        "saved_cpu_seconds": shadow_doc.get("saved_cpu_seconds", 0.0),
+    }
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="step", required=True)
@@ -674,6 +852,18 @@ def main(argv=None):
     s.add_argument("--python", default=gate_steps.PYTHON)
     s.add_argument("--max-age-hours", type=float, default=36.0)
     s.add_argument("--always", choices=("untraced", "readers", "scanners", "none"), default="untraced")
+    sh = sub.add_parser("shadow-select")
+    for name in ("head", "base", "map", "out"):
+        sh.add_argument(name)
+    sh.add_argument("--tiers", default="tests/test_tiers.json")
+    sh.add_argument("--stopped")
+    sh.add_argument("--python", default=gate_steps.PYTHON)
+    sh.add_argument("--max-age-hours", type=float, default=36.0)
+    sh.add_argument("--always", choices=("untraced", "readers", "scanners", "none"), default="untraced")
+    sa = sub.add_parser("shadow-audit")
+    sa.add_argument("shadow")
+    sa.add_argument("summary")
+    sa.add_argument("out")
     a = p.parse_args(argv)
     if a.step == "build":
         doc = build(a.run, a.snapshot, a.python, a.prune_traces)
@@ -687,6 +877,39 @@ def main(argv=None):
                           "scans": sum(e["scans"] for e in entries),
                           "children_unmapped": sum(bool(e["children_unmapped"]) for e in entries),
                           "traced": doc["trace"]["traced"], "trace_found": sorted(doc["trace"]["found"])}))
+        return 0
+    if a.step == "shadow-select":
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            doc = json.loads(Path(a.map).read_text())
+        except (OSError, ValueError):
+            doc = None
+        report = shadow_select(a.head, a.base, doc, a.tiers, a.stopped, a.python,
+                               a.max_age_hours, a.always)
+        gate_steps.write_json(out, report)
+        print(json.dumps({
+            "eligible": report["eligible"],
+            "src_changed": len(report["src_changed"]),
+            "selected_count": report["selected_count"],
+            "of": report["of"],
+            "saved_cpu_seconds": report["saved_cpu_seconds"],
+            "ineligible_reasons": report["ineligible_reasons"],
+        }))
+        return 0
+    if a.step == "shadow-audit":
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        audit = shadow_audit(json.loads(Path(a.shadow).read_text()),
+                             json.loads(Path(a.summary).read_text()))
+        gate_steps.write_json(out, audit)
+        print(json.dumps({
+            "verdict": audit["verdict"],
+            "eligible": audit["eligible"],
+            "actual_failures": len(audit["actual_failures"]),
+            "false_negative_count": audit["false_negative_count"],
+            "saved_cpu_seconds": audit["saved_cpu_seconds"],
+        }))
         return 0
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

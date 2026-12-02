@@ -85,6 +85,7 @@ MODELS = MappingProxyType(
                 # FR-30, development only (D262; the @3 owner's recorded exception, F's file).
                 "cells.laws.junctions.junction_series_gates",
                 "cells.laws.pumps.nak_atp_mass_action_positive",
+                "cells.laws.pumps.nak_atp_mass_action_nonnegative",
                 "cells.laws.pumps.ca_atp_mass_action_positive",
                 "cells.laws.routes.constant_field",
                 "cells.laws.routes.logmean_electrodiffusion",

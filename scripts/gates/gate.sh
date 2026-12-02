@@ -38,11 +38,16 @@
 #      table of renamed IDs, where it has one (D345).
 # FR's bitwise set and R1 stay their own units (fr_landing_set.sh; fingerprints_landing.sh, which
 # caches R1's base record per main revision in the same GATE_CACHE).
-# Cold (D321 R2): every process the gate starts runs with JAX's persistent compilation cache
-# disabled (JAX_ENABLE_COMPILATION_CACHE=false, no cache folder), whatever its caller's environment,
-# so its seconds and the tier record stay cold. After each stage that runs the engine (the pre-lock
-# tests, crossrev, tiers, G1) the cold check (gate_steps.py jax-entries) refuses the gate if a cache
-# entry appeared under its outputs: something turned the cache back on.
+# JAX compilation cache (D321 Step 2): ordinary gates adopt the qualified CPU persistent cache by
+# default (GATE_JAX_CACHE=shared, resolved via scripts/jax_cache.py folder --python PY; overridable
+# to GATE_JAX_CACHE=cold or an explicit folder path outside OUT; if GATE_CACHE is empty and
+# GATE_JAX_CACHE is unset, or if shared folder resolution fails as in fake-venv tests, falls back
+# cleanly to cold). Every process starts cold (JAX_ENABLE_COMPILATION_CACHE=false, cache vars unset)
+# before opting into the resolved CPU folder (JAX_PLATFORMS=cpu, CUDA_VISIBLE_DEVICES=,
+# JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0, JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES=0,
+# CELLS_JAX_CACHE, and --jax-cache to scripts/test_tiers.py run). After each stage that runs the
+# engine (the pre-lock tests, crossrev, tiers, G1) the cold check (gate_steps.py jax-entries) checks
+# OUT (never JAX_CACHE_DIR) and refuses the gate if a cache entry appeared under its outputs.
 #
 # Run the copy in the gate's own frozen base snapshot (BASE_S/scripts/gates/gate.sh), so a queued
 # gate's script never changes under it.
@@ -50,10 +55,12 @@
 # TIERS, ADDITIONS_FROM, REMOVED_OK_FILE, CROSSREV_EXPECTED, CROSSREV_SETS (default every set),
 # PRELOCK, PRELOCK_CPU, PRELOCK_NICE, PRELOCK_TEST_SECONDS, PRELOCK_ONLY (1: stop after the pre-lock steps, for an owner's
 # check before queueing), GATE_CACHE (default /mnt/workspaces/Cells/gate-cache; empty turns the
-# cache off), SELECT, SELECT_ALWAYS, SELECTION_STOPPED (default GATE_CACHE/selection-stopped), CHECKS (default
+# cache off), GATE_JAX_CACHE (default shared when GATE_CACHE is non-empty, else cold; "cold"/"" or an
+# explicit folder path outside OUT; CELLS_JAX_CACHE_ROOT moves the shared root), SELECT,
+# SELECT_ALWAYS, SELECTION_STOPPED (default GATE_CACHE/selection-stopped), CHECKS (default
 # "crossrev tiers g1": D223 lets a landing with no src/ change drop crossrev or G1 when no changed
 # file is in its harness's import closure; preflight refuses a dropped check when src/ changed),
-# PY and HOSTPY. OUT/config.env records the resolved lane and paths (stack.sh reads it).
+# PY and HOSTPY. OUT/config.env records the resolved lane, cache settings and paths (stack.sh reads it).
 # Usage (a run_detached unit's command): gate.sh HEAD_S BASE_S OUT
 #   OUT/done holds 0 (pass), 1 (refused) or 2 (not run: bad arguments, or the lock never held).
 set -u
@@ -75,6 +82,9 @@ REC=${REC:-/mnt/workspaces/Cells/core-fixes-20261116/record-cda5dc82}
 TIERS=${TIERS:-tests/test_tiers.json}
 CHECKS=${CHECKS:-crossrev tiers g1}
 GATE_CACHE=${GATE_CACHE-/mnt/workspaces/Cells/gate-cache}
+if [ -z "${GATE_JAX_CACHE+x}" ]; then
+  if [ -n "$GATE_CACHE" ]; then GATE_JAX_CACHE=shared; else GATE_JAX_CACHE=cold; fi
+fi
 PRELOCK=${PRELOCK:-light}; PRELOCK_CPU=${PRELOCK_CPU:-23}; PRELOCK_NICE=${PRELOCK_NICE:-10}
 case "${LANE:-A}" in
   A) LOCK=/mnt/workspaces/Cells/locks/gate-cores-0-3.lock; CPUS=0,1,2,3,16,17,18,19 ;;
@@ -82,11 +92,66 @@ case "${LANE:-A}" in
   custom) LOCK=${GATE_LOCK:?LANE=custom needs GATE_LOCK}; CPUS=${GATE_CPUS:?LANE=custom needs GATE_CPUS} ;;
   *) echo "LANE must be A, B or custom" >&2; exit 2 ;;
 esac
+if [ $LOCKED -eq 0 ] && [ -e "$OUT/done" ]; then
+  echo "Refused: $OUT was used before (it holds done)" >&2
+  exit 2
+fi
 read -r -a CPU <<< "${CPUS//,/ }"
 I0=${CPU[0]}
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1
-export JAX_ENABLE_COMPILATION_CACHE=false  # Cold (D321 R2), and no folder for anything to use:
-unset JAX_COMPILATION_CACHE_DIR CELLS_JAX_CACHE
+# Start cold by construction (D321 R2); ordinary gates opt into the qualified CPU cache below (D321 Step 2).
+export JAX_ENABLE_COMPILATION_CACHE=false
+unset JAX_COMPILATION_CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS \
+  JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES JAX_COMPILATION_CACHE_MAX_SIZE CELLS_JAX_CACHE
+JAX_CACHE_TOOL=$G/../jax_cache.py
+JAX_CACHE_DIR=
+JAX_CACHE_NOTE=
+in_out() {  # DIR OUT: 0 when DIR is OUT or inside OUT.
+  "$HOSTPY" -I -c "import os,sys; d,o=os.path.realpath(sys.argv[1]),os.path.realpath(sys.argv[2]); sys.exit(0 if d==o or d.startswith(o+os.sep) else 1)" "$1" "$2"
+}
+case "$GATE_JAX_CACHE" in
+  ""|cold)
+    JAX_CACHE_NOTE="disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, no cache folder; GATE_JAX_CACHE=${GATE_JAX_CACHE:-empty}; D321 R2)"
+    ;;
+  shared)
+    if [ ! -f "$JAX_CACHE_TOOL" ]; then
+      JAX_CACHE_NOTE="disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, no cache folder; fallback to cold: $JAX_CACHE_TOOL absent; D321)"
+    elif resolved=$("$HOSTPY" -I "$JAX_CACHE_TOOL" folder --python "$PY" 2>&1); then
+      if in_out "$resolved" "$OUT"; then
+        echo "Refused: resolved JAX cache folder $resolved must not be inside OUT $OUT" >&2
+        exit 2
+      elif mkdir -p "$resolved" 2>/dev/null; then
+        JAX_CACHE_DIR=$resolved
+        JAX_CACHE_NOTE="enabled on CPU (qualified shared folder $JAX_CACHE_DIR; D321 step 2)"
+      else
+        JAX_CACHE_NOTE="disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, no cache folder; fallback to cold: cannot create $resolved; D321)"
+      fi
+    else
+      JAX_CACHE_NOTE="disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, no cache folder; fallback to cold: ${resolved%%$'\n'*}; D321)"
+    fi
+    ;;
+  *)
+    resolved=$("$HOSTPY" -I -c "import os,sys; print(os.path.abspath(sys.argv[1]))" "$GATE_JAX_CACHE")
+    if in_out "$resolved" "$OUT"; then
+      echo "Refused: GATE_JAX_CACHE ($resolved) must not be inside OUT ($OUT)" >&2
+      exit 2
+    fi
+    if ! mkdir -p "$resolved" 2>/dev/null; then
+      echo "Refused: cannot create GATE_JAX_CACHE folder $resolved" >&2
+      exit 2
+    fi
+    JAX_CACHE_DIR=$resolved
+    JAX_CACHE_NOTE="enabled on CPU (explicit folder $JAX_CACHE_DIR; D321 step 2)"
+    ;;
+esac
+if [ -n "$JAX_CACHE_DIR" ]; then
+  export JAX_ENABLE_COMPILATION_CACHE=true
+  export JAX_COMPILATION_CACHE_DIR="$JAX_CACHE_DIR"
+  export JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0
+  export JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES=0
+  export CELLS_JAX_CACHE="$JAX_CACHE_DIR"
+fi
+export GATE_JAX_CACHE
 export REC C1 BASELINE TIERS CHECKS
 mkdir -p "$OUT"
 log() { echo "$(date -u +%FT%TZ) $*" >> "$OUT/gate.log"; }
@@ -96,7 +161,7 @@ short() { tr -d '\n' < "$1" | cut -c1-400; }
 # A tree's own table of renamed IDs (D345), where it has one: what was saved under an old spelling is
 # read through it (validation/id_table.py), so a tree before the rename is asked for nothing.
 id_map() { local t=$1/src/cells/registry/renamed_ids.py; [ ! -f "$t" ] || printf '%s\n' --map "$t"; }
-cold_check() {  # STAGE DIR: refused when a JAX compilation cache entry appeared under DIR (D321 R2).
+cold_check() {  # STAGE DIR: refused when a JAX compilation cache entry appeared under DIR (D321).
   local why
   if why=$(steps jax-entries "$2" 2>&1); then log "cold check after $1: $why"; return 0; fi
   log "stopped: JAX compilation cache entries appeared after $1 (the cold check): $why"; return 1
@@ -120,12 +185,21 @@ collect() {  # TREE PREFIX: every test ID under tests/, in the tier runner's env
 }
 
 prelock() {  # Steps 0-2; returns 1 at the first refusal.
-  local P=$OUT/prelock base_ids found rc start
+  local P=$OUT/prelock base_ids found rc start ruff_bin smap
+  local -a changed_py=()
   mkdir -p "$P/ids"
   start=$(date +%s)
   steps preflight "$S" "$B" "$P/preflight.json" > "$P/preflight.log" 2>&1
   rc=$?; log "prelock preflight exit $rc: $(short "$P/preflight.log")"
   [ $rc -eq 0 ] || { log "stopped at preflight"; return 1; }
+  ruff_bin=$(dirname "$PY")/ruff
+  if [ -x "$ruff_bin" ]; then
+    mapfile -t changed_py < <(steps changed-py "$S" "$B" 2> /dev/null)
+    if [ ${#changed_py[@]} -gt 0 ]; then
+      (cd "$S" && light "$ruff_bin" check --no-cache --select E9,F,B023 "${changed_py[@]}") > "$P/ruff.log" 2>&1
+      log "prelock ruff (advisory, ${#changed_py[@]} changed .py files) exit $?: $(short "$P/ruff.log")"
+    fi
+  fi
   collect "$S" "$P/ids/collect-head"
   found=
   if [ -n "$GATE_CACHE" ]; then
@@ -152,12 +226,20 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
   [ $rc -eq 0 ] || { log "stopped at ids"; return 1; }
   steps select "$S" "$B" "$TIERS" "$P/subset.json" --budget "${PRELOCK_TEST_SECONDS:-600}" > "$P/select.log" 2>&1 \
     || { log "prelock select failed: $(short "$P/select.log")"; return 1; }
+  local -a tier_cache_args=()
+  if [ -n "$JAX_CACHE_DIR" ] \
+      && { [ ! -f "$S/scripts/test_tiers.py" ] || grep -q -- '--jax-cache' "$S/scripts/test_tiers.py"; }; then
+    tier_cache_args=(--jax-cache "$JAX_CACHE_DIR")
+  fi
   (cd "$S" && PYTHONPATH="$S/src:$S" light "$PY" -B scripts/test_tiers.py run --tiers "$P/subset.json" \
-    --tier 1 2 9 --out "$P/tests" --cpus "$PRE_CPUS" --cap 300 > "$P/tests.log" 2>&1)
+    --tier 1 2 9 --out "$P/tests" --cpus "$PRE_CPUS" --cap 300 \
+    ${tier_cache_args[@]+"${tier_cache_args[@]}"} > "$P/tests.log" 2>&1)
   steps prelock-verdict "$P/subset.json" "$P/tests" "$P/tests-verdict.json" > "$P/tests-verdict.log" 2>&1
   rc=$?; log "prelock tests exit $rc ($(short "$P/select.log")): $(short "$P/tests-verdict.log")"
   [ $rc -eq 0 ] || { log "stopped at the pre-lock tests"; return 1; }
   cold_check "the pre-lock tests" "$P" || return 1
+  steps prelock-passed "$P/tests-verdict.json" "$P/passed-files.txt" > "$P/passed-files.log" 2>&1 \
+    && log "prelock passed files reusable in tiers: $(short "$P/passed-files.log")"
   if [ -n "${SELECT:-}" ]; then  # 2a. A selection error or refusal runs the full tiers, never fewer.
     local map=$SELECT
     [ "$map" != auto ] || map=$GATE_CACHE/scope-map.json
@@ -172,12 +254,21 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
       log "selection not used (exit $rc), the full tiers run: $(short "$P/selection/select.log")"
     fi
   fi
+  # A3 shadow-mode pilot (observation only: never changes OUT/tiers-run or blocks the gate).
+  smap=${SELECT:-}
+  if [ -z "$smap" ] || [ "$smap" = auto ]; then smap=${GATE_CACHE:+$GATE_CACHE/scope-map.json}; fi
+  if [ -n "$smap" ] && [ -f "$smap" ]; then
+    light "$HOSTPY" -I "$G/scope.py" shadow-select "$S" "$B" "$smap" "$P/shadow-selection.json" \
+      --tiers "$TIERS" --stopped "${SELECTION_STOPPED:-$GATE_CACHE/selection-stopped}" \
+      --python "$PY" ${SELECT_ALWAYS:+--always "$SELECT_ALWAYS"} > "$P/shadow-select.log" 2>&1 || true
+    log "shadow-select (observation only): $(short "$P/shadow-select.log")"
+  fi
   log "prelock passed, seconds $(( $(date +%s) - start ))"
 }
 
 if [ $LOCKED -eq 0 ]; then
   [ ! -e "$OUT/done" ] || { echo "Refused: $OUT was used before (it holds done)" >&2; exit 2; }
-  for v in LANE LOCK CPUS PRELOCK PRELOCK_CPU PRELOCK_NICE TIERS CHECKS C1 BASELINE REC GATE_CACHE PY HOSTPY; do
+  for v in LANE LOCK CPUS PRELOCK PRELOCK_CPU PRELOCK_NICE TIERS CHECKS C1 BASELINE REC GATE_CACHE GATE_JAX_CACHE JAX_CACHE_DIR PY HOSTPY; do
     printf '%s=%q\n' "$v" "${!v-}"
   done > "$OUT/config.env"
   # Until the lock, this script and all it starts stay on the pre-lock CPU: nothing computes on the
@@ -188,8 +279,7 @@ if [ $LOCKED -eq 0 ]; then
 tiers $TIERS; additions from ${ADDITIONS_FROM:-none}; removals listed in ${REMOVED_OK_FILE:-none}; \
 crossrev differences declared in ${CROSSREV_EXPECTED:-none}; cache ${GATE_CACHE:-off}; checks $CHECKS; \
 selection ${SELECT:-off}; tool $G"
-  log "JAX's persistent compilation cache disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, \
-no cache folder; D321 R2)"
+  log "JAX's persistent compilation cache $JAX_CACHE_NOTE"
   if [ "$PRELOCK" != lane ]; then prelock || finish 1; fi
   if [ "${PRELOCK_ONLY:-0}" = 1 ]; then
     [ "$PRELOCK" != lane ] || { log "PRELOCK_ONLY needs PRELOCK=light"; finish 2; }
@@ -263,9 +353,33 @@ if [[ " $CHECKS " == *" crossrev "* ]]; then crossrev_stage; else log "crossrev 
 start=$(date +%s)
 TR=$(cat "$OUT/tiers-run" 2>/dev/null); TR=${TR:-$TIERS}
 [ "$TR" = "$TIERS" ] || log "tiers: the selection $TR"
+skip_args=()
+if [ -s "$OUT/prelock/passed-files.txt" ] \
+    && { [ ! -f "$S/scripts/test_tiers.py" ] || grep -q -- '--skip-files' "$S/scripts/test_tiers.py"; }; then
+  skip_args=(--skip-files "$OUT/prelock/passed-files.txt")
+  log "tiers: reusing $(wc -l < "$OUT/prelock/passed-files.txt") pre-lock passed files from $OUT/prelock/tests"
+fi
+tier_cache_args=()
+if [ -n "$JAX_CACHE_DIR" ] \
+    && { [ ! -f "$S/scripts/test_tiers.py" ] || grep -q -- '--jax-cache' "$S/scripts/test_tiers.py"; }; then
+  tier_cache_args=(--jax-cache "$JAX_CACHE_DIR")
+fi
 (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "$TR" \
-  --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 > "$OUT/tiers-1+2.log" 2>&1)
+  --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 \
+  ${tier_cache_args[@]+"${tier_cache_args[@]}"} ${skip_args[@]+"${skip_args[@]}"} \
+  > "$OUT/tiers-1+2.log" 2>&1)
 rc=$?
+if [ ${#skip_args[@]} -gt 0 ] && [ -f "$OUT/tiers-1+2/run.json" ] && [ -f "$OUT/tiers-1+2/summary.json" ]; then
+  steps tiers-merge-prelock "$S" "$TR" "$OUT/prelock/tests" "$OUT/tiers-1+2" \
+    "$OUT/prelock/passed-files.txt" > "$OUT/tiers-1+2/merge-prelock.log" 2>&1 || rc=1
+  log "tiers merge pre-lock: $(short "$OUT/tiers-1+2/merge-prelock.log")"
+fi
+if [ -f "$OUT/prelock/shadow-selection.json" ] && [ -f "$OUT/tiers-1+2/summary.json" ]; then
+  "$HOSTPY" -I "$G/scope.py" shadow-audit "$OUT/prelock/shadow-selection.json" \
+    "$OUT/tiers-1+2/summary.json" "$OUT/tiers-1+2/shadow-audit.json" \
+    > "$OUT/tiers-1+2/shadow-audit.log" 2>&1 || true
+  log "shadow-audit (observation only): $(short "$OUT/tiers-1+2/shadow-audit.log")"
+fi
 log "tiers 1+2 exit $rc seconds $(( $(date +%s) - start )): $(tail -n 1 "$OUT/tiers-1+2.log")"
 [ $rc -eq 0 ] || { log "stopped at tiers"; done_locked 1; }
 cold_check "the tiers" "$OUT/tiers-1+2" || done_locked 1

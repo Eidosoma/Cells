@@ -32,6 +32,7 @@ OWN = {  # Each law's own module: its declarer.
     "cells.junction.junction_voltage_relaxation@1": "cells.laws.junctions.junction_voltage_relaxation",
     "cells.junction.junction_series_gates@1": "cells.laws.junctions.junction_series_gates",  # FR-30 (D262).
     "cells.cycle.nak_atp_mass_action_positive@1": "cells.laws.pumps.nak_atp_mass_action_positive",
+    "cells.cycle.nak_atp_mass_action_nonnegative@1": "cells.laws.pumps.nak_atp_mass_action_nonnegative",
     "cells.cycle.ca_atp_mass_action_positive@1": "cells.laws.pumps.ca_atp_mass_action_positive",
     "cells.route.constant_field@1": "cells.laws.routes.constant_field",
     "cells.route.logmean_electrodiffusion@1": "cells.laws.routes.logmean_electrodiffusion",
@@ -188,6 +189,7 @@ def test_inner_laws_tables_are_the_registered_declarations():
     assert list(inner_laws.PUMP_LAWS) == [
         "cells.cycle.nak_atp_mass_action_positive@1",
         "cells.cycle.ca_atp_mass_action_positive@1",
+        "cells.cycle.nak_atp_mass_action_nonnegative@1",
     ]
     # Planted: a channel law registered in a scoped registry is in the live view there only.
     kv15 = inner_laws.CHANNEL_LAWS["cells.channel.kv1p5_mh@1"]

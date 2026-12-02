@@ -29,9 +29,10 @@
 #   "message": "the merge message", "resolve": {PATH: REV or FILE}, "merge": REV (a merge made by
 #   hand), "prelock": OUT (the head's own PRELOCK_ONLY=1 gate)}, ...]}, all but name and rev optional.
 # Environment: gate.sh's (LANE, GATE_LOCK, GATE_CPUS, PRELOCK_CPU, PRELOCK_NICE, TIERS, GATE_CACHE,
-#   C1, BASELINE, REC, CROSSREV_SETS, PY, HOSTPY ...), and REPO (the checkout; default $HOME/Cells),
-#   BASE_S (main's snapshot, else frozen here), FREEZE (a command freezing CHECKOUT into DEST; tests
-#   only), RESTACK.
+#   GATE_JAX_CACHE, CELLS_JAX_CACHE_ROOT, C1, BASELINE, REC, CROSSREV_SETS, PY, HOSTPY ...), and
+#   REPO (the checkout; default $HOME/Cells), BASE_S (main's snapshot, else frozen here), FREEZE
+#   (a command freezing CHECKOUT into DEST; tests only), RESTACK. GATE_JAX_CACHE is propagated to
+#   gate.sh and restack; bisect reruns apply OUT/gate/config.env's resolved JAX_CACHE_DIR.
 # Run it from a frozen copy of the tools (for example main's snapshot), so it never changes under a
 # queued stack. Usage (a run_detached unit's command): stack.sh DECLARATION OUT
 #   OUT/done holds 0 (passed), 1 (refused) or 2 (not run: a bad declaration, a conflict, or the lock
@@ -46,9 +47,22 @@ HOSTPY=${HOSTPY:-python3}
 REPO=${REPO:-$HOME/Cells}
 RESTACK=${RESTACK:-1}
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1
-# Cold, as gate.sh (D321 R2): the stack's gate and its bisect's reruns never use a compilation cache.
-export JAX_ENABLE_COMPILATION_CACHE=false
-unset JAX_COMPILATION_CACHE_DIR CELLS_JAX_CACHE
+# Start cold by construction (D321 R2); gate.sh resolves GATE_JAX_CACHE (default shared, D321 Step 2)
+# and records JAX_CACHE_DIR in OUT/gate/config.env, which bisect reruns apply below.
+JAX_CACHE_DIR=
+apply_jax_cache() {
+  export JAX_ENABLE_COMPILATION_CACHE=false
+  unset JAX_COMPILATION_CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS \
+    JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES JAX_COMPILATION_CACHE_MAX_SIZE CELLS_JAX_CACHE
+  if [ -n "$JAX_CACHE_DIR" ]; then
+    export JAX_ENABLE_COMPILATION_CACHE=true
+    export JAX_COMPILATION_CACHE_DIR="$JAX_CACHE_DIR"
+    export JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0
+    export JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES=0
+    export CELLS_JAX_CACHE="$JAX_CACHE_DIR"
+  fi
+}
+apply_jax_cache
 steps() { "$HOSTPY" -I "$STEPS" "$@"; }
 log() { echo "$(date -u +%FT%TZ) $*" >> "$OUT/stack.log"; }
 short() { tr -d '\n' < "$1" | cut -c1-400; }
@@ -98,8 +112,14 @@ rerun() {  # STAGE K SNAP DIR ITEM...: the failing check alone on one tree.
       echo $? > "$dir/rc" ;;
     prelock-tests|tiers)
       steps stack-subset "$snap" "$TIERS" "$dir/subset.json" "$@" > "$dir/subset.log" 2>&1
+      local -a tier_cache_args=()
+      if [ -n "$JAX_CACHE_DIR" ] \
+          && { [ ! -f "$snap/scripts/test_tiers.py" ] || grep -q -- '--jax-cache' "$snap/scripts/test_tiers.py"; }; then
+        tier_cache_args=(--jax-cache "$JAX_CACHE_DIR")
+      fi
       (cd "$snap" && PYTHONPATH="$snap/src:$snap" $RUN "$PY" -B scripts/test_tiers.py run --tiers \
-        "$dir/subset.json" --tier 1 2 9 --out "$dir/run" --cpus "$RCPUS" --cap 300 > "$dir/run.log" 2>&1) ;;
+        "$dir/subset.json" --tier 1 2 9 --out "$dir/run" --cpus "$RCPUS" --cap 300 \
+        ${tier_cache_args[@]+"${tier_cache_args[@]}"} > "$dir/run.log" 2>&1) ;;
     crossrev)
       base_x=$OUT/gate/crossrev/base
       [ -d "$base_x" ] || base_x=$(from_log "crossrev base from the cache")/sides
@@ -149,10 +169,11 @@ bisect() {  # The failing check on M_{n-1} .. M_1, then main, nearest first, unt
 
 if [ $BISECT_LOCKED -eq 1 ]; then  # Under the lane's lock: the rerun of a check that ran under it.
   set -a; source "$OUT/gate/config.env"; set +a  # shellcheck disable=SC1091
+  apply_jax_cache
   BASE_S=$(cat "$OUT/base-snapshot")
   RUN=; RCPUS=$CPUS
   taskset -cp "$CPUS" $$ > /dev/null || { log "could not pin to the lane's CPUs $CPUS"; exit 2; }
-  log "bisect: lane $LANE, lock held; affinity $(taskset -pc $$ | sed 's/.*: //')"
+  log "bisect: lane $LANE, lock held; affinity $(taskset -pc $$ | sed 's/.*: //'); jax_cache ${JAX_CACHE_DIR:-cold}"
   bisect
   echo 0 > "$OUT/bisect.done"
   exit 0
@@ -173,9 +194,7 @@ mkdir -p "$OUT"
 PRE_CPU=${PRELOCK_CPU:-23}
 # Until a lock is held, this script and all it starts stay on the pre-lock CPU (as gate.sh).
 taskset -cp "$PRE_CPU" $$ > /dev/null || { log "could not pin to CPU $PRE_CPU"; echo 2 > "$OUT/done"; exit 2; }
-log "stack $DECL into $OUT; repo $REPO; tool $G; restack $RESTACK"
-log "JAX's persistent compilation cache disabled in every process (JAX_ENABLE_COMPILATION_CACHE=false, \
-no cache folder; D321 R2)"
+log "stack $DECL into $OUT; repo $REPO; tool $G; restack $RESTACK; gate_jax_cache ${GATE_JAX_CACHE-default}"
 steps stack-plan "$DECL" "$OUT" > "$OUT/plan.log" 2>&1 || { log "declaration refused: $(short "$OUT/plan.log")"; finish 2; }
 steps stack-build "$OUT" --repo "$REPO" --python "$PY" > "$OUT/build.log" 2>&1
 rc=$?; log "trial merges exit $rc: $(short "$OUT/build.log")"
@@ -218,6 +237,7 @@ if [ "$(field "$OUT/failure.json" under_lock)" = True ]; then
   /usr/bin/flock "$LOCK" bash "$0" --bisect-locked "$DECL" "$OUT"
   [ -f "$OUT/bisect.done" ] || { log "the lock was never held: no bisect"; finish 1; }
 else
+  apply_jax_cache
   RUN="taskset -c $PRELOCK_CPU nice -n $(to_nice "$PRELOCK_NICE")"; RCPUS=$PRELOCK_CPU
   bisect
 fi

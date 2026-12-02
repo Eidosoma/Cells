@@ -162,6 +162,12 @@ def parse(data, spec):
             "version 1: a jump would extrapolate the booked heat and its recorded excess, which "
             "then are no exact share's (FR-59; fails closed)"
         )
+    if getattr(spec.model, "initially_empty", ()):  # FR-59's landing 2: closed-domain rows.
+        raise ConfigError(
+            "execution.projective refuses initially_empty rows in version 1: a jump would "
+            "extrapolate closed-domain rows without the step bound or exact free-energy booking "
+            "(FR-59; fails closed)"
+        )
     rotors = [r.id for _, d in getattr(spec.model, "kinds", ()) for r in getattr(d, "rotors", ())]
     if rotors:  # FR-61, FR-62 (D327): a jump would extrapolate each rotor's angle and works.
         raise ConfigError(

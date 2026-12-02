@@ -4,8 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from cells.definitions.specs import parse_spec
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -18,6 +16,8 @@ def config_data():
 
 @pytest.fixture
 def spec(config_data):
+    from cells.definitions.specs import parse_spec
+
     return parse_spec(config_data)
 
 

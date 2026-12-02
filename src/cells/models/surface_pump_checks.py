@@ -65,17 +65,36 @@ def tissue_balances(state, membrane_total, p):
     supply_charge = CHARGE_PER_FMOL * jnp.sum(p.valence * state.reservoir_supplied)
     global_charge = jnp.sum(state.electrode_charge_transferred_C) + supply_charge
     chemical = 0.0
-    for delta, anchor, volume, mask in (
-        (di, p.amount_reference, p.volume, p.active),
-        (do, p.extracellular_amount_reference, p.extracellular_volume, p.outside_active),
-    ):
-        a = jnp.where(mask, anchor, 1.0)
-        chemical += (
-            1e-3
-            * R
-            * p.temperature
-            * jnp.sum(delta * (jnp.log(a / volume) - 1) + (a + delta) * jnp.log1p(delta / a))
-        )
+    if hasattr(p, "empty_cell_rows"):  # FR-59 landing 2 (static): closed-domain F(n) at a = 0.
+        for delta, anchor, volume, mask in (
+            (di, p.amount_reference, p.volume, p.active),
+            (do, p.extracellular_amount_reference, p.extracellular_volume, p.outside_active),
+        ):
+            pos = mask & (anchor > 0)
+            zero_anchor = mask & (anchor == 0)
+            a_pos = jnp.where(pos, anchor, 1.0)
+            d_pos = jnp.where(pos, delta, 0.0)
+            term_pos = jnp.where(
+                pos,
+                d_pos * (jnp.log(a_pos / volume) - 1) + (a_pos + d_pos) * jnp.log1p(d_pos / a_pos),
+                0.0,
+            )
+            n_pos = zero_anchor & (delta > 0)
+            safe_n = jnp.where(n_pos, delta, 1.0)
+            term_zero = jnp.where(n_pos, delta * (jnp.log(safe_n / volume) - 1), 0.0)
+            chemical += 1e-3 * R * p.temperature * jnp.sum(term_pos + term_zero)
+    else:
+        for delta, anchor, volume, mask in (
+            (di, p.amount_reference, p.volume, p.active),
+            (do, p.extracellular_amount_reference, p.extracellular_volume, p.outside_active),
+        ):
+            a = jnp.where(mask, anchor, 1.0)
+            chemical += (
+                1e-3
+                * R
+                * p.temperature
+                * jnp.sum(delta * (jnp.log(a / volume) - 1) + (a + delta) * jnp.log1p(delta / a))
+            )
     electric = 0.5e12 * jnp.sum(
         p.membrane_capacitance * dv * (2 * p.initial_membrane_voltage_V + dv)
     )
@@ -90,7 +109,16 @@ def tissue_balances(state, membrane_total, p):
         - jnp.sum(state.reservoir_work_pJ)
         - jnp.sum(state.electrode_work_pJ)
     )
-    co = jnp.where(p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0)
+    if hasattr(p, "empty_cell_rows"):  # FR-59 landing 2 (static): held nodes only.
+        co = jnp.where(
+            p.outside_active & p.reservoir,
+            p.extracellular_amount_reference / p.extracellular_volume,
+            1.0,
+        )
+    else:
+        co = jnp.where(
+            p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
+        )
     mu = R * p.temperature * jnp.log(co) + p.valence * F * p.boundary_V
     reservoir_work = state.reservoir_work_pJ - 1e-3 * jnp.sum(mu * state.reservoir_supplied, axis=0)
     electrode_work = (

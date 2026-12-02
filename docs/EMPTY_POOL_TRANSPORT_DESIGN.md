@@ -780,3 +780,35 @@ re-checks the changed parts.
 §16.2's 2.14 ε. The identity's rounding scales with X2's magnitude M, as B_K does.
 
 Work and heat keep the registered comparison's code-blind references, with arm 3 for the held bath (§15, item 4).
+
+## 17. As built: landing 2 (Q2(a), narrow scope Q3(a))
+
+Landing 2 adds exact `c = 0` starts on `cells.model.resolved_pump_tissue@3` behind static switches, within Q3(a)'s narrow scope and with D148 static absence when undeclared.
+
+### 17.1 Closed-domain Na/K law and static admission rule
+
+- **`src/cells/laws/pumps/nak_atp_mass_action_nonnegative.py`** (`cells.cycle.nak_atp_mass_action_nonnegative@1`, `provenance="cited"`, `CycleForm` with `kinetics="factored"`): evaluates J+ and J- directly on `[0, inf)^4` via normalized Hill denominators (overflow-safe log-space fallback for extreme `|exp_arg|` or ratios; `expm1` cancellation-free branch near stall on the positive interior), returns `cycle_free_energy_J_mol = NaN` when any ion row is 0, exposes exact nonnegative `material_slopes` `|nu_r dJ/dc_r|` (in `(fmol/s)/mM = pL/s`, vanishing at `c_r = 0`), and enforces `MAX_ABS_VOLTAGE_OVER_RT = 1600.0` without the parity law's `|a| <= 80` cap.
+- **`src/cells/models/inner_laws.py`**: registers `nak_atp_mass_action_nonnegative.LAW` in `PUMP_LAWS` and `NAK_PUMP_LAWS`, adds `EMPTY_ROW_ROUTE_LAWS` (only `constant_field@1` for membranes), adds `cycle_empty_row_reason(law, role, end)` implementing §3.1's static rule (`CycleForm`, `kinetics == "factored"`, `H_r + nu_r >= 0`), and adds `InnerStructure.initially_empty: tuple = ()`.
+- **`src/cells/registry/model_table.py`**: adds `nak_atp_mass_action_nonnegative` to `@3`'s `law_homes`; `@1`, `@2`, `water@1`, `water@2`, and `cell_replacement@1` refuse both `initially_empty` and `nak_atp_mass_action_nonnegative@1`.
+
+### 17.2 Declaration, static absence and scope refusals
+
+- **Model key `initially_empty`** (`surface_pump_v3_spec.py`, `surface_tissue_spec.py`, `kinetic_pump_spec.py`): optional `{node_id: [species_id, ...]}` parsed to sorted distinct `(node_id, species_id)` pairs; omitted in `to_dict` when empty (D148). Requires `initial_amount_fmol == 0.0` at listed rows and strictly positive elsewhere; refuses empty dict/list, duplicates, unknown nodes/species, and mixing positive and nonnegative Na/K pump laws in one world.
+- **Static switches (D148)**: when `initially_empty` is absent, `InnerStructure.initially_empty == ()`, `kind_types(structure) is TODAYS_TYPES`, `EMPTY_LAYOUT_FIELDS = ("empty_cell_rows", "empty_outside_rows")` are omitted, and `surface_transport.transport` / `surface_field.solve` / `surface_tissue.domain_valid` / `balances` / `energy_check.stored_terms_abs` / `surface_pump.imex_step` & `ledger_magnitudes` run their untouched paths.
+- **Explicit named refusals (`surface_pump_v3._check_initially_empty`, `pump_composite`, `projective_spec`, `batch`)**: held zero bath (naming §7's physics: infinite heat rate, infinite work, required physical sink mechanism), neutral species, node lacking a positive cation or positive anion, positive-domain pumps (`nak_atp_mass_action_positive@1`, `ca_atp_mass_action_positive@1`), movers of an empty row lacking `cells.heat.exact_free_energy_heat@1`, junctions or faces at nodes of patches touching an empty row, channel `ReversalShift`/`PhShift` reading an empty row, declared kinds, forms faces, RK4, N2, composite operators (`operators: []` admitted), fixed-field families (`water@1`, `water@2`, `cell_replacement@1`), projective mode, batch/vector windows, structureless calls, and `dt * L > 1` at definition and `StepChecks`.
+
+### 17.3 Closed-domain step, ledgers and readouts
+
+- **Step rule (`empty_row_material_rates` in `surface_pump_v3.py`)**: sums constant-field `A P m B(+-x) / V` (membranes and channels) and `|nu_r dJ/dc_r| / V` (closed-domain Na/K cycle) at listed rows into `material_rate`, checked against `EXPLICIT_STEP_BOUND` at definition, `StepChecks`, and every stage; negative trials refuse the step without clamping.
+- **Exact heat at empty rows (`exact_patch_heat`)**: keeps `divided_potential_RT` (`ln(n_1/V) - 1` at `n_0 = 0`, `F(0) = 0`) and refuses any reversing mover touching an empty row at the start or end of a step (`_reverses_sign` and `swap` forbidden at empty rows, while allowing idle `availability == 0` movers).
+- **Ledgers & readouts**: `F(n) = n (ln(n/V) - 1)` for `anchor == 0` rows (`0` at `n = 0`) in host `balances`, device `tissue_balances`, and `energy_check.stored_terms_abs`; reservoir work and magnitudes mask `co` to `outside_active & reservoir`. `observe_history` writes `NaN` for `pump_affinity_J_mol` (at empty pump patches) and `energy_balance_pJ_s` while any listed row is `0`, finite on all other columns and on `K_o > 0` rows; `summarize` records `pump_law`, `initially_empty`, and `undefined_at_empty_rows` (JSON-safe with `allow_nan=False`), and `view_declarations` attaches `EMPTY_ROW_NOTES` to `RECORD_NOTES`.
+
+### 17.4 Tests and independent heat/work references
+
+- `tests/unit/test_law_modules.py` & `tests/unit/test_law_registry.py`: law module inertness, `PUMP_LAWS` registration, and `provenance="cited"` metadata.
+- `tests/unit/test_kinetic_pump.py`: 70-digit `Decimal` oracle on all single/pair empty rows, trace limits, planted `K_K^2` and 1 M standard-state controls, parity identity on 40 random positive states, `material_slopes` vs finite differences, and static `cycle_empty_row_reason` checks.
+- `tests/unit/test_surface_pump_v3_definitions.py`: `initially_empty` default omission, canonical sorting/round-trip, and parse-time refusals (including `@1`/`@2` and mixed pump laws).
+- `tests/unit/test_heat_bookings.py`: named scope refusals (§3.1, §7, §8), composite with `operators: []` admission + 2 host steps, structureless fail-closed checks, and `StepChecks` `dt * L <= 1` enforcement.
+- `tests/unit/test_heat_bookings_formula.py`: Arm 1 (pump only, exact `K_o = 0`, 8 s) vs independent 60-digit `Decimal` Romberg quadrature & First Law state functions (rounding bound on `J_0`/`I_0`, ARS order `[3.6, 4.4]`, Euler order `[1.8, 2.2]`, `|exact_energy| <= B_K`, row-0 `NaN`s & JSON-safe summary); Arm 2 (pump + Na/K/Cl leaks crossing reversal) vs independent RK4 + 60-digit `Decimal` state-function reference; trace ladder convergence (`1e-6..1e-15 mM` -> `0`); held-bath `+20 mV` & unmoved empty row; six planted-bug negative controls (masked zero rate, dropped `-1` in `F(n)`, floored `1e-6 mM` logs, start voltage `V_0` vs `V_bar`, wrong capacitor sign, reversing mover at `K_o = 0`).
+- **New** `tests/unit/test_initially_empty_rows.py` (tier 2, ~43 s estimated): compiled scalar windows (host & device checks bitwise, restarts cut at row 0, row 1, and step 8, `|exact_energy| <= B_K`, row 0 `NaN`s & summary, and independent 60-digit `Decimal` First Law check on the compiled bath endpoint).
+
