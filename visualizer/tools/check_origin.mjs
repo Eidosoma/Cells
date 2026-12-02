@@ -717,8 +717,12 @@ try {
     }
     // What the Laws library draws under the bar of its own, on a page opened on it alone: since 8b1011448 (23 November
     // 2026, "Fly through recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own
-    // (laws_styles.js, .laws-space .bar, for every width). After the view the bar had none of the view's ground and exactly
-    // this. Opened last, so that the view's page stays the browser's first, as the checks above were written for.
+    // (laws_styles.js, .laws-space .bar). After the view the bar had none of the view's ground and exactly this. Opened
+    // last, so that the view's page stays the browser's first, as the checks above were written for; at the width and with
+    // the motion the case began with, at which the bar was read after the view (a phone's case went to 360 px and less
+    // motion since), so that a ground that depends on either cannot make it fail with no fault.
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: PHONE });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: process.env.THEME === "dark" ? "dark" : "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
     await open("lens=laws");
     const lawsGround = await ground();
     check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));
