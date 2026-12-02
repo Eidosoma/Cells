@@ -559,6 +559,11 @@ browser check. `MILESTONE_0.md` says where each stands.
 
 ## The recorder's follow-up, drafted for the lead, 2 December 2026
 
+> Landed, 2 December 2026. The lead landed the follow-up as drafted, through the engine gate: the three files on
+> main are the branch's, with no change (merge `acad935e4`, tag `spatial-replay-recorder-0.2.0-landed-2026-12-02`;
+> D461 in `docs/DECISIONS.md` on main). Main's recorder is version 0.2.0. What follows is the draft's own record, as
+> it was handed over; the answers to its three questions are written under each.
+
 The answers a, b and c are built as one follow-up on the local branch `spatial-replay-recorder-curves`: five
 commits on main at `dc8316f1b`, head `81763aa23`. It is not pushed. The lead reviews it and lands it:
 `git diff dc8316f1b spatial-replay-recorder-curves` shows all of it.
@@ -623,13 +628,21 @@ keep their ids. The whole file takes 1.6 s, and its sentence on its seconds is l
    One thing is not refused: a capability a producer states as optional may have any name, a proposal's too, as
    revision 1.6 allows and as version 0.1.0 wrote it. A required one that revision 1.6 does not define is refused
    by the validator.
+
+   > Answer, by the landing (D461): kept as built. The recorder refuses what is not promoted by name, and a
+   > capability stated as optional may have any name, as revision 1.6 allows.
 2. **The shape of a producer's source,** and its limits: 200 characters for the name and the revision, 1,000 for
    its words. A run that was not clean may leave its patch's digest out. The lane recommends these as built.
+
+   > Answer, by the landing (D461): as built.
 3. **A producer that names the engine as its code.** The recorder does not check the name: the statement is the
    producer's, and a check of a word would stop no one. One option is to refuse `producer_source` where the
    engine's modules are loaded in the process. The lane recommends no check.
 
-**After the landing, on the lane's side.** The guide and its examples are prepared for the new recorder on the
-local branch `visualizer-followup` (its examples call `producer_source`), and wait there: until the follow-up is
-on main, `PRODUCER_GUIDE.md` describes main's recorder as it is. The viewer's tests already hold with both
-recorders.
+   > Answer, by the landing (D461): no check of the process or of its modules.
+
+**After the landing, on the lane's side.** Done on 2 December 2026: main is merged into the branch `visualizer`,
+and `PRODUCER_GUIDE.md` describes recorder 0.2.0 (its examples state their `visibility` and call
+`producer_source`). The test that runs the guide's examples as printed passes on the merged tree: the turning part,
+the moving body and the growing filament record, pack and open, and the joined cells are refused by name. Still to
+do: the lane's own recorder, on its local branch, takes what the follow-up added and a later version number.

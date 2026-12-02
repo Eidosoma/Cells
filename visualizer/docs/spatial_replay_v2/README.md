@@ -20,9 +20,10 @@ folder holds the specification and what has been decided about it.
   both. They stay outside the frozen contract until they are promoted.
 - **A producer's guide is written** (`PRODUCER_GUIDE.md`): how a finished run is recorded, checked, packed and
   played, with examples that a test runs.
-- **A follow-up to the recorder is drafted for the lead:** curves alone, a `visibility` that must be stated, and a
-  source statement for a producer that ran no engine. The lead answered the lane's three points on 2 December
-  2026 and lands it. `FOR_THE_LEAD.md` says what it holds.
+- **The recorder's follow-up is on main, as version 0.2.0:** curves, a `visibility` that must be stated, and a
+  source statement for a producer that ran no engine. The lane drafted it to the lead's three answers and the lead
+  landed it as drafted on 2 December 2026 (merge `acad935e4`, tag `spatial-replay-recorder-0.2.0-landed-2026-12-02`;
+  D461 in `docs/DECISIONS.md` on main). `FOR_THE_LEAD.md` says what it holds.
 
 ## The documents
 
