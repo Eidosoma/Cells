@@ -41,6 +41,7 @@ const NOTES = [
   { when: (p) => p.seeThrough, says: "A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.", plain: true, coloured: true },
   { when: (p) => p.all.some((shape) => shape.kind === "helix"), says: "A helix is a declared form, never a recorded curve.", plain: true },
   { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.seamed)), says: "The seams between a sheet's faces are the picture's own lines.", plain: true },
+  { when: (p) => p.arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.slab)), says: "A flat sheet is drawn as a slab whose thickness is the picture's own.", plain: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },

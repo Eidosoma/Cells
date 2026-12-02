@@ -1,12 +1,14 @@
 """The packages the spatial view's own checks write for themselves (tests/spatial_view.test.mjs and tools/check_spatial.mjs,
 through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, with the fixture tool's own functions
 (tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
+"flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab.
 "many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
 of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
 serve theirs).
 
     python3 -I tools/lib/spatial_test_packages.py OUT NAME...
 """
+import json
 import math
 import sys
 from pathlib import Path
@@ -76,6 +78,26 @@ def surface_drawn(out):
     return folder
 
 
+def flat_sheet(out):
+    """The fixture tool's sheet of seven six-sided cells, one of which divides at 0.5 s (tools/make_replay_fixtures.py,
+    `sheet`), written by that tool's own function, with its surface saying that it is flat: every vertex lies at z = 0 in
+    every epoch. Nothing else differs but the package's name and its experiment's id and title."""
+    made = F.sheet(out / "flat-sheet-source")
+    folder = out / "flat-sheet"
+    made.rename(folder)
+    (out / "flat-sheet-source").rmdir()
+    view_file = folder / "runs" / "sheet-a" / "view.json"
+    view = json.loads(view_file.read_text())
+    for domain in view["domains"]:
+        domain["flat"] = True
+    F.write_json(view_file, view)
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["experiment"].update({"id": "fixture-flat-sheet", "title": "A flat sheet of cells (a test's own package)"})
+    F.write_json(manifest_file, manifest)
+    return folder
+
+
 FORMS = (
     ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
     ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
@@ -122,7 +144,7 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):

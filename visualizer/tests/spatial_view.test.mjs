@@ -24,7 +24,7 @@ import { Stage } from "../src/core/stage.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { moves, presetPose, presetsOf } from "../src/lenses/spatial_presets.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
-import { cutFaces } from "../src/lenses/spatial_surface.js";
+import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
 import { BLANK } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
@@ -45,7 +45,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -53,9 +53,10 @@ assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtur
 // The packages of this test's own (tools/check_spatial.mjs writes the same, through one helper), outside the folder the
 // server lists: "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second,
 // sampled every 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one and at 0.5 s in the other (the tool's
-// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times).
+// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times); and
+// "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides).
 const own = path.join(scratch, "own");
-writeTestPackages(ROOT, ["lined-up", "surface-drawn"], fixtures, own);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet"], fixtures, own);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -542,6 +543,70 @@ test("a surface is drawn face by face between its recorded vertices, in the epoc
     const [x, y] = [0, 1].map((n) => triangle(k).reduce((sum, corner) => sum + corner[n], 0) / 3);
     assert.ok(!(x > 1 && x < 2 && y > 1), `triangle ${k / 3} lies in the notch`);
   }
+});
+
+/** A mesh's vertex g as it is drawn: where it stands in the picture. */
+const drawnAt = (drawing, g) => new T.Vector3().fromBufferAttribute(drawing.current.geometry.attributes.position, g).applyMatrix4(drawing.mesh.matrixWorld).toArray();
+/** How many walls a slab's epoch has: its triangles less its top's and its bottom's, two for each wall. */
+const wallsOf = (mesh, top) => (mesh.geometry.index.count / 3 - 2 * top) / 2;
+
+test("a flat sheet of cells is drawn as a slab: each cell a prism under its recorded top, one thickness, walls at its rim", async () => {
+  assert.equal(SLAB, 1 / 8);
+  // The flat body of the junctions fixture says it is flat, but its faces are no entities: one body's surface, a skin.
+  const body = await open("junctions", "members-b"), skin = new ArmScene(body, { scale: 1, colours: COLOURS });
+  await body.prepare(0.25);
+  skin.place(0.25);
+  assert.ok(!skin.surfaces[0].slab && !(skin.surfaces[0].current instanceof SlabMesh) && skin.surfaces[0].current instanceof EpochMesh && skin.surfaces[0].current.total === skin.surfaces[0].current.count);
+  skin.dispose();
+
+  // The fixture tool's dividing sheet saying it is flat (a test's own package): seven hexagons at z = 0 of area 12 each, so
+  // its slab is sqrt(12) / 8 deep, from its first epoch at 0 s; at 0.5 s cell-3 divides into cell-7 and cell-8, of area 6
+  // each, and the second epoch's slab is as deep. Its rim is the flower's 18 outer edges in both epochs; e0 is 28
+  // triangles on top (each hexagon 4), e1 6 x 4 + 2 x 2 = 28.
+  const sheetRun = await (await openPackage(folderResolver(path.join(own, "flat-sheet")))).openRun("sheet-a"), deep = Math.sqrt(12) / 8;
+  const flat = new ArmScene(sheetRun, { scale: 1, colours: COLOURS }), slab = flat.surfaces[0];
+  const shown = async (time, side = "at") => {
+    await sheetRun.prepare(time, { side });
+    flat.place(time, side);
+    slab.mesh.updateMatrixWorld(true);
+    return slab.current;
+  };
+  await sheetRun.prepare(0);
+  near([sheetDepth(sheetRun, "sheet-0-surface")], [deep]);
+  let epoch = await shown(0.25);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch, 28)], ["e0", 7, 18]);
+  epoch = await shown(0.75);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch, 28)], ["e1", 8, 18]);
+  // cell-7, face 6 of e1: its top at (-1, 2, 0), (-2, 4, 0), (-4, 4, 0) and (-5, 2, 0), its bottom sqrt(12) / 8 below.
+  const start = epoch.faceOffsets[6];
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(slab, epoch.count + start + c)), [-1, 2, -deep, -2, 4, -deep, -4, 4, -deep, -5, 2, -deep]);
+  // A press on a wall of the rim picks its cell: along y = 2.5 at z = -0.2 from +x, onto cell-1's edge from (5, 2) to (4, 4).
+  const [side] = new T.Raycaster(new T.Vector3(20, 2.5, -0.2), new T.Vector3(-1, 0, 0)).intersectObject(slab.mesh, false);
+  assert.equal(side ? slab.mesh.userData.pick(side) : null, "spatial:sheet-a:cell-1");
+  near([side.point.x], [4.75]);
+  flat.dispose();
+  // Coloured by the cells' value, k + t from 0 to 9: at 0.5 s cell-4, face 3 of e1, holds 4.5, the ramp's middle, on its
+  // top and its bottom alike; on a scale that has no value at all, every face is in the look of no value, its bottom too.
+  const cells = await rangeOf(sheetRun, "cell-value"), stops = sequenceStops(null, false);
+  const coloured = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [cells], { arms: [{ run: sheetRun, label: "a" }] }) } });
+  await sheetRun.prepare(0.5);
+  coloured.place(0.5);
+  const painted = coloured.surfaces[0].current, middle = new T.Color(stops[2]).toArray();
+  for (let c = painted.faceOffsets[3]; c < painted.faceOffsets[4]; c += 1) for (const g of [c, painted.count + c]) assert.ok(painted.look[g * 4 + 2] === 0 && [0, 1, 2].every((n) => Math.abs(painted.colour[g * 3 + n] - middle[n]) < 1e-6), `vertex ${g}`);
+  coloured.dispose();
+  const none = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [{ count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }], { arms: [] }) } });
+  none.place(0.5);
+  assert.ok(Array.from({ length: none.surfaces[0].current.total }, (_, g) => none.surfaces[0].current.look[g * 4 + 2]).every((blank) => blank === 1), "no value, top and bottom");
+  none.dispose();
+
+  // On the view's lens: the picture is fitted to the slab from the start (x from -5 to 5, y from -6 to 6, z from -sqrt(12) / 8
+  // to 0), and the legend says in one sentence that its thickness is the picture's own.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "flat-sheet")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  near(lens.arms[0].centre, [0, 0, -deep / 2]);
+  assert.match(lens.chrome().legend.note.text, /A flat sheet is drawn as a slab whose thickness is the picture's own\./);
+  lens.dispose();
 });
 
 /** The vertices of a shape's instance as the scene draws it: its form's geometry at its level, through its instance's matrix, in the picture (a flat list of [x, y, z]). */

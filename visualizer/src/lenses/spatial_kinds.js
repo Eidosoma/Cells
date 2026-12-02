@@ -27,7 +27,7 @@ import * as T from "../three.js";
 import { apply, rotate } from "../spatial/math.js";
 import { HEAD_BACK, NOSE, TubeSweep, levelFor, toPicture, unitTriangles } from "./spatial_forms.js";
 import { SEE_ORDER, finishMaterial, ringSpacing } from "./spatial_finish.js";
-import { SurfaceDrawing } from "./spatial_surface.js";
+import { SurfaceDrawing, firstStart, sheetDepth, slabbed } from "./spatial_surface.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
@@ -153,6 +153,11 @@ export class ShapeKind {
   /** Whether a quantity (the reader's track, of the run `run`) colours it: a quantity of its entity. */
   covers(track) {
     return track.axis === "entity" && track.entities.includes(this.shape.entity_id);
+  }
+
+  /** The times the view reads before it fits its picture, beyond those it looks at anyway (spatial.js, the survey): none. */
+  firstReads() {
+    return [];
   }
 
   /**
@@ -584,15 +589,30 @@ class SurfaceKind extends ShapeKind {
     return false;
   }
 
+  /** Its domain's declaration in a run, found once. */
+  domainOf(run) {
+    return (this.domain ??= (run.view?.domains ?? []).find((item) => item.domain_id === this.shape.domain_id) ?? null);
+  }
+
+  /** Each of its vertices given at the time, and, drawn as a slab (spatial_surface.js), each one's place on its bottom too. */
   spots(run, frame, anchor, time, out) {
     const found = run.surface(this.shape.domain_id, time), at = this.at ?? (this.at = new T.Vector3());
     if (!found.vertices) return;
-    const { vertices, valid } = found;
+    const { vertices, valid } = found, depth = slabbed(this.domainOf(run)) ? (sheetDepth(run, this.shape.domain_id) ?? 0) : 0;
     for (let k = 0; k < found.vertexCount; k += 1) {
       if (valid && !valid[k]) continue; // a vertex not given at the time: the faces round it are not drawn
       toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2], ORIGIN, 1, at);
       out.push(at.x, at.y, at.z, 0);
+      if (!depth) continue;
+      toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2] - depth, ORIGIN, 1, at);
+      out.push(at.x, at.y, at.z, 0);
     }
+  }
+
+  /** Drawn as a slab, the time its depth is read at: the start of its first epoch (sheetDepth). */
+  firstReads(run) {
+    const domain = this.domainOf(run);
+    return slabbed(domain) ? [firstStart(domain)] : [];
   }
 
   drawing(i, context) {
@@ -934,6 +954,11 @@ export function kindOf(shape) {
     KNOWN.set(shape, (kind = new Kind(shape)));
   }
   return kind;
+}
+
+/** The times a run is read at before the view fits its picture, as its shapes' kinds ask (a slab's depth), each once. */
+export function firstReads(run) {
+  return [...new Set([...run.shapes.values()].flatMap((shape) => (Object.hasOwn(KINDS, shape.kind) ? kindOf(shape).firstReads(run) : [])))];
 }
 
 /** The first shape of these runs whose kind the view does not draw, with its run, or null. */

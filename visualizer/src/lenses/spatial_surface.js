@@ -14,6 +14,13 @@
 //     with nothing blended across. A face with a corner the run does not give at the time is not drawn.
 //   - A sheet whose faces are entities (the cells of a sheet) has the seam between two faces drawn: a thin line along
 //     each face's outline, so that the cells read as cells. A body's surface with no face entities has no outlines.
+//   - A sheet whose faces are entities and that says it is flat (`flat: true`) is drawn as a thin slab (SlabMesh): each
+//     cell a prism, its top where the recorded vertices are, its bottom below it along the surface frame's -z by the
+//     slab's depth, which is the picture's own (SLAB: an eighth of the size of the sheet's cells in its first epoch, at
+//     that epoch's start, the same for every cell and every epoch, `sheetDepth`), and walls where they can be seen: along
+//     the sheet's rim, and, in an epoch whose vertices may be missing, along every edge, so that a cell that is not drawn
+//     leaves its neighbours' sides in sight. The seams stay on the top. Any other surface is drawn as a skin (EpochMesh),
+//     as one body's surface is, flat or not.
 //   - Colour by value: a quantity on faces colours each face; a quantity on vertices colours each vertex and blends
 //     across the face (a face with a corner that has no value is drawn in the look of no value: it cannot be blended);
 //     a category on vertices gives each vertex's tone to the part of each face nearest it, up to the middles of its edges
@@ -30,6 +37,7 @@
 // into, are each epoch's own, made once.
 
 import * as T from "../three.js";
+import { cellSize, edgeTwins, faceNormal } from "./spatial_edges.js";
 import { ringSpacing } from "./spatial_finish.js";
 import { toPicture } from "./spatial_forms.js";
 import { entityId, faceId } from "./spatial_ids.js";
@@ -40,20 +48,35 @@ const SEAM = { light: { colour: "#1f262d", opacity: 0.55 }, dark: { colour: "#02
 /** What joins what in an epoch, cut into triangles: its corners' indices, three for each triangle. Held for each epoch's faces. */
 const CUTS = new WeakMap();
 
-/** A face's own normal by Newell's rule (the sum over its edges), unnormalized, from the vertices' places; into `out`. */
-function faceNormal(faceOffsets, faceVertices, vertices, f, out) {
-  let nx = 0, ny = 0, nz = 0;
-  const start = faceOffsets[f], end = faceOffsets[f + 1];
-  for (let c = start; c < end; c += 1) {
-    const a = faceVertices[c] * 3, b = faceVertices[c + 1 < end ? c + 1 : start] * 3;
-    nx += (vertices[a + 1] - vertices[b + 1]) * (vertices[a + 2] + vertices[b + 2]);
-    ny += (vertices[a + 2] - vertices[b + 2]) * (vertices[a] + vertices[b]);
-    nz += (vertices[a] - vertices[b]) * (vertices[a + 1] + vertices[b + 1]);
-  }
-  out[0] = nx;
-  out[1] = ny;
-  out[2] = nz;
-  return out;
+/** How thick a flat sheet's slab is drawn, in the size of its cells (`sheetDepth`): the picture's own choice. */
+export const SLAB = 1 / 8;
+
+/** Whether a surface's domain (its declaration, as the view gives it) is drawn as a slab: it says it is flat, and its faces are entities in some epoch. */
+export const slabbed = (domain) => domain?.flat === true && (domain.epochs ?? []).some((epoch) => Array.isArray(epoch.face_entity_ids));
+
+/** When a sheet's depth is read: the start of its first epoch. */
+export const firstStart = (domain) => Math.min(...(domain?.epochs ?? []).map((epoch) => epoch.start_s));
+
+const DEPTHS = new WeakMap(); // a run -> Map(domain id -> its slab's depth)
+
+/**
+ * How deep a flat sheet's slab is drawn, in the run's length unit: SLAB of the size of its cells (spatial_edges.js,
+ * cellSize: the square root of their mean area) in its first epoch, at that epoch's start; one number for the sheet,
+ * whatever time is shown first, found once for each run and held. Null while the surface at that time is not read: the
+ * view reads it before it fits its picture (spatial_kinds.js, `firstReads`). `found`, where given, is the surface at a
+ * time a scene shows before then (a check without the view): the depth is then taken from it, and held.
+ */
+export function sheetDepth(run, domainId, found = null) {
+  let held = DEPTHS.get(run);
+  if (!held) DEPTHS.set(run, (held = new Map()));
+  if (held.has(domainId)) return held.get(domainId);
+  const domain = (run.view?.domains ?? []).find((item) => item.domain_id === domainId);
+  const first = domain ? run.surface(domainId, firstStart(domain)) : null;
+  const from = first?.vertices ? first : found?.vertices ? found : null;
+  if (!from) return null;
+  const depth = SLAB * cellSize(from);
+  held.set(domainId, depth);
+  return depth;
 }
 
 /**
@@ -101,21 +124,24 @@ export function cutFaces(faceOffsets, faceVertices, vertices) {
  * each corner: the corner, the middle of the edge after it, the face's middle, and the middle of the edge before it,
  * for a category on vertices); `seams` whether the faces' outlines are drawn; `scale` the picture's units for one of the
  * run's. Its places are held about `centre`, the middle of the epoch's vertices where it is built, in the surface's frame.
+ * Drawn as it is, it is a skin: each face once, both of its sides. What a kind of mesh adds below its faces (SlabMesh) it
+ * adds through `configure`, `vertexTotal`, `indices`, `write`, `bound`, `dress` and `apply`.
  */
 export class EpochMesh {
-  constructor(found, { layout, seams, scale, tone }) {
-    const { faceOffsets, faceVertices, vertices } = found;
+  constructor(found, options) {
+    const { faceOffsets, faceVertices, vertices } = found, { seams, tone } = options;
+    this.configure(options);
     this.epoch = found.epoch;
     this.faceCount = found.faceCount;
     this.vertexCount = found.vertexCount;
     this.faceOffsets = faceOffsets;
     this.faceVertices = faceVertices;
-    this.layout = layout;
-    this.scale = scale;
-    const corners = faceVertices.length, per = layout === "regions" ? 4 : 1, count = corners * per;
-    this.count = count;
+    const corners = faceVertices.length, per = this.layout === "regions" ? 4 : 1, count = corners * per;
+    this.per = per; // the mesh's vertices for each corner of a face
+    this.count = count; // the vertices of its faces as recorded: corners x per
+    this.total = this.vertexTotal(); // and every vertex of the mesh, those below its faces with them
     // Each vertex of the mesh: the face it lies on, for picking.
-    this.faceOf = new Uint32Array(count);
+    this.faceOf = new Uint32Array(this.total);
     for (let f = 0; f < this.faceCount; f += 1) this.faceOf.fill(f, faceOffsets[f] * per, faceOffsets[f + 1] * per);
     // The middle it is held about: the middle of the box of the vertices given.
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], valid = found.valid;
@@ -127,10 +153,12 @@ export class EpochMesh {
       }
     }
     this.centre = Float64Array.from(low, (value, n) => (Number.isFinite(value) ? (value + high[n]) / 2 : 0));
-    this.position = new Float32Array(count * 3);
-    this.normal = new Float32Array(count * 3);
-    this.colour = new Float32Array(count * 3);
-    this.look = new Float32Array(count * 4);
+    this.box = new Float64Array(6); // the box of the vertices given at the time last written, in the picture: low x, y, z, high x, y, z
+    const total = this.total;
+    this.position = new Float32Array(total * 3);
+    this.normal = new Float32Array(total * 3);
+    this.colour = new Float32Array(total * 3);
+    this.look = new Float32Array(total * 4);
     this.geometry = new T.BufferGeometry();
     const dynamic = (array, size) => new T.BufferAttribute(array, size).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute("position", dynamic(this.position, 3));
@@ -149,7 +177,7 @@ export class EpochMesh {
     }
     this.write(vertices, valid);
     this.dress(vertices, valid);
-    for (let k = 0; k < count; k += 1) tone.toArray(this.colour, k * 3);
+    for (let k = 0; k < total; k += 1) tone.toArray(this.colour, k * 3);
     // Colour by value: each element's colour (linear) and whether it has none, made the first time it is painted.
     this.faceRGB = null;
     // What was painted last (the track, the scale, and the reader's row, segment and status), so that a repaint of the
@@ -161,9 +189,20 @@ export class EpochMesh {
     this.paintedStatus = null;
   }
 
+  /** What the mesh is told when it is made, before anything of it is: how it is laid out, and the picture's scale. */
+  configure({ layout, scale }) {
+    this.layout = layout;
+    this.scale = scale;
+  }
+
+  /** How many vertices the mesh has: one for each corner of a face, or four for each in "regions". */
+  vertexTotal() {
+    return this.count;
+  }
+
   /** The triangles of the mesh, by its vertices: the faces' cut ("corners"), or two for each corner's region ("regions"). */
   indices(found) {
-    const corners = this.faceVertices.length, large = this.count > 65535;
+    const corners = this.faceVertices.length, large = this.total > 65535;
     if (this.layout === "corners") {
       const cut = cutFaces(found.faceOffsets, found.faceVertices, found.vertices);
       return large ? cut : Uint16Array.from(cut);
@@ -215,12 +254,13 @@ export class EpochMesh {
       if (z < lz) lz = z;
       if (z > hz) hz = z;
     }
-    lx = (lx - cx) * scale;
-    hx = (hx - cx) * scale;
-    ly = (ly - cy) * scale;
-    hy = (hy - cy) * scale;
-    lz = (lz - cz) * scale;
-    hz = (hz - cz) * scale;
+    const box = this.box;
+    box[0] = (lx - cx) * scale;
+    box[1] = (ly - cy) * scale;
+    box[2] = (lz - cz) * scale;
+    box[3] = (hx - cx) * scale;
+    box[4] = (hy - cy) * scale;
+    box[5] = (hz - cz) * scale;
     if (this.lines) {
       // Each face's outline: from each corner to the next, as the mesh's places hold them.
       const lines = this.lines;
@@ -239,7 +279,12 @@ export class EpochMesh {
       this.seams.attributes.position.needsUpdate = true;
     }
     this.geometry.attributes.position.needsUpdate = true;
-    const sphere = this.geometry.boundingSphere;
+    this.bound();
+  }
+
+  /** Its bounds, for picking: the sphere about the box of what is drawn (`box`, in the picture), or none where nothing is given. */
+  bound() {
+    const box = this.box, lx = box[0], ly = box[1], lz = box[2], hx = box[3], hy = box[4], hz = box[5], sphere = this.geometry.boundingSphere;
     if (lx <= hx) {
       sphere.center.set((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2);
       sphere.radius = Math.hypot(hx - lx, hy - ly, hz - lz) / 2;
@@ -387,11 +432,12 @@ export class EpochMesh {
     }
     this.geometry.attributes.color.needsUpdate = true;
     if (changed) this.geometry.attributes.aSpLook.needsUpdate = true;
+    return changed;
   }
 
   /** Its tone where nothing colours it by value, every vertex's. */
   tint(tone) {
-    for (let g = 0; g < this.count; g += 1) tone.toArray(this.colour, g * 3);
+    for (let g = 0; g < this.total; g += 1) tone.toArray(this.colour, g * 3);
     this.geometry.attributes.color.needsUpdate = true;
     this.paintedTrack = null; // painted by value again at the next time
   }
@@ -399,6 +445,113 @@ export class EpochMesh {
   dispose() {
     this.geometry.dispose();
     this.seams?.dispose();
+  }
+}
+
+/**
+ * One epoch of a flat sheet of cells drawn as a thin slab (the lead's decision 12; docs/spatial_replay_v2/SURFACES.md, "How
+ * a sheet is drawn"): each cell a prism. Its top is the skin's faces as they are (EpochMesh), where the recorded vertices
+ * are; its bottom is a copy of the top, vertex for vertex, `depth` below it along the surface frame's -z (the frame in which
+ * a flat sheet's vertices have one height), with the top's colours and looks; a wall is two triangles between an edge of
+ * a face's top and the same edge of its bottom, on vertices the two already have, so that a wall costs no vertex of its
+ * own. Walls stand on the sheet's rim (an edge no other face has, edgeTwins), and, where the epoch's vertices may be
+ * missing (`folds`), on every edge of every face: a face with a corner not given is folded to one point, top, bottom and
+ * walls, and its neighbours' walls on the edges it shared are then in sight. A wall inside the sheet, between two faces
+ * drawn, stands where both faces' tops cover it. The top's normals are the frame's +z and the bottom's -z, whichever way
+ * round a face's vertices go, for the light's shadows; its shading is each triangle's own plane's, flat, as a skin's is.
+ */
+export class SlabMesh extends EpochMesh {
+  /** `depth` is the slab's depth in the run's unit (sheetDepth), `folds` whether a face of the epoch may not be drawn. */
+  configure(options) {
+    super.configure(options);
+    this.depth = options.depth * options.scale;
+    this.folds = Boolean(options.folds);
+  }
+
+  /** Its top's vertices and its bottom's, as many again. */
+  vertexTotal() {
+    return 2 * this.count;
+  }
+
+  constructor(found, options) {
+    super(found, options);
+    this.faceOf.copyWithin(this.count, 0, this.count); // a press on the bottom, or on a wall, picks its face
+  }
+
+  /**
+   * The top's triangles (EpochMesh), the same over the bottom's vertices, and each wall: from the top's segment (s, t) to
+   * the bottom's. A corner's wall is one segment, from it to the next corner; laid out by regions, two, each in its own
+   * corner's tone (from the corner to its edge's middle, and from the next corner's edge middle to that corner).
+   */
+  indices(found) {
+    const top = super.indices(found), count = this.count, n = top.length, { twin } = edgeTwins(this.faceOffsets, this.faceVertices);
+    const { faceOffsets, faceVertices, per, folds } = this, segments = per === 4 ? 2 : 1;
+    let walls = 0;
+    for (let c = 0; c < faceVertices.length; c += 1) if (folds || twin[c] < 0) walls += segments;
+    const index = new (this.total > 65535 ? Uint32Array : Uint16Array)(2 * n + walls * 6);
+    index.set(top, 0);
+    for (let k = 0; k < n; k += 1) index[n + k] = top[k] + count;
+    let at = 2 * n;
+    const wall = (s, t) => {
+      index[at] = s;
+      index[at + 1] = t;
+      index[at + 2] = t + count;
+      index[at + 3] = s;
+      index[at + 4] = t + count;
+      index[at + 5] = s + count;
+      at += 6;
+    };
+    for (let f = 0; f < this.faceCount; f += 1) {
+      const start = faceOffsets[f], end = faceOffsets[f + 1];
+      for (let c = start; c < end; c += 1) {
+        if (!folds && twin[c] >= 0) continue;
+        const next = c + 1 < end ? c + 1 : start;
+        if (per === 1) wall(c, next);
+        else {
+          wall(c * 4, c * 4 + 1);
+          wall(next * 4 + 3, next * 4);
+        }
+      }
+    }
+    return index;
+  }
+
+  /** The top as the skin writes it, and the bottom `depth` below each of its vertices: a folded face folds below too. */
+  write(vertices, valid) {
+    super.write(vertices, valid);
+    const position = this.position, n = this.count * 3, depth = this.depth;
+    for (let k = 0; k < n; k += 3) {
+      position[n + k] = position[k];
+      position[n + k + 1] = position[k + 1];
+      position[n + k + 2] = position[k + 2] - depth;
+    }
+  }
+
+  /** Its bounds reach `depth` below its top. */
+  bound() {
+    this.box[2] -= this.depth;
+    super.bound();
+  }
+
+  /** The top's looks as the skin's (its rings across each face), the bottom's the same; the top's normals +z, the bottom's -z. */
+  dress(vertices, valid) {
+    super.dress(vertices, valid);
+    const { normal, look, count } = this;
+    for (let k = 0; k < count; k += 1) {
+      normal[k * 3] = normal[k * 3 + 1] = 0;
+      normal[k * 3 + 2] = 1;
+      normal[(count + k) * 3] = normal[(count + k) * 3 + 1] = 0;
+      normal[(count + k) * 3 + 2] = -1;
+    }
+    look.copyWithin(count * 4, 0, count * 4);
+  }
+
+  /** The top coloured as the skin's is, and the bottom, vertex for vertex, as the top. */
+  apply(by) {
+    const changed = super.apply(by), count = this.count;
+    this.colour.copyWithin(count * 3, 0, count * 3);
+    if (changed) this.look.copyWithin(count * 4, 0, count * 4);
+    return changed;
   }
 }
 
@@ -421,9 +574,23 @@ export class SurfaceDrawing {
     this.tone = new T.Color(1, 1, 1);
     this.mesh = null;
     this.seams = null;
-    // Whether its faces' seams are drawn in some epoch: where its faces are entities, as a sheet's cells are.
+    // Whether its faces' seams are drawn in some epoch: where its faces are entities, as a sheet's cells are; and whether
+    // it is drawn as a slab, where it says it is flat too, and how deep (sheetDepth, found once for the run's sheet).
     const domain = (run.view?.domains ?? []).find((item) => item.domain_id === shape.domain_id);
     this.seamed = (domain?.epochs ?? []).some((epoch) => Array.isArray(epoch.face_entity_ids));
+    this.slab = slabbed(domain);
+    this.Mesh = this.slab ? SlabMesh : EpochMesh;
+    this.depth = this.slab ? sheetDepth(run, shape.domain_id) : 0;
+  }
+
+  /**
+   * Whether a face of an epoch may not be drawn at some time: its vertices move, and the track that moves them has a mask
+   * in that epoch (a vertex may then be missing, and the faces round it are not drawn).
+   */
+  folds(found) {
+    if (found.status === "static") return false;
+    const track = this.run.tracks.get(found.track);
+    return [...(track?.entries.values() ?? [])].some((entry) => entry?.epoch === found.epoch && Boolean(entry.arrays.validity));
   }
 
   /**
@@ -464,8 +631,10 @@ export class SurfaceDrawing {
       return false;
     }
     let mesh = this.meshes.get(found.epoch);
-    if (!mesh) this.meshes.set(found.epoch, (mesh = new EpochMesh(found, { layout: this.layout, seams: Boolean(found.faceEntityIds), scale: this.scale, tone: this.tone })));
-    else if (found.status !== "static") mesh.write(found.vertices, found.valid);
+    if (!mesh) {
+      if (this.slab) this.depth ??= sheetDepth(this.run, this.domainId, found); // a scene made before the sheet's first epoch was read
+      this.meshes.set(found.epoch, (mesh = new this.Mesh(found, { layout: this.layout, seams: Boolean(found.faceEntityIds), scale: this.scale, tone: this.tone, depth: this.depth, folds: this.slab && this.folds(found) })));
+    } else if (found.status !== "static") mesh.write(found.vertices, found.valid);
     this.current = mesh;
     return true;
   }

@@ -27,8 +27,11 @@
 //                                           FormKind behind the six declared forms (shape_forms@1); and CurveSweep, a
 //                                           curve's tube at each time. A see-through shape's glass, its order and the
 //                                           rule of a press through it are the scene's (spatial_scene.js)
-//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh (EpochMesh), cut into
-//                                           triangles once, coloured by face, by vertex or by a sheet's cells
+//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh, cut into triangles once,
+//                                           coloured by face, by vertex or by a sheet's cells: a skin (EpochMesh), or for
+//                                           a flat sheet of cells a thin slab (SlabMesh), its depth the picture's own
+//   edges           spatial_edges.js        what joins what in an epoch, found once: each edge's twin across it, each face
+//                                           entity's face, the size of a sheet's cells
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels (a ring's and a helix's by
@@ -68,7 +71,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
-import { undrawnShape } from "./spatial_kinds.js";
+import { firstReads, undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -218,6 +221,7 @@ export class SpatialLens {
     const survey = async (run) => {
       const bytes = Object.values(run.store.index.resources).reduce((sum, entry) => sum + entry.byte_length, 0);
       const found = [];
+      for (const time of firstReads(run)) await run.prepare(time); // what a shape's form needs first (a slab's depth)
       for (const part of bytes <= SURVEY_LIMIT ? [1, 0.75, 0.5, 0.25, 0] : [0]) {
         const time = run.start + part * (run.end - run.start);
         await run.prepare(time);
