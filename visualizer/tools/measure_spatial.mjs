@@ -261,6 +261,7 @@ try {
     return { picture: item.picture, lens: item.lens, files: item.fetches.length, bytes: item.fetches.reduce((sum, entry) => sum + entry.bytes, 0), bins: bins.map((entry) => entry.end - entry.start), span: item.fetches.length ? Math.max(...item.fetches.map((entry) => entry.end)) - Math.min(...item.fetches.map((entry) => entry.start)) : null };
   });
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
+  const alike = memory.map((item, round) => ({ round, ...item })).filter((item) => item.process_documents === memory.at(-1).process_documents);
   result = {
     tool: "visualizer/tools/measure_spatial.mjs",
     measured: "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
@@ -278,7 +279,7 @@ try {
     browser: { chrome: path.basename(process.env.CHROME || "google-chrome"), gpu_way: process.env.CELLS_GPU_WAY || null, renderer: facts.renderer, window: facts.window },
     sizes: { source: sizes(SOURCE), play: sizes(path.join(packages, NAME)), runs: facts.runs.map((run) => ({ run: run.run, resources: run.resources })) },
     first_picture: {
-      how: "The package opened by its address (?lens=experiments&package=m0-free-rotor&still=1) in a new page each time, the browser's cache off. from_navigation_ms: from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture. The page's clock is coarsened to a tenth of a millisecond.",
+      how: "The package opened by its address (?lens=experiments&package=m0-free-rotor&still=1) in a new page each time, the browser's cache off. from_navigation_ms: from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
       from_navigation_ms: spread(opened.map((item) => item.picture)),
       from_view_ms: spread(opened.map((item) => item.picture - item.lens)),
@@ -303,10 +304,14 @@ try {
     },
     look: { how: "The stage's look (src/core/look.js): its step down from the rich look (0: none), the effects it draws, and what the page says of it.", ...looks },
     memory_after_seeks: {
-      how: `What the page holds once its garbage is collected: after opening (round 0, read with ${first.process_documents} document${first.process_documents === 1 ? "" : "s"} held by the page's process), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents, nodes and listeners of the page's whole process, which may hold a page left before this one; page_nodes, this page's own document and shadow roots, counted in it; the graphics library's geometries and textures; and the bytes and resources the reader's stores hold.`,
+      how: `What the page holds once its garbage is collected: after opening (round 0, read with ${first.process_documents} document${first.process_documents === 1 ? "" : "s"} held by the page's process), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents, nodes and listeners of the page's whole process, which may hold a page left before this one; page_nodes, this page's own document and shadow roots, counted in it; the graphics library's geometries and textures; and the bytes and resources the reader's stores hold. The heap is summed up like for like: over the readings (alike) whose process held as many documents as at the last.`,
       rounds: memory.map((item, round) => ({ round, seeks: round * SEEKS_A_ROUND, ...item })),
-      heap_used_bytes_after_rounds: spread(memory.slice(1).map((item) => item.heap_used_bytes)),
-      heap_growth_bytes: memory.at(-1).heap_used_bytes - memory[0].heap_used_bytes,
+      // Like for like: the readings whose process held as many documents as at the last one (a page let go between two
+      // readings frees its heap, which is no change of this page's).
+      alike: alike.length,
+      heap_used_bytes_alike: spread(alike.map((item) => item.heap_used_bytes)),
+      heap_growth_bytes_alike: alike.at(-1).heap_used_bytes - alike[0].heap_used_bytes,
+      seeks_between_alike: (alike.at(-1).round - alike[0].round) * SEEKS_A_ROUND,
     },
     page_errors: errors.slice(0, 5),
   };
