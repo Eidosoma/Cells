@@ -9,7 +9,12 @@ claim is tested once, with a planted error it must catch (D187):
    the `after` track recorded as `before`, which the validator passes and the rows tell apart.
 2. Refusals before anything is written: a cut off the stream's times (one ulp away), a cut at
    its first time, a 32-bit array where the contract asks 64 bits (never converted), an array of
-   the wrong shape, a destination that is there, another recording's folder beside it.
+   the wrong shape, a destination that is there, another recording's folder beside it; on a
+   curve, its points fewer or more than their epoch's count, a curve that does not state its
+   at_boundary at a change of epoch (each side gives its own row there, so there is no default),
+   and a stream not cut where an epoch of the curve's domain starts; and by name, what revision
+   1.6 does not have: a domain of another kind, a quantity on anything but entities or a curve's
+   points, a view section the contract has not, a quantity's members and a shape's see_through.
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
@@ -17,16 +22,28 @@ claim is tested once, with a planted error it must catch (D187):
    snapshot_name) and never by its host path; a checkout says in words that it used none.
    Planted: an identity that carries `repository`, and one that calls a dirty patch clean.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data).
+   a planted breach of it (one byte of its data). The recorder's version, 0.2.0, is one word of
+   provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
+   written with 0.1.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
    io`), and in a fresh `python -I` process, where the validator loads neither NumPy nor JAX.
+7. A curve over two epochs (three points, then four), with its material coordinates, material
+   frames and a value at each point: each entry names its segment's epoch, every array over the
+   points lists that epoch's ids, the coordinates are static, one for each entry, and at the
+   change of epoch each side's row is masked or kept as its `at_boundary` says (`after`, `same`,
+   `before`), against rows written down by hand and read back from the package's own bytes, with
+   the capabilities its run requires; and cut again inside its second epoch, with the producer's
+   own mask on the value (a point missing at the last time), two segments from one epoch's array,
+   each with its own coordinates and its masks, each array handed in without the row at the
+   change that its `after` or `before` masks, which the recorder writes as it writes every masked
+   row (0, and the identity for a material frame).
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
-placed in tier 1.
+placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
 """
 
 import ast
@@ -34,6 +51,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -140,6 +158,171 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
     )
 
 
+# ------------------------------------------------------------------ a run on a curve (7)
+
+DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind it."}
+LINEAR = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
+E0, E1 = TIMES[:3], TIMES[2:]  # The rows of an epoch until 0.5 s (its end included), and from it.
+
+
+def on(track_id, kind, values, policy, at=None, **fields):
+    """A track of invented numbers on the stream `shape` (`at`: its at_boundary, None not given)."""
+    fields = {
+        "track_id": track_id,
+        "kind": kind,
+        "stream_id": "shape",
+        "origin": INVENTED,
+        **fields,
+    }
+    return rec.Track(fields, values, policy, at)
+
+
+def on_domains(run_id, entities, domains, tracks, *, cuts=(0.5,), events=(), **sections):
+    """A run on domains: the toy's view with its own `entities` ((id, type, birth, death)) and
+    `sections`, and one stream, `shape`, of the toy's five times cut at `cuts`."""
+    view = {
+        **toy().view,
+        "entities": [
+            {
+                "id": name,
+                "label": f"Invented {name}",
+                "type": kind,
+                "instance_kind": "individual",
+                "lifetime": {"birth_s": birth, "death_s": death},
+            }
+            for name, kind, birth, death in entities
+        ],
+        **sections,
+    }
+    streams = (rec.Stream("shape", "Every sample", TIMES, cuts),)
+    evidence = {"made_by": "a test"}
+    return rec.Run(run_id, run_id, run_id, view, streams, tracks, events, evidence, None, domains)
+
+
+def filament(
+    *,
+    cuts=(0.5,),
+    points_in_e1=4,
+    masked=False,
+    line_at="after",
+    frames_at="same",
+    value_at="before",
+    short=False,
+):
+    """A filament of three points, a0 to a2, until 0.5 s (epoch e0), and of four, b0 to b3, from it
+    (e1). Point i of e0 is at (i, t, 0), 1 nm from the next along it; point j of e1 at (j/2, 0, t),
+    0.5 nm from the next. Its material frames are a half turn about x in e0 and about z in e1, and
+    its value at each point is i + 10t in e0 and j + 10t in e1. Each epoch gives a row at 0.5 s:
+    by default the centerline's saved row is e1's (`after`), the material frames hold both
+    (`same`), and the value's saved row is e0's (`before`). `masked`: the producer's own mask on
+    the value, b2 missing at 1 s. `short`: each array handed in without the row at 0.5 s that its
+    `at_boundary` masks."""
+    i, j = np.arange(3.0), np.arange(points_in_e1) / 2.0
+    zero0, zero1 = np.zeros((3, 3)), np.zeros((3, points_in_e1))
+
+    def without(arrays, at):
+        """`arrays` by epoch, without the row at 0.5 s that `at` masks, where they are `short`."""
+        if not short or at == "same":
+            return arrays
+        return (
+            {**arrays, "e0": arrays["e0"][:-1]}
+            if at == "after"
+            else {**arrays, "e1": arrays["e1"][1:]}
+        )
+
+    line = {
+        "e0": np.stack([i + zero0, E0[:, None] + zero0, zero0], axis=-1),
+        "e1": np.stack([j + zero1, zero1, E1[:, None] + zero1], axis=-1),
+    }
+    material = {"e0": np.arange(3.0), "e1": np.arange(4) / 2.0}
+    frames = {
+        "e0": np.tile([1.0, 0.0, 0.0, 0.0], (3, 3, 1)),
+        "e1": np.tile([0.0, 0.0, 1.0, 0.0], (3, points_in_e1, 1)),
+    }
+    value = {
+        "e0": np.arange(3.0) + 10.0 * E0[:, None],
+        "e1": np.arange(points_in_e1) + 10.0 * E1[:, None],
+    }
+    line, frames, value = (
+        without(line, line_at),
+        without(frames, frames_at),
+        without(value, value_at),
+    )
+    domain = rec.Domain(
+        {
+            "domain_id": "f0-domain",
+            "kind": "material_curve",
+            "entity_id": "f0",
+            "frame_id": "world",
+            "epochs": [
+                {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "point_count": 3},
+                {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "point_count": 4},
+            ],
+        },
+        ids={"e0": {"point": ["a0", "a1", "a2"]}, "e1": {"point": ["b0", "b1", "b2", "b3"]}},
+    )
+    follows = {"entity_ids": ["f0"], "curve_track_id": "f0-line"}
+    meaning = {"meaning": "An invented value at each point", "unit": "pN", "role": "state"}
+    missing = np.array([[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1]], dtype=np.uint8)  # b2 at 1 s
+    missing = missing[1:] if short and value_at == "before" else missing  # As the value's e1.
+    tracks = (
+        on(
+            "f0-line",
+            "curve",
+            {"points": line, "material": material},
+            {"points": "linear", **LINEAR},
+            line_at,
+            entity_ids=["f0"],
+            domain_id="f0-domain",
+            material={"coordinate": "reference_arc_length", "unit": "nm"},
+        ),
+        on(
+            "f0-frames",
+            "material_frames",
+            {"orientation": frames},
+            {"orientation": "hold"},
+            frames_at,
+            **follows,
+        ),
+        on(
+            "f0-tension",
+            "quantity",
+            {"value": value, "validity": {"e1": missing}} if masked else {"value": value},
+            {"value": "linear", **LINEAR},
+            value_at,
+            association="material_point",
+            quantity=meaning,
+            **follows,
+        ),
+    )
+    shape = {"entity_id": "f0", "frame_id": "world", "curve_track_id": "f0-line"}
+    shapes = [
+        {"representation_id": "f0-drawn", "kind": "polyline", **shape, "origin": INVENTED},
+        {"representation_id": "f0-tube", "kind": "tube", **shape, "radius": 0.25, "origin": DRAWN},
+    ]
+    entities = [("f0", "example.filament", None, None)]
+    return on_domains("filament", entities, (domain,), tracks, cuts=cuts, representations=shapes)
+
+
+def amended(run, *, track=None, domain=None, **view):
+    """`run` with `view`'s sections given, `track` (an index and its new fields) or its one
+    domain's fields changed: a planted declaration revision 1.6 does not have."""
+    tracks, domains = run.tracks, run.domains
+    if track is not None:
+        k, fields = track
+        tracks = tuple(
+            replace(t, fields={**t.fields, **fields}) if n == k else t for n, t in enumerate(tracks)
+        )
+    if domain is not None:
+        domains = (replace(domains[0], fields={**domains[0].fields, **domain}),)
+    return replace(run, view={**run.view, **view}, tracks=tracks, domains=domains)
+
+
+# The toy's speed with members, and the filament's tube drawn see-through: neither is in 1.6.
+WITH_MEMBERS = {**toy().tracks[1].fields["quantity"], "members": [{"member_id": "m", "label": "M"}]}
+SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
+
+
 def write(folder, run=None, **changes):
     words = {
         "id": "toy",
@@ -233,6 +416,31 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=toy(cut_at=0.0)), "strictly inside"),
         (dict(run=toy(angle=ANGLE.astype(np.float32))), "never converted"),
         (dict(run=toy(angle=ANGLE[:, 0])), "never converted"),
+        # On a curve: a declared count the arrays handed in do not have.
+        (dict(run=filament(points_in_e1=5)), "epoch 'e1': float64 .* point_count of 4"),
+        # A change of epoch with no at_boundary stated: there each side gives its own row.
+        (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
+        # An epoch that starts inside a segment: the stream is not cut where it changes.
+        (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
+        # By name, what revision 1.6 does not have: another kind of domain, a quantity on faces, a
+        # section the contract has not, a quantity's members, a shape drawn see-through.
+        (
+            dict(run=amended(filament(), domain={"kind": "surface"})),
+            "the domain 'f0-domain' is of the kind 'surface', which revision 1.6",
+        ),
+        (
+            dict(run=amended(toy(), track=(1, {"association": "face"}))),
+            "the quantity track 'speed' lies on 'face', which revision 1.6",
+        ),
+        (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
+        (
+            dict(run=amended(toy(), track=(1, {"quantity": WITH_MEMBERS}))),
+            "the quantity of the track 'speed' gives members, which revision 1.6",
+        ),
+        (
+            dict(run=amended(filament(), representations=SEE_THROUGH)),
+            "the shape 'f0-tube' gives see_through, which revision 1.6",
+        ),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -315,7 +523,7 @@ def files_of(folder):
     }
 
 
-def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_path):
+def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_path, monkeypatch):
     write(tmp_path / "a")
     write(tmp_path / "b")
     made = files_of(tmp_path / "a")
@@ -328,6 +536,19 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
         "runs/toy/source_arrays.json",
         "runs/toy/view.json",
     ]
+    # The recorder's version is one word of provenance, in the manifest and in the evidence, and
+    # in nothing else. 0.2.0 writes curves; a run on entities alone, as this toy, is written as
+    # 0.1.0 wrote it but for that word (held against 0.1.0's own recorder when it was raised).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.2.0"}
+    manifest = json.loads(made["experiment_package.json"])
+    assert manifest["provenance"]["recorder"] == recorder
+    assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
+    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.1.0"})
+    write(tmp_path / "older")
+    older = files_of(tmp_path / "older")
+    changed = sorted(name for name in made if older[name] != made[name])
+    assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
+    assert all(older[name] == made[name].replace(b'"0.2.0"', b'"0.1.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -381,3 +602,128 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
     done = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[] False []"
+
+
+# ------------------------------------------------------------------ 7. a curve, epoch by epoch
+
+
+def descriptors(folder, run):
+    return json.loads((folder / "runs" / run / "source_arrays.json").read_bytes())["arrays"]
+
+
+def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
+    folder = tmp_path / "filament"
+    assert write(folder, filament())["problems"] == []
+    tracks, view = entries(folder, "filament")
+    index = descriptors(folder, "filament")
+    # The capabilities its run requires, from its three tracks and its arrays (it has no event).
+    curves = ["curve_geometry@1", "curve_quantity@1", "material_frames@1", "raw_binary@1"]
+    assert view["required_capabilities"] == curves
+    assert json.loads((folder / C.MANIFEST_FILE).read_bytes())["required_capabilities"] == curves
+    # The domain as declared, its epochs with no arrays of their own (a curve's are its track's).
+    assert [epoch.get("arrays") for epoch in view["domains"][0]["epochs"]] == [None, None]
+    # Each entry names the epoch its segment lies in: s0 in e0, s1 in e1.
+    epochs = {
+        name: [(e["segment_id"], e["topology_epoch"]) for e in found]
+        for name, found in tracks.items()
+    }
+    assert epochs == {
+        name: [("s0", "e0"), ("s1", "e1")] for name in ("f0-line", "f0-frames", "f0-tension")
+    }
+    line0, line1 = (entry["arrays"] for entry in tracks["f0-line"])
+    frames0, frames1 = (entry["arrays"] for entry in tracks["f0-frames"])
+    value0, value1 = (entry["arrays"] for entry in tracks["f0-tension"])
+    # Every array over the points lists their ids, epoch by epoch; the material coordinates are
+    # static (no time bounds), one for each entry.
+    xyz, xyzw = ["x", "y", "z"], ["x", "y", "z", "w"]
+    a, b = ["a0", "a1", "a2"], ["b0", "b1", "b2", "b3"]
+    assert index[line0["points"]]["index_maps"] == {"point": a, "xyz": xyz}
+    assert index[line0["validity"]]["index_maps"] == {"point": a}
+    assert index[frames1["orientation"]]["index_maps"] == {"point": b, "xyzw": xyzw}
+    assert index[value1["value"]]["index_maps"] == {"point": b}
+    for found in (line0, line1):
+        d = index[found["material"]]
+        assert (d["axes"], d["index_maps"], sorted(d["chunks"][0])) == (
+            ["point"],
+            {"point": a if found is line0 else b},
+            ["row_count", "row_start", "source"],
+        )
+    assert stored(folder, line0["material"], "filament").tolist() == [0.0, 1.0, 2.0]
+    assert stored(folder, line1["material"], "filament").tolist() == [0.0, 0.5, 1.0, 1.5]
+    # The centerline (`after`): e0's row at 0.5 s is masked and stores 0; e1's is the saved one.
+    assert stored(folder, line0["points"], "filament").tolist() == [
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+        [[0, 0.25, 0], [1, 0.25, 0], [2, 0.25, 0]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, line0["validity"], "filament").tolist() == [[1] * 3, [1] * 3, [0] * 3]
+    assert stored(folder, line1["points"], "filament").tolist() == [
+        [[0, 0, 0.5], [0.5, 0, 0.5], [1, 0, 0.5], [1.5, 0, 0.5]],
+        [[0, 0, 0.75], [0.5, 0, 0.75], [1, 0, 0.75], [1.5, 0, 0.75]],
+        [[0, 0, 1], [0.5, 0, 1], [1, 0, 1], [1.5, 0, 1]],
+    ]
+    assert "validity" not in line1
+    # The material frames (`same`): each epoch's own row at 0.5 s, both kept.
+    assert stored(folder, frames0["orientation"], "filament")[-1].tolist() == [[1, 0, 0, 0]] * 3
+    assert stored(folder, frames1["orientation"], "filament")[0].tolist() == [[0, 0, 1, 0]] * 4
+    assert "validity" not in frames0 and "validity" not in frames1
+    # The value at each point (`before`): e1's first row is masked and stores 0.
+    assert stored(folder, value0["value"], "filament").tolist() == [
+        [0, 1, 2],
+        [2.5, 3.5, 4.5],
+        [5, 6, 7],
+    ]
+    assert "validity" not in value0
+    assert stored(folder, value1["value"], "filament").tolist() == [
+        [0, 0, 0, 0],
+        [7.5, 8.5, 9.5, 10.5],
+        [10, 11, 12, 13],
+    ]
+    assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4, [1] * 4]
+    # Cut at 0.75 s too, inside e1, with the producer's own mask on the value (b2 at 1 s): e1 now
+    # holds two segments, read from its one array, each with its own material coordinates. Each
+    # array is handed in without the row at 0.5 s its at_boundary masks, the frames now `after`.
+    folder = tmp_path / "filament-cut"
+    cut = filament(cuts=(0.5, 0.75), masked=True, short=True, frames_at="after")
+    assert write(folder, cut)["problems"] == []
+    tracks = entries(folder, "filament")[0]
+    lies = [(e["segment_id"], e["topology_epoch"]) for e in tracks["f0-line"]]
+    assert lies == [("s0", "e0"), ("s1", "e1"), ("s2", "e1")]
+    line0, line1, line2 = (entry["arrays"] for entry in tracks["f0-line"])
+    frames0, frames1, _ = (entry["arrays"] for entry in tracks["f0-frames"])
+    _, value1, value2 = (entry["arrays"] for entry in tracks["f0-tension"])
+    # e0's centerline and frames came in two rows short of 0.5 s: the recorder wrote the masked
+    # row, storing 0 and the identity as it stores every masked row; e1's first rows are saved.
+    assert stored(folder, line0["points"], "filament").tolist() == [
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+        [[0, 0.25, 0], [1, 0.25, 0], [2, 0.25, 0]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, frames0["orientation"], "filament").tolist() == [
+        [[1, 0, 0, 0]] * 3,
+        [[1, 0, 0, 0]] * 3,
+        [[0, 0, 0, 1]] * 3,
+    ]
+    for found in (line0, frames0):
+        assert stored(folder, found["validity"], "filament").tolist() == [[1] * 3, [1] * 3, [0] * 3]
+    assert stored(folder, frames1["orientation"], "filament")[0].tolist() == [[0, 0, 1, 0]] * 4
+    assert line1["material"] != line2["material"]
+    for found in (line1, line2):
+        assert stored(folder, found["material"], "filament").tolist() == [0.0, 0.5, 1.0, 1.5]
+    # The centerline (`after`): s1, from 0.5 s to 0.75 s, ends in a masked row; s2 needs no mask.
+    assert stored(folder, line1["points"], "filament").tolist() == [
+        [[0, 0, 0.5], [0.5, 0, 0.5], [1, 0, 0.5], [1.5, 0, 0.5]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ]
+    assert stored(folder, line2["points"], "filament")[0].tolist() == [
+        [0, 0, 0.75],
+        [0.5, 0, 0.75],
+        [1, 0, 0.75],
+        [1.5, 0, 0.75],
+    ]
+    assert "validity" not in line2
+    # The value (`before`): s1 and s2 each start in a masked row, and s2 keeps b2's at 1 s.
+    assert stored(folder, value1["value"], "filament").tolist() == [[0] * 4, [7.5, 8.5, 9.5, 10.5]]
+    assert stored(folder, value2["value"], "filament").tolist() == [[0] * 4, [10, 11, 12, 13]]
+    assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4]
+    assert stored(folder, value2["validity"], "filament").tolist() == [[0] * 4, [1, 1, 0, 1]]
