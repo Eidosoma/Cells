@@ -213,11 +213,14 @@ What the numbers say, and what they do not:
   textures (9), and the bytes the reader's stores hold (18,704) stayed as they were.
 - **Between frames on the card** the median is over the 16.7 ms of a 60 Hz screen, while the page's own work in a
   frame is 6.4 ms. What takes the rest was not measured.
-- **In software the run does not play.** A frame comes about every 3.3 s while it plays (half of them between 3.24
-  and 3.32 s), though the page's own work in a frame is 8.5 ms and its draw, finished, 2.5 ms. Paused, a seek's
-  frame is drawn in 22 ms at the median, and one in twenty takes seconds. What holds a playing frame back was not
-  found, and the stage's look did not step down to answer it. Both are open, for the lane to look into. The
-  builder's run in software gave the same: 28.9 s to the first picture and 3.2 s between frames.
+- **In software, on one half-busy core, the run does not play.** A frame comes about every 3.3 s while it plays
+  (half of them between 3.24 and 3.32 s), though the page's own work in a frame is 8.5 ms and its draw, finished,
+  2.5 ms. Paused, a seek's frame is drawn in 22 ms at the median, and one in twenty takes seconds. What holds a
+  playing frame back was not found. The stage's look, all seven effects, did not step down to answer it: it judges
+  on 45 moving frames, and the six plays drew about 50 between them. Both are open, for the lane to look into.
+  Software drawing is quicker on more cores (`README.md`: the look check takes 162 s on one core and 49 s on
+  four), and nothing was measured on more than one. The builder's run in software gave the same: 28.9 s to the
+  first picture and 3.2 s between frames.
 - **A second run on the card,** by the tool's builder earlier the same day, with the tool as it is now, on a core
   that was quiet when it started: the first picture at 1.63 s (1.49 to 2.21), a seek drawn in 19 ms, 19 ms between
   frames (95 in 100 under 31 ms), and 0.78 MB more of heap after 200 seeks.
