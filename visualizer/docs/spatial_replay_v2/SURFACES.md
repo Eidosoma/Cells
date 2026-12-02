@@ -128,8 +128,9 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 
 ## What the answers add
 
-Proposed by the lane on 1 December 2026. None of it is built yet: it is to be built on the lane's branch, as the
-rest was, and each point is put to the lead with the next reading (questions 7 to 10).
+Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7
+to 10). Its contract side is built on the lane's branch: both validators, the reader, the recorder, a fixture and
+their tests ("What that build settled", after the list). The view does not draw it yet.
 
 - **Members** (`quantity_members@1`). A quantity whose values are numbers may list `members`, each with an id
   and a label. Its values then have one more axis, last, named `member`: `[sample, entity, member]`, or over a
@@ -157,6 +158,22 @@ rest was, and each point is put to the lead with the next reading (questions 7 t
   a relationship's kind to no list. So one rule covers all of them: a view that uses any (`members`, a
   relationship of kind `junction_from` or `junction_to`, `directed`, a `segment`) requires the capability, and is
   refused where it does not, as a view that gives `see_through` is.
+
+**What that build settled** (2 December 2026).
+
+- **Presence decides.** A view needs the capability wherever the field's key stands, whatever its value, as
+  `see_through` does.
+- **A junction's ends** are held under one new code, `junction.ends`, 92 in all: exactly one relationship of each
+  kind, their intervals the same list, two different ends, neither the junction itself.
+- **`directed`** is held to its three words, and to quantities all of whose entities are junctions.
+- **A `segment`** gives two places that are not one place, and no `position`. Its entity need not be a junction.
+- **A flat sheet** has one height across all its epochs and samples, as the same 64-bit number, a masked vertex
+  left out.
+- **Members** ride in the reader's typed reads as the numbers of one entity, as a vector's components do, so
+  reading them costs nothing new. A wrong member list is said of the quantity, and its values are then not read.
+- **Neither validator holds:** that a segment lies at its junction's ends; whether two ends share an edge; a
+  junction's times against its ends' lifetimes; two junctions between one pair; that one member id means the
+  same on two tracks.
 
 ## As built on the lane's branch
 
