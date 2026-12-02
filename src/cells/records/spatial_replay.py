@@ -113,9 +113,11 @@ import numpy as np
 from cells.records import spatial_replay_contract as C
 from cells.records import spatial_replay_validate as V
 
-# 0.2.0: domains and the tracks on their elements, camera presets, capabilities worked out. A run on
-# entities alone is written as 0.1.0 wrote it, but for this version in its provenance.
-RECORDER = {"module": "cells.records.spatial_replay", "version": "0.2.0"}
+# 0.2.0: domains and the tracks on their elements, camera presets, capabilities worked out. 0.3.0: a
+# quantity's members written over their own axis, and the capabilities of members and of junctions
+# worked out. A run with neither is written as 0.2.0 wrote it, but for this version in its
+# provenance.
+RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
 AT_BOUNDARY = ("same", "after", "before")
