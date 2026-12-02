@@ -5,7 +5,9 @@
 // after many seeks, each repeated to give a median and a spread. It is not a check: it holds no bound, passes and fails
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
-//   node tools/measure_spatial.mjs [--out FILE] [--repeats N]
+//   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N]
+//
+// --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -31,10 +33,11 @@ const args = process.argv.slice(2);
 const option = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const outFile = option("--out") ? path.resolve(option("--out")) : null;
 const REPEATS = Math.max(3, Math.round(Number(option("--repeats", 5))) || 5);
+// Each seek waits for the frame that draws it, which in software on a loaded machine can take seconds: --seeks fewer there.
+const SEEKS_A_ROUND = Math.max(10, Math.round(Number(option("--seeks", 40))) || 40);
+const PLAY_CUT_S = 30; // a play not at its end by then is cut there
 const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
 const NAME = "m0-free-rotor", SOURCE = path.join(ROOT, "tests", "engine-packages", NAME);
-// Each seek waits for the frame that draws it, which in software on a loaded machine can take a second: 40 a round.
-const SEEKS_A_ROUND = 40;
 /** What it is doing, on the standard error: the standard output is the one JSON object. */
 const say = (words) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${words}\n`);
 const loadAtStart = os.loadavg();
@@ -143,12 +146,18 @@ const PLAY = (cost) => `(async () => {
     const on = () => !lens.player.playing && (lens.player.removeEventListener("state", on), resolve(true));
     lens.player.addEventListener("state", on);
   });
+  const began = performance.now();
   lens.player.play();
-  const done = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 60000))]);
+  const done = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), ${PLAY_CUT_S * 1000}))]);
+  const seconds = (performance.now() - began) / 1000, reached = lens.player.time;
+  if (!done) lens.player.pause();
   stage.afterRender.delete(watch);
   if (${cost}) (delete stage.draw, delete stage.frame);
-  return { done, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, frameMs, drawMs };
+  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, frameMs, drawMs };
 })()`;
+// The stage's look as it stands: it gives up some of its effects, for good, where frames are slow while the picture
+// moves (src/core/look.js), so the picture measured can change during a measurement; each reading says when it did.
+const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.step, drawn: look.drawn(), says: look.says() }; })()`;
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [];
@@ -197,20 +206,27 @@ try {
       speed: lens.player.speed,
     };
   })()`);
+  const looks = { after_opening: await evaluate(LOOK) };
 
   // ---- seeks, and the memory held after many: rounds of SEEKS_A_ROUND seeks over the whole run, at times that step
   // through it by a stride prime to the run's 225 saved times (so each round lands at other times), each event on both its sides
-  // among them; after each round the page's garbage is collected and what it holds is read.
+  // among them; after each round the page's garbage is collected and what it holds is read: the heap and the counts of
+  // documents and their nodes of the page's whole process (Memory.getDOMCounters), and, counted in the page, the nodes
+  // of this page's own document and shadow roots.
   const held = async () => {
     await page("HeapProfiler.collectGarbage");
     const heap = await page("Runtime.getHeapUsage"), dom = await page("Memory.getDOMCounters").catch(() => null);
-    const inPage = await evaluate(`(() => { const lens = ${LENS}, memory = ${VIEWER}.stage.renderer.info.memory; return { geometries: memory.geometries, textures: memory.textures, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), store_resources: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().resources, 0) }; })()`);
-    return { heap_used_bytes: heap.usedSize, heap_total_bytes: heap.totalSize, documents: dom?.documents ?? null, dom_nodes: dom?.nodes ?? null, event_listeners: dom?.jsEventListeners ?? null, ...inPage };
+    const inPage = await evaluate(`(() => {
+      const lens = ${LENS}, memory = ${VIEWER}.stage.renderer.info.memory;
+      const count = (root) => { let n = 0; const walk = document.createTreeWalker(root, NodeFilter.SHOW_ALL); for (let node = walk.currentNode; node; node = walk.nextNode()) { n += 1; if (node.shadowRoot) n += count(node.shadowRoot); } return n; };
+      return { page_nodes: count(document), geometries: memory.geometries, textures: memory.textures, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), store_resources: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().resources, 0) };
+    })()`);
+    return { heap_used_bytes: heap.usedSize, heap_total_bytes: heap.totalSize, process_documents: dom?.documents ?? null, process_nodes: dom?.nodes ?? null, process_event_listeners: dom?.jsEventListeners ?? null, ...inPage };
   };
-  // The pages of the openings before this one are still held a while after they are left (the counts of the document's
-  // nodes and the heap are of every document the page's process holds): round 0 waits until only this page's is.
+  // The process may still hold a page left by an earlier opening (in software one was let go after the first reading):
+  // round 0 is read once it holds one document, or after 20 s of waiting for that; each reading says how many it held.
   let first = await held();
-  for (let k = 0; k < 40 && first.documents !== null && first.documents > 1; k += 1) {
+  for (let k = 0; k < 40 && first.process_documents !== null && first.process_documents > 1; k += 1) {
     await sleep(500);
     first = await held();
   }
@@ -226,13 +242,17 @@ try {
     memory.push(await held());
     say(`seeks: round ${round + 1} of ${REPEATS}`);
   }
+  looks.after_seeks = await evaluate(LOOK);
 
   // ---- the frame time while playing: REPEATS plays from the start to the end, then REPEATS with the cost of each frame
   const plain = [], costed = [];
   for (let k = 0; k < REPEATS; k += 1) plain.push(await evaluate(PLAY(false)));
+  looks.after_plain_plays = await evaluate(LOOK);
   say(`${REPEATS} plays`);
   for (let k = 0; k < REPEATS; k += 1) costed.push(await evaluate(PLAY(true)));
+  looks.after_plays_with_cost = await evaluate(LOOK);
   say(`${REPEATS} plays with each frame's cost`);
+  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null) });
 
   // ---------------------------------------------------------------- the one JSON object
   const fetchSeeks = seeks.filter((item) => item.fetched > 0), quickSeeks = seeks.filter((item) => item.fetched === 0);
@@ -277,16 +297,13 @@ try {
           },
     },
     frame_while_playing: {
-      how: `The run played from 0 s to its end at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain and ${REPEATS} times with each frame's cost read; only frames drawn while it played. A play not at its end after 60 s is cut there (plays_ended says whether every play ended): a frame longer than 2 s moves the playhead 0.1 s only, so a run played at such frames lasts far longer than 3.5 s. interval_ms: from one drawn frame to the next, plain plays. frame_ms: the stage's whole frame (every view's tick and the draw); draw_ms: the draw alone, finished with gl.finish (both from the plays with the cost read, whose frames are slower for the finish).`,
-      plays_ended: [...plain, ...costed].every((item) => item.done),
-      frames_a_play: spread(plain.map((item) => item.frames)),
-      interval_ms: spread(plain.flatMap((item) => item.intervals)),
-      interval_ms_median_of_each_play: plain.map((item) => spread(item.intervals)?.median ?? null),
-      frame_ms: spread(costed.flatMap((item) => item.frameMs)),
-      draw_ms: spread(costed.flatMap((item) => item.drawMs)),
+      how: `The run played from 0 s at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain, then ${REPEATS} times with each frame's cost read; only frames drawn while it played count. A play not at its end after ${PLAY_CUT_S} s is cut there (ended, reached_s): a frame longer than 2 s moves the playhead 0.1 s only. plain: when each frame was drawn. with_cost: the same, and the stage's whole frame (every view's tick and the draw, finished with gl.finish), frame_ms, and the draw alone, finished, draw_ms. The two kinds can draw two pictures: the stage gives up effects of its look where frames are slow while the picture moves, so look says what it drew after each kind.`,
+      plain: plays(plain),
+      with_cost: { ...plays(costed), frame_ms: spread(costed.flatMap((item) => item.frameMs)), draw_ms: spread(costed.flatMap((item) => item.drawMs)) },
     },
+    look: { how: "The stage's look (src/core/look.js): its step down from the rich look (0: none), the effects it draws, and what the page says of it.", ...looks },
     memory_after_seeks: {
-      how: `What the page holds once its garbage is collected: after opening (round 0, once the pages of the earlier openings are let go, so that one document is held: documents ${first.documents}), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents' nodes and listeners (of every document the page's process holds), the graphics library's geometries and textures, and the bytes and resources the reader's stores hold.`,
+      how: `What the page holds once its garbage is collected: after opening (round 0, read with ${first.process_documents} document${first.process_documents === 1 ? "" : "s"} held by the page's process), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents, nodes and listeners of the page's whole process, which may hold a page left before this one; page_nodes, this page's own document and shadow roots, counted in it; the graphics library's geometries and textures; and the bytes and resources the reader's stores hold.`,
       rounds: memory.map((item, round) => ({ round, seeks: round * SEEKS_A_ROUND, ...item })),
       heap_used_bytes_after_rounds: spread(memory.slice(1).map((item) => item.heap_used_bytes)),
       heap_growth_bytes: memory.at(-1).heap_used_bytes - memory[0].heap_used_bytes,
