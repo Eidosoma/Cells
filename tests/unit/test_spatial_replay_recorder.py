@@ -573,7 +573,8 @@ def test_a_producer_that_ran_no_engine_states_its_own_source(tmp_path):
             rec.producer_source("A", **wrong)
     with pytest.raises(rec.RecordingRefused, match="a path of a machine at says"):
         write(tmp_path / "planted", source={**source, "says": "Kept in /srv/runs/abc"})
-    for other in ("v2.3.1", {**clean, "engine": True}, {"name": "A"}):
+    unsaid = {key: value for key, value in clean.items() if key != "engine"}
+    for other in ("v2.3.1", {**clean, "engine": True}, unsaid, {"name": "A"}):
         with pytest.raises(rec.RecordingRefused, match="one of three: None .* producer_source"):
             write(tmp_path / "planted", source=other)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["toy"]

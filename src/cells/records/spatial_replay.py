@@ -450,7 +450,10 @@ def source_statement(source):
         return {"frozen_snapshot": False, "says": NO_SNAPSHOT}
     if isinstance(source, dict) and source.get("engine") is False:
         return producer_identity(source)
-    if isinstance(source, dict) and "engine" not in source and set(source) & set(SNAPSHOT_KEYS):
+    # A snapshot by a key only a snapshot has: a producer's statement that leaves out its
+    # `engine` shares clean and patch_sha256 with it, and is of neither form.
+    own = set(SNAPSHOT_KEYS) - set(PRODUCER_KEYS)
+    if isinstance(source, dict) and "engine" not in source and set(source) & own:
         return {"frozen_snapshot": True, **source_identity(source)}
     raise RecordingRefused(
         "a package's source is one of three: None (a run of the engine from a checkout, for "
