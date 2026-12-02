@@ -1,24 +1,24 @@
 # Progress
 
-Last updated: 2026-12-02 UTC (post-D458).
+Last updated: 2026-12-02 UTC (post-D459).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D458; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D459; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-02 (D458)
+## Active tracks as of 2026-12-02 (D459)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
-- **B1 — D453 landed; `rotary-load-v2` judged (`FAIL` solely on `P h=0.0625` X2 step-1 root-solve residual), independent checker completing (D453, D455–D457):**
-  D453 landed separately attributable at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Failed `rotary-load-v1` (D439, D441) stays permanently on record. All 62 cold `rotary-load-v2` runs sealed (`done=0`, `cold_check=0`); tagged independent judge (`92c6bb39e`) scored **49/50 honest runs PASS, 16,438/16,438 produced readouts PASS, 0 clamp violations (`max_gap=4.56e-5`), 22/22 plants (`P1–P22`) CAUGHT, 0 retries owed**, and **`FR-61 = FAIL`, `FR-62 = FAIL`** solely because honest Arm 3 run `P h=0.0625` stopped at X2 step 1 (`|C| = 2.779e-22 pJ > 2.088e-22 pJ`, `ratio = 1.331`, root cause: rotor `t.solved` vs cycle `t.j` mismatch omitted from X2's step-1 floor). Fresh independent checker (`04c0ffe4`, sealed Phase 1 hash `c420b36e...`, also caught a 28-digit `TWO_PI` precision bug in references + judge C0) is awaiting approval to finish Phase 2 audit before recording D459.
+- **B1 — D453 landed; `rotary-load-v2` judged & independently checked (`FR-61 = FAIL`, `FR-62 = FAIL` solely on `P h=0.0625` X2 step-1 root-solve residual; D453, D455–D459):**
+  D453 landed separately attributable at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`). Both failed `rotary-load-v1` (D439, D441) and failed `rotary-load-v2` (D459) remain permanently on record. On `rotary-load-v2`, all `62/62` cold runs sealed (`cold_check=0`); tagged independent judge (`92c6bb39e`) and fresh independent checker (`f3de1b95...`, `0` entry/plant/run discrepancies across all `16,582` entries, `7/7` provenance checks PASS) confirmed **49/50 non-plant runs PASS, 16,438/16,438 produced readouts PASS, 0 clamp violations (`max_gap=4.56e-5`), 22/22 plants (`P1–P22`) CAUGHT, 0 retries owed**, and **`FR-61 = FAIL`, `FR-62 = FAIL`** solely on honest Arm 3 run `P h=0.0625` stopping at X2 step 1 (`ratio = 1.331`, rotor `t.solved` vs cycle `t.j` mismatch omitted from X2's step-1 floor); checker also isolated a correlated 28-digit `Decimal` import-time truncation bug (`TWO_PI`/`U`) in references & judge C0 (`0` impact on binary64 physics). Designing the engine/X2 fix and 70-digit C0 fix next.
 - **B2 — FR-59 Q2(a) true-zero Landing 2 LANDED (`028172347`, tag `fr59-landing-2-2026-12-01`; D436, D457):**
   `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` passed D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants, v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s` total, warm G1 `296 s`).
 - **B3 — Architecture, scaling and GPU policy (D299 untimed complete; timed daytime wrapper bug caught; D299, D454–D457):**
@@ -34,6 +34,8 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
 
 ## 2 December 2026
 
+- **`rotary-load-v2` (FR-61, FR-62) judged & independently checked — `FR-61 = FAIL`, `FR-62 = FAIL` on `P h=0.0625` X2 step 1 (`rotary-load-v2-registered-2026-12-01` at `2c8a256ef`; D459):**
+  All `62/62` cold runs sealed (`cold_check=0`). Tagged judge (`92c6bb39e`, [judge_summary.json](/mnt/workspaces/Cells/rotary-load-v2-registered-20261201/judge/judge_summary.json)) and fresh independent checker (`f3de1b95...`, [CHECKER_REPORT.md](/mnt/workspaces/Cells/rotary-load-v2-checker-20261201/CHECKER_REPORT.md)) agreed on `16,582/16,582` entries (`0` discrepancies, `7/7` provenance checks PASS): `49/50` non-plant runs PASS, `16,438/16,438` produced readouts PASS, `0` clamp violations (`max_gap=4.56e-5`), `22/22` plants (`P1`–`P22` incl. D453 `P22`) CAUGHT, `0` retries owed; sole failure is honest Arm 3 run `P h=0.0625` stopping at X2 step 1 (`ratio = 1.331`, rotor `t.solved` vs cycle `t.j` constant-rate residual omitted from X2 floor). Checker also isolated a correlated 28-digit `Decimal` import truncation bug (`TWO_PI`/`U`) in references + judge C0 (`0` impact on binary64 scoring). Permanently kept on record beside `rotary-load-v1` (D439, D441).
 - **Spatial Replay v2 Milestone 0 landed (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`; D458):**
   7 engine/validation/test files (`2429ebdba` rev 1.6 + `9eb9769ed` `norm_of()` sequential sum, 0 `visualizer/` files). Evidence: [warm Lane B full gate](/mnt/workspaces/Cells/gate-spatial-replay-m0-20261201/out-9eb9769ed/gate/gate.log) (`done=0`, `11/11` crossrev `458 s`, `525/525` Tiers 1+2 `0 changed` `1,788 s`, `113/113` warm G1 `292 s`, cold `OUT` checks `0`) and validated rev-1.6 M0 source package (`/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/m0-source-package-9eb9769ed/package`, `73,689` bytes, `readable: true`, `problems: []`).
 
@@ -93,7 +95,8 @@ Detailed entries live in [DECISIONS.md](docs/DECISIONS.md) (D401–D432) and the
 
 Failures and inconclusive verdicts remain on record beside any later pass:
 
-- **`rotary-load-v1` (FR-61, FR-62; D439, D441):** failed arm 3 (`reverse` C3.1 at h = 1/256); diagnosed D442; D453 fix + `rotary-load-v2` in progress (B1).
+- **`rotary-load-v2` (FR-61, FR-62; D459):** failed Arm 3 solely on `P h=0.0625` X2 step 1 (`ratio = 1.331`, rotor `t.solved` vs cycle `t.j` root-solve residual omitted from X2 floor); `49/50` non-plant runs PASS, `16,438/16,438` produced readouts PASS, `0` clamps, `22/22` plants CAUGHT; independent checker confirmed (`0` discrepancies) and also isolated a correlated 28-digit `TWO_PI`/`U` C0 bug.
+- **`rotary-load-v1` (FR-61, FR-62; D439, D441):** failed arm 3 (`reverse` C3.1 at h = 1/256); diagnosed D442; D453 fix landed (`9bd987c41`).
 - **FR-38 v1 (D313, D316):** R1 failed, R2 inconclusive (definitional); v2 (D381) and v3 (D445, D446) passed beside it.
 - **OL6 Protocol D v1 (D318):** failed D6 criterion M (arithmetic artefact); v2 passed on fresh seeds (D368).
 - **FR-30 Revilla 1999 benchmark (D320, D366):** 4/6 comparisons (missed at −80 mV); stays development-only.
