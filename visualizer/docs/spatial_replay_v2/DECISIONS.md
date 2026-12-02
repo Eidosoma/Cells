@@ -198,6 +198,22 @@ producer's own experiment. The owner asked for it now. It is `PRODUCER_GUIDE.md`
 contract: it shows how a run is recorded with the recorder as it stands, and marks which parts are frozen and on
 main, which are frozen but written only by the lane's recorder, and which are proposals.
 
+## 14. Milestone 0's real run is committed with the viewer's tests
+
+2 December 2026. The lane proposed to make the rotor's real run a row of the browser check, and the lead said to go
+ahead. How is the lane's to decide on its own side (decision 9): the source package the lead recorded with the
+landing (D458) is committed byte for byte under `visualizer/tests/engine-packages/m0-free-rotor` (11 files, 73,689
+bytes). It is the first output of a run that is committed with the viewer.
+
+- **Why it is committed.** A test and a browser check run on a fresh checkout, with nothing of one machine. Read
+  from where a lead keeps it, the run would be checked on one machine only.
+- **The rules for a package committed there** (`visualizer/tests/engine-packages/README.md`): as the recorder wrote
+  it and never edited; named by its manifest's own identity and by no path; public, with a stated licence; and
+  small. A package marked private, or one that states no licence, is never committed.
+- **It claims nothing more.** The run is for development and is not judged (`MILESTONE_0.md`, "What it does not
+  claim"). Committing it makes the viewer's tests hold on real numbers. It is no result of the model.
+- **Play packages are not committed.** Each test and check packs the source package into its own scratch folder.
+
 ## Earlier decisions these change
 
 The owner's decisions of 19 November 2026 on the experiment package, and what the engine's lead settled on 20

@@ -2257,9 +2257,10 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 //   - at each change the run saved the speed of the step that starts there, so the earlier segment's last row (its
 //     left-limit sample) is masked: just before a change the speed is unavailable, never the 0 that the masked row
 //     stores, while the angle, the totals and the torque read on both sides.
-// Confirmed once, by the builder, against the engine's own arrays of these runs (their trajectory.npz, read with NumPy):
-// the package's angle, work and heat are those arrays' bytes, its times are their accepted steps, and its speed their
-// observed speed, with the row at each change moved to the later segment.
+// Confirmed against the engine's own arrays of these runs (their trajectory.npz, read with NumPy), by the test's builder
+// and again at its merge: the package's angle, work and heat are those arrays' bytes, its times are their accepted
+// steps, and its speed their observed speed, with the row at each change moved to the later segment
+// (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
 const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor");
