@@ -9,7 +9,8 @@ claim is tested once, with a planted error it must catch (D187):
    the `after` track recorded as `before`, which the validator passes and the rows tell apart.
 2. Refusals before anything is written: a cut off the stream's times (one ulp away), a cut at
    its first time, a 32-bit array where the contract asks 64 bits (never converted), an array of
-   the wrong shape, a destination that is there, another recording's folder beside it; on a
+   the wrong shape, a destination that is there, another recording's folder beside it, a
+   visibility left unsaid (it has no default, so a private run is never published by it); on a
    curve, its points fewer or more than their epoch's count, a curve that does not state its
    at_boundary at a change of epoch (each side gives its own row there, so there is no default),
    and a stream not cut where an epoch of the curve's domain starts; and by name, what revision
@@ -323,7 +324,7 @@ WITH_MEMBERS = {**toy().tracks[1].fields["quantity"], "members": [{"member_id": 
 SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
 
 
-def write(folder, run=None, **changes):
+def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
         "title": "A toy",
@@ -338,9 +339,12 @@ def write(folder, run=None, **changes):
         provenance={"says": "Written by a test."},
         created_utc=CREATED,
         licence="MIT",
+        visibility="public",
         example=EXAMPLE,
     )
     arguments.update(changes)
+    for name in leave_out:
+        del arguments[name]
     return rec.write(folder, **arguments)
 
 
@@ -457,6 +461,9 @@ def test_nothing_is_written_over(tmp_path):
         write(tmp_path / "toy")
     with pytest.raises(rec.RecordingRefused, match="another recording's"):
         write(tmp_path / "other")
+    # Nor is a package written whose visibility is not said: it has no default.
+    with pytest.raises(TypeError, match="visibility"):
+        write(tmp_path / "unsaid", leave_out=("visibility",))
     assert (tmp_path / ".other.recording" / "theirs.txt").read_text() == "another recording's\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == [".other.recording", "toy"]
 

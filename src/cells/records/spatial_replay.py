@@ -88,8 +88,8 @@ is touched: ``RecordingRefused`` before anything is written, ``PackageInvalid`` 
 validator's problems) after.
 
 Usage: ``write(directory, experiment={...}, subjects=[...], runs=[Run(...)], provenance={...},
-created_utc="2026-12-01T00:00:00Z", licence="MIT", source=engine_source())``; a run's domains go
-in ``Run(..., domains=(Domain(...),))``.
+created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", source=engine_source())``;
+a run's domains go in ``Run(..., domains=(Domain(...),))``.
 """
 
 import hashlib
@@ -993,16 +993,18 @@ def write(
     provenance,
     created_utc,
     licence,
-    visibility="public",
+    visibility,
     source=None,
     example=None,
     required_capabilities=None,
     optional_capabilities=(),
 ):
     """Write a source package of `runs` at `directory`, which must not exist, and return the
-    validator's report of it. `source`: ``engine_source()`` for a run of the engine (None: a
-    checkout, said in words). `example`: ``{says, made_by}`` for invented numbers only. The
-    experiment's required capabilities are, where none are given, those every run requires."""
+    validator's report of it. `visibility` (public or private), like `licence` and `created_utc`,
+    has no default: it is always said, so that a private run is never published by leaving it
+    out. `source`: ``engine_source()`` for a run of the engine (None: a checkout, said in words).
+    `example`: ``{says, made_by}`` for invented numbers only. The experiment's required
+    capabilities are, where none are given, those every run requires."""
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise RecordingRefused(f"{directory.name} is there already: nothing is written over")
