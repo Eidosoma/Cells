@@ -39,11 +39,12 @@
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
@@ -112,49 +113,20 @@ packagesOnly.on("request", (request) => askedAlone.push(new URL(request.url, "ht
 const base = `http://127.0.0.1:${withPackages.address().port}/`, plain = `http://127.0.0.1:${without.address().port}/`;
 const alone = `http://127.0.0.1:${packagesOnly.address().port}/`, bare = `http://127.0.0.1:${neither.address().port}/`;
 
-const chrome = spawn(chromeBinary, ["--headless=new", "--no-sandbox", "--mute-audio", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--window-size=${WIDTH},${HEIGHT}`, `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const endpoint = await new Promise((resolve, reject) => {
-  let text = "";
-  chrome.stderr.on("data", (chunk) => {
-    text += chunk;
-    const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (match) resolve(match[1]);
-  });
-  setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 20000);
-});
-const socket = new WebSocket(endpoint);
-await new Promise((resolve, reject) => {
-  socket.onopen = resolve;
-  socket.onerror = reject;
-});
-let nextId = 1;
-const waiting = new Map(), outside = [];
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
+const outside = [];
+const browser = await launchPage({
+  chrome: chromeBinary,
+  profile: release.profile,
+  width: WIDTH,
+  height: HEIGHT,
   // What the page's own code fetches (not its fonts, which the page's policy names): never from outside its own server.
-  if (message.method === "Network.requestWillBeSent" && ["Fetch", "XHR"].includes(message.params.type) && !/^(http:\/\/127\.0\.0\.1:|data:|blob:|about:)/.test(message.params.request.url)) outside.push(message.params.request.url);
-  const entry = waiting.get(message.id);
-  if (!entry) return;
-  waiting.delete(message.id);
-  if (message.error) entry.reject(new Error(message.error.message));
-  else entry.resolve(message.result);
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    waiting.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-const page = (method, params) => send(method, params, sessionId);
+  onMessage: (message) => {
+    if (message.method === "Network.requestWillBeSent" && ["Fetch", "XHR"].includes(message.params.type) && !/^(http:\/\/127\.0\.0\.1:|data:|blob:|about:)/.test(message.params.request.url)) outside.push(message.params.request.url);
+  },
+});
+const { page, evaluate } = browser;
 await page("Network.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-const evaluate = async (expression) => {
-  const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-  return reply.result.value;
-};
 const { settled, until } = pageWaits({ evaluate, asked });
 const open = async (url) => {
   await page("Page.navigate", { url });
@@ -654,8 +626,7 @@ try {
   check("the check ran to its end", false, String(error?.stack || error).slice(0, 600));
   await picture("spatial-failed").catch(() => {});
 } finally {
-  socket.close();
-  chrome.kill();
+  browser.close();
   for (const server of [withPackages, without, packagesOnly, neither]) server.close();
   rmSync(scratch, { recursive: true, force: true });
   await release();
