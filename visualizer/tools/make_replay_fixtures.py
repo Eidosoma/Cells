@@ -1254,6 +1254,15 @@ def junctions(out):
     what the bath has given, stays 10 at every sample, and the closure residual (sheet-residual), that sum less the
     total, is 0.
 
+    Across each junction, m0 at its ends (a cell's m0, the bath's level, the node's content): junction-difference,
+    directed to_minus_from, is m0 at its second end less m0 at its first, and junction-drop, directed from_minus_to, m0 at
+    its first end less m0 at its second, linear (at 1/4 s, 2 - 3.9375 = -1.9375 across j-0-1, and 1.5 - 0.8125 = 0.6875
+    across j-node). junction-member-flow, directed from_to, is the flow of each member through each junction, held: m0's
+    as junction-flow's, and 0 for m1 and m2, which do not move (m1 is made in each cell, and m2 stays). junction-heading,
+    a vector of each junction, (n, 0, 1) for the n-th in the world, and junction-state, a category ("open", 1, for every
+    junction), are held and say no direction: a vector's components and a category's names have no sign along a
+    junction.
+
     The run members-b: one body's surface, the flat fan of six triangles about a middle vertex (as in the fixture
     surface), at z = -1 in the world, flat: true, from 0 to 1 s, samples every 1/4 s. The middle vertex v0 stays at
     (0, 0, -1); each ring vertex moves outward in the surface's plane, from its place p at 0 s to p (1 + t) at t, z
@@ -1310,6 +1319,30 @@ def junctions(out):
         entity_track("node-content", "The node's content", ["node-0"], node, {"meaning": "The amount of m0 in the node, which fills and empties", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
         entity_track("sheet-total", "The total of m0", ["sheet-0"], [10.0] * len(times), {"meaning": "The cells' and the node's amount of m0, less what the bath has given since 0 s: conserved", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
         entity_track("sheet-residual", "What does not close", ["sheet-0"], [0.0] * len(times), {"meaning": "The cells' and the node's amount of m0, less what the bath has given, less the total", "unit": "amol", "role": "diagnostic"}, {"value": "linear", **linear}),
+    ]
+    # Added after the tracks above, so that their arrays come after theirs and nothing of those changes: the two signed
+    # differences across each junction, the flow of each member through it, and a vector and a category of it that say
+    # no direction (docstring, last paragraph but one).
+
+    def at_end(end, t):
+        """m0 at a junction's end at t: a cell's member m0, the bath's level, the node's content."""
+        return m0(int(end[5:]), t) if end.startswith("cell-") else 4.0 if end == "bath-0" else 1.0 + 2.0 * t if t <= 0.5 else 2.0 - 2.0 * (t - 0.5)
+
+    def across(name, label, meaning, directed, sign):
+        """A quantity of the junctions: m0 at one end less m0 at the other, by `sign` (second less first, or first less second)."""
+        values = [sign(at_end(first, t), at_end(second, t)) for t in times for _, first, second, _ in joins_of]
+        return entity_track(name, label, junction_ids, values, {"meaning": meaning, "unit": "amol", "role": "state", "directed": directed}, {"value": "linear", **linear})
+
+    member_flow = arrays.add("junction-member-flow-values", "float64", ["sample", "entity", "member"], [len(times), len(junction_ids), len(MEMBERS)], [value for t in times for _, _, _, flow in joins_of for value in (flow(t), 0.0, 0.0)], index_maps={"entity": junction_ids}, times=times)
+    heading = arrays.add("junction-heading-values", "float64", ["sample", "entity", "xyz"], [len(times), len(junction_ids), 3], [value for _ in times for n in range(len(junction_ids)) for value in (float(n), 0.0, 1.0)], index_maps={"entity": junction_ids, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    state = arrays.add("junction-state-values", "uint8", ["sample", "entity"], [len(times), len(junction_ids)], [1] * (len(times) * len(junction_ids)), index_maps={"entity": junction_ids}, times=times)
+    on_junctions = {"entity_ids": junction_ids, "stream_id": "sheet", "origin": INVENTED}
+    tracks += [
+        across("junction-difference", "The difference across each junction", "m0 at each junction's second end less m0 at its first", "to_minus_from", lambda first, second: second - first),
+        across("junction-drop", "The drop across each junction", "m0 at each junction's first end less m0 at its second", "from_minus_to", lambda first, second: first - second),
+        {"track_id": "junction-member-flow", "kind": "quantity", "label": "The flow of each member through each junction", **on_junctions, "quantity": {"meaning": "The flow of each member through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "members": MEMBERS, "directed": "from_to"}, "segments": [{"segment_id": "s0", "arrays": {"value": member_flow}, "interpolation": {"value": "hold", **held}}]},
+        {"track_id": "junction-heading", "kind": "quantity", "label": "A vector of each junction", **on_junctions, "quantity": {"meaning": "An invented vector of each junction, (n, 0, 1) for the n-th, in the world", "unit": "1", "role": "state", "components": list(C.COMPONENT_AXES["xyz"]), "basis_frame_id": "world"}, "segments": [{"segment_id": "s0", "arrays": {"value": heading}, "interpolation": {"value": "hold", **held}}]},
+        {"track_id": "junction-state", "kind": "quantity", "label": "Whether each junction is open", **on_junctions, "quantity": {"meaning": "Whether each junction is open or shut, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "shut", "1": "open"}}, "segments": [{"segment_id": "s0", "arrays": {"value": state}, "interpolation": {"value": "hold"}}]},
     ]
     entity = lambda name, label, kind, instance="individual": {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": instance, "lifetime": ALWAYS}  # noqa: E731
     entities = [entity("sheet-0", "A sheet of cells", "sheet", "context")] + [entity(cell, f"Cell {cell[5:]}", "cell") for cell in cells]
@@ -1394,7 +1427,110 @@ def junctions(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions}
+def flat_epochs(out):
+    """A flat body's surface over three epochs, two at rest and one that moves; a plate that is not flat; and members on a
+    surface's vertices and on a curve's points.
+
+    The run flat-a, in nm, from 0 to 1.5 s, samples every 1/4 s (t), in the world.
+
+    body-0's surface says it is flat (flat: true): a square of side 2 at z = 0.25, its vertices v0 to v3 at (0, 0), (2, 0),
+    (2, 2) and (0, 2). In the epoch e0, from 0 to 0.5 s, its faces are (v0, v1, v2) and (v0, v2, v3), at rest (a static
+    array); in e1, from 0.5 to 1 s, the square is described anew across its other diagonal, (v0, v1, v3) and (v1, v2, v3),
+    still at rest; in e2, from 1 s on, with the faces of e1, it grows in its own plane, each vertex from its place p at
+    1 s to p t at t (z staying 0.25), linear between samples (its track of kind surface). Its stream, body, is cut at
+    0.5 s and 1 s, each earlier segment ending in a left-limit sample. On each vertex j, in every epoch, a value of two
+    members, m0 ("First") j + t and m1 ("Second") 2j - t, linear.
+
+    plate-0's surface says it is not flat (flat: false): a square tilted across x, its vertices at (4, 0, 0), (6, 0, 0),
+    (6, 2, 1) and (4, 2, 1), at two heights, faces (v0, v1, v2) and (v0, v2, v3), at rest throughout (one epoch).
+
+    filament-0 is a curve of three points, p0 to p2 at (i, 4, 0), still, its points counted by their index, on a stream
+    of its own (filament, uncut); on each point i a value of two members, m0 i + t and m1 10 + i - t, linear.
+    """
+    folder, run_id, dt, height = out / "flat-epochs", "flat-a", 0.25, 0.25
+    arrays = Arrays(run_id)
+    times = [n * dt for n in range(7)]
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    two = MEMBERS[:2]
+    square = ((0, 0), (2, 0), (2, 2), (0, 2))
+    meshes = (("e0", 0.0, 0.5, ((0, 1, 2), (0, 2, 3))), ("e1", 0.5, 1.0, ((0, 1, 3), (1, 2, 3))), ("e2", 1.0, None, ((0, 1, 3), (1, 2, 3))))
+    epochs, segments, vertex_entries, moving_entries = [], [], [], []
+    for g, (name, start, end, faces) in enumerate(meshes):
+        rows = [t for t in times if start <= t and (end is None or t <= end)]
+        joins = {
+            "face_offsets": arrays.add(f"body-{name}-face-offsets", "uint32", ["face_bound"], [len(faces) + 1], [3 * k for k in range(len(faces) + 1)]),
+            "face_vertices": arrays.add(f"body-{name}-face-vertices", "uint32", ["face_vertex"], [3 * len(faces)], [vertex for face in faces for vertex in face]),
+        }
+        segment = {"segment_id": f"s{g}", "support": {"start_s": rows[0], "end_s": rows[-1], "end_inclusive": end is None}, "time": arrays.add(f"body-time-s{g}", "float64", ["sample"], [len(rows)], rows, times=rows)}
+        if end is not None:
+            segment["terminal_sample_role"] = "left_limit"
+        segments.append(segment)
+        if end is not None:  # at rest: a static array
+            joins["vertices"] = arrays.add(f"body-{name}-vertices", "float64", ["vertex", "xyz"], [4, 3], [float(v) for x, y in square for v in (x, y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+        else:  # moving in its plane, from p at 1 s to p t at t
+            moving = arrays.add(f"body-vertices-s{g}", "float64", ["sample", "vertex", "xyz"], [len(rows), 4, 3], [v for t in rows for x, y in square for v in (t * x, t * y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=rows)
+            moving_entries.append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity in the surface's plane"}})
+        values = arrays.add(f"vertex-amount-s{g}", "float64", ["sample", "vertex", "member"], [len(rows), 4, len(two)], [v for t in rows for j in range(4) for v in (j + t, 2.0 * j - t)], times=rows)
+        vertex_entries.append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"value": values}, "interpolation": {"value": "linear", **linear}})
+        epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": 4, "face_count": len(faces), "arrays": joins})
+    plate = {
+        "face_offsets": arrays.add("plate-e0-face-offsets", "uint32", ["face_bound"], [3], [0, 3, 6]),
+        "face_vertices": arrays.add("plate-e0-face-vertices", "uint32", ["face_vertex"], [6], [0, 1, 2, 0, 2, 3]),
+        "vertices": arrays.add("plate-e0-vertices", "float64", ["vertex", "xyz"], [4, 3], [4.0, 0.0, 0.0, 6.0, 0.0, 0.0, 6.0, 2.0, 1.0, 4.0, 2.0, 1.0], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}),
+    }
+    points = ["p0", "p1", "p2"]
+    arrays.add("filament-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("filament-points", "float64", ["sample", "point", "xyz"], [len(times), 3, 3], [v for _ in times for i in range(3) for v in (float(i), 4.0, 0.0)], index_maps={"point": points, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("filament-amount", "float64", ["sample", "point", "member"], [len(times), 3, len(two)], [v for t in times for i in range(3) for v in (i + t, 10.0 + i - t)], index_maps={"point": points}, times=times)
+    body = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "body", "origin": INVENTED}
+    on_filament = {"entity_ids": ["filament-0"], "stream_id": "filament", "origin": INVENTED}
+    tracks = [
+        {"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface where it moves", **body, "segments": moving_entries},
+        {"track_id": "vertex-amount", "kind": "quantity", "label": "Two amounts at each vertex", **body, "association": "vertex", "quantity": {"meaning": "An invented amount of each of two members at each vertex", "unit": "amol", "role": "state", "members": two}, "segments": vertex_entries},
+        {"track_id": "filament-0-line", "kind": "curve", "label": "The filament", **on_filament, "domain_id": "filament-0-domain", "material": {"coordinate": "index"}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"points": "filament-points"}, "interpolation": {"points": "hold", "basis": "Invented: the filament does not move"}}]},
+        {"track_id": "filament-amount", "kind": "quantity", "label": "Two amounts at each point", **on_filament, "association": "material_point", "curve_track_id": "filament-0-line", "quantity": {"meaning": "An invented amount of each of two members at each point of the filament", "unit": "amol", "role": "state", "members": two}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": "filament-amount"}, "interpolation": {"value": "linear", **linear}}]},
+    ]
+    entity = lambda name, label, kind: {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": "individual", "lifetime": ALWAYS}  # noqa: E731
+    shapes = [
+        {"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": INVENTED},
+        {"representation_id": "plate-0-faces", "entity_id": "plate-0", "frame_id": "world", "kind": "surface", "domain_id": "plate-0-surface", "origin": SURFACE_SHAPE},
+        {"representation_id": "filament-0-drawn", "entity_id": "filament-0", "frame_id": "world", "kind": "polyline", "curve_track_id": "filament-0-line", "origin": INVENTED},
+    ]
+    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1", "curve_geometry@1", "curve_quantity@1", "quantity_members@1"]
+    drawn = {"id": "faces-drawn", "applies_to": {"representations": ["body-0-faces", "plate-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+    view = view_of(
+        run_id,
+        0.0,
+        1.5,
+        capabilities=capabilities,
+        detail=invented("A flat square at rest is described anew, then grows in its own plane; a tilted square is not flat; a filament lies still; two members on the square's vertices and on the filament's points.", rendering=[drawn]),
+        entities=[entity("body-0", "A body", "body"), entity("plate-0", "A plate", "plate"), entity("filament-0", "A filament", "filament")],
+        domains=[
+            {"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "flat": True, "epochs": epochs},
+            {"domain_id": "plate-0-surface", "kind": "surface", "entity_id": "plate-0", "frame_id": "world", "flat": False, "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": 4, "face_count": 2, "arrays": plate}]},
+            {"domain_id": "filament-0-domain", "kind": "material_curve", "entity_id": "filament-0", "frame_id": "world", "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "point_count": 3}]},
+        ],
+        shapes=shapes,
+        streams=[
+            {"stream_id": "body", "label": "The body, every 1/4 s, cut where its surface is described anew", "segments": segments},
+            {"stream_id": "filament", "label": "The filament, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.5, "end_inclusive": True}, "time": "filament-time"}]},
+        ],
+        tracks=tracks,
+    )
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-flat-epochs", "title": "Flat over epochs, and members elsewhere (conformance fixture)", "question": "Does a flat surface keep one height as it is described anew and as it moves, is a surface that is not flat left so, and do members keep to a surface's vertices and a curve's points?", "description": "An invented square at rest, described anew and then growing in its plane; an invented tilted square; an invented filament. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body, plate and filament"}],
+            [run_entry(run_id, "a", "Three epochs, a plate, a filament", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs}
 
 
 def main(argv=None):
