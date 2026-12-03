@@ -351,7 +351,9 @@
       "match": [
         "src/cells/registry/models.py",
         "src/cells/models/__init__.py",
-        "src/cells/registry/legacy_entry.py"
+        "src/cells/registry/legacy_entry.py",
+        "src/cells/registry/ids.py",
+        "src/cells/registry/renamed_ids.py"
       ],
       "plain": "Finds the model code for a definition. Today it is an ordered chain of type checks. Since 16 November 2026, for the tissue model and the models built on it, it returns one implementation for each declared structure.",
       "sources": [
@@ -1684,7 +1686,9 @@
         "src/cells/laws/electrochemistry.py",
         "src/cells/legacy/processes/source_electrochemistry.py",
         "src/cells/legacy/processes/extracellular_face_transport.py",
-        "src/cells/laws/__init__.py"
+        "src/cells/laws/__init__.py",
+        "src/cells/laws/routes/logmean_electrodiffusion_forms.py",
+        "src/cells/laws/transport/proton_leak_v2.py"
       ],
       "plain": "Ions cross membranes driven by concentration and voltage, with each transfer counted once.",
       "sources": [
@@ -1705,7 +1709,9 @@
         "src/cells/laws/channels/calcium_gates.py",
         "src/cells/legacy/processes/mobile_channel_gates.py",
         "src/cells/laws/channels/calcium_activated_potassium.py",
-        "src/cells/laws/channels/__init__.py"
+        "src/cells/laws/channels/__init__.py",
+        "src/cells/laws/channels/cav1p2_m2h.py",
+        "src/cells/laws/channels/open_channel_block.py"
       ],
       "plain": "56 sodium, potassium, HCN, calcium and leak channel laws. The heredity channels NaV1.2 and Kir2.1 pass BETSE parity. Since 18 November 2026 the tissue model's five channel laws stand in modules of their own, which this catalogue's modules re-import, and the Kv1 catalogue takes its numbers from the five modules of the Kv1 port pilot; its own formula is kept as a recorded temporary second form, which retires with the older families. Those modules are in the part of the tissue model's declared laws, and since 19 November 2026 the five Kv1 laws are registered there as the tissue model's own. The same day this catalogue's always-open chloride leak gained a declaration on the tissue model under its own ID, in a module of its own beside them.",
       "sources": [
@@ -1737,7 +1743,8 @@
         "src/cells/laws/pumps/calcium_atpase.py",
         "src/cells/legacy/processes/finite_calcium_pumps.py",
         "src/cells/laws/pumps/kinetic_pump_binding.py",
-        "src/cells/laws/pumps/__init__.py"
+        "src/cells/laws/pumps/__init__.py",
+        "src/cells/laws/pumps/atp_transporter_v2.py"
       ],
       "plain": "The sodium–potassium pump and the calcium pumps, which spend ATP to move ions uphill. The pump law's binding, shared by the active pump families, was moved verbatim among the laws on 17 November 2026 (D188's R3). Since 18 November 2026 the tissue model's two pump laws stand in modules of their own, which this part's modules re-import for the older families; those modules are in the part of the tissue model's declared laws.",
       "sources": [
@@ -1795,7 +1802,10 @@
         "src/cells/legacy/processes/cotransport.py",
         "src/cells/laws/routes/k_anion_symport.py",
         "src/cells/legacy/processes/cell_zone_transport.py",
-        "src/cells/laws/routes/__init__.py"
+        "src/cells/laws/routes/__init__.py",
+        "src/cells/laws/cycles/electroneutral_symport_reversible_tanh.py",
+        "src/cells/laws/cycles/na_k_2anion_symport_reversible_tanh.py",
+        "src/cells/laws/cycles/sodium_calcium_exchange_symmetric_barrier.py"
       ],
       "plain": "Carriers that move two kinds of ion together, including the potassium–anion symport cells use to regulate volume.",
       "sources": [
@@ -1989,7 +1999,8 @@
       "status": "qualified",
       "as_of": "2026-11-18",
       "match": [
-        "src/cells/laws/reactions/hill_factors.py"
+        "src/cells/laws/reactions/hill_factors.py",
+        "src/cells/laws/reactions/hill_product_factor.py"
       ],
       "plain": "The rule by which a species amount in the inventory sets how available a junction or a channel population is, so chemistry can change electrical behaviour. It is in the engine since 14 November 2026: the Hill factors, the operator that applies them to junctions and to channels, and a slower two-state regulatory state. The operator was numerically qualified on 15 November 2026, on CPU and within its stated scope. It also answers feature request FR-6, species-driven control factors. FR-6's first item, the channel target, is qualified for channel populations without gates by that judged run, and on 18 November 2026 a second judged protocol, A5″, passed all 18 of its judged criteria: two cells' potassium leak populations driven through the slower regulatory state from different starting states, under the same dose. Numerically qualified within its scope line: the operator with its regulatory state and the secreted-species turnover as built at 555d8771, two pump-free 2 pL cells over 2 s, synthetic values, CPU only; gated channels, the routing door, leak and pump targets and any biological comparison are not covered. FR-7's design note, proposed on 18 November 2026 with options and the user's questions, frames the user's choice of the closed loop's unit; the coupling operator's rate route that it needs became a step of its own in the core pass, to go ahead only if the user's answer on the hold of D145 admitted a loop from species to control to production (D216, amended). The user answered that evening (D217, D218): the first loop is a membrane channel population, the junction channel next; its first acceptance is numerical, on synthetic lifetimes labelled so; the closed loop is not called qualified until a closed feedback case passes beside a control in which the feedback is cut; and physical production feedback is admitted through the one routing door, each loop verified whole. Its core prerequisites, B1's lifecycle driven by roles and the kinds' declarations, landed on 19 November 2026, and the loop's pieces followed on 19 and 20 November 2026: the coupling operator's version 2, with the rate route and a population's abundance as a source, and a unit producer. FR-7's first closed loop was judged on 20 November 2026 and passed (a part of its own, Abundance to function (FR-7)); that verdict is FR-7's, in its own scope, and adds nothing to this part's scope line.",
       "sources": [
@@ -2663,7 +2674,8 @@
         "src/cells/kinds/ph_condition.py",
         "src/cells/laws/transport/patch_damage.py",
         "src/cells/laws/reactions/ph_condition.py",
-        "src/cells/laws/transport/__init__.py"
+        "src/cells/laws/transport/__init__.py",
+        "src/cells/kinds/species_condition.py"
       ],
       "plain": "Two kinds of piece of the tissue model that move nothing themselves: each acts on a route only as a factor between 0 and 1, through the routing door. The damage of a membrane patch grows under injury and falls as the patch reseals, each at a rate switched on a schedule: the older tissue families' injury and resealing, re-expressed as a kind. A pH condition opens a route as a node's pH falls below a declared threshold, reading the pH from the proton buffer. On main since the evening of 16 November 2026, for feature request FR-5, where they act on a compartment's leak and transfer. Implemented and guarded. Both ran in FR-5's judged acceptance on 17 November 2026, which passed all 51 judged criteria; its scope line names the compartment operator as built at 32a1d439.",
       "sources": [
@@ -3037,13 +3049,17 @@
         "src/cells/models/surface_pump.py",
         "src/cells/models/surface_pump_v2.py",
         "src/cells/models/surface_pump_v3.py",
-        "src/cells/models/surface_pump_checks.py"
+        "src/cells/models/surface_pump_checks.py",
+        "src/cells/laws/channels/voltage_shift.py"
       ],
       "plain": "The tissue model behind the BETSE comparisons: pumps, channels, junctions and the space between cells. It passes parity on CPU and on the GPU. Its version @3 was rebuilt in place on 16 November 2026 as the modular inner model, under its own name; before the rework landed, every registered small protocol run again on it passed, and so did its ten parity cases on the L4. A finding of the test audit reached it: one refusal had been missing since a change of 9 November in shared field code (D187). The core's fixes closed it on 16 November 2026, with no registered world affected. On 18 November 2026 its version @3 gained the core pass's host table and seam D's switch for its classes of mover; at each landing tiers 1 and 2 showed no changed outcome, G1 passed on all 113 saved worlds and crossrev's sets were identical, and nothing was judged again. On 19 November 2026 its version @3 gained seam D's heat bookings, a channel table read from the law registry, with the five Kv1 laws and a chloride leak, chloride admitted at −1 in its table of valences, and the third external review's fix of its trace estimate; each merge's message records its gates, and nothing was judged again. On 20 November 2026 the fourth external review's fix made its version @3's batch signature carry each kind's axis sizes; nothing was judged again.",
       "sources": [
         {
           "path": "PROGRESS.md",
           "where": "Plan table, steps 3 to 5"
+        },
+        {
+          "path": "docs/FR64_VOLTAGE_SHIFT_DESIGN.md"
         },
         {
           "path": "PROGRESS.md",
@@ -3455,6 +3471,20 @@
       ]
     },
     {
+      "id": "models.physarum",
+      "label": "Physarum Lagrangian",
+      "layer": "models",
+      "status": "planned",
+      "as_of": "2026-11-27",
+      "plain": "A planned Physarum model that follows material through the plasmodium. Open the 3D atlas for the vein network and a cutaway illustrating shuttle streaming.",
+      "sources": [
+        {
+          "path": "visualizer/docs/PHYSARUM.md",
+          "where": "Physarum Lagrangian"
+        }
+      ]
+    },
+    {
       "id": "models.gard",
       "label": "Catalytic assemblies (GARD)",
       "layer": "models",
@@ -3557,16 +3587,20 @@
     },
     {
       "id": "models.assembly_lineages_v2",
-      "label": "Assemblies with phases and reactions (OL1)",
+      "label": "Assembly lineages @2",
       "layer": "models",
       "status": "landed",
-      "as_of": "2026-11-18",
+      "as_of": "2026-11-29",
       "match": [
         "src/cells/models/assembly_lineages_v2/**",
         "validation/assembly_lineages_v2/**"
       ],
-      "plain": "Landed for development, not judged (18 November 2026). The family the origin-of-life engine's first laws run on, cells.assembly_lineages@2: the second major of the assembly-lineage family. An assembly's molecules stand in places, the pool, the membrane and a lumen, and a step moves up to three molecules on each side between them; every step is reversible, under one free energy of the counts, in seconds, litres and a declared temperature. Each convention a world needs is a named token it must declare, with no default. Its ledgers book heat and work and close at every saved row to rounding, and a run repeated under the same stream identity is bitwise equal. The engine's declarations list it among the active models. The first major is frozen: version 2 edits none of its modules, reuses its folds, keys and streams, and leaves every one of its worlds bitwise unchanged. It keeps a package of its own for now (D215). It merged on 18 November 2026 with OL5's references and with a driver that runs the engine on their registered inputs. Before the verdict the lead ruled two of OL5's readings on the physics, before the builder was asked what its kernel did; under one of them the kernel had zeroed every step with an empty end state, which froze pool steps at such probe states, and it was fixed with a planted test. The references' harness first failed one row on a record rule, the ladder's stream identities repeating across rungs, though the row's physics passed; the driver was fixed with a planted test, the references were not amended, and both verdicts are kept. On the regenerated probe set the references passed 6 of 6 rows, and four planted errors applied to the engine's own records were all caught. Its landing gate held: all 113 saved worlds, tiers 1 and 2 with no changed outcome, GARD's first version bitwise unchanged, and the feature-request lane's bitwise set. Its scope: the stochastic family with general stoichiometry over places, regular mixing, catalysis on the common state and exact ledgers. Geometry, an osmotic lumen and division come in OL2 and OL3. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with its tests in tiers 1 and 2 of the engine's test tiers.",
+      "plain": "The origin-of-life model family declares reversible reactions across pool, membrane and lumen, with heat and work ledgers. It also declares bilayer geometry, division, rupture and population dynamics. FR-39's first Phase B landing adds area elasticity and a permeating lumen. Its independent A1 check accepted swelling and terminal rupture at pore opening in the specified test. The second landing for transient pores and resealing is pending acceptance. FR-56 adds lipid area from measured temperature tables to the existing bilayer geometry. FR-60 adds a schedule that changes standard potentials and books the work.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D434: liquid routing is registered and FR-54 passes its judged run; FR-39's landing 1 is accepted and landed; FR-66, FR-56, FR-60 and the X2 cache fix land"
+        },
         {
           "path": "PROGRESS.md",
           "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
@@ -3768,7 +3802,8 @@
       "match": [
         "src/cells/operators/contract.py",
         "src/cells/operators/__init__.py",
-        "src/cells/registry/operators.py"
+        "src/cells/registry/operators.py",
+        "src/cells/operators/species_common.py"
       ],
       "plain": "What every operator must declare: the state it owns, what it writes and reads, its energy bookings and its conflicts. Checked when a model is built. A matrix of which of the composite's 19 operators can run together is regenerated from these declarations by a test (15 November 2026). Since the rework landed on 16 November 2026 it also carries door S's declarations: the places an operator reads and changes, how its change combines and at which stage. Through it each operator declares what a run's view shows of it: its units, axes, kinds of record and their direction, layers and events. The run-view writer, on main since the evening of 16 November 2026, reads those declarations and keeps no table of its own. Since 17 November 2026 the operators register on a section of the build's registry, through the same call an outside package uses, which runs this check. Since the evening of 17 November 2026 a model family with operators of its own declares them on a separate template, with their own interface, host and checks; the composite's contract is unchanged.",
       "sources": [
@@ -4389,7 +4424,7 @@
         },
         {
           "path": "validation/fr7/loop_mapper.py",
-          "where": "The composite resolved_pump_composite@1 over resolved_pump_tissue@3, holding:"
+          "where": "The composite cells.model.resolved_pump_composite@1 over cells.model.resolved_pump_tissue@3, holding:"
         },
         {
           "path": "validation/fr7/loop_comparison.py"
@@ -4693,85 +4728,29 @@
     },
     {
       "id": "exp.gap_junction",
-      "label": "Gap-junction networks and tumour tissue (development)",
+      "label": "Gap-junction networks and tumour tissue",
       "layer": "experiments",
-      "as_of": "2026-11-20",
+      "as_of": "2026-11-25",
       "match": [
         "validation/gap_junction_tissue/**"
       ],
-      "plain": "Development work, not judged (D138). The record states none of this map's levels for it. Cells' own runs of the model of a public preprint made with BITSEY: J. Grodstein, J. Mathews and M. Levin, \"Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer\", bioRxiv, doi:10.64898/2026.09.02.748840, version 1, 3 September 2026, CC-BY 4.0. It asks how strongly gap junctions must couple cells for healthy tissue to turn a tumour back to the healthy state. The user gave the work the highest priority on 17 November 2026 (D207), and its driver and its note are on main since that evening. Its linear model runs as written on the engine's own pieces, the reactions operator with the passive routes' neutral law on junction routes, unqualified, and its error against dense solves falls at second order; its exact Norton-equivalent network on the tissue model's own routes is its check. The preprint's tissue tables need engine features not built yet: a charged microRNA on junctions, a two-state junction gate and larger field solves (FR-15 to FR-17). On a line of 25 cells, the first six a tumour, the driver searched for the coupling at which the tumour returns to the healthy state; an engine check first stopped that search (FR-19), and after its fix the search ran again from main, followed by a ladder of ten couplings and a 9 by 9 sheet, an extension beyond the preprint's setup. On 18 November 2026 the user answered the note's questions (D219). Its next bundle, for a free seat: the correctly specified 25 by 25 threshold case, the preprint's Figure 5a through the windowed execution and record path, and BITSEY run unmodified, out of process, for pinned reference outputs, after its licence and revision are checked; the 2D search's registration states its geometry, success criterion, horizon, bracket, refinement rule and compute budget before it runs. Two judged comparisons were approved, each under a registered protocol with code-blind references: the linear model's numerical qualification, Figure 8 judged against independently derived physical balances, with the printed recursion's discrepancy kept as a finding; and the threshold comparison, whose verdict includes successful refinement and a convergence condition declared in advance, and in which only the 2D field is a true pre-registration, since the 1D line's value was already seen. For Table 3, its logged inputs and the interventions as actually executed govern the code's target, and the printed table is kept as a separate publication target, with the mapping discrepancies reported. FR-15 to FR-17 were scheduled with the owners whose files they touch, not yet started. The same evening the user put the core and the feature requests first (D222): the bundle's steps 2 to 5 and the references for the two judged comparisons wait for free seats and lanes. On 19 November 2026 charged species in the species operators, which the work's microRNA needs, were scheduled into the core pass as a general feature, starting with a diagnosis (FR-15's F2 part; D226, D228 item 4). By 20 November 2026 its first two steps had landed as general features: charged species in the reactions operator, where every reaction conserves charge, and a charged constant-field route law on the passive routes, on membranes first; hosting it on junctions waits for two answers from the tissue model's owner. Five quick worlds of this work form a set of crossrev, recorded from the engine's source before any core change, which every later core landing must regenerate bit for bit; that holds the engine to its own earlier programs, and compares nothing with the preprint. None of this is judged.",
+      "plain": "Two numerical comparisons passed. This model asks whether signals passed through tiny channels between adjacent cells can switch simulated tumour cells back to a healthy-like state. The linear benchmark passed 57 of 57 checks. A separate check found that the signal strength required for the switch was close to the value from an independent calculation on a line of 25 cells and a 25 × 25 grid. The 9 × 9 sheet shown here comes from earlier development runs. The registered work tested the model's calculations. The preprint's full tissue study, including its 3D case, is still open.",
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "The gap-junction replication's first stage, on main (17 November 2026, evening; D207)"
-        },
-        {
-          "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-          "where": "Status: development work, not judged (D138)."
+          "path": "docs/DECISIONS.md",
+          "where": "D325: the gap-junction replication's GJ-L1 comparison passes"
         },
         {
           "path": "docs/DECISIONS.md",
-          "where": "D207: The gap-junction replication has the highest priority"
-        },
-        {
-          "path": "docs/CURRENT_PLAN.md",
-          "where": "Landed on main, 17 November"
-        },
-        {
-          "path": "docs/FEATURE_REQUESTS.md",
-          "where": "F1, narrower than first reported."
-        },
-        {
-          "path": "PROGRESS.md",
-          "where": "The gap-junction tissue threshold, rerun after FR-19's fix (17 November 2026, night)"
-        },
-        {
-          "path": "docs/DECISIONS.md",
-          "where": "D213: The tissue search reruns now; the core pass restarts through retire, then move 2"
+          "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field"
         },
         {
           "path": "PROGRESS.md",
           "where": "The gap-junction tissue line, dense records, and the sheet (17 November 2026, night)"
         },
         {
-          "path": "PROGRESS.md",
-          "where": "The coupling ladder"
-        },
-        {
-          "path": "docs/DECISIONS.md",
-          "where": "D219: The gap-junction replication's next bundle and two judged comparisons"
-        },
-        {
           "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-          "where": "The user's answers (18 November 2026; D219)."
-        },
-        {
-          "path": "docs/DECISIONS.md",
-          "where": "D222: Core and FRs first"
-        },
-        {
-          "path": "PROGRESS.md",
-          "where": "crossrev's replication set, merged at 460d766d"
-        },
-        {
-          "path": "docs/CORE_SEAMS_DESIGN.md",
-          "where": "The replication set's baseline is fixed"
-        },
-        {
-          "path": "docs/DECISIONS.md",
-          "where": "D228: Gaps found by real use cases are prioritised as general engine features"
-        },
-        {
-          "path": "docs/FEATURE_REQUESTS.md",
-          "where": "F2's direction (the lead's rulings of 19 November 2026): S1 + P2."
-        },
-        {
-          "path": "PROGRESS.md",
-          "where": "FR-15 S1: charged species in `local_species_reactions@1` (19 November 2026; in place under"
-        },
-        {
-          "path": "PROGRESS.md",
-          "where": "fr15-p2-landed-2026-11-20"
+          "where": "Regulation: The switch, in plain words"
         }
       ]
     },
@@ -6061,7 +6040,25 @@
   "operators": {
     "layer": "operators",
     "items": {
-      "ideal_osmosis_linear_compliance_water@1": {
+      "cells.operator.integer_unit_population@1": {
+        "label": "Integer unit populations",
+        "plain": "Tracks integer populations and their changes.",
+        "sources": [
+          {
+            "path": "src/cells/operators/integer_unit_population.py"
+          }
+        ]
+      },
+      "cells.operator.neutral_arrival_labels@1": {
+        "label": "Neutral arrival labels",
+        "plain": "Records labels for arrivals without changing their dynamics.",
+        "sources": [
+          {
+            "path": "src/cells/operators/species_labels.py"
+          }
+        ]
+      },
+      "cells.operator.ideal_osmosis_linear_compliance_water@1": {
         "label": "Osmotic water",
         "status": "qualified",
         "as_of": "2026-11-11",
@@ -6073,7 +6070,7 @@
           }
         ]
       },
-      "k_anion_symport_mass_action@1": {
+      "cells.operator.k_anion_symport_mass_action@1": {
         "label": "K–anion symport",
         "status": "qualified",
         "as_of": "2026-11-11",
@@ -6089,7 +6086,7 @@
           }
         ]
       },
-      "scheduled_cell_replacement@1": {
+      "cells.operator.scheduled_cell_replacement@1": {
         "label": "Cell replacement",
         "status": "qualified",
         "as_of": "2026-11-11",
@@ -6101,7 +6098,7 @@
           }
         ]
       },
-      "scheduled_cell_replacement@2": {
+      "cells.operator.scheduled_cell_replacement@2": {
         "label": "Replacement over water",
         "status": "landed",
         "as_of": "2026-11-13",
@@ -6117,7 +6114,7 @@
           }
         ]
       },
-      "electrode_current_injection@1": {
+      "cells.operator.electrode_current_injection@1": {
         "label": "Current injection",
         "status": "qualified",
         "as_of": "2026-11-12",
@@ -6129,7 +6126,7 @@
           }
         ]
       },
-      "membrane_entity_state@1": {
+      "cells.operator.membrane_entity_state@1": {
         "label": "Membrane state",
         "status": "qualified",
         "as_of": "2026-11-14",
@@ -6145,7 +6142,7 @@
           }
         ]
       },
-      "scheduled_membrane_insertion@1": {
+      "cells.operator.scheduled_membrane_insertion@1": {
         "label": "Membrane insertion",
         "status": "qualified",
         "as_of": "2026-11-13",
@@ -6157,7 +6154,7 @@
           }
         ]
       },
-      "restricted_cleft_lumen@1": {
+      "cells.operator.restricted_cleft_lumen@1": {
         "label": "Cleft lumen",
         "status": "qualified",
         "as_of": "2026-11-13",
@@ -6169,7 +6166,7 @@
           }
         ]
       },
-      "isopotential_partition@1": {
+      "cells.operator.isopotential_partition@1": {
         "label": "Partition",
         "status": "qualified",
         "as_of": "2026-11-14",
@@ -6181,7 +6178,7 @@
           }
         ]
       },
-      "cytoplasmic_bridge_closure@1": {
+      "cells.operator.cytoplasmic_bridge_closure@1": {
         "label": "Bridge closure",
         "status": "qualified",
         "as_of": "2026-11-14",
@@ -6193,7 +6190,7 @@
           }
         ]
       },
-      "scheduled_membrane_insertion@2": {
+      "cells.operator.scheduled_membrane_insertion@2": {
         "label": "Membrane insertion @2",
         "status": "qualified",
         "as_of": "2026-11-14",
@@ -6213,7 +6210,7 @@
           }
         ]
       },
-      "restricted_cleft_lumen@2": {
+      "cells.operator.restricted_cleft_lumen@2": {
         "label": "Cleft lumen @2",
         "status": "qualified",
         "as_of": "2026-11-14",
@@ -6225,7 +6222,7 @@
           }
         ]
       },
-      "scheduled_species_turnover@1": {
+      "cells.operator.scheduled_species_turnover@1": {
         "label": "Species turnover",
         "status": "landed",
         "as_of": "2026-11-20",
@@ -6268,7 +6265,7 @@
           }
         ]
       },
-      "scheduled_species_exchange@1": {
+      "cells.operator.scheduled_species_exchange@1": {
         "label": "Species exchange",
         "status": "qualified",
         "as_of": "2026-11-18",
@@ -6300,7 +6297,7 @@
           }
         ]
       },
-      "local_species_reactions@1": {
+      "cells.operator.local_species_reactions@1": {
         "label": "Shared-inventory reactions",
         "status": "qualified",
         "as_of": "2026-11-15",
@@ -6338,7 +6335,7 @@
           }
         ]
       },
-      "species_regulated_availability@1": {
+      "cells.operator.species_regulated_availability@1": {
         "label": "Regulated availability",
         "status": "qualified",
         "as_of": "2026-11-18",
@@ -6406,7 +6403,7 @@
           }
         ]
       },
-      "scheduled_bath_composition@1": {
+      "cells.operator.scheduled_bath_composition@1": {
         "label": "Scheduled bath",
         "status": "qualified",
         "as_of": "2026-11-17",
@@ -6442,7 +6439,7 @@
           }
         ]
       },
-      "cell_owned_compartments@1": {
+      "cells.operator.cell_owned_compartments@1": {
         "label": "Cell-owned compartments",
         "status": "qualified",
         "as_of": "2026-11-18",
@@ -6509,7 +6506,7 @@
           }
         ]
       },
-      "site_occupancy@1": {
+      "cells.operator.site_occupancy@1": {
         "label": "Site occupancy",
         "status": "qualified",
         "as_of": "2026-11-18",
@@ -6544,7 +6541,7 @@
           }
         ]
       },
-      "scheduled_membrane_trafficking@1": {
+      "cells.operator.scheduled_membrane_trafficking@1": {
         "label": "Membrane retrieval and recycling",
         "status": "landed",
         "as_of": "2026-11-19",
@@ -6598,7 +6595,7 @@
           }
         ]
       },
-      "population_unit_turnover@1": {
+      "cells.operator.population_unit_turnover@1": {
         "label": "Unit producer (FR-7)",
         "status": "landed",
         "as_of": "2026-11-20",
@@ -6633,7 +6630,7 @@
           }
         ]
       },
-      "species_regulated_availability@2": {
+      "cells.operator.species_regulated_availability@2": {
         "label": "Regulated availability @2",
         "status": "landed",
         "as_of": "2026-11-20",
@@ -6670,7 +6667,7 @@
           }
         ]
       },
-      "templated_polymerisation@1": {
+      "cells.operator.templated_polymerisation@1": {
         "label": "One-gene expression and RNA release",
         "status": "landed",
         "as_of": "2026-11-22",
@@ -6697,11 +6694,11 @@
           }
         ]
       },
-      "scheduled_compartment_wash@1": {
+      "cells.operator.scheduled_compartment_wash@1": {
         "label": "Scheduled compartment wash",
         "status": "landed",
         "as_of": "2026-11-22",
-        "plain": "A scheduled event draws a fraction of a finite compartment’s liquid and replaces it with buffer. The operator records what was collected and supplied. Bound material stays in place.",
+        "plain": "A scheduled event draws a fraction of a finite compartment’s liquid and replaces it with buffer. The operator records what was collected and supplied. Bound material stays in place. It remains registered while the liquid-routing takeover moves toward the retirement landing.",
         "sources": [
           {
             "path": "docs/FEATURE_REQUESTS.md",
@@ -6709,7 +6706,23 @@
           }
         ]
       },
-      "site_occupant_replacement@1": {
+      "cells.operator.liquid_routing@1": {
+        "label": "Liquid routing",
+        "status": "qualified",
+        "as_of": "2026-11-29",
+        "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash.",
+        "files": ["src/cells/numerics/liquid_propagator.py"],
+        "sources": [
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D435: liquid routing's registered comparison passes: FR-54 and FR-57, confirmed by the independent checker"
+          },
+          {
+            "path": "docs/LIQUID_ROUTING_PROTOCOL.md"
+          }
+        ]
+      },
+      "cells.operator.site_occupant_replacement@1": {
         "label": "Binding-site occupancy at cell replacement",
         "status": "landed",
         "as_of": "2026-11-22",
@@ -6783,10 +6796,10 @@
         "delivers": [
           "models.composite",
           "op.contract",
-          "op.scheduled_cell_replacement@2",
-          "op.scheduled_species_turnover@1",
-          "op.scheduled_species_exchange@1",
-          "op.local_species_reactions@1"
+          "op.cells.operator.scheduled_cell_replacement@2",
+          "op.cells.operator.scheduled_species_turnover@1",
+          "op.cells.operator.scheduled_species_exchange@1",
+          "op.cells.operator.local_species_reactions@1"
         ]
       },
       "lifecycle operators": {
@@ -6794,12 +6807,12 @@
         "plain": "The operations of cell division: membrane state, insertion, a restricted compartment, current injection, partition and bridge closure.",
         "note": "From the plan, 14 November: membrane state, insertion, the lumen, current injection and S5a's operators are qualified. S5b and the endogenous lifecycle come later; J2 and C1 stay held. D176 (15 November) sets the endogenous lifecycle's first milestone and queues it behind the core work and the priority features. Division with water, and pumps on a dividing cell, wait on operators that read each other's current state, queued after the landing (16 November).",
         "delivers": [
-          "op.membrane_entity_state@1",
-          "op.scheduled_membrane_insertion@1",
-          "op.restricted_cleft_lumen@1",
-          "op.electrode_current_injection@1",
-          "op.isopotential_partition@1",
-          "op.cytoplasmic_bridge_closure@1",
+          "op.cells.operator.membrane_entity_state@1",
+          "op.cells.operator.scheduled_membrane_insertion@1",
+          "op.cells.operator.restricted_cleft_lumen@1",
+          "op.cells.operator.electrode_current_injection@1",
+          "op.cells.operator.isopotential_partition@1",
+          "op.cells.operator.cytoplasmic_bridge_closure@1",
           "op.endogenous_lifecycle"
         ]
       },
@@ -6894,7 +6907,7 @@
       "plain": "Channels open and close with the membrane voltage. Each kind is a population with gates, not individual proteins. The catalogue holds 56 laws. NaV1.2 and Kir2.1, the channels the heredity experiments use, pass the BETSE comparison; channel time constants are still open. Since 15 November 2026 the amount of a molecule can set how available a channel population is, numerically qualified in its scope. Since 16 November 2026 each of the tissue model's channel laws is a declared piece of its own, compiled only into worlds that declare it.",
       "implemented_by": [
         "laws.channels",
-        "op.species_regulated_availability@1",
+        "op.cells.operator.species_regulated_availability@1",
         "laws.declarations"
       ],
       "sources": [
@@ -6981,7 +6994,7 @@
       "plain": "Neighbouring cells exchange ions through gated junctions, and a new cell forms its junctions over time. Since 15 November 2026 the amount of a molecule can set how available a junction is, numerically qualified in its scope. Planned as follow-on physics, now that the rework of the tissue model has landed: a junction law without a gate, for excitable tissue (D176).",
       "implemented_by": [
         "laws.junctions",
-        "op.species_regulated_availability@1"
+        "op.cells.operator.species_regulated_availability@1"
       ],
       "sources": [
         {
@@ -7017,7 +7030,7 @@
       "implemented_by": [
         "num.field",
         "models.exterior",
-        "op.scheduled_bath_composition@1"
+        "op.cells.operator.scheduled_bath_composition@1"
       ],
       "sources": [
         {
@@ -7052,8 +7065,8 @@
       ],
       "plain": "Water follows osmotic pressure, so cells swell, shrink and regulate their volume.",
       "implemented_by": [
-        "op.ideal_osmosis_linear_compliance_water@1",
-        "op.k_anion_symport_mass_action@1",
+        "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
+        "op.cells.operator.k_anion_symport_mass_action@1",
         "models.water"
       ],
       "sources": [
@@ -7399,7 +7412,7 @@
       "implemented_by": [
         "laws.reactions",
         "models.calcium",
-        "op.local_species_reactions@1"
+        "op.cells.operator.local_species_reactions@1"
       ],
       "sources": [
         {
@@ -7436,9 +7449,9 @@
       ],
       "plain": "Signalling molecules spread between cells and are cleared. That transport and clearance are numerically qualified in the composite model, with a held source (D150 v1). Release, uptake and production are implemented and guarded by tests; release and uptake are a driven route that books work, not passive permeation, and since 18 November 2026 that route is numerically qualified only within the scope of a closed compartment's neutral first version, which exchanges species with its cell (FR-1). Since 15 November 2026 binding sites that such molecules occupy and leave are on main, and since 18 November 2026 they are numerically qualified on CPU within the scope of their first acceptance, without faces (FR-3).",
       "implemented_by": [
-        "op.scheduled_species_turnover@1",
-        "op.scheduled_species_exchange@1",
-        "op.site_occupancy@1"
+        "op.cells.operator.scheduled_species_turnover@1",
+        "op.cells.operator.scheduled_species_exchange@1",
+        "op.cells.operator.site_occupancy@1"
       ],
       "sources": [
         {
@@ -7516,11 +7529,11 @@
       ],
       "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts. Division triggered by the cell itself is planned: its first milestone, timing by the cell's state on a tree of daughters declared in advance, is set (D176) and queued behind the core work and the priority features. Division with water, and pumps on a dividing cell, wait on operators that read each other's current state, queued at high priority after the rework's landing.",
       "implemented_by": [
-        "op.isopotential_partition@1",
-        "op.cytoplasmic_bridge_closure@1",
-        "op.scheduled_membrane_insertion@2",
-        "op.restricted_cleft_lumen@2",
-        "op.membrane_entity_state@1"
+        "op.cells.operator.isopotential_partition@1",
+        "op.cells.operator.cytoplasmic_bridge_closure@1",
+        "op.cells.operator.scheduled_membrane_insertion@2",
+        "op.cells.operator.restricted_cleft_lumen@2",
+        "op.cells.operator.membrane_entity_state@1"
       ],
       "sources": [
         {
@@ -7550,9 +7563,9 @@
       ],
       "plain": "Cells are removed and replaced on a schedule, and newcomers form junctions over time. This is how the heredity experiments turn a tissue over.",
       "implemented_by": [
-        "op.scheduled_cell_replacement@1",
+        "op.cells.operator.scheduled_cell_replacement@1",
         "models.replacement",
-        "op.site_occupant_replacement@1"
+        "op.cells.operator.site_occupant_replacement@1"
       ],
       "sources": [
         {
@@ -7726,32 +7739,32 @@
     },
     {
       "from": "exp.division",
-      "to": "op.isopotential_partition@1",
+      "to": "op.cells.operator.isopotential_partition@1",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.cytoplasmic_bridge_closure@1",
+      "to": "op.cells.operator.cytoplasmic_bridge_closure@1",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.scheduled_membrane_insertion@1",
+      "to": "op.cells.operator.scheduled_membrane_insertion@1",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.restricted_cleft_lumen@1",
+      "to": "op.cells.operator.restricted_cleft_lumen@1",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.electrode_current_injection@1",
+      "to": "op.cells.operator.electrode_current_injection@1",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.membrane_entity_state@1",
+      "to": "op.cells.operator.membrane_entity_state@1",
       "kind": "runs"
     },
     {
@@ -7767,13 +7780,13 @@
     },
     {
       "from": "exp.mg0c",
-      "to": "op.local_species_reactions@1",
+      "to": "op.cells.operator.local_species_reactions@1",
       "kind": "runs",
       "label": "its qualification"
     },
     {
       "from": "exp.e07v2",
-      "to": "op.scheduled_cell_replacement@2",
+      "to": "op.cells.operator.scheduled_cell_replacement@2",
       "kind": "runs",
       "label": "its osmotic challenge needs replacement over water"
     },
@@ -7877,7 +7890,7 @@
     },
     {
       "from": "op.endogenous_lifecycle",
-      "to": "op.isopotential_partition@1",
+      "to": "op.cells.operator.isopotential_partition@1",
       "kind": "extends"
     },
     {
@@ -7956,7 +7969,7 @@
     },
     {
       "from": "fr.internalisation",
-      "to": "op.scheduled_membrane_insertion@1",
+      "to": "op.cells.operator.scheduled_membrane_insertion@1",
       "kind": "extends",
       "label": "the retrieval direction"
     },
@@ -7972,7 +7985,7 @@
     },
     {
       "from": "fr.compartment_ph",
-      "to": "op.local_species_reactions@1",
+      "to": "op.cells.operator.local_species_reactions@1",
       "kind": "extends",
       "label": "slow charged reactions are to be admitted there in a later version; buffering is a fast rule of its own"
     },
@@ -7993,7 +8006,7 @@
     },
     {
       "from": "exp.d150",
-      "to": "op.scheduled_species_turnover@1",
+      "to": "op.cells.operator.scheduled_species_turnover@1",
       "kind": "runs"
     },
     {
@@ -8008,12 +8021,12 @@
     },
     {
       "from": "exp.division",
-      "to": "op.scheduled_membrane_insertion@2",
+      "to": "op.cells.operator.scheduled_membrane_insertion@2",
       "kind": "runs"
     },
     {
       "from": "exp.division",
-      "to": "op.restricted_cleft_lumen@2",
+      "to": "op.cells.operator.restricted_cleft_lumen@2",
       "kind": "runs"
     },
     {
@@ -8030,7 +8043,7 @@
     },
     {
       "from": "ref.catalogue",
-      "to": "op.membrane_entity_state@1",
+      "to": "op.cells.operator.membrane_entity_state@1",
       "kind": "extends",
       "label": "its populations already declare a functional unit and a catalogue reference"
     },
@@ -8042,25 +8055,25 @@
     },
     {
       "from": "exp.syn3a",
-      "to": "op.ideal_osmosis_linear_compliance_water@1",
+      "to": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
       "kind": "extends",
       "label": "its capability probe: a vesicle under the water operator"
     },
     {
-      "from": "op.species_regulated_availability@1",
+      "from": "op.cells.operator.species_regulated_availability@1",
       "to": "val.coupling",
       "kind": "compared_with",
       "label": "its judged qualification, 15 November 2026"
     },
     {
       "from": "fr.internal_compartment",
-      "to": "op.cell_owned_compartments@1",
+      "to": "op.cells.operator.cell_owned_compartments@1",
       "kind": "extends",
       "label": "the later milestones build on the declaration"
     },
     {
       "from": "fr.site_occupancy",
-      "to": "op.site_occupancy@1",
+      "to": "op.cells.operator.site_occupancy@1",
       "kind": "extends",
       "label": "the later milestones build on the first"
     },
@@ -8168,7 +8181,7 @@
     },
     {
       "from": "op.compartment_identity",
-      "to": "op.cell_owned_compartments@1",
+      "to": "op.cells.operator.cell_owned_compartments@1",
       "kind": "extends",
       "label": "that operator carries its first form today, and becomes the map's writer"
     },
@@ -8180,7 +8193,7 @@
     },
     {
       "from": "op.ownership_invalidation",
-      "to": "op.membrane_entity_state@1",
+      "to": "op.cells.operator.membrane_entity_state@1",
       "kind": "extends",
       "label": "today a provided capacitance puts the field refresh into every step"
     },
@@ -8198,7 +8211,7 @@
     },
     {
       "from": "laws.fuel",
-      "to": "op.local_species_reactions@1",
+      "to": "op.cells.operator.local_species_reactions@1",
       "kind": "extends",
       "label": "reactions would make and spend the fuel"
     },
@@ -8324,7 +8337,7 @@
     },
     {
       "from": "exp.reuse_cases",
-      "to": "op.species_regulated_availability@1",
+      "to": "op.cells.operator.species_regulated_availability@1",
       "kind": "runs",
       "label": "the case that holds today: the operator's judged qualification"
     },
@@ -8468,19 +8481,19 @@
     },
     {
       "from": "op.current_reads",
-      "to": "op.isopotential_partition@1",
+      "to": "op.cells.operator.isopotential_partition@1",
       "kind": "extends",
       "label": "daughter volumes from the current volume beside water"
     },
     {
       "from": "op.current_reads",
-      "to": "op.ideal_osmosis_linear_compliance_water@1",
+      "to": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
       "kind": "extends",
       "label": "water reading the current membrane area"
     },
     {
       "from": "op.current_reads",
-      "to": "op.scheduled_species_turnover@1",
+      "to": "op.cells.operator.scheduled_species_turnover@1",
       "kind": "extends",
       "label": "turnover reading the current masks"
     },
@@ -8546,7 +8559,7 @@
     },
     {
       "from": "fr.loop_planarian",
-      "to": "op.electrode_current_injection@1",
+      "to": "op.cells.operator.electrode_current_injection@1",
       "kind": "runs",
       "label": "the drive into the centre cell"
     },
@@ -8689,13 +8702,13 @@
       "label": "its judged acceptance, 18 November 2026"
     },
     {
-      "from": "op.scheduled_bath_composition@1",
+      "from": "op.cells.operator.scheduled_bath_composition@1",
       "to": "val.fr_references",
       "kind": "compared_with",
       "label": "its judged acceptance, 17 November 2026"
     },
     {
-      "from": "op.species_regulated_availability@1",
+      "from": "op.cells.operator.species_regulated_availability@1",
       "to": "val.fr_references",
       "kind": "compared_with",
       "label": "its judged A5″, 18 November 2026"
@@ -8708,7 +8721,7 @@
     },
     {
       "from": "exp.gap_junction",
-      "to": "op.local_species_reactions@1",
+      "to": "op.cells.operator.local_species_reactions@1",
       "kind": "runs",
       "label": "its linear model, as written"
     },
@@ -8762,7 +8775,7 @@
     },
     {
       "from": "fr.internalisation",
-      "to": "op.scheduled_membrane_trafficking@1",
+      "to": "op.cells.operator.scheduled_membrane_trafficking@1",
       "kind": "extends",
       "label": "version 1, on main since 19 November 2026; its later versions build on it"
     },
@@ -8792,13 +8805,13 @@
     },
     {
       "from": "fr.abundance_to_function",
-      "to": "op.population_unit_turnover@1",
+      "to": "op.cells.operator.population_unit_turnover@1",
       "kind": "runs",
       "label": "its closed loop's unit producer (F1); F4 judged on 20 November 2026"
     },
     {
       "from": "fr.abundance_to_function",
-      "to": "op.species_regulated_availability@2",
+      "to": "op.cells.operator.species_regulated_availability@2",
       "kind": "runs",
       "label": "the coupling's rate route and population source (B1′, F2)"
     },
@@ -8840,13 +8853,13 @@
     },
     {
       "from": "laws.grn",
-      "to": "op.templated_polymerisation@1",
+      "to": "op.cells.operator.templated_polymerisation@1",
       "kind": "extends",
       "label": "would build on one-gene expression"
     },
     {
       "from": "exp.transcription_sites",
-      "to": "op.templated_polymerisation@1",
+      "to": "op.cells.operator.templated_polymerisation@1",
       "kind": "reads",
       "label": "can measure saved per-copy expression counts"
     }
@@ -8900,6 +8913,13 @@
       "directed": false,
       "origin": "code",
       "description": "The composite refuses this pair: one operator reads a value as declared while the other changes it, or both provide the same value."
+    },
+    {
+      "id": "scoped_conflict",
+      "label": "can conflict on shared slots with",
+      "directed": false,
+      "origin": "code",
+      "description": "Both declarations are scoped. Composition checks whether their configured slots overlap."
     },
     {
       "id": "wraps",

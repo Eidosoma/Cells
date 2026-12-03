@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "cbe54031d0f3a98c1e846fe48259eab6c60b4d59"
+  "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -23,6 +23,7 @@
   "5ab4326abbbed07f025bc5e9d1f590f19fbafd50",
   "621e2bebd42be75c5b4a442a4b0900b5acde5ff0",
   "628a3d0b5b417683b73eaabb300f22cc327beeed",
+  "7049da98a024233a59ac15829f62f54783e64fdb",
   "718405b287d0d5623d522d4e7ca0523a7d151722",
   "7688e9f466dbd2f9756f94b944732de5c0587932",
   "776824f77ed857cf72275d66b9f341f1cd69414b",
@@ -31,6 +32,7 @@
   "82452a0eacd192f912035fb8bca39f0bea49d589",
   "840488e0bfe29ee1e28e91e11cb105fe9e42a896",
   "90392025b4b102dcd18dab0e7c2de4b66191f1c8",
+  "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
   "95f30b5533366bd72fa6f047f989c2b9f61226a0",
   "a4b2db3d0c2f1114121f612579e4dfde2cb64bd5",
   "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
@@ -39,7 +41,6 @@
   "acd4ead96a3e96af70adc7387ec1a02991dff543",
   "ba8694f87cc2b0831ce45f51eb726235f6d05cc4",
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
-  "cbe54031d0f3a98c1e846fe48259eab6c60b4d59",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
   "e8ded038e23426adfd348930794f480567e3506d",
@@ -109,6 +110,22 @@
  ],
  "unplaced": [
   {
+   "card": "tumour-tissue",
+   "part": "exp.gap_junction",
+   "path": "docs/DECISIONS.md",
+   "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "tumour-tissue",
+   "part": "exp.gap_junction",
+   "path": "docs/DECISIONS.md",
+   "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
    "card": "assembly",
    "path": "visualizer/docs/ORIGIN_OF_LIFE.md",
    "where": "Its opening: the user's request of 16 November 2026; Decided; and Status",
@@ -125,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "cbe54031d0f3a98c1e846fe48259eab6c60b4d59",
+   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
    "missing": "place"
   },
   {
@@ -137,11 +154,19 @@
    "missing": "place"
   },
   {
+   "card": "fr7",
+   "part": "fr.abundance_to_function",
+   "path": "validation/fr7/loop_mapper.py",
+   "where": "The composite cells.model.resolved_pump_composite@1 over cells.model.resolved_pump_tissue@3, holding:",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
    "card": "parity",
    "part": "exp.parity",
    "path": "PROGRESS.md",
    "where": "Plan table",
-   "revision": "cbe54031d0f3a98c1e846fe48259eab6c60b4d59",
+   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
    "missing": "place"
   },
   {
@@ -271,6 +296,15 @@
      "path": "docs/DECISIONS.md",
      "where": "D199: The origin-of-life engine's first decisions, and relationship tracking",
      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+    }
+   ]
+  },
+  "vesicle-life": {
+   "stamped": [
+    {
+     "path": "visualizer/schema/ASSEMBLY_RUN.md",
+     "where": "Vesicle replays in recorded seconds",
+     "revision": "7049da98a024233a59ac15829f62f54783e64fdb"
     }
    ]
   },

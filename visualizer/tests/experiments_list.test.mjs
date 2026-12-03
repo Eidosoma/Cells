@@ -58,6 +58,10 @@ test("a published page carries the listed experiments' runs and the runs its sce
   const byCards = publishedReplays(parted, scene, { experiments: ["old"] });
   assert.deepEqual(byCards.runs.map((run) => run.id), ["old--a", "loop--planarian", "old-part--p"]);
   assert.deepEqual(byCards.experiments.map((item) => item.id), ["old", "loop", "old-part"]);
+  const withModels = { ...scene, models: [{ id: "new-model", view: { kind: "vesicle" }, runs: [{}] }] };
+  const withCard = publishedReplays(parted, withModels, { experiments: [], entries: ["gard", "new-model", "absent"] });
+  assert.deepEqual(withCard.doors, [{ entry: "gard" }, { entry: "new-model" }]);
+  assert.deepEqual(parted.doors, [{ entry: "gard" }], "the archived catalogue keeps its own doors");
   assert.equal(publishedReplays(parted, scene, { experiments: [] }).runs.length, 1, "a listing of none carries only the runs the scene names");
 });
 
@@ -83,19 +87,22 @@ test("the page's overlay holds the replication's entry and GARD's door, each sou
   const overlay = readJson("data/replays/overlay.json"), selection = readJson("data/replays/selection.json");
   // The landing lists from the cards; the overlay says nothing of listing (18 November 2026).
   assert.deepEqual(Object.entries(overlay.experiments).filter(([, entry]) => "listed" in entry).map(([id]) => id), []);
-  assert.deepEqual(overlay.doors, [{ entry: "gard" }]);
+  assert.deepEqual(overlay.doors, [{ entry: "gard" }, { entry: "origin-vesicles" }]);
   const entry = overlay.experiments["gap-junction-linear-network"];
   // Its runs open on the quantity the driver states beside each (concentration.json), else on the amount; the two forms' units are said, never converted.
   // Its card on the landing opens on the part `opens.part` names (the tumour tissue's sheet since 19 November 2026, when the user asked for it; its line until then).
   assert.deepEqual([entry.development, entry.outcome.judged, entry.summary, entry.opens], [true, false, "summary.json", { run: "figure5-network-g1", record: ["stated.concentration", "amount.mR"], layers: ["junction-coupling"], part: "gap-junction-tissue-sheet" }]);
   assert.match(entry.units, /the Norton form's runs in mM, the as-written runs in µM .* never converts one to the other\.$/);
   assert.match(entry.outcome.status, /^Development work, not judged/);
-  assert.match(entry.plain, /^How strongly must gap junctions couple cells for healthy tissue to turn a tumor back to the healthy state, and how do the tumor's membrane voltage and connexin expression change that\?/);
+  assert.match(entry.plain, /^How does gap-junction coupling change concentrations in the simplified linear model\?/);
   assert.match(entry.plain, /J\. Grodstein, J\. Mathews and M\. Levin, "Membrane voltage and connexin expression work together to enhance tumor growth and metastasis in cancer", bioRxiv, 2026, doi:10\.64898\/2026\.09\.02\.748840/);
   // Every source of a listed entry carries its own revision: a commit (a link is built at it) or "pending" (no link until it lands).
   for (const source of [...entry.sources, ...entry.outcome.sources]) assert.ok(typeof source.revision === "string" && (/^[0-9a-f]{7,40}$/.test(source.revision) || source.revision === "pending"), JSON.stringify(source));
-  // Never "replicated", "reproduces" or "agrees"; "replication" only as the record's own name for the work (a source's line), never in the page's words.
-  assert.doesNotMatch(JSON.stringify(entry), /replicated|reproduc|agree/i);
+  // Never "replicated", "reproduces" or "agrees" in the page's own words for the entry (its label, its question, its units and
+  // its outcome); "replication" only as the record's own name for the work (a source's line). The comparison block is not the
+  // page's words: it gives the record's verdicts, so each of its items names its source at a revision (30 November 2026).
+  assert.doesNotMatch(JSON.stringify([entry.label, entry.plain, entry.units, entry.outcome]), /replicated|reproduc|agree/i);
+  for (const item of entry.comparison?.items || []) assert.ok(item.source?.path && /^[0-9a-f]{7,40}$/.test(item.source?.revision || ""), JSON.stringify(item.label));
   assert.doesNotMatch([entry.label, entry.plain, entry.outcome.text, entry.outcome.status].join(" "), /replicat/i);
   // The selection names the run folder folder by folder, and reads its arms from that folder's own index.
   assert.deepEqual(selection["gap-junction-linear-network"].within, ["runs", "dev-06", "viewer"]);

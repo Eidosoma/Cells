@@ -3,7 +3,8 @@ import { engineId } from "./laws_data.js";
 import { displayName, modelName, relationLabel } from "./laws_connections.js";
 import { NEIGHBOURS_PER_LAYER } from "./laws_atlas_scene.js";
 
-function control(label, key, options, active, change) {
+export function control(label, key, options, active, change) {
+  const option = ([value, text]) => h("option", { value, selected: value === active }, text);
   const select = h(
     "select",
     {
@@ -18,11 +19,11 @@ function control(label, key, options, active, change) {
         (folded ? folded.querySelector("summary") : next)?.focus({ preventScroll: true });
       },
     },
-    options.map(([value, text]) => h("option", { value, selected: value === active }, text)),
+    options.map(item => Array.isArray(item[1]) ? h("optgroup", {label:item[0]}, item[1].map(option)) : option(item)),
   );
   return h("label", { class: "laws-control" }, h("span", {}, label), select);
 }
-const action = (label, key, click, main = false) =>
+export const action = (label, key, click, main = false) =>
   h(
     "button",
     { type: "button", class: main ? "laws-action laws-primary" : "laws-action", dataset: { atlasAction: key }, onclick: click },
@@ -32,7 +33,7 @@ const note = (s) => h("p", { class: "laws-guide" }, s);
 const tally = (s) => h("p", { class: "laws-tally", "aria-live": "polite" }, s);
 const nameRow = (m) => [m.id, modelName(m)];
 
-function search(view, pieces) {
+export function search(view, pieces) {
   const input = h("input", {
     class: "run-select",
     type: "search",
@@ -78,8 +79,9 @@ function atlas(view) {
     source = view.anatomy ? view.model.get(view.anatomy) : null;
   const bundle = Array.from(graph.bundles.values()).filter((b) => (!primary || b.model === primary) && (!family || b.family === family));
   const counts = bundle.map((b) => b.entries.filter((e) => view.matches(e.piece)).length).filter(Boolean);
+  // The example is the site occupant's replacement, by its current ID (as the star atlas names it, laws_star.js).
   const example =
-    pieces.find((p) => p.id === "site_occupant_replacement@1") || pieces.find((p) => graph.requirements(p).length) || pieces[0];
+    pieces.find((p) => p.id === "cells.operator.site_occupant_replacement@1") || pieces.find((p) => graph.requirements(p).length) || pieces[0];
   return [
     note(
       source
@@ -145,6 +147,7 @@ function wiring(view) {
     provides: "Provides",
     owns: "Owned state",
     conflicts: "Incompatible operators",
+    scoped_conflict: "Check shared slots",
   };
   const pages = Math.max(1, ...Object.values(groups).map((g) => Math.ceil(g.length / NEIGHBOURS_PER_LAYER)));
   const neighbours = view.traceLayers();

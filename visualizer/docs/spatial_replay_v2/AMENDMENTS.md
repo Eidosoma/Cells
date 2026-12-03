@@ -1,0 +1,282 @@
+# Spatial replay v2: what revision 1.1 changed in the specification
+
+The review of 30 November 2026 found thirteen gaps in revision 1.0 of `SPECIFICATION.md`. The owner asked for
+their fixes to be written into the specification's own text (`DECISIONS.md`, decision 6). Revision 1.1 has them.
+This file is the record of what changed: for each fix, the gap, what the text now says, and where.
+
+**The specification is the text that holds.** Where this record and it differ, the specification is right.
+
+**The engine lead agreed the ten that touch the source contract** on 1 December 2026 (`FOR_THE_LEAD.md`,
+question 1), with the changes of revision 1.5, listed at the end of this file. The other three are the viewer's
+own and awaited nobody.
+
+| | Fix | Now in the specification | Awaits |
+| --- | --- | --- | --- |
+| A1 | A stream owns its segments | §9.1, §9.2, §9.3, §5.5, §11.2, §12.2 to §12.4 | The lead agreed, 1 December 2026 |
+| A2 | A mask is bound in one place | §9.5, §11.2 | The lead agreed, 1 December 2026 |
+| A3 | A playhead that can rest just before an event | §9.3, §13.2 | Nobody |
+| A4 | Times are equal as numbers, with no slack | §9.1, §12.5 | The lead agreed, 1 December 2026 |
+| A5 | One convention for a positive turn | §7.2, §7.4, §12.3 | The lead agreed, 1 December 2026 |
+| A6 | The swept form is chosen from the angle swept | §13.4 | Nobody |
+| A7 | A package is made at one stated time | §5.3 | The lead agreed, 1 December 2026 |
+| A8 | A package is read as untrusted input | §5.7, §5.3, §11.3, §13.1, §12.1 | The lead agreed, 1 December 2026 |
+| A9 | A run with no physical clock is outside v2 | The scope line, §1 | The lead agreed, 1 December 2026 |
+| A10 | One table of fixtures holds both validators | §16.1, §17.5 | The lead agreed, 1 December 2026 |
+| A11 | What the manifest and the view keep of the first contract | §5.3, §5.4, §12.1 | The lead agreed, 1 December 2026 |
+| A12 | Sheets of cells: the first capability after Milestone 1 | §1.1, §4.2, §12.6 | The lead agreed, 1 December 2026 |
+| A13 | Where a package may be opened | §13.1, §14 | Nobody |
+
+The diff of this commit against the one before it shows every changed line of the specification.
+
+## A1. A stream owns its segments
+
+**The gap.** §9.1 said a stream declares named segments, each with its own times. No stream was ever shown. The
+examples put the support and the time array on each track, and the segment again on each chunk. Two tracks of one
+stream could state two supports for one segment.
+
+**Now.**
+
+- The run view has a `streams` list. A stream states each segment once: its id, its support and its time array.
+- A track names its stream and gives, for each segment, its value arrays, its mask and its interpolation. It has no
+  support and no time array of its own.
+- A segment's support starts at its first time and ends at its last. `hold` no longer reaches past the last
+  sample: a value that holds until a later time is stated by a sample at that time (§9.2).
+- Every track on a stream is split where the stream is split. A track that should not be split goes on a stream of
+  its own.
+- A chunk carries no `segment_id`. An array belongs to one segment through the one entry that names it.
+- The examples of §12.2 to §12.4 follow, with a split stream shown.
+
+## A2. A mask is bound in one place
+
+**The gap.** §9.5 bound a mask through the track segment's `arrays.validity`, and §11.2 also listed a mask
+reference on the array descriptor.
+
+**Now.** The track's segment entry is the one place. An array descriptor carries no mask reference. One mask may
+serve several tracks of one segment only where their sample and entity axes are the same.
+
+## A3. A playhead that can rest just before an event
+
+**The gap.** At an exact event the state shown is the state after it. The earlier segment's last sample, the left
+limit, has the same time as the later segment's first, so "step to the previous saved sample" could not reach it
+with a playhead that is one number.
+
+**Now.** The playhead is one 64-bit time with a side, `at` or `before` (§9.3). Playing and scrubbing give `at`.
+Stepping to a sample, or choosing one in the inspector, may give `before` at a segment boundary, and the picture
+says so in words. The vesicle replay already lets two rows at one time be looked at one by one
+(`visualizer/schema/ASSEMBLY_RUN.md`, "Vesicle replays in recorded seconds").
+
+## A4. Times are equal as numbers, with no slack
+
+**The gap.** §9.1 forbade a global time slack. Without one, a boundary written twice must be the same number both
+times, and nothing said so. An event at 0.01 and a segment that starts at 0.010000000000000002 would leave a sliver
+of time that belongs to neither.
+
+**Now.** Times are recorded in seconds as 64-bit numbers and no tool converts their unit. One boundary is one
+64-bit number wherever it is written. A JSON number is the shortest text that reads back as the same number, and no
+document holds `NaN` or `Infinity`. The validator compares bit for bit and names both places where two differ.
+
+## A5. One convention for a positive turn
+
+**The gap.** §12.3 gave `positive_rotation` as a sentence. A reader cannot act on a sentence, and the direction of
+a shaft is the classic error.
+
+**Now.**
+
+- A positive phase is always a right-handed turn about `axis_in_mount` (§7.4). `positive_rotation` is gone.
+- Unit vectors and unit quaternions are held to a stated bound on the norm: 1e-9 in 64-bit arrays and in JSON,
+  1e-5 in 32-bit arrays (§7.2).
+- Words for the two directions are a label, `direction_words`, which the viewer shows as given.
+- Where the model has an angle and no geometry, the mount frame is declared as illustration and the package says
+  that the direction drawn is a convention of the picture. The engine's rotor is such a model
+  (`FOR_THE_LEAD.md`, gap 2).
+
+## A6. The swept form is chosen from the angle swept
+
+**The gap.** §13.4 reused the swept form of `visualizer/src/layers/machine_motion.js` "using recorded phase/rate".
+That module's test is the turn in one display frame at a constant rate. A recording can reverse inside a frame, and
+a seek moves the playhead with no motion at all.
+
+**Now.** The measure is the sum of the absolute changes of the recorded phase over the time the frame covers,
+within one segment. A jump of the playhead is no motion. The thresholds and the fade are that module's, unchanged.
+
+## A7. A package is made at one stated time
+
+**The gap.** `created_utc` was "package creation timestamp". A packager that reads the clock gives different bytes
+each time it runs, and the first path's adapters are tested by packaging to the same bytes.
+
+**Now.** `created_utc` is the time the producer finalised the source package, written once. The play package copies
+it and adds no time of its own. Packaging one source with one packager revision gives the same bytes.
+
+## A8. A package is read as untrusted input
+
+**The gap.** The specification kept resources inside the package and checked sizes before allocating. It had no
+rule for links, for the size of a JSON document, or for how a package's text is shown. Its digests covered the
+binary resources and not the documents that say how to read them.
+
+**Now.** A new section, §5.7: paths stay inside the package, links are refused, documents have size limits, text is
+shown as text, and the play manifest gives the length and digest of each run's JSON documents (`documents`, on the
+run entry).
+
+## A9. A run with no physical clock is outside v2
+
+**The gap.** v2 counts time in seconds everywhere. Some runs have no physical clock and count steps or events: the
+assembly lineages do, and the viewer's player keeps a counted time base for them
+(`visualizer/src/replay/player.js`).
+
+**Now.** The scope line and §1 say that v2 is for runs with a physical clock. A run counted in steps keeps its own
+contract (`visualizer/schema/ASSEMBLY_RUN.md`) until a capability for a counted time base is asked for.
+
+## A10. One table of fixtures holds both validators
+
+**The gap.** §16.1 lists twenty tests and §17.5 asked for a set of checks for each capability. The project keeps
+its test suite small (`AGENTS.md`). There are also two validators, in two languages: the packager's in Python,
+standard library only, and the reader's in JavaScript. The engine's environment has no JSON Schema library.
+
+**Now.** The fixtures are the contract: one folder of small packages, valid and breached, that both validators
+read and must agree on. The schema files are held true by a test. §16.1's rows are rows of that table and of one
+browser check (`MILESTONE_0.md` maps each). A producer adds one fixture for each capability it supplies. The
+recorder is shown passive once, by an engine test.
+
+## A11. What the manifest and the view keep of the first contract
+
+**The gap.** Decision 4: the manifest and the run view had no named place for what the first contract carries and
+the viewer shows.
+
+**Now.** The manifest has `experiment.status`, `experiment.judgement` (`judged`, `answer`, `summary`, `source`),
+`experiment.group` and `refused` (§5.3). A run view may carry `laws`, `constants` and `unstated` (§5.4). The
+manifest also keeps `visibility` and `licence` under the first contract's names, where revision 1.0 wrote
+`access.visibility` and `access.license`. The names are the lead's to settle (`FOR_THE_LEAD.md`, question 3).
+
+## A12. Sheets of cells: the first capability after Milestone 1
+
+**The gap.** Decision 1: release 1 has no geometry for a sheet of cells.
+
+**Now.** §4.2's table of reserved capabilities starts with sheets: static polygons for a set of entities, and
+links between pairs of entities, as `cells.run_view@1` states them today. Its working name is `sheet_geometry@1`.
+It is specified when it is built. §1.1 says that the first replay path stays until then.
+
+## A13. Where a package may be opened
+
+**The gap.** Decision 5: §13.1 offered "Open experiment" for a folder and an address on every page, and nothing
+refused a private package.
+
+**Now.** The local server's page offers it and loads no analytics script. The public page plays only the packages
+staged with it, and a reader there refuses a manifest marked private (§13.1). Staging refuses a package that is
+private or states no licence (§14).
+
+## Also written in
+
+These follow the owner's decisions and the gaps found in the engine. They close no gap of the contract's own.
+
+| Change | Where |
+| --- | --- |
+| The first replay path stays; each v2 part is a new module beside the file that does that work today (decision 1) | The scope line, §1.1, §2 |
+| Nothing under `src/cells` before the lead says who and where (decision 2) | §1.1, §2 |
+| The recording interface depends on no model registry, so a driver that writes its own outputs, or a producer whose models are not pieces of Cells, can call it (`FOR_THE_LEAD.md`, gaps 3 and 4) | §3.2 |
+| Milestone 0's real run is the rotor; the other capabilities are proven by synthetic fixtures (decision 3) | §1.1, §16 |
+| A scheduled change of a prescribed control is an exact event read from the experiment's schedule, and the control's value a `hold` track (`FOR_THE_LEAD.md`, gap 1) | §17.4 |
+| An entity type and an event kind are written `<namespace>.<word>`, with `cells.` the engine's own (`FOR_THE_LEAD.md`, gap 5) | §6.1, §9.3, §12.5 |
+| A producer outside the checkout states its models' identities in its own words | §14 |
+| Private packages through the local server only; the public size budget from the first real package (decision 5) | §1.1, §14 |
+| The capability registry's eleven names, each with what a package that requires it holds | §12.6 |
+
+## Revision 1.2: settled while building the first slice
+
+Small things the text left open, which the first fixture, validator, packager and reader had to settle. Each is in
+the specification now, and each is the lead's to agree with the rest of the source contract.
+
+| Settled | Where |
+| --- | --- |
+| A package whose numbers are invented says so in the manifest's `example`, as a run of the first path does, and the viewer keeps those words on the picture (rule 6) | §5.3 |
+| The manifest's `documents` lists a run's view, its index and every JSON document the view names; a reader reads no other | §5.7 |
+| Two times are the same as 64-bit numbers, with +0 and -0 one time; "bit for bit" would have told those two apart | §9.1 |
+| The packager's report is `packaging_report.json` at the play package's top | §5.2 |
+| A view gives its events as its own list or names `events.json`, which holds `{run_id, events}` | §5.2 |
+| A track an exact event breaks is broken at the event's time: by a segment that starts there, or by a held sample there | §9.3 |
+| On the side `before`, a held value on one of its own samples is the sample before it | §9.3 |
+| A shape's dimensions: where it sits, a capsule's `length` as its straight part, a marker as a point with no size | §8.1 |
+| A run's `time` is the range it was to cover; `completion.valid_intervals` says where it has state, and `completion.reason` why there is no more | §9.6 |
+
+## Revision 1.3: settled while building poses, headings and lifetimes
+
+| Settled | Where |
+| --- | --- |
+| A pose track and the frames it drives name each other, under one parent; a heading named as a frame's pose is refused | §7.2 |
+| A pose's arrays, their component axes, one mask for both, and a policy for each; a value between samples only where every array's policy gives one | §7.2 |
+| A stored quaternion is of norm 1 even where it is masked; a masked direction is exempt | §7.2, §7.3 |
+| Poses, positions and directions are 64-bit until a packager's reduction with its checked error is specified | §7.2, §7.3 |
+| A position or a direction track names the frame it is expressed in; a direction between two samples follows the great arc, and between two opposite directions there is no value | §7.3 |
+| A heading glyph's and a marker's fields: one of a static place and a position track; the tracks a shape follows record its entity, in its frame | §8.1 |
+| A run with a birth or a retirement requires `lifetimes@1`; no unmasked sample outside a life; a left-limit sample is judged as the state just before its time; outside the run's time nothing is alive | §6.2 |
+
+## Revision 1.4: settled while building curves, a second clock, vectors and categories
+
+| Settled | Where |
+| --- | --- |
+| A view's sections as built, with `domains` given where the run has a curve; the three detail declarations have no place in the view yet | §5.4 |
+| A curve track: one entity, its domain, its material coordinate (arc length with a unit, normalized, or by index), and for each segment its epoch, its points with their ids, its static coordinates and its mask | §8.2 |
+| Material frames and a quantity on a curve's points name the curve track, its entity, its stream, its epoch in each segment and its points in order; a quantity on points needs `curve_quantity@1` | §8.2 |
+| A `polyline` and a `tube` name the curve track of their own entity, in the domain's frame | §8.2 |
+| A material curve's domain: its epochs in time order, each starting exactly where the one before ends, at least two points, inside the run's time; a change of epoch needs no event | §8.3 |
+| A quantity of three components names them and its basis frame; a category's numbers are written without leading zeros, and a stored number with no name is refused unless masked | §10.1 |
+
+## Revision 1.5: the engine lead's answers, 1 December 2026
+
+The lead agreed sections 5 to 11 and the names, answered the ten questions and then the seven points that stayed
+open after them (`FOR_THE_LEAD.md` has every answer). What that changed in the text:
+
+| Settled | Where |
+| --- | --- |
+| `domains` is always required, empty where a run has none | §5.4 |
+| A view's `detail`: three lists of entries, each with an `id`, what it applies to and its words, and named fields beside them; a physical approximation wherever a track is simulated or reconstructed; the packager's reductions marked `stage: "packaging"`; a reduction stated nowhere else, so the play view's `export` is gone | §5.4, §10.3, §3.3, §12.7 |
+| No path of a machine in any JSON document of a package, at either level; the recorder refuses one at finalization; the packager builds beside its destination and leaves nothing behind | §5.2, §5.7, §3.3 |
+| A run names its frozen snapshot by identity: `git_revision`, `clean` with `patch_sha256`, `snapshot_manifest_sha256`, and a plain `snapshot_name` where wanted | §14 |
+| The form of a capability's name and of a namespaced name; a `cells.` name only from the registry (`cells.rotor`, `cells.control_set`), and none in a package that carries `example` | §6.1, §9.3, §12.6 |
+| `refused`: `{run_id, case_id, file}`; a run id once across `runs` and `refused`; the file a JSON object with the pick's id, `status: "refused"` and a reason, in a folder with no view; held by length and digest at play level | §5.3, §5.7 |
+| A partial run has a valid interval; a failed run may have none, and may then hold no stream and no track | §9.6 |
+| A quantity that jumps at a boundary: the row a run did not save is masked and never filled in. The engine saves the value of the step that starts there | §9.1, §17.4 |
+| A run computed in a lower precision than it is stored in says so in a recording reduction | §7.2, §10.3 |
+| The one Python validator, on the standard library, moves to `src/cells/records/spatial_replay_validate.py` at the freeze; the viewer's tool is then a command line over it | §3.2 |
+| `cells.run_view@1` and `@2` stand side by side until v2 draws sheets | §5.1 |
+| Who writes the engine's side: the visualizer lane drafts one passive module, the lead reviews and lands it; the owner agreed on 1 December 2026 | §1.1, item 10 |
+
+Two holes were found on the way and are closed by the same revision: a path of a machine in a run's events file or
+in a document its view names passed both validators, and `refused` was in the text and in neither validator.
+
+## Revision 1.6: found while writing the contract's text, 1 December 2026
+
+The readable contract under `visualizer/schema/` was written against the two validators, field by field. That
+found three kinds of thing. The lead reads the contract with these in it.
+
+**Faults, now mended.** Neither validator stops on a wrongly typed value any more, and the two give one verdict
+and one set of codes on every package of a test that puts a wrong value into each field of sound packages in turn
+(`tests/spatial_replay.test.mjs`).
+
+**Rules the agreed text states, which no validator held until now.**
+
+| Now held | Where |
+| --- | --- |
+| Every frame states its origin | §5.4 |
+| A judged experiment gives its answer, its summary and its source | §5.3 |
+| A partial or failed run gives its reason | §9.6 |
+| A capability the manifest requires is required by every run; a run with an event requires `events@1`, and one with an array `raw_binary@1` | §5.6 |
+| A segment's support lies inside the run's time and inside an interval in which the run has state | §9.1 |
+| A track of several arrays is broken by a sample at an event's time where every one of them is `hold` or `sample_only` | §9.3 |
+| A play index names its run's view | §5.5 |
+| A track's `segments` is always there; an index map's ids are words, each once | §9.1, §11.2 |
+| Every data file an index lists is held to its length and digest | §11.3 |
+| A path of a machine in an object's key, as in a value | §5.7 |
+| A shape's stated position is three numbers, on any kind of shape | §8.1 |
+
+**Places where the text had to be made one thing.**
+
+| Settled | Where |
+| --- | --- |
+| A whole number is judged by its value (`1` and `1.0` are one number), `true` and `false` are never numbers, words are not blank, digits are ASCII, and no document begins with a byte order mark: so that a reader in Python and one in a browser read a package alike | §5.7 |
+| A field the contract does not name is passed over, except where an object holds nothing else | §5.7 |
+| A mask belongs to the one entry that names it: §9.5 had allowed one mask for several tracks, against §11.2 | §9.5 |
+| `static` is reserved and no track uses it; a category is `hold` or `sample_only` | §9.2 |
+| A marker always says where it is | §8.1 |
+
+Two codes are new: `segment.outside` and `capability.scope`. The contract's text says, in its own section, what a
+validator still does not hold.

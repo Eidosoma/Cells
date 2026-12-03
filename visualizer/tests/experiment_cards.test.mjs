@@ -1,7 +1,7 @@
 // The Experiments landing's cards (schema/EXPERIMENT_CARDS.md): the file is what its tool writes from
 // tracked files; every card has a band, a kind and a standing or the stated reason for none; every count
 // names its file and every source its revision; the map and the cards say one thing of each part; the
-// gap-junction work keeps its D138 words and no word of agreement; "example" and "invented numbers"
+// gap-junction work keeps each replay's development standing and cites its separate comparisons; "example" and "invented numbers"
 // never stand on one card; and the gathering reads each layout of the record as it is (on fixtures: no
 // test reads the saved runs or the engine's repository).
 //
@@ -43,7 +43,7 @@ const MACHINE = /\/(mnt|home|tmp|root)\//;
 // The gap-junction work: never said to have been replicated, to reproduce, to agree or to match (the record's
 // own name for the work, "replication", stands only in a source's path and place).
 const AGREEMENT = /replicated|replicates|reproduc|agree|\bmatch(es|ed|ing)?\b/i;
-const D138 = "Development work, not judged (D138).";
+const TISSUE_STANDING = "Two numerical comparisons passed.";
 
 /** A map part as the map's overlay holds it: a component, or an operator by its scene id (op.<key>). */
 const partOf = (id) => (id.startsWith("op.") ? { id, ...map.operators.items[id.slice(3)] } : map.components.find((part) => part.id === id));
@@ -76,8 +76,8 @@ function shown(value, found = []) {
   return found;
 }
 
-/** What a card says that the gap-junction work may never say: each string a visitor reads that does. */
-const agreementWords = (card) => shown(card).filter((words) => AGREEMENT.test(words) || /replicat/i.test(words));
+/** Claims of agreement belong in the sourced comparison section. */
+const agreementWords = ({ comparison, ...card }) => shown(card).filter((words) => AGREEMENT.test(words) || /replicat/i.test(words));
 /** Whether a card puts "example" and "invented numbers" on one card, in any of their forms ("the numbers are invented"). */
 const mixesExample = (card) => {
   const words = [...shown(card), ...sourcesIn(card).map((item) => item.where || "")].join(" ");
@@ -150,8 +150,13 @@ test("four bands in order, each card in one, of one of three kinds, with a stand
       for (const row of card.rows) assert.ok(row.id && row.claim && typeof row.passed === "boolean" && FULL.test(row.reference.revision), JSON.stringify(row));
     }
   }
-  // The examples to start with are the two the page has today, and the invented numbers stand alone.
-  assert.deepEqual(cards.bands[0].cards, ["tumour-tissue", "assembly"]);
+  // The landing opens with the three featured replays, and the invented numbers stand alone.
+  assert.deepEqual(cards.bands[0].cards, ["tumour-tissue", "assembly", "vesicle-life"]);
+  const vesicle = byId.get("vesicle-life");
+  const entry = JSON.parse(readFileSync(path.join(ROOT, "data/models/origin-vesicles.json"), "utf8"));
+  assert.equal(vesicle.standing.says, entry.modelled.text);
+  assert.deepEqual(vesicle.replay.opens, { entry: entry.id });
+  assert.equal(vesicle.replay.runs, entry.runs.length);
   assert.deepEqual(cards.bands[3].cards, ["test-sheet"]);
   // Each later band folds on the landing behind a control in the file's words (19 November 2026), carried from the source
   // as typed; a band may leave them out (the landing then makes a plain control from its label).
@@ -286,17 +291,38 @@ test("a card says judged or qualified only where a map part or a verdict says so
   }
 });
 
-test("the gap-junction work: the D138 words first, no standing of its own, its citation as the catalogue's, and no word of agreement", () => {
+test("the gap-junction card distinguishes development replays from the two recorded numerical comparisons", () => {
   const work = cards.cards.filter((card) => card.standing.part === "exp.gap_junction" || (card.replay?.experiments || []).some((id) => id.startsWith("gap-junction-")));
   assert.deepEqual(work.map((card) => card.id), ["tumour-tissue"]);
   for (const card of work) {
     assert.equal(card.standing.status, null);
-    assert.equal(card.standing.first, D138);
-    assert.ok(card.standing.says.startsWith(D138));
+    assert.equal(card.standing.first, TISSUE_STANDING);
+    assert.match(card.standing.says, /57 of 57 checks/);
+    assert.match(card.standing.says, /25 × 25 grid/);
+    assert.match(card.standing.says, /9 × 9 sheet shown here comes from earlier development runs/);
+    assert.match(card.standing.says, /full tissue study, including its 3D case, is still open/);
+    for (const decision of ["D325", "D388"]) {
+      assert.ok(card.standing.sources.some((source) => source.path === "docs/DECISIONS.md" && source.where.startsWith(decision)));
+    }
     for (const part of card.replay.parts) assert.match(part.status, /^Development work, not judged/);
     assert.deepEqual(agreementWords(card), []);
+    assert.match(card.title, /Cells’ 9×9 extension/);
+    assert.match(card.asks, /epithelial state/);
+    assert.deepEqual(card.comparison, catalogue.experiments[card.cite.from.catalogue].comparison);
+    assert.match(card.comparison.items[1].says, /7\.18 × 10⁻¹⁵ m²\/s.*1\.89 × 10⁻¹⁵ m²\/s.*BITSEY/);
+    assert.match(card.comparison.items[3].says, /25×25×25.*outside these comparisons/);
     assert.ok(catalogue.experiments[card.cite.from.catalogue].plain.includes(card.cite.says));
     assert.match(card.cite.says, /^J\. Grodstein, J\. Mathews and M\. Levin, .*doi:10\.64898\/2026\.09\.02\.748840 \(v1, CC BY 4\.0\)$/);
+    const paper = catalogue.experiments[card.cite.from.catalogue].paper;
+    assert.match(paper.title, /^Membrane voltage and connexin expression/);
+    assert.equal(paper.doi, "10.64898/2026.09.02.748840");
+    assert.deepEqual(card.paper, paper);
+    assert.equal(paper.byline, "Grodstein, Mathews & Levin (2026)");
+    assert.equal(paper.licence, "CC BY 4.0");
+    const landingCard = faces.cards.find((face) => face.id === card.id);
+    assert.deepEqual(landingCard.paper, paper);
+    assert.equal(faceOf(landingCard).first, null);
+    assert.equal(faceOf(landingCard).standing.text, "");
     // The note's own paragraph on the switch, at the revision whose words it is.
     assert.equal(card.switch.heading, "The switch, in plain words");
     assert.equal(card.switch.items.length, 4);

@@ -86,7 +86,10 @@ export async function loadPart(run, partId, { root = globalThis.document, fetche
       }
     } catch (error) {
       if (!inline) fetched.get(run)?.delete(name); // a file whose part could not be taken in is fetched again when asked for again
-      throw new Error(`${where}${/^answered /.test(error.message) ? " " : ": "}${error.message}`);
+      // The error names the file and the part and stays of its own kind: a load the network gave up on (a TypeError, as
+      // fetch throws it) is still one, so that whoever asks again for such a load can tell it (src/layers/cellflux.js).
+      const said = `${where}${/^answered /.test(error.message) ? " " : ": "}${error.message}`;
+      throw error instanceof TypeError ? new TypeError(said, { cause: error }) : new Error(said, { cause: error });
     }
     return run;
   })();

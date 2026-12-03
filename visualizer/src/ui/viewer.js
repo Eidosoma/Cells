@@ -20,7 +20,8 @@ import { CellLens, defaultSpecies, MODELLED } from "../lenses/cell.js";
 import { ProteinLens, defaultAtlas, inSpecies } from "../lenses/proteins.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
 import { ReplayLens } from "../lenses/replay.js";
-import { makeLawsView } from "../lenses/laws_atlas.js";
+import { canonicalAddress } from "../lenses/laws_data.js";
+import { makeLawsView } from "../lenses/laws_star.js";
 import { doorsFor as lawsDoors, textSections as lawsSections, textDescribe as lawsDescribe } from "../lenses/laws_card.js";
 import { LAWS_CSS } from "../lenses/laws_styles.js";
 import { MachinesLens } from "../lenses/machines.js";
@@ -29,12 +30,16 @@ import { MACHINES_CSS } from "../lenses/machines_styles.js";
 import { Catalogue } from "../replay/catalogue.js";
 import { chartOf, tableOf, armWords, unitSign } from "../replay/sweep.js";
 import { renderAtlasNav } from "./atlas_nav.js";
-import { modelSystemOf, modelSystems, switchRows } from "../scene/entries.js";
+import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scene/entries.js";
 import { speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
 import { makeEntryLens, entryTab } from "./entry_views.js";
+import { SpatialLens } from "../lenses/spatial.js";
+import { MANIFEST_FILE } from "../spatial/contract.js";
+import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
 import { LandingLens, LANDING_CSS } from "./landing.js";
+import { experimentPaper } from "./experiment_paper.js";
 import { CARD } from "../replay/landing.js";
 import "./model_views.js"; // the views of model systems, each registered beside itself
 import { busyReasons } from "../core/busy.js";
@@ -45,9 +50,13 @@ import { AboutPart, ABOUT_CSS } from "./about.js";
 // stated here and nowhere else (the checks and tests read them from this list). A view keeps its own name in prose
 // (the Cell view, the Protein atlas, the Laws library); only its tab is titled here. The titles and their order were
 // decided on 17 November 2026.
-// "needs" says what the scene must hold for the view to be offered.
+// "needs" says what the scene must hold for the view to be offered (it is given the page too: see the Experiments tab's).
 // From this width up the species switch stands in the bar; below it, in the view's card.
 const SPECIES_IN_BAR = 1000;
+
+// Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
+// exported without that view keeps its runs, hidden, for the cell view's flux.
+const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
 
 const LENSES = [
   { id: "cell", label: "Scope", short: "Scope", make: (stage, model, labels) => new CellLens(stage, model, labels) },
@@ -60,8 +69,9 @@ const LENSES = [
   // its list and panel where no 3D can be drawn; "styles": its legend's swatches.
   { id: "laws", label: "Laws", short: "Laws", needs: (scene) => scene.laws?.pieces?.length, owns: (id) => id.startsWith("laws:"), doorsFor: lawsDoors, textSections: lawsSections, textDescribe: lawsDescribe, styles: LAWS_CSS, make: makeLawsView },
   // "hidden": a page exported without the Experiments view keeps its replays, since the cell view's flux reads a species' looping run from them.
-  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings.
-  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene) => scene.replays?.runs?.length && !scene.replays.hidden, styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
+  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings. It is offered too where the page's
+  // own server keeps play packages of the spatial replay (packagesBase), which its landing lists, with or without those runs.
+  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene, page) => firstPath(scene) || Boolean(page.packagesBase()), styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
 ];
 
 class CellsViewer extends HTMLElement {
@@ -229,8 +239,8 @@ class CellsViewer extends HTMLElement {
     }
     const meta = this.model.meta;
     this.mapStamp = [meta.as_of ? `As of ${formatDate(meta.as_of)}` : "", meta.revision ? `main ${meta.revision}` : ""].filter(Boolean).join(" · ");
-    // A view is offered only if the scene holds what it draws.
-    this.views = LENSES.filter((lens) => !lens.needs || lens.needs(this.model.raw));
+    // A view is offered only if the scene holds what it draws (the Experiments tab: or the page's server keeps packages).
+    this.views = LENSES.filter((lens) => !lens.needs || lens.needs(this.model.raw, this));
     // The runs that can be replayed, read without the 3D stage so the list works without it.
     this.replays = new Catalogue(this.model.raw.replays);
     // The page opens on the species whose file says so; a scene that names no species opens the
@@ -319,13 +329,16 @@ class CellsViewer extends HTMLElement {
     // A model system's view in the Experiments tab's place, from its list (`example=gard`; showExample).
     if (this.replays.doors.some((door) => door.entry === query.get("example"))) this.state.example = query.get("example");
     else if (isPart(this.model.raw.replays, query.get("part"))) this.state.part = query.get("part"); // a part of an example (showPart)
+    // A play package of the spatial replay that this page's own server keeps (`package=<folder>`; showPackage).
+    else if (this.localPackage(query.get("package"))) this.state.package = this.localPackage(query.get("package"));
     // The Experiments tab opens on its landing, a page of cards (decided on 18 November 2026), unless the address names
     // something of a view of its own: a run, a record, layers or their strength (the runs' view); a time, play, or a cell of
     // the tumour tissue (its part, as before); or, in this tab, anything else to choose than a card's detail (`card:`).
+    // A page that carries no runs of the first path has no such view: there the tab opens on its landing all the same.
     else {
       const own = ["run", "record", "layers", "strength"].some((key) => query.get(key)), select = query.get("select") || "";
       const named = wanted === "experiments" && ((select && !select.startsWith(CARD)) || query.get("time") || query.get("play"));
-      if (!own && !named) this.state.landing = true;
+      if ((!own && !named) || !firstPath(this.model.raw)) this.state.landing = true;
       else if (!own && !(wanted === "experiments" && select && !select.startsWith("tissue:"))) this.state.part = openingPart(this.model.raw.replays);
     }
     this.setLens(this.views.some((lens) => lens.id === wanted) ? wanted : this.views[0].id);
@@ -427,7 +440,9 @@ class CellsViewer extends HTMLElement {
       const entry = id === "cell" ? modelSystemOf(this.model.raw, this.state.model) : id === "experiments" && this.state.example ? modelSystemOf(this.model.raw, this.state.example) : null;
       // A part of an example (the gap-junction example's tissue line: showPart) takes the tab's place too, with a view of its own.
       const part = !entry && id === "experiments" && this.state.part ? this.state.part : null;
-      const key = entry ? `model:${entry.id}` : part ? `part:${part}` : id;
+      // A play package of the spatial replay (src/lenses/spatial.js: showPackage) takes the tab's place in the same way.
+      const pack = !entry && !part && id === "experiments" && this.state.package ? this.state.package : null;
+      const key = entry ? `model:${entry.id}` : part ? `part:${part}` : pack ? `package:${pack.id}` : id;
       if (!this.lenses.has(key)) {
         const made = entry ? makeEntryLens(this.stage, this.model, this.labels, entry, { root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), signal: this.connection.signal }) : null;
         made?.ready?.then((view) => {
@@ -437,7 +452,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still") }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
@@ -474,10 +489,10 @@ class CellsViewer extends HTMLElement {
         this.lenses.set(key, lens);
       }
       this.current = this.lenses.get(key);
-      this.current.setSpecies?.(this.state.species);
+      this.current.setSpecies?.(this.lensSpecies(id));
       if (this.state.stage) this.current.setStage?.(this.state.stage);
       this.current.setCellType?.(this.state.cellType);
-      this.current.setAtlas?.(this.state.species);
+      this.current.setAtlas?.(id === "proteins" ? this.proteinAtlasId() : this.state.species);
       this.current.activate();
       this.current.setIsolate(null);
       this.current.setSelection(this.current.has(this.state.selected) ? this.state.selected : null);
@@ -497,7 +512,7 @@ class CellsViewer extends HTMLElement {
     if (this.state.lens === "experiments") return this.replays.entities();
     // A view that makes its own parts gives them as text where no 3D can be drawn (the Laws library).
     const text = this.views.find((view) => view.id === this.state.lens)?.textSections;
-    if (text) return text(this.model.raw, this.state.species).flatMap((section) => section.entities);
+    if (text) return text(this.model.raw, this.lensSpecies()).flatMap((section) => section.entities);
     return this.model.inLens(this.state.lens);
   }
 
@@ -510,14 +525,20 @@ class CellsViewer extends HTMLElement {
   /** A part by its id: one of the scene's, or one the current view makes itself (a run, a cell of a run). */
   lookup(id) {
     if (!id) return null;
-    let entity = this.model.get(id) || this.current?.describe?.(id) || (this.state.lens === "experiments" ? this.replays.describe(id) : null) || (!this.current ? this.views.find((view) => view.owns?.(id))?.textDescribe?.(this.model.raw, id, this.state.species) : null) || null;
+    let entity = this.model.get(id) || this.current?.describe?.(id) || (this.state.lens === "experiments" ? this.replays.describe(id) : null) || (!this.current ? this.views.find((view) => view.owns?.(id))?.textDescribe?.(this.model.raw, id, this.lensSpecies()) : null) || null;
     // A part of another view's that the view shown holds too (a unit with laws, in the Machines catalogue): as that view shows it.
     const present = this.views.find((view) => view.id === this.state.lens)?.present;
-    if (entity && present) entity = present(entity, this.model.raw, this.state.species);
+    if (entity && present) entity = present(entity, this.model.raw, this.lensSpecies());
     // A door another view offers on this part (the Laws library on an Engine view box that holds its pieces), after the view's own doors.
-    const offered = entity ? this.views.filter((view) => view.id !== this.state.lens && view.doorsFor).flatMap((view) => view.doorsFor(entity, this.model.raw, { species: this.state.species })) : [];
+    const offered = entity ? this.views.filter((view) => view.id !== this.state.lens && view.doorsFor).flatMap((view) => view.doorsFor(entity, this.model.raw, { species: this.lensSpecies(view.id) })) : [];
     // A part is shown as the chosen species has it: a unit with that species' side of the atlas,
     // a level under the species' name for it.
+    const linkedEntry = entity && modelSystems(this.model.raw).find(item => item.view?.engine_part === entity.id);
+    if (linkedEntry && this.state.lens === "engine") entity = {...entity, doors:[...(entity.doors || []),
+      {label:"Open the 3D organism view",lens:"cell",entry:linkedEntry.id},
+      {label:"Open the organism's Protein catalogue",lens:"proteins",entry:linkedEntry.id,show:"own"},
+      ...(linkedEntry.view.machine_bench ? [{label:"Open the organism's Machines catalogue",lens:"machines",entry:linkedEntry.id}] : []),
+    ]};
     const shown = this.state.lens === "proteins" ? (this.current?.asShown ? this.current.asShown(entity) : inSpecies(entity, this.model.raw.proteins, this.state.species)) : this.state.lens === "cell" && this.current?.inSpecies ? this.current.inSpecies(entity) : entity;
     return shown && offered.length ? { ...shown, doors: [...(shown.doors || []), ...offered] } : shown;
   }
@@ -526,7 +547,7 @@ class CellsViewer extends HTMLElement {
     if (this.current) return this.current.sections();
     if (this.state.lens === "experiments") return this.replays.sections();
     const text = this.views.find((view) => view.id === this.state.lens)?.textSections;
-    if (text) return text(this.model.raw, this.state.species);
+    if (text) return text(this.model.raw, this.lensSpecies());
     const groups = new Map();
     for (const part of this.shownEntities()) {
       const entity = this.state.lens === "proteins" ? inSpecies(part, this.model.raw.proteins, this.state.species) : part;
@@ -543,7 +564,7 @@ class CellsViewer extends HTMLElement {
    * ("show": which of the atlas's two drawings) with one set of them picked out (a mark and its value);
    * a structure of the cell opens it on the shelf of its membrane ("shelf"), with no set picked out.
    */
-  openDoor({ lens, show, mark, value, shelf, ids, look, machine, select, find, card }) {
+  openDoor({ lens, show, mark, value, shelf, ids, look, machine, select, find, card, entry }) {
     // A replay's card on the Experiments landing, from its detail: the view the card opens (openCard).
     if (card && this.landingView?.byId?.has(card)) {
       const opened = this.landingView.opened(card);
@@ -566,6 +587,7 @@ class CellsViewer extends HTMLElement {
       return;
     }
     if (!this.views.some((view) => view.id === lens)) return;
+    if (entry) this.setEntry(entry, { user:true });
     this.select(null);
     this.setLens(lens, true);
     const view = this.current;
@@ -594,6 +616,8 @@ class CellsViewer extends HTMLElement {
   // ------------------------------------------------------------ state changes
 
   select(id, { fly = false, waited = false } = {}) {
+    id = canonicalAddress(id, this.model.raw.laws?.viewer_ids?.aliases);
+    if (id?.startsWith("laws:")) id = this.lenses.get("laws")?.canonical?.(id) || id;
     if (this.state.about) this.about.toggle(false, { from: false }); // a choice closes About, as it closes any panel
     // An id a view makes itself (laws:…), named by an address or a link from another view: that view opens first.
     // The view shown keeps an id it holds itself (a machine's closer view in the Cell view keeps `machine:<id>`).
@@ -636,6 +660,21 @@ class CellsViewer extends HTMLElement {
     this.renderLegend();
   }
 
+  /** A model system can link to its organism's separately sourced catalogue. */
+  proteinAtlasId() {
+    const id = modelSystemOf(this.model?.raw, this.state.model)?.view?.protein_atlas;
+    return this.model.raw.proteins?.shelves?.some(shelf => shelf.id === id) ? id : this.state.species;
+  }
+
+  /** The Machines lens can use a model system's associated organism bench. */
+  lensSpecies(lens = this.state.lens) {
+    if (lens === "machines") {
+      const bench = modelSystemOf(this.model?.raw, this.state.model)?.view?.machine_bench;
+      if (this.model.raw.catalogue?.benches?.[bench]) return bench;
+    }
+    return this.state.species;
+  }
+
   /** The species the page can show: the scene's species, or the atlases of a scene that names none. */
   speciesChoices() {
     const species = this.model?.raw.species || [];
@@ -651,9 +690,9 @@ class CellsViewer extends HTMLElement {
     this.state.stage = null; // a life stage is a species' own: another species opens on its own
     this.state.species = this.state.atlas = id;
     this.dataset.species = this.dataset.atlas = id;
-    for (const lens of this.lenses.values()) {
-      lens.setSpecies?.(id);
-      lens.setAtlas?.(id);
+    for (const [key, lens] of this.lenses) {
+      lens.setSpecies?.(this.lensSpecies(key));
+      lens.setAtlas?.(key === "proteins" ? this.proteinAtlasId() : id);
     }
     // What the panel says of the species follows the species; a part that has no place in the
     // species now shown is no longer selected.
@@ -680,9 +719,10 @@ class CellsViewer extends HTMLElement {
    */
   showExample(id, { run = null } = {}) {
     const example = (id && this.replays.doors.some((item) => item.entry === id) && modelSystemOf(this.model?.raw, id)?.id) || null;
-    if (example !== this.state.example || this.state.part || this.state.landing) {
+    if (example !== this.state.example || this.state.part || this.state.package || this.state.landing) {
       this.state.example = example;
       this.state.part = null; // a part shown gives the tab back too
+      this.state.package = null;
       this.state.landing = false;
       if (this.state.lens === "experiments") this.setLens("experiments");
     }
@@ -693,12 +733,66 @@ class CellsViewer extends HTMLElement {
   /** A part of an example in the Experiments tab's place (src/lenses/tissue_line.js), opened from the example's card; null gives the tab back. */
   showPart(id) {
     const part = isPart(this.model?.raw?.replays, id) ? id : null;
-    if (part === this.state.part && !this.state.example && !this.state.landing) return;
+    if (part === this.state.part && !this.state.example && !this.state.package && !this.state.landing) return;
     this.state.example = null;
+    this.state.package = null;
     this.state.part = part;
     this.state.landing = false;
     if (this.state.selected && !this.current?.has?.(this.state.selected)) this.state.selected = null;
     if (this.state.lens === "experiments") this.setLens("experiments");
+  }
+
+  // ------------------------------------------------------------ the spatial replay's play packages (src/lenses/spatial.js)
+
+  /** Where this page's own server keeps play packages (tools/serve.mjs says so in the page's head), or null: a published page is told nothing, and offers none. */
+  packagesBase() {
+    const base = this.ownerDocument.querySelector('meta[name="cells-packages"]')?.content;
+    return base ? `${base.replace(/\/+$/, "")}/` : null;
+  }
+
+  /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
+  localPackage(id, title = null) {
+    const base = this.packagesBase();
+    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`) } : null;
+  }
+
+  /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
+  async localPackages() {
+    const base = this.packagesBase();
+    if (!base) return [];
+    const response = await fetch(`${base}index.json`, { cache: "no-store" }).catch(() => null);
+    const listed = response?.ok ? await response.json().catch(() => null) : null;
+    return Array.isArray(listed?.packages) ? listed.packages : [];
+  }
+
+  /** A package from a folder the visitor chose (the files a folder input lists), as `showPackage` takes it; null where the folder holds no manifest. */
+  folderPackage(list) {
+    const files = filesOfFolder(list, MANIFEST_FILE);
+    if (!files.size) return null;
+    this.foldersOpened = (this.foldersOpened || 0) + 1;
+    return { id: `folder-${this.foldersOpened}`, name: "A folder from this machine", resolver: filesResolver(files) };
+  }
+
+  /** A play package in the Experiments tab's place, opened from the landing's list on a local page; null gives the landing back. */
+  showPackage(pack) {
+    if (!pack) return this.showLanding();
+    const was = this.state.package;
+    this.state.package = pack;
+    this.state.example = null;
+    this.state.part = null;
+    this.state.landing = false;
+    this.state.selected = null;
+    this.setLens("experiments", true);
+    if (was && was.id !== pack.id) this.dropPackage(was);
+    this.writeAddress({ select: null, views: true });
+  }
+
+  /** Let a package's view go, with the arrays it holds. */
+  dropPackage(pack) {
+    const key = `package:${pack.id}`, lens = this.lenses.get(key);
+    if (!lens || lens === this.current) return;
+    lens.dispose?.();
+    this.lenses.delete(key);
   }
 
   // ------------------------------------------------------------ the Experiments tab's landing (src/ui/landing.js)
@@ -709,6 +803,8 @@ class CellsViewer extends HTMLElement {
     const raw = this.model.raw;
     const view = new LandingLens({
       replays: raw.replays,
+      // The cards are of the first path's experiments: a page that carries none of its runs fetches and shows no card.
+      cards: firstPath(raw),
       open: (opened, card) => this.openCard(opened, card),
       choose: (id) => this.select(id),
       openLens: (lens) => {
@@ -724,6 +820,8 @@ class CellsViewer extends HTMLElement {
       },
       statuses: new Set((raw.statuses || []).map((status) => status.id)),
       lensLabel: (lens) => this.views.find((item) => item.id === lens)?.label || null,
+      // On a page its own server serves (never a published one), the play packages that server keeps, and a folder of this machine.
+      local: this.packagesBase() && this.stage ? { list: () => this.localPackages(), open: (item) => this.showPackage(this.localPackage(item.id, item.title)), folder: (list) => this.folderPackage(list), show: (pack) => this.showPackage(pack) } : null,
     });
     view.onChrome = () => this.current === view && this.renderChrome();
     view.onPanel = () => this.current === view && (this.renderIndex(), this.renderPanel());
@@ -740,6 +838,7 @@ class CellsViewer extends HTMLElement {
     this.state.landing = false;
     this.state.example = opened.example || null;
     this.state.part = opened.part || null;
+    this.state.package = null;
     this.state.selected = null;
     this.setLens("experiments", true);
     if (opened.run) this.current?.show?.(opened.run);
@@ -753,8 +852,11 @@ class CellsViewer extends HTMLElement {
     this.state.landing = true;
     this.state.example = null;
     this.state.part = null;
+    const left = this.state.package;
+    this.state.package = null;
     this.state.selected = null;
     this.setLens("experiments", true);
+    if (left) this.dropPackage(left);
     // A run left for the landing lets its drawing go; the runs it keeps (ReplayLens.keep) stay for the way back to it.
     for (const lens of this.lenses.values()) lens.rest?.();
     this.writeAddress({ select: null, views: true });
@@ -783,8 +885,8 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
-      if (lens && lens !== "laws") for (const key of ["lawModel", "lawFamily", "lawOrigin", "lawWhere", "trace", "compare"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (lens && lens !== "laws") for (const key of ["lawModel", "lawFamily", "lawOrigin", "lawWhere", "lawRelation", "lawTrail", "trace", "compare"]) url.searchParams.delete(key);
       if (laws) {
         if (["declared", "design", "all"].includes(url.searchParams.get("show"))) url.searchParams.delete("show");
         for (const [key, value] of Object.entries(laws)) {
@@ -825,6 +927,10 @@ class CellsViewer extends HTMLElement {
       this.setSpecies(speciesId);
       this.lenses.get("cell")?.setCellType?.(this.state.cellType);
     }
+    this.lenses.get("proteins")?.setAtlas?.(this.proteinAtlasId());
+    const machines = this.lenses.get("machines");
+    machines?.setSpecies(this.lensSpecies("machines"));
+    if (this.current === machines && machines && !machines.has(this.state.selected)) this.state.selected = null;
     this.nameFirstTab();
     if (this.state.selected?.startsWith("model:") || (entry && this.state.selected?.startsWith("species:"))) this.state.selected = entry ? `model:${entry.id}` : null;
     // Shown in the Cell view's place: the view follows the entry (a phone's folded card starts folded in it, as in the next view).
@@ -925,7 +1031,7 @@ class CellsViewer extends HTMLElement {
     const out = { ...chrome };
     if (chrome.view?.species) out.view = { ...chrome.view, species };
     if (chrome.card) out.card = { ...chrome.card, species };
-    if (entry && this.state.lens === "proteins") out.caveat = [`${entry.label} is a model system, not an organism: it has no proteins of a species. The atlas shows the units of Cells' law inventory, as for ${this.model.raw.species?.find((item) => item.id === this.state.species)?.label || "the species last shown"}.`, chrome.caveat].filter(Boolean).join(" ");
+    if (entry && this.state.lens === "proteins" && this.proteinAtlasId() === this.state.species) out.caveat = [`${entry.label} is a model system, not an organism: it has no proteins of a species. The atlas shows the units of Cells' law inventory, as for ${this.model.raw.species?.find((item) => item.id === this.state.species)?.label || "the species last shown"}.`, chrome.caveat].filter(Boolean).join(" ");
     // At a life stage that is not its file's own, the Protein atlas and the Machines bench say that they are the organism's.
     const at = !entry ? this.stageAt() : null;
     if (at && (this.state.lens === "proteins" || this.state.lens === "machines")) {
@@ -933,7 +1039,7 @@ class CellsViewer extends HTMLElement {
       const stage = `${at.label}${at.index && at.system ? ` (${at.system.short} ${at.index})` : ""}`;
       out.caveat = [this.state.lens === "proteins" ? `The atlas holds the proteins of ${name} as an organism: which of them are made at the stage ${stage} is not in its data.` : `The catalogue holds the machines of ${name} as an organism: which of them a cell holds at the stage ${stage} is not in its data.`, chrome.caveat].filter(Boolean).join(" ");
     }
-    if (entry && this.state.lens === "machines") out.caveat = [`${entry.label} is a model system, not an organism: it has no machines of a species. The catalogue shows ${this.model.raw.species?.find((item) => item.id === this.state.species)?.label || "the species last shown"}'s.`, chrome.caveat].filter(Boolean).join(" ");
+    if (entry && this.state.lens === "machines" && this.lensSpecies() === this.state.species) out.caveat = [`The catalogue shows the machine records for ${this.model.raw.species?.find((item) => item.id === this.state.species)?.label || "the species last shown"}.`, chrome.caveat].filter(Boolean).join(" ");
     return out;
   }
 
@@ -994,7 +1100,7 @@ class CellsViewer extends HTMLElement {
     // library's, a model system's in the Cell view's place. The Cell view's card and a replay's keep their own phone layouts.
     this.frame.classList.toggle("card-folds", this.clientWidth < 760 && Boolean(chrome.card) && !chrome.run && !chrome.view);
     // A model system's card in the first tab's place (its own view's, or the card that stands in for it): on a phone it shows its choices.
-    const example = this.state.lens === "experiments" && Boolean(this.state.example || this.state.part) && Boolean(chrome.card);
+    const example = this.state.lens === "experiments" && Boolean(this.state.example || this.state.part || this.state.package) && Boolean(chrome.card);
     const modelCard = (this.state.lens === "cell" && Boolean(chrome.card?.species?.model)) || example;
     // Its stamp (a long line of the runs it plays) is shortened clear of the card, the whole line in its title (styles.js).
     this.bar.classList.toggle("tab-example", example);
@@ -1005,9 +1111,11 @@ class CellsViewer extends HTMLElement {
     // A view whose picture reaches the page's top edge (the origin view's water) gives the bar's words a ground to stand on (styles.js).
     this.frame.classList.toggle("bar-ground", Boolean(this.current?.drawsUnderBar));
     // The folded line says what is shown: the card's heading, and the drawing chosen where there is a choice ("Cells' 48 units"; not "All").
-    // A model system's line names it alone: its packing is the picture's choice, not what is shown.
+    // A model system's line names it alone, by its own label, whatever its view calls its card (the vesicles' "Vesicle replay"):
+    // its packing is the picture's choice, not what is shown.
     const mode = this.clientWidth < 760 && chrome.card?.modes && !chrome.nav && !modelCard && chrome.card.modes.active !== "all" ? chrome.card.modes.options.find(([value]) => value === chrome.card.modes.active)?.[1] : null;
-    const folded = chrome.run ? "Experiment and run" : chrome.view ? switches.join(", ").replace(/, (?=[^,]*$)/, " and ").replace(/^./, (letter) => letter.toUpperCase()) : [chrome.card?.heading, mode].filter(Boolean).join(" · ");
+    const entry = this.state.lens === "cell" && chrome.card?.species?.model ? modelSystemOf(this.model?.raw, this.state.model) : example && this.state.example ? modelSystemOf(this.model?.raw, this.state.example) : null;
+    const folded = chrome.run ? "Experiment and run" : chrome.view ? switches.join(", ").replace(/, (?=[^,]*$)/, " and ").replace(/^./, (letter) => letter.toUpperCase()) : [entry?.label || chrome.card?.heading, mode].filter(Boolean).join(" · ");
     this.viewToggle.replaceChildren(h("span", {}, folded), h("span", { class: "chevron", "aria-hidden": "true" }));
     this.viewToggle.removeAttribute("aria-label"); // set again by fitFolded where the line had to be shortened
     this.viewCard.classList.toggle("view-card", Boolean(chrome.card || chrome.run));
@@ -1273,19 +1381,6 @@ class CellsViewer extends HTMLElement {
   }
 
   /**
-   * The species as the list shows them: in the order of the files, under the headings the
-   * files give (a species file's `group`; schema/SPECIES.md). Each row says the species'
-   * name, its organism, and what Cells models of it.
-   */
-  speciesRows(species) {
-    // The species and model systems, and the cell types of a species that has more than one (src/scene/entries.js).
-    const rows = switchRows(this.model.raw, species.options);
-    // Species with one heading stand together, the headings in the order of their first species; those with none come last.
-    const headings = [...new Set(rows.map((row) => row.group).filter(Boolean))];
-    return [...headings.flatMap((group) => rows.filter((row) => row.group === group)), ...rows.filter((row) => !row.group)];
-  }
-
-  /**
    * The species switch is a dropdown: one button that names the species in view and opens a
    * list of them. It is a list of the page's own and not the browser's select: each row says
    * three things (the species, its organism, what Cells models of it), the rows stand under
@@ -1295,10 +1390,12 @@ class CellsViewer extends HTMLElement {
    */
   speciesPicker(species) {
     const menu = (this.speciesMenu ||= { open: false, active: null, typed: "", typedAt: 0 });
-    const rows = this.speciesRows(species);
+    const sections = switchSections(switchRows(this.model.raw, species.options));
+    const rows = sections.flatMap((section) => section.groups.flatMap((group) => group.rows));
     const current = rows.find((row) => row.id === (species.row || species.active)) || rows[0];
-    // Every name lies in the button, one over the other, so that its width does not change with the species.
-    const names = rows.map((row) => h("span", row.id === current.id ? {} : { "aria-hidden": "true" }, row.label));
+    // Every name lies in the button, one over the other, so that its width does not change with the species. The one shown
+    // has its whole name as its title: in a phone's card a long one is cut with an ellipsis (styles.js).
+    const names = rows.map((row) => h("span", row.id === current.id ? { title: row.label } : { "aria-hidden": "true" }, row.label));
     const button = h(
       "button",
       { class: "species-pick", type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-controls": "species-list", "aria-expanded": String(menu.open), "aria-label": `${current.kind === "model system" ? "Model system" : "Species"}: ${current.label}`, dataset: { speciesPick: current.id } },
@@ -1308,7 +1405,7 @@ class CellsViewer extends HTMLElement {
     button.addEventListener("click", () => (menu.open ? this.closeSpecies() : this.openSpecies()));
     button.addEventListener("keydown", (event) => this.speciesKey(event));
     this.speciesButton = button;
-    this.speciesShown = { rows, active: current.id };
+    this.speciesShown = { sections, rows, active: current.id };
     // Redrawn while its list was open (a file arrived, the window changed): the list stays, under the new button.
     if (menu.open) queueMicrotask(() => menu.open && this.speciesButton === button && this.showSpecies({ focus: true }));
     return button;
@@ -1357,12 +1454,17 @@ class CellsViewer extends HTMLElement {
         row.word ? h("span", { class: "species-option-state", dataset: { state: row.state } }, row.word) : null,
         row.organism ? h("span", { class: "species-option-organism" }, row.organism) : null
       );
-    const headings = [...new Set(shown.rows.map((row) => row.group))];
-    list.replaceChildren(
-      ...headings.map((group) =>
-        h("div", { class: "species-group", role: "group", "aria-label": group || "Other species" }, group ? h("div", { class: "species-group-name", "aria-hidden": "true" }, group) : null, shown.rows.filter((row) => row.group === group).map(option))
-      )
-    );
+    const heading = (name, top) => name ? h("div", { class: `species-group-name${top ? " is-top" : ""}`, "aria-hidden": "true" }, name) : null;
+    list.replaceChildren(...shown.sections.map((section) => {
+      const nested = section.groups.some((group) => group.name !== section.name);
+      return h("div", { class: "species-section", role: "presentation", dataset: { entrySection: section.name } },
+        nested ? heading(section.name, true) : null,
+        section.groups.map((group) => h("div", {
+          class: `species-group${nested ? " species-subgroup" : ""}`,
+          role: "group",
+          "aria-label": group.name !== section.name ? `${section.name}, ${group.name}` : group.name || "Other species",
+        }, nested && group.name === section.name ? null : heading(group.name, !nested), group.rows.map(option))));
+    }));
     list.hidden = this.speciesVeil.hidden = false;
     // Under the button, within the frame; as wide as its rows need, and no taller than the room below.
     const frame = this.frame.getBoundingClientRect(), at = button.getBoundingClientRect();
@@ -1720,6 +1822,7 @@ class CellsViewer extends HTMLElement {
     const listPart = [h("p", { class: "eyebrow" }, example ? "Invented numbers" : development ? "Development run" : "Experiment"), h("p", { class: "card-title" }, heading)];
     return [
       ...listPart,
+      experimentPaper(this.replays.experiments.get(experiment)?.paper),
       // A part of this experiment (the tumour tissue's line), shown in the tab's place by a press (showPart): under its name and
       // above its runs, so that it is in sight with them.
       ...partDoors(this.model?.raw?.replays, experiment, (id) => this.showPart(id), { root: this.shadowRoot }),

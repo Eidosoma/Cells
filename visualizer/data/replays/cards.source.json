@@ -9,7 +9,7 @@
     {
       "id": "examples",
       "label": "Examples to start with",
-      "says": "Two experiments to start with, each opening a view of its own."
+      "says": "Open a replay to explore its recorded runs."
     },
     {
       "id": "judged",
@@ -40,13 +40,14 @@
       "id": "tumour-tissue",
       "band": "examples",
       "kind": "replay",
-      "title": "The tumour tissue",
+      "title": "Tumour tissue · Cells’ 9×9 extension",
       "asks": {
         "catalogue": "gap-junction-tissue-line",
         "path": ["tissue", "intro", "items", 0, "says"]
       },
       "map": "exp.gap_junction",
-      "none": "The Engine map states no level for this work.",
+      "show_standing_on_card": false,
+      "none": "The two comparisons cover specific calculations in the model. The card also includes earlier development replays.",
       "cite": {
         "catalogue": "gap-junction-linear-network",
         "starts": "J. Grodstein",
@@ -76,6 +77,19 @@
         "opens": { "entry": "gard" },
         "experiments": [],
         "still": {"light": "stills/assembly.light.jpg", "dark": "stills/assembly.dark.jpg", "width": 640, "height": 384}
+      }
+    },
+    {
+      "id": "vesicle-life",
+      "band": "examples",
+      "kind": "replay",
+      "title": "A vesicle’s life",
+      "asks": "What happens to a lipid vesicle as it grows, divides or bursts?",
+      "standing": { "from": "entry", "entry": "origin-vesicles", "revision": "7049da98a024233a59ac15829f62f54783e64fdb" },
+      "replay": {
+        "opens": { "entry": "origin-vesicles" },
+        "experiments": [],
+        "still": {"light": "stills/vesicle-life.light.jpg", "dark": "stills/vesicle-life.dark.jpg", "width": 640, "height": 384}
       }
     },
     {
@@ -268,7 +282,7 @@
       "kind": "standing",
       "title": "FR-10: a dose schedule",
       "asks": "Can a held bath's composition change on a schedule, for a wash-in, a wash-out or a dose?",
-      "map": "op.scheduled_bath_composition@1",
+      "map": "op.cells.operator.scheduled_bath_composition@1",
       "record": [
         {
           "progress": { "entry": "FR-10 judged: passed", "scope": "Scope:" },
@@ -628,7 +642,7 @@
       "kind": "standing",
       "title": "FR-2: membrane retrieval and recycling",
       "asks": "Can membrane move from a cell's surface into a pool inside the cell and back, with its charge following it?",
-      "map": "op.scheduled_membrane_trafficking@1",
+      "map": "op.cells.operator.scheduled_membrane_trafficking@1",
       "record": [
         { "progress": { "entry": "FR-2 version 1 against its code-blind references" } }
       ],

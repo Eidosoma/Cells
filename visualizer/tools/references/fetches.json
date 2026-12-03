@@ -1,7 +1,7 @@
 {
  "format": "cells.visualizer.fetch_budgets@1",
- "note": "What each address of the published page may fetch beside the page, loaded cold (tools/check_fetches.mjs, judged by tools/lib/fetch_budget.mjs). Each address lists the files it must fetch and the files it may fetch, by pattern (* is any run of characters but /), and a bound in bytes on what it fetches beside the page. Each row of experiments stands for that experiment at its opening run's address: its run's own file and the files of its parts, and no other run. Every experiment the page carries needs a row. The bounds were set on 18 November 2026 about a tenth above that day's measure of the exported page, with every experiment listed (tools/check_fetches.mjs, CASE=all); the landing's and the tissue's rows the same night, on the page as the landing's cards list it (the export publishes what they list, so the two cases became one); the landing's again on 19 November 2026, its later bands folded as it opens, and on 20 November 2026, with its thirtieth card and again when the cards were split into their faces and their details (with the row card-detail). The page's own bound was raised the same day to a tenth above its measure with the frog added (5,059,135 bytes, from 4,341,031): the frog's side of the Protein atlas was then inline (718,104 bytes more). The 21 November V53 comparison with all 112 replays measured 3.78 MB after detailed unit evidence moved into species files. The page bound allows about ten percent above that measure.",
- "page_bytes": 4160000,
+ "note": "What each address of the published page may fetch beside the page, loaded cold (tools/check_fetches.mjs, judged by tools/lib/fetch_budget.mjs). Each address lists the files it must fetch and the files it may fetch, by pattern (* is any run of characters but /), and a bound in bytes on what it fetches beside the page. Each row of experiments stands for that experiment at its opening run's address: its run's own file and the files of its parts, and no other run. Every experiment the page carries needs a row. The bounds were set on 18 November 2026 about a tenth above that day's measure of the exported page, with every experiment listed (tools/check_fetches.mjs, CASE=all); the landing's and the tissue's rows the same night, on the page as the landing's cards list it (the export publishes what they list, so the two cases became one); the landing's again on 19 November 2026, its later bands folded as it opens, and on 20 November 2026, with its thirtieth card and again when the cards were split into their faces and their details (with the row card-detail). The page's own bound was raised the same day to a tenth above its measure with the frog added (5,059,135 bytes, from 4,341,031): the frog's side of the Protein atlas was then inline (718,104 bytes more). The 21 November V53 comparison with all 112 replays measured 3.78 MB after detailed unit evidence moved into species files. The page bound allows about ten percent above that measure. On 2 December 2026 the page measured 4,591,301 bytes at 0b6aabe86, 812,668 more than the 3,778,633 of that 21 November export (made again from 50b90ea1b with the same runs), and its bound was set a tenth above that measure (5,050,000): its script grew by 544,663 bytes and its inline scene by 268,005. Of the script: the spatial replay's view and reader, 295,357 bytes (src/spatial/ and src/lenses/spatial*.js, bundled into the page since b50b8a99c on 1 December 2026 and grown by the commits after it); the Laws library's atlas, 108,085 (2b8e6e3c3, 8b1011448, 3883e1ccd, 3b194d2e2); the Cells vesicles' view, 63,681 (7049da98a, fec59aed9, 807409535); Physarum's view, 21,393, and Haloferax's, 17,913 (8a51c49aa, b339a3fc7, 0850f2719, ab7fada2b); 38,234 elsewhere. Of the scene: the Laws library's pieces, 204,337, read from the refactored registry's manifest (3883e1ccd, 3b194d2e2); the relations 25,418; the catalogue 21,417; the parts 11,746. The spatial replay's code is in the page although only a page served by its own local server offers packages, never a published one: loading it when it is first asked for would take those 295,357 bytes out of the page again.",
+ "page_bytes": 5050000,
  "addresses": [
   {
    "id": "scope",
@@ -21,11 +21,11 @@
   },
   {
    "id": "experiments",
-   "says": "The Experiments tab as it opens, on its landing (18 November 2026): the cards and the stills near the screen, and no file of runs/ or models/. Since 19 November 2026 every band but the first stands folded as it opens, so only the first band's stills are near the screen; the same day the tumour tissue's still became the sheet's, a larger picture, and the bound was set a tenth above that measure (3 files, 238,040 bytes). On 20 November 2026 the cards gained FR-7's first closed loop and the map's words at main 93fc8c2c, which took the landing 1,102 bytes past that bound; it was set again a tenth above the day's measure (3 files, 263,102 bytes, of which the cards 189,140). Later that day the cards were split into their faces (cards.json, what the landing draws, fetched as it opens) and their details (cards.details.json, fetched the first time a card's detail is asked for: the row card-detail); the landing then fetched 3 files, 141,289 bytes (the faces 67,327), and its bound was set a tenth above that measure. The details are never fetched as it opens.",
+   "says": "The Experiments tab as it opens, on its landing (18 November 2026): the cards and the stills near the screen, and no file of runs/ or models/. Since 19 November 2026 every band but the first stands folded as it opens, so only the first band's stills are near the screen; the same day the tumour tissue's still became the sheet's, a larger picture, and the bound was set a tenth above that measure (3 files, 238,040 bytes). On 20 November 2026 the cards gained FR-7's first closed loop and the map's words at main 93fc8c2c, which took the landing 1,102 bytes past that bound; it was set again a tenth above the day's measure (3 files, 263,102 bytes, of which the cards 189,140). Later that day the cards were split into their faces (cards.json, what the landing draws, fetched as it opens) and their details (cards.details.json, fetched the first time a card's detail is asked for: the row card-detail); the landing then fetched 3 files, 141,289 bytes (the faces 67,327), and its bound was set a tenth above that measure. The third featured replay adds one themed vesicle still. With all three cards visible the files total 159,263 bytes in light and 161,801 bytes in dark.",
    "query": "lens=experiments",
    "must": ["cards.json", "stills/*"],
    "allowed": ["cards.json", "stills/*"],
-   "bytes": 156000
+   "bytes": 178000
   },
   {
    "id": "card-detail",
@@ -37,11 +37,11 @@
   },
   {
    "id": "tissue",
-   "says": "The tumour tissue's own address (the part its card on the landing opens): since 19 November 2026 the tissue sheet, Cells' own tissue of hexagons, with the line beside it as the record its threshold comes from; the runs of both and the parts they draw. Until then the card opened the line, which fetched less than half as much (and until 18 November 2026 this was the Experiments tab's opening). Its bound was set on 19 November 2026 a tenth above that day's measure (10 files, 2,817,063 bytes).",
+   "says": "The tumour tissue's own address (the part its card on the landing opens): since 19 November 2026 the tissue sheet, Cells' own tissue of hexagons, with the line beside it as the record its threshold comes from; the runs of both and the parts they draw. Until then the card opened the line, which fetched less than half as much (and until 18 November 2026 this was the Experiments tab's opening). Its bound was set on 19 November 2026 a tenth above that day's measure (10 files, 2,817,063 bytes). Since 61676ce71 (29 November 2026) the line's parts are published together, one file a run (`parts_together` in data/replays/overlay.json), so the address fetches each of the line's two arms' parts whole (339,536 bytes each) where it fetched the one part it draws (47,422 bytes each): 584,228 bytes more. On 2 December 2026 it measured 3,401,291 bytes in 10 files, and its bound was set a tenth above that measure. (Exported without that flag, the address fetched 2,817,063 bytes again, and the export listed 512 files to publish, against 497 with it.)",
    "query": "lens=experiments&part=gap-junction-tissue-sheet",
    "must": ["runs/gap-junction-tissue-sheet--*.json"],
    "allowed": ["runs/gap-junction-tissue-sheet--*", "runs/gap-junction-tissue-line--*"],
-   "bytes": 3100000
+   "bytes": 3740000
   },
   {
    "id": "assembly",
@@ -50,6 +50,15 @@
    "must": ["models/gard/*"],
    "allowed": ["models/gard/*"],
    "bytes": 304000
+  },
+  {
+   "id": "vesicle-life",
+   "says": "The featured vesicle replay opens its two saved lives.",
+   "query": "lens=experiments&example=origin-vesicles",
+   "must": ["models/origin-vesicles/vesicle-3014a196.json", "models/origin-vesicles/vesicle-01fe390a.json"],
+   "allowed": ["models/origin-vesicles/*.json"],
+   "files": 2,
+   "bytes": 244000
   },
   {
    "id": "networks-pair",

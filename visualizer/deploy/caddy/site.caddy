@@ -5,10 +5,10 @@
 root * /srv/site
 
 # Every page and file: the content policy (the same line as sitePolicy() in tools/stage_site.mjs, held equal by
-# tests/stage_site.test.mjs): scripts, styles, fonts, pictures and connections from the site itself; no limit on who may
+# tests/stage_site.test.mjs): the site's own resources and Plausible's tracker and event endpoint. Other sites may
 # frame the viewer. A release's inline scripts are named by their hashes in its release.json.
 header {
-	Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'"
+	Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline' https://plausible.io/js/pa-rcCekAxoHyTs-oB2wq3t9.js; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://plausible.io/api/event; worker-src 'self' blob:; base-uri 'self'"
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "strict-origin-when-cross-origin"
 	Permissions-Policy "camera=(), microphone=(), geolocation=()"

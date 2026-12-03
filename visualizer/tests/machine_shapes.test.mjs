@@ -18,7 +18,7 @@ const TOOL = path.join(ROOT, "tools", "shape_particle.py");
 const SHAPES = path.join(ROOT, "data", "catalogue", "shapes");
 const VOLUME = { protein: 0.135, nucleic: 0.32 };
 // Each shape file's call (schema/MACHINE_SHAPES.md): its entry as saved under the datasets' folder, the measure whose
-// parts, frame and left-out entities it takes, the width where it is coarser than the setting, and any other option.
+// parts, frame and left-out entities it takes, the width where it differs from the standard setting, and any other option.
 const CALLS = {
   "ecoli.ribosome.json": ["ecoli/wwpdb-ribosome/7K00.cif.gz", "data/measures/ecoli.ribosome.json"],
   "ecoli.atp-synthase.json": ["ecoli/wwpdb-atp-synthase/6OQR.cif.gz", "data/catalogue/measures/ecoli.atp-synthase.json"],
@@ -42,6 +42,33 @@ const CALLS = {
   "animals.kv1-2.json": ["human/wwpdb-kv-channel/3LUT-assembly1.cif.gz", "data/catalogue/measures/animals.kv1-2.json"],
   "animals.connexin-channel.json": ["human/wwpdb-gap-junction-cx43/7Z22.cif.gz", "data/catalogue/measures/animals.connexin-channel.json"],
   "animals.innexin-channel.json": ["planarian/wwpdb-innexin-channel/5H1R.cif.gz", "data/catalogue/measures/animals.innexin-channel.json"],
+  "haloferax.cetz1.json": ["visualizer/haloferax-pdb/4B46-assembly1.cif.gz", "data/catalogue/measures/haloferax.cetz1.json", 0.5],
+  "haloferax.cetz2.json": ["visualizer/haloferax-pdb/4B45-assembly1.cif.gz", "data/catalogue/measures/haloferax.cetz2.json", 0.48],
+  "haloferax.dihydrofolate-reductase.json": ["visualizer/haloferax-pdb/1VDR-assembly1.cif.gz", "data/catalogue/measures/haloferax.dihydrofolate-reductase.json", 0.42],
+  "haloferax.haloferax-70s-ribosome.json": ["visualizer/haloferax-pdb/12DM-assembly1.cif.gz", "data/catalogue/measures/haloferax.haloferax-70s-ribosome.json", 1.5],
+  "haloferax.haloferax-pcna.json": ["visualizer/haloferax-pdb/3IFV-assembly1.cif.gz", "data/catalogue/measures/haloferax.haloferax-pcna.json", 0.52],
+  "haloferax.haloferax-s-layer.json": ["visualizer/haloferax-pdb/7PTR-assembly1.cif.gz", "data/catalogue/measures/haloferax.haloferax-s-layer.json", 0.89],
+  "haloferax.haloferax-trna-fragment.json": ["visualizer/haloferax-pdb/8WQ2-assembly1.cif.gz", "data/catalogue/measures/haloferax.haloferax-trna-fragment.json", 1.2],
+  "haloferax.haloferax-type-iv-pilus.json": ["visualizer/haloferax-pdb/8FJ5-assembly1.cif.gz", "data/catalogue/measures/haloferax.haloferax-type-iv-pilus.json", 0.86],
+  "haloferax.hvo0758.json": ["visualizer/haloferax-pdb/8Q5B-assembly1.cif.gz", "data/catalogue/measures/haloferax.hvo0758.json", 0.32],
+  "haloferax.hvo2753.json": ["visualizer/haloferax-pdb/6YDH-assembly1.cif.gz", "data/catalogue/measures/haloferax.hvo2753.json", 0.32],
+  "haloferax.hvo2922.json": ["visualizer/haloferax-pdb/6Q2Z-assembly1.cif.gz", "data/catalogue/measures/haloferax.hvo2922.json", 0.32],
+  "haloferax.malate-dehydrogenase.json": ["visualizer/haloferax-pdb/4BGU-assembly1.cif.gz", "data/catalogue/measures/haloferax.malate-dehydrogenase.json", 0.56],
+  "haloferax.malate-synthase.json": ["visualizer/haloferax-pdb/3OYZ-assembly1.cif.gz", "data/catalogue/measures/haloferax.malate-synthase.json", 0.58],
+  "haloferax.molybdopterin-converting-factor-1.json": ["visualizer/haloferax-pdb/2M19-assembly1.cif.gz", "data/catalogue/measures/haloferax.molybdopterin-converting-factor-1.json", 0.36],
+  "haloferax.samp1.json": ["visualizer/haloferax-pdb/4HRO-assembly1.cif.gz", "data/catalogue/measures/haloferax.samp1.json", 0.32],
+  "haloferax.samp2.json": ["visualizer/haloferax-pdb/4HRS-assembly1.cif.gz", "data/catalogue/measures/haloferax.samp2.json", 0.32],
+  "haloferax.trm112-hvo0019.json": ["visualizer/haloferax-pdb/6F5Z-assembly1.cif.gz", "data/catalogue/measures/haloferax.trm112-hvo0019.json", 0.45],
+  "haloferax.wor83.json": ["visualizer/haloferax-pdb/9Q1T-assembly1.cif.gz", "data/catalogue/measures/haloferax.wor83.json", 0.65],
+  "physarum.actin-fragmin-complex.json": ["visualizer/physarum-pdb/7W51-assembly1.cif.gz", "data/catalogue/measures/physarum.actin-fragmin-complex.json", 0.48],
+  "physarum.actin-fragmin-kinase.json": ["visualizer/physarum-pdb/1CJA-assembly1.cif.gz", "data/catalogue/measures/physarum.actin-fragmin-kinase.json", 0.48],
+  "physarum.cbp40.json": ["visualizer/physarum-pdb/1IJ5-assembly1.cif.gz", "data/catalogue/measures/physarum.cbp40.json", 0.48],
+  "physarum.cytochrome-b5-reductase.json": ["visualizer/physarum-pdb/2EIX-assembly1.cif.gz", "data/catalogue/measures/physarum.cytochrome-b5-reductase.json", 0.44],
+  "physarum.fragmin-p.json": ["visualizer/physarum-pdb/6LJC-assembly1.cif.gz", "data/catalogue/measures/physarum.fragmin-p.json", 0.40],
+  "physarum.haemagglutinin-i.json": ["visualizer/physarum-pdb/3A5P-assembly1.cif.gz", "data/catalogue/measures/physarum.haemagglutinin-i.json", 0.32],
+  "physarum.i-ppoi.json": ["visualizer/physarum-pdb/1A73-assembly1.cif.gz", "data/catalogue/measures/physarum.i-ppoi.json", 0.44],
+  "physarum.myosin-ii-regulatory-domain.json": ["visualizer/physarum-pdb/2BL0-assembly1.cif.gz", "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json", 0.40],
+  "physarum.spherulin-3a.json": ["visualizer/physarum-pdb/1HDF-assembly1.cif.gz", "data/catalogue/measures/physarum.spherulin-3a.json", 0.32],
 };
 const run = (...args) => spawnSync("python3", ["-I", TOOL, ...args], { encoding: "utf8" });
 
@@ -282,10 +309,14 @@ test("every shape file holds to the contract and sits where its measure's bodies
     const drawnToned = [...shape.meshes.filter((mesh) => !toned.has(mesh.id)), ...tones].reduce((sum, mesh) => sum + mesh.triangles.length / 3, 0);
     assert.ok(statSync(file).size <= 250000, `${name}: ${statSync(file).size} bytes`);
     assert.ok(shape.counts.triangles <= 12000 && drawnToned <= 12000, `${name}: ${shape.counts.triangles} and ${drawnToned} triangles drawn`);
-    // At the setting the user chose, or coarser where the setting would break the budget, as the file says.
+    // A change from the standard setting is stated explicitly.
     const setting = shape.parameters.by === "parts" ? 1.6 : 1.0;
     assert.equal(shape.parameters.width_nm, (CALLS[name][2] || setting), `${name}: its width`);
-    if (shape.parameters.width_nm !== setting) assert.ok(shape.parameters.setting_width_nm === setting && shape.definition.includes(`coarser than the setting's ${setting} nm, to hold the budget`), `${name}: says it is coarser`);
+    if (shape.parameters.width_nm !== setting) {
+      const description = shape.parameters.width_nm < setting ? `finer than the standard ${setting} nm setting` : `coarser than the setting's ${setting} nm, to hold the budget`;
+      assert.equal(shape.parameters.setting_width_nm, setting);
+      assert.ok(shape.definition.includes(description), `${name}: states the change of width`);
+    }
     assert.equal(shape.format, "cells.visualizer.machine-shape@1");
     assert.equal(shape.tool, "tools/shape_particle.py");
     assert.equal(shape.entry, measured.entry, name);

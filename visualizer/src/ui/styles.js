@@ -185,6 +185,11 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .view-note { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .view-card { width: 268px; gap: 8px; padding: 11px 12px 10px; }
 .card-title { font-family: var(--font-display); font-weight: 600; font-size: 14px; }
+.experiment-paper { display: grid; gap: 3px; color: var(--fg); font-size: 13px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.experiment-paper-label { color: var(--muted); font-size: 11px; font-weight: 600; }
+.experiment-paper a { color: var(--fg); width: fit-content; max-width: 100%; font-weight: 600; text-decoration: underline; text-underline-offset: 0.17em; }
+.experiment-paper a:hover { color: var(--accent); }
+.experiment-paper-byline { color: var(--muted); font-size: 12px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat b { display: block; font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { display: block; font-size: 11px; line-height: 1.25; color: var(--muted); }
@@ -313,6 +318,9 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .key-ring { width: 12px; height: 12px; margin-left: 4px; border: 2px solid var(--fg); border-radius: 50%; }
 .key-mark::before { content: ""; position: absolute; left: 9px; top: -1px; bottom: -1px; width: 2px; background: var(--fg); }
 .legend-note-plain { grid-template-columns: 1fr; }
+/* A note that carries an example's words (legend.js) stays at the foot of the legend's view while the keys above it scroll:
+   the example's mark is never below the fold, whatever the window's height, the font that has arrived or the keys' words. */
+.legend-note.is-marked { position: sticky; bottom: -6px; z-index: 1; background: var(--bg-raised); margin-bottom: -6px; padding-bottom: 10px; }
 /* The switch for quantity layers: a row for each visual channel. */
 .legend-layers { padding-bottom: 2px; }
 .legend-body > .legend-layers:first-child > .legend-title { border-top: 0; margin-top: 0; }
@@ -480,11 +488,21 @@ cells-trace { display: grid; gap: 4px; }
 .species-pick-caret { flex: none; width: 7px; height: 7px; margin-top: -4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
 .species-pick[aria-expanded="true"] .species-pick-caret { margin-top: 3px; transform: rotate(225deg); }
 .seg-species .species-pick { width: 100%; justify-content: space-between; padding: 5px 10px 5px 11px; border-radius: 8px; font-size: 12.5px; }
+/* In a card's row the pill keeps to its cell, so that the card never scrolls sideways: where the longest name is wider than
+   the room (on a phone, since the entries named "Physarum Lagrangian" and "Haloferax volcanii"), a name is cut with an
+   ellipsis. The list gives every name whole, and the pill's label names the entry in view whole. */
+.seg-species .species-pick, .seg-species .species-pick-name { min-width: 0; }
+.seg-species .species-pick-name { grid-template-columns: minmax(0, 1fr); }
+.seg-species .species-pick-name > * { overflow: hidden; text-overflow: ellipsis; }
 .species-veil { position: absolute; inset: 0; z-index: 5; }
 .species-list { position: absolute; z-index: 6; display: grid; align-content: start; gap: 2px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; background-color: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), 0 16px 36px -16px rgb(0 0 0 / .5); }
+.species-section { display: grid; gap: 2px; }
+.species-section + .species-section { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .species-group { display: grid; gap: 2px; }
-.species-group + .species-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.species-subgroup { margin-inline-start: 10px; padding-inline-start: 5px; border-inline-start: 1px solid var(--line); }
+.species-subgroup + .species-subgroup { margin-top: 4px; }
 .species-group-name { padding: 3px 9px 2px; font-family: var(--font-display); font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.species-group-name.is-top { font-size: 11px; color: var(--fg); }
 /* A row: the name and what Cells models of it on one line, the organism under them across the row. */
 .species-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 10px; padding: 7px 9px; border-radius: 8px; cursor: pointer; }
 .species-option-name { grid-column: 1; grid-row: 1; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
@@ -634,6 +652,8 @@ cells-trace { display: grid; gap: 4px; }
   cells-legend:not(.is-open) .legend-body { display: none; }
   cells-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 56%; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
   cells-index { top: 68px; }
+  /* The List opened over a detail ends above its sheet, as the view's card does: every row of it scrolls into reach. */
+  .has-panel cells-index { bottom: calc(var(--sheet, 56%) + 8px); }
   .view { top: 68px; width: 208px; max-height: calc(100% - 68px - 160px); padding: 6px 8px; gap: 4px; }
   .view-note { display: none; }
   .seg-row { grid-template-columns: 46px 1fr; }

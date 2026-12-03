@@ -59,16 +59,17 @@ A change of the map's words alone (same revision) needs only `python3 tools/buil
   The map and the landing cannot say two things: `tests/experiment_cards.test.mjs` holds each field
   equal to the part's.
 - **A map part with no status** (the gap-junction work): `status` and `level` are null, `none` is the
-  card's typed reason, and `first` is the first sentence of the map's words, "Development work, not
-  judged (D138).", which the landing shows first, beside every picture of that work.
+  card's typed reason, and `first` is the first sentence of the map's words. A card's source can
+  set `show_standing_on_card` to false to show the standing only in its detailed record.
 - **A level** is the map's, exactly as the map gives it, on every card that reads a map part: "Failed
   qualification" on the card that failed, "Implemented and guarded" where the map says so.
   `standing.tests` lists the tests the map's part names among its sources (none where it names none).
   (`level_withheld`, an optional field of the first round, is no longer written.)
 - **A catalogue standing** (`from: "catalogue"`): the experiment's `outcome.status` (as `says`) and
   `outcome.text` (as `text`), with its sources; or, for a catalogue stop (`none`), the stop's label.
-- **An entry's standing** (`from: "entry"`, the assembly): the model-system entry's `modelled.text`
-  and `state` (`data/models/<id>.json`), its scoped words unchanged.
+- **An entry's standing** (`from: "entry"`): the model-system entry's `modelled.text`
+  and `state` (`data/models/<id>.json`). An entry landed after the frozen experiment record can give
+  `standing.revision`, a full commit on published main containing its citation.
 - **An answer** (`answer`): the catalogue's `outcome` of a judged experiment (`judged`, `answer`,
   `label`, `text`), kept apart from the standing so that two dates never show; its status string is
   not copied.
@@ -124,7 +125,7 @@ whole as it opened: 189 kB with thirty cards, growing with each. Since then the 
 - **`cards.json`, the faces** (`cells.visualizer.experiment_cards@2`): the top level below (`bands`, `not_run`, `listing`,
   `built_from`), `details` (the name of the details' file beside it, `cards.details.json`), and `cards`, each card's face:
   the card whole with every field the face does not read left out (`tools/build_cards.py`, `face_of`). A face keeps `id`,
-  `band`, `kind`, `title`, `asks`, `shows`; of `standing`, `first`, `says`, `none`, `status`, `level` and `part`; of
+  `band`, `kind`, `title`, `asks`, `shows`, `paper`; of `standing`, `first`, `says`, `none`, `status`, `level` and `part`; of
   `record`, the entries with a verdict, each with `says`, its verdict's `passed`, `count` (`passed`, `of`, `unit`,
   `not_evaluable`) and `day.date`, and its `scope.says`; of `answer`, `answer`, `label` and `text`; `replay` whole (what a
   press opens, the still, the runs); and of `rows`, each row's `id` and `passed`. Every value of a face is the whole
@@ -148,8 +149,7 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
   holds, true of every card in it, read after the control's "Show" or "Hide" and beside the band's count of cards. A
   band without it gets a plain control from its own label. The rule on typed words holds for it: outside the judged
   band's own words it says neither judged nor qualified.
-  1. `examples`, "Examples to start with": the tumour tissue and the assembly. "Example" names these two
-     and nothing else.
+  1. `examples`, "Examples to start with": the tumour tissue, the GARD assembly and **A vesicle’s life**, in that order.
   2. `judged`, "Judged under a registered protocol": everything the record has judged or put to a
      registered qualification, passed or failed, side by side. Its `says`: "Each card here was judged
      under a registered protocol, experiment or qualification. Passes and failures stand side by side,
@@ -183,20 +183,22 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
 | `rows` | A family verified row by row against references | `rows`: each `{id, claim, passed, reference, modules}`, from the run of record (`record[0]`), and `rows_from`; `rerun` |
 
   Optional on any card: `answer`; `cite` (`{says, from}`, the catalogue's own citation of a paper,
-  word for word); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
+  word for word); `paper` (`{title, venue, doi, byline?, licence?}`, copied from the same experiment
+  for the citation on the card and replay); `comparison` (`{title, items: [{label, says, source}]}`,
+  copied from the cited experiment for the card’s detailed record and replay info); `switch` (`{heading, items, source}`, a note's paragraph, read at its own revision
   and found the same at the record's).
 - **`still`** is the landing's, typed in the source file (`replay.still`): `{light, dark, width, height}`, the stills of
   the card's opening view for each theme, as paths beside the page (`stills/<card>.<theme>.jpg`), and their size in
   pixels; null where a card has none. The stills are made by `tools/make_stills.mjs` into `data/replays/stills/`, with
   their record (`stills.json`: each still's card, address, size and checksum, the page's revision and the renderer);
-  the export publishes them beside the page, and the landing fetches each only when it comes near the screen.
+  a separately captured pair records its own date, revision and renderer on its two stills. The export publishes each image beside the page for loading when its card comes near the screen.
 - **`rerun`** is room for a replay made again later, through the engine's run-view writer, of a run
   that has a standing (two judged feature-request worlds are expected). It is null today. When filled
   it is `{revision, says, replay}`: a rerun at a named revision of main, saying so in its own words.
   It is never called the judged run, which stays the verdict beside it.
 
-A source anywhere is `{path, where?, revision}`: a path inside the engine's repository (the viewer's
-own files under `visualizer/`), a place in its words, and a revision of main in full.
+A source identifies a repository path, a place in its words, and a full revision of main
+(`{path, where?, revision}`). A comparison source can also give a `line` for a direct link.
 
 ## Rules the tests hold (`tests/experiment_cards.test.mjs`)
 
@@ -343,12 +345,12 @@ Rows:
 - The first band of the file stands open, drawn large; every later band stands folded as the landing first opens:
   its head (its label, its `says` and how many cards it holds) with one control, a button whose words are the band's
   `control` (decided on 19 November 2026, when the user asked that the judged band stand behind a control so that a
-  visitor first sees the two examples). The rule is the band's place in the file, never its id, so a band the landing
+  visitor first sees the featured examples). The rule is the band's place in the file, never its id, so a band the landing
   has not seen folds the same way. A folded band's cards are not drawn, reached or fetched. A card asked for (by its
   detail's address, from the List, or by the way back from its view) opens its band first. Which bands a visitor
   opened is kept in the browser's own storage, where it may be kept.
-- Show a card's `standing.first` before anything else where it has one; a null `level` shows no
-  level.
+- Show `standing.first` at the top of the standing where the card has one. Hide the standing when
+  `show_standing_on_card` is false, and omit a null `level`.
 - `none` is the card's reason for having no level, in its own words or the catalogue's.
   `level_withheld`, `count_withheld` and `snapshot.says` are the tool's own words for what a card
   leaves off: for a card's detail at most, never in place of a standing, and never as the record's.

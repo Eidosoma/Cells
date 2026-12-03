@@ -2,20 +2,26 @@
 // Checks the Laws library on the map's page (schema/LAWS_LIBRARY.md) with real pointer and key
 // input, through the DevTools protocol, in the manner of tools/check_machine.mjs:
 //
-//   main     lens=laws opens the view, its room clear of the cards on the left, the model
+//   stars, stars-phone    Fly a recorded dependency to its field, restore the shared path,
+//            highlight model membership and open the matrix on a desktop or phone.
+//   atlas, atlas-phone    Check the earlier model-and-family bridge layout.
+//   main     The shelf layout opens, its room clear of the cards on the left, the model
 //            families with no rows standing as cases; a real press on a piece's bar chooses it,
 //            and the panel says where the engine declares it and that no level is stated; ]
 //            steps to the next piece and Escape lets go; a press on a case chooses that model,
-//            the List's search finds the cases, and the List names the legacy model IDs as not
-//            shown; typing in the card's search field finds pieces and the field keeps its focus;
+//            the List's search finds the cases, and the List names the v58 catalogue's legacy
+//            models that have no active entry as historical bookmarks (counted from
+//            viewer-ids.json and the manifest); typing in the card's search field finds pieces and the field keeps its focus;
 //            the card's Family control goes to a family; the panel's link to the piece's Engine
 //            view box opens the Engine view on that box, and the box's door ("Show its N
 //            declared pieces in the Laws library") opens the library with them picked out, and
 //            the card's Close lets them go; a lost WebGL context, and a lost GPU process, leave
 //            the names written on the room as they were.
 //   address  select=laws:<id> with no lens opens the library on that piece, in either spelling;
-//            so does it from lens=engine. A legacy model ID opens a notice in the manifest's
-//            words; an ID the manifest does not list, one that says so; the fuel kind, its row.
+//            so does it from lens=engine. A v58 legacy model with no active entry opens a notice
+//            that calls it a historical bookmark; an ID the manifest does not list (an old model
+//            family, and an old piece's moved ID), one that says so and never calls it legacy; a
+//            model family with no rows, its own panel; the fuel kind, its row.
 //            A piece links where it is declared at the manifest's revision. A unit of the
 //            Protein atlas opens a declared law through its door, and says of an undeclared one
 //            that no active model declares it, with no door; a unit of each mark of the law-port
@@ -36,9 +42,8 @@
 //
 //   node tools/check_laws.mjs [OUT_DIR]
 //
-// Set by the environment: CASE (main, address or phone; main unless set), THEME (dark), NAME
-// (what the pictures are called in OUT_DIR). One browser at a time: it takes the lock in
-// tools/lib/browser_lock.mjs.
+// CASE defaults to stars. THEME and NAME control the palette and screenshot filenames.
+// Each software-rendered browser takes an assigned CPU slot in tools/lib/browser_lock.mjs.
 
 import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -47,13 +52,15 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
 import { phraseOf } from "../src/lenses/law_port.js";
+import { fieldKey } from "../src/lenses/laws_connections.js";
 import { unitLaws } from "../src/lenses/laws_card.js";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
-const CASE = process.env.CASE || "atlas";
+const CASE = process.env.CASE || "stars";
 const ATLAS = CASE === "atlas" || CASE === "atlas-phone";
-const PHONE = CASE === "phone" || CASE === "atlas-phone";
+const STARS = CASE === "stars" || CASE === "stars-phone";
+const PHONE = CASE === "phone" || CASE === "atlas-phone" || CASE === "stars-phone";
 const WIDTH = Number(process.env.WIDTH || (PHONE ? 360 : 1440)), HEIGHT = Number(process.env.HEIGHT || (PHONE ? 780 : 900));
 const NAME = process.env.NAME || `laws-${CASE}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,7 +89,18 @@ const literally = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // The units the law-port cases open are found from the data too: a law the table marks may be declared at a later
 // merge (the five Kv1 laws of U05–U08 and U10 were, at 1ca5eada), and then its unit opens a door instead.
 const DECLARED = new Set(MANIFEST.pieces.flatMap((piece) => [piece.id, piece.declared_id]));
-const declaredLaw = (law) => DECLARED.has(law) || DECLARED.has(`cells.${law}`);
+const VIEWER_IDS = JSON.parse(await readFile(path.join(ROOT, "data/engine/viewer-ids.json"), "utf8"));
+const aliases = VIEWER_IDS.aliases;
+const currentID = id => aliases[id] || id;
+// What the library does not show of the models: since 3883e1ccd (26 November 2026, "Update the Laws star atlas for the
+// refactored registry") the manifest lists no legacy model IDs; the v58 catalogue's legacy models (viewer-ids.json,
+// `historical`) with no active entry now are its historical bookmarks, each under its own ID.
+const ACTIVE_MODELS = new Set(MANIFEST.models.map((model) => model.id));
+// A model family's panel in the words 3883e1ccd gave it (src/lenses/laws_card.js, MODEL_WORDS), in place of "its laws are
+// tables inside it".
+const FAMILY_SAYS = /The registry lists this active model with no declared rows\./;
+const HISTORICAL = [...new Map((VIEWER_IDS.historical?.legacy || []).filter((id) => !ACTIVE_MODELS.has(currentID(id))).map((id) => [id.split("@")[0].includes(".") ? id : `cells.${id}`, id])).values()];
+const declaredLaw = law => DECLARED.has(currentID(law));
 const UNITS = JSON.parse(await readFile(DEFAULT_SCENE, "utf8")).entities.filter((entity) => entity.kind === "unit");
 const PORT_AS_IS = (() => {
   for (const unit of UNITS) {
@@ -185,7 +203,7 @@ try {
     note(`wrote ${path.join(outDir, `${name}.png`)}`);
   };
   const open = async (query) => {
-    await page("Page.navigate", { url: `${process.env.CHECK_BASE || base}?${ATLAS ? "" : "lawLayout=shelves&"}${query}` });
+    await page("Page.navigate", { url: `${process.env.CHECK_BASE || base}?${STARS ? "" : ATLAS ? "lawLayout=atlas&" : "lawLayout=shelves&"}${query}` });
     const up = await until(CASE === "text" ? `Boolean(${V}?.model)` : `Boolean(${V}?.current)`, 240);
     await sleep(1500);
     return up;
@@ -203,7 +221,106 @@ try {
   const barAt = (id) =>
     evaluate(`(() => { const v = ${V}, p = v.current.barPoint(${JSON.stringify(id)}).clone(); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
 
-  if (ATLAS) {
+  if (STARS) {
+    const root = V + ".shadowRoot";
+    const press = async (selector) => {
+      const point = await placeOf("root.querySelector("+JSON.stringify(selector)+")");
+      if (!point) throw new Error("The control is covered or missing: "+selector);
+      await click(point.x, point.y, 80);
+    };
+    const choose = (key,value) => evaluate(`(()=>{const el=${root}.querySelector('[data-atlas-control="${key}"]'); el.value=${JSON.stringify(value)};el.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+    const settled = () => until("!"+V+".stage.rig.flight");
+    await open("lens=laws");
+    check("every catalogue piece has a star at its own address", await evaluate(`${L}.map.stars.size===${L}.library.pieces.length && ${L}.light.root.parent===${V}.stage.scene`));
+    await shot(NAME+"-overview");
+    const position = await state();
+    await choose("model","cells.model.resolved_pump_composite@1");
+    check("model membership lights the catalogue in place", await evaluate(`${L}.overviewCount().pieces===${L}.graph.members.get(${L}.primary).size`) &&
+      JSON.stringify((await state()).target)===JSON.stringify(position.target));
+    await shot(NAME+"-model");
+    await choose("family","operator"); await settled();
+    check("a family outside the model has no membership link", await evaluate(`!${root}.querySelector('[data-atlas-action="memberships"]') && ${L}.overviewCount().pieces===0`));
+    await choose("family","channel"); await settled();
+    await evaluate(`${root}.querySelector('[data-atlas-action="memberships"]').click()`);
+    check("the selected family opens its recorded model memberships", await evaluate(`${L}.graph.bundles.get(${L}.selected)?.family==="channel" && ${L}.overviewCount().pieces===${L}.graph.bundles.get(${L}.selected).entries.length`));
+    await choose("family",""); await settled();
+    await press('[data-atlas-action="example"]'); await settled();
+    check("the example shows the two real requirements",await evaluate(`${L}.relation==="requires" && ${L}.links.size===2`));
+    await shot(NAME+"-requires");
+    const destination="laws:cells.operator.scheduled_cell_replacement@1";
+    const targetSelector='.label-star-target[data-label="'+destination+'"]:not(.is-off)';
+    const target=await placeOf("root.querySelector("+JSON.stringify(targetSelector)+")");
+    if (target) await click(target.x,target.y,30);
+    else {
+      if (PHONE && !(await evaluate(V+".state.viewOpen"))) await press(".view-toggle");
+      await press('[data-atlas-action="follow"]');
+      if (PHONE && (await evaluate(V+".state.viewOpen"))) await press(".view-toggle");
+    }
+    check("Follow takes the camera along the drawn curve",await evaluate(`${L}.path[0]?.edge.id===${JSON.stringify(destination)} && ${V}.stage.rig.flight?.path===${L}.path[0].curve`));
+    await settled();
+    await choose("relation","reads");await settled();
+    check("the next stop has the three recorded read fields",await evaluate(`Array.from(${L}.links.values()).map(e=>e.edge.name).join(",")==="volume,extracellular_volume,membrane_area"`));
+    await shot(NAME+"-reads");
+    const fieldSelector='.label-star-target[data-label*="membrane_area"]:not(.is-off)';
+    const field=await placeOf("root.querySelector("+JSON.stringify(fieldSelector)+")");
+    if (field) await click(field.x,field.y,20);
+    else {
+      if (PHONE && !(await evaluate(V+".state.viewOpen"))) await press(".view-toggle");
+      await press('.star-destinations button:last-child');
+      if (PHONE && (await evaluate(V+".state.viewOpen"))) await press(".view-toggle");
+    }
+    await settled();
+    check("the endpoint and both travelled links stay visible",await evaluate(`${L}.terminal && ${L}.path.length===2 && ${L}.path[1].edge.name==="membrane_area" && ${root}.querySelectorAll("[data-star-stop]").length===3`));
+    const query=await evaluate("location.search.slice(1)");
+    await open(query);
+    check("a shared flight restores the endpoint and its path",await evaluate(`${L}.terminal && ${L}.path.at(-1).edge.name==="membrane_area" && ${L}.path.length===2`));
+    await evaluate(`${root}.querySelector('[data-star-stop="0"]').click()`);
+    check("a breadcrumb returns to that piece and relation",await evaluate(`${L}.trace==="cells.operator.site_occupant_replacement@1" && ${L}.relation==="requires" && !${L}.path.length`));
+    await press('[data-atlas-action="overview"]');
+    await press('[data-atlas-action="open-matrix"]');
+    check("the matrix compares actual memberships",await evaluate(`${L}.mode==="compare" && ${root}.querySelectorAll(".star-matrix tbody tr").length>0 && ${root}.querySelector(".star-matrix [data-star-group='1']").textContent.includes(String(${L}.graph.compare(${L}.primary,${L}.other)[1].length))`));
+    await press('.star-matrix [data-star-group="1"]');
+    await shot(NAME+"-matrix");
+    await press('[data-atlas-action="close-matrix"]');
+    await page("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+    await press('[data-atlas-action="example"]');
+    await evaluate(`${L}.follow(${JSON.stringify(destination)})`);
+    check("reduced motion lands immediately without a pulse",await evaluate(`!${V}.stage.rig.flight && !${L}.light.pulse.visible && ${L}.trace==="cells.operator.scheduled_cell_replacement@1"`));
+    await open("lens=laws&lawFamily=cycle&still=1");
+    check("families are grouped in the catalogue control", await evaluate(`${root}.querySelectorAll('[data-atlas-control="family"] optgroup').length >= 4`));
+    await evaluate(`${root}.querySelector('[data-atlas-action="family-routes"]').click()`);
+    await settled();
+    check("the cycle family maps declared reads to the Binding family", await evaluate(`${L}.showFamilyRoutes && ${L}.familyBounds && ${L}.familyRoutes().get("binding").some(({source,edge})=>source.id==="cells.cycle.atp_driven_transporter_mass_action_positive@2" && edge.verb==="reads")`));
+    await shot(NAME+"-family-connections");
+    const legacy = new URLSearchParams({
+      lens: "laws", trace: "scheduled_cell_replacement@1", lawRelation: "reads",
+      lawModel: "resolved_pump_composite@1",
+      lawTrail: JSON.stringify(["site_occupant_replacement@1", ["requires","laws:scheduled_cell_replacement@1"],
+        ["reads","laws:field/scheduled_cell_replacement%401/reads/membrane_area"]]),
+    });
+    await open(legacy.toString());
+    const currentField = fieldKey(currentID("scheduled_cell_replacement@1"),"reads","membrane_area");
+    check("a v58 flight restores the field and both links under canonical IDs", await evaluate(`${L}.terminal && ${L}.path.length===2 && ${L}.path.at(-1).edge.id===${JSON.stringify(currentField)}`));
+    await evaluate(`${V}.setLens("engine",true)`);
+    check("leaving the atlas releases its sky and controls",await evaluate(`!${root}.querySelector(".laws-space,.star-overlay") && !${V}.stage.scene.children.includes(${V}.lenses.get("laws").light.root)`));
+    await open("lens=engine&select=op.site_occupant_replacement@1");
+    check("a v58 Engine operator link opens the canonical operator", (await state()).selected==="op.cells.operator.site_occupant_replacement@1");
+    const router = "cells.operator.liquid_routing@1";
+    await open("lens=engine&select=op." + router);
+    const door = `[...${root}.querySelectorAll(".panel-door button")].find(button => button.textContent.includes(${JSON.stringify(router)}))`;
+    check("the Liquid routing Engine card shows its verdict and opens Laws", (await state()).selected === "op." + router
+      && (await state()).panel.includes("independent checker confirmed") && await evaluate(`Boolean(${door})`));
+    await evaluate(`${door}?.click()`);
+    await until(`${L}.trace === ${JSON.stringify(router)}`);
+    await choose("relation", "scoped_conflict");
+    check("the router can trace the shared-slot check with bath composition", await evaluate(`${L}.visibleEdges().some(edge =>
+      edge.id === "laws:cells.operator.scheduled_bath_composition@1" && edge.note.includes("check overlap"))`));
+    const lumen = "cells.assembly_mechanics.permeating_lumen@1";
+    const elasticity = "laws:cells.assembly_mechanics.area_elasticity@1";
+    await open(new URLSearchParams({ lens: "laws", select: "laws:" + lumen, lawRelation: "reads", still: "1" }).toString());
+    check("the permeating lumen links to area elasticity from its declaration", await evaluate(`${L}.relation === "reads"
+      && ${L}.visibleEdges().some(edge => edge.id === ${JSON.stringify(elasticity)} && edge.note.includes("projected area and tension"))`));
+  } else if (ATLAS) {
     await open("lens=laws&still=1");
     const root = V + ".shadowRoot";
     const choose = (name, value) =>
@@ -258,17 +375,18 @@ try {
     if (PHONE && (await evaluate(V + ".state.viewOpen"))) await tap(".view-toggle");
     await shot(NAME + "-wiring");
     await phoneMenu();
-    await choose("neighbour", "laws:field/site_occupant_replacement%401/writes/site_bound_increment_fmol");
+    // The field by the operator's current ID, as 3883e1ccd names the star atlas's fields (fieldKey of currentID).
+    await choose("neighbour", fieldKey(currentID("site_occupant_replacement@1"), "writes", "site_bound_increment_fmol"));
     check(
       "the written field points to its receiving operator",
       await evaluate(
-        L + ".describe(" + L + '.selected)?.opens.some(g=>g.title.includes("Engine map")&&g.items.some(e=>e.id==="laws:site_occupancy@1"))',
+        L + ".describe(" + L + '.selected)?.opens.some(g=>g.title.includes("Engine map")&&g.items.some(e=>e.id==="laws:cells.operator.site_occupancy@1"))',
       ),
     );
     await tap(".exp-back");
     await phoneMenu();
-    await choose("model", "resolved_pump_water@2");
-    await choose("compare", "resolved_pump_replacement@1");
+    await choose("model", "cells.model.resolved_pump_water@2");
+    await choose("compare", "cells.model.resolved_pump_replacement@1");
     check(
       "comparison displays each of the two models’ pieces once",
       await evaluate(
@@ -281,16 +399,16 @@ try {
     await open(url);
     check(
       "reloading the comparison preserves the pair",
-      await evaluate(L + '.mode==="compare" && ' + L + '.primary==="resolved_pump_water@2" && ' + L + '.other==="resolved_pump_replacement@1"'),
+      await evaluate(L + '.mode==="compare" && ' + L + '.primary==="cells.model.resolved_pump_water@2" && ' + L + '.other==="cells.model.resolved_pump_replacement@1"'),
     );
     await phoneMenu();
-    await choose("piece", "scheduled_cell_replacement@1");
+    await choose("piece", "cells.operator.scheduled_cell_replacement@1");
     await phoneMenu();
     await tap('[data-atlas-action="trace"]');
     await tap(".exp-back");
     check(
       "returning to the pair restores the inspected piece",
-      await evaluate(L + '.mode==="compare" && ' + L + '.selected==="laws:scheduled_cell_replacement@1"'),
+      await evaluate(L + '.mode==="compare" && ' + L + '.selected==="laws:cells.operator.scheduled_cell_replacement@1"'),
     );
     await open("lens=cell&select=cap.channels&still=1");
     const mapped = await evaluate(
@@ -321,7 +439,7 @@ try {
     await shot(`${NAME}-rest`);
 
     // ---------------------------------------------------------- a real press on a bar
-    const id = "nak_atp_mass_action_positive@1";
+    const id = "cells.cycle.nak_atp_mass_action_positive@1";
     const at = await barAt(id);
     await click(at.x, at.y, 1500);
     s = await state();
@@ -340,25 +458,26 @@ try {
     check("Escape lets go", !s.selected, String(s.selected));
 
     // ---------------------------------------------------------- a model family: chosen by a press, found in the List; no word says older
-    const family = "resolved_pump_tissue@2";
+    const family = "cells.model.resolved_pump_tissue@2";
     const caseAt = await evaluate(`(() => { const v = ${V}, item = v.current.layout.cases.find((c) => c.id === ${JSON.stringify(family)}); const p = new v.stage.camera.position.constructor(item.x, item.y, item.z + item.d / 2); v.stage.project(p, p); const r = v.canvas.getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
     await click(caseAt.x, caseAt.y, 1500);
     s = await state();
-    check("a real press on a model family's case chooses it, and its panel says what it is", s.selected === `laws:${family}` && /A model family with no rows/.test(s.panel) && /its laws are tables inside it/.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 120)]));
+    check("a real press on a model family's case chooses it, and its panel says what it is", s.selected === `laws:${family}` && /A model family with no rows/.test(s.panel) && FAMILY_SAYS.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 120)]));
     await shot(`${NAME}-family`);
     await evaluate(`${V}.toggleIndex(true)`);
     await sleep(400);
     const listed = await evaluate(`(() => { const root = ${V}.shadowRoot, search = root.querySelector("#cells-index-search"); search.value = "resolved_pump_tissue"; search.dispatchEvent(new Event("input")); return [...root.querySelectorAll("cells-index section")].map((section) => [section.querySelector("h3").textContent, [...section.querySelectorAll(".index-name")].map((name) => name.textContent)]); })()`);
-    check("the List's search finds the model families by name, under Model families with no rows", JSON.stringify(listed.find(([label]) => label === "Model families with no rows")?.[1]) === JSON.stringify(["resolved_pump_tissue@1", "resolved_pump_tissue@2"]), JSON.stringify(listed));
+    check("the List's search finds the model families by name, under Model families with no rows", JSON.stringify(listed.find(([label]) => label === "Model families with no rows")?.[1]) === JSON.stringify(["cells.model.resolved_pump_tissue@1", "cells.model.resolved_pump_tissue@2"]), JSON.stringify(listed));
     await evaluate(`(() => { const search = ${V}.shadowRoot.querySelector("#cells-index-search"); search.value = ""; search.dispatchEvent(new Event("input")); })()`);
     if (!(await evaluate(`${V}.state.legendOpen`))) await evaluate(`${V}.shadowRoot.dispatchEvent(new CustomEvent("cells-legend-toggle"))`);
     await sleep(400);
     await sleep(400);
-    // The List names what the wall does not show: the manifest's legacy model IDs, in its own words.
-    const legacy = await evaluate(`(() => { const section = [...${V}.shadowRoot.querySelectorAll("cells-index section")].find((item) => item.querySelector("h3").textContent.startsWith("Not shown")); return section ? [section.querySelector("h3").textContent, section.querySelectorAll(".index-row").length, section.querySelector(".index-more")?.textContent || ""] : null; })()`);
-    check("the List names the legacy model IDs as not shown, in the manifest's words", legacy && legacy[0] === "Not shown: the older model families (legacy code, to be dropped)" && legacy[1] === 12 && new RegExp(`and ${MANIFEST.legacy.length - 12} more`).test(legacy[2]), JSON.stringify(legacy));
+    // The List names what the wall does not show: the v58 catalogue's legacy models with no active entry, as historical
+    // bookmarks (3883e1ccd: the manifest no longer lists legacy model IDs).
+    const legacy = await evaluate(`(() => { const section = [...${V}.shadowRoot.querySelectorAll("cells-index section")].find((item) => item.querySelector("h3").textContent.startsWith("Historical model bookmarks")); return section ? [section.querySelector("h3").textContent, section.querySelectorAll(".index-row").length, section.querySelector(".index-more")?.textContent || ""] : null; })()`);
+    check("the List names the v58 catalogue's legacy model IDs with no active entry as historical bookmarks", HISTORICAL.length > 12 && legacy && legacy[0] === "Historical model bookmarks · v58" && legacy[1] === 12 && new RegExp(`and ${HISTORICAL.length - 12} more`).test(legacy[2]), JSON.stringify([legacy, HISTORICAL.length]));
     // A cited law's panel: its citation as the manifest states it.
-    await evaluate(`${V}.select("laws:proton_constant_field_leak@1")`);
+    await evaluate(`${V}.select("laws:cells.route.proton_constant_field_leak@1")`);
     await sleep(1500);
     s = await state();
     check("a cited law's panel says its citation, where in it, its licence and how it departs", /Provenance\s*cited/.test(s.panel) && /Goldman-Hodgkin-Katz/.test(s.panel) && /Where in it\s*docs\/COMPARTMENT_PH_TRANSFER_DESIGN\.md/.test(s.panel) && /Licence\s*no numbers taken/.test(s.panel) && /Departs from it\s*it reads free h/.test(s.panel), s.panel.slice(0, 300));
@@ -443,7 +562,7 @@ try {
     await shot(`${NAME}-after-loss`);
   } else if (CASE === "gone") {
     // ---------------------------------------------------------- a box the Engine view does not draw
-    check("the page opens on a piece whose box is not drawn", await open("lens=laws&select=laws:nak_atp_mass_action_positive@1"));
+    check("the page opens on a piece whose box is not drawn", await open("lens=laws&select=laws:cells.cycle.nak_atp_mass_action_positive@1"));
     const s = await state();
     check("its panel quotes no level of any box", !/established|qualified|landed|planned/i.test(s.panel), s.panel.slice(0, 200));
     check("and offers no link to the box the page does not draw", !/On the Engine view/.test(s.panel));
@@ -452,27 +571,32 @@ try {
     await shot(`${NAME}-piece`);
     check("the Engine view has no such box to open", (await open(`lens=engine&select=${GONE_BOX}`)) && !(await state()).selected);
   } else if (CASE === "address") {
-    check("select=laws:<id> with no lens opens the library on that piece", (await open("select=laws:kir2p1_mh2@1")) && (await state()).selected === "laws:kir2p1_mh2@1" && (await state()).lens === "laws", JSON.stringify(await state()));
+    check("select=laws:<id> with no lens opens the library on that piece", (await open("select=laws:cells.channel.kir2p1_mh2@1")) && (await state()).selected === "laws:cells.channel.kir2p1_mh2@1" && (await state()).lens === "laws", JSON.stringify(await state()));
     await shot(`${NAME}-select`);
-    check("and so it does from lens=engine", (await open("lens=engine&select=laws:resolved_pump_tissue@3")) && (await state()).lens === "laws" && (await state()).selected === "laws:resolved_pump_tissue@3", JSON.stringify(await state()));
+    check("and so it does from lens=engine", (await open("lens=engine&select=laws:cells.model.resolved_pump_tissue@3")) && (await state()).lens === "laws" && (await state()).selected === "laws:cells.model.resolved_pump_tissue@3", JSON.stringify(await state()));
     check("#laws in the address opens it too", (await open("x=1#laws")) && (await state()).lens === "laws");
     // Either spelling of a declared ID opens the one piece (the manifest's ID rule).
-    await open("select=laws:cells.kv1p5_mh@1");
-    check("select=laws:cells.kv1p5_mh@1 opens kv1p5_mh@1, the spelling it is declared with", (await evaluate(`${L}.selected`)) === "laws:kv1p5_mh@1" && /kv1p5_mh@1/.test((await state()).panel), String(await evaluate(`${L}.selected`)));
+    await open("select=laws:cells.channel.kv1p5_mh@1");
+    check("select=laws:cells.channel.kv1p5_mh@1 opens cells.channel.kv1p5_mh@1, the spelling it is declared with", (await evaluate(`${L}.selected`)) === "laws:cells.channel.kv1p5_mh@1" && /cells.channel.kv1p5_mh@1/.test((await state()).panel), String(await evaluate(`${L}.selected`)));
     // An old link in the other spelling: its piece is chosen, and the camera goes to it as for its own spelling.
     await open("lens=laws");
     const home = await state();
-    await open("select=laws:atp_driven_transporter_mass_action_positive@1");
+    await open("select=laws:cells.cycle.atp_driven_transporter_mass_action_positive@1");
     await until(`!${V}.stage.rig.flight`, 240);
     const there = await state();
-    check("an old link in the other spelling chooses its piece, and the camera goes to it", (await evaluate(`${L}.selected`)) === "laws:cells.atp_driven_transporter_mass_action_positive@1" && (there.distance < home.distance - 1 || there.target.join() !== home.target.join()), JSON.stringify([home.distance, there.distance, home.target, there.target]));
+    check("an old link in the other spelling chooses its piece, and the camera goes to it", (await evaluate(`${L}.selected`)) === "laws:cells.cycle.atp_driven_transporter_mass_action_positive@1" && (there.distance < home.distance - 1 || there.target.join() !== home.target.join()), JSON.stringify([home.distance, there.distance, home.target, there.target]));
     // An address naming what the wall does not show: the library opens and says so plainly.
+    // Since 3883e1ccd (26 November 2026, "Update the Laws star atlas for the refactored registry") the manifest lists no
+    // legacy model IDs, and two IDs these lines named are declared now: cells.model.resolved_tissue@1 is an active model
+    // with no rows, and cells.channel.cav1p2_m2h@1 a channel law. Each claim is held on an ID it is still true of.
+    const historical = "bioelectric_cell@1", oldPiece = "cells.channel.kv1p5_ml_dynamic_m@1";
     const said = {
-      // A legacy model ID: the manifest's own words for what it is.
-      "resolved_tissue@1": (text) => /Legacy code; not shown/.test(text) && /The engine's declarations list resolved_tissue@1 among the older model families: legacy code, to be dropped, with no page of its own\./.test(text),
+      // A v58 legacy model with no active entry: a historical bookmark, in the words 3883e1ccd gave it.
+      [historical]: (text) => HISTORICAL.includes(historical) && /Historical model/.test(text) && new RegExp(`${literally(historical)} was listed as a legacy model in the v58 catalogue at ${VIEWER_IDS.historical.revision.slice(0, 8)}\\. The current registry has no active entry for this bookmark\\.`).test(text),
       // IDs the manifest does not list at all, an old piece and an old model family among them: never called legacy.
       "assembly_regulated_cell@1": (text) => /Not declared/.test(text) && /The engine's declarations do not list assembly_regulated_cell@1: no active registry declares it/.test(text) && !/legacy/.test(text),
-      "cav1p2_m2h@1": (text) => /The engine's declarations do not list cav1p2_m2h@1/.test(text),
+      // An old piece the engine's move table names (viewer-ids.json) and no active registry declares.
+      [oldPiece]: (text) => !DECLARED.has(oldPiece) && Object.values(aliases).includes(oldPiece) && /The engine's declarations do not list cells.channel.kv1p5_ml_dynamic_m@1/.test(text) && !/legacy/.test(text),
     };
     for (const [id, says] of Object.entries(said)) {
       await open(`select=laws:${id}`);
@@ -481,31 +605,34 @@ try {
     }
     await shot(`${NAME}-not-shown`);
     // A model family with no rows: its own panel, its case lit.
-    await open("select=laws:apical_vertex_mechanics@1");
+    await open("select=laws:cells.model.apical_vertex_mechanics@1");
     const family = await state();
     const lit = await evaluate(`${L}.litSlots.mesh.count`);
-    check("select=laws:apical_vertex_mechanics@1 opens a model family's panel, its case lit", family.selected === "laws:apical_vertex_mechanics@1" && /A model family with no rows/.test(family.panel) && /its laws are tables inside it/.test(family.panel) && lit === 1, JSON.stringify([family.panel.slice(0, 200), lit]));
+    check("select=laws:cells.model.apical_vertex_mechanics@1 opens a model family's panel, its case lit", family.selected === "laws:cells.model.apical_vertex_mechanics@1" && /A model family with no rows/.test(family.panel) && FAMILY_SAYS.test(family.panel) && lit === 1, JSON.stringify([family.panel.slice(0, 200), lit]));
     // The fuel kind: a row of the inner model with no piece of its own; its socket lit, and the cycle laws that run on it.
-    await open("select=laws:maintained_chemical_reservoirs@1");
+    await open("select=laws:cells.fuel_kind.maintained_chemical_reservoirs@1");
     const fuel = await state();
-    check("select=laws:maintained_chemical_reservoirs@1 opens the inner model's row with no piece, its socket lit", /A row of resolved_pump_tissue@3 · fuel kind/.test(fuel.panel) && /nak_atp_mass_action_positive@1/.test(fuel.panel) && (await evaluate(`${L}.litSlots.mesh.count`)) === 1, fuel.panel.slice(0, 200));
+    check("select=laws:cells.fuel_kind.maintained_chemical_reservoirs@1 opens the inner model's row with no piece, its socket lit", /A row of cells.model.resolved_pump_tissue@3 · fuel kind/.test(fuel.panel) && /cells.cycle.nak_atp_mass_action_positive@1/.test(fuel.panel) && (await evaluate(`${L}.litSlots.mesh.count`)) === 1, fuel.panel.slice(0, 200));
     // A piece links where it is declared at the manifest's revision, and the words beside the link say so where the map's is another.
-    await open("select=laws:kv1p5_mh@1");
+    await open("select=laws:cells.channel.kv1p5_mh@1");
     const links = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .sources li")].map((item) => ({ href: item.querySelector("a")?.href || null, text: item.textContent }))`);
     const meta = await evaluate(`${V}.model.meta`);
-    const declared = links.find((link) => link.text.startsWith(fileOf("kv1p5_mh@1")) && new RegExp(`line ${lineOf("kv1p5_mh@1")}(?!\\d)`).test(link.text));
+    const declared = links.find((link) => link.text.startsWith(fileOf("cells.channel.kv1p5_mh@1")) && new RegExp(`line ${lineOf("cells.channel.kv1p5_mh@1")}(?!\\d)`).test(link.text));
     const other = !meta.source_base_url.includes(MANIFEST.revision);
-    check("a piece links the file it is declared in at the manifest's revision, with its line, and says so where the map's is another", Boolean(declared?.href?.includes(`/blob/${MANIFEST.revision}/${fileOf("kv1p5_mh@1")}`)) && (!other || new RegExp(`as declared at main ${MANIFEST.revision.slice(0, 8)}`).test(declared.text)) && links.every((link) => link.href?.includes(`/blob/${MANIFEST.revision}/`)), JSON.stringify([links, meta.revision]));
+    check("a piece links the file it is declared in at the manifest's revision, with its line, and says so where the map's is another", Boolean(declared?.href?.includes(`/blob/${MANIFEST.revision}/${fileOf("cells.channel.kv1p5_mh@1")}`)) && (!other || new RegExp(`as declared at main ${MANIFEST.revision.slice(0, 8)}`).test(declared.text)) && links.every((link) => link.href?.includes(`/blob/${MANIFEST.revision}/`)), JSON.stringify([links, meta.revision]));
     // A unit of the Protein atlas: a door onto its declared law, and words with no door for a law the manifest does not list.
     await open("select=unit.U09");
     let unit = await state();
     const unitDoors = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .panel-door")].map((door) => ({ text: door.textContent, button: Boolean(door.querySelector("button")) }))`);
-    check("a unit's panel has a door onto its declared law, and says of each other law that no active model declares it, with no door", unitDoors.some((door) => door.button && /^Explore kv1p5_mh@1 in the Laws atlas/.test(door.text)) && unitDoors.filter((door) => !door.button).length === 1 && /^No active model declares these laws of this unit: kv1p5_ml_dynamic_m@1, kv1p5s_ml_slow_dynamic_m@1\./.test(unitDoors.find((door) => !door.button).text), JSON.stringify([unit.lens, unitDoors]));
+    // A declared law's door names it by its current ID; the laws no active model declares are named as the unit's panel
+    // names them, by the inventory's own IDs (src/lenses/laws_card.js, doorsFor and unitLaws, which 3883e1ccd left so; the
+    // same commit's law-port case below reads those lines by the inventory's ID too).
+    check("a unit's panel has a door onto its declared law, and says of each other law that no active model declares it, with no door", unitDoors.some((door) => door.button && /^Explore cells.channel.kv1p5_mh@1 in the Laws atlas/.test(door.text)) && unitDoors.filter((door) => !door.button).length === 1 && /^No active model declares these laws of this unit: kv1p5_ml_dynamic_m@1, kv1p5s_ml_slow_dynamic_m@1\./.test(unitDoors.find((door) => !door.button).text), JSON.stringify([unit.lens, unitDoors]));
     await shot(`${NAME}-unit-doors`);
-    const unitDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^Explore kv1p5_mh@1 in the Laws atlas/.test(button.textContent))`);
+    const unitDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^Explore cells.channel.kv1p5_mh@1 in the Laws atlas/.test(button.textContent))`);
     if (unitDoor) await click(unitDoor.x, unitDoor.y, 2200);
     unit = await state();
-    check("the unit's door opens the library on that law, chosen", unit.lens === "laws" && (await evaluate(`${L}.selected`)) === "laws:kv1p5_mh@1" && /kv1p5_mh@1/.test(unit.panel), JSON.stringify([unit.lens, unit.selected]));
+    check("the unit's door opens the library on that law, chosen", unit.lens === "laws" && (await evaluate(`${L}.selected`)) === "laws:cells.channel.kv1p5_mh@1" && /cells.channel.kv1p5_mh@1/.test(unit.panel), JSON.stringify([unit.lens, unit.selected]));
     // A unit of each mark of the law-port inventory: its law, a colon, and that mark's words, in one line that opens nothing.
     check(`a unit whose every law the law-port table marks "port as is", none of them declared, is found (${PORT_AS_IS?.join(" ")})`, Boolean(PORT_AS_IS));
     for (const [id, law] of [...(PORT_AS_IS ? [PORT_AS_IS] : []), ["U42", "ncx_3na_1ca_symmetric_barrier@1"], ["U47", "mitochondrial_passive_continuous_si@1"], ["U37", "junction_flux() in the nominal profile"]]) {
@@ -523,7 +650,7 @@ try {
       const id = PORT_DECLARED.units[0];
       await open(`select=unit.${id}`);
       const doors = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .panel-door")].map((door) => ({ text: door.textContent, button: Boolean(door.querySelector("button")) }))`);
-      check(`unit.${id}: ${PORT_DECLARED.law}, which the table marks "${PORT_DECLARED.mark}" and the manifest declares, opens its door, and the mark's words are not said`, doors.some((door) => door.button && new RegExp(`^Explore ${literally(PORT_DECLARED.law)} in the Laws atlas`).test(door.text.trim())) && !doors.some((door) => !door.button && door.text.includes(PORT_DECLARED.law)), JSON.stringify(doors));
+      check(`unit.${id}: ${PORT_DECLARED.law}, which the table marks "${PORT_DECLARED.mark}" and the manifest declares, opens its door, and the mark's words are not said`, doors.some((door) => door.button && new RegExp(`^Explore ${literally(currentID(PORT_DECLARED.law))} in the Laws atlas`).test(door.text.trim())) && !doors.some((door) => !door.button && door.text.includes(PORT_DECLARED.law)), JSON.stringify(doors));
       await shot(`${NAME}-unit-${id}-declared`);
     }
     // What the view leaves behind: the Cell view opened after it is as the Cell view opened alone.
@@ -541,8 +668,8 @@ try {
     const said = await evaluate(`${V}.shadowRoot.querySelector(".fallback")?.textContent || ""`);
     check("it says that 3D is not available", /3D drawing is not available/.test(said), said);
     const listed = await evaluate(`${V}.sections().map((section) => [section.label, section.entities.length])`);
-    check("the list holds the library's families, models, cases and what it does not show", listed.length >= 15 && listed.some(([label, n]) => label === "Models" && n === RACKS) && listed.some(([label, n]) => label === "Model families with no rows" && n === CASES) && listed.some(([label, n]) => label.startsWith("Not shown") && n === MANIFEST.legacy.length), JSON.stringify(listed.slice(-4)));
-    await evaluate(`${V}.select("laws:kir2p1_mh2@1")`);
+    check("the list holds the library's families, models, cases and what it does not show", listed.length >= 15 && listed.some(([label, n]) => label === "Models" && n === RACKS) && listed.some(([label, n]) => label === "Model families with no rows" && n === CASES) && HISTORICAL.length > 0 && listed.some(([label, n]) => label === "Historical model bookmarks · v58" && n === HISTORICAL.length), JSON.stringify([listed.slice(-4), HISTORICAL.length]));
+    await evaluate(`${V}.select("laws:cells.channel.kir2p1_mh2@1")`);
     await sleep(800);
     const s = await state().catch(() => null);
     const panel = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); return p && !p.hidden ? p.textContent : ""; })()`);
@@ -577,17 +704,17 @@ try {
     check("and a real press on the line folds it again", p.card === null && p.toggle?.expanded === "false", JSON.stringify(p));
     // A piece named in the address on a phone: the room is laid out again for the tall screen after the piece was chosen,
     // and the piece is framed in the new room, in the picture above the panel's sheet (17 November 2026: it stood far above the screen).
-    check("select=laws:<id> opens the library on a phone, with the piece chosen", (await open("select=laws:kir2p1_mh2@1")) && (await state()).selected === "laws:kir2p1_mh2@1");
+    check("select=laws:<id> opens the library on a phone, with the piece chosen", (await open("select=laws:cells.channel.kir2p1_mh2@1")) && (await state()).selected === "laws:cells.channel.kir2p1_mh2@1");
     await sleep(2200);
-    const named = await barAt("kir2p1_mh2@1");
+    const named = await barAt("cells.channel.kir2p1_mh2@1");
     const sheet = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); const r = p && !p.hidden ? p.getBoundingClientRect() : null; return r && r.height ? Math.round(r.top) : ${HEIGHT}; })()`);
     check("the piece named in the address stands in the picture, between the bar and the panel", Boolean(named) && named.x >= 0 && named.x <= WIDTH && named.y >= 56 && named.y <= sheet, JSON.stringify([named, sheet]));
     await shot(`${NAME}-named`);
     await shot(`${NAME}-rest`);
-    await evaluate(`${V}.select("laws:nak_atp_mass_action_positive@1", { fly: true })`);
+    await evaluate(`${V}.select("laws:cells.cycle.nak_atp_mass_action_positive@1", { fly: true })`);
     await sleep(2000);
     s = await state();
-    check("a piece chosen opens the panel as a sheet, and the picture keeps room above it", s.selected === "laws:nak_atp_mass_action_positive@1" && s.insets.bottom > 0 && !s.insets.left, JSON.stringify(s.insets));
+    check("a piece chosen opens the panel as a sheet, and the picture keeps room above it", s.selected === "laws:cells.cycle.nak_atp_mass_action_positive@1" && s.insets.bottom > 0 && !s.insets.left, JSON.stringify(s.insets));
     await shot(`${NAME}-piece`);
   }
   const errors = pageLog.filter((line) => /error|exception|rejection|blocked/i.test(line));

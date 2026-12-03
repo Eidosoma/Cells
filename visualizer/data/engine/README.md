@@ -1,13 +1,13 @@
 # The engine's own declarations, as the viewer reads them
 
-`declarations.json` is the engine's declarations manifest (`cells.declarations@2`), written by
+`declarations.json` is the engine's declarations manifest (`cells.declarations@3`), written by
 the engine's own command and copied here unchanged. Its format is the engine's page
 `docs/library/DECLARATIONS_FORMAT.md`: that page and the file's `kind` are the contract. The
 file states the revision it was written from (`revision`, `dirty`, `origin`) and holds no time
 stamp: the same tree gives the same bytes.
 
 It is the whole truth of what the engine declares: every registered law, kind and operator,
-every active model, and the older model families by ID only (`legacy`). The engine map
+and every active model. The engine map
 (`tools/extract_architecture.py`) takes from this file which operators, laws, kinds, family
 operators and models the engine declares, and what each operator declares. What no active
 registry declares is not shown as a piece. The build refuses a file of another major, one
@@ -17,11 +17,12 @@ Some things are still read from the engine's source, because this file does not 
 does not hold them apart:
 - the files, their sizes and imports, the plan's gates and the shared-state table, which are
   not pieces;
-- four class attributes of each composite operator, read through the class this file names, and
+- five class attributes of each composite operator, read through the class this file names, and
   checked against the file where it holds them:
   - `RK4` and `ACCEPTS_WRITES`, which it does not hold;
   - `VIEW_FIELDS` and `CONTROL_FACTORS`, which split its `provides` (view fields, then readout
     columns) and its `controls` (control fields, then the availabilities it multiplies);
+  - `VIEW_CHANGES`, which states whether a provider's change is scoped to configured slots;
 - each model module's `MODEL_ID`, only to place a declared model on the part of the module that
   runs it, since a model's `module_path` here is the module that declares its structure;
 - whether a model module defines `device_checks`;
@@ -47,3 +48,16 @@ The V54 manifest was written on 22 November 2026 from a clean checkout of main
 `cbe54031d0f3a98c1e846fe48259eab6c60b4d59`. It contains 51 laws, 5 kinds and 31 operators
 across 11 active models, plus 127 legacy model IDs. The original export is in
 `/mnt/workspaces/Cells/visualizer-analysis/declarations-cbe54031/declarations.json`.
+
+The v59 manifest was exported from the clean main revision
+`4fd3d0425a80c87eea55aa64c2a6cd365dcf5f95`. It lists 63 laws, six kinds and 35 operators,
+with 14 active models. Piece identifiers follow `namespace.family.name@major`.
+
+The 29 November refresh uses clean main revision `93df6f0501edf76eafdbfc1e3d71dd2370ded9ff`.
+Its export lists 65 laws, six kinds, 37 operators and 14 active models.
+
+`viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
+pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
+`--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
+Use the map from the same revision as the declarations export. Then regenerate the Engine
+scene against that revision.

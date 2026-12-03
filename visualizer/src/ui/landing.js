@@ -18,6 +18,7 @@
 import { h, svg, statusSwatch, formatDate } from "./dom.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
 import { CARDS_FILE, DETAILS_FILE, CARD, cardsProblems, detailsProblems, landingOf, faceOf, detailOf, opensOf, partNameOf, stillOf, openFirst, bandHolding, controlOf, readKept, writeKept } from "../replay/landing.js";
+import { experimentPaper } from "./experiment_paper.js";
 
 // How near the screen a still must come before it is fetched, in pixels above and below what is in sight.
 export const STILL_MARGIN = 120;
@@ -32,9 +33,15 @@ export class LandingLens {
    * `replays` is the page's catalogue (scene.replays), for what a replay's card opens; `open(opened, card)` opens it (the
    * viewer's); `choose(id)` opens a card's detail in the panel; `openLens(id)` opens another view (the not-run line's);
    * `sourceUrl(source)` and `door(part)` are the scene's, for the detail; `statuses` the map's status ids.
+   * `local` is given only on a page its own server serves, never on a published one: the spatial replay's play
+   * packages that server keeps (`list()`, `open(item)`) and a folder of this machine (`folder(files)`, `show(pack)`).
+   * `cards` false: the page carries none of the experiments the cards are of, so none is fetched or drawn (a local page
+   * whose server keeps packages offers the landing for them alone).
    */
-  constructor({ replays = null, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, loader = loadBeside, document = globalThis.document } = {}) {
+  constructor({ replays = null, cards = true, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, local = null, loader = loadBeside, document = globalThis.document } = {}) {
     this.id = "landing";
+    this.cards = cards;
+    this.local = local;
     this.replays = replays;
     this.open = open;
     this.choose = choose;
@@ -57,8 +64,9 @@ export class LandingLens {
     this.selected = null;
     this.dark = false;
     this.box = h("section", { class: "landing", "aria-label": "All experiments", hidden: true });
-    this.status = h("div", { class: "landing-status" });
-    this.inner = h("div", { class: "landing-inner" }, this.status);
+    this.status = h("div", { class: "landing-status", hidden: !cards });
+    this.localBox = local ? this.localSection() : null;
+    this.inner = h("div", { class: "landing-inner" }, this.status, this.localBox);
     this.box.append(this.inner);
     this.box.addEventListener("scroll", () => this.active && (this.scrolled = this.box.scrollTop), { passive: true });
     this.stills = new Map(); // a still's image -> its card
@@ -71,9 +79,9 @@ export class LandingLens {
 
   // ------------------------------------------------------------ the cards, fetched once
 
-  /** Fetch the cards (once; again after a failure, when asked). Resolves when they are drawn or have failed. */
+  /** Fetch the cards (once; again after a failure, when asked; never where there are none to fetch). Resolves when they are drawn or have failed. */
   load() {
-    if (this.data) return Promise.resolve();
+    if (this.data || !this.cards) return Promise.resolve();
     if (this.fetching) return this.fetching;
     this.error = null;
     this.drawStatus();
@@ -155,9 +163,45 @@ export class LandingLens {
       built?.map?.revision || built?.record?.revision ? h("p", { class: "landing-built" }, ["The cards read", built.map?.revision ? ` the Engine map at ${built.map.revision.slice(0, 8)}${built.map.as_of ? ` (${formatDate(built.map.as_of)})` : ""}` : "", built.map?.revision && built.record?.revision ? " and" : "", built.record?.revision ? ` the record at ${built.record.revision.slice(0, 8)}` : "", "."].join("")) : null,
     ].filter(Boolean);
     this.drawStatus();
-    this.inner.replaceChildren(this.status, ...bands, ...foot);
+    this.inner.replaceChildren(this.status, ...(this.localBox ? [this.localBox] : []), ...bands, ...foot);
     for (const [image, card] of this.stills) this.watch(image, card);
     this.setSelection(this.selected);
+  }
+
+  /**
+   * What this machine can open, on a local page: the spatial replay's play packages its server keeps, and a folder
+   * chosen here. A package may be private, so no published page has this section (the viewer gives `local` only where
+   * the page's own server says it keeps packages).
+   */
+  localSection() {
+    const list = h("div", { class: "landing-local-list" });
+    const note = h("p", { class: "landing-note", role: "status" }, "Looking for packages on this machine…");
+    const input = h("input", { type: "file", hidden: true, webkitdirectory: "", multiple: true, "aria-hidden": "true", tabindex: "-1" });
+    input.addEventListener("change", () => {
+      const pack = this.local.folder(input.files);
+      input.value = "";
+      if (pack) this.local.show(pack);
+      else note.textContent = "That folder holds no experiment_package.json: it is not a play package.";
+    });
+    this.local.list().then((items) => {
+      list.replaceChildren(
+        ...items.map((item) =>
+          h("button", { class: "pill-button landing-local-open", type: "button", dataset: { package: item.id }, disabled: item.level !== "play", title: item.level === "play" ? item.title : "A source package: pack it first (tools/pack_replay.py)", onclick: () => this.local.open(item) }, item.title, item.example ? h("span", { class: "landing-local-says" }, ` · ${item.example}`) : null)
+        )
+      );
+      note.textContent = items.length ? "" : "No play package is in this server's folder yet.";
+      note.hidden = Boolean(items.length);
+    });
+    return h(
+      "section",
+      { class: "landing-local", "aria-label": "Open an experiment from this machine" },
+      h("h2", { class: "landing-local-title" }, "On this machine"),
+      h("p", { class: "landing-local-words" }, "Play packages of the spatial replay that this local page can open. A published page has no such list."),
+      list,
+      note,
+      h("button", { class: "pill-button landing-local-folder", type: "button", onclick: () => input.click() }, "Open a folder…"),
+      input
+    );
   }
 
   /** A band: its head (its label, its words and, where it folds, its control with its count), and its grid of cards. */
@@ -291,14 +335,17 @@ export class LandingLens {
         { class: "landing-title" },
         h("button", { class: "landing-open", type: "button", "aria-label": `${face.title}. ${replay ? "Open its replay" : "Open its record"}.`, onclick: pressed }, face.title)
       ),
+      experimentPaper(card.paper),
       face.asks ? h("p", { class: "landing-asks" }, face.asks.text) : face.shows ? h("p", { class: "landing-asks" }, face.shows.text) : null,
-      h(
-        "div",
-        { class: "landing-standing" },
-        face.first ? h("p", { class: "landing-first" }, face.first) : null,
-        level ? h("p", { class: "landing-level", title: level.says || "" }, level.status && this.known(level.status) ? statusSwatch(level.status) : null, level.label) : null,
-        face.standing.text ? h("p", { class: "landing-says" }, face.standing.text) : null
-      ),
+      face.first || level || face.standing.text
+        ? h(
+            "div",
+            { class: "landing-standing" },
+            face.first ? h("p", { class: "landing-first" }, face.first) : null,
+            level ? h("p", { class: "landing-level", title: level.says || "" }, level.status && this.known(level.status) ? statusSwatch(level.status) : null, level.label) : null,
+            face.standing.text ? h("p", { class: "landing-says" }, face.standing.text) : null
+          )
+        : null,
       face.answer ? h("p", { class: "landing-answer" }, mark(face.answer.mark), face.answer.label) : null,
       verdicts.length ? h("ul", { class: "landing-verdicts" }, verdicts) : null,
       h("p", { class: "landing-foot" }, h("span", { class: "landing-runs" }, foot), h("button", { class: "landing-more", type: "button", "aria-label": `${face.title}: the record in full`, onclick: () => this.choose(CARD + card.id) }, "more"))
@@ -428,6 +475,11 @@ export class LandingLens {
 
 /** The landing's look, in the page's own tokens (src/page.css): its cards are the page's cards, its levels the map's swatches. */
 export const LANDING_CSS = /* css */ `
+.landing-local{margin:0 0 22px;padding:14px 16px;border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;justify-items:start}
+.landing-local-title{margin:0;font-size:15px;font-weight:650}
+.landing-local-words{margin:0;font-size:12px;color:var(--muted)}
+.landing-local-list{display:flex;flex-wrap:wrap;gap:8px}
+.landing-local-says{color:var(--muted);font-weight:400}
 /* Under the bar, never over it: the bar's tabs and the List stay in reach, and the keyboard reaches them before the cards. */
 .landing { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bar-height, 60px); padding-top: 4px; overflow-y: auto; overflow-x: hidden; background: var(--bg); overscroll-behavior: contain; }
 .landing-inner { max-width: 1180px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(32px + var(--sheet, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 26px; }
@@ -445,7 +497,7 @@ export const LANDING_CSS = /* css */ `
 .landing-fold-words { min-width: 0; overflow-wrap: anywhere; }
 .landing-fold-count { flex: none; min-width: 24px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .landing-fold-chevron { transition: transform .16s ease; } }
-.landing-band.is-first .landing-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.landing-band.is-first .landing-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .landing-card { position: relative; display: grid; gap: 7px; align-content: start; min-width: 0; padding: 12px 14px 10px; border-radius: 12px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -22px rgb(0 0 0 / .45); }
 .landing-card:hover { box-shadow: 0 0 0 1px var(--edge), 0 10px 30px -22px rgb(0 0 0 / .45); }
 .landing-card.is-chosen { box-shadow: 0 0 0 2px var(--fg); }
@@ -462,8 +514,10 @@ export const LANDING_CSS = /* css */ `
 .landing-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 .landing-band.is-first .landing-title { font-size: 19px; }
 .landing-open { text-align: left; }
-/* A press anywhere on a card is a press on its title: the title's button covers the card, and "more" stands above it. */
+/* A press on the card opens it. The source link and "more" stand above the title's hit area. */
 .landing-open::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.landing-card .experiment-paper { position: relative; z-index: 1; pointer-events: none; }
+.landing-card .experiment-paper a { pointer-events: auto; }
 .landing-asks { font-size: 13px; line-height: 1.45; color: var(--fg); overflow-wrap: anywhere; }
 .landing-standing { display: grid; gap: 4px; }
 .landing-first { font-size: 13px; font-weight: 600; line-height: 1.4; }

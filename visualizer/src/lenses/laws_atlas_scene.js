@@ -13,6 +13,7 @@ const poses = {
   junction: [-6.55, 0.25],
   binding: [-5.45, 2.55],
   law: [-2.7, 3.2],
+  assembly: [-2.7, 3.2], reaction: [-3.8, 5.4], regulation: [-7.7, 3.6],
   kind: [-0.85, -0.85],
   split: [0.55, -3.8],
   "event-split": [3.25, -3.3],
@@ -70,9 +71,9 @@ export class AtlasDrawing {
     dummy.updateMatrix();
     this.batches.get(key).items.push({ matrix: dummy.matrix.clone(), colour, id });
   }
-  anchor(id, point, text, priority, kind = "part") {
+  anchor(id, point, text, priority, kind = "part", lift = 7) {
     if (id) this.anchors.set(id, point);
-    if (text) this.labels.push({ id, anchor: point, text, priority, kind, lift: 7 });
+    if (text) this.labels.push({ id, anchor: point, text, priority, kind, lift });
     this.include(point);
   }
   include(point) {
@@ -148,6 +149,7 @@ export function atlasColours(p) {
     provides: dark ? "#85d1ac" : "#377556",
     owns: dark ? "#9caab8" : "#53667a",
     conflicts: dark ? "#ffa4ab" : "#aa4755",
+    scoped_conflict: dark ? "#ffca82" : "#97611d",
   };
 }
 
@@ -311,8 +313,8 @@ export function drawWiring(d, state, c) {
         colour,
         width: 0.036,
         rise: layer === "pieces" ? 0.68 + 0.18 * i : 0.09,
-        dashed: ["writes", "inner", "kind", "conflicts"].includes(e.verb),
-        arrow: !["ledgers", "conflicts"].includes(e.verb),
+        dashed: ["writes", "inner", "kind", "conflicts", "scoped_conflict"].includes(e.verb),
+        arrow: !["ledgers", "conflicts", "scoped_conflict"].includes(e.verb),
       });
       d.anchor(e.id, pt, e.label, layer === "pieces" ? 810 : 710, "atlas-node");
     });

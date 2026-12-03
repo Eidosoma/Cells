@@ -31,6 +31,7 @@ import { MARKS } from "../layers/marks/index.js";
 import { declared } from "../layers/records.js";
 import { readTissueColours } from "../ui/tissue_styles.js";
 import { mountPartStyles } from "../ui/tissue_part.js";
+import { experimentCredit, paperUrl } from "../ui/experiment_paper.js";
 import { h, svg } from "../ui/dom.js";
 
 export const CELL_ID = "tissue:"; // a cell of a run: `tissue:<arm>:<cell index>`
@@ -56,6 +57,7 @@ export class TissueLineLens {
     this.labels = labels;
     this.catalogue = new Catalogue(model.raw.replays);
     this.line = lineOf(model.raw.replays, partId);
+    this.paper = this.catalogue.experiments.get(this.line?.entry.part_of)?.paper;
     this.player = new Player();
     this.root = new THREE.Group();
     this.root.name = "tissue";
@@ -347,6 +349,10 @@ export class TissueLineLens {
     // The names, measured. A line: its value and place, and its end words (and no routes); a sheet: its place, and its
     // value in small type where it fits, over it, and its end words under it; a group's words over it.
     const placeSays = this.line.entry.tissue?.place_says;
+    // The model's source, in few words (its venue and its authors, the link to it): on the picture at every size, where the
+    // layout below finds it room. Its full title is in the card's sources.
+    const creditWords = experimentCredit(this.paper);
+    const credit = creditWords ? made("tissue-credit", [creditWords]) : null;
     for (const block of blocks) {
       const { group } = block;
       if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [group.caption], { maxWidth: Math.min(roomWidth, 640) });
@@ -463,6 +469,9 @@ export class TissueLineLens {
     // With every sheet in view, the line beside them may stand at their right rather than under them (build tries both):
     // its top level with the sheets' first names.
     let sideBySide = false;
+    // Where the model's source stands: "beside" the tissues' top right, as a narrow column, or "over" them as a line of its own
+    // across the room (chosen below); either way outside every block, so that it meets nothing the blocks hold.
+    let creditAt = null;
     const besideAt = () => (sideBySide && blocks.length === 2 && blocks[1].role === "beside" ? { x: (blocks[0].gridWidth ?? blocks[0].size.width) + 2 * SIDE, y: blocks[0].rows[0]?.at?.y || 0 } : null);
     const layout = (scale, final = false) => {
       let width = 0, height = 0;
@@ -642,8 +651,24 @@ export class TissueLineLens {
     // The largest scale at which everything fits the room. Whether it fits is not one way in the scale (a line's end words
     // stand beside its name only where the line is long enough), so the scales are tried from the largest down, then the
     // one found is refined between it and the next larger tried. Where none fits, the one that leaves the least over.
+    // The layout's size with the model's source where it stands: a line under the tissues ("under"), which may stand in the
+    // band between the room and the page's first card under it (the timeline) that no other part uses (`spare`, with the
+    // half of the room's margin under the layout); a column at their top right ("beside"); or a line over them ("over").
+    // The band is read from the page's cards as drawn when the layout is made (floorUnder); where none is drawn yet, the
+    // timeline is taken as it stands with its words on one row on a wide window (66 px, 16 over the foot) and on two on a
+    // narrow one (88 px, 80 over it). Not followed: a timeline whose words take a row more after that, as they do while it
+    // plays on a 360 px phone with the stand-in font, then reaches into the room and meets the line by a few pixels; laid
+    // out again for it, the line would have to stand in the room, which there costs the tissues three quarters of their scale.
+    const floor = this.floorUnder(room) ?? this.stage.height - (narrow ? 80 + 88 : 16 + 66);
+    const spare = Math.max(0, floor - (room.top + room.height) - 2) + (room.height - roomHeight) / 2, UNDER = narrow ? 1 : 3, ONE_LINE = 24;
+    const withCredit = (size) => {
+      if (!credit || !creditAt) return size;
+      if (creditAt === "beside") return { width: size.width + SIDE + credit.width, height: Math.max(size.height, credit.height) };
+      if (creditAt === "under") return { width: Math.max(size.width, credit.width), height: size.height + Math.max(0, UNDER + credit.height - spare) };
+      return { width: Math.max(size.width, credit.width), height: size.height + GAP + credit.height };
+    };
     const fits = (scale) => {
-      const { width, height } = layout(scale);
+      const { width, height } = withCredit(layout(scale));
       return { ok: width <= roomWidth && height <= roomHeight, over: Math.max(width - roomWidth, 0) + Math.max(height - roomHeight, 0) };
     };
     const searched = () => {
@@ -697,6 +722,42 @@ export class TissueLineLens {
       const side = searched();
       if (side.fits && (!found.fits || side.scale > found.scale)) found = { ...found, ...side };
       else sideBySide = false;
+    }
+    // The model's source stays on the picture at every size (decided by the owner on 2 December 2026, in place of the box
+    // with its whole title over the tissues; the title is in the card's sources). It stands where it takes no room from the
+    // tissues: in a column at their top right where the room is wider than they need, in a line under them where the foot's
+    // band and the room left over hold it, or in a line over them where the room is taller than they need. Where none does,
+    // on a narrow window it may cost them a twentieth of their scale (the question's rule), and otherwise it stands where it
+    // costs least; `creditCost` says what it cost.
+    this.creditCost = 0;
+    this.creditAt = null;
+    if (credit) {
+      creditAt = null;
+      const plain = layout(found.scale);
+      const shape = (at) => {
+        creditAt = at;
+        credit.element.classList.toggle("is-column", at === "beside");
+        credit.element.classList.remove("is-short");
+        // As narrow a column as the room left over at the right holds (and no narrower than two words).
+        if (at === "beside") return fit(credit, Math.max(110, roomWidth - plain.width - SIDE - 2));
+        fit(credit, roomWidth);
+        // A line that would take two, and every line on a narrow window, leaves its venue to the card's sources and is drawn
+        // small (16 px tall: the band a phone's room and its timeline leave is about 12 px, with the room's own margin).
+        if (narrow || credit.height > ONE_LINE) {
+          credit.element.classList.add("is-short");
+          fit(credit, roomWidth);
+        }
+      };
+      const tried = (narrow ? ["under", "over"] : ["under", "beside", "over"]).map((at) => {
+        shape(at);
+        return { at, ...searched() };
+      });
+      const costing = (share) => (way) => way.fits && way.scale >= share * found.scale;
+      const chosen = tried.find(costing(0.999)) || (narrow && tried.find(costing(0.95))) || [...tried].sort((a, b) => Number(b.fits) - Number(a.fits) || b.scale - a.scale)[0];
+      shape(chosen.at);
+      this.creditAt = chosen.at;
+      this.creditCost = Math.max(0, 1 - chosen.scale / found.scale);
+      found = { ...found, scale: Math.min(found.scale, chosen.scale), fits: chosen.fits };
     }
     let scale = found.scale;
     // The note's question as the line's head line, then the switch and the walk under the tissues, where together they cost
@@ -872,6 +933,27 @@ export class TissueLineLens {
     this.calloutHeight = calloutHeight;
     const half = (size.width / 2) / scale;
     this.box = { x0: -half, x1: half, z0: 0, z1: (at ? size.height : top - GAP) / scale, y0: 0, y1: 0 };
+    // The model's source, outside the blocks (its middle bottom on its point, as every name's): a column whose top is level
+    // with theirs, at their right; a line under them, in their middle; or a line over them. The box the camera frames takes
+    // it in, but for the part of a line under them that stands in the foot's band (`spare`).
+    if (credit) {
+      if (creditAt === "beside") {
+        credit.anchor.set((size.width / 2 + SIDE + credit.width / 2) / scale, 0, credit.height / scale);
+        this.box.x1 = (size.width / 2 + SIDE + credit.width) / scale;
+        this.box.z1 = Math.max(this.box.z1, credit.height / scale);
+      } else if (creditAt === "under") {
+        const bottom = this.box.z1 * scale;
+        credit.anchor.set(0, 0, (bottom + UNDER + credit.height) / scale);
+        this.box.z1 = (bottom + Math.max(0, UNDER + credit.height - spare)) / scale;
+        this.box.x0 = Math.min(this.box.x0, -credit.width / 2 / scale);
+        this.box.x1 = Math.max(this.box.x1, credit.width / 2 / scale);
+      } else {
+        credit.anchor.set(0, 0, -GAP / scale);
+        this.box.z0 = -(GAP + credit.height) / scale;
+        this.box.x0 = Math.min(this.box.x0, -credit.width / 2 / scale);
+        this.box.x1 = Math.max(this.box.x1, credit.width / 2 / scale);
+      }
+    }
     this.root.updateMatrixWorld(true);
     this.draw();
   }
@@ -1179,6 +1261,17 @@ export class TissueLineLens {
   }
 
   /** The room changed (a panel opened, the window turned): laid out again for it, and framed. */
+  /**
+   * The top of the page's first card at the room's foot (the timeline), in the stage's pixels, as drawn; null where none is.
+   * A card at the foot reaches below the room and starts in its lower half (a timeline that grew a row reaches into the
+   * room); a sheet that covers half the room or more (a phone's panel, which the room does not give way to) is not one.
+   */
+  floorUnder(room = this.room()) {
+    const bottom = room.top + room.height, left = room.left + room.margin, right = left + room.width;
+    const cards = (typeof this.labels?.blocked === "function" ? this.labels.blocked() : []).filter((card) => card.bottom > bottom && card.top >= room.top + room.height / 2 && card.bottom - card.top < room.height / 2 && card.left < right && card.right > left);
+    return cards.length ? Math.min(...cards.map((card) => card.top)) : null;
+  }
+
   roomChanged() {
     if (!this.active || !this.runs.length || !this.home) return;
     this.sized = { width: this.stage.width, height: this.stage.height, insets: JSON.stringify(this.stage.insets || {}) };
@@ -1383,6 +1476,12 @@ export class TissueLineLens {
 
   chrome() {
     const line = this.line;
+    const doi = paperUrl(this.paper);
+    // The model's source whole in the card's sources: its title, as the link to it, then its authors and where it stands
+    // (the picture carries it in few words: experimentCredit).
+    const paperSource = doi && this.paper.title
+      ? { name: this.paper.title, url: doi, holds: [this.paper.byline, this.paper.venue].filter(Boolean).join(", "), licence: this.paper.licence }
+      : null;
     const status = this.error ? `The tissue could not be shown: ${this.error}` : this.loading ? "Loading the tissue's runs…" : null;
     const revision = this.runs[0]?.run.info.revision;
     const chrome = {
@@ -1409,7 +1508,10 @@ export class TissueLineLens {
                   { key: "time-scale", label: "Time down the maps", options: TIME_SCALES, active: this.scale, set: (value) => this.setScale(value) },
                 ]
               : [],
-            sources: line.sources.map((source) => ({ name: source.path, url: this.model.sourceUrl?.(source) || null, holds: source.where, licence: source.revision ? `at ${source.revision.slice(0, 8)}` : "" })),
+            sources: [
+              ...(paperSource ? [paperSource] : []),
+              ...line.sources.map((source) => ({ name: source.path, url: this.model.sourceUrl?.(source) || null, holds: source.where, licence: source.revision ? `at ${source.revision.slice(0, 8)}` : "" })),
+            ],
           }
         : { heading: "The tissue", stats: [], text: status || "", sources: [] },
       legend: { title: "Shown", items: [] },
@@ -1476,6 +1578,7 @@ export class TissueLineLens {
       typeof this.back === "function" && whole ? h("button", { class: "tissue-back tissue-way-back", type: "button", onclick: () => this.back() }, "The example's networks and sweeps") : null,
       // What a newcomer is looking at, in the record's own sentences, each with its source; what to do first.
       this.introParts(line),
+      this.comparisonParts(whole?.comparison),
       // The walk: the line's couplings and its ladder's, each a point to press.
       this.runs.length ? this.walkFigure() : null,
       // The switch of the chosen cell, else of the entry's own: its records in the plane of its two stated concentrations.
@@ -1740,6 +1843,14 @@ export class TissueLineLens {
       intro.first ? h("p", { class: "tissue-intro-first" }, h("span", { class: "tissue-intro-play", "aria-hidden": "true" }), intro.first) : null,
       ...intro.items.slice(0, shown).map(said),
       intro.items.length > shown ? h("details", { class: "tissue-intro-more" }, h("summary", {}, intro.more || "More"), ...intro.items.slice(shown).map(said)) : null
+    );
+  }
+
+  comparisonParts(comparison) {
+    if (!comparison?.items?.length) return null;
+    return h("details", { class: "tissue-comparison tissue-intro-more" },
+      h("summary", {}, comparison.title),
+      comparison.items.map((item) => h("p", { class: "tissue-intro-says" }, h("strong", {}, item.label), " · ", item.says, " ", this.sourceLink(item)))
     );
   }
 

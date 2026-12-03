@@ -25,7 +25,8 @@
 // refused the first band alone; each replay card opens its view (the one the card's rule names), the way back stands in
 // one place in every view, clear of the view's other controls, and returns to the landing with the same bands open, where
 // it was scrolled, with the keyboard on the card it left; a card asked for by its detail's address, from the List, and by
-// the way back opens its band first, the other bands staying folded; the List lists every card, folded or not; a
+// the way back opens its band first, the other bands staying folded; the List lists every card, folded or not, and on a
+// phone, opened again over a card's detail, stands clear of its sheet with its last row in reach; a
 // standing's detail opens by a press, with its own address, and by that address, and the cards' details are fetched the
 // first time a detail is asked for and once; the rows' card lists its rows; the
 // not-run line opens the view it names. Last, at each size, About and the first-visit line (src/ui/about.js), on a first
@@ -89,7 +90,7 @@ const firstWords = (card) => String(card.standing?.first || standingWords(card).
 
 // ---------------------------------------------------------------- the page, served as the local preview serves it
 const asked = [];
-const server = createServer({ offline: true, runs: DEFAULT_RUNS, log: () => {} });
+const server = createServer({ offline: true, runs: process.env.RUNS || DEFAULT_RUNS, log: () => {} });
 server.on("request", (request) => asked.push(new URL(request.url, "http://localhost").pathname));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
@@ -400,6 +401,11 @@ try {
       const opening = await bandsNow();
       check(`${theme}: as the landing opens only the first band's ${FIRST.cards.length} cards stand, and each later band shows its head, its count and its control, folded, none of its cards made`, drawn && standAs(opening, new Set()) && opening.slice(1).every((band) => band.made === 0) && (await shownCards()).length === FIRST.cards.length, describeBands(opening));
       check(`${theme}: each band's head says its label and its words, as the file gives them`, opening.every((band, n) => band.label === landing.bands[n].label && band.says === landing.bands[n].says), JSON.stringify(opening.map((band) => [band.label, band.says?.slice(0, 30)])));
+      const faceRects = await evaluate(`[...${R}.querySelectorAll(".landing-band.is-first .landing-card")].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top)];})`);
+      if (WIDTH >= 1200 || PHONE) {
+        const axis = PHONE ? 0 : 1;
+        check(`${theme}: the featured cards share a ${PHONE ? "column" : "row"}`, faceRects.length === FIRST.cards.length && faceRects.every(r=>r[axis]===faceRects[0][axis]), JSON.stringify(faceRects));
+      }
       const got = beside(from);
       check(`${theme}: it fetched the cards' faces once, not their details, and no run and no model`, got.filter((one) => one === "/cards.json").length === 1 && !got.includes("/cards.details.json") && !got.some((one) => one.startsWith("/runs/") || one.startsWith("/models/")), got.join(", "));
       // The stills fetched are those near the screen of the first band's cards: none of a folded band's, none far below.
@@ -466,6 +472,8 @@ try {
       const wrong = cards.cards.filter((card) => {
         const face = byId.get(card.id);
         if (!face || face.title !== card.title) return true;
+        // A card that keeps its standing for its detailed record alone shows none of it on its face (EXPERIMENT_CARDS.md).
+        if (card.show_standing_on_card === false) return face.standing.trim() !== "";
         if (card.standing?.first) return face.lead !== "landing-first" || face.leadText !== card.standing.first || (face.alt !== null && !face.alt.startsWith(card.standing.first));
         return !face.standing.replace(/\s+/g, " ").includes(firstWords(card).replace(/\s+/g, " ").replace(/…$/, "").slice(0, 24));
       });
@@ -655,6 +663,14 @@ try {
         const holder = bandHolding(landing, plays.id);
         if (!(await evaluate(`${V}.state.indexOpen`))) await press(`${V}.indexButton`);
         await until(`${R}.querySelectorAll("cells-index .index-row").length > 0 && ${R}.querySelector("cells-index").checkVisibility()`, 10000);
+        // On a phone the List opened again over a card's detail stands clear of the detail's sheet, so that each of its rows
+        // can be scrolled into reach: its last row too, which under the sheet no scroll could bring out.
+        if (PHONE) {
+          const CLEAR = `(() => { const root = ${R}, index = root.querySelector("cells-index"), list = index.querySelector(".index-list"), panel = root.querySelector("cells-panel"), last = [...list.querySelectorAll(".index-row")].at(-1); if (!last || panel.hidden) return { sheet: !panel.hidden, last: null }; const top = list.scrollTop; list.scrollTop = list.scrollHeight; const r = last.getBoundingClientRect(), hit = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const said = { sheet: true, last: last.querySelector(".index-name")?.textContent || "", reached: hit?.closest?.(".index-row") === last, list: Math.round(index.getBoundingClientRect().bottom), sheetTop: Math.round(panel.getBoundingClientRect().top), hit: hit ? hit.tagName + "." + hit.className : null }; list.scrollTop = top; return said; })()`;
+          await until(`(() => { const one = ${CLEAR}; return one.sheet && one.reached && one.list <= one.sheetTop; })()`, 10000);
+          const clear = await evaluate(CLEAR);
+          check(`on a phone the List opened again over a card's detail stands clear of its sheet, its last row (${clear.last}) in reach`, clear.sheet && clear.reached && clear.list <= clear.sheetTop, JSON.stringify(clear));
+        }
         await pressRow(plays.title);
         await until(`${R}.querySelector("cells-panel h2")?.textContent === ${JSON.stringify(plays.title)} && [...${R}.querySelectorAll("cells-panel .panel-door button")].some((b) => /Open its replay/.test(b.textContent) && b.checkVisibility())`, 15000);
         await press(`[...${R}.querySelectorAll("cells-panel .panel-door button")].find((b) => /Open its replay/.test(b.textContent))`);

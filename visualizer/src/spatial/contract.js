@@ -1,0 +1,280 @@
+// The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
+//
+// DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
+// below still await the engine lead's agreement. Every name the reader uses is written here once, so that a renamed
+// format, capability or field is changed in one place. tools/lib/replay_contract.py is the tools' copy, and
+// tests/spatial_replay.test.mjs holds the two equal.
+
+/** Every name and number shared with the tools (replay_contract.names()). */
+export const NAMES = Object.freeze({
+  "formats": {
+    "package": "cells.experiment_package@2",
+    "view": "cells.run_view@2",
+    "source_arrays": "cells.source_arrays@2",
+    "replay": "cells.visualizer.replay@2"
+  },
+  "first_path_formats": [
+    "cells.experiment_package@1",
+    "cells.run_view@1",
+    "cells.visualizer.replay@1"
+  ],
+  "schema_version": "2.0.0",
+  "manifest_file": "experiment_package.json",
+  "report_file": "packaging_report.json",
+  "levels": [
+    "source",
+    "play"
+  ],
+  "visibilities": [
+    "public",
+    "private"
+  ],
+  "completions": [
+    "complete",
+    "partial",
+    "failed"
+  ],
+  "origins": [
+    "simulated",
+    "reconstructed",
+    "prescribed",
+    "empirical",
+    "observed",
+    "illustrative"
+  ],
+  "instance_kinds": [
+    "individual",
+    "aggregate",
+    "context"
+  ],
+  "capabilities": {
+    "raw_binary@1": "Arrays as little-endian binary resources with an index, each resource read whole and checked",
+    "entity_quantity@1": "Scalar, categorical, or vector quantities on entities, on a stream",
+    "events@1": "Exact events, and events located only within an interval",
+    "phase_attachment@1": "An unwrapped phase track and a frame turned by it about a mounted axis",
+    "rigid_pose@1": "Position and full orientation of a frame over time",
+    "position@1": "Position of an entity over time, with no orientation",
+    "direction@1": "A unit direction over time, drawn as a heading with no roll",
+    "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
+    "material_frames@1": "An orientation at each point of a curve",
+    "curve_quantity@1": "Quantities at the points of a curve",
+    "lifetimes@1": "Entities that are born or retired within the run"
+  },
+  "reserved_capabilities": [
+    "sheet_geometry@1"
+  ],
+  "dtypes": {
+    "float64": 8,
+    "float32": 4,
+    "uint8": 1,
+    "uint32": 4,
+    "int32": 4
+  },
+  "track_kinds": [
+    "phase",
+    "rigid_pose",
+    "position",
+    "direction",
+    "quantity",
+    "curve",
+    "material_frames"
+  ],
+  "interpolations": [
+    "sample_only",
+    "hold",
+    "linear",
+    "slerp",
+    "phase_linear"
+  ],
+  "track_capability": {
+    "phase": "phase_attachment@1",
+    "rigid_pose": "rigid_pose@1",
+    "position": "position@1",
+    "direction": "direction@1",
+    "quantity": "entity_quantity@1",
+    "curve": "curve_geometry@1",
+    "material_frames": "material_frames@1"
+  },
+  "quantity_roles": [
+    "state",
+    "rate",
+    "cumulative",
+    "categorical",
+    "diagnostic"
+  ],
+  "quantity_associations": {
+    "entity": "entity_quantity@1",
+    "material_point": "curve_quantity@1"
+  },
+  "domain_kinds": [
+    "material_curve"
+  ],
+  "material_coordinates": [
+    "reference_arc_length",
+    "normalized",
+    "index"
+  ],
+  "event_timings": [
+    "exact",
+    "interval"
+  ],
+  "length_units": [
+    "m",
+    "mm",
+    "um",
+    "nm"
+  ],
+  "quaternion_order": "xyzw",
+  "component_axes": {
+    "xyz": [
+      "x",
+      "y",
+      "z"
+    ],
+    "xyzw": [
+      "x",
+      "y",
+      "z",
+      "w"
+    ]
+  },
+  "lifetime_capability": "lifetimes@1",
+  "unit_norm_bound": {
+    "float64": 1e-09,
+    "json": 1e-09,
+    "float32": 1e-05
+  },
+  "detail": {
+    "physical_approximation": {
+      "words": ["model", "equations", "validity", "evidence"],
+      "lists": ["resolved", "eliminated", "assumptions"],
+      "flags": []
+    },
+    "recording_reduction": {
+      "words": ["sampling", "selection", "precision", "filtering", "interpolation", "checked_error"],
+      "lists": [],
+      "flags": []
+    },
+    "rendering_representation": {
+      "words": ["primitive", "tessellation", "aggregation", "magnification"],
+      "lists": [],
+      "flags": ["context_only"]
+    }
+  },
+  "detail_stages": [
+    "source",
+    "packaging"
+  ],
+  "detail_applies": [
+    "tracks",
+    "entities",
+    "representations"
+  ],
+  "detail_physical_origins": [
+    "simulated",
+    "reconstructed"
+  ],
+  "limits": {
+    "manifest": 1048576,
+    "json": 8388608,
+    "resource": 1073741824,
+    "whole": 9007199254740991
+  },
+  "patterns": {
+    "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+    "namespaced": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+    "capability": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
+    "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+    "sha256": "^[0-9a-f]{64}$",
+    "words": "[^ \\t\\n\\r]",
+    "version": "^2\\.[0-9]+\\.[0-9]+$",
+    "created": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+    "category": "^(0|[1-9][0-9]*)$",
+    "machine": "(?<![A-Za-z0-9_.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\\\/]"
+  },
+  "source_kinds": [
+    "raw",
+    "npz_member"
+  ],
+  "byte_order": "little",
+  "array_order": "C",
+  "events_capability": "events@1",
+  "arrays_capability": "raw_binary@1",
+  "example_says": "Invented numbers · no run of Cells' engine",
+  "engine_namespace": "cells",
+  "cells_entity_types": [
+    "cells.rotor"
+  ],
+  "cells_event_kinds": [
+    "cells.control_set"
+  ]
+});
+
+export const FORMATS = NAMES.formats;
+export const MANIFEST_FILE = NAMES.manifest_file;
+export const CAPABILITIES = NAMES.capabilities;
+export const LIMITS = NAMES.limits;
+export const DTYPES = NAMES.dtypes;
+
+/** The typed array of each dtype. */
+export const TYPED = Object.freeze({ float64: Float64Array, float32: Float32Array, uint8: Uint8Array, uint32: Uint32Array, int32: Int32Array });
+
+const PATH = new RegExp(NAMES.patterns.path);
+const ID = new RegExp(NAMES.patterns.id);
+const NAMESPACED = new RegExp(NAMES.patterns.namespaced);
+const CAPABILITY = new RegExp(NAMES.patterns.capability);
+const SHA256 = new RegExp(NAMES.patterns.sha256);
+
+/** Whether a path of a package is relative, with forward slashes, no `..` part, no empty part and no drive letter. */
+export const safePath = (text) => typeof text === "string" && PATH.test(text);
+export const isId = (value) => typeof value === "string" && ID.test(value);
+export const isNamespaced = (value) => typeof value === "string" && NAMESPACED.test(value);
+/** Whether a capability is written <name>@<major>. */
+export const isCapability = (value) => typeof value === "string" && CAPABILITY.test(value);
+export const isDigest = (value) => typeof value === "string" && SHA256.test(value);
+const WORDS = new RegExp(NAMES.patterns.words);
+/** Words: a string with a character other than space, tab, line feed and carriage return. */
+export const isText = (value) => typeof value === "string" && WORDS.test(value);
+/** Whether a JSON value is a finite 64-bit number (never true or false). */
+export const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+/** A whole number, judged by its value: an integer no further from 0 than 2**53 - 1 (1.0 is one). */
+export const isWhole = (value) => Number.isSafeInteger(value) && Math.abs(value) <= LIMITS.whole;
+/** A whole number from 0. */
+export const isCount = (value) => isWhole(value) && value >= 0;
+/** Whether a parsed JSON object (or a table of names) has a key of its own: never one it inherits, such as `constructor`. */
+export const own = (object, key) => object !== null && typeof object === "object" && !Array.isArray(object) && typeof key === "string" && Object.hasOwn(object, key);
+/** The value an object has under a key of its own, else undefined. */
+export const ownValue = (object, key) => (own(object, key) ? object[key] : undefined);
+
+/** Two times are the same only as the same 64-bit number: no tolerance (section 9.1). +0 and -0 are one time. */
+export const sameTime = (a, b) => isNumber(a) && isNumber(b) && a === b;
+
+/** A path a document names, resolved against the folder of the document that names it; null where it leaves the package. */
+export function joinPath(base, text) {
+  const parts = base ? base.split("/").filter(Boolean) : [];
+  for (const part of String(text).split("/")) {
+    if (part === "" || part === "." || part === "..") return null;
+    parts.push(part);
+  }
+  return parts.join("/");
+}
+
+export const folderOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+
+/** Bytes of one row (one step along axis zero) of an array of that dtype and shape. */
+export const rowBytes = (dtype, shape) => DTYPES[dtype] * shape.slice(1).reduce((product, n) => product * n, 1);
+
+/**
+ * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,
+ * the file and the field, and one sentence. A reader throws it where it cannot go on, and lists it where it can.
+ */
+export class ReplayProblem extends Error {
+  constructor(code, says, file = null, field = null) {
+    super(says);
+    this.name = "ReplayProblem";
+    this.code = code;
+    this.says = says;
+    this.file = file;
+    this.field = field;
+  }
+}

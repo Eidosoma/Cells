@@ -67,6 +67,10 @@ const SUITE = [
   // (the strip ran under the look's note there and not at 1440 by 900). The other sizes stay runnable by hand: CASE=wide or CASE=360.
   { name: "stages-wide", tool: "check_stages.mjs", args: [pictures], env: { CASE: "720", NAME: "stages-wide" }, minutes: 2 },
   { name: "stages-phone", tool: "check_stages.mjs", args: [pictures], env: { CASE: "phone" }, minutes: 2 },
+  // The spatial replay's view (tools/check_spatial.mjs) on conformance fixtures it writes and packs itself, and on the
+  // engine's real run of Milestone 0, packed from its committed source package (tests/engine-packages): opened from the
+  // landing's list on a page whose server keeps packages, played, stepped, read just before an event, and by its address.
+  { name: "spatial", tool: "check_spatial.mjs", args: [pictures], env: {}, minutes: 2 },
   // The origin-of-life view on the map's page (tools/check_origin.mjs): wide in both themes, a phone, by address, and the pair of forms on a check-only scene.
   { name: "origin-main", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-main" }, minutes: 2 },
   { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2 },

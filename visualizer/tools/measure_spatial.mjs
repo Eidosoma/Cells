@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+// Measures the spatial replay's view on Milestone 0's package, the engine's real run (tests/engine-packages/m0-free-rotor),
+// on this machine, as docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md (section 6) asks: the time to the first picture,
+// the time of a seek that needs a fetch and of one that does not, the frame time while playing, and the memory held
+// after many seeks, each repeated to give a median and a spread. It is not a check: it holds no bound, passes and fails
+// nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
+//
+//   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N]
+//
+// --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
+//
+// It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
+// (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
+// that check opens it in: the same launcher (tools/lib/browser_page.mjs), in a place of the same lock
+// (tools/lib/browser_lock.mjs), with what CHROME names (tools/chrome_gpu.sh puts it on the graphics card where it may;
+// the renderer the page reports says which drew). Every time is taken inside the page, on its own clock and its
+// animation frames; a picture counts as drawn once the graphics library has finished it (gl.finish). The machine's
+// load average is taken as it starts and as it ends: the numbers say as much of the machine then as of the page.
+
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { acquireBrowser, places } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
+import { changedLines } from "./lib/git_state.mjs";
+import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
+import { createServer } from "./serve.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const option = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const outFile = option("--out") ? path.resolve(option("--out")) : null;
+const REPEATS = Math.max(3, Math.round(Number(option("--repeats", 5))) || 5);
+// Each seek waits for the frame that draws it, which in software on a loaded machine can take seconds: --seeks fewer there.
+const SEEKS_A_ROUND = Math.max(10, Math.round(Number(option("--seeks", 40))) || 40);
+const PLAY_CUT_S = 30; // a play not at its end by then is cut there
+const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
+const NAME = "m0-free-rotor", SOURCE = path.join(ROOT, "tests", "engine-packages", NAME);
+/** What it is doing, on the standard error: the standard output is the one JSON object. */
+const say = (words) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${words}\n`);
+const loadAtStart = os.loadavg();
+const startedUtc = new Date().toISOString();
+
+// ---------------------------------------------------------------- what is measured, and its sizes
+const git = (...words) => spawnSync("git", ["-C", ROOT, ...words], { encoding: "utf8" }).stdout?.trim() ?? null;
+const revision = git("rev-parse", "--short=9", "HEAD") || null, changes = changedLines(git("status", "--porcelain", "--", "."));
+const walk = (folder, under = "") => readdirSync(path.join(folder, under), { withFileTypes: true }).flatMap((item) => (item.isDirectory() ? walk(folder, path.join(under, item.name)) : [path.join(under, item.name)]));
+const sizes = (folder) => {
+  const files = walk(folder), bytes = (list) => list.reduce((sum, file) => sum + statSync(path.join(folder, file)).size, 0);
+  const arrays = files.filter((file) => file.endsWith(".bin"));
+  return { files: files.length, bytes: bytes(files), array_files: arrays.length, array_bytes: bytes(arrays) };
+};
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "measure-spatial-")); // on disk, never under the machine's memory
+const packages = path.join(scratch, "packages");
+const packed = spawnSync("python3", ["-I", path.join(ROOT, "tools", "pack_replay.py"), SOURCE, path.join(packages, NAME)], { encoding: "utf8" });
+if (packed.status !== 0) {
+  rmSync(scratch, { recursive: true, force: true });
+  throw new Error(`the package could not be packed: ${packed.stdout}${packed.stderr}`);
+}
+
+/** The median and the spread of some numbers, in the unit they are in, rounded to a thousandth. */
+function spread(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const at = (p) => {
+    const k = p * (sorted.length - 1), low = Math.floor(k), high = Math.ceil(k);
+    return sorted[low] + (sorted[high] - sorted[low]) * (k - low);
+  };
+  const round = (value) => Math.round(value * 1000) / 1000;
+  return { n: sorted.length, median: round(at(0.5)), p25: round(at(0.25)), p75: round(at(0.75)), p95: round(at(0.95)), min: round(sorted[0]), max: round(sorted.at(-1)) };
+}
+
+// ---------------------------------------------------------------- the page's own clock, for each measure
+// The first picture: from the navigation's start (the page's clock reads 0 there) to the end of the first frame drawn
+// with the package's state in place. Watched from before the page's own scripts run, through the stage's afterRender.
+const WATCH = `(() => {
+  const marks = (window.__firstPicture = { lens: null, picture: null });
+  const look = () => {
+    const v = ${VIEWER}, stage = v?.stage;
+    if (marks.lens === null && v?.current?.id === "spatial") marks.lens = performance.now();
+    if (stage?.afterRender && !stage.__measured) {
+      stage.__measured = true;
+      stage.afterRender.add(() => {
+        const lens = v.current;
+        if (marks.picture !== null || lens?.id !== "spatial" || !lens.built || lens.shown?.time === null || lens.waiting) return;
+        stage.renderer.getContext().finish();
+        marks.picture = performance.now();
+      });
+    }
+    if (marks.picture === null) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+})()`;
+
+// Seeks, one after another, each started between two frames as a press is: the time until the state is placed (the
+// reader and the scene, which is at once where nothing is fetched) and until the frame that draws it is finished, and
+// how many resources each fetched.
+const SEEK = (list) => `(async () => {
+  const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const fetched = () => lens.arms.reduce((sum, arm) => sum + arm.run.store.held().fetched, 0);
+  const placed = (time, side) => lens.shown.time === time && lens.shown.side === side && !lens.waiting;
+  let drawn = 0;
+  const count = () => (drawn += 1);
+  stage.afterRender.add(count);
+  const out = [];
+  try {
+    for (const [time, side] of ${JSON.stringify(list)}) {
+      if (time === lens.player.time && side === lens.player.side) continue; // no seek at all
+      await frame();
+      const before = fetched(), seen = drawn, began = performance.now(), most = began + 10000;
+      lens.seek(time, side);
+      let state = placed(time, side) ? performance.now() : null;
+      while (state === null && performance.now() < most) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (placed(time, side)) state = performance.now();
+      }
+      while (drawn === seen && performance.now() < most) await frame();
+      gl.finish();
+      out.push({ time, side, state: state === null ? null : state - began, picture: performance.now() - began, fetched: fetched() - before });
+    }
+  } finally {
+    stage.afterRender.delete(count);
+  }
+  return out;
+})()`;
+
+// One play from the start to the run's end, where the player stops itself. Plain: when each frame was drawn, nothing
+// else. With its cost: also the stage's whole frame (every tick and the draw) and its draw alone, finished.
+const PLAY = (cost) => `(async () => {
+  const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
+  const drawnAt = [], frameMs = [], drawMs = [];
+  lens.seek(0);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const watch = () => lens.player.playing && drawnAt.push(performance.now());
+  stage.afterRender.add(watch);
+  const frame0 = stage.frame, draw0 = stage.draw;
+  if (${cost}) {
+    stage.draw = function () { const t = performance.now(); draw0.call(this); gl.finish(); if (lens.player.playing) drawMs.push(performance.now() - t); };
+    stage.frame = function (time) { const playing = lens.player.playing, t = performance.now(); frame0.call(this, time); if (playing) frameMs.push(performance.now() - t); };
+  }
+  const ended = new Promise((resolve) => {
+    const on = () => !lens.player.playing && (lens.player.removeEventListener("state", on), resolve(true));
+    lens.player.addEventListener("state", on);
+  });
+  const began = performance.now();
+  lens.player.play();
+  const done = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), ${PLAY_CUT_S * 1000}))]);
+  const seconds = (performance.now() - began) / 1000, reached = lens.player.time;
+  if (!done) lens.player.pause();
+  stage.afterRender.delete(watch);
+  if (${cost}) (delete stage.draw, delete stage.frame);
+  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, frameMs, drawMs };
+})()`;
+// The stage's look as it stands: it gives up some of its effects, for good, where frames are slow while the picture
+// moves (src/core/look.js), so the picture measured can change during a measurement; each reading says when it did.
+const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.step, drawn: look.drawn(), says: look.says() }; })()`;
+
+// ---------------------------------------------------------------- the server, the browser
+const pageLog = [];
+const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}/`;
+const release = await acquireBrowser();
+let browser = null, result = null;
+try {
+  say(`a browser place on processors ${places()[release.slot] ?? "any"}; Chrome: ${path.basename(process.env.CHROME || "google-chrome")}`);
+  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT });
+  const { page, evaluate } = browser;
+  await page("Network.enable");
+  // Every opening reads the package anew, as a visitor's first does: nothing comes from the browser's cache.
+  await page("Network.setCacheDisabled", { cacheDisabled: true });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  await page("HeapProfiler.enable");
+  const { until, settled } = pageWaits({ evaluate });
+  const LENS = `${VIEWER}.current`;
+  // A fresh browser's first page is loaded and never measured: its first graphics context is lost and made again.
+  await page("Page.navigate", { url: `${base}?lens=engine&still=1` });
+  await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
+  await sleep(6000);
+  await page("Page.enable"); // a script given for every new document runs only with the page's domain on
+  await page("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+
+  // ---- the time to the first picture: the package opened by its address, REPEATS times, each a new page
+  const openings = [];
+  for (let k = 0; k < REPEATS; k += 1) {
+    await page("Page.navigate", { url: `${base}?lens=experiments&package=${NAME}&still=1` });
+    if (!(await until(`window.__firstPicture?.picture != null`, 120000, 50))) throw new Error(`opening ${k + 1} drew no picture of the package within 120 s: ${JSON.stringify(await evaluate(`(() => { const v = ${VIEWER}, lens = v?.current; return { marks: window.__firstPicture ?? null, lens: lens?.id ?? null, built: lens?.built ?? null, shown: lens?.shown ?? null, waiting: lens?.waiting ?? null, watched: Boolean(v?.stage?.__measured) }; })()`).catch((error) => String(error)))}`);
+    openings.push(
+      await evaluate(`({ ...window.__firstPicture, fetches: performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/packages/${NAME}/")).map((entry) => ({ file: decodeURIComponent(new URL(entry.name).pathname).split("/packages/${NAME}/")[1], start: entry.startTime, end: entry.responseEnd, bytes: entry.encodedBodySize })) })`)
+    );
+    say(`opening ${k + 1} of ${REPEATS}: the first picture at ${Math.round(openings.at(-1).picture)} ms`);
+  }
+  // The page as it stands after the last opening, at rest: what drew it, its window, the player and the resources held.
+  await until(`${LENS}.id === "spatial" && ${LENS}.built && !${LENS}.waiting`, 60000);
+  await settled();
+  const facts = await evaluate(`(() => {
+    const v = ${VIEWER}, lens = v.current, gl = v.stage.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info");
+    return {
+      renderer: String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+      window: { width: innerWidth, height: innerHeight, device_pixel_ratio: devicePixelRatio, drawn: [v.stage.width, v.stage.height] },
+      runs: lens.arms.map((arm) => ({ run: arm.run.id, resources: Object.keys(arm.run.store.index.resources).length, ...arm.run.store.held() })),
+      speed: lens.player.speed,
+    };
+  })()`);
+  const looks = { after_opening: await evaluate(LOOK) };
+
+  // ---- seeks, and the memory held after many: rounds of SEEKS_A_ROUND seeks over the whole run, at times that step
+  // through it by a stride prime to the run's 225 saved times (so each round lands at other times), each event on both its sides
+  // among them; after each round the page's garbage is collected and what it holds is read: the heap and the counts of
+  // documents and their nodes of the page's whole process (Memory.getDOMCounters), and, counted in the page, the nodes
+  // of this page's own document and shadow roots.
+  const held = async () => {
+    await page("HeapProfiler.collectGarbage");
+    const heap = await page("Runtime.getHeapUsage"), dom = await page("Memory.getDOMCounters").catch(() => null);
+    const inPage = await evaluate(`(() => {
+      const lens = ${LENS}, memory = ${VIEWER}.stage.renderer.info.memory;
+      const count = (root) => { let n = 0; const walk = document.createTreeWalker(root, NodeFilter.SHOW_ALL); for (let node = walk.currentNode; node; node = walk.nextNode()) { n += 1; if (node.shadowRoot) n += count(node.shadowRoot); } return n; };
+      return { page_nodes: count(document), geometries: memory.geometries, textures: memory.textures, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), store_resources: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().resources, 0) };
+    })()`);
+    return { heap_used_bytes: heap.usedSize, heap_total_bytes: heap.totalSize, process_documents: dom?.documents ?? null, process_nodes: dom?.nodes ?? null, process_event_listeners: dom?.jsEventListeners ?? null, ...inPage };
+  };
+  // The process may still hold a page left by an earlier opening (in software one was let go after the first reading):
+  // round 0 is read once it holds one document, or after 20 s of waiting for that; each reading says how many it held.
+  let first = await held();
+  for (let k = 0; k < 40 && first.process_documents !== null && first.process_documents > 1; k += 1) {
+    await sleep(500);
+    first = await held();
+  }
+  const memory = [first];
+  const seeks = [];
+  for (let round = 0; round < REPEATS; round += 1) {
+    const list = Array.from({ length: SEEKS_A_ROUND }, (_, k) => {
+      const n = (round * SEEKS_A_ROUND + k) * 37;
+      const step = n % 225; // a saved step's time, 0 to 3.5 s
+      return k % 25 === 24 ? [[2, 3][round % 2], "before"] : k % 25 === 12 ? [[2, 3][(round + 1) % 2], "at"] : [step / 64 + (n % 3 === 1 ? 1 / 256 : 0), "at"];
+    });
+    seeks.push(...(await evaluate(SEEK(list))));
+    memory.push(await held());
+    say(`seeks: round ${round + 1} of ${REPEATS}`);
+  }
+  looks.after_seeks = await evaluate(LOOK);
+
+  // ---- the frame time while playing: REPEATS plays from the start to the end, then REPEATS with the cost of each frame
+  const plain = [], costed = [];
+  for (let k = 0; k < REPEATS; k += 1) plain.push(await evaluate(PLAY(false)));
+  looks.after_plain_plays = await evaluate(LOOK);
+  say(`${REPEATS} plays`);
+  for (let k = 0; k < REPEATS; k += 1) costed.push(await evaluate(PLAY(true)));
+  looks.after_plays_with_cost = await evaluate(LOOK);
+  say(`${REPEATS} plays with each frame's cost`);
+  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null) });
+
+  // ---------------------------------------------------------------- the one JSON object
+  const fetchSeeks = seeks.filter((item) => item.fetched > 0), quickSeeks = seeks.filter((item) => item.fetched === 0);
+  const opened = openings.map((item) => {
+    const bins = item.fetches.filter((entry) => entry.file.endsWith(".bin"));
+    return { picture: item.picture, lens: item.lens, files: item.fetches.length, bytes: item.fetches.reduce((sum, entry) => sum + entry.bytes, 0), bins: bins.map((entry) => entry.end - entry.start), span: item.fetches.length ? Math.max(...item.fetches.map((entry) => entry.end)) - Math.min(...item.fetches.map((entry) => entry.start)) : null };
+  });
+  const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
+  const alike = memory.map((item, round) => ({ round, ...item })).filter((item) => item.process_documents === memory.at(-1).process_documents);
+  result = {
+    tool: "visualizer/tools/measure_spatial.mjs",
+    measured: "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
+    package: NAME,
+    started_utc: startedUtc,
+    ended_utc: new Date().toISOString(),
+    revision,
+    uncommitted_changes: changes === null ? null : changes.length > 0,
+    machine: {
+      load_average_at_start: loadAtStart.map((value) => Math.round(value * 100) / 100),
+      load_average_at_end: os.loadavg().map((value) => Math.round(value * 100) / 100),
+      browser_place_cpus: places()[release.slot] ?? null,
+      processors: os.cpus().length,
+    },
+    browser: { chrome: path.basename(process.env.CHROME || "google-chrome"), gpu_way: process.env.CELLS_GPU_WAY || null, renderer: facts.renderer, window: facts.window },
+    sizes: { source: sizes(SOURCE), play: sizes(path.join(packages, NAME)), runs: facts.runs.map((run) => ({ run: run.run, resources: run.resources })) },
+    first_picture: {
+      how: "The package opened by its address (?lens=experiments&package=m0-free-rotor&still=1) in a new page each time, the browser's cache off. from_navigation_ms: from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
+      openings: REPEATS,
+      from_navigation_ms: spread(opened.map((item) => item.picture)),
+      from_view_ms: spread(opened.map((item) => item.picture - item.lens)),
+      from_navigation_ms_each: opened.map((item) => Math.round(item.picture * 10) / 10),
+      fetched_while_opening: { files: spread(opened.map((item) => item.files)), bytes: spread(opened.map((item) => item.bytes)), resource_fetch_ms: spread(opened.flatMap((item) => item.bins)), first_to_last_fetch_ms: spread(opened.map((item) => item.span)) },
+    },
+    seek: {
+      how: `${seeks.length} seeks in ${REPEATS} rounds of ${SEEKS_A_ROUND}, over the whole run and at both sides of each event, each started between two frames. state_ms: from the seek to its state placed; picture_ms: to the end of the frame that draws it (gl.finish), which waits for the next frame.`,
+      without_fetch: { seeks: quickSeeks.length, state_ms: spread(quickSeeks.map((item) => item.state)), picture_ms: spread(quickSeeks.map((item) => item.picture)) },
+      with_fetch: fetchSeeks.length
+        ? { seeks: fetchSeeks.length, state_ms: spread(fetchSeeks.map((item) => item.state)), picture_ms: spread(fetchSeeks.map((item) => item.picture)) }
+        : {
+            seeks: 0,
+            measured: false,
+            why: `No seek after opening needs a fetch on this package: each run is ${facts.runs.map((run) => run.resources).join(" and ")} resources (${sizes(path.join(packages, NAME)).array_bytes.toLocaleString("en-US")} bytes of arrays in all), and the view reads them all before its first picture, when it reads where the shapes are at five times across the run (resources fetched by the time it was at rest: ${facts.runs.map((run) => `${run.run} ${run.fetched}`).join(", ")}; by the ${seeks.length} seeks after it: 0). A fetch's own time is in first_picture.fetched_while_opening.resource_fetch_ms.`,
+          },
+    },
+    frame_while_playing: {
+      how: `The run played from 0 s at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain, then ${REPEATS} times with each frame's cost read; only frames drawn while it played count. A play not at its end after ${PLAY_CUT_S} s is cut there (ended, reached_s): a frame longer than 2 s moves the playhead 0.1 s only. plain: when each frame was drawn. with_cost: the same, and the stage's whole frame (every view's tick and the draw, finished with gl.finish), frame_ms, and the draw alone, finished, draw_ms. The two kinds can draw two pictures: the stage gives up effects of its look where frames are slow while the picture moves, so look says what it drew after each kind.`,
+      plain: plays(plain),
+      with_cost: { ...plays(costed), frame_ms: spread(costed.flatMap((item) => item.frameMs)), draw_ms: spread(costed.flatMap((item) => item.drawMs)) },
+    },
+    look: { how: "The stage's look (src/core/look.js): its step down from the rich look (0: none), the effects it draws, and what the page says of it.", ...looks },
+    memory_after_seeks: {
+      how: `What the page holds once its garbage is collected: after opening (round 0, read with ${first.process_documents} document${first.process_documents === 1 ? "" : "s"} held by the page's process), then after each round of ${SEEKS_A_ROUND} seeks. The JavaScript heap and the documents, nodes and listeners of the page's whole process, which may hold a page left before this one; page_nodes, this page's own document and shadow roots, counted in it; the graphics library's geometries and textures; and the bytes and resources the reader's stores hold. The heap is summed up like for like: over the readings (alike) whose process held as many documents as at the last.`,
+      rounds: memory.map((item, round) => ({ round, seeks: round * SEEKS_A_ROUND, ...item })),
+      // Like for like: the readings whose process held as many documents as at the last one (a page let go between two
+      // readings frees its heap, which is no change of this page's).
+      alike: alike.length,
+      heap_used_bytes_alike: spread(alike.map((item) => item.heap_used_bytes)),
+      heap_growth_bytes_alike: alike.at(-1).heap_used_bytes - alike[0].heap_used_bytes,
+      seeks_between_alike: (alike.at(-1).round - alike[0].round) * SEEKS_A_ROUND,
+    },
+    page_errors: errors.slice(0, 5),
+  };
+} finally {
+  browser?.close();
+  server.close();
+  rmSync(scratch, { recursive: true, force: true });
+  await release();
+}
+const text = `${JSON.stringify(result, null, 1)}\n`;
+if (outFile) {
+  mkdirSync(path.dirname(outFile), { recursive: true });
+  writeFileSync(outFile, text);
+}
+process.stdout.write(text);

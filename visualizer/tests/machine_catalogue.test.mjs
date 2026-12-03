@@ -14,6 +14,7 @@ import { ROOT } from "../tools/lib/build_page.mjs";
 import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf } from "../src/lenses/machines_data.js";
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor } from "../src/lenses/machines_card.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD } from "../src/lenses/machines_layout.js";
+import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS } from "../src/lenses/machines.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
 
@@ -67,6 +68,32 @@ test("each entry is a kind of the catalogue, once for its species, and a machine
   assert.equal(kindOf("machine:flagellar-motor:c-ring"), "flagellar-motor");
 });
 
+test("the Physarum bench links every archived experiment and attributes each resolved chain", () => {
+  const { entries, by_protein } = benchOf("physarum");
+  const records = entries.flatMap((entry) => entry.structures.map((row) => row.id));
+  assert.equal(entries.length, 9);
+  assert.equal(records.length, 74);
+  assert.equal(new Set(records).size, 74);
+  for (const entry of entries) {
+    assert.equal(entry.size.surface.entry, entry.structures[0].id);
+    assert.ok(entry.size.chains.every((chain) => chain.organism));
+    const panel = describe(catalogue, "physarum", pageId(entry.id));
+    const archive = panel.sections.find((section) => section.title === "Experimental structures");
+    assert.equal(archive.items.length, entry.structures.length);
+    assert.equal(archive.items[0].links[0].url, `https://www.rcsb.org/structure/${entry.size.surface.entry}`);
+  }
+  const id = pageId("actin-fragmin-complex");
+  assert.ok(catalogue.passes(catalogue.item("physarum", id), "9L2N"));
+  const complex = catalogue.item("physarum", id);
+  assert.deepEqual(complex.size.chains.map((chain) => [chain.organism, chain.protein]).sort(), [["Gallus gallus", "P68139"], ["Physarum polycephalum", "Q94707"]]);
+  const chicken = complex.size.chains.find((chain) => chain.protein === "P68139");
+  const panel = describePart(catalogue, "physarum", id, chicken.id);
+  assert.ok(panel.facts.some(([key, value]) => key === "Source organism" && value === "Gallus gallus"));
+  assert.ok(!panel.doors.some((door) => door.lens === "proteins"));
+  assert.equal(by_protein.P68139, undefined);
+  assert.deepEqual(by_protein.P08053, [["myosin-ii-regulatory-domain", "deposited chain"]]);
+});
+
 test("every number stands on a permissive source the entry names, and a size is its species file's own, never a second number", () => {
   for (const entry of raw.entries) {
     for (const block of [entry.count, entry.size, entry.named].filter(Boolean)) {
@@ -100,6 +127,20 @@ test("every number stands on a permissive source the entry names, and a size is 
   // under a non-commercial licence, which the tool checks the drawn size against: data/catalogue/held_sizes.json).
   for (const list of Object.values(overlay.species)) for (const item of list) if (item.size) assert.ok(item.size.part || item.size.fact || item.size.held || overlay.measures[item.size.measure], JSON.stringify(item.size));
   assert.ok(!JSON.stringify(overlay).includes("across_nm"), "no width is written in the overlay");
+});
+
+test("the Haloferax bench holds the archive results, the DS2 matches and the mixed-species RNA experiment", () => {
+  const { entries, by_protein } = benchOf("haloferax");
+  assert.equal(entries.length, 18);
+  assert.equal(new Set(entries.flatMap((entry) => entry.structures.map((row) => row.id))).size, 32);
+  assert.ok(entries.every((entry) => entry.size.surface.entry === entry.structures[0].id));
+  assert.deepEqual(by_protein.P25062, [["haloferax-s-layer", "deposited chain"]]);
+  const ribosome = catalogue.item("haloferax", pageId("haloferax-70s-ribosome"));
+  assert.equal(ribosome.size.chains.length, 53);
+  assert.ok(ribosome.size.parts.some((part) => part.id === "hibernation-factor"));
+  const mixed = catalogue.item("haloferax", pageId("haloferax-trna-fragment"));
+  assert.ok(mixed.size.chains.some((chain) => chain.organism === "Haloferax volcanii" && chain.label.startsWith("Valine tRNA fragment")));
+  assert.ok(mixed.size.chains.filter((chain) => chain.organism.startsWith("Sulfolobus")).every((chain) => !chain.in_atlas));
 });
 
 test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone", () => {
@@ -141,10 +182,11 @@ test("a species' machines: its own entries, and the law inventory's units its at
   assert.deepEqual(catalogue.of("thalecress").filter((item) => item.sized).map((item) => item.id).sort(), ["machine:ribosome", "unit.U41"]);
   // The list and the text page: every machine once, by group (what was looked for by family and not found, apart).
   for (const species of SPECIES) {
-    const listed = sections(catalogue, species).filter((section) => section.label !== "Looked for by family, no candidate found" && section.label !== "Organelles").flatMap((section) => section.entities.map((entity) => entity.id));
+    const shelfLabel = core.benches[species]?.shelf_label || "Organelles";
+    const listed = sections(catalogue, species).filter((section) => section.label !== "Looked for by family, no candidate found" && section.label !== shelfLabel).flatMap((section) => section.entities.map((entity) => entity.id));
     assert.deepEqual(listed.sort(), catalogue.of(species).map((item) => item.id).sort(), species);
     // Its organelles, on the shelf, under their own heading and in no group of machines (20 November 2026).
-    assert.deepEqual(sections(catalogue, species).find((section) => section.label === "Organelles")?.entities.map((entity) => entity.id) || [], catalogue.organellesOf(species).map((item) => item.id), `${species}: its organelles, apart`);
+    assert.deepEqual(sections(catalogue, species).find((section) => section.label === shelfLabel)?.entities.map((entity) => entity.id) || [], catalogue.organellesOf(species).map((item) => item.id), `${species}: its organelles, apart`);
     assert.deepEqual(textSections(scene, species), sections(catalogue, species));
   }
 });
@@ -896,6 +938,7 @@ test("a bench by family holds only the machines its species' records name or tha
 test("a protein's door into Machines says what its dossier makes it: a part, a part by keyword, or a candidate by family; an unknown tier has none", () => {
   const WORDS = {
     part: /^It is a part of the [^:]+: show it in Machines$/,
+    "deposited chain": /^A chain of this protein is resolved in [^:]+: show it in Machines$/,
     "part by keyword": /^It is a part, by UniProt's keyword, of the [^:]+: show it in Machines$/,
     named: /^It is named with the [^:]+: show it in Machines$/,
     "candidate by family": /^It is a candidate, by its family, for a part of (?:(?:Human|E\. coli)'s [^:]+|the vault): show it in Machines$/,
@@ -1155,14 +1198,23 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     fruitfly: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
     planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
     thalecress: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "chloroplast", "vacuole"],
-    ecoli: [], syn3a: [], mpneumoniae: [], xenopus: [], // the frog: no bench gathered yet, so no shelf
+    ecoli: [], syn3a: [], mpneumoniae: [], xenopus: [],
+    physarum: ["nucleus","mitochondrion","slime-vesicle","endoplasmic-reticulum","golgi-apparatus","plasmodial-vacuole","lysosome"],
+    haloferax: ["cell-bridge","envelope-section","extracellular-vesicle","archaellum","putative-storage-granule"],
   };
   assert.deepEqual(Object.keys(ROWS).sort(), [...SPECIES].sort());
   for (const [species, kinds] of Object.entries(ROWS)) {
     const items = catalogue.organellesOf(species);
     assert.deepEqual(items.map((item) => item.id), kinds.map((kind) => `organelle:${kind}`), species);
-    for (const item of items) assert.ok(item.size || /^Looked for on /.test(item.entry.no_size), `${species} ${item.id}: a size, or what was looked for`);
+    for (const item of items) assert.ok(item.size || (item.entry.named.where === "shelf" ? item.entry.no_size && item.entry.named.sources.length : /^Looked for on /.test(item.entry.no_size)), `${species} ${item.id}: a size, or what was looked for`);
     const shown = lensFor(species).lens;
+    for (const item of items.filter(item => item.entry.named.where === "shelf")) {
+      const entry = shown.ensureShelf().layout.items.find(row=>row.id===item.id);
+      assert.equal(entry.type, item.sized ? "shape" : "card", item.label);
+      assert.ok(item.entry.named.sources.every(key=>catalogue.source(key)?.url));
+      assert.equal(shown.describe(item.id).sections.some(section=>section.title==="What Cells models of it"),false);
+      if (item.sized) assert.ok(SIMPLE[item.entry.illustration], item.entry.illustration);
+    }
     assert.equal(Boolean(shown.chrome().rail), kinds.length > 0, `${species}: a rail only with a shelf`);
     assert.equal(shown.scaleInfo() === null, kinds.length === 0, `${species}: the page's scale bar only with a shelf`);
   }

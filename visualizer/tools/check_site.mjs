@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The site's acceptance check (docs/HOSTING_AND_API.md, section 10): a visit to a release asks no host but the site's own.
 //
-//   node tools/check_site.mjs --site SITE [--id v49] [--out DIR]
+//   node tools/check_site.mjs --site SITE [--id v49] [--out DIR] [--no-pictures]
 //
 // SITE is a site folder as tools/stage_site.mjs writes it (SITE/r/<id>/, and SITE/index.html, the pointer, once one is
 // moved). The check comes before the pointer moves: the root page is served from r/<id>/root.html, which --release
@@ -11,7 +11,7 @@
 // HTML, JSON, JavaScript and CSS compressed as they are sent (gzip), the site's content policy (stage_site.mjs,
 // sitePolicy) and its cache headers. Then the root page and /r/<id>/ are each opened cold in headless Chrome at three
 // addresses (the opening view, ?lens=machines&species=human, ?lens=experiments), and each holds:
-//   - no request goes to any host but the site's own (any other is refused in the browser and said: nothing is fetched);
+//   - only the live entry page may request the Plausible script. The check supplies a stub and makes no external requests;
 //   - no file is missing (every answer of the server is 200), and the page's two fonts arrive from the site;
 //   - no console error and no exception;
 //   - the viewer read its host profile, and its base address is the release's folder;
@@ -33,7 +33,8 @@
 //     reached by a Tab press; once the page has drawn, cover and text are both put away. Where less motion is asked for
 //     the ring does not turn. On a line slow enough that the page cannot draw in COVER_WAIT seconds, the cover lets the
 //     About words through at that time (its links pressed and reached), and when the page then draws, both are put away.
-//     Pictures of each look go to DIR/pictures (the root page also on a phone of 360 px, and with script off);
+//     Pictures of each look go to DIR/pictures (the root page also on a phone of 360 px, and with script off).
+//     --no-pictures keeps every check and clock threshold when a software screenshot stalls the next sample.
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
@@ -51,10 +52,11 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { ROOT } from "./lib/build_page.mjs";
-import { COMPRESSIBLE, COVER_WAIT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, contentType, jpegSize, pageColours, sitePolicy } from "./stage_site.mjs";
+import { COMPRESSIBLE, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, contentType, jpegSize, pageColours, sitePolicy } from "./stage_site.mjs";
 const CREDIT = JSON.parse(await readFile(path.join(ROOT, "data", "site", "about.json"), "utf8")).credit; // what names anyone
 
 const args = process.argv.slice(2);
+const savePictures = !args.includes("--no-pictures");
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const SITE_DIR = value("--site") ? path.resolve(value("--site")) : null;
 if (!SITE_DIR || !existsSync(path.join(SITE_DIR, "r"))) {
@@ -193,7 +195,7 @@ const chrome = spawn(
   ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
   { stdio: ["ignore", "ignore", "pipe"] }
 );
-const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, policy: sitePolicy(), said, visits: [], text: [] };
+const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, visits: [], text: [] };
 let failed = null, socket = null;
 try {
   const endpoint = await new Promise((resolve, reject) => {
@@ -211,12 +213,16 @@ try {
   const waiting = new Map(), hosts = [], outside = [], errors = [];
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    // Every request is held as it starts: one to the site goes on, any other is refused here and said, never fetched.
+    // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
+      if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
+        socket.send(JSON.stringify({ id: nextId++, method: "Fetch.fulfillRequest", params: { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, sessionId: message.sessionId }));
+        return;
+      }
       socket.send(JSON.stringify({ id: nextId++, method: own || !/^https?:/.test(request.url) ? "Fetch.continueRequest" : "Fetch.failRequest", params: own || !/^https?:/.test(request.url) ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
       return;
     }
@@ -298,7 +304,8 @@ try {
       const state = await evaluate(`(() => { const v = ${V}; return { lens: v?.state?.lens || null, host: v?.host ? { release: v.host.release, links: v.host.links, problem: v.host.problem } : null, base: document.baseURI, fonts: [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replace(/"/g, "") + " " + face.weight) }; })()`).catch(() => ({}));
       const label = `${which}, ${query || "the opening view"}`;
       check(`${label}: the page opened`, ready, JSON.stringify({ lens: state.lens }));
-      check(`${label}: no request to any host but the site's own`, !outside.length && Object.keys(byHost).every((host) => host === new URL(origin).host), outside.length ? [...new Set(outside.map((url) => new URL(url).host))].join(", ") : `${hosts.length} requests`);
+      const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
+      check(`${label}: only the live entry page may request the Plausible script`, !unexpected.length, unexpected.length ? unexpected.join(", ") : `${hosts.length} requests`);
       const missing = files.filter((row) => row.status !== 200);
       check(`${label}: no file is missing`, !missing.length, missing.slice(0, 4).map((row) => `${row.status} ${row.path}`).join(", "));
       check(`${label}: no console error and no exception`, !errors.length, errors.slice(0, 3).join(" | "));
@@ -353,8 +360,9 @@ try {
   check("a link that names only a part keeps its selection when its tab opens", await evaluate(`${V}.state.lens === "engine" && ${V}.state.selected === new URL(location.href).searchParams.get("select") && ${V}.state.selected === ${JSON.stringify(part)}`));
   // ---------------------------------------------------------------- the cover while the page loads
   const pictures = path.join(OUT, "pictures");
-  await mkdir(pictures, { recursive: true });
+  if (savePictures) await mkdir(pictures, { recursive: true });
   const picture = async (name) => {
+    if (!savePictures) return;
     const shot = await tab("Page.captureScreenshot", { format: "png" }).catch(() => null);
     if (shot?.data) await writeFile(path.join(pictures, `${name}.png`), Buffer.from(shot.data, "base64"));
   };
@@ -402,12 +410,12 @@ try {
     tab("Page.navigate", { url: `${origin}${address}` }).catch(() => null);
   };
   /** Looks at about `ms` of the page's own clock (the first one that comes), with the page not yet drawn. */
-  const lookAt = async (ms, until = 8000) => {
+  const lookAt = async (ms, until = 8000, elapsed = (seen) => seen.t) => {
     const start = Date.now();
     let seen = null;
     while (Date.now() - start < until) {
       seen = await look().catch(() => null);
-      if (seen?.here && seen.t >= ms) return seen;
+      if (seen?.here && elapsed(seen) >= ms) return seen;
       await sleep(40);
     }
     return seen;
@@ -467,8 +475,9 @@ try {
     await setMedia(false);
     await startSlow("/", slow(12 * 1024));
     // The wait is counted from the cover's first style (its animation's start, on the page's clock).
-    const before = await lookAt(COVER_WAIT * 1000 - 1500, (COVER_WAIT + 10) * 1000);
-    const through = await lookAt(Math.max(before?.waited ?? 0, 0) + COVER_WAIT * 1000 + 500, 15000);
+    const elapsedOnCover = (seen) => seen.waited >= 0 ? seen.t - seen.waited : -1;
+    const before = await lookAt(COVER_WAIT * 1000 - 1500, (COVER_WAIT + 30) * 1000, elapsedOnCover);
+    const through = await lookAt(COVER_WAIT * 1000 + 500, 15000, elapsedOnCover);
     const keys = await tabbed();
     await picture(`cover-root-wide-light-${COVER_WAIT}s`);
     check(`${label}: just before, the cover still stands, and the page has not drawn`, before && !before.drawn && before.state === "loading" && before.cover.seen && !before.text.seen && before.waited >= 0 && before.t < before.waited + COVER_WAIT * 1000, JSON.stringify(before));

@@ -1,0 +1,775 @@
+# Spatial replay v2: a producer's guide
+
+How to record a finished run so that it plays in three dimensions. A producer is whoever writes a source
+package: one of the engine's own drivers, or a lane with models of its own.
+
+This is a guide, not the contract. The contract is `visualizer/schema/SPATIAL_REPLAY.md`, frozen at revision 1.6,
+and where the two differ the contract is right. Section 17 of `SPECIFICATION.md` says what a producer is asked to
+capture from a run. This guide says how to hand it over.
+
+## Where each part stands
+
+2 December 2026.
+
+| What you record | The contract | The recorder that writes it |
+| --- | --- | --- |
+| A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Frozen, revision 1.6 | On main |
+| A curve, its material frames, a quantity at a curve's points | Frozen, revision 1.6 | On main, since version 0.2.0 |
+| A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape, camera presets | Proposals (`SURFACES.md`, `SHAPES.md`), for after Milestone 1. Their names may still change | The lane's recorder only, on a local branch. Main's recorder refuses each of them by name |
+
+Each section below says which row it needs.
+
+Where the tools are:
+
+- **On main:** the recorder (`src/cells/records/spatial_replay.py`) and the Python validator beside it.
+- **On the branch `visualizer`:** the packager, the reader and the view, in their newest state. That branch has
+  main merged in, so a checkout of it has everything the first two rows need. Main has them as of the lead's last
+  merge of that branch.
+
+## What the recorder does
+
+You call it after a run has ended, with the run's arrays on the host. It reads nothing back into a run. It needs
+NumPy and the standard library, and loads no model of the engine and no JAX, so a producer whose models are not
+pieces of Cells can call it too, with the checkout's `src` on its path.
+
+- **You give** the arrays as the run saved them, and the contract's own declarations as plain dictionaries:
+  entities, frames, shapes, the fields of each track, events.
+- **It adds what is mechanical.** It cuts each array into segments, writes the files, lists every array with its
+  place and its digest, works out which capabilities the run needs, and records its own version.
+- **It never converts a number, fills in a missing one or guesses a field.** What it cannot write as given, it
+  refuses.
+- **It checks before it leaves anything.** The package is built beside its destination and checked by the
+  contract's validator. One that fails is removed.
+
+Four classes carry your arrays, and one function writes the package:
+
+| | What it carries |
+| --- | --- |
+| `Stream` | One list of saved times, and the times it is cut at |
+| `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
+| `Run` | One run: its view, its streams, tracks and events, and its evidence |
+| `Domain` | A curve's points, where their number can change. On the lane's recorder, a surface's faces and vertices too |
+| `write(...)` | Writes one package of one or several runs, and returns the validator's report |
+
+## What every package states
+
+The examples in this guide share one part, below. Each example is this part followed by its own block. To run
+one, put the two in one file. A test runs them as they are printed here (`tests/spatial_replay.test.mjs`).
+
+```python
+"""What every example shares: the things any package states, whatever it records."""
+
+import sys
+
+import numpy as np
+
+from cells.records import spatial_replay as rec
+
+# How a number was got. Every track, frame, shape and event states one of these.
+INVENTED = {"kind": "simulated", "says": "Invented numbers, as a model's output would be."}
+SET = {"kind": "prescribed", "says": "Invented numbers, as an experiment's schedule would be."}
+DRAWN = {"kind": "illustrative", "says": "Drawn for the picture: no state of a model is behind it."}
+
+TIMES = np.linspace(0.0, 1.0, 5)  # float64 seconds, as the run saved them
+LINEAR = {"max_gap_s": 0.25, "basis": "A constant rate between samples"}
+ALWAYS = {"birth_s": None, "death_s": None}  # there for the whole run
+
+
+def entity(name, label, kind, counted="individual", **more):
+    """One thing the run is about. `kind` is a name of your own, never one under `cells.`."""
+    lasting = {"instance_kind": counted, "lifetime": ALWAYS}
+    return {"id": name, "label": label, "type": kind, **lasting, **more}
+
+
+def view_of(entities, *, frames=(), shapes=(), unavailable=(), **more):
+    """A run's view, from 0 to 1 s. The recorder adds the streams, the tracks and the events."""
+    return {
+        "time": {"origin": "The run's first saved time", "start_s": 0.0, "end_s": 1.0},
+        "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]},
+        "coordinates": {"handedness": "right", "length_unit": "nm", "quaternion_order": "xyzw"},
+        "frames": list(frames),
+        "entities": list(entities),
+        "relationships": [],
+        "representations": list(shapes),
+        "provenance": {"model": "example.model@1"},  # your model's own name and version
+        # What a reader might look for and the run does not hold: [{"what": ..., "reason": ...}].
+        "unavailable": list(unavailable),
+        # What stands between the model and the picture, in three lists of plain statements.
+        "detail": {
+            "physical_approximation": [
+                {"id": "invented", "applies_to": "run", "says": "Invented numbers: no model ran."}
+            ],
+            "recording_reduction": [],
+            "rendering_representation": [],
+        },
+        **more,
+    }
+
+
+def package(directory, name, title, question, runs):
+    """Write the package at `directory`, which must not be there yet, and say how it went."""
+    report = rec.write(
+        directory,
+        experiment={
+            "id": name,
+            "title": title,
+            "question": question,
+            "description": "One of the producer guide's examples.",
+            "status": "An example with invented numbers: not a run of any model",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": name, "label": title}],
+        runs=runs,
+        provenance={"says": "Written by an example of the producer guide."},
+        created_utc="2026-12-02T00:00:00Z",  # yours to state: the recorder reads no clock
+        licence="MIT",
+        visibility="private",  # public or private: there is no default
+        # Whose code made the numbers. A run of the engine gives rec.engine_source() here.
+        source=rec.producer_source("producer-guide-examples", "1", clean=True),
+        # Only for invented numbers. A real run leaves `example` out.
+        example={"says": "Invented numbers · no run of Cells' engine",
+                 "made_by": "The producer guide"},
+    )
+    print(report["folder"], "passes:", report["problems"] == [], "· level", report["level"])
+```
+
+What is yours to state here:
+
+- **Entities.** An entity is one thing the run is about. Its `type` is a name in a namespace of your own. Names
+  under `cells.` are the engine's. `instance_kind` is `individual`, `aggregate` (many, counted as one) or `context`
+  (a setting, such as a bath or a whole sheet).
+- **An origin on everything.** Every track, frame, shape and event says how it was got: `simulated`,
+  `reconstructed`, `prescribed`, `empirical`, `observed` or `illustrative`. The view draws an illustration
+  differently from a recorded shape, and says so in its legend.
+- **What the run does not hold.** `unavailable` lists what a reader might look for and will not find, each with
+  its reason. Say it here and never fill it in.
+- **`detail`.** Three lists of plain statements: what the model leaves out (`physical_approximation`), what the
+  recording dropped (`recording_reduction`), and what the picture adds (`rendering_representation`). Section 10.3
+  of the specification has the fields.
+- **Where it came from.** The package's `provenance`, the view's `provenance` and each run's `evidence` are yours,
+  in your own words: your model's name and revision, your parameters, your solver. Name things by identity,
+  never by a path: a path of a machine anywhere in a package is refused.
+- **`source`** says whose code made the numbers, in one of three ways:
+  - **A run of the engine from a frozen snapshot** passes `source=rec.engine_source()`, which names the snapshot
+    by its identity.
+  - **A run of the engine from a checkout** leaves `source` out. The package then says that the engine's source
+    was not named by a snapshot and that the run is for development only.
+  - **A producer that ran no engine** passes `source=rec.producer_source(name, revision, clean=...)`: its code's
+    name, the revision it ran at, and whether it ran from exactly that revision. It may add the SHA-256 of its
+    patch (`patch_sha256`) and a sentence of its own (`says`). Never a path.
+
+  A run of the engine that also uses modules from outside the checkout names the engine's source, and gives those
+  modules' identities in `provenance`.
+- **`visibility` and `licence`.** The recorder asks for both and has no default for either. `visibility` is
+  `public` or `private`. The staging tools refuse to publish a private package, or one with no licence.
+- **`created_utc`** is yours to give. The recorder reads no clock, so the same input gives the same bytes.
+- **`example`** is only for invented numbers, as here. A real run leaves it out.
+
+## A first package: a turning part
+
+*Needs the first row: on main.*
+
+A part turns as a drive pushes it. Half way through, the drive's setting changes, and the speed jumps. The run is
+recorded twice, as set up and with twice the drag, so that the view shows the two side by side.
+
+```python
+# A turning part, recorded twice: as set up, and with twice the drag.
+CHANGE = TIMES[2]  # 0.5 s: the drive's setting changes here
+
+
+def run_of(run_id, label, drag):
+    # What the run saved, one row for each time: [time, entity]. The row saved at the change is
+    # the later side's: the speed there is already the new one.
+    setting = np.where(TIMES < CHANGE, 8.0, -4.0)[:, None]
+    speed = setting / drag
+    angle = np.concatenate([[0.0], np.cumsum(speed[:-1, 0] * np.diff(TIMES))])[:, None]
+
+    # The part's frame turns about z by the recorded angle. Where it stands is drawn, and says so.
+    identity = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+    attached = {"track_id": "angle", "axis_in_mount": [0.0, 0.0, 1.0]}
+    frame = {
+        "frame_id": "part-frame",
+        "parent_frame_id": "world",
+        "phase_attachment": {**attached, "mount": identity, "rest": identity},
+        "origin": DRAWN,
+    }
+    drawn = {"entity_id": "part", "frame_id": "part-frame", "origin": DRAWN}
+    shapes = [
+        {"representation_id": "part-body", "kind": "capsule", "axis": [0.0, 0.0, 1.0],
+         "length": 12.0, "radius": 1.5, **drawn},
+        # A mark off the axis, so that the turn can be seen.
+        {"representation_id": "part-mark", "kind": "marker", "position": [4.0, 0.0, 0.0], **drawn},
+    ]
+    missing = {
+        "what": "The part's place and axis in space",
+        "reason": "The model turns the part in one dimension; the picture's frame is drawn.",
+    }
+    part = entity("part", "The turning part", "example.part", frame_id="part-frame")
+    view = view_of([part], frames=[frame], shapes=shapes, unavailable=[missing])
+
+    def quantity(track_id, label, unit, role, stream_id, origin):
+        meaning = {"meaning": label, "unit": unit, "role": role}
+        on = {"entity_ids": ["part"], "stream_id": stream_id, "origin": origin}
+        return {"track_id": track_id, "kind": "quantity", "label": label, "quantity": meaning, **on}
+
+    held = {"value": "hold", "basis": "Constant from one change to the next"}
+    tracks = (
+        rec.Track(
+            {
+                "track_id": "angle",
+                "kind": "phase",
+                "label": "Angle of the part",
+                "entity_ids": ["part"],
+                "unit": "rad",
+                "unwrapped": True,
+                "zero_definition": "The part's angle at the run's first saved time",
+                "stream_id": "mechanics",
+                "origin": INVENTED,
+            },
+            {"value": angle},
+            {"value": "phase_linear", **LINEAR},
+            "same",  # continuous at the change: the one saved row serves both sides
+        ),
+        rec.Track(
+            quantity("speed", "Angular speed", "rad/s", "rate", "mechanics", INVENTED),
+            {"value": speed},
+            held,
+            "after",  # it jumps: the saved row is the later side's; the earlier side's is unknown
+        ),
+        rec.Track(
+            quantity("setting", "The drive's setting", "pN nm", "state", "control", SET),
+            {"value": setting[[0, 2, 4]]},
+            held,
+        ),
+    )
+    changed = {
+        "event_id": "setting-changed",
+        "kind": "example.setting_changed",
+        "label": "The setting changes",
+        "timing": {"kind": "exact", "time_s": CHANGE, "sequence": 0},
+        "entity_ids": ["part"],
+        "origin": SET,
+        "state_change": {"control": "setting", "from": 8.0, "to": -4.0},
+        "continuity": [
+            {"track_id": "angle", "continuous": True},
+            {"track_id": "speed", "continuous": False},
+        ],
+    }
+    streams = (
+        rec.Stream("mechanics", "Every saved step", TIMES, (CHANGE,)),  # cut at the change
+        rec.Stream("control", "The setting, at each change", TIMES[[0, 2, 4]]),
+    )
+    evidence = {"made_by": "The producer guide", "model": "example.model@1"}
+    parameters = {"drag": drag}
+    return rec.Run(run_id, run_id, label, view, streams, tracks, (changed,), evidence, parameters)
+
+
+package(
+    sys.argv[1],
+    "turning-part-example",
+    "A turning part",
+    "Does twice the drag halve the speed?",
+    [run_of("as-set", "As set up", 0.25), run_of("drag-doubled", "Twice the drag", 0.5)],
+)
+```
+
+What this shows:
+
+- **A phase** is an angle that is never wrapped: after three turns it reads 6π. The part's frame is attached to
+  it (`phase_attachment`), so everything drawn in that frame turns with the recorded angle.
+- **What is drawn says so.** The model has an angle and no geometry. The capsule, the mark and the frame's place
+  are `illustrative`, and `unavailable` says why.
+- **Two streams.** The mechanics are saved at every step. The setting is saved where it changes and at the end,
+  and held between. A control on a schedule is `prescribed`.
+- **The event** at the change is exact: it names the time as the same 64-bit number the stream holds, and says
+  which tracks are continuous there and which are not.
+
+### Record it, check it, pack it, play it
+
+From the top of a checkout of the branch `visualizer`, with the shared part and this example saved as
+`turning_part.py`. `python` is the engine's Python, the one with NumPy.
+
+```sh
+PYTHONPATH=src python turning_part.py out/source/turning-part
+python3 -I src/cells/records/spatial_replay_validate.py out/source/turning-part
+python3 -I visualizer/tools/pack_replay.py out/source/turning-part visualizer/out/packages/turning-part
+cd visualizer && node tools/serve.mjs --packages out/packages
+```
+
+The first three lines need nothing but the checkout. The fourth needs one thing more, said under it.
+
+1. **Record.** The first line writes the source package and prints `turning-part passes: True · level source`.
+   The folder must not be there yet: the recorder writes over nothing.
+2. **Check.** The validator is run by the recorder already. Run it by hand on a package you were given. It
+   prints one line for each run, or every problem it found, each with a code. `--codes` lists the codes.
+3. **Pack.** The packager makes a play package: the same meaning, in resources a browser can seek. It computes
+   nothing and fills in nothing.
+4. **Play.** The server prints its address. Open it and choose the package on the Experiments tab, or go
+   straight to `?lens=experiments&package=turning-part`.
+   - **It needs the viewer's packages, once:** `npm ci` in `visualizer/`.
+   - **It does not need the first replay path's run files** under `visualizer/out/runs`. They are made from the
+     engine's saved experiments and never committed, so a fresh checkout has none. The page offers its
+     Experiments tab wherever its server has packages. Without those files the tab lists the packages and no
+     other experiment.
+
+What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
+lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
+`experiment_package.json`, is at the top.
+
+## The choices that are yours
+
+### Where a stream is cut
+
+A stream is one list of saved times: 64-bit floats, in seconds, strictly increasing, never converted. Tracks
+saved together share a stream.
+
+Cut a stream wherever something on it jumps: a control changes, a part switches, a curve gains a point. A cut is
+one of the stream's own times, as the same 64-bit number, and never its first or its last. The stretch between
+two cuts is a segment. The view never interpolates across a cut.
+
+### Which row the run saved at a cut
+
+At a cut the package holds two rows at one time: the last of the earlier segment, and the first of the later.
+Your run saved one. `at_boundary` says which:
+
+| `at_boundary` | The saved row is | The other row |
+| --- | --- | --- |
+| `same` | Both: the value is continuous there | The same value |
+| `after` | The later segment's first: the value just after the change | Marked missing. The view shows no value just before the change |
+| `before` | The earlier segment's last: the value just before the change | Marked missing |
+
+The engine saves the value of the step that starts at a change, so a quantity that jumps there is `after`. Left
+out, `at_boundary` is `same`. Do not use `same` for a value that jumps: the view would show the new value as if
+it had held just before the change.
+
+### What is missing
+
+A value the run does not have is marked missing and never filled in. Give a mask beside the values,
+`"validity"`, of 0 and 1, one place for each time and entity. The number stored under a 0 means nothing.
+The view draws a missing value as missing and never draws through it.
+
+### What holds between two samples
+
+Each track says what a reader may do between two saved samples:
+
+| Policy | Between two samples |
+| --- | --- |
+| `sample_only` | Nothing: the value is known only at the saved times |
+| `hold` | The earlier sample's value |
+| `linear` | A straight line |
+| `slerp` | The shortest turn, for an orientation or a heading |
+| `phase_linear` | A straight line in the unwrapped angle |
+
+A policy that interpolates (`linear`, `slerp`, `phase_linear`) also gives `max_gap_s`, the longest gap it holds
+over, and `basis`, why it holds. Past that gap the view shows no value.
+
+### What is recorded and what is drawn
+
+A shape is placed in a frame. A frame is fixed (`static`), follows a recorded pose (`pose_track_id`) or turns by a
+recorded angle (`phase_attachment`). So a part moves only as a track says it does. Sizes and places the model does
+not have are stated as `illustrative`. Do not infer a roll from an axis, a twist from a curve's tangent, or whole
+turns from sparse wrapped angles: section 17.3 of the specification lists what must not be inferred.
+
+## Tracks on entities
+
+*Needs the first row: on main.*
+
+Each track has `track_id`, `kind`, `label`, `entity_ids`, `stream_id` and `origin`. Its arrays have one row for
+each time of its stream and one column for each of its entities.
+
+| `kind` | Other fields | Arrays | Policies |
+| --- | --- | --- | --- |
+| `phase` | `unit` (`rad`), `unwrapped`, `zero_definition` | `value`: float64 `[time, entity]` | `phase_linear`, `hold`, `sample_only` |
+| `quantity` | `quantity`: `meaning`, `unit`, `role` (`state`, `rate`, `cumulative`, `categorical`, `diagnostic`) | `value`: float64 or float32 `[time, entity]` | `linear`, `hold`, `sample_only` |
+| `quantity`, a vector | `quantity.components` (`x`, `y`, `z`) and `quantity.basis_frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
+| `quantity`, a category | `quantity.role` `categorical`, and `quantity.categories`, a word for each number | `value`: uint8, int32 or uint32 `[time, entity]` | `hold`, `sample_only` |
+| `rigid_pose` | `frame_ids`, `parent_frame_id` | `position`: float64 `[time, entity, 3]`; `orientation`: float64 `[time, entity, 4]`, unit quaternions, x y z w | `linear` and `slerp`, `hold`, `sample_only` |
+| `position` | `frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
+| `direction` | `frame_id` | `value`: float64 `[time, entity, 3]`, unit vectors | `slerp`, `hold`, `sample_only` |
+
+An array of another type or shape is refused. Nothing is converted, so a 32-bit time or angle is refused too.
+
+## A body that moves, and a heading
+
+*Needs the first row: on main.*
+
+```python
+# A body that moves and turns, a part fixed on it, and a particle with a heading.
+# The body's place [time, entity, xyz] and its turn, a unit quaternion [time, entity, xyzw]:
+# it moves along x and makes a quarter turn about z.
+place = np.stack([8.0 * TIMES, 0.0 * TIMES, 0.0 * TIMES], axis=-1)[:, None, :]
+half = np.pi / 4 * TIMES
+turn = np.stack([0.0 * half, 0.0 * half, np.sin(half), np.cos(half)], axis=-1)[:, None, :]
+
+# The particle's place, and the way it heads, a unit vector. At the last time it rests and has
+# no heading: that row is marked missing, and whatever number is stored there means nothing.
+where = np.stack([4.0 * TIMES, 6.0 + 0.0 * TIMES, 0.0 * TIMES], axis=-1)[:, None, :]
+heading = np.tile([1.0, 0.0, 0.0], (5, 1, 1))
+known = np.array([[1], [1], [1], [1], [0]], dtype=np.uint8)  # [time, entity]: 1 given, 0 missing
+
+frames = [
+    # The body's frame is wherever its recorded pose puts it.
+    {"frame_id": "body-frame", "parent_frame_id": "world", "pose_track_id": "body-pose",
+     "origin": INVENTED},
+    # A part fixed on the body stands in a frame with a constant place in the body's.
+    {"frame_id": "part-frame", "parent_frame_id": "body-frame", "origin": DRAWN,
+     "static": {"position": [0.0, 3.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}},
+]
+shapes = [
+    {"representation_id": "body-shape", "entity_id": "body", "frame_id": "body-frame",
+     "kind": "capsule", "axis": [1.0, 0.0, 0.0], "length": 10.0, "radius": 2.0, "origin": DRAWN},
+    {"representation_id": "part-shape", "entity_id": "part", "frame_id": "part-frame",
+     "kind": "sphere", "radius": 1.0, "origin": DRAWN},
+    # An arrow at the particle's recorded place, along its recorded heading.
+    {"representation_id": "particle-arrow", "entity_id": "particle", "frame_id": "world",
+     "kind": "heading_glyph", "length": 3.0, "radius": 0.5, "origin": DRAWN,
+     "position_track_id": "particle-place", "direction_track_id": "particle-heading"},
+]
+entities = [
+    entity("body", "The body", "example.body", frame_id="body-frame"),
+    entity("part", "A part fixed on the body", "example.part", frame_id="part-frame"),
+    entity("particle", "A particle", "example.particle"),
+]
+resting = {"what": "The particle's heading while it rests", "reason": "At rest it has none."}
+moving = {"stream_id": "motion", "origin": INVENTED}
+tracks = (
+    rec.Track(
+        {"track_id": "body-pose", "kind": "rigid_pose", "label": "The body's pose", **moving,
+         "entity_ids": ["body"], "frame_ids": ["body-frame"], "parent_frame_id": "world"},
+        {"position": place, "orientation": turn},
+        {"position": "linear", "orientation": "slerp", **LINEAR},
+    ),
+    rec.Track(
+        {"track_id": "particle-place", "kind": "position", "label": "The particle's place",
+         "entity_ids": ["particle"], "frame_id": "world", **moving},
+        {"value": where},
+        {"value": "linear", **LINEAR},
+    ),
+    rec.Track(
+        {"track_id": "particle-heading", "kind": "direction", "label": "The particle's heading",
+         "entity_ids": ["particle"], "frame_id": "world", **moving},
+        {"value": heading, "validity": known},  # your own mask goes in beside the values
+        {"value": "slerp", **LINEAR},
+    ),
+)
+run = rec.Run(
+    "moving",
+    "moving",
+    "A body and a particle",
+    view_of(entities, frames=frames, shapes=shapes, unavailable=[resting]),
+    (rec.Stream("motion", "Every saved step", TIMES),),
+    tracks,
+    evidence={"made_by": "The producer guide"},
+)
+package(sys.argv[1], "moving-body-example", "A moving body", "Is a pose played as saved?", [run])
+```
+
+- **A pose** is a place and a turn. A frame that follows it carries everything drawn in it, and a frame fixed in
+  that frame rides along.
+- **A position and a heading are separate tracks.** A model that knows where a particle is and which way it
+  points, and not how it is turned about that line, records these two and no pose. The arrow drawn for it shows
+  the heading and claims no roll.
+- **The mask** marks the heading missing while the particle rests. The number stored under a 0 means nothing,
+  and the view draws no arrow there.
+
+## A curve
+
+*Needs the second row: on main, since version 0.2.0.*
+
+```python
+# A filament that bends and gains a point half way through, with a tension at each point.
+GROWS = TIMES[2]  # 0.5 s: from here the filament has four points, not three
+EARLY, LATE = TIMES[:3], TIMES[2:]  # each epoch's own times; both have a row at 0.5 s
+
+
+def line(times, count):
+    """`count` points 2 nm apart along x, bending upward with time: [time, point, xyz]."""
+    x = 2.0 * np.arange(count)
+    points = np.zeros((len(times), count, 3))
+    points[:, :, 0], points[:, :, 2] = x, times[:, None] * (x / 4.0) ** 2
+    return points
+
+
+# The curve's domain. While the number of points is fixed the filament is in one epoch. Each
+# epoch names its points, and a point that is the same material keeps its id in the next.
+domain = rec.Domain(
+    {
+        "domain_id": "filament-curve",
+        "kind": "material_curve",
+        "entity_id": "filament",
+        "frame_id": "world",
+        "epochs": [
+            {"epoch_id": "three", "start_s": 0.0, "end_s": GROWS, "point_count": 3},
+            {"epoch_id": "four", "start_s": GROWS, "end_s": None, "point_count": 4},
+        ],
+    },
+    ids={"three": {"point": ["p0", "p1", "p2"]}, "four": {"point": ["p0", "p1", "p2", "p3"]}},
+)
+on_curve = {"entity_ids": ["filament"], "stream_id": "shape", "origin": INVENTED}
+tracks = (
+    rec.Track(
+        {"track_id": "filament-line", "kind": "curve", "label": "The filament's centreline",
+         "domain_id": "filament-curve", **on_curve,
+         "material": {"coordinate": "reference_arc_length", "unit": "nm"}},
+        {
+            # One array for each epoch, by the epoch's id: [time, point, xyz].
+            "points": {"three": line(EARLY, 3), "four": line(LATE, 4)},
+            # Where each point lies along the material, once for each epoch: [point].
+            "material": {"three": 2.0 * np.arange(3), "four": 2.0 * np.arange(4)},
+        },
+        {"points": "linear", **LINEAR},
+        "same",  # at 0.5 s the run holds the line both ways, with three points and with four
+    ),
+    rec.Track(
+        {"track_id": "filament-tension", "kind": "quantity", "label": "Tension at each point",
+         "association": "material_point", "curve_track_id": "filament-line", **on_curve,
+         "quantity": {"meaning": "Tension at each point", "unit": "pN", "role": "state"}},
+        # The row saved at 0.5 s is of the four points. The three points' row there is not
+        # known: it is left out here (two rows, not three), and the recorder writes it as missing.
+        {"value": {"three": 1.0 + EARLY[:2, None] * np.arange(3.0),
+                   "four": 1.0 + LATE[:, None] * np.arange(4.0)}},
+        {"value": "linear", **LINEAR},
+        "after",
+    ),
+)
+tube = {"representation_id": "filament-tube", "entity_id": "filament", "frame_id": "world",
+        "kind": "tube", "curve_track_id": "filament-line", "radius": 0.4, "origin": DRAWN}
+grew = {
+    "event_id": "filament-grew",
+    "kind": "example.point_added",
+    "label": "A point is added",
+    "timing": {"kind": "exact", "time_s": GROWS, "sequence": 0},
+    "entity_ids": ["filament"],
+    "origin": INVENTED,
+    "continuity": [{"track_id": "filament-tension", "continuous": False}],
+}
+run = rec.Run(
+    "growing",
+    "growing",
+    "A filament that grows",
+    view_of([entity("filament", "The filament", "example.filament")], shapes=[tube]),
+    # The stream is cut where the epoch changes: a stretch between cuts lies inside one epoch.
+    (rec.Stream("shape", "Every saved step", TIMES, (GROWS,)),),
+    tracks,
+    (grew,),
+    evidence={"made_by": "The producer guide"},
+    domains=(domain,),
+)
+package(sys.argv[1], "growing-filament-example", "A growing filament",
+        "Is a curve played through a change in its number of points?", [run])
+```
+
+- **A domain** holds the curve's points. Their number is fixed within an epoch. When it changes, a new epoch
+  starts, and the stream is cut there.
+- **Arrays come one for each epoch,** by the epoch's id, since each has its own number of points.
+- **At a change of epoch `at_boundary` must be stated.** Each side has its own row there, with its own number of
+  points, so there is no safe default. The row that is marked missing may be left out of the array you hand in.
+- **Material coordinates** say where each point lies along the material, so that a value stays with its material
+  as the curve moves.
+- **Material frames** (`material_frames`, an orientation at each point) are recorded where the model has them. A
+  twist is never worked out from the curve's tangent.
+
+## A sheet of cells, with members and junctions
+
+*Needs the third row: proposals, written by the lane's recorder only. Main's recorder refuses each by name.*
+
+```python
+# Two cells of a flat sheet, joined to each other and to a bath.
+# The sheet: six vertices and two faces, each face a cell. A face is a run of vertex numbers
+# in face_vertices, and face_offsets says where each run starts and the last one ends.
+sheet = rec.Domain(
+    {
+        "domain_id": "sheet-surface",
+        "kind": "surface",
+        "entity_id": "sheet",
+        "frame_id": "world",
+        "flat": True,  # every vertex at one height: the view may draw the sheet as a slab
+        "epochs": [
+            {"epoch_id": "whole", "start_s": 0.0, "end_s": None, "vertex_count": 6,
+             "face_count": 2, "face_entity_ids": ["cell-a", "cell-b"]},  # each face is this entity
+        ],
+    },
+    {
+        "whole": {
+            "face_offsets": np.array([0, 4, 8], dtype=np.uint32),
+            "face_vertices": np.array([0, 1, 2, 3, 1, 4, 5, 2], dtype=np.uint32),
+            # The sheet does not move, so its vertices are given once, here: [vertex, xyz].
+            "vertices": np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0],
+                                  [20, 0, 0], [20, 10, 0]], dtype=np.float64),
+        }
+    },
+)
+
+# An amount of each of three members in each cell: [time, cell, member].
+members = [
+    {"member_id": "m-one", "label": "The first kind"},
+    {"member_id": "m-two", "label": "The second kind"},
+    {"member_id": "m-three", "label": "The third kind"},
+]
+start = np.array([[4.0, 2.0, 1.0], [1.0, 2.0, 4.0]])  # [cell, member]
+rate = np.array([[-2.0, 0.0, 1.0], [2.0, 0.0, -1.0]])
+amount = start[None, :, :] + TIMES[:, None, None] * rate
+
+# The flow through each junction, counted positive from its first end to its second, and the
+# sheet's total: both [time, entity].
+flow = np.stack([2.0 - 4.0 * TIMES, 1.0 + 0.0 * TIMES], axis=-1)
+total = amount.sum(axis=(1, 2))[:, None]
+
+
+def quantity(track_id, label, entity_ids, unit, role, origin=INVENTED, **more):
+    meaning = {"meaning": label, "unit": unit, "role": role, **more}
+    on = {"entity_ids": entity_ids, "stream_id": "state", "origin": origin}
+    return {"track_id": track_id, "kind": "quantity", "label": label, "quantity": meaning, **on}
+
+
+def junction(name, first, second):
+    """A junction's two ends: one relationship of each kind, over the same times."""
+    whole_run = [{"start_s": 0.0, "end_s": None}]
+    return [
+        {"kind": "junction_from", "from": name, "to": first, "intervals": whole_run},
+        {"kind": "junction_to", "from": name, "to": second, "intervals": whole_run},
+    ]
+
+
+entities = [
+    entity("sheet", "The sheet", "example.sheet", "context"),
+    entity("cell-a", "Cell A", "example.cell"),
+    entity("cell-b", "Cell B", "example.cell"),
+    entity("bath", "The bath", "example.bath", "context"),
+    entity("a-to-b", "Junction from A to B", "example.junction"),
+    entity("bath-to-a", "Junction from the bath to A", "example.junction"),
+]
+shapes = [
+    {"representation_id": "sheet-faces", "entity_id": "sheet", "frame_id": "world",
+     "kind": "surface", "domain_id": "sheet-surface", "origin": INVENTED},
+    # The bath has no face, so its junction lies on no edge: the run says where it is drawn.
+    {"representation_id": "bath-seam", "entity_id": "bath-to-a", "frame_id": "world",
+     "kind": "segment", "ends": [[-6.0, 5.0, 0.0], [0.0, 5.0, 0.0]], "origin": DRAWN},
+]
+above = {"preset_id": "above", "label": "From above", "frame_id": "world",
+         "position": [10.0, 5.0, 40.0], "target": [10.0, 5.0, 0.0], "up": [0.0, 1.0, 0.0]}
+held = {"kind": "prescribed", "says": "Invented numbers, as an experiment's setup would hold them."}
+tracks = (
+    rec.Track(
+        quantity("amount", "Amount in each cell", ["cell-a", "cell-b"], "amol", "state",
+                 members=members),
+        {"value": amount},
+        {"value": "linear", **LINEAR},
+    ),
+    rec.Track(
+        quantity("flow", "Flow through each junction", ["a-to-b", "bath-to-a"], "amol/s", "rate",
+                 directed="from_to"),
+        {"value": flow},
+        {"value": "linear", **LINEAR},
+    ),
+    rec.Track(
+        quantity("bath-level", "Level the bath is held at", ["bath"], "amol", "state", held),
+        {"value": np.full((5, 1), 8.0)},
+        {"value": "hold", "basis": "Held by the setup"},
+    ),
+    rec.Track(
+        quantity("sheet-total", "Total amount in the sheet", ["sheet"], "amol", "state"),
+        {"value": total},
+        {"value": "linear", **LINEAR},
+    ),
+)
+view = view_of(entities, shapes=shapes, camera_presets=[above])
+view["relationships"] = [*junction("a-to-b", "cell-a", "cell-b"),
+                         *junction("bath-to-a", "bath", "cell-a")]
+run = rec.Run(
+    "joined",
+    "joined",
+    "Two cells and a bath",
+    view,
+    (rec.Stream("state", "Every saved step", TIMES),),
+    tracks,
+    evidence={"made_by": "The producer guide"},
+    domains=(sheet,),
+)
+package(sys.argv[1], "joined-cells-example", "Two joined cells",
+        "Does a flow keep its direction and a quantity its members?", [run])
+```
+
+- **A surface** is vertices and faces. A sheet of cells says which entity each face is (`face_entity_ids`), so a
+  cell's values are ordinary quantities of that entity. A surface that moves gives its vertices as a track of
+  kind `surface` in place of the static array.
+- **`flat`** says every vertex has one height. The view then draws the sheet as a thin slab, whose thickness is
+  the picture's own.
+- **Members.** One quantity can hold many named kinds: its array has one more axis, last. The view offers each
+  member by its label.
+- **A junction** is an entity with two relationships, `junction_from` to its first end and `junction_to` to its
+  second. A quantity of junctions that says `directed` keeps its sign: `from_to` for a flow counted positive from
+  the first end to the second, `to_minus_from` or `from_minus_to` for a difference between the ends.
+- **Where a junction is drawn.** Between two cells that share an edge, on that edge. Otherwise the run gives a
+  `segment`, two places in a frame.
+- **A bath and a sheet's totals** need nothing new. The bath is a `context` entity whose level is `prescribed`.
+  The total is a quantity of the sheet's own entity.
+- **How large.** Each cell and junction is declared in the view's JSON, which is capped at 8 MiB. That is reached
+  at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
+  answer 11).
+
+## More shapes, seeing inside, and camera presets
+
+In the frozen contract a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
+`tube`.
+
+*The rest needs the third row.* `SHAPES.md` has the fields.
+
+| What | How it is declared |
+| --- | --- |
+| Six more forms | A shape of kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix` |
+| Seeing inside | `see_through: true` on a shape that has an inside. The view draws it as glass |
+| A body of any shape | A `surface` of its own, as the sheet above, without `face_entity_ids` |
+| Camera presets | `camera_presets` in the view: an id, a label, a frame, and where the camera stands, looks and points up |
+
+A helix is a declared form. It is never a recorded curve, and it carries no quantity along it.
+
+## When the recorder refuses
+
+Two errors, and neither leaves anything behind.
+
+**`RecordingRefused`** comes before anything is written: a declaration or an array the recorder cannot write as
+given. Its words name the track and what was wanted:
+
+```text
+the stream 'mechanics''s times are one axis of float64 numbers
+the cut at 0.4 is not one of the stream's own times: one boundary is one float64 number
+the value of the track 'angle': float32 [5, 1] handed in, and float64 [5, 1] wanted, never converted
+moving-body is there already: nothing is written over
+the shape 'part-body' gives see_through, which revision 1.6 of the contract does not have and its reader
+would pass over in silence: it is not written
+```
+
+**`PackageInvalid`** comes after: the package was written beside its destination and the validator refused it.
+The error holds every problem, each with a code and a sentence that names the file and the field, and the
+half-made package is removed:
+
+```text
+[machine.path] runs/moving/evidence.json holds a path of a machine at made_by.
+[unit.norm] runs/moving/view.json: the array 'particle-heading-value-s0' of the track 'particle-heading' holds
+at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
+```
+
+## Before you hand a package on
+
+- Every time is the 64-bit number the run saved, in seconds.
+- Each stream is cut wherever something on it jumps, and each track that jumps there says `after` or `before`.
+- No missing value is filled in. Each has a 0 in its mask.
+- Every track, frame, shape and event states its origin, and nothing drawn for the picture is called simulated.
+- `unavailable` says what a reader will look for and not find.
+- `provenance` and `evidence` name your model, its revision and its parameters, with no path.
+- `visibility` and `licence` are stated, and `source` says whose code ran.
+- The package plays: you packed it, opened it, and looked at it at a cut and at a missing value.
+
+## Where to read more
+
+| For | Read |
+| --- | --- |
+| Every field, and what the validators hold of it | `visualizer/schema/SPATIAL_REPLAY.md` |
+| Why the contract is as it is | `SPECIFICATION.md`, sections 5 to 12 |
+| What a producer is asked to capture | `SPECIFICATION.md`, section 17 |
+| A real run of the engine, recorded | `validation/spatial_replay/m0_rotor.py` on main |
+| The recorder's own account of itself | The head of `src/cells/records/spatial_replay.py` |
+| Fixtures of every kind of the first release, with invented numbers | `visualizer/tools/make_replay_fixtures.py` |
+| Surfaces, members and junctions | `SURFACES.md` |
+| More shapes and camera presets | `SHAPES.md` |

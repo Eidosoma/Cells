@@ -12,3 +12,6 @@ out/
 # the two rules above would leave out of the tree: these files are tracked.
 !/tests/fixtures/planarian-scan/scan/out/
 !/tests/fixtures/planarian-scan/scan/logs/*.log
+# A run of the engine committed as its source package keeps the package's own layout (runs/<run>/...), which the
+# repository's top rule for run outputs (runs/) would leave out of the tree: these files are tracked.
+!/tests/engine-packages/*/runs/

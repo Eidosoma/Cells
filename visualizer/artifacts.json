@@ -1,6 +1,99 @@
 {
   "note": "Artifacts published from this folder. Update an artifact at its URL; do not create a second one for the same page.",
   "artifacts": {
+    "site": {
+      "title": "Cells",
+      "url": "https://cells.eidosoma.ai/",
+      "versions": [
+        {
+          "id": "v60-plausible",
+          "date": "2026-11-30",
+          "previous": "v60-tumour-scope",
+          "viewer_revision": "cc85015190f9ca1d9ea4aee007a85cd828edeaf1",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-scope",
+          "staging": "https://cells.eidosoma.ai/r/v60-plausible/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-plausible/release.json",
+          "note": "The public Cells entry page loads Eidosoma’s shared Plausible tracker. The versioned preview omits it. All seven staging tests passed, the live content policy matched the tracked policy, and a browser pageview for cells.eidosoma.ai reached the eidosoma.ai site in Plausible. Plausible filtered the automated test visit."
+        },
+        {
+          "id": "v60-tumour-scope",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-credit",
+          "viewer_revision": "d010f1eef276f7be3f515838faa66d5f51167eb7",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-scope",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-scope/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-scope/release.json",
+          "note": "The tumour card and replay identify the 9×9 sheet as a Cells diffusion-only extension. The card details and replay info link to the linear and BITSEY comparisons and explain their scope. All 47 targeted tests passed, and desktop and phone checks verified both explanations. All 326 published replay files match the previous release byte for byte."
+        },
+        {
+          "id": "v60-tumour-credit",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-paper",
+          "viewer_revision": "95fdfe10930f2e586436e8c9bc0734a913d77428",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-credit",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-credit/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-credit/release.json",
+          "note": "Added the preprint byline and licence to the tumour replay sources and displayed the byline below the paper title on the replay and card. Removed the numerical comparison section from the card face. All 47 targeted tests passed. Desktop and phone browser checks verified the citation and replay navigation, and live responses matched the release manifest."
+        },
+        {
+          "id": "v60-tumour-paper",
+          "date": "2026-11-29",
+          "previous": "v60-tumour-replay",
+          "viewer_revision": "5357a13001e81b501b371a8d8005261905c405b3",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-paper",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-paper/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-paper/release.json",
+          "note": "The tumour experiment card and replay show the full title of the bioRxiv preprint with its DOI link. All 47 targeted tests passed. Desktop and phone browser checks verified that the citation is visible and clickable and that the card opens the replay."
+        },
+        {
+          "id": "v60-tumour-replay",
+          "date": "2026-11-29",
+          "previous": "v60-engine-laws",
+          "viewer_revision": "61676ce719c1e327dd90e305a5851c4a90bcd3d7",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-tumour-replay",
+          "staging": "https://cells.eidosoma.ai/r/v60-tumour-replay/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-tumour-replay/release.json",
+          "note": "Restored the 50 tumour replay runs and updated the card to distinguish the development replay from the two registered numerical comparisons. The staging, card, landing and tissue unit suites passed. The sheet browser check passed 19 of 21 on both runs, including opening the card and loading the sheet. The software browser missed the label dwell and frame time targets. Production page and replay references matched the release manifest."
+        },
+        {
+          "id": "v60-engine-laws",
+          "date": "2026-11-29",
+          "previous": "v59-anatomy",
+          "viewer_revision": "3b194d2e26ccbf2ba10b7b597a990f43c9946110",
+          "engine_revision": "93df6f05",
+          "staged_folder": "publish-v60-engine-laws",
+          "staging": "https://cells.eidosoma.ai/r/v60-engine-laws/",
+          "manifest": "https://cells.eidosoma.ai/r/v60-engine-laws/release.json",
+          "note": "The Engine and Laws refresh adds Liquid routing and the Assembly mechanics declarations. Before promotion, 72 targeted tests and 22 browser checks each on desktop and phone passed. The production homepage, both deep links and the site metadata matched the approved release over HTTPS."
+        },
+        {
+          "id": "v59-anatomy",
+          "date": "2026-11-27",
+          "previous": "v58",
+          "viewer_revision": "ab7fada2bbed9bbde0da9918104500087e96ee99",
+          "engine_revision": "4fd3d042",
+          "staged_folder": "publish-v59-anatomy",
+          "staging": "https://cells.eidosoma.ai/r/v59-anatomy/",
+          "manifest": "https://cells.eidosoma.ai/r/v59-anatomy/release.json",
+          "note": "Physarum and Haloferax anatomy and their Machines shelves are live. The site check passed 92 of 93 on its first run. The remaining slow-connection check sampled too early. It passed on a focused rerun timed from the loading animation's start. The production homepage and both organism catalogues matched the approved release."
+        },
+        {
+          "id": "v58",
+          "date": "2026-11-23",
+          "previous": "v53",
+          "viewer_revision": "8b10114489cb5fbdb5ebba0862b96f3a7e53f0ba",
+          "engine_revision": "cbe54031",
+          "staging": "https://cells.eidosoma.ai/r/v58/",
+          "manifest": "https://cells.eidosoma.ai/r/v58/release.json",
+          "note": "The Laws star atlas and vesicle replays are live. All 93 site checks passed. The public homepage matched the staged root page byte for byte, and all 15 Laws checks passed at both desktop and phone widths."
+        }
+      ]
+    },
     "architecture": {
       "title": "Cells",
       "url": "https://claude.ai/artifact/1TrHm1XwUFJvBojB4u6yko",

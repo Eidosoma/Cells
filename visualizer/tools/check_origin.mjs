@@ -11,7 +11,10 @@
 //            packing answer; no select offers the two forms of the law (an example is never one of
 //            a pair); a real press on a lipid's head chooses its type, and ] steps a fission. The
 //            Laws library and back: the view plays again as it was, and nothing of it stays on the
-//            library. The Cell view opened after it is as the Cell view opened alone.
+//            library. The Cell view opened after it is as the Cell view opened alone, its bar's ground
+//            as drawn too (a view with no ground of its own, where nothing hides one the view left).
+//   physarum  the menu, 3D network and cutaway, and the linked Protein, Machines and Engine catalogues.
+//   haloferax  the Archaea menu, rod, plate and envelope, and the DS2 Protein and Machines catalogues.
 //   vesicle  the saved vesicle life, divided daughters, threshold crossing and released state, bilayer and molecular reference.
 //   phone    the same at a phone's width: the first tab's short name keeps the bar to one row, the
 //            card folds to one line that names the model system, apart from the rail's button, and
@@ -20,7 +23,9 @@
 //            folded and open; a molecule seeping in starts inside the frame; at the Lineages level
 //            the names that say what the parts are stand; and at 360 px the band under the bar and
 //            the mark at three levels hold. The bar's words stand on a fade of the page's ground
-//            while the view is shown, at every width, and not on the Laws library.
+//            while the view is shown, at every width; on the Laws library after it the bar has none
+//            of the view's ground, only the library's own (its star atlas's sky has one since
+//            8b1011448), the same as on the library opened alone at the case's end.
 //   address  entry=gard&scale=<level> opens the view at that level; still=1 holds it still;
 //            select=assembly:fission:<run>:<k> opens on that fission with its panel; play=1;
 //            lens=laws&entry=gard and back.
@@ -254,7 +259,7 @@ try {
     evaluate(`(() => { const root = ${V}.shadowRoot, shown = (el) => Boolean(el) && el.getClientRects().length > 0, t = root.querySelector(".view-toggle"), r = root.querySelector(".rail-toggle"), line = t?.firstChild, bar = root.querySelector(".bar"); const a = shown(t) ? t.getBoundingClientRect() : null, b = shown(r) ? r.getBoundingClientRect() : null, under = bar.getBoundingClientRect().bottom - 0.5; const kids = [...bar.children].filter(shown).map((el) => el.getBoundingClientRect()).filter((k) => k.width > 1); return { folded: Boolean(a) && !shown(root.querySelector("#cells-view")), words: line?.textContent ?? null, whole: Boolean(line) && line.scrollWidth <= line.clientWidth + 1, rail: Boolean(b), apart: !a || !b || a.right <= b.left - 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, belowBar: (!a || a.top >= under) && (!b || b.top >= under), oneRow: kids.every((p) => kids.every((q) => p.top < q.bottom - 1 && q.top < p.bottom - 1)), first: root.querySelector('.switch [data-lens="cell"]')?.innerText.trim() ?? null, railUnder: root.querySelector(".frame").classList.contains("rail-under") }; })()`);
   const bandHolds = (b) => b.folded && b.words === "GARD assembly" && b.whole && b.rail && b.apart && b.belowBar && b.oneRow;
   /** The bar's words on a ground of the page's own colour, while the view is shown (a fade in the bar's own box, no blur). */
-  const ground = () => evaluate(`(() => { const s = getComputedStyle(${V}.shadowRoot.querySelector(".bar")); return { image: s.backgroundImage.slice(0, 40), blur: s.backdropFilter || "none" }; })()`);
+  const ground = () => evaluate(`(() => { const s = getComputedStyle(${V}.shadowRoot.querySelector(".bar")); return { image: s.backgroundImage.slice(0, 40), blur: s.backdropFilter || "none", viewGround: ${V}.frame.classList.contains("bar-ground") }; })()`);
   /** The legend's note: there, and in the legend's visible box (not below its fold, nor under the timeline). */
   const noteShows = () =>
     evaluate(`(() => { const root = ${V}.shadowRoot, legend = root.querySelector("cells-legend"), note = legend?.querySelector(".legend-note, .legend-key-note"); if (!legend || legend.hidden || !note) return { there: false }; const box = legend.getBoundingClientRect(), n = note.getBoundingClientRect(), t = root.querySelector("cells-timeline"); const tl = t && !t.hidden ? t.getBoundingClientRect() : null; let clip = box; for (let el = note.parentElement; el && el !== legend.parentElement; el = el.parentElement) { const s = getComputedStyle(el); if (/(auto|scroll|hidden)/.test(s.overflowY)) { const r = el.getBoundingClientRect(); clip = { top: Math.max(clip.top, r.top), bottom: Math.min(clip.bottom, r.bottom) }; } } const top = root.elementFromPoint(n.left + n.width / 2, n.top + Math.min(n.height - 2, 8)), bottom = root.elementFromPoint(n.left + n.width / 2, n.bottom - 4); const inView = n.top >= clip.top - 1 && n.bottom <= clip.bottom + 1 && n.height > 0 && [top, bottom].every((el) => el && (el === note || note.contains(el))); return { there: true, inView, words: note.textContent.slice(0, 60), note: [Math.round(n.top), Math.round(n.bottom)], clip: [Math.round(clip.top), Math.round(clip.bottom)] }; })()`);
@@ -271,7 +276,115 @@ try {
   };
   const look = () => evaluate(`(() => { const v = ${V}, st = v.stage, r = st.renderer; return { sun: st.sun.position.toArray().map((x) => +x.toFixed(3)), shadow: st.sun.castShadow, limits: { ...st.rig.limits }, environment: Boolean(st.scene.environment), exposure: +r.toneMappingExposure.toFixed(3), toneMapping: r.toneMapping, bloom: st.finish?.bloom?.strength ?? 0, insets: st.insets || {}, sky: +st.sky.intensity.toFixed(3), fog: Boolean(st.scene.fog), children: st.scene.children.length }; })()`);
 
-  if (CASE === "vesicle") {
+  if (CASE === "haloferax") {
+    const root = V + ".shadowRoot";
+    const press = async (selector) => {
+      const at = await placeOf(`root.querySelector(${JSON.stringify(selector)})`);
+      if (!at) throw Error("Control missing or covered: " + selector);
+      await click(at.x, at.y, 150);
+    };
+    const openCard = () => evaluate(`if(${V}.frame.classList.contains("card-folds") && !${V}.state.viewOpen) ${V}.toggleViewCard(true)`);
+    await open("lens=cell&still=1", false);
+    if (PHONE) await openCard();
+    await press(".species-pick");
+    check("Haloferax is under Archaea", await evaluate(`${root}.querySelector('[data-entry-section="Archaea"] [data-species="haloferax"]')?.textContent.includes("Haloferax volcanii")`));
+    await press('#species-list [data-species="haloferax"]');
+    check("the menu opens the plate illustration", await until(`${L}?.id==="haloferax" && ${L}.figures.plate.visible`, 50));
+    await shot(NAME + "-plate");
+    await evaluate(`${L}.setMode("rod")`);
+    check("the rod exposes a selectable pilus", await evaluate(`${L}.figures.rod.visible && ${L}.has("haloferax:pilus")`));
+    await shot(NAME + "-rod");
+    check("the rail opens the three-layer cutaway", await level("envelope") && await evaluate(`${L}.figures.envelope.visible && ["s-layer","membrane","cytoplasm","ribosome"].every(id => ${L}.has("haloferax:"+id))`));
+    await shot(NAME + "-envelope");
+    if (PHONE) await openCard();
+    await press('[data-haloferax="proteins"]');
+    check("all 3,922 DS2 proteins load from the model view", await until(`${L}.mounted?.shelves.id==="haloferax" && ${L}.mounted.shelves.data.proteins.length===3922`, 90));
+    check("the Protein atlas finds the reviewed S-layer glycoprotein", await evaluate(`${L}.searchOwn("P25062").then(result =>
+      result.proteins.some(p => p.id === "P25062") && ${L}.mounted.shelves.proteins.some(p => p.id === "P25062" && p.marks.review === "reviewed"))`));
+    await open("entry=haloferax&lens=machines&select=machine:haloferax-s-layer&still=1", false);
+    const layer = `${L}.built?.get("machine:haloferax-s-layer")`;
+    check("the Machines bench loads 18 reference assemblies", await until(`${L}.species==="haloferax" && ${L}.counts.machines===18`, 75));
+    check("the shared link displays all six chains of the S-layer hexamer", await until(`${layer}?.surface?.surfaces.length===6`, 75));
+    await shot(NAME + "-s-layer");
+    await open("entry=haloferax&scale=envelope&still=1", false);
+    if (PHONE) await openCard();
+    await press('[data-haloferax="shelf"]');
+    check("the organism opens the bridge on the cell structures shelf", await until(`${L}.selected==="organelle:cell-bridge" && ${L}.shelf?.layout.items.length===5 && ${L}.shelfLabel==="Cell structures"`,75));
+    await shot(NAME+"-bridge");
+  } else if (CASE === "physarum") {
+    const root = V + ".shadowRoot";
+    const press = async selector => {
+      const at = await placeOf(`root.querySelector(${JSON.stringify(selector)})`);
+      if (!at) throw Error("Control missing or covered: " + selector);
+      await click(at.x,at.y,150);
+    };
+    const openCard = () => evaluate(`if(${V}.frame.classList.contains("card-folds") && !${V}.state.viewOpen) ${V}.toggleViewCard(true)`);
+    await open("lens=cell&still=1", false);
+    if (PHONE) await openCard();
+    await press(".species-pick");
+    const taxonomy = await evaluate(`(() => {
+      const list = ${root}.querySelector("#species-list");
+      const eukarya = list?.querySelector('[data-entry-section="Eukarya"]');
+      return {
+        groups: [...(eukarya?.querySelectorAll('[role="group"]') || [])].map(group => group.getAttribute("aria-label")),
+        physarum: eukarya?.querySelector('[data-species="physarum"]')?.closest('[role="group"]')?.getAttribute("aria-label"),
+        peers: [...(list?.querySelectorAll(":scope > [data-entry-section]") || [])].map(section => section.dataset.entrySection),
+      };
+    })()`);
+    check("Eukarya contains Animals, Plants and Physarum under Amoebozoa", JSON.stringify(taxonomy.groups) === JSON.stringify(["Eukarya, Animals", "Eukarya, Plants", "Eukarya, Amoebozoa"]) && taxonomy.physarum === "Eukarya, Amoebozoa");
+    check("Bacteria and Origin of life have their own headings", taxonomy.peers.includes("Bacteria") && taxonomy.peers.includes("Origin of life"));
+    const row = await placeOf('Array.from(root.querySelectorAll("#species-list [role=option]")).find(el=>el.textContent.includes("Physarum Lagrangian"))');
+    if (row) await click(row.x,row.y,150);
+    check("the Physarum menu item opens the plasmodium", await until(`${L}?.id==="physarum" && ${L}.network.visible`,40));
+    check("the scene displays the illustration label",await evaluate(`${root}.querySelector(".caveat").textContent.includes("schematic")`));
+    check("the three selectable network structures have real geometry",await evaluate(`${L}.network.children.filter(x=>x.userData.pick).length===3 && ${L}.has("physarum:veins")`));
+    await shot(NAME+"-network");
+    check("the rail opens the vein cutaway",await level("vein") && (await state()).level==="vein");
+    if (PHONE) await openCard();
+    const before=await evaluate(`({x:${L}.parcel.position.x,d:${L}.arrows.children[0].quaternion.toArray()})`);
+    await press('[data-physarum="reverse"]');
+    const after=await evaluate(`({x:${L}.parcel.position.x,d:${L}.arrows.children[0].quaternion.toArray()})`);
+    check("reversal changes the arrows while keeping the same material parcel position",Math.abs(after.x-before.x)<1e-8 && JSON.stringify(before.d)!==JSON.stringify(after.d));
+    if (PHONE && (await evaluate(`${V}.state.viewOpen`))) await press(".view-toggle");
+    await shot(NAME+"-cutaway");
+    check("the same fluid grains and parcel follow a reversible displacement", await evaluate(`(() => {
+      const lens=${L}, phase=lens.phase;
+      const sample=()=>[lens.grains.instanceMatrix.array[12],lens.parcel.position.x];
+      const before=sample();
+      lens.phase+=.7; lens.sync();
+      const moved=sample();
+      lens.phase=phase; lens.sync();
+      return before.every((value,i)=>value!==moved[i] && value===sample()[i]);
+    })()`));
+    if (PHONE) await openCard();
+    await press('[data-physarum="proteins"]');
+    check("the Physarum protein catalogue opens with its 43 reviewed entries",await until(`${L}.mounted?.shelves.id==="physarum" && ${L}.mounted.shelves.data.proteins.length===43`,65));
+    check("the catalogue finds the organism's exact reviewed plasmodial actin",await evaluate(`${L}.searchOwn("P02576").then(x=>x.proteins.some(p=>p.id==="P02576"))`));
+    await shot(NAME+"-proteins");
+    await open("lens=engine&select=models.physarum&still=1",false);
+    check("Engine opens the planned Physarum entry",await until(`${V}.state.selected==="models.physarum"`,40) && /Planned/.test((await state()).panel));
+    const door = await placeOf('Array.from(root.querySelectorAll(".panel-door button")).find(el=>el.textContent.includes("3D organism"))');
+    if (door) await click(door.x,door.y,150);
+    check("Engine links back to the 3D model menu entry",await until(`${L}?.id==="physarum" && ${V}.state.model==="physarum"`,50));
+    await open("entry=physarum&scale=vein&still=1",false);
+    check("a shared link opens the cutaway",await until(`${L}?.id==="physarum" && ${L}.level==="vein"`,50));
+    if (PHONE) await openCard();
+    await press('[data-physarum="machines"]');
+    check("the Physarum menu opens its own nine-entry Machines bench", await until(`${L}?.species==="physarum" && ${L}.counts.machines===9`,65));
+    await shot(NAME+"-machines");
+    await open("entry=physarum&lens=machines&select=machine:actin-fragmin-complex&still=1",false);
+    const complex = `${L}.built?.get("machine:actin-fragmin-complex")`;
+    check("the shared link draws the two-chain experimental surface", await until(`${complex}?.surface?.surfaces.length===2`,65));
+    check("the card identifies the two source organisms and its PDB entry", /Gallus gallus/.test((await state()).panel) && /Physarum polycephalum/.test((await state()).panel) && /7W51/.test((await state()).panel));
+    await shot(NAME+"-actin-fragmin");
+    await open("entry=physarum&still=1",false);
+    if (PHONE) await openCard();
+    await press('[data-physarum="shelf"]');
+    check("the organism opens the nucleus on the seven-entry organelle shelf",await until(`${L}.selected==="organelle:nucleus" && ${L}.shelf?.layout.items.length===7`,75));
+    await shot(NAME+"-nucleus");
+    await evaluate(`${V}.setEntry(${V}.state.species)`);
+    check("leaving Physarum restores the previously selected organism's bench", await until(`${V}.state.model===null && ${L}.species===${V}.state.species`,40));
+  } else if (CASE === "vesicle") {
     await open("entry=origin-vesicles&still=1", false);
     const ready = await until(`${L}?.id === "vesicle"`, 90);
     check("the vesicle entry opens its own saved run", ready);
@@ -297,6 +410,11 @@ try {
       await evaluate(`${V}.shadowRoot.querySelector(".view-toggle").click()`);
     }
     await lookAt("life");
+    await evaluate(`${L}.seek(4.78)`);
+    check("the illustrated neck narrows before the recorded split while the parent keeps its contents",
+      await evaluate(`${L}.scene.shearUniforms.pinch.value > 0.7 && !${L}.scene.daughter.visible && ${L}.run.at(4.78).counts[2] > 400`));
+    await lookAt("neck");
+    await evaluate(`${L}.seek(0)`);
     await evaluate(`${L}.player.play()`);
     check("the clock advances in recorded seconds", await until(`0 < ${L}.player.time && ${L}.player.time < 2`, 12));
     await evaluate(`${L}.seek(0)`);
@@ -312,7 +430,21 @@ try {
       await evaluate(`${L}.player.time===5 && ${L}.eventRead.textContent.includes("continues") && ${L}.scene.daughter.visible`),
     );
     await lookAt("split");
-    await select("Replay", `${L}.entries.find(e=>e.run.file.releases.some(r=>r.cause==="threshold")).run.file.id`);
+    await evaluate(`${L}.seek(5.65)`);
+    check("both labelled daughters separate and the sister has a packed membrane", await evaluate(
+      `${L}.scene.daughter.position.x>0 && ${L}.scene.whole.position.x<0 && ${L}.scene.sisterLipids.heads.count>100 && ${L}.tags.shell.text.includes("continues")`));
+    if (PHONE) check("the phone frames both daughter silhouettes", await evaluate(`(() => {
+      const l=${L}, a=l.scene.whole.position.clone(), b=l.scene.daughter.position.clone();
+      a.x-=l.scene.coat.scale.x; b.x+=l.scene.daughter.scale.x;
+      return a.project(l.stage.camera).x>=-1 && b.project(l.stage.camera).x<=1;
+    })()`));
+    await lookAt("daughters");
+    await evaluate(`${L}.seek(15)`);
+    check("a refused shear retains one parent", await evaluate(`!${L}.scene.daughter.visible && ${L}.scene.shearUniforms.pinch.value===0`));
+    await evaluate(`[...${V}.shadowRoot.querySelectorAll(".v-boundary button")].find(b=>b.textContent.includes("at the membrane")).click()`);
+    check("the membrane shortcut opens the multispecies run at an actual inward solute transfer", await until(
+      `${L}.level==="membrane" && ${L}.scene.trackedMove?.to.phase==="lumen" && ${L}.scene.trackedMove.from.species==="G"`));
+    await evaluate(`${L}.goToScale("vesicle")`);
     await select("Colour by", '"tension"');
     await evaluate(`[...${V}.shadowRoot.querySelectorAll(".v-boundary button")].find(b=>b.textContent==="Last intact state").click()`);
     check(
@@ -339,6 +471,16 @@ try {
         `${L}.scene.patch.visible && ${L}.scene.section.heads.count>100 && ${L}.scene.section.tails.count===${L}.scene.section.heads.count`,
       ),
     );
+    check("the released vesicle has no ongoing crossings", await evaluate(`!${L}.scene.flights.visible`));
+    await select("Exchange route", `[...${L}.run.routes.values()].find(r=>r.from.phase==="pool" && r.to.phase==="lumen").key`);
+    check("selecting inward G jumps to its recorded event and draws a solute in the membrane section",
+      await evaluate(`${L}.routeTimes.includes(${L}.player.time) && ${L}.scene.travelSolutes.count===1 && ${L}.scene.travelLipids.heads.count===0`));
+    await evaluate(`${L}.seek(${L}.player.time+0.41)`);
+    await lookAt("permeation");
+    await select("Exchange route", `[...${L}.run.routes.values()].find(r=>r.to.species==="L2" && r.to.phase==="pool").key`);
+    check("the rare outward L2 event has a lipid head and tails and an outward arrow", await evaluate(
+      `${L}.scene.travelLipids.heads.count===1 && ${L}.scene.travelLipids.tails.count===1 && ${L}.scene.arrows.count===1 && ${L}.eventRead.textContent.includes("membrane → pool")`));
+    await evaluate(`${L}.seek(${L}.player.time+0.4)`);
     await lookAt("membrane");
     await evaluate(`${L}.goToScale("molecule")`);
     check(
@@ -346,6 +488,15 @@ try {
       await evaluate(`${L}.scene.molecule.visible && ${V}.shadowRoot.querySelector("#cells-view").textContent.includes("wwPDB")`),
     );
     await lookAt("molecule");
+    await evaluate(`${V}.shadowRoot.querySelector(".v-catalysis a").click()`);
+    check("the catalysis link opens GARD's separate assembly and recorded world", await until(
+      `${L}?.id==="origin" && ${L}.level==="assembly" && !${L}.mainRun.example && ${L}.sides[0].network.links.count>0`, 160));
+    await evaluate(`${L}.player.pause();${V}.shadowRoot.querySelector(".origin-strengths").open=true`);
+    check("the ranked links and the picked interior arrow give the same directed table coefficient", await until(
+      `(() => {const l=${L},n=l.sides[0].network,k=n.linkIds[0],v=n.drawn[0].links[0]?.v;return k && l.describe(k).facts.some(([name,x])=>name==="Recorded log₁₀ β"&&x===v.toFixed(2)) && l.networkRows.textContent.includes(v.toFixed(2));})()`));
+    await evaluate(`${L}.networkRows.querySelector("button").click()`);
+    check("choosing a strength opens its coefficient and holds the assembly clock", await until(
+      `${L}.selected?.startsWith("assembly:entry:") && !${L}.player.playing && ${V}.shadowRoot.querySelector("cells-panel")?.textContent.includes("Recorded log₁₀ β")`));
   } else if (CASE === "main" || CASE === "phone") {
     // ---------------------------------------------------------- the view in the first tab's place, playing the marked example
     check("entry=gard opens the origin-of-life view in the first tab's place", await open("entry=gard"));
@@ -511,8 +662,8 @@ try {
     s = await state();
     const left = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { timeline: !root.querySelector("cells-timeline").hidden, level: [...root.querySelectorAll(".rail")].some((r) => !r.hidden && /Level/.test(r.textContent)), water: v.stage.scene.children.some((c) => c === v.lenses.get("model:gard")?.water?.group), labels: [...root.querySelectorAll(".labels .label")].some((el) => el.textContent === ${JSON.stringify(EXAMPLE)}) }; })()`);
     check("on the Laws library nothing of the view stays: no timeline, no Level rail, no water, no mark", s.lens === "laws" && !left.timeline && !left.level && !left.water && !left.labels, JSON.stringify([s.lens, left]));
+    // Nor the bar's ground: held at the case's end, against the library opened alone (below).
     const bare = await ground();
-    check("nor the bar's ground: the library draws nothing under the bar", bare.image === "none", JSON.stringify(bare));
     const first = await placeOf(`root.querySelector('.switch [data-lens="cell"]')`);
     if (first) await click(first.x, first.y, 2500);
     s = await state();
@@ -523,11 +674,16 @@ try {
       await evaluate(`${V}.setEntry("human", { user: true })`);
       await sleep(2500);
       const after = await look();
+      // The bar's ground as drawn on a view with none of its own: on the Laws library the library's own rule would hide a
+      // ground the view left behind, here nothing does.
+      const groundAfter = await ground();
       await shot(`${NAME}-cell-after`);
       await open("lens=cell&entry=human", false);
       await sleep(1500);
       const alone = await look();
+      const groundAlone = await ground();
       check("the Cell view opened after the view is as it is opened alone: light, shade, bloom, limits, insets, fog and what stands in the scene", JSON.stringify(after) === JSON.stringify(alone), JSON.stringify([alone, after]));
+      check("and its bar has the Cell view's own ground, none of the view's, as drawn", groundAfter.image === groundAlone.image && groundAfter.blur === groundAlone.blur, JSON.stringify([groundAlone, groundAfter]));
     } else {
       // A molecule seeping in starts inside the frame on a phone.
       await open("entry=gard");
@@ -565,6 +721,17 @@ try {
       }
       await shot(`${NAME}-still-rail-open`);
     }
+    // What the Laws library draws under the bar of its own, on a page opened on it alone: since 8b1011448 (23 November
+    // 2026, "Fly through recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own
+    // (laws_styles.js, .laws-space .bar). After the view the bar had none of the view's ground and exactly this. Opened
+    // last, so that the view's page stays the browser's first, as the checks above were written for; at the width and with
+    // the motion the case began with, at which the bar was read after the view (a phone's case went to 360 px and less
+    // motion since), so that a ground that depends on either cannot make it fail with no fault.
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: PHONE });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: process.env.THEME === "dark" ? "dark" : "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+    await open("lens=laws");
+    const lawsGround = await ground();
+    check("nor the bar's ground: under the bar the library draws only its own ground, as when it is opened alone", !bare.viewGround && bare.image === lawsGround.image && bare.blur === lawsGround.blur && !lawsGround.viewGround, JSON.stringify([bare, lawsGround]));
   } else if (CASE === "address") {
     check("entry=gard&scale=lineage opens the view at the Lineages level", (await open("entry=gard&scale=lineage")) && (await state()).level === "lineage", JSON.stringify(await state()));
     check("and its mark stands there", markShows(await mark()), JSON.stringify(await mark()));

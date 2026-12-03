@@ -234,7 +234,7 @@ try {
       criterion: root.querySelector(".tissue-criterion")?.textContent || "",
       heading: [...root.querySelectorAll(".view .card-title")].map((el) => el.textContent).join(" | "), stamp: root.querySelector(".stamp")?.textContent || "",
       card: card?.textContent || "", legend: root.querySelector("cells-legend")?.textContent || "",
-      own: (() => { if (!card) return ""; const copy = card.cloneNode(true); for (const el of copy.querySelectorAll(".experiments, #cells-experiment, .tissue-criterion, .eyebrow")) el.remove(); for (const el of copy.querySelectorAll("details")) if (/Sources and licences/.test(el.querySelector("summary")?.textContent || "")) el.remove(); return copy.textContent; })(),
+      own: (() => { if (!card) return ""; const copy = card.cloneNode(true); for (const el of copy.querySelectorAll(".experiments, #cells-experiment, .tissue-criterion, .tissue-comparison, .eyebrow")) el.remove(); for (const el of copy.querySelectorAll("details")) if (/Sources and licences/.test(el.querySelector("summary")?.textContent || "")) el.remove(); return copy.textContent; })(),
       list: [...root.querySelectorAll(".view .exp-row")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
       tissues, time: lens?.player?.time ?? null, playing: lens?.player?.playing ?? null, speed: lens?.player?.speed ?? null, scale: lens?.scale || null, axis: lens?.axisNow?.words || "",
       selected: v.state.selected, panel: root.querySelector("cells-panel")?.textContent || "", flight: Boolean(v.stage.rig.flight),
@@ -678,7 +678,7 @@ try {
     note(`the opening fetched ${got.total.toLocaleString("en-US")} bytes of runs: ${JSON.stringify(got.arms)}`);
     check(`what the sheet's opening fetches of the runs stays under ${OPENING_BYTES / 1e6} MB, each arm under ${ARM_BYTES / 1e6} MB`, got.total > 0 && got.total <= OPENING_BYTES && Object.values(got.arms).every((n) => n <= ARM_BYTES), JSON.stringify(got));
     // 1. The extension sentence on the first screen, in full, beside "Development work, not judged."
-    check("1. the extension sentence stands on the first screen in full, beside \"Development work, not judged.\", over the sheet, not behind a fold or a press", s.caption.length === 1 && s.caption[0].text === `Development work, not judged. ${EXTENSION}` && s.caption[0].inside && s.caption[0].top >= 56 && s.tissues.filter((t) => t.part === SHEET).every((t) => t.top > s.caption[0].bottom), JSON.stringify(s.caption));
+    check("1. the extension sentence stands on the first screen in full, beside \"Development work, not judged.\", over the sheet, not behind a fold or a press", s.caption.length === 1 && s.caption[0].text === SHEET_ENTRY.tissue.caption && s.caption[0].inside && s.caption[0].top >= 56 && s.tissues.filter((t) => t.part === SHEET).every((t) => t.top > s.caption[0].bottom), JSON.stringify(s.caption));
     // 2. The sheet's own bracket, in the note's words; x2 named as the line's wherever a place is.
     const bracket = SHEET_ENTRY.tissue.bracket;
     check("2. the sheet shows its own observed bracket in the note's words, at a dashed line between the two arms it lies between", s.divider && s.over.length === 1 && s.over[0].inside && s.over[0].text.includes(lower(bracket.says)) && s.says.includes(SHEET_ENTRY.tissue.says[2]), JSON.stringify([s.divider, s.over]));
@@ -739,7 +739,7 @@ try {
     await until(shownPart(SHEET), 240);
     await settled({ moving: "auto" }); // (a) at rest (or playing, where it plays); was a pause of 2000 ms
     s = await state();
-    check("on a phone too: the extension sentence in full inside the window, the bracket's words and the line's in sight", s.caption.length === 1 && s.caption[0].inside && s.caption[0].text === `Development work, not judged. ${EXTENSION}` && s.over.every((tag) => tag.inside) && s.group.length === 1 && s.group.every((tag) => tag.inside), JSON.stringify([s.caption, s.over, s.group]));
+    check("on a phone too: the extension sentence in full inside the window, the bracket's words and the line's in sight", s.caption.length === 1 && s.caption[0].inside && s.caption[0].text === SHEET_ENTRY.tissue.caption && s.over.every((tag) => tag.inside) && s.group.length === 1 && s.group.every((tag) => tag.inside), JSON.stringify([s.caption, s.over, s.group]));
     // On a phone the folded card's line names the sheet, beside the way back to all experiments (until 18 November 2026 the
     // card's list said the sheet's short name under the example chosen).
     const chosen = await evaluate(`(() => { const t = ${V}.viewToggle, b = ${V}.backButton.getBoundingClientRect(), r = t.getBoundingClientRect(); return { line: t.getAttribute("aria-label") || t.textContent, back: !${V}.backButton.hidden, clear: b.right <= r.left || b.bottom <= r.top }; })()`);

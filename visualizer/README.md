@@ -20,7 +20,7 @@ One data file, the scene, drawn through six lenses, each under a tab, in this or
 | **Machines** | A catalogue of the molecular machines of the species shown (`schema/MACHINE_CATALOGUE.md`), in trays on a bench by what they do. A machine with a published size is a simple shape at that size, all at one scale with a 100 nm bar; one with no size in hand is a card. The flagellar motor is drawn from its own file, an outline among the others, its parts and subunits when chosen. Each panel says what names the machine, how many and how big with their sources, the proteins its species' data marks with it, and what Cells models of it only as the record says (the ATP synthase: planned, first, D209; the rest: no model yet, FR-13). On the animals' benches the eukaryotic ribosome and five units of the law inventory (the sodium pump, SERCA, the IP3 receptor, Kv1.2 and the gap-junction channel) are drawn to scale from the viewer's own measure of a structure, of the species' own organism or another, and each panel says whose structure it is; the ATP synthase, chosen, stands in a thin slab where its ring stands, an illustration. Eight species' benches hold the machines their dossiers name (`schema/MACHINE_DOSSIERS.md`; the planarian's, Syn3A's and M. pneumoniae's proteins as candidates by family, never called parts), each bench a file beside the page read when it is shown (the page carries the catalogue's core), each with its proteins by tier, its count from an open paper where one gives it, and a door from each chain to its protein in the Protein atlas and back; the human's proteasome, mitochondrial ATP synthase, three RNA polymerases, complex I, mitochondrial ribosome and CMG helicase are measured, and its nuclear pore stays a card. A kind's panel lists the forms the Complex Portal curates for it (for the human, E. coli, the mouse and the fruit fly): each entry with its name, its Complex Portal page, how many proteins it holds and how many of the machine's parts, its stoichiometry where it gives one, and its evidence in the portal's own term (an inferred entry says so first); a form is never a machine of its own. The vault, a particle whose job has not been found, stands in a group of its own, in a tray at the back of the human's, the mouse's and the planarian's benches (behind the units' tray, where its large shape hides nothing): by the Complex Portal's record (the human), by UniProt's reviewed entries with the evidence of each sentence (the mouse), or as a candidate by its family (the planarian), each said in its own words; its size and shape are the viewer's own of a human vault (PDB 9MXV), and a bioRxiv preprint (not peer reviewed) on prokaryotic vaults is cited by its numbers and their places, with no prokaryotic vault shown. Every measured machine and unit (E. coli's six, the mycoplasmas' ribosomes at E. coli's, the human's nine, the animals' 80S and five units) offers a fourth level, Shape: the viewer's own smooth surface of each chain (`schema/MACHINE_SHAPES.md`, drawn by `src/lenses/machine_shape.js` as one mesh), a press on a surface choosing its chain. A part or chain chosen in a machine is lit in the page's accent. Behind each bench of a species whose cell has organelles stands a shelf of them at the same one scale, the small ones (a mitochondrion, a lysosome, a vesicle) on a plank of their own between the bench and the shelf: each drawn with the Cell view's model of it where there is one (the nucleus, the endoplasmic reticulum, the Golgi apparatus, the mitochondrion, a centriole, the thale cress's chloroplast), else with a simple model of its own, an illustration (a lysosome, a peroxisome and an autophagosome cut open over their lumens, a COPI vesicle with knobs for its coat, an endocytic vesicle with short tubules, a lipid droplet), each at a size its panel gives with its source, a measurement in one cell type or a general figure (the human's nucleus, centriole and endocytic vesicle are drawn on measurements the project's files cite and the page does not show), and a card where no size is in hand, which says what was looked for; a scale rail travels between the bench, the small organelles' plank and the shelf, each power of ten in the same time, the scale bar following, and a loupe holds a machine beside an organelle of the shelf, at its true size and magnified by a factor written on its frame. A measured machine's parts are its sub-assemblies, drawn as their chains, each part in one colour; the opening view frames the shapes, and while one is chosen the rest of the bench is faint. The law inventory's membrane units stand in a tray of their own, as the Protein atlas lists them; a unit's panel says which of its laws an active model declares. All of it is illustration |
 | **Proteins** (the Protein atlas) | The units of Cells' law inventory, set in the membranes where their laws act: channels, pumps and transporters in the plasma membrane, junction channels between two cells, and the ER and mitochondrial units inside. Each links to its engine part and out to the public atlases. A unit's panel opens each of its laws an active model declares in the Laws library; of each other law it says, with no door, what the law-port inventory of 17 November 2026 marks it (D211: to port as is, to fold into the cardiac lane's planned laws, or not a port), or, where that inventory has no row for it, that the engine's declarations do not list it. For the species shown it gives the gene products that would make each unit (Human and Planarian today), and it shows every species' own proteins on shelves: each protein by its side of a membrane, as families that open where there are thousands |
 | **Engine** | The simulator as a stack of layers, from the machines it runs on up to the experiments. References stand outside the stack, because the engine never contains them. The plan's gates climb beside it |
-| **Laws** | Explore the families of engine laws, kinds and operators, trace a piece's connections, and compare two models. Islands group pieces by family and bridges group the models' direct and inherited memberships. Open a bridge for the exact pieces and how each belongs. Select a piece to open its model, prerequisites, fields and ledgers in an exploded view. Its declaration links to the source at the registry revision. Two pinned models share a central disc of common pieces. The Scope view links through explicitly mapped protein units. The shelf layout with rack positions and free slots remains available at `?lens=laws&lawLayout=shelves`. See `schema/LAWS_LIBRARY.md`. |
+| **Laws** | Each family has a pod and each catalogue piece a star. Highlight a model to see its members, or choose a piece and fly along a labelled connection to its requirement, field or model. The breadcrumbs return you to any earlier stop. A two-model matrix shows shared and exclusive pieces and how each is declared. The Scope view links through explicitly mapped protein units. The bridge and shelf layouts are available through `lawLayout=atlas` and `lawLayout=shelves`. See [the Laws library](schema/LAWS_LIBRARY.md). |
 | **Experiments** | A saved run replayed: the sheet of cells coloured by membrane voltage, a timeline to play and scrub, each cell replacement marked as it happens, and the class the experiment's own summary recorded for the run. Quantity layers draw onto it what cannot be seen: voltage as height, the drops across junctions, the push and pull on each ion, the charge on a membrane, what flows, where energy is dissipated, a secreted signal. Shown only when replays have been made |
 
 Selecting a part that belongs to another lens takes you there: a protein unit's connection
@@ -413,12 +413,12 @@ must bve configurable as well based on our different species as we add them".
 The Experiments tab opens on a landing of cards that shows everything Cells has run, in
 four bands, each card with its standing in the record's words (the user chose the layout
 on 18 November 2026; the site's first entry is Scope, as before). A visitor first sees the
-first band, the two examples to start with; every later band stands folded behind its own
+first band, the three examples to start with; every later band stands folded behind its own
 control (19 November 2026):
 
 | Band | Cards | What stands in it |
 | --- | --- | --- |
-| Examples to start with | 2 | The tumour tissue (the gap-junction work: the line, the ladder, the sheet and the networks, 50 runs; "Development work, not judged (D138)" first on it) and the assembly (the engine's two development runs of the model system, in its own view) |
+| Examples to start with | 3 | The tumour tissue (the gap-junction work: the line, the ladder, the sheet and the networks, 50 runs; "Development work, not judged (D138)" first on it), the assembly (the engine's two development runs of the model system, in its own view), and **A vesicle’s life** (two development runs showing growth and shear division in one vesicle and threshold lysis in another) |
 | Judged under a registered protocol | 19 | Everything the record has judged under a registered protocol, experiment or qualification, passed or failed, side by side, each card with its own level from the Engine map: E07-v1 (38 judged runs; its answer: the disc did not renew), the judged acceptances of FR-1, FR-3, FR-4, FR-5, FR-6 (two) and FR-10, FR-7's first closed loop (its comparison F4 against R-loop, both arms and its persistence rows; F3's comparison is queued), the morphogenesis gates MG0, MG0c and MG1 (its failed first run beside the pass), the secreted-species qualification D150, cell division, the BETSE parity ladder (rung 1's failed first run beside the passes), osmotic water and volume, cell replacement, the composite on the L4 (Implemented and guarded: its judged run's Q7 failed and stands), fixed points, and projective stepping (Failed qualification) |
 | Development runs | 6 | The turnover pre-screen (21 runs), the secreted-species run and the planarian loop (1 each), the origin-of-life laws (six rows against references, landed for development and not judged), and the heredity pilot W1 and the conduction probe (the map states no level for either, and each card says so first) |
 | Invented numbers | 1 | A test sheet of the viewer's own: no engine ran |
@@ -478,8 +478,8 @@ in one line, a press away from it.
   link there. Every address that worked before (`run=`, `select=run:`, `part=`,
   `example=`) opens its view without the landing.
 - **What each address fetches.** The landing fetches `cards.json`, the cards' faces (what
-  a card's face says, and what the List and the search read), and, as it opens, the two
-  examples' stills; a later band's stills only once it is shown and they come near the
+  a card's face says, and what the List and the search read), and, as it opens, the featured
+  cards' stills; a later band's stills only once it is shown and they come near the
   screen: no run and no model. The cards whole (`cards.details.json`, one file for every
   card, written by `tools/build_cards.py` beside the faces) are fetched the first time a
   card's detail is asked for, and once (20 November 2026: the faces are 67 kB, the whole
@@ -529,7 +529,7 @@ A replay draws what a run saved, and nothing else.
 - **The format is the viewer's side of D154.** `schema/RUN_VIEW.md` fixes it. When the
   engine writes its own view file, the adapter is replaced and the view stays.
 
-**The two examples to start with** were the page's whole list from Version 27 (17
+**The original two examples** were the page's whole list from Version 27 (17
 November 2026; the user chose them for the page) until the landing: the gap-junction work
 (its networks of a linear model, after Grodstein, Mathews and Levin (2026): 30 runs of the
 engine, 16 in the Norton form and 14 as the preprint writes the model; and its tumour
@@ -540,8 +540,7 @@ system, played in the tab's place).
   (`data/replays/cards.json`): the export publishes those experiments' runs, their parts
   and the runs the scene names (the planarian's loop, which the Cell view's flux reads),
   and the catalogue's overlay says nothing of listing. Its `doors` name the model systems'
-  entries (the assembly, shown in the Experiments tab's place with its own levels, clock
-  and panels). 112 runs are packaged in all, and all are published.
+  entries (GARD and the Cells vesicles, each with its own levels and clock). 112 runs are packaged in all, and all are published.
 - **A run's parts.** A run's records for the quantity layers are in files of their own
   beside it, each under 1 MB, fetched when a layer is switched on. In the published page
   the parts of each run of an experiment whose overlay entry says `parts_together`
@@ -648,7 +647,9 @@ system, played in the tab's place).
   work, not judged." itself. The note's question stands as the line's head line on the
   picture where the room allows. A chosen cell's chart reads its own run's record at the
   clock (`src/replay/trace_reading.js`), the view's clock being the union of the runs'
-  times.
+  times. The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
+  paper), in the band under the tissues that nothing else uses, else where it costs them least; its title is in the
+  card's sources (the owner's decision of 2 December 2026, in place of a box with the whole title over the tissues).
   Only the arms in view and only what the picture draws are fetched (the voltages, gates
   and amounts are in files of their own). Checks: `node tools/check_tissue.mjs`
   (`CASE=wide|phone|reduced|play|sheet|layout`) and `tests/tissue_packages.test.mjs` (each
@@ -762,6 +763,13 @@ The second follows the osmotic lumen to threshold lysis. Its **Last intact state
 buttons show two observations at the same recorded time. **Plot** switches between footprint, intact lumen volume and tension. The **Membrane** and **Molecule** levels magnify
 the illustrated bilayer and its molecular reference. The readout gives the run's own species, counts,
 footprint, volume and tension. Both replays carry their development standing.
+
+**Replay shear division** shows the membrane neck narrowing, the two daughters separating and
+the labelled daughter that carries on. On **Membrane**, **Molecule traffic** lists the recorded
+routes and their totals. Choose a route to jump to an event, then step through its arrivals or departures.
+In the lysis replay, L1 leaves the membrane, L2 joins and leaves, and G crosses both ways between
+pool and lumen. The link to the separate GARD replay opens a protocell with a recorded catalytic
+matrix. Pick an interior arrow or expand **Catalytic strengths** to read its direction and coefficient.
 
 GARD's assembly has a view of its own (`src/lenses/lineage.js`), on this page since 17
 November 2026: choosing "GARD assembly" under "Origin of life" in the switch, or
@@ -977,7 +985,7 @@ npm run check:layers        # real clicks on a replay's quantity layers (zero, s
 npm run check:look          # the Cell view's look: each effect, the switch, and the other views unchanged; `loss`: every view after a lost graphics process
 npm run check:flux          # flux in the Cell view: nothing flows as the page opens, a chosen part, the switch (THEME, WIDTH and HEIGHT, SPECIES, MOVING=1, ADDRESS=1 set the case)
 npm run check:origin        # the origin-of-life view on the page: playing, the levels, the timeline, the card, the legend's note (CASE=main|phone|address|pair)
-npm run check:laws          # the Laws library: real presses and keys, the doors from the Engine view and the atlas, the notices, a lost context (CASE=main|address|phone|gone|text)
+npm run check:laws          # Laws star atlas and flight (CASE=stars|stars-phone), bridges (atlas|atlas-phone), shelves and other entrances (main|address|phone|gone|text)
 npm run check:machine       # a machine's closer view: Look closer, the turn and its speed, a part's panel and door, the way back (CASE=main|address|reduced; WIDTH, HEIGHT, THEME, FRAMES=1)
 npm run check:all           # every real-click check once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list)
 node tools/check_names.mjs --dirs BEFORE AFTER NAME...   # whether two runs of a scenario held the same checks (numbers set aside)
@@ -1084,13 +1092,16 @@ run outputs ──adapters (next)── run view ──────────�
 
 | Path | Holds |
 | --- | --- |
-| `tools/extract_architecture.py`, `tools/lib/static_eval.py` | The extractor. Standard library only; parses source with `ast` and never imports `cells`. Since 17 November 2026 it takes the engine's operators (the composite's, and a family's own), laws, kinds and models from the engine's declarations manifest (`data/engine/declarations.json`, `cells.declarations@2`), and refuses one of another major, one written at another revision than the checkout read, or one from a tree with changes (`tests/engine_declarations.test.mjs`). From the source it still reads the files, their sizes and imports, the plan's gates and the shared-state table, which the manifest does not hold; each model module's `MODEL_ID`, only to place a declared model on its part; and four things of an operator that the manifest does not hold apart: `RK4`, `ACCEPTS_WRITES`, and which of its `provides` and `controls` are view fields and multiplied availabilities |
+| `tools/extract_architecture.py`, `tools/lib/static_eval.py` | The extractor. Standard library only; parses source with `ast` and never imports `cells`. Since 17 November 2026 it takes the engine's operators (the composite's, and a family's own), laws, kinds and models from the engine's declarations manifest (`data/engine/declarations.json`, `cells.declarations@3`), and refuses one of another major, one written at another revision than the checkout read, or one from a tree with changes (`tests/engine_declarations.test.mjs`). From the source it still reads the files, their sizes and imports, the plan's gates and the shared-state table, which the manifest does not hold; each model module's `MODEL_ID`, only to place a declared model on its part; and four things of an operator that the manifest does not hold apart: `RK4`, `ACCEPTS_WRITES`, and which of its `provides` and `controls` are view fields and multiplied availabilities |
 | `data/architecture/overlay.json` | The curated layer: layers, statuses with sources and dates, plain lines, planned parts, the capability map. Each part names the engine files it holds by pattern; the first part whose pattern matches a file takes it, so the catch-all parts stand last. It was last reviewed entry by entry against the record on 16 November 2026, after the landing of the engine's rework, at main 3b7f1cff |
 | `data/architecture/architecture.scene.json` | The generated scene (committed, so changes show in diffs) |
 | `tools/import_protein_inventory.py` | Makes the slim snapshot of the law inventory. It leaves out machine paths, Xenbase identifiers and every field the view does not show |
 | `tools/lib/protein_atlas.py` | Turns the snapshot into the atlas's parts, and checks every law record against the checkout |
 | `tools/adapt_run.py` | Turns a saved run folder into a replay file. Standard library only; reads the frozen evidence and never writes there |
 | `tools/check_package.py` | Checks an experiment package (a run folder, with or without its manifest) before the viewer reads it, and says every problem with its code. Standard library only; it writes nothing and runs nothing from a package |
+| `tools/check_replay_package.py`, `tools/pack_replay.py`, `tools/make_replay_fixtures.py`, `tools/lib/replay_contract.py` | The spatial replay, v2 (`docs/spatial_replay_v2/`), being built: the validator of a source or play package, the packager that makes a play package of a source package, and the conformance fixtures, whose numbers are invented. Standard library only |
+| `src/spatial/`, `src/lenses/spatial.js`, `src/lenses/spatial_scene.js` | The spatial replay's reader and its view. The reader opens a play package and answers what the state is at a time; it draws nothing and runs in Node as in a browser. The view plays a package in the Experiments tab's place: shapes placed by recorded frames, runs side by side, values, a chart and events under one playhead. Built on invented numbers for every kind of the first release: recorded angles, poses, headings, places, curves with their material frames, quantities, events and lives (`docs/spatial_replay_v2/MILESTONE_0.md` says where each part stands, and what waits for the engine's side). To try it on invented numbers: `python3 -I tools/make_replay_fixtures.py out/replay-fixtures`, then `python3 -I tools/pack_replay.py out/replay-fixtures/driven-shaft out/packages/driven-shaft`, then `node tools/serve.mjs --offline` and "On this machine" on the Experiments tab. Only the local page offers packages |
+| `tests/engine-packages/`, `tools/measure_spatial.mjs`, `tools/lib/browser_page.mjs` | The engine's real run of Milestone 0, committed as the source package its recorder wrote (`tests/engine-packages/README.md` says what it is and the rules for such a folder), and the tool that measures the view on it (`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6): it holds no bound and is no check. The tests and the browser check (`tools/check_spatial.mjs`) hold the run to numbers derived by hand. To play it: `python3 -I tools/pack_replay.py tests/engine-packages/m0-free-rotor out/packages/m0-free-rotor`, then `node tools/serve.mjs --offline`. `browser_page.mjs` is the launcher the check and the measuring tool share |
 | `data/replays/` | For each experiment: labels, plain lines and what the record says it found, and the runs chosen for the page. (Not `data/runs/`: the repository ignores every folder of that name) |
 | `docs/` | Reviews written for the lead: `PROTEIN_ATLAS_REVIEW.md` |
 | `src/replay/`, `src/lenses/replay.js`, `src/ui/timeline.js` | Loading a replay, the Experiments view and its timeline |
@@ -1465,7 +1476,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   states no level and no page yet, so the wall shows none; the 13 laws named in design notes
   are checked against their notes at that revision. The atlas's units that name no declared
   law (33 of 48) stay in the atlas; their laws, and U07's undeclared one, say what the law-port
-  inventory of 17 November 2026 marks them (D211), and the table is made again only when that inventory changes. Five
+  inventory of 17 November 2026 marks them (D211), and the table is made again only when that inventory changes. Seven
   of its rows' laws are declared since 1ca5eada, and their units open them through a door. The
   14 laws on the other 15 units that the inventory has no row for say that the declarations
   do not list them. At rest on a wide
