@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-02, post-D462)
+# Current plan (as of 2026-12-03, post-D464)
 
-Status: **active operational view ([D454–D462](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D464](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -11,23 +11,23 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 
 ## Active science order (B1–B3)
 
-### B1 (active now): `rotary-load-v3` on top of landed D453 & D460 fixes (D449, D453–D455, D459–D460)
+### B1 (closed 2026-12-02): `rotary-load-v3` (FR-61, FR-62) PASSED on top of D453 & D460 (D449, D453–D455, D459–D460, D463)
 
 - **Engine fixes (landed):**
   - D453's shared, in-place `"larger, clamped"` rule across all five callers of `close_one_way` landed separately attributable on `main` at `9bd987c41` (`d453-rotor-closure-landed-2026-12-01`; D455), with 39/39 D453 round, 261 identical derivative programs, independent acceptance + independent disposition (0 engine blockers, XLA:CPU subnormal FTZ/DAZ domain documented), FR bitwise landing set, and full cold Lane A gate (`done=0`).
   - D460's host-side static-switched turned-rotor solve-share floor in X2 (`cells.execution.step_doubled_energy@1`, `src/cells/execution/energy_check.py` + `runner.py`) landed on `main` at `5f8ed90a9` (`x2-rotor-solve-floor-landed-2026-12-02`; D460), with 4/4 cold D148 static-absence bitwise identical and warm Lane A full gate (`done=0`, `1,621 s`).
 - **Permanent failure records (`rotary-load-v1` & `rotary-load-v2`):** both failed `rotary-load-v1` (D439, D441; Arm 3 `reverse` C3.1 closure gap) and failed `rotary-load-v2` (`rotary-load-v2-registered-2026-12-01` at `2c8a256ef`, D459; `49/50` non-plant runs PASS, `16,438/16,438` produced readouts PASS, `0` clamp violations, `22/22` plants caught, sole failure Arm 3 `P h=0.0625` X2 step-1 root-solve residual, plus correlated 28-digit `Decimal` import truncation finding in references/judge C0) stay permanently frozen on record.
-- **Active successor registration (`rotary-load-v3`):** registered on top of D453 and D460 (`rotary-load-v3-criteria-2026-12-02` at `f071ea83b`, fresh draw seed, 28-digit C0 finding fixed) and currently awaiting final independent checker sign-off and closeout.
+- **Passed registration (`rotary-load-v3`, D463):** registered on top of D453 and D460 (`rotary-load-v3-registered-2026-12-02` at `20ac6c5a0`, fresh draw seed, 28-digit C0 finding fixed). All 62 cold runs, frozen tagged judge (`edfff2666`), and two-phase code-blind independent checker (`CHECKER-RECOMPUTATION-SHA256 = d7a90dff...`) agree with `0` discrepancies across `16,740/16,740` entries, `22/22` plants caught, `retry_owed = []`, strict 80-digit C0 `0/0/0/0/0` (`38,863` fields), `4,495/4,495` snapshot files & `10/10` AST constants verified — **`FR-61 = PASS`, `FR-62 = PASS`** within registered generic-rotor CPU scope.
 
 ### B2 (landed 2026-12-01): FR-59 Q2(a) true-zero Landing 2 (D436, D443, D454, D457)
 
 - Landed on `main` at `028172347` (`fr59-landing-2-2026-12-01`): `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`), passing D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants; v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s`).
 
-### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D462)
+### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D464)
 
-1. **Minimum D299 item 3 CPU cost campaign (harness landed; timed queue pending quiet window):** `scripts/profile_world_cost.py` landed on `main` at `d9615afe0` (D456) and untimed triples (`3a–3g`) are complete; the strictly cold timed daytime queue (CPUs `4,20`) is pending a quiet window (accuracy labelled by class where no independent reference exists; unquiet, sibling-busy or unmonitored figures voided). Packed GPU planner and GH200 work wait for these CPU numbers.
-2. **Executable static level-of-detail pair (landed 2026-12-02; D299 item 4, D301, D456, D462):** [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`) and `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5`, tag `static-lod-site-sink-landed-2026-12-02`) are on `main` — static, opt-in, definition-time lowering of `site_occupancy@1` into `scheduled_species_exchange@1` saturable sinks through one physical interface (never runtime switching), with declared E1–E4 envelope and `21/21` named refusals, `6/6` plants caught, cold D148 static-absence `3/3` bitwise, and warm Lane A full gate (`done=0`, `1,525 s`).
-3. **Profiling-led FR-43 scaling (next):** guided by D299 CPU cost measurements (including the D328 factor-width fixed-working-size fix and per-entry sparse reaction layout if profiling warrants).
+1. **Minimum D299 item 3 CPU cost campaign (complete overnight, auditing under hardened D464 rules):** `scripts/profile_world_cost.py` landed at `d9615afe0` (D456) and hardened at `436a5030d` (D464); untimed triples (`3a–3g`) and the strictly cold timed core campaign (`84/85` valid figures in `/mnt/workspaces/Cells/d299-cost-20261201/TABLES.md`) completed on quiet CPUs `4,20`. Re-auditing under D464's stricter quiet/monitor eligibility rules before scoping profiling-led FR-43 scaling and packed GPU / GH200 work.
+2. **Executable static level-of-detail pair (landed & hardened; D299 item 4, D301, D456, D462, D464):** [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`) and `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened at `e88d96a29` D464) are on `main` — static, opt-in, definition-time lowering of `site_occupancy@1` into `scheduled_species_exchange@1` saturable sinks through one physical interface (never runtime switching), enforcing collective E1 with passive-buffer and post-active frozen bound-pool retention, collective E3 (`delta_init_node + switch_bolus_node <= epsilon_node`), `21/21` named refusals, `6/6` plants caught, `51/51` Round 2 adversarial ODE stress cases (`0` breaks, `APPROVE`), cold D148 static-absence bitwise identity, and warm Lane A full gates (`done=0`).
+3. **Profiling-led FR-43 scaling (next):** guided by D299 CPU cost measurements (`K=16 → 256 → 1024`: `0.245 → 14.9 → 343 ms/step`; D328 factor-width `fixed_working_size` fixed at `436a5030d` D464; per-entry sparse reaction layout next if profiling warrants).
 4. **FR-39 / FR-31 consolidation (done, D456):** unified as-built design note landed in [VESICLE_PORES.md](VESICLE_PORES.md) (`b1396d5d0`) covering tension-driven pore opening that either reseals after leaking or ruptures.
 5. **FR-67 and FR-69:** scheduled by the next concrete lane blocker (FR-67 compliant tube flow checked against FR-57 liquid routing; FR-69 conservative bulk–surface binding and lateral membrane diffusion).
 6. **FR-68:** thermodynamic consistency follow-up on standard potentials, declared sources/conditions, and cycle closure.
@@ -46,7 +46,7 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 | **A3 — Scope pilot & leases** | **Landed (`15ac75d18`, D456):** observational leaf-`src/` shadow pilot (`scope.py shadow-select`/`shadow-audit`) and coordinated idle-core leases (`scripts/gates/core_lease.py`) on `main` | Full coverage retained for shared numerical, execution, registry, contract and accounting changes and uncertain dependencies; preserve lane and timing isolation |
 | **A4 — Acceptance & docs reset** | **Landed (`6b82af179`, D454):** risk-based acceptance; [VALIDATION_HARNESS_DESIGN.md](VALIDATION_HARNESS_DESIGN.md); UTC-date-only `DECISIONS.md` entries; nightly-owned quiet tier timings; archived monolithic logs and refreshed operational docs | Preserve D430's scope for identities/closed forms and independent references + advance criteria for new dynamics; retain scientific independence and durable evidence under `/mnt/workspaces/Cells` |
 
-## Current platform baseline (as of 2026-12-02, post-D462)
+## Current platform baseline (as of 2026-12-03, post-D464)
 
 - **Core architecture & IDs:** unified modular tissue model `cells.model.resolved_pump_tissue@3`, composite `cells.model.resolved_pump_composite@1`, law/operator/representation registries, declarations manifest (`cells.declarations@3`), plain-language library pages (`docs/library/`), run-view writer (`cells.run_view@1`), Spatial Replay v2 recorder & validator (`0.2.0`, frozen contract rev 1.6, D458/D461), relationship tables (`cells.relations@1`), and clean post-legacy-cleanup `cells.<family>.<name>@major` IDs (D390).
 - **Qualified & landed mechanism highlights (CPU, each within its registered/accepted scope):**
