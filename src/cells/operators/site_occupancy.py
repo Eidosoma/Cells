@@ -2145,6 +2145,19 @@ class SiteOccupancy(Operator):
                 rows.append((p.ligand, receiving_cell(m, p)))
         return tuple(dict.fromkeys(rows))
 
+    def represented_scopes(self, spec, declaration):
+        """Each outward patch population with internalisation claims
+        ("patch_saturable_uptake", (ligand, patch), population.id)
+        (docs/STATIC_LOD_CONTRACT_DESIGN.md §1 rule 3). Binding-only, inward, contact, and
+        node-surface populations do not claim patch saturable uptake."""
+        return tuple(
+            ("patch_saturable_uptake", (p.ligand, p.owner_id), p.id)
+            for p in declaration.populations
+            if p.owner_kind == "patch"
+            and p.facing == "outside"
+            and p.internalisation_rate is not None
+        )
+
     STEP_ID = STEP_ID
     SPLIT = True
     RK4 = "split"  # Declared; RK4 is refused at the definition (§4.6).

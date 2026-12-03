@@ -1039,3 +1039,172 @@ def test_a_frozen_definition_and_its_rewrite_are_one_computation(world):
     assert [rewrite_grid[i] for i in range(len(rewrite_grid))] == times
     steps = [integration_steps(spec, np.asarray(times)) for spec in (frozen, rewrite)]
     assert same_bits(*steps)
+
+
+def _site_sink_world(populations=None, *, extra_operators=(), extra_controls=None, end=0.5, dt=1e-3):
+    """Face-free cell with internalising site population inside the QSS validity envelope."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    pops = (
+        [
+            sfx.population(
+                "r0",
+                copies=1e4,
+                sites_per_copy=1,
+                alpha=0.5,
+                k_on=1e4,
+                k_off=10.0,
+                k_int=10.0,
+                theta0=0.0,
+            )
+        ]
+        if populations is None
+        else populations
+    )
+    raw = sfx.face_free_sites(pops, node_mM=1e-3, cell_mM=1e-3, dt=dt, end=end)
+    for op in extra_operators:
+        raw["model"]["operators"].append(op)
+    if extra_controls:
+        raw["experiment"].update(extra_controls)
+    return raw
+
+
+def _with_site_sink_rep(raw, populations=("r0",), *, max_epsilon=0.05, min_relax=10.0):
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+
+    out = copy.deepcopy(raw)
+    out["model"]["representations"] = [
+        {
+            "law": site_sink.LAW_ID,
+            "populations": list(populations),
+            "envelope": {
+                "max_epsilon": max_epsilon,
+                "min_horizon_relaxations": min_relax,
+                "provenance": "Segel-Slemrod QSS envelope (SITE_OCCUPANCY_DESIGN A.5)",
+            },
+        }
+    ]
+    return out
+
+
+def test_always_on_representation_conflict_and_admitted_exchange_routes():
+    """docs/STATIC_LOD_CONTRACT_DESIGN.md §1 rule 3: always-on REPRESENTATION_CONFLICT refuses
+    coexisting cells.operator.site_occupancy@1 internalisation and
+    cells.operator.scheduled_species_exchange@1 saturable import on the same (species, patch),
+    while keeping export, first_order import, and disjoint patches admitted."""
+    from cells.operators import species_exchange as se
+
+    def exchange_block(direction, law, *, patch="contact_0", route_id="ex0"):
+        return dict(
+            law=se.LAW_ID,
+            species=fx.identity(),
+            routes=[
+                dict(id=route_id, species=fx.SPECIES, patch=patch, direction=direction, law=law)
+            ],
+            templates=[],
+        )
+
+    def exchange_controls(route_id="ex0", *, saturable=False):
+        change = dict(time=0.0, rate=1.0, saturation_mM=1e-3) if saturable else dict(time=0.0, rate=1.0)
+        return dict(
+            exchange_controls=[dict(route_id=route_id, carrier_id="cell_0", schedule=[change])]
+        )
+
+    # Dual writer without model.representations -> refused by always-on guard.
+    dual = _site_sink_world(
+        extra_operators=(exchange_block("import", "saturable"),),
+        extra_controls=exchange_controls(saturable=True),
+    )
+    with pytest.raises(ConfigError, match="REPRESENTATION_CONFLICT"):
+        parse_spec(dual)
+
+    # Dual writer even WITH model.representations -> still refused (pre-lowering guard).
+    with pytest.raises(ConfigError, match="REPRESENTATION_CONFLICT"):
+        parse_spec(_with_site_sink_rep(dual))
+
+    # Autocrine export and first_order import on the same patch remain admitted beside binding.
+    for direction, law in (("export", "flux"), ("export", "first_order"), ("import", "first_order")):
+        ok = _site_sink_world(
+            extra_operators=(exchange_block(direction, law),),
+            extra_controls=exchange_controls(saturable=False),
+        )
+        spec = parse_spec(ok)
+        assert cs.operator_laws(spec.model) == (
+            "cells.operator.site_occupancy@1",
+            "cells.operator.scheduled_species_exchange@1",
+        )
+        # Reducing r0 beside an export or first_order route merges into exchange cleanly.
+        reduced = parse_spec(_with_site_sink_rep(ok))
+        assert cs.operator_laws(reduced.model) == ("cells.operator.scheduled_species_exchange@1",)
+        assert parse_spec(reduced.to_dict()) == reduced
+
+
+def test_static_lod_lowering_round_trips_and_drops_site_leaves():
+    """Full reduction statically removes cells.operator.site_occupancy@1 (zero site_* leaves),
+    preserves lossless to_dict() round-trip, distinguishes batch_signature, and leaves non-opt-in
+    worlds bitwise identical (D148)."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    # Non-opt-in world (D148 static absence): no representations key in to_dict().
+    fine_raw = _site_sink_world()
+    fine_spec = parse_spec(fine_raw)
+    assert fine_spec.model.representations == ()
+    assert "representations" not in fine_spec.to_dict()["model"]
+
+    # Full static reduction: zero site_* leaves in state, layout, controls, observations.
+    coarse_raw = _with_site_sink_rep(fine_raw)
+    coarse_spec = parse_spec(coarse_raw)
+    assert cs.operator_laws(coarse_spec.model) == ("cells.operator.scheduled_species_exchange@1",)
+    coarse_model = get_model(coarse_spec.model)
+    for names in (
+        coarse_model.STATE_TYPE._fields,
+        coarse_model.LAYOUT_TYPE._fields,
+        coarse_model.CONTROL_TYPE._fields,
+        coarse_model.OBSERVATION_FIELDS,
+    ):
+        assert not any(n.startswith("site_") for n in names), names
+
+    # Lossless to_dict() round-trip restores original declared operators + representations.
+    dumped = coarse_spec.to_dict()
+    assert dumped["model"]["representations"] == coarse_raw["model"]["representations"]
+    assert [op["law"] for op in dumped["model"]["operators"]] == ["cells.operator.site_occupancy@1"]
+    assert "site_controls" in dumped["experiment"]
+    assert "exchange_controls" not in dumped["experiment"]
+    assert parse_spec(dumped) == coarse_spec
+
+    # batch_signature distinguishes represented world from plain exchange world.
+    sig = coarse_model.batch_signature(coarse_spec.model)
+    assert any(isinstance(part, tuple) and part and part[0] == "representations" for part in sig)
+    plain_sig = get_model(fine_spec.model).batch_signature(fine_spec.model)
+    assert not any(isinstance(part, tuple) and part and part[0] == "representations" for part in plain_sig)
+
+    # Static mixed-detail: two patches, one detailed, one reduced -> lossless round-trip.
+    mixed_base = fx.world(
+        cells=(("cell_0", 1.0),),
+        nodes=(("ecs_0", 1.0), ("ecs_1", 1.0)),
+        contacts=(("contact_0", "cell_0", "ecs_0"), ("contact_1", "cell_0", "ecs_1")),
+        faces=(),
+        dt=1e-3,
+        end=0.5,
+        trace_mM=sfx.TRACE_mM,
+        concentrations_mM=dict(cell_0=1e-3, ecs_0=1e-3, ecs_1=1e-3),
+    )
+    mixed_raw = sfx.with_site_occupancy(
+        mixed_base,
+        [
+            sfx.population("r_fine", patch="contact_0", copies=1e4, k_on=1e4, k_off=10.0, k_int=10.0),
+            sfx.population("r_coarse", patch="contact_1", copies=1e4, k_on=1e4, k_off=10.0, k_int=10.0),
+        ],
+    )
+    mixed_spec = parse_spec(_with_site_sink_rep(mixed_raw, populations=("r_coarse",)))
+    assert cs.operator_laws(mixed_spec.model) == (
+        "cells.operator.site_occupancy@1",
+        "cells.operator.scheduled_species_exchange@1",
+    )
+    site_decl = mixed_spec.model.operators[0]
+    ex_decl = mixed_spec.model.operators[1]
+    assert [p.id for p in site_decl.populations] == ["r_fine"]
+    assert [(r.species, r.patch, r.direction, r.law) for r in ex_decl.routes] == [
+        (fx.SPECIES, "contact_1", "import", "saturable")
+    ]
+    assert parse_spec(mixed_spec.to_dict()) == mixed_spec

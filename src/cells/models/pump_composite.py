@@ -620,6 +620,27 @@ def scope_errors(inner, entries, spec):
     return errors
 
 
+def representation_scope_errors(pairs, spec):
+    """Always-on conservation guard (docs/STATIC_LOD_CONTRACT_DESIGN.md §1 rule 3, §4):
+    at most one operator in a composition may represent a given physical scope
+    (e.g. ("patch_saturable_uptake", (species, patch))), whether model.representations is
+    present or omitted. Returns a list of REPRESENTATION_CONFLICT error strings."""
+    claimed = {}
+    errors = []
+    for op, declaration in pairs:
+        for scope_kind, scope_key, entity_id in op.represented_scopes(spec, declaration):
+            token = (scope_kind, scope_key)
+            prev = claimed.get(token)
+            if prev is None:
+                claimed[token] = (op.LAW_ID, entity_id)
+            elif prev[0] != op.LAW_ID:
+                errors.append(
+                    f"REPRESENTATION_CONFLICT: {prev[0]} ({prev[1]}) and {op.LAW_ID} "
+                    f"({entity_id}) both claim scope {scope_kind} on {scope_key}"
+                )
+    return errors
+
+
 def slot_mask_errors(entries, spec, p):
     """Door S: each scoped change's device mask (view_slots, from the bound layout) marks exactly
     the slots its changed_slots names (empty: consistent)."""
@@ -1664,7 +1685,11 @@ class Composition:
 
         laws = composite_spec.operator_laws(model)
         parts = tuple(part for d in model.operators for part in OPERATORS[d.law].batch_signature(d))
-        return (MODEL_ID, model.inner_model, laws, *self.inner.batch_signature(model), *parts)
+        sig = (MODEL_ID, model.inner_model, laws, *self.inner.batch_signature(model), *parts)
+        reps = getattr(model, "representations", ())
+        if reps:
+            sig = (*sig, ("representations", tuple((r.law, r.populations) for r in reps)))
+        return sig
 
     def working_size(self, spec):
         return self.inner.working_size(projection(spec)) + sum(
@@ -2287,6 +2312,7 @@ class Composition:
             scope_errors(self.inner, pairs, spec)
             + rate_route_definition_errors(pairs)
             + quantity_read_definition_errors(pairs)
+            + representation_scope_errors(pairs, spec)
         )
         if scoped:
             raise ConfigError("Invalid operator composition: " + "; ".join(scoped))
@@ -2779,4 +2805,7 @@ class Composition:
         }
         for op, declaration, schedule in entries(spec):
             result |= op.summary(spec, declaration, schedule, history)
+        rep_summaries = getattr(spec.model, "representation_summaries", ())
+        if rep_summaries:
+            result["representations"] = [s.to_dict() for s in rep_summaries]
         return result

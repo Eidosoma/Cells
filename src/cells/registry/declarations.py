@@ -360,6 +360,8 @@ def law_entry(law, context):
     keys are read from the cells interfaces' own fields; a family's interface keeps all of its own
     fields under `fields`."""
     own = [f.name for f in dataclasses.fields(law) if f.name not in TEMPLATE_FIELDS]
+    if type(law).LEVEL_OF_DETAIL:
+        own = ["represents", "preserves", "supports", "qualified", *own]
     values = {name: getattr(law, name) for name in own}
     cells_interface = isinstance(law, tuple(law_registry.INTERFACES.values()))
     reads = changes = None
@@ -574,7 +576,9 @@ def _rows(model_id, model, context):
         return out, max((law.code for law in channels), default=-1) + 1
     if model.type == "composite":
         operators = sorted(context.operators.operators(), key=lambda op: qualified(op.LAW_ID))
-        return [_row("operator", op.LAW_ID, "operator") for op in operators], None
+        rows = [_row("operator", op.LAW_ID, "operator") for op in operators]
+        rows += [_row("law", law.law_id, "law") for law in hosted]
+        return rows, None
     if model.type == "composition":
         inner, operators = model.composition
         rows = [_row("inner model", inner, "model")]

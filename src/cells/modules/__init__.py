@@ -84,6 +84,7 @@ HOMES = MappingProxyType(
             "JUNCTION_LAW",
         ),
         "cells.registry.operators": ("FamilyOperator",),
+        "cells.registry.representations": ("OperatorRepresentation", "OPERATOR_REPRESENTATION"),
         "cells.registry.kind_registry": (
             "Kind",
             "KindFields",
@@ -149,6 +150,8 @@ __all__ = (
     "Citation",
     "CitedWork",
     "FamilyOperator",
+    "OperatorRepresentation",
+    "OPERATOR_REPRESENTATION",
     "Kind",
     "KindFields",
     "KindView",

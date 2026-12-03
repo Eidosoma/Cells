@@ -51,6 +51,7 @@ HOMES = {  # Each name's own module: where it is defined.
         "JUNCTION_LAW",
     ),
     "cells.registry.operators": ("FamilyOperator",),
+    "cells.registry.representations": ("OperatorRepresentation", "OPERATOR_REPRESENTATION"),
     "cells.registry.kind_registry": (
         "Kind",
         "KindFields",
