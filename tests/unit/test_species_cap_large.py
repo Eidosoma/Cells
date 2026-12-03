@@ -71,7 +71,7 @@ def test_a_256_species_chain_meets_its_closed_form_under_the_default_trace_budge
     spec, result = run_the_chain(raw)
     assert len(spec.model.species_ids) == 256
     assert spec.execution.max_trace_bytes == 2**31  # The fixtures' budget, not raised.
-    assert resources.fixed_bytes(spec) * (STEPS + 1) > spec.execution.max_trace_bytes
+    assert 0 < resources.fixed_bytes(spec) < spec.execution.max_trace_bytes
     assert resources.trace_bytes(spec, STEPS) >= held_bytes(result)
 
 

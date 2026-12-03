@@ -32,7 +32,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import parse_spec
-from cells.laws.reactions.mass_action import reversible_flux
+from cells.laws.reactions.mass_action import reversible_flux, reversible_flux_entries
 from cells.operators import species_reactions as sr
 from cells.registry.models import get_model
 from validation.tissue import species_reactions_fixtures as rfx
@@ -42,6 +42,19 @@ R_SI = Decimal("6.02214076e23") * Decimal("1.380649e-23")  # N_A k_B, exact (SI 
 RT_PJ = Decimal("1e-3") * R_SI * Decimal("310")  # pJ/fmol at the fixtures' 310 K.
 RT = float(RT_PJ)
 CELL = {"cells": ["cell_0"]}
+
+
+def dense_nu(p):
+    """Reconstruct dense [rows, route] stoichiometry nu = beta - alpha from the sparse layout."""
+    k, count = len(p.reaction_rows), len(p.reaction_route_node)
+    nu = np.zeros((k, count))
+    if count:
+        np.add.at(
+            nu,
+            (np.asarray(p.reaction_entry_row), np.arange(count)[:, None]),
+            np.asarray(p.reaction_entry_beta) - np.asarray(p.reaction_entry_alpha),
+        )
+    return nu
 
 
 def bind(raw):
@@ -169,6 +182,102 @@ def test_the_passive_kernel_meets_its_closed_form_and_each_plant_misses_it():
     assert passive_kernel_errors(lambda a, r, p, d, k: kernel(a, r, p, -d, k)) == ["states"]
     unsigned = lambda *args: tuple(np.abs(v) for v in kernel(*args))  # noqa: E731
     assert passive_kernel_errors(unsigned) == ["near equilibrium", "states"]
+
+
+def test_reversible_flux_entries_matches_dense_reversible_flux():
+    """Sparse reversible_flux_entries agrees with dense reversible_flux on near-equilibrium and
+    random 1-, 2-, and 3-species reactions, including padded zero-coefficient slots."""
+
+    def sparse_wrapper(activity, reactants, products, delta_mu, scale):
+        log_a = np.log(activity)  # [S, R]
+        # Transpose to route-major [R, S] (already sorted in ascending species row order),
+        # and append two padded zero-coefficient slots pointing at row 0 to check padding safety.
+        pad_log = np.broadcast_to(log_a[0:1, :].T, (activity.shape[1], 2))
+        pad_zero = np.zeros((activity.shape[1], 2))
+        entry_log_a = np.concatenate((log_a.T, pad_log), axis=1)
+        entry_alpha = np.concatenate((reactants.T, pad_zero), axis=1)
+        entry_beta = np.concatenate((products.T, pad_zero), axis=1)
+        return reversible_flux_entries(entry_log_a, entry_alpha, entry_beta, delta_mu, scale, xp=np)
+
+    assert passive_kernel_errors(sparse_wrapper) == []
+    rng = np.random.default_rng(43)
+    for n_species, alpha_col, beta_col in (
+        (2, [1.0, 0.0], [0.0, 1.0]),
+        (3, [2.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        (6, [1.0, 1.0, 1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+    ):
+        routes = 32
+        activity = 10 ** rng.uniform(-6, 3, (n_species, routes))
+        dmu = rng.uniform(-8, 8, routes)
+        scale = 10 ** rng.uniform(-3, 2, routes)
+        alpha = np.tile(np.array(alpha_col)[:, None], (1, routes))
+        beta = np.tile(np.array(beta_col)[:, None], (1, routes))
+        dense_net, dense_aff = reversible_flux(activity, alpha, beta, dmu, scale, xp=np)
+        sparse_net, sparse_aff = sparse_wrapper(activity, alpha, beta, dmu, scale)
+        np.testing.assert_array_equal(sparse_net, dense_net)
+        np.testing.assert_array_equal(sparse_aff, dense_aff)
+
+
+def test_unbounded_product_driven_reaction_uses_dynamic_entry_width():
+    """Driven mass_action and michaelis_menten do not cap product count: an 8-product reaction
+    binds with dynamic entry width M = 9 (> 6), stays finite under NumPy error traps, and closes
+    stoichiometry, moieties and energy exactly."""
+    products = tuple(f"P{i}" for i in range(1, 9))
+    species = (
+        [rfx.species("S", moieties={f"M{i}": 1 for i in range(1, 9)})]
+        + [rfx.species("E", moieties={"E": 1})]
+        + [rfx.species(name, moieties={f"M{i}": 1}) for i, name in enumerate(products, 1)]
+    )
+    reactions = [
+        rfx.mass_action("split_ma", CELL, {"S": 1}, dict.fromkeys(products, 1), 2.0),
+        rfx.michaelis_menten(
+            "split_mm", CELL, "S", dict.fromkeys(products, 1), 1.5, 5e-4, catalyst="E"
+        ),
+        rfx.mass_action("clear_p1", CELL, {"P1": 1}, {}, 0.5),
+    ]
+    raw = rfx.face_free_network(
+        ("E", *products),
+        species,
+        reactions,
+        rfx.always(["split_ma", "split_mm", "clear_p1"]),
+        profile=dict(S=dict(cell_0=1e-3), E=dict(cell_0=2e-4), P1=dict(cell_0=1e-4)),
+        end=0.1,
+        dt=0.01,
+    )
+    spec, _, op, state, p = bind(raw)
+    assert np.asarray(p.reaction_entry_row).shape == (3, 9)
+    # Route 0 (S -> P1..P8): rows [0, 2..9] strictly ascending; E (row 1) not touched.
+    assert np.asarray(p.reaction_entry_row)[0].tolist() == [0, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert np.asarray(p.reaction_entry_alpha)[0].tolist() == [1.0] + [0.0] * 8
+    assert np.asarray(p.reaction_entry_beta)[0].tolist() == [0.0] + [1.0] * 8
+    # Route 1 (MM with catalyst E at row 1): same 9 touched rows + catalyst row 1.
+    assert int(p.reaction_route_catalyst[1]) == 1 and bool(p.reaction_route_has_catalyst[1])
+    # Route 2 (P1 -> 0): 1 touched row [2] + 8 zero-padded slots.
+    assert np.asarray(p.reaction_entry_row)[2].tolist() == [2] + [0] * 8
+    assert np.asarray(p.reaction_entry_alpha)[2].tolist() == [1.0] + [0.0] * 8
+    assert np.asarray(p.reaction_entry_beta)[2].tolist() == [0.0] * 9
+    m = np.ones(3)
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        terms = sr.half_step_terms(state, m, 0.005, p, xp=np)
+        new, ok = step(op, state, p, m, 0.005)
+    assert ok and terms.valid and terms.driven_only[0]
+    dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
+    assert np.all(dxi > 0)
+    nu = dense_nu(p)
+    all_names = ("S", "E", *products)
+    for k_idx, name in enumerate(all_names):
+        dn = amount(spec, new, p, name) - amount(spec, state, p, name)
+        expected = float(nu[k_idx] @ dxi)
+        assert dn == pytest.approx(expected, rel=1e-12, abs=1e-18), name
+    # Catalyst E is read, never written.
+    assert amount(spec, new, p, "E") == amount(spec, state, p, "E")
+    # Driven-only exact energy booking: W = dG, H = 0.
+    standard = standard_potentials(spec)
+    dg = free_energy(spec, new, p, all_names, "cell_0", standard) - free_energy(
+        spec, state, p, all_names, "cell_0", standard
+    )
+    assert float(terms.heat[0]) == 0.0
+    assert abs(Decimal(float(terms.work[0])) - dg) <= Decimal("1e-12") * abs(dg)
 
 
 def test_open_linear_kinetics_follow_turnovers_closed_form_at_third_order():
@@ -304,7 +413,7 @@ def test_the_bookings_are_exact_on_random_states():
             for s, v in zip(NAMES, p.reaction_standard_mu_RT, strict=True)
         }
         routes = spec.model.operators[0].routes
-        nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)
+        nu = dense_nu(p)
         dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
         start = sr.node_amounts(state, p, xp=np)
         change = np.where(terms.written, terms.dn, 0.0)
@@ -408,7 +517,7 @@ def closed_form_heats(terms, state, p, h):
         x = d / a
         ratio = 1 + x / 2 - x * x / 6 if abs(x) < 1e-6 else (1 + x) * math.log1p(x) / x
         mu[k] = RT * (math.log(a / float(p.volume[0])) + ratio - 1) + standard[k]
-    nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)
+    nu = dense_nu(p)
     share = -terms.extent * (nu * mu[:, None]).sum(axis=0)
     (j1, j2, j3), (a1, a2, a3) = terms.rates, terms.affinities
     quadrature = h * RT * (j1 * a1 + j2 * a2 + 4 * j3 * a3) / 6
