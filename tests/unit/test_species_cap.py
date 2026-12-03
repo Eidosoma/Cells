@@ -70,17 +70,23 @@ def test_the_cap_refuses_1025_species_with_the_reason_and_admits_1024():
 
 
 def test_the_trace_estimate_counts_the_network_layout_once():
-    """FR-43 / D315: the reactions' bound layout (the dense [species rows, route] arrays) is counted
-    once per resident copy, and the saved rows per time point. The 256-species chain at 400 steps of
-    5 ms is admitted under the fixtures' 2 GiB budget (its measured peak: 1.1 GiB); the layout
-    counted on every saved row, as before, would alone exceed it (that estimate was 9.5 GiB)."""
+    """FR-43 / D315 (sparse per-entry layout): the reactions' bound layout is counted once per
+    resident copy, and the saved rows per time point. The 256-species chain at 400 steps of 5 ms is
+    admitted under the fixtures' 2 GiB budget, its sparse layout estimate covers >= 8x its bound
+    LAYOUT_FIELDS bytes while remaining far smaller than the former dense [k, R] layout."""
+    from cells.operators import species_reactions
+
     spec = parse_spec(chain_world(256, dt=0.005, end=2.0))
     steps = 400
     fixed = resources.fixed_bytes(spec)
+    assert fixed > 0
     assert resources.trace_bytes(spec, steps) == fixed + resources.row_bytes(spec, steps)
     assert resources.trace_bytes(spec, 0) - resources.row_bytes(spec, 0) == fixed  # Once a copy.
     _trace_budget(spec, steps)  # The runner's admission: no refusal.
-    assert fixed * (steps + 1) > spec.execution.max_trace_bytes
+    _, p = pc.model_for(spec.model).initial_values(spec)
+    layout_bytes = sum(np.asarray(getattr(p, f)).nbytes for f in species_reactions.LAYOUT_FIELDS)
+    assert fixed >= 8 * layout_bytes
+    assert fixed * (steps + 1) < spec.execution.max_trace_bytes  # Sparse O(R * M) << old 9.5 GiB.
 
 
 def test_the_windowed_and_batch_estimates_count_a_layout_once_per_world(monkeypatch):

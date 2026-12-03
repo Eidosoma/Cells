@@ -2501,6 +2501,24 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Audited all **`85 / 85`** on-disk `wrap.jsonl` logs directly against D464's hardened `scripts/profile_world_cost.py`: **`84 / 85` PASS** (`quiet_met == True`, `exit == 0`, all sibling/steal/`cpu_over_wall` monitors present and within limits, `0` window-IQR failures, `0` repeat-spread failures; the 1 voided figure `a1-m4-today-dev-16384-r3` caught a real `0.0777` sibling-busy spike and was already voided).
   - Key measured baselines guiding next B3 work: `A3` `K=16 → 256 → 1024` executes at `0.245 → 14.9 → 343 ms/step` ($O(K^2)$ dense `[species, route]` scaling — direct evidence for FR-43 sparse reaction layout); `A1 M4` device vs host row checks `9.29 vs 105 ms/step` (`11.3×`); `A7 T825` sparse vs dense field solver `31.6 vs 47.6 ms/step` (`34%` faster); X2 execute overhead `2.68×–3.90×` across M4/H2/T825/K256; `B1–B3` E825 ensemble CPU baseline (`W=1..64`: `95.5 → 97.9 ms/world-step` vectorized, `67.2 → 73.5 ms` sequential, `54.1 ms` scalar; `1.76 → 8.09 GiB` RSS).
 
+## D466: FR-43 per-entry sparse reaction layout landed in place (`a940280c8`, tag `fr43-sparse-reactions-landed-2026-12-03`)
+
+2026-12-03.
+
+- **Motivation (D454 B3, D465 D299 CPU cost tables):**
+  - Overnight D299 `A3` profiling showed dense `[k, R]` stoichiometry in `cells.operator.local_species_reactions@1` scaled as $O(K^2)$ (`0.245 → 14.9 → 343 ms/step` from `K=16 → 256 → 1024`, `~6.25M` `log()` ops and `18` `k`-step scans per step at `K=1024`).
+- **In-place sparse layout (`6b652049b`, merged at `a940280c8`, 7 files, `0` new test files; law ID `cells.operator.local_species_reactions@1` kept in place per D148):**
+  - `src/cells/laws/reactions/mass_action.py`: adds `reversible_flux_entries()` sharing `_flux_from_logs()` with dense `reversible_flux` (dense helper untouched) and folding via `cells.modules.species_sum`.
+  - `src/cells/operators/species_reactions.py`: replaces dense `[k, R]` `reaction_reactants`/`reaction_products`/`reaction_catalyst` with dynamic static width `M` per network (`[R, M]` `reaction_entry_row` sorted strictly ascending with `0` pad, `reaction_entry_alpha`, `reaction_entry_beta`, plus `[R]` `reaction_route_catalyst` & `reaction_route_has_catalyst`, supporting uncapped product counts including `M = 9` unrolled and `M = 20 > 16` scan fallback); computes `log_n` once on `[k, N]`, uses route-major `_scatter_entries`, applies `jax.lax.optimization_barrier` on `divided_potential()` (matching `liquid_routing.barrier`, caught in Round 1 review) so mixed-node ledger bookings keep exact `0 ULP` dense bits, and updates `fixed_working_size()` (`8 * (2*k + 1 + count*(3*M + 4*width + 16) + factors)`, preserving `>= 8×` coverage over bound `LAYOUT_FIELDS`).
+- **Measured cold `A3` speedup & memory (`/mnt/workspaces/Cells/fr43-sparse-reactions-20261203/speedup_probe.json`, CPU `12`, `400` steps, `jax_cache_entries = 0`):**
+  - `K = 16`: `0.421 → 0.314 ms/step` (**`1.34×`**), layout `4.5 KB → 1.4 KB`, `0 ULP` bitwise identical.
+  - `K = 256`: `30.112 → 1.130 ms/step` (**`26.64×`**), layout `1.54 MB → 28.8 KB` (`53.7×`↓), `0 ULP` bitwise identical.
+  - `K = 1024`: **`636.764 → 3.089 ms/step` (`206.14×` faster!)**, RSS `1,748 → 1,606 MiB`, layout `25.05 MB → 116.3 KB` (`215×`↓), `fixed_working_size` `50.1 MB → 195.9 KB` (`256×`↓), **`0 ULP` bitwise identical**.
+- **Independent non-builder review & D148 / Lane A full `src/` gate:**
+  - Round 1 ([REVIEW.md](/mnt/workspaces/Cells/fr43-sparse-reactions-20261203/review/REVIEW.md)) caught `1–7 ULP` XLA FMA fusion shift in `divided_potential()` across `6/9` G1 reaction worlds; resolved by the 1-line `optimization_barrier` in `6b652049b`. Round 2 ([REVIEW_ROUND2.md](/mnt/workspaces/Cells/fr43-sparse-reactions-20261203/review/REVIEW_ROUND2.md)) signed off **`APPROVE` (`0` open findings)**: `9/9` G1 reaction worlds (`1,386/1,386` arrays), `enzyme_mm_catalyst` (`140/140`), `hill_two_factor` (`140/140`), and `chain_world(256)` (`104/104`) all **`0 ULP` bitwise identical** with zero barrier slowdown; `M = 20` scan fallback, `debug_nans`/`debug_infs`, snapshot restart, FR-42/FR-58 labels, and `3/3` planted faults (`P1`–`P3`) verified.
+  - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-fr43-sparse-reactions-20261203/out/gate.log`):** **PASS (`done=0`, `31 min` total)** — `preflight` 0, `ruff` 0 (`7` files), IDs `11,976 → 11,978` (`+2` additions in `test_species_reactions_halfstep.py`, `0` missing), pre-lock `10/10` (`202 s`, cold `0`), `crossrev` `8/11` sets identical + `3/11` as declared (`74` replaced-layout files across `reactions`/`acceptances`/`replication` per `crossrev_expected.txt`; `89/89` `.consts.json` identical; `161 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`1,236 s`, cold `0`), warm G1 **`113/113` worlds bit-for-bit identical** (`277 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
 
 
 

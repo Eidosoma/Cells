@@ -211,7 +211,12 @@ def reference(spec, times, make=sif.TURNOVER_MAKE):
     controls = cs.control_values(spec, [0.0])
     availability = np.asarray(controls.water)[0]
     multiplier = np.asarray(controls.reaction_multiplier)[0]
-    nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)  # [rows, route]
+    nu = np.zeros((len(rows), len(p.reaction_route_node)))  # [rows, route]
+    np.add.at(
+        nu,
+        (np.asarray(p.reaction_entry_row), np.arange(len(p.reaction_route_node))[:, None]),
+        np.asarray(p.reaction_entry_beta) - np.asarray(p.reaction_entry_alpha),
+    )
     anchor = np.asarray(p.amount_reference)
     v0 = float(np.asarray(p.volume)[0])
     s0 = float(anchor[s_row, 0])
@@ -476,9 +481,10 @@ def test_fr65_a1_runs_in_a_swelling_cell(coupling, tmp_path):
     _, p = get_model(spec.model).initial_values(spec)
     ids = list(spec.model.species_ids)
     h = result.history
-    x = np.asarray(p.amount_reference)[ids.index("X"), 0] + np.asarray(h.amount_increment)[
-        :, ids.index("X"), 0
-    ]
+    x = (
+        np.asarray(p.amount_reference)[ids.index("X"), 0]
+        + np.asarray(h.amount_increment)[:, ids.index("X"), 0]
+    )
     v = np.asarray(p.volume)[0] + np.asarray(h.volume_increment_pL)[:, 0]
     assert v[-1] > 1.05 * v[0]  # The cell swells.
     a = sheet.A1
@@ -538,9 +544,10 @@ def test_fr65_a_companion_beside_water_and_turnover(companion):
     result = run(spec)  # Every host check on every accepted row.
     _, p = get_model(spec.model).initial_values(spec)
     row = list(spec.model.species_ids).index(fx.SPECIES)
-    s = np.asarray(p.amount_reference)[row, 0] + np.asarray(result.history.amount_increment)[
-        :, row, 0
-    ]
+    s = (
+        np.asarray(p.amount_reference)[row, 0]
+        + np.asarray(result.history.amount_increment)[:, row, 0]
+    )
     closed = s_closed(np.asarray(result.times), s[0], make, clear)
     bound = 8 * EPS * 2 * (len(s) - 1) * np.max(np.abs(s))
     assert np.max(np.abs(s - closed)) <= bound, float(np.max(np.abs(s - closed)))
@@ -590,8 +597,11 @@ def door_rows(spec, result):
         R=amount(sif.REGULATOR),
         S=amount(sif.fx.SPECIES),
         s=np.asarray(h.regulatory_state)[:, 0],
-        **({"applied": np.asarray(h.coupling_applied_factor)}  # Version 2's record only.
-           if hasattr(h, "coupling_applied_factor") else {}),  # fmt: skip
+        **(
+            {"applied": np.asarray(h.coupling_applied_factor)}  # Version 2's record only.
+            if hasattr(h, "coupling_applied_factor")
+            else {}
+        ),  # fmt: skip
     )
 
 
@@ -629,7 +639,12 @@ def door_reference(spec, *, v0=False):
     availability = np.asarray(controls.water)[0]
     multiplier = np.asarray(controls.reaction_multiplier)[0]
     make, clear = (float(v) for v in np.asarray(controls.turnover_rate)[0][:2])
-    nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)
+    nu = np.zeros((len(rows), len(p.reaction_route_node)))
+    np.add.at(
+        nu,
+        (np.asarray(p.reaction_entry_row), np.arange(len(p.reaction_route_node))[:, None]),
+        np.asarray(p.reaction_entry_beta) - np.asarray(p.reaction_entry_alpha),
+    )
     anchor = np.asarray(p.amount_reference)
     v0_ = float(np.asarray(p.volume)[0])
     n_r = float(anchor[r_row, 0] + np.asarray(state0.amount_increment)[r_row, 0])
@@ -811,9 +826,10 @@ def test_fr65_coupling_arm_b_labels_beside_water_leave_the_physics_bitwise():
     k_x = ids.index("X")
     at = [int(np.flatnonzero(np.asarray(plain.times) == t)[0]) for t in
           spec.experiment.observation_times]  # fmt: skip
-    x = np.asarray(p.amount_reference)[k_x, 0] + np.asarray(plain.history.amount_increment)[
-        at, k_x, 0
-    ]
+    x = (
+        np.asarray(p.amount_reference)[k_x, 0]
+        + np.asarray(plain.history.amount_increment)[at, k_x, 0]
+    )
     v = np.asarray(p.volume)[0] + np.asarray(plain.history.volume_increment_pL)[at, 0]
     assert v[-1] > 1.01 * v[0]
     names = ("half_saturation_mM", "coefficient", "basal")
